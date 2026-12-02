@@ -16,7 +16,6 @@ import {
   getSeoOrigin,
 } from '../features/seo/origin.functions.ts'
 import { SiteContext } from '../features/site/context.tsx'
-import { pvuvHeadScripts } from '../features/site/pvuv.ts'
 import { getCurrentSite } from '../features/site/site.functions.ts'
 import { siteServesLocale } from '../features/site/site.ts'
 import { siteFontScript, siteIconLinks, siteThemeScript } from '../features/site/theme.ts'
@@ -71,11 +70,7 @@ export const Route = createRootRoute({
         templateConfig,
         loaderData?.plausible,
       ),
-      // pvuv.ai 站点统计：与 Cloudflare beacon 同范围，只在已登记站点的公开页面（features/site/pvuv.ts）
-      ...pvuvHeadScripts(
-        matches.at(-1)?.pathname ?? '/',
-        loaderData?.site ?? { id: 'west', known: false },
-      ),
+      // pvuv.ai 站点统计不在 head 输出：由客户端先安装传输闸再加载（features/site/pvuv.ts startPvuv）
     ],
   }),
   component: RootComponent,

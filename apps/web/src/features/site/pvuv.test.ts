@@ -3,91 +3,47 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('../../paraglide/runtime.js', () => ({ getLocale: () => 'en' }))
 
 import { trackEvent, trackProductEvent } from '../analytics/track.ts'
-import { PVUV_EXCLUDE, pvuvHeadScripts, pvuvSiteId } from './pvuv.ts'
-
-const west = { id: 'west', known: true } as const
-const east = { id: 'east', known: true } as const
-
-type Element = Record<string, unknown> & { attrs: Record<string, string> }
-
-/** 在给定访问域名下执行 head 中的内联加载器，返回它插入的脚本 */
-function runLoader(pathname: string, site: typeof west | typeof east, hostname: string) {
-  const scripts = pvuvHeadScripts(pathname, site)
-  const inserted: Element[] = []
-  const document = {
-    getElementById: (id: string) => inserted.find((script) => script.id === id) ?? null,
-    createElement: () => ({
-      attrs: {},
-      setAttribute(this: Element, name: string, value: string) {
-        this.attrs[name] = value
-      },
-    }),
-    head: { appendChild: (script: Element) => inserted.push(script) },
-  }
-  // 执行两次，模拟水合或导航时内联脚本被重新插入
-  for (const script of [...scripts, ...scripts])
-    new Function('location', 'document', script.children)({ hostname }, document)
-  return { scripts, inserted }
-}
-
-function expectLoaded(inserted: Element[], id: string) {
-  expect(inserted).toHaveLength(1)
-  expect(inserted[0]).toMatchObject({
-    id: 'xuanxue-pvuv',
-    src: 'https://www.pvuv.ai/f.js',
-    defer: true,
-    attrs: { 'data-site': id, 'data-api': 'https://in.pvuv.ai', 'data-exclude': PVUV_EXCLUDE },
-  })
-}
+import { pvuvExcludeAttribute, pvuvSiteId } from './pvuv.ts'
 
 // 按 f.js 的 data-exclude 规则（`*` → `.*`，整段匹配）还原排除判断
 function excluded(pathname: string) {
-  return PVUV_EXCLUDE.split(',').some((pattern) =>
-    new RegExp(`^${pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`).test(
-      pathname,
-    ),
-  )
+  return pvuvExcludeAttribute()
+    .split(',')
+    .some((pattern) =>
+      new RegExp(`^${pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`).test(
+        pathname,
+      ),
+    )
 }
 
-describe('pvuvHeadScripts', () => {
-  it('已登记站点的公开页面在正式域名下各自加载本站 site id', () => {
-    for (const pathname of ['/', '/pricing', '/zh/blog/post'])
-      expectLoaded(runLoader(pathname, west, 'arcanumber.com').inserted, '9WXDSwET')
-    for (const pathname of ['/zh-hant', '/ko/pricing', '/en'])
-      expectLoaded(runLoader(pathname, east, 'ganjiday.com').inserted, 'jphDLWjj')
-  })
-
-  it('本地 `<站点>.localhost`、其他域名与重复执行不加载', () => {
-    expect(runLoader('/', west, 'west.localhost').inserted).toEqual([])
-    expect(runLoader('/', east, 'arcanumber.com').inserted).toEqual([])
-    const { scripts } = runLoader('/', west, 'arcanumber.com')
-    expect(scripts[0]?.children).not.toContain('</')
-  })
-
-  it('应用区、后台、接口与未登记 Host 不输出', () => {
-    for (const pathname of [
-      '/app',
-      '/app/personal/chat',
-      '/account',
-      '/admin/users',
-      '/api/health',
-    ])
-      for (const site of [west, east]) expect(pvuvHeadScripts(pathname, site)).toEqual([])
-    expect(pvuvHeadScripts('/', { id: 'west', known: false })).toEqual([])
-  })
-
-  it('某站 site id 为空时不输出', () => {
-    const ids = { west: '9WXDSwET', east: ' ' }
-    expect(pvuvHeadScripts('/', east, undefined, ids)).toEqual([])
-    expect(pvuvHeadScripts('/', west, undefined, ids)).toHaveLength(1)
-    expect(pvuvSiteId('ganjiday.com', undefined, ids)).toBe('')
-  })
-
+describe('pvuvExcludeAttribute', () => {
   it('客户端导航进入应用区时由 data-exclude 停止上报，公开路径不受影响', () => {
     for (const pathname of ['/app', '/app/x', '/account/billing', '/admin', '/api/health'])
       expect(excluded(pathname)).toBe(true)
-    for (const pathname of ['/', '/apple', '/pricing', '/zh-hant/app', '/accounts'])
+    for (const pathname of ['/', '/apple', '/pricing', '/zh-hant/app', '/accounts', '/sample'])
       expect(excluded(pathname)).toBe(false)
+  })
+
+  it('认证页（含语言前缀）与分享页同样排除', () => {
+    for (const pathname of [
+      '/reset-password',
+      '/zh-hant/reset-password',
+      '/accept-invitation',
+      '/ko/login',
+      '/register',
+      '/forgot-password',
+      '/es/verify-email',
+      '/s/sample/FAKE-TOKEN',
+      '/zh-hant/s/sample/FAKE-TOKEN',
+      '/s',
+    ])
+      expect(excluded(pathname)).toBe(true)
+  })
+
+  it('某站 site id 为空时不解析', () => {
+    expect(pvuvSiteId('ganjiday.com', undefined, { west: '9WXDSwET', east: ' ' })).toBe('')
+    expect(pvuvSiteId('arcanumber.com')).toBe('9WXDSwET')
+    expect(pvuvSiteId('west.localhost')).toBe('')
   })
 })
 
@@ -141,7 +97,7 @@ describe('产品事件转发 pvuv', () => {
     ])
   })
 
-  it('DNT / GPC、未登记或本地域名、应用区路径与未配置 site id 时不发送', () => {
+  it('DNT / GPC、未登记或本地域名、应用区与敏感页路径、未配置 site id 时不发送', () => {
     nav.doNotTrack = '1'
     trackEvent('checkout_start')
     nav.doNotTrack = null
@@ -153,6 +109,9 @@ describe('产品事件转发 pvuv', () => {
       'http://west.localhost:3000/pricing',
       'https://arcanumber.com/app/personal/chat',
       'https://arcanumber.com/account',
+      'https://arcanumber.com/reset-password?token=FAKE',
+      'https://ganjiday.com/zh-hant/accept-invitation?id=FAKE',
+      'https://arcanumber.com/s/sample/FAKE',
     ]) {
       go(url)
       trackEvent('checkout_start')

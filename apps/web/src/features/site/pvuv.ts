@@ -1,7 +1,7 @@
 import { SITE_IDS, type SiteId } from '@xuanxue/config'
 import { templateConfig } from '../../server/template-config.ts'
-import { APP_AREA_PREFIXES, isAppAreaPath } from '../i18n/app-area.ts'
-import type { ResolvedSite, SitesConfig } from './site.ts'
+import { pvuvExclude, pvuvPathAllowed } from './pvuv-url.ts'
+import type { SitesConfig } from './site.ts'
 
 /**
  * pvuv.ai 站点统计（项目自有，不在模板 analytics/head.ts 内改动）：两站在 pvuv 后台是两个独立 site，
@@ -13,19 +13,30 @@ export const PVUV_SITE_IDS: Readonly<Record<SiteId, string>> = {
 }
 
 type PvuvIds = Readonly<Record<SiteId, string>>
-type HostsConfig = Pick<SitesConfig, 'sites'>
+export type HostsConfig = Pick<SitesConfig, 'sites'>
 
 /** CSP 放行的脚本来源与上报端点（security-headers.ts 引用） */
 export const PVUV_SCRIPT_ORIGIN = 'https://www.pvuv.ai'
 export const PVUV_API_ORIGIN = 'https://in.pvuv.ai'
 export const PVUV_SCRIPT_ID = 'xuanxue-pvuv'
 
+const locales = (): readonly string[] => templateConfig.i18n.locales
+
 /**
- * 脚本默认监听 pushState：从公开页客户端跳进应用区后仍在运行，
- * 用 f.js 的 data-exclude（逗号分隔、`*` 通配、整段路径匹配）让应用区、后台与接口路径不上报页面浏览。
- * 前缀与 `/前缀/*` 分开写，避免 `/app*` 误伤 `/apple` 这类公开路径。
+ * 地址里带一次性令牌或回跳参数的公开页（认证页与分享页，含语言前缀；清单见 pvuv-url.ts）与应用区：
+ * 不加载 f.js、不转发自定义事件。地址本身仍可能作为 referrer 出现，由传输闸改写（pvuv-rewrite.ts）。
  */
-export const PVUV_EXCLUDE = APP_AREA_PREFIXES.flatMap((prefix) => [prefix, `${prefix}/*`]).join(',')
+export function isPvuvSensitivePath(pathname: string): boolean {
+  return !pvuvPathAllowed(pathname, locales())
+}
+
+/**
+ * 脚本默认监听 pushState：从公开页客户端跳进应用区或敏感页后仍在运行，
+ * 用 f.js 的 data-exclude 让这些路径不上报页面浏览（规则见 pvuv-url.ts pvuvExclude）。
+ */
+export function pvuvExcludeAttribute(): string {
+  return pvuvExclude(locales())
+}
 
 /**
  * 访问域名对应的 pvuv site id：只认注册表中的正式域名。`<站点>.localhost` 虽是已登记站点，
@@ -41,28 +52,38 @@ export function pvuvSiteId(
   return site ? ids[site].trim() : ''
 }
 
+let loading: Promise<boolean> | null = null
+
 /**
- * 与 Cloudflare Web Analytics 同范围（features/analytics/head.ts）：只在已登记站点的公开页面输出，
- * 应用区、后台、接口与未登记 Host 不输出。预渲染 HTML 也会被 `<站点>.localhost` 访问，
- * 所以输出的是内联加载器：浏览器确认当前域名是本站正式域名后再插入 f.js（f.js 经 currentScript 读取属性）。
+ * 客户端加载 f.js（由 ProductAnalytics 在每次路由变化后调用，只插入一次）：
+ * 正式域名、公开且不敏感的页面才加载。传输闸与改写规则在单独的分包（pvuv-loader.ts），按需加载，
+ * 不计入首页包；分包先安装传输闸再插入脚本——f.js 的每个事件都带完整地址，只能在发送前改写。
+ * 与此前的 head 加载器一致，不按 DNT / GPC 决定是否加载（隐私政策「Cookie」一节如此说明；产品事件仍受其约束）。
+ * 从应用区或敏感页落地时不加载；之后客户端跳到普通公开页才加载，此时地址已不含令牌。
  */
-export function pvuvHeadScripts(
+export function startPvuv(
   pathname: string,
-  site: ResolvedSite,
   config: HostsConfig = templateConfig,
   ids: PvuvIds = PVUV_SITE_IDS,
-) {
-  const id = ids[site.id].trim()
-  const hosts = config.sites[site.id].hosts
-  if (!site.known || !id || !hosts.length || isAppAreaPath(pathname)) return []
-  const attributes = { 'data-site': id, 'data-api': PVUV_API_ORIGIN, 'data-exclude': PVUV_EXCLUDE }
-  // 转义 `<` 防止内容提前结束 script；按 id 去重，水合或导航重新插入内联脚本时不重复加载
-  const json = (value: unknown) => JSON.stringify(value).replaceAll('<', '\\u003c')
-  return [
-    {
-      children: `(function(){if(${json(hosts)}.indexOf(location.hostname)<0||document.getElementById(${json(PVUV_SCRIPT_ID)}))return;var s=document.createElement('script'),a=${json(attributes)};s.id=${json(PVUV_SCRIPT_ID)};s.defer=true;s.src=${json(`${PVUV_SCRIPT_ORIGIN}/f.js`)};for(var k in a)s.setAttribute(k,a[k]);document.head.appendChild(s)})()`,
-    },
-  ]
+): Promise<boolean> {
+  if (typeof window === 'undefined' || document.getElementById(PVUV_SCRIPT_ID))
+    return Promise.resolve(false)
+  if (loading) return loading.then(() => false)
+  if (
+    !pvuvPathAllowed(pathname, locales()) ||
+    !pvuvPathAllowed(window.location.pathname, locales())
+  )
+    return Promise.resolve(false)
+  const id = pvuvSiteId(window.location.hostname, config, ids)
+  if (!id) return Promise.resolve(false)
+  loading = import('./pvuv-loader.ts')
+    .then(({ loadPvuvScript }) => loadPvuvScript(id, config))
+    .catch(() => {
+      // 分包加载失败（网络抖动、发版后旧分包失效）：下次路由变化时重试
+      loading = null
+      return false
+    })
+  return loading
 }
 
 type PvuvQueue = ((...args: unknown[]) => void) & { q?: unknown[][] }
@@ -73,8 +94,9 @@ const RESERVED = new Set(['pageview', 'page_view', 'page_leave', 'outbound_click
 
 /**
  * 把客户端产品事件同步给 pvuv（由 analytics/track.ts 在 DNT / GPC 与提供方门禁之后调用）。
- * 只在 pvuv 会加载的页面发送：正式域名且非应用区路径；f.js 对自定义事件不检查 data-exclude，
- * 这里必须自己挡住应用区。脚本加载前进入 window.pvuv.q，f.js 加载后按序回放；队列限长，
+ * 只在 pvuv 会加载的页面发送：正式域名、非应用区且非敏感页（isPvuvSensitivePath）；f.js 对自定义事件
+ * 不检查 data-exclude，这里必须自己挡住。属性里的地址类值（如 landing_path）在发送时由传输闸改写。
+ * 脚本加载前进入 window.pvuv.q，f.js 加载后按序回放；队列限长，
  * 页面未加载 f.js（落地在应用区后客户端跳到公开页）时多余事件丢弃。从不调用 identify，不向第三方发送用户 id。
  */
 export function sendPvuvEvent(
@@ -84,7 +106,10 @@ export function sendPvuvEvent(
   ids: PvuvIds = PVUV_SITE_IDS,
 ) {
   if (typeof window === 'undefined' || RESERVED.has(name)) return
-  if (isAppAreaPath(window.location.pathname) || !pvuvSiteId(window.location.hostname, config, ids))
+  if (
+    !pvuvPathAllowed(window.location.pathname, locales()) ||
+    !pvuvSiteId(window.location.hostname, config, ids)
+  )
     return
   const target = window as Window & { pvuv?: PvuvQueue }
   const pvuv: PvuvQueue =

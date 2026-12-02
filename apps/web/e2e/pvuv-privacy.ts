@@ -1,0 +1,294 @@
+import { randomBytes } from 'node:crypto'
+import { expect, type Page } from '@playwright/test'
+
+/**
+ * pvuv 上报地址脱敏的端到端场景（本地 e2e/pvuv-privacy.spec.ts 与生产只读 e2e/production/pvuv-privacy.spec.ts 共用）：
+ * 加载真实的 f.js，拦截发往上报主机的全部请求并在本地应答（不向真实服务上报），
+ * 逐个场景断言请求体与请求地址里没有假令牌、假出生数据。只用假值，不登录、不提交表单。
+ */
+
+export const PVUV_API_HOST = 'in.pvuv.ai'
+
+export interface CapturedReport {
+  readonly url: string
+  readonly type: string
+  readonly body: string
+}
+
+/** 拦截上报主机：任何类型的请求（fetch、beacon、图片、iframe 等）都记录下来并就地应答 204 */
+export async function capturePvuv(page: Page): Promise<CapturedReport[]> {
+  const captured: CapturedReport[] = []
+  await page.route(`**://${PVUV_API_HOST}/**`, async (route) => {
+    const request = route.request()
+    captured.push({
+      url: request.url(),
+      type: request.resourceType(),
+      body: request.postData() ?? '',
+    })
+    await route.fulfill({ status: 204, body: '' })
+  })
+  return captured
+}
+
+function base64url(text: string) {
+  return Buffer.from(text).toString('base64url')
+}
+
+/** 本次运行的假值：带随机后缀，避免与页面中已有的文字偶然重合 */
+export function fakeValues() {
+  const run = Math.random().toString(36).slice(2, 8).toUpperCase()
+  const birth = {
+    birthDate: '1911-02-03',
+    birthTime: '05:06',
+    gender: `FAKEGENDER${run}`,
+  }
+  const share = base64url(JSON.stringify(birth))
+  const unlock = `${base64url(
+    JSON.stringify({ v: 1, kind: 'numerology', share: birth, returnTo: '/x', exp: 1 }),
+  )}.FAKESIG${run}`
+  return {
+    resetToken: `PVUV-LEAK-TEST-RESET-${run}`,
+    inviteId: `00000000-0000-7000-8000-${randomBytes(6).toString('hex')}`,
+    shareToken: `PVUV-LEAK-TEST-SHARE-${run}`,
+    appToken: `PVUV-LEAK-TEST-APP-${run}`,
+    spaToken: `PVUV-LEAK-TEST-SPA-${run}`,
+    fullToken: `PVUV-LEAK-TEST-FULL-${run}`,
+    birth,
+    share,
+    unlock,
+  }
+}
+
+export type FakeValues = ReturnType<typeof fakeValues>
+
+/** 所有不应出现的字符串（原样与 URL 编码两种写法） */
+function secrets(fake: FakeValues): string[] {
+  const raw = [
+    fake.resetToken,
+    fake.inviteId,
+    fake.shareToken,
+    fake.appToken,
+    fake.spaToken,
+    fake.fullToken,
+    fake.share,
+    fake.unlock,
+    fake.birth.birthDate,
+    fake.birth.birthTime,
+    fake.birth.gender,
+    'unlock=',
+    'checkout=',
+    '#r=',
+  ]
+  return [...new Set(raw.flatMap((value) => [value, encodeURIComponent(value)]))]
+}
+
+export function expectNoLeak(captured: readonly CapturedReport[], fake: FakeValues) {
+  for (const report of captured) {
+    const text = `${report.url}\n${report.body}`
+    for (const secret of secrets(fake))
+      expect(text, `${report.type} ${report.url}`).not.toContain(secret)
+    // 只允许 fetch / beacon（ping）发往 /in；其他类型（xhr、image、document 等）或路径说明传输闸被绕过
+    expect(['fetch', 'ping'], `${report.type} ${report.url}`).toContain(report.type)
+    expect(new URL(report.url).pathname).toBe('/in')
+  }
+}
+
+/** 从页面事件中取出所有地址字段，用于确认场景确实产生了上报（避免空跑通过） */
+export function reportedAddresses(captured: readonly CapturedReport[]): string[] {
+  const out: string[] = []
+  for (const report of captured) {
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(report.body)
+    } catch {
+      continue
+    }
+    for (const event of Array.isArray(parsed) ? parsed : [parsed]) {
+      const { u, r } = (event ?? {}) as { u?: string; r?: string }
+      if (u) out.push(u)
+      if (r) out.push(r)
+    }
+  }
+  return out
+}
+
+/** f.js 的页面浏览经短暂延迟才发出：等到某路径的 pageview 已被拦截，再做下一步跳转 */
+export async function waitForPageview(captured: readonly CapturedReport[], pathname: string) {
+  await expect
+    .poll(
+      () =>
+        captured.some((report) => {
+          try {
+            const parsed: unknown = JSON.parse(report.body)
+            return (Array.isArray(parsed) ? parsed : [parsed]).some(
+              (event: { e?: string; u?: string }) =>
+                event?.e === 'pageview' &&
+                typeof event.u === 'string' &&
+                new URL(event.u).pathname === pathname,
+            )
+          } catch {
+            return false
+          }
+        }),
+      { timeout: 20_000 },
+    )
+    .toBe(true)
+}
+
+export async function waitForPvuv(page: Page) {
+  await page.waitForFunction(
+    () => {
+      const script = document.getElementById('xuanxue-pvuv')
+      return Boolean(script && (window as Window & { pvuv?: { q?: unknown } }).pvuv)
+    },
+    undefined,
+    { timeout: 20_000 },
+  )
+}
+
+/**
+ * 客户端跳转：页面里有指向该路径的站内链接时点它（TanStack Router 走 pushState），
+ * 否则直接 pushState（f.js 包住了 pushState，同样把上一个地址记为 referrer）。
+ */
+export async function clientNavigateTo(page: Page, pathAndQuery: string) {
+  await page.evaluate((target) => {
+    const url = new URL(target, location.href)
+    const existing = [...document.querySelectorAll<HTMLAnchorElement>('a[href]')].find(
+      (anchor) => anchor.href === url.href,
+    )
+    if (existing) existing.click()
+    else window.history.pushState(window.history.state, '', url.href)
+  }, pathAndQuery)
+  const expected = new URL(pathAndQuery, 'http://x').pathname
+  await page.waitForURL((url) => url.pathname === decodeURI(expected) || url.pathname === expected)
+}
+
+/** f.js 发送的批量事件需要页面隐藏或定时器才发出：切到隐藏状态触发 page_leave 与积压事件 */
+export async function flushPvuv(page: Page) {
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' })
+    document.dispatchEvent(new Event('visibilitychange'))
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' })
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await page.waitForTimeout(500)
+}
+
+/** 会读取 `?unlock=` 的结果页路径（URL 编码形式，与 f.js 上报的 pathname 一致） */
+export function toolPath(origin: string): string {
+  const { hostname } = new URL(origin)
+  return hostname === 'ganjiday.com' || hostname.startsWith('east.')
+    ? `/zh-hant/${encodeURIComponent('八字排盤')}`
+    : '/numerology-calculator'
+}
+
+export interface PvuvScenario {
+  readonly name: string
+  /** 场景结束时页面应已加载 f.js 并至少上报过一次（确认不是空跑） */
+  readonly expectReports: boolean
+  run(
+    page: Page,
+    origin: string,
+    fake: FakeValues,
+    captured: readonly CapturedReport[],
+  ): Promise<void>
+}
+
+/**
+ * 调查报告实测表的每一行，加上「先开公开页、客户端跳进敏感页再跳出」与「整页跳转带 referrer」的路径。
+ * 落地在敏感页时 f.js 不加载，之后客户端跳到普通公开页才加载；落地在公开页（工具页 #r=、?unlock=）时
+ * f.js 立即加载，地址字段在发送前改写。
+ */
+export const PVUV_SCENARIOS: readonly PvuvScenario[] = [
+  {
+    name: '重置密码 ?token= 落地后客户端跳到首页',
+    expectReports: true,
+    async run(page, origin, fake, captured) {
+      await page.goto(`${origin}/reset-password?token=${fake.resetToken}`)
+      await expect(page.locator('#xuanxue-pvuv')).toHaveCount(0)
+      await clientNavigateTo(page, '/')
+      await waitForPvuv(page)
+      await waitForPageview(captured, '/')
+    },
+  },
+  {
+    name: '接受邀请 ?id= 落地（未登录时被带到登录页）后客户端跳到首页',
+    expectReports: true,
+    async run(page, origin, fake, captured) {
+      await page.goto(`${origin}/accept-invitation?id=${fake.inviteId}`)
+      await expect(page.locator('#xuanxue-pvuv')).toHaveCount(0)
+      await clientNavigateTo(page, '/')
+      await waitForPvuv(page)
+      await waitForPageview(captured, '/')
+    },
+  },
+  {
+    name: '分享页路径令牌落地后客户端跳到首页',
+    expectReports: true,
+    async run(page, origin, fake, captured) {
+      await page.goto(`${origin}/s/sample/${fake.shareToken}`)
+      await expect(page.locator('#xuanxue-pvuv')).toHaveCount(0)
+      await clientNavigateTo(page, '/')
+      await waitForPvuv(page)
+      await waitForPageview(captured, '/')
+    },
+  },
+  {
+    // 工具页会读取并清掉能解码的 #r=，这里用不读取片段的公开页，保证脚本看到片段
+    name: '带 #r= 分享片段（出生数据）的公开页落地，再客户端跳到首页',
+    expectReports: true,
+    async run(page, origin, fake, captured) {
+      await page.goto(`${origin}/pricing#r=${fake.share}`)
+      await waitForPvuv(page)
+      await waitForPageview(captured, '/pricing')
+      await clientNavigateTo(page, '/')
+      await waitForPageview(captured, '/')
+    },
+  },
+  {
+    name: '结果页 ?unlock= 与 &checkout= 落地，再客户端跳到首页',
+    expectReports: true,
+    async run(page, origin, fake, captured) {
+      // 结果页因站点而异：西方站数字学计算器，东方站八字排盤
+      const tool = toolPath(origin)
+      await page.goto(`${origin}${tool}?unlock=${fake.unlock}&checkout=success`)
+      await waitForPvuv(page)
+      await waitForPageview(captured, tool)
+      await clientNavigateTo(page, '/')
+      await waitForPageview(captured, '/')
+    },
+  },
+  {
+    name: '先开公开页，客户端跳进重置密码页与应用区（带查询串）再跳出',
+    expectReports: true,
+    async run(page, origin, fake, captured) {
+      await page.goto(`${origin}/`)
+      await waitForPvuv(page)
+      await waitForPageview(captured, '/')
+      await clientNavigateTo(page, `/reset-password?token=${fake.spaToken}`)
+      await clientNavigateTo(page, '/pricing')
+      await waitForPageview(captured, '/pricing')
+      await clientNavigateTo(
+        page,
+        `/app/personal/billing-return?provider=paypal&token=${fake.appToken}`,
+      )
+      await clientNavigateTo(page, `/s/sample/${fake.shareToken}`)
+      await clientNavigateTo(page, '/')
+      await waitForPageview(captured, '/')
+    },
+  },
+  {
+    name: '从重置密码页整页跳到首页（同源完整 referrer）',
+    expectReports: true,
+    async run(page, origin, fake, captured) {
+      await page.goto(`${origin}/reset-password?token=${fake.fullToken}`)
+      await page.evaluate(() => {
+        window.location.assign('/')
+      })
+      await page.waitForURL((url) => url.pathname === '/')
+      expect(await page.evaluate(() => document.referrer)).toContain(fake.fullToken)
+      await waitForPvuv(page)
+      await waitForPageview(captured, '/')
+    },
+  },
+]

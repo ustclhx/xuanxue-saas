@@ -26,9 +26,19 @@ export interface LanguageLink {
 }
 
 /**
+ * 认证页语言链接保留的查询串：只有登录后的返回地址 `redirect`。重置密码令牌、邀请 id 等一次性参数
+ * 不复制进其他链接（地址会进入历史记录、referrer 与第三方统计）。
+ */
+export function authLanguageSearch(search: string): string {
+  const redirect = new URLSearchParams(search).get('redirect')
+  return redirect ? `?${new URLSearchParams({ redirect })}` : ''
+}
+
+/**
  * 某语言项的地址（纯函数，便于测试）：
  * 1. 本页 hreflang 中有该语言：用声明的地址（与 `<head>` 同一份数据，工具页各语言路径不同也由它给出）；
- * 2. 认证页（没有 hreflang，但本站每种语言都有）：同一页面换语言前缀，保留查询参数（登录后的返回地址）；
+ * 2. 认证页（没有 hreflang，但本站每种语言都有）：同一页面换语言前缀，只保留登录后的返回地址 `redirect`，
+ *    令牌、邀请 id、错误码等其他查询参数不进入链接（{@link authLanguageSearch}）；
  * 3. 其余（该页没有这种语言的版本、应用区、404）：该语言的首页。
  * 当前语言一项指向当前页自身。
  * 与模板的差别：模板只列本页真实存在的语言，这里列出本站全部已发布语言，没有对应页面时去该语言首页
@@ -59,11 +69,12 @@ export function languageHref({
   const declared = alternates?.get(target)
   if (declared !== undefined) return declared
   const auth = !isAppAreaPath(pathname) && isAuthPagePath(pathname, locales)
-  if (target === locale) return auth ? `${publicPath}${search}` : publicPath
+  const kept = auth ? authLanguageSearch(search) : ''
+  if (target === locale) return `${publicPath}${kept}`
   if (auth && siteLocales.includes(target)) {
     const prefixed = prefixLocale(pathname, locales)
     const path = prefixed ? pathname.slice(localePrefix(prefixed).length) || '/' : pathname
-    return localizeHref(`${path}${search}`, { locale: target as Locale })
+    return localizeHref(`${path}${kept}`, { locale: target as Locale })
   }
   return toolHref('/', target)
 }
