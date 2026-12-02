@@ -142,7 +142,7 @@ const others: string[] = []
 const otherWorkspace = async () => {
   const other = id()
   others.push(other)
-  await db.insert(organization).values({ id: other, name: 'Cron other', slug: other })
+  await db.insert(organization).values({ site: 'west', id: other, name: 'Cron other', slug: other })
   await db.insert(member).values({ id: id(), userId: uid, organizationId: other, role: 'owner' })
   return other
 }
@@ -618,7 +618,9 @@ describe('billing cron on isolated PostgreSQL', () => {
   it('hold sweep: workspaceIds only narrows candidates; an earlier hold outside the scope stays held', async () => {
     const { db: recorded, candidates } = recording()
     const other = id()
-    await db.insert(organization).values({ id: other, name: 'Cron other', slug: other })
+    await db
+      .insert(organization)
+      .values({ site: 'west', id: other, name: 'Cron other', slug: other })
     await db.insert(member).values({ id: id(), userId: uid, organizationId: other, role: 'owner' })
     try {
       const reserve = async (workspaceId: string, expiresAt: Date) => {

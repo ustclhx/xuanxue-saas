@@ -221,7 +221,6 @@ test('chat page picks a model, streams replies, stops and explains errors', asyn
         slug,
         modelId: model.modelId,
         conversationId,
-        requestId: expect.any(String),
         message: { role: 'user', parts: [{ type: 'text', text: 'Plan a weekend trip' }] },
         requestId: expect.stringMatching(/^[0-9a-f-]{36}$/),
       },

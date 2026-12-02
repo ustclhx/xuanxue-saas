@@ -56,7 +56,8 @@ const MUTED = `:root {
 }
 `
 
-test('模板仓库：空品牌层通过，并输出检查的范围数', () => {
+// 项目改动：模板用例断言模板自身的空品牌层（2 个范围）；本项目 brand.css 有两站 4 个范围与已登记例外，只断言通过并输出范围数
+test('本仓库 brand.css 通过（含已登记例外），并输出检查的范围数', () => {
   const run = spawnSync(
     process.execPath,
     [fileURLToPath(new URL('./check-brand-contrast.mjs', import.meta.url))],
@@ -67,7 +68,7 @@ test('模板仓库：空品牌层通过，并输出检查的范围数', () => {
   assert.equal(run.status, 0, run.stderr)
   assert.match(
     run.stdout,
-    /对比度检查通过：预设 \w+，2 个范围（global light、global dark），共 \d+ 组/,
+    /对比度检查通过：预设 \w+，\d+ 个范围（global light、global dark[^）]*），共 \d+ 组/,
   )
 })
 

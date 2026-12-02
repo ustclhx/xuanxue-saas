@@ -439,6 +439,8 @@ test('site vars: PLAUSIBLE_SITES must parse, stay apart across environments and 
 })
 
 test('pvuv vars: PVUV_SITES must parse, PVUV_SITE must be one id, staging and production never share a site (add-growth-autoprovision 3.3)', () => {
+  // 项目改动：本项目 checkEnvs 另有生产 Worker 名、域名、支付模式等规则，最小配置会报这些问题；本用例只看 pvuv
+  const checkPvuv = (...args) => checkEnvs(...args).filter((problem) => /pvuv/i.test(problem))
   const config = (staging, production) => ({
     ratelimits: shareCardLimit('1'),
     env: {
@@ -454,40 +456,40 @@ test('pvuv vars: PVUV_SITES must parse, PVUV_SITE must be one id, staging and pr
   })
   // 未配置（空值）时不报任何问题
   assert.deepEqual(
-    checkEnvs('web', config({ PVUV_SITE: '', PVUV_SITES: '' }, { PVUV_SITE: '', PVUV_SITES: '' })),
+    checkPvuv('web', config({ PVUV_SITE: '', PVUV_SITES: '' }, { PVUV_SITE: '', PVUV_SITES: '' })),
     [],
   )
   const production = { PVUV_SITES: 'a.example=site_a,www.b.example=site_b' }
-  assert.deepEqual(checkEnvs('web', config({ PVUV_SITE: 'site_staging' }, production)), [])
-  assert.deepEqual(checkEnvs('web', config({}, { PVUV_SITE: 'site_a' })), [])
+  assert.deepEqual(checkPvuv('web', config({ PVUV_SITE: 'site_staging' }, production)), [])
+  assert.deepEqual(checkPvuv('web', config({}, { PVUV_SITE: 'site_a' })), [])
   assert.match(
-    checkEnvs('web', config({ PVUV_SITE: 'site_b' }, production)).join(),
+    checkPvuv('web', config({ PVUV_SITE: 'site_b' }, production)).join(),
     /staging and production share pvuv site site_b/,
   )
   assert.match(
-    checkEnvs('web', config({ PVUV_SITES: 's.example=site_a' }, production)).join(),
+    checkPvuv('web', config({ PVUV_SITES: 's.example=site_a' }, production)).join(),
     /share pvuv site site_a/,
   )
   assert.match(
-    checkEnvs('web', config({ PVUV_SITE: 'site_x' }, { PVUV_SITE: 'site_x' })).join(),
+    checkPvuv('web', config({ PVUV_SITE: 'site_x' }, { PVUV_SITE: 'site_x' })).join(),
     /share pvuv site site_x/,
   )
   for (const bad of ['a.example', '=a', 'a.example=a,', 'a.example=a,a.example=b'])
     assert.match(
-      checkEnvs('web', config({}, { PVUV_SITES: bad })).join(),
+      checkPvuv('web', config({}, { PVUV_SITES: bad })).join(),
       /env\.production PVUV_SITES/,
     )
   assert.match(
-    checkEnvs('web', config({ PVUV_SITE: 'a b' }, {})).join(),
+    checkPvuv('web', config({ PVUV_SITE: 'a b' }, {})).join(),
     /env\.staging PVUV_SITE "a b" is not a valid site id/,
   )
-  // 模板自己的 wrangler 两个环境都为空值
+  // 本项目 wrangler 两个环境都不配置模板 pvuv（未声明即空值；线上由 features/site/pvuv 自有实现统计）
   const web = wrangler('web')
   for (const environment of ['staging', 'production']) {
-    assert.equal(web.env[environment].vars.PVUV_SITE, '')
-    assert.equal(web.env[environment].vars.PVUV_SITES, '')
+    assert.equal(web.env[environment].vars.PVUV_SITE ?? '', '')
+    assert.equal(web.env[environment].vars.PVUV_SITES ?? '', '')
   }
-  assert.deepEqual(checkEnvs('web', web), [])
+  assert.deepEqual(checkPvuv('web', web), [])
 })
 
 test('UI_PREVIEW opens /dev/ui in development and staging only (add-ui-design-system D6)', () => {

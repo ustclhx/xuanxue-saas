@@ -19,7 +19,7 @@ async function admin() {
   const id = newId()
   await db
     .insert(user)
-    .values({ id, name: 'Media admin', email: `${id}@media.test`, role: 'admin' })
+    .values({ site: 'west', id, name: 'Media admin', email: `${id}@media.test`, role: 'admin' })
   return { db, admin: { id }, ip: '203.0.113.15' }
 }
 const write = (context: Awaited<ReturnType<typeof admin>>, value: unknown) =>

@@ -593,6 +593,8 @@ test('site isolation checks each custom domain of a multi-site worker against it
 
   routes['/'] = [302, '', { location: 'https://other.example/' }]
   assert.ok((await check([EAST])).some((line) => /redirect: https:\/\/other\.example/.test(line)))
+})
+
 test('gate expectations for pvuv follow the env vars and turn off only with analytics=false', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'site-isolation-pvuv-'))
   t.after(() => rm(root, { recursive: true, force: true }))

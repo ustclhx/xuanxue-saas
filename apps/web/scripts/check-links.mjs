@@ -17,8 +17,8 @@ import { createServer } from 'node:net'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
-import { isLocaleReleased } from '../src/features/i18n/rollout.ts'
 import { isMain } from '../../../scripts/lib/is-main.mjs'
+import { isLocaleReleased } from '../src/features/i18n/rollout.ts'
 import {
   ACCEPT_LANGUAGE_VARIANTS,
   acceptLanguagePaths,
