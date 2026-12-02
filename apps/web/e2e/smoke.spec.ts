@@ -152,15 +152,16 @@ test('signed-out pricing purchase signs in and goes straight to checkout', async
   await expect(page).toHaveURL(/\/billing(?:\?|$)/)
 })
 
-// 触屏触控目标（add-ui-touch-targets 3.6）：粗指针下登录表单的输入框与提交按钮为 44，鼠标设备仍为 36。
+// 触屏触控目标（add-ui-touch-targets 3.6）：粗指针下登录表单的输入框与提交按钮为 44。
+// 项目改动：认证页布局（auth-layout.tsx）对输入框与按钮统一 min-h-11，鼠标设备同样为 44（线上现状）；模板断言鼠标为 36。
 // 完整的触屏截图与其余高度断言在 touch-targets.spec.ts（按需运行）。
-test('login controls are 44px on touch screens and stay 36px with a mouse', async ({
+test('login controls are 44px on touch screens and with a mouse', async ({
   browser,
   baseURL,
 }) => {
   for (const [touch, height] of [
     [true, 44],
-    [false, 36],
+    [false, 44],
   ] as const) {
     const context = await browser.newContext({
       ...(baseURL ? { baseURL } : {}),
