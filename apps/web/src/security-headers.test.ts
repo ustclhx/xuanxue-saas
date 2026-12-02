@@ -55,6 +55,29 @@ describe('统一安全响应头', () => {
       'unsafe-inline',
     )
   })
+
+  it('pvuv 上报主机只出现在 connect-src，脚本主机只在 script-src，其他取资源的指令都不放行', () => {
+    // 策略目前是 Report-Only，不拦截；真正挡住图片信标等方式的是客户端传输闸（features/site/pvuv-transport.ts）
+    for (const clarity of [false, true]) {
+      const directives = contentSecurityPolicy({ https: true, nonce: 'n', clarity })
+        .split('; ')
+        .map((directive) => directive.split(' '))
+      const allowing = (host: string) =>
+        directives
+          .filter((words) => words.some((word) => word.includes(host)))
+          .map(([name]) => name)
+      expect(allowing('in.pvuv.ai')).toEqual(['connect-src'])
+      expect(allowing('www.pvuv.ai')).toEqual(['script-src'])
+      // 通配或只写协议的源也会放行上报主机：img / frame / media / font / form-action / default 等都不能有
+      for (const [name, ...sources] of directives)
+        if (name !== 'script-src' && name !== 'connect-src')
+          expect(
+            sources.filter(
+              (source) => ['*', 'https:', 'http:'].includes(source) || source.includes('pvuv'),
+            ),
+          ).toEqual([])
+    }
+  })
 })
 
 it('静态首页用内容哈希授权主题与水合脚本，保留原字节和缓存头', async () => {

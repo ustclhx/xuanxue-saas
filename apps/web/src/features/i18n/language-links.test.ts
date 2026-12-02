@@ -69,6 +69,42 @@ describe('languageHref', () => {
     expect(languageHref({ ...login, target: 'en' })).toBe('/')
   })
 
+  it('认证页按页面保留参数：重置密码保留 token、邀请保留 id、登录保留 redirect，其余丢掉', () => {
+    const reset = {
+      locale: 'zh-Hant',
+      pathname: '/reset-password',
+      publicPath: '/zh-hant/reset-password',
+      search: '?token=FAKE-TOKEN-1&error=INVALID_TOKEN',
+      alternates: null,
+      siteLocales,
+    }
+    expect(languageHref({ ...reset, target: 'ko' })).toBe('/ko/reset-password?token=FAKE-TOKEN-1')
+    expect(languageHref({ ...reset, target: 'zh-Hant' })).toBe(
+      '/zh-hant/reset-password?token=FAKE-TOKEN-1',
+    )
+    const invite = {
+      ...reset,
+      pathname: '/accept-invitation',
+      publicPath: '/zh-hant/accept-invitation',
+      search: '?id=FAKE-ID-2&redirect=%2Fapp',
+    }
+    expect(languageHref({ ...invite, target: 'ko' })).toBe('/ko/accept-invitation?id=FAKE-ID-2')
+    const login = {
+      ...reset,
+      pathname: '/login',
+      publicPath: '/zh-hant/login',
+      search: '?redirect=%2Faccept-invitation&id=FAKE-ID-2&error=x',
+    }
+    expect(languageHref({ ...login, target: 'ko' })).toBe('/ko/login?redirect=%2Faccept-invitation')
+    const verify = {
+      ...reset,
+      pathname: '/verify-email',
+      publicPath: '/zh-hant/verify-email',
+      search: '?error=x',
+    }
+    expect(languageHref({ ...verify, target: 'ko' })).toBe('/ko/verify-email')
+  })
+
   it('应用区与 404 没有语言版本：其他语言去语言首页，当前语言指向当前页（不带查询参数）', () => {
     const app = {
       locale: 'ko',

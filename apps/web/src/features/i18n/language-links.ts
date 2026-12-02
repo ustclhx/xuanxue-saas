@@ -25,10 +25,34 @@ export interface LanguageLink {
   current: boolean
 }
 
+/** 认证页语言链接按页面保留的查询参数：页面自身需要的令牌、邀请 id 或登录后的返回地址 */
+const AUTH_LANGUAGE_PARAMS: Readonly<Record<string, readonly string[]>> = {
+  '/reset-password': ['token'],
+  '/accept-invitation': ['id'],
+  '/login': ['redirect'],
+  '/register': ['redirect'],
+}
+
+/**
+ * 认证页语言链接保留的查询串（`path` 为去掉语言前缀的路径）：只保留该页面需要的参数，错误码等其他参数丢掉。
+ * 这些页面不加载第三方统计，跳到另一语言后仍是同一敏感页，保留令牌不会扩大暴露，换语言后链接也仍然可用。
+ */
+export function authLanguageSearch(path: string, search: string): string {
+  const params = new URLSearchParams(search)
+  const kept = new URLSearchParams()
+  for (const name of AUTH_LANGUAGE_PARAMS[path.replace(/\/+$/, '') || '/'] ?? []) {
+    const value = params.get(name)
+    if (value) kept.set(name, value)
+  }
+  const text = kept.toString()
+  return text ? `?${text}` : ''
+}
+
 /**
  * 某语言项的地址（纯函数，便于测试）：
  * 1. 本页 hreflang 中有该语言：用声明的地址（与 `<head>` 同一份数据，工具页各语言路径不同也由它给出）；
- * 2. 认证页（没有 hreflang，但本站每种语言都有）：同一页面换语言前缀，保留查询参数（登录后的返回地址）；
+ * 2. 认证页（没有 hreflang，但本站每种语言都有）：同一页面换语言前缀，按页面保留需要的查询参数
+ *    （重置密码的 token、邀请的 id、登录与注册的 redirect），错误码等其他参数丢掉（{@link authLanguageSearch}）；
  * 3. 其余（该页没有这种语言的版本、应用区、404）：该语言的首页。
  * 当前语言一项指向当前页自身。
  * 与模板的差别：模板只列本页真实存在的语言，这里列出本站全部已发布语言，没有对应页面时去该语言首页
@@ -59,11 +83,12 @@ export function languageHref({
   const declared = alternates?.get(target)
   if (declared !== undefined) return declared
   const auth = !isAppAreaPath(pathname) && isAuthPagePath(pathname, locales)
-  if (target === locale) return auth ? `${publicPath}${search}` : publicPath
+  const prefixed = prefixLocale(pathname, locales)
+  const path = prefixed ? pathname.slice(localePrefix(prefixed).length) || '/' : pathname
+  const kept = auth ? authLanguageSearch(path, search) : ''
+  if (target === locale) return `${publicPath}${kept}`
   if (auth && siteLocales.includes(target)) {
-    const prefixed = prefixLocale(pathname, locales)
-    const path = prefixed ? pathname.slice(localePrefix(prefixed).length) || '/' : pathname
-    return localizeHref(`${path}${search}`, { locale: target as Locale })
+    return localizeHref(`${path}${kept}`, { locale: target as Locale })
   }
   return toolHref('/', target)
 }

@@ -185,12 +185,25 @@ jobs:
           TMPDIR: ${{ runner.temp }}
         run: pnpm test:create-project:verify
 
+  # 项目自有：pvuv f.js 传输方式巡检（scripts/check-pvuv-fjs.mjs）。只是报警：真正的保护是
+  # apps/web/src/features/site/pvuv-transport.ts；f.js 改用传输闸不认识的方式时失败，经 notify-failure 开 issue。
+  pvuv-fjs-check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: node scripts/check-pvuv-fjs.mjs
+
   notify-failure:
-    needs: [e2e-full, e2e-multi-tenant, create-project-verify]
+    needs: [e2e-full, e2e-multi-tenant, create-project-verify, pvuv-fjs-check]
     if: >-
       always() && github.ref == 'refs/heads/main' &&
       (needs.e2e-full.result == 'failure' || needs.e2e-multi-tenant.result == 'failure' ||
-       needs.create-project-verify.result == 'failure')
+       needs.create-project-verify.result == 'failure' || needs.pvuv-fjs-check.result == 'failure')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
