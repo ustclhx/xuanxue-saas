@@ -154,7 +154,7 @@ function MoreSpreads({ items }: { items: readonly RelatedSpread[] }) {
   const id = useId()
   return (
     <nav data-link-zone="related" aria-labelledby={id} className="flex flex-col gap-3">
-      <h2 id={id} className="m-0 font-heading text-heading text-ink">
+      <h2 id={id} className="m-0 font-heading text-body text-ink">
         {COPY.related}
       </h2>
       <ul className="m-0 grid list-none grid-cols-1 gap-2.5 p-0 sm:grid-cols-3">
@@ -244,7 +244,7 @@ function MoonBox({ moon }: { moon: SpreadMoon | null }) {
               : `${dayText(clock.today)} · ${zone}`}
           </p>
         )}
-        <h2 id={headingId} className="m-0 text-balance font-heading text-heading text-ink">
+        <h2 id={headingId} className="m-0 text-balance font-heading text-body text-ink">
           {view
             ? fullToday
               ? COPY.fullToday(nameOf(fullToday.utcMs))
