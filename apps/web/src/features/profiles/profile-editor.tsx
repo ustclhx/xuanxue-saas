@@ -330,7 +330,13 @@ export function ProfileForm({
       {profile?.isDefault ? null : (
         <CheckboxField label={m.profiles_field_default()} name="makeDefault" />
       )}
-      <Button type="submit" size="lg" className="h-12 w-full" loading={busy}>
+      <Button
+        type="submit"
+        size="lg"
+        // 触屏上保持 48（模板 0.12.0 lg 档的 pointer-coarse:h-11 会覆盖 h-12）
+        className="h-12 w-full pointer-coarse:h-12"
+        loading={busy}
+      >
         {busy ? m.profiles_saving() : m.profiles_save()}
       </Button>
     </form>

@@ -74,7 +74,8 @@ export function PlaceCombobox({
           clearLabel={clearLabel}
           aria-describedby={hint && !error ? hintId : undefined}
           onInput={(event) => onQueryChange(event.currentTarget.value)}
-          className="min-h-12 bg-background"
+          // 触屏上保持 48，与同一表单其他字段一致（模板 0.12.0 字段的 pointer-coarse:min-h-11 会覆盖 min-h-12）
+          className="min-h-12 bg-background pointer-coarse:min-h-12"
         />
         <ComboboxContent>
           <ComboboxEmpty>{emptyText}</ComboboxEmpty>

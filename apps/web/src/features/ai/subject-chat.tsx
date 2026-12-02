@@ -279,8 +279,9 @@ export function SubjectChatView({
     inputRef.current?.focus()
   }
 
+  // 头部按钮组：触屏上间距 8（点击区由 32 扩到 44，间距 6 时会互相重叠），右侧再留 2 与模板的关闭按钮（头部 gap 6）拉开到 8
   const headerAction = (
-    <>
+    <span className="flex items-center gap-1.5 pointer-coarse:mr-0.5 pointer-coarse:gap-2">
       {history ? (
         <DropdownMenu>
           <DropdownTrigger
@@ -338,7 +339,7 @@ export function SubjectChatView({
           <SquarePen aria-hidden />
         </Button>
       ) : null}
-    </>
+    </span>
   )
 
   const intro: ReactNode = (
