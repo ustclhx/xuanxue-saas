@@ -162,7 +162,7 @@ export function StudioWorksView({
   const filtered = filters.kind !== undefined || filters.visibility !== undefined
 
   return (
-    <div className="grid gap-5">
+    <div className="grid gap-6">
       <div className="flex flex-wrap items-start gap-3">
         <p className="min-w-0 flex-1 text-muted-foreground max-md:hidden">
           {m.studio_works_description()}
@@ -174,7 +174,7 @@ export function StudioWorksView({
         </Button>
       </div>
       {page.canWrite ? null : (
-        <p role="note" className="rounded-lg bg-secondary px-3 py-2.5 text-muted-foreground">
+        <p role="note" className="rounded-lg bg-secondary px-3 py-2 text-muted-foreground">
           {m.studio_works_readonly()}
         </p>
       )}
@@ -237,7 +237,7 @@ export function StudioWorksView({
       {works.length > 0 ? (
         <ul
           aria-label={m.studio_my_works()}
-          className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:gap-4 lg:grid-cols-4"
+          className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-3 xl:grid-cols-4"
         >
           {works.map((item) => (
             <li key={item.fileId}>
@@ -262,7 +262,7 @@ export function StudioWorksView({
           ))}
         </ul>
       ) : (
-        <div className="grid justify-items-center gap-2.5 rounded-xl border border-border px-6 py-24 text-center">
+        <div className="grid justify-items-center gap-2 rounded-xl border border-border px-6 py-24 text-center">
           <h2 className="font-semibold text-subtitle">
             {filtered ? m.studio_works_empty_filtered() : m.studio_works_empty_title()}
           </h2>
@@ -363,7 +363,13 @@ function FilterGroup<T extends string>({
   className?: string
 }) {
   return (
-    <fieldset className={cn('inline-flex gap-0.5 rounded-lg bg-secondary p-0.5', className)}>
+    // 触屏上间距加到 8：小号按钮扩大的点击区域不盖住相邻选项（设计规范 §4 触控目标）
+    <fieldset
+      className={cn(
+        'inline-flex gap-0.5 rounded-lg bg-secondary p-0.5 pointer-coarse:gap-2',
+        className,
+      )}
+    >
       <legend className="sr-only">{label}</legend>
       {options.map((option) => {
         const selected = option.value === value
@@ -481,7 +487,7 @@ function WorkCard({
           </Badge>
         ) : null}
       </div>
-      <div className="grid gap-2 py-1 pr-1 pl-2.5 md:px-3 md:py-2.5">
+      <div className="grid gap-2 py-1 pr-1 pl-2 md:px-3 md:py-2">
         <div className="flex min-w-0 items-center gap-1">
           <span className="min-w-0 flex-1 truncate max-md:text-caption">{title}</span>
           {/* 手机：可写成员有完整操作；只读成员只有下载 */}
@@ -494,14 +500,16 @@ function WorkCard({
             onDelete={canWrite ? onDelete : null}
           />
         </div>
-        <div className="flex items-center gap-1.5 max-md:hidden">
-          <time
-            dateTime={item.createdAt}
-            className="flex-1 text-caption text-muted-foreground"
-            suppressHydrationWarning
-          >
-            {formatWorkTime(item.createdAt)}
-          </time>
+        {/* 日期单独一行不折行，按钮行只放主操作与「更多」：窄卡片上「更多」不再被卡片裁掉（设计师 2026-12-02） */}
+        <time
+          dateTime={item.createdAt}
+          className="truncate text-caption text-muted-foreground max-md:hidden"
+          suppressHydrationWarning
+        >
+          {formatWorkTime(item.createdAt)}
+        </time>
+        {/* 间距 8：「更多」小图标按钮在触屏上扩大的点击区域不盖住左侧按钮 */}
+        <div className="flex items-center gap-2 max-md:hidden">
           {canWrite ? (
             <>
               {primary ? (
@@ -515,7 +523,9 @@ function WorkCard({
                   {primary.label}
                 </Button>
               ) : null}
+              {/* 「更多」固定在右侧：已下架的作品没有主操作时也不移到左边 */}
               <WorkMenu
+                className="ml-auto"
                 label={m.studio_more_actions({ title })}
                 primary={null}
                 download={download}

@@ -7,8 +7,11 @@
 // 含 source map（sourcesContent 会带入源码），不存在的产物目录跳过并提示；--only web,jobs-node 只查部分产物。
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { isMain } from '../lib/is-main.mjs'
 
-const ROOT = new URL('../../', import.meta.url).pathname
+// 用 fileURLToPath 而不是 URL.pathname：后者保留百分号编码，仓库路径含空格或中文时找不到任何产物目录
+const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 export const ARTIFACTS = {
   web: 'apps/web/dist',
   'web-node': 'apps/web/.output',
@@ -47,7 +50,7 @@ export function scanArtifacts(needles, { root = ROOT, only = Object.keys(ARTIFAC
   return result
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMain(import.meta.url)) {
   const args = process.argv.slice(2)
   const mode = args[0]
   const onlyIndex = args.indexOf('--only')

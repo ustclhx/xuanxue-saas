@@ -9,6 +9,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { compile } from '@inlang/paraglide-js'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
@@ -32,7 +33,10 @@ function writeMessages(locale: string, feature: string, messages: Record<string,
 // 临时的 apps/web 结构：中文 common.json 删掉了一条文案
 beforeAll(() => {
   root = mkdtempSync(join(tmpdir(), 'xuanxue-i18n-'))
-  symlinkSync(new URL('../node_modules', import.meta.url).pathname, join(root, 'node_modules'))
+  symlinkSync(
+    fileURLToPath(new URL('../node_modules', import.meta.url)),
+    join(root, 'node_modules'),
+  )
   writeMessages('en', 'common', { common_save: 'Save', common_cancel: 'Cancel' })
   writeMessages('zh-Hant', 'common', { common_save: '儲存' })
   writeMessages('en', 'pricing', { pricing_title: 'Pricing' })
@@ -122,7 +126,7 @@ it('关闭 i18n 后真实编译仅保留默认繁中，账号 Cookie 和语言 U
   const singleRoot = mkdtempSync(join(tmpdir(), 'xuanxue-i18n-single-'))
   try {
     symlinkSync(
-      new URL('../node_modules', import.meta.url).pathname,
+      fileURLToPath(new URL('../node_modules', import.meta.url)),
       join(singleRoot, 'node_modules'),
     )
     for (const [locale, text] of [
@@ -169,7 +173,7 @@ it('含大写字母的语言 id 编译为小写前缀，localize / deLocalize �
   const mixedRoot = mkdtempSync(join(tmpdir(), 'xuanxue-i18n-mixed-'))
   try {
     symlinkSync(
-      new URL('../node_modules', import.meta.url).pathname,
+      fileURLToPath(new URL('../node_modules', import.meta.url)),
       join(mixedRoot, 'node_modules'),
     )
     const mixed = { locales: ['en', 'zh-Hant'], defaultLocale: 'en' }
@@ -230,7 +234,10 @@ it('只编译启用插件的文案目录，关闭插件时 Paraglide 输出中�
     const webRoot = join(pluginRoot, 'apps/web')
     const pluginMessages = join(pluginRoot, 'plugins/example/messages')
     mkdirSync(webRoot, { recursive: true })
-    symlinkSync(new URL('../node_modules', import.meta.url).pathname, join(webRoot, 'node_modules'))
+    symlinkSync(
+      fileURLToPath(new URL('../node_modules', import.meta.url)),
+      join(webRoot, 'node_modules'),
+    )
     for (const [dir, feature, messages] of [
       [
         join(webRoot, 'messages'),

@@ -48,3 +48,19 @@ quick tunnel 无需账号配置、不创建持久 Tunnel 资源，进程退出�
 `fal.jwks.recorded.json` 是 2026-10-09 从公开 JWKS 端点录制的公钥响应（无需 API key，不含账号信息），用于覆盖真实公钥编码并拒绝本地临时签名，不用于线上信任根。响应的 `x` 使用带 `=` 填充的 Base64url，解析同时接受无填充格式。
 
 再次录制时先确认模型现价和费用预算；只跑低价图片，视频仅提交后立即取消，不因结果缺失再次提交。使用临时接收器需要显式得到任务授权；脱敏后只保存必要的 JSON 与取得方式，不提交任何密钥、账号信息或可访问临时接收器的地址。
+
+# kie.ai 夹具来源
+
+`kie.documented.json` 只来自 kie.ai 官方文档样例（2026-11-27 核对，出处写在文件的 `_source` 字段），没有真实账号录制；`param` 正文已省略。
+文档示例回调的签名无法用未知密钥复现，离线测试用临时测试密钥按[验签文档](https://docs.kie.ai/common-api/webhook-verification)的算法重新签名，
+不能称为 kie 原签名。真实生成与回调核对见 add-media-provider-fallback 任务 8.2。
+
+# Replicate 夹具来源
+
+`replicate.documented.json` 只来自官方文档，未调用真实 API（2026-11-27 核对）：
+
+- `prediction`：[HTTP API「Get a prediction」](https://replicate.com/docs/reference/http#predictions.get) 的示例对象（ID、时间、metrics、urls 原样），`output` 按同页「文件以 `replicate.delivery` 提供的 HTTPS URL 表示」改为占位图片地址；回调正文与查询响应相同（[接收 webhook](https://replicate.com/docs/topics/webhooks/receive-webhook)）。
+- `throttled`：同页 429 示例正文。
+- `webhookVector`：Standard Webhooks 官方库测试向量（[webhook.test.ts](https://github.com/standard-webhooks/standard-webhooks/blob/main/libraries/javascript/src/webhook.test.ts)）；[Replicate 验签文档](https://replicate.com/docs/topics/webhooks/verify-webhook)示例头部的第一个签名与其相同。
+
+真实回包（产出子域名、内容审核失败文本）在 staging 验收 8.2 录制后补充。

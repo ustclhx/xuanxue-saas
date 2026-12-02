@@ -1,17 +1,19 @@
 import { newId } from '@xuanxue/shared'
+import { BULK_JOB_TIME_FLOOR } from '@xuanxue/shared/bulk-job'
 import { afterAll, describe, expect, it, vi } from 'vitest'
 import {
   purgeDeletedPersonalWorkspaceShareCards,
   purgeDeletedUserAiContent,
 } from '../src/ai-content-cleanup.ts'
 import {
+  DELETION_CLEANUP_CAP,
   DELETION_CLEANUP_PREFIX,
   deleteAccount,
   deleteTeamWorkspace,
   retryDeletionCleanup,
 } from '../src/deletion.ts'
-import { cleanupExpiredWorkspaces } from '../src/workspace-lifecycle.ts'
-import { cookieHeader, setup, signUpBody, testUsers } from './helpers.ts'
+import { cleanupExpiredWorkspaces, EXPIRED_WORKSPACE_CAP } from '../src/workspace-lifecycle.ts'
+import { cookieHeader, recordingDb, setup, signUpBody, testUsers } from './helpers.ts'
 
 const users = testUsers('ai-cleanup')
 const growthEmails: string[] = []
@@ -197,9 +199,13 @@ describe('AI content deletion in workerd', () => {
     cleanupShareCards.mockImplementation(async (workspaceId) => {
       if (workspaceId === target.id) throw new Error('storage unavailable')
     })
-    expect(await purgeDeletedPersonalWorkspaceShareCards(a.db, cleanupShareCards)).toMatchObject({
-      failed: 1,
-    })
+    // 走定时任务路径但只看本用例的空间：并行测试文件删号的个人空间不交给本用例的回调、不被写完成标记
+    const workspaceIds = [target.id, second.id, other.id]
+    expect(
+      await purgeDeletedPersonalWorkspaceShareCards(a.db, cleanupShareCards, undefined, {
+        workspaceIds,
+      }),
+    ).toMatchObject({ failed: 1 })
     expect(cleanupShareCards).toHaveBeenCalledWith(target.id)
     expect(cleanupShareCards).toHaveBeenCalledWith(second.id)
     expect(cleanupShareCards).not.toHaveBeenCalledWith(other.id)
@@ -210,12 +216,16 @@ describe('AI content deletion in workerd', () => {
     expect(await marks(second.id)).toHaveLength(1)
     cleanupShareCards.mockClear()
     cleanupShareCards.mockImplementation(async () => {})
-    await purgeDeletedPersonalWorkspaceShareCards(a.db, cleanupShareCards)
+    await purgeDeletedPersonalWorkspaceShareCards(a.db, cleanupShareCards, undefined, {
+      workspaceIds,
+    })
     expect(await marks(target.id)).toHaveLength(1)
     expect(cleanupShareCards).toHaveBeenCalledWith(target.id)
     expect(cleanupShareCards).not.toHaveBeenCalledWith(second.id)
     cleanupShareCards.mockClear()
-    await purgeDeletedPersonalWorkspaceShareCards(a.db, cleanupShareCards)
+    await purgeDeletedPersonalWorkspaceShareCards(a.db, cleanupShareCards, undefined, {
+      workspaceIds,
+    })
     expect(cleanupShareCards).not.toHaveBeenCalledWith(target.id)
     const [workspace] = await a.db
       .$client`select deleted_at>now()-interval '30 days' as retained from organization where id=${target.id}`
@@ -240,7 +250,10 @@ describe('AI content deletion in workerd', () => {
     const marks = () => a.db.$client`select id from audit_log where workspace_id=${target.id}
       and action='workspace.share-cards.cleanup.completed'`
     expect(await marks()).toHaveLength(0)
-    await purgeDeletedPersonalWorkspaceShareCards(a.db, cleanupShareCards, target.id)
+    // 定时任务路径（不指定 workspaceId），只看本空间
+    await purgeDeletedPersonalWorkspaceShareCards(a.db, cleanupShareCards, undefined, {
+      workspaceIds: [target.id],
+    })
     expect(indexes).toBe(0)
     expect(await marks()).toHaveLength(1)
   })
@@ -260,15 +273,19 @@ describe('AI content deletion in workerd', () => {
     const cleanupShareCards = vi.fn(async (workspaceId: string) => {
       if (workspaceId === expired) throw new Error('storage unavailable')
     })
-    expect(await cleanupExpiredWorkspaces(a.db, { cleanupShareCards })).toMatchObject({ failed: 1 })
+    // 范围含未到期与保留期内的空间，验证它们不会被处理
+    const workspaceIds = [expired, otherExpired, active, retained]
+    expect(await cleanupExpiredWorkspaces(a.db, { cleanupShareCards, workspaceIds })).toMatchObject(
+      { failed: 1 },
+    )
     const marks = (workspaceId: string) => a.db
       .$client`select id from audit_log where workspace_id=${workspaceId}
       and action='workspace.cleanup.completed'`
     expect(await marks(expired)).toHaveLength(0)
     expect(await marks(otherExpired)).toHaveLength(1)
     cleanupShareCards.mockImplementation(async () => {})
-    const result = await cleanupExpiredWorkspaces(a.db, { cleanupShareCards })
-    expect(result.cleaned).toBeGreaterThanOrEqual(1)
+    const result = await cleanupExpiredWorkspaces(a.db, { cleanupShareCards, workspaceIds })
+    expect(result).toMatchObject({ cleaned: 1, failed: 0 })
     expect(await marks(expired)).toHaveLength(1)
     expect(cleanupShareCards).toHaveBeenCalledWith(expired)
     expect(cleanupShareCards).toHaveBeenCalledWith(otherExpired)
@@ -288,9 +305,14 @@ describe('AI content deletion in workerd', () => {
     await a.db.$client`update organization set deleted_at=now()-interval '31 days' where id=${id}`
 
     // 批大小 1、最多 2 批：一轮删不完，标记 remaining，留给下一轮
-    const first = await cleanupExpiredWorkspaces(a.db, { batchSize: 1, maxBatches: 2 })
+    const workspaceIds = [id]
+    const first = await cleanupExpiredWorkspaces(a.db, {
+      batchSize: 1,
+      maxBatches: 2,
+      workspaceIds,
+    })
     expect(first.ai.remaining).toBe(true)
-    const result = await cleanupExpiredWorkspaces(a.db)
+    const result = await cleanupExpiredWorkspaces(a.db, { workspaceIds })
     expect(result.ai.remaining).toBe(false)
     // held 预扣的消息与任务（及其对话）保留到兜底处理器结算之后
     expect(await counts(a, id)).toEqual({ conversations: 1, messages: 1, tasks: 1, files: 3 })
@@ -308,13 +330,13 @@ describe('AI content deletion in workerd', () => {
     await sql`update credit_hold set status='released' where id in ${sql([pending.holdId, pending.taskHold])}`
     await sql`update ai_message set status='failed' where id=${pending.assistant}`
     await sql`update ai_task set status='failed' where id=${pending.task}`
-    await cleanupExpiredWorkspaces(a.db)
+    await cleanupExpiredWorkspaces(a.db, { workspaceIds })
     expect(await counts(a, id)).toMatchObject({ conversations: 0, messages: 0, tasks: 0 })
     expect(await feedbackCount(a, id)).toBe(0)
     const after = await finance(a, id)
     expect(after.ledger).toEqual(before.ledger)
     expect(after.holds.map((h) => h.id)).toEqual(before.holds.map((h) => h.id))
-    expect(await cleanupExpiredWorkspaces(a.db)).toMatchObject({
+    expect(await cleanupExpiredWorkspaces(a.db, { workspaceIds })).toMatchObject({
       cleaned: 0,
       ai: { messages: 0, conversations: 0, tasks: 0 },
     })
@@ -346,12 +368,12 @@ describe('AI content deletion in workerd', () => {
     await deleteTeamWorkspace({ ...owner.options, workspaceId: id })
     await sql`update organization set deleted_at=now()-interval '31 days' where id=${id}`
 
-    await cleanupExpiredWorkspaces(a.db)
+    await cleanupExpiredWorkspaces(a.db, { workspaceIds: [id] })
     expect(
       await sql`select id from ai_conversation where workspace_id=${id} and kind='agent'`,
     ).toMatchObject([{ id: running.conversation }])
     await sql`update credit_hold set status='released' where id=${running.holdId}`
-    await cleanupExpiredWorkspaces(a.db)
+    await cleanupExpiredWorkspaces(a.db, { workspaceIds: [id] })
     expect(await sql`select id from ai_conversation where workspace_id=${id}`).toHaveLength(0)
     expect(await sql`select id from ai_agent_turn where workspace_id=${id}`).toHaveLength(0)
     expect(await sql`select id from credit_hold where workspace_id=${id}`).toHaveLength(2)
@@ -363,7 +385,7 @@ describe('AI content deletion in workerd', () => {
     const id = await team(a, [{ id: owner.id, role: 'owner' }])
     await content(a, id, owner.id)
     await deleteTeamWorkspace({ ...owner.options, workspaceId: id })
-    await cleanupExpiredWorkspaces(a.db)
+    await cleanupExpiredWorkspaces(a.db, { workspaceIds: [id] })
     expect(await counts(a, id)).toEqual({ conversations: 1, messages: 3, tasks: 1, files: 1 })
   })
 
@@ -386,7 +408,12 @@ describe('AI content deletion in workerd', () => {
     await deleteAccount(member.options)
     // 删号事务只做账号匿名化；对话等由 jobs 清理分批删除
     expect(await counts(a, id, member.id)).toMatchObject({ conversations: 2, tasks: 2 })
-    const result = await purgeDeletedUserAiContent(a.db, { batchSize: 1, maxBatches: 1000 })
+    // 只清理本用例删号的用户：并行文件删号用户的团队内容不删、不计入，遗留用户不占批次
+    const result = await purgeDeletedUserAiContent(a.db, {
+      batchSize: 1,
+      maxBatches: 1000,
+      userIds: [member.id],
+    })
     expect(result.remaining).toBe(false)
 
     // 仍有 held 预扣的消息及其对话保留；任务与其余内容已删除
@@ -485,12 +512,14 @@ describe('cleanup safeguards (add-ops-safeguards 1.2)', () => {
       .$client`update organization set deleted_at='1970-01-01T00:00:00Z' where id=${corrupted}`
     await a.db
       .$client`update organization set deleted_at=now()-interval '31 days' where id=${expired}`
-    expect(await cleanupExpiredWorkspaces(a.db, { retentionDays: 0 })).toMatchObject({
+    // 区间外探测仍按全库统计，范围只收窄候选空间
+    const workspaceIds = [corrupted, expired]
+    expect(await cleanupExpiredWorkspaces(a.db, { retentionDays: 0, workspaceIds })).toMatchObject({
       cleaned: 0,
       guard: { processed: 0, tripped: [{ reason: 'retention-too-short' }] },
     })
     expect(await completed(a, expired)).toHaveLength(0)
-    const result = await cleanupExpiredWorkspaces(a.db)
+    const result = await cleanupExpiredWorkspaces(a.db, { workspaceIds })
     expect(result.guard.tripped).toContainEqual(
       expect.objectContaining({ reason: 'rows-out-of-range' }),
     )
@@ -506,15 +535,74 @@ describe('cleanup safeguards (add-ops-safeguards 1.2)', () => {
     const newer = await team(a, [{ id: owner.id, role: 'owner' }])
     for (const workspaceId of [newer, older])
       await deleteTeamWorkspace({ ...owner.options, workspaceId })
-    // 早于其他测试数据的删除时间，确保本例的两个空间排在最前
+    // 创建顺序与删除时间相反，验证按删除时间而不是 id 排序
     await a.db.$client`update organization set deleted_at='2024-01-02T00:00:00Z' where id=${older}`
     await a.db.$client`update organization set deleted_at='2024-01-03T00:00:00Z' where id=${newer}`
-    const first = await cleanupExpiredWorkspaces(a.db, { workspaceCap: 1 })
+    const workspaceIds = [older, newer]
+    const first = await cleanupExpiredWorkspaces(a.db, { workspaceCap: 1, workspaceIds })
     expect(first.guard).toMatchObject({ processed: 1, capReached: true })
     expect(await completed(a, older)).toHaveLength(1)
     expect(await completed(a, newer)).toHaveLength(0)
-    await cleanupExpiredWorkspaces(a.db, { workspaceCap: 1 })
+    await cleanupExpiredWorkspaces(a.db, { workspaceCap: 1, workspaceIds })
     expect(await completed(a, newer)).toHaveLength(1)
+  })
+
+  it('expired workspaces: workspaceIds only narrows candidates; without it the query text is unchanged', async () => {
+    const { db, queries } = recordingDb()
+    const candidates = () => {
+      const found = queries.filter((q) => q.query.startsWith('select o.id from organization o'))
+      queries.length = 0
+      expect(found).toHaveLength(1)
+      return found[0]
+    }
+    // 生产 cron 不传 workspaceIds：候选查询须与加入该选项前逐字相同（文本取自加入前的实现）。
+    // 上限 0 只执行查询、不处理任何空间，不会动到并行用例的数据。
+    // cleanup-scope: unscoped-ok 上限为 0，不处理任何空间
+    await cleanupExpiredWorkspaces(db, { workspaceCap: 0 })
+    const unscoped = candidates()
+    expect(unscoped?.query).toBe(`select o.id from organization o
+    where o.deleted_at>=$1 and o.deleted_at<=$2
+      and (not exists(select 1 from audit_log l where l.workspace_id=o.id and l.action='workspace.cleanup.completed')
+        or exists(select 1 from ai_conversation c where c.workspace_id=o.id)
+        or exists(select 1 from ai_task t where t.workspace_id=o.id))
+    order by o.deleted_at, o.id
+    limit $3`)
+    // postgres.js 把数字参数序列化为文本
+    expect(unscoped?.params).toEqual([BULK_JOB_TIME_FLOOR.toISOString(), expect.any(String), '0'])
+
+    const a = app()
+    const owner = await actor(a, 'guard-scope')
+    const inside = await team(a, [{ id: owner.id, role: 'owner' }])
+    const outside = await team(a, [{ id: owner.id, role: 'owner' }])
+    for (const workspaceId of [inside, outside]) {
+      await deleteTeamWorkspace({ ...owner.options, workspaceId })
+      await a.db
+        .$client`update organization set deleted_at=now()-interval '31 days' where id=${workspaceId}`
+    }
+    // 收窄后只多一个 id 条件，其余文本与参数顺序不变；范围外的到期空间不处理
+    expect(await cleanupExpiredWorkspaces(db, { workspaceIds: [inside] })).toMatchObject({
+      cleaned: 1,
+    })
+    const scoped = candidates()
+    expect(scoped?.query).toBe(
+      unscoped?.query
+        .replace('o.id))\n    order by', 'o.id)) and o.id in ($3)\n    order by')
+        .replace('limit $3', 'limit $4'),
+    )
+    expect(scoped?.params).toEqual([
+      BULK_JOB_TIME_FLOOR.toISOString(),
+      expect.any(String),
+      inside,
+      String(EXPIRED_WORKSPACE_CAP),
+    ])
+    expect(await completed(a, inside)).toHaveLength(1)
+    expect(await completed(a, outside)).toHaveLength(0)
+    // 空范围不选任何空间
+    expect(await cleanupExpiredWorkspaces(db, { workspaceIds: [] })).toMatchObject({ cleaned: 0 })
+    expect(candidates()?.query).toContain('o.id)) and false\n    order by')
+    expect(await cleanupExpiredWorkspaces(a.db, { workspaceIds: [outside] })).toMatchObject({
+      cleaned: 1,
+    })
   })
 
   it('personal share cards: a deletion time outside the floor..now range is skipped and reported', async () => {
@@ -525,8 +613,16 @@ describe('cleanup safeguards (add-ops-safeguards 1.2)', () => {
     await a.db
       .$client`update organization set deleted_at='1970-01-01T00:00:00Z' where id=${target.id}`
     const cleanupShareCards = vi.fn(async (_workspaceId: string) => {})
-    const result = await purgeDeletedPersonalWorkspaceShareCards(a.db, cleanupShareCards)
-    expect(cleanupShareCards).not.toHaveBeenCalledWith(target.id)
+    // 区间外探测仍按全库计算；候选只看本空间
+    const result = await purgeDeletedPersonalWorkspaceShareCards(
+      a.db,
+      cleanupShareCards,
+      undefined,
+      {
+        workspaceIds: [target.id],
+      },
+    )
+    expect(cleanupShareCards).not.toHaveBeenCalled()
     expect(result.guard?.tripped).toContainEqual(
       expect.objectContaining({ reason: 'rows-out-of-range' }),
     )
@@ -542,15 +638,295 @@ describe('cleanup safeguards (add-ops-safeguards 1.2)', () => {
     try {
       const kv = { delete: vi.fn(async () => {}) }
       expect(
-        await retryDeletionCleanup(a.db, kv, { now: new Date(Date.now() + 600_000) }),
+        await retryDeletionCleanup(a.db, kv, {
+          now: new Date(Date.now() + 600_000),
+          manifestIds: [id],
+        }),
       ).toMatchObject({ completed: 0, failed: 0, guard: { tripped: [{ reason: 'clock-skew' }] } })
-      const result = await retryDeletionCleanup(a.db, kv)
+      // 只处理本用例的清单：不限范围时会完成并删除并行的 deletion.test 留下的清单
+      const result = await retryDeletionCleanup(a.db, kv, { manifestIds: [id] })
       expect(result.guard.tripped).toContainEqual(
         expect.objectContaining({ reason: 'rows-out-of-range' }),
       )
       expect(await a.db.$client`select id from verification where id=${id}`).toHaveLength(1)
     } finally {
       await a.db.$client`delete from verification where id=${id}`
+    }
+  })
+
+  // 生产 cron 不传 workspaceIds：个人空间候选查询须与加入该选项前逐字相同（文本取自加入前的实现）。
+  // 第三行是原实现中 workspaceId 的空片段，只剩缩进空白；用 ${''} 保留这些行尾空格
+  const SHARE_CARD_CANDIDATES = `select o.id from organization o
+    where o.is_personal and o.deleted_at is not null
+      ${''}
+      and not exists(select 1 from audit_log l where l.workspace_id=o.id
+        and l.action='workspace.share-cards.cleanup.completed')
+      and o.deleted_at>=$1 and o.deleted_at<=now()
+    order by o.deleted_at, o.id
+    limit $2`
+  const shareCardCandidates = (queries: { query: string; params: unknown[] }[]) => {
+    const found = queries.filter((q) => q.query.startsWith('select o.id from organization o'))
+    queries.length = 0
+    expect(found).toHaveLength(1)
+    return found[0] as (typeof queries)[0]
+  }
+
+  it('personal share cards: without workspaceIds the candidate query is unchanged', async () => {
+    const { db, queries } = recordingDb()
+    // 回调全部失败：不写完成标记、不改动任何数据，只是把别的用例的空间 id 交给这个 mock
+    const cleanupShareCards = vi.fn(async (_workspaceId: string) => {
+      throw new Error('read only')
+    })
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      // cleanup-scope: unscoped-ok 回调全部失败，不写完成标记，不改动任何数据
+      expect(await purgeDeletedPersonalWorkspaceShareCards(db, cleanupShareCards)).toMatchObject({
+        cleaned: 0,
+        remaining: 0,
+      })
+    } finally {
+      error.mockRestore()
+      await db.$client.end()
+    }
+    const candidates = shareCardCandidates(queries)
+    expect(candidates.query).toBe(SHARE_CARD_CANDIDATES)
+    // postgres.js 把数字参数序列化为文本
+    expect(candidates.params).toEqual([BULK_JOB_TIME_FLOOR.toISOString(), '20'])
+  })
+
+  it('personal share cards: workspaceIds only narrows candidates; an earlier deleted workspace outside the scope is untouched', async () => {
+    const { db, queries } = recordingDb()
+    const a = app()
+    const outside = await actor(a, 'share-scope-outside')
+    const inside = await actor(a, 'share-scope-inside')
+    deletedIds.push(outside.id, inside.id)
+    for (const target of [outside, inside]) await deleteAccount(target.options)
+    // 范围外的空间删除得更早，不限范围时会先被选中
+    await a.db
+      .$client`update organization set deleted_at=now()-interval '1 minute' where id=${outside.id}`
+    const cleanupShareCards = vi.fn(async (_workspaceId: string) => {})
+    const marks = (workspaceId: string) => a.db
+      .$client`select id from audit_log where workspace_id=${workspaceId}
+      and action='workspace.share-cards.cleanup.completed'`
+    try {
+      expect(
+        await purgeDeletedPersonalWorkspaceShareCards(db, cleanupShareCards, undefined, {
+          workspaceIds: [inside.id],
+        }),
+      ).toMatchObject({ cleaned: 1, failed: 0 })
+      // 收窄后只多一个 id 条件，其余文本不变；上限仍是全局常量
+      const scoped = shareCardCandidates(queries)
+      expect(scoped.query).toBe(
+        SHARE_CARD_CANDIDATES.replace(
+          'o.deleted_at<=now()\n',
+          'o.deleted_at<=now() and o.id in ($2)\n',
+        ).replace('limit $2', 'limit $3'),
+      )
+      expect(scoped.params).toEqual([BULK_JOB_TIME_FLOOR.toISOString(), inside.id, '20'])
+      expect(cleanupShareCards.mock.calls).toEqual([[inside.id]])
+      expect(await marks(inside.id)).toHaveLength(1)
+      expect(await marks(outside.id)).toHaveLength(0)
+      // 空范围不选任何空间
+      expect(
+        await purgeDeletedPersonalWorkspaceShareCards(db, cleanupShareCards, undefined, {
+          workspaceIds: [],
+        }),
+      ).toMatchObject({ cleaned: 0 })
+      expect(shareCardCandidates(queries).query).toContain('o.deleted_at<=now() and false\n')
+      expect(cleanupShareCards).toHaveBeenCalledTimes(1)
+      expect(await marks(outside.id)).toHaveLength(0)
+    } finally {
+      await db.$client.end()
+    }
+  })
+
+  // 生产 cron 不传 userIds：已删号用户的候选查询须与加入该选项前逐字相同（文本取自加入前的实现）
+  const DELETED_USERS = `
+    select u.id from "user" u where u.email='deleted+'||u.id::text||'@invalid' and (
+      exists(select 1 from ai_conversation c join organization o on o.id=c.workspace_id
+        where c.user_id=u.id and not o.is_personal)
+      or exists(select 1 from ai_task t join organization o on o.id=t.workspace_id
+        where t.user_id=u.id and not o.is_personal)
+      or exists(select 1 from studio_work w join organization o on o.id=w.workspace_id
+        where w.user_id=u.id and not o.is_personal))
+    order by u.id`
+  const deletedUsers = (queries: { query: string; params: unknown[] }[]) => {
+    const found = queries.filter((q) => q.query.includes('select u.id from "user" u'))
+    queries.length = 0
+    expect(found).toHaveLength(1)
+    return found[0] as (typeof queries)[0]
+  }
+
+  it('deleted users: without userIds the candidate query is unchanged', async () => {
+    const { db, queries } = recordingDb()
+    try {
+      // cleanup-scope: unscoped-ok 批次上限为 0，只执行候选查询，不删除任何内容
+      const result = await purgeDeletedUserAiContent(db, { maxBatches: 0 })
+      expect(result).toMatchObject({ messages: 0, conversations: 0, tasks: 0 })
+    } finally {
+      await db.$client.end()
+    }
+    const candidates = deletedUsers(queries)
+    expect(candidates.query).toBe(DELETED_USERS)
+    expect(candidates.params).toEqual([])
+  })
+
+  it('deleted users: userIds only narrows candidates; an earlier deleted user outside the scope keeps their content', async () => {
+    const { db, queries } = recordingDb()
+    const a = app()
+    const owner = await actor(a, 'users-scope-owner')
+    // 先注册的用户 id 更小（UUIDv7），不限范围时会先被处理
+    const outside = await actor(a, 'users-scope-outside')
+    const inside = await actor(a, 'users-scope-inside')
+    deletedIds.push(outside.id, inside.id)
+    const id = await team(a, [
+      { id: owner.id, role: 'owner' },
+      { id: outside.id, role: 'member' },
+      { id: inside.id, role: 'member' },
+    ])
+    for (const member of [outside, inside]) {
+      await content(a, id, member.id)
+      await deleteAccount(member.options)
+    }
+    try {
+      expect(
+        await purgeDeletedUserAiContent(db, { maxBatches: 1, userIds: [inside.id] }),
+      ).toMatchObject({ users: 1, conversations: 1, tasks: 1, remaining: false })
+      // 收窄后只多一个 id 条件，其余文本不变
+      const scoped = deletedUsers(queries)
+      expect(scoped.query).toBe(
+        DELETED_USERS.replace('o.is_personal))\n', 'o.is_personal)) and u.id in ($1)\n'),
+      )
+      expect(scoped.params).toEqual([inside.id])
+      expect(await counts(a, id, inside.id)).toMatchObject({ conversations: 0, tasks: 0 })
+      expect(await counts(a, id, outside.id)).toMatchObject({ conversations: 1, tasks: 1 })
+      // 空范围不选任何用户
+      expect(await purgeDeletedUserAiContent(db, { userIds: [] })).toMatchObject({ users: 0 })
+      expect(deletedUsers(queries).query).toContain('o.is_personal)) and false\n')
+      expect(await counts(a, id, outside.id)).toMatchObject({ conversations: 1, tasks: 1 })
+      expect(await purgeDeletedUserAiContent(a.db, { userIds: [outside.id] })).toMatchObject({
+        users: 1,
+        conversations: 1,
+        tasks: 1,
+      })
+    } finally {
+      await db.$client.end()
+    }
+  })
+
+  // 生产 cron 不传 manifestIds：两条候选查询须与加入该选项前逐字相同（文本取自加入前的实现）
+  const RETRY_EXPIRED = `
+    delete from verification where id in (select id from verification
+      where identifier like $1 and expires_at>=$2 and expires_at<=now()
+      order by expires_at, id limit $3)
+    returning id`
+  const RETRY_LIVE = `
+    select id,value from verification where identifier like $1 and expires_at>now()
+    order by expires_at, id limit $2`
+  const retryCandidates = (queries: { query: string; params: unknown[] }[]) => {
+    const found = queries.filter((q) =>
+      /delete from verification where id in|select id,value/.test(q.query),
+    )
+    queries.length = 0
+    expect(found).toHaveLength(2)
+    return found as [(typeof queries)[0], (typeof queries)[0]]
+  }
+
+  it('deletion credential manifests: without manifestIds the candidate queries are unchanged', async () => {
+    // 单连接上手动开启事务，先建同名临时表遮蔽真表（临时表在 search_path 中优先），最后回滚。
+    // 不限范围的过期删除（delete … returning）只作用于空的临时表：既不改动数据，也不会在回滚前
+    // 锁住全库已到期的清单行、阻塞并行文件对这些行的修改。缓存删除全部失败，作为第二道保险。
+    // app 账号没有建临时表的权限，这里用 migrator 连接；查询文本与账号无关。
+    // 建表（like verification）会在事务期间对真表 verification 持有 AccessShareLock，
+    // 同时跑迁移（需要更强的表锁）会被挡住，直到本用例回滚。
+    const { db, queries } = recordingDb({ max: 1, migrator: true })
+    const kv = { delete: vi.fn(async () => Promise.reject(new Error('read only'))) }
+    // 真表中一个已过期的清单：调用期间必须未被加锁，回滚后必须仍在
+    const id = newId()
+    await db.$client`insert into verification (id,identifier,value,expires_at,created_at,updated_at)
+      values (${id},${DELETION_CLEANUP_PREFIX + id},'[]',now()-interval '1 minute',now(),now())`
+    const other = app().db
+    await db.$client`begin`
+    try {
+      await db.$client`create temp table verification (like verification including all) on commit drop`
+      queries.length = 0
+      // cleanup-scope: unscoped-ok 只作用于回滚的事务内的空临时表，缓存删除全部失败，不改动、不锁住任何真实行
+      expect(await retryDeletionCleanup(db, kv)).toMatchObject({ completed: 0, failed: 0 })
+      // 事务仍未结束：另一个连接能立即锁住真表中已到期的清单，说明这次调用没有锁住它
+      expect(
+        await other.$client`select id from verification where id=${id} for update nowait`,
+      ).toHaveLength(1)
+    } finally {
+      await db.$client`rollback`
+    }
+    expect(await db.$client`select id from verification where id=${id}`).toHaveLength(1)
+    await db.$client`delete from verification where id=${id}`
+    const [expired, live] = retryCandidates(queries)
+    expect(expired.query).toBe(RETRY_EXPIRED)
+    // postgres.js 把数字参数序列化为文本
+    expect(expired.params).toEqual([
+      `${DELETION_CLEANUP_PREFIX}%`,
+      BULK_JOB_TIME_FLOOR.toISOString(),
+      String(DELETION_CLEANUP_CAP),
+    ])
+    expect(live.query).toBe(RETRY_LIVE)
+    expect(live.params).toEqual([`${DELETION_CLEANUP_PREFIX}%`, expect.any(String)])
+    await db.$client.end()
+  })
+
+  it('deletion credential manifests: manifestIds only narrows candidates; other manifests and keys are untouched', async () => {
+    const { db, queries } = recordingDb()
+    const manifest = async (expiresIn: string, key: string) => {
+      const id = newId()
+      await db.$client`insert into verification (id,identifier,value,expires_at,created_at,updated_at)
+        values (${id},${DELETION_CLEANUP_PREFIX + id},${JSON.stringify([key])},now()+${expiresIn}::interval,now(),now())`
+      return id
+    }
+    const ids = {
+      expiredIn: await manifest('-1 minute', 'k-expired-in'),
+      expiredOut: await manifest('-1 minute', 'k-expired-out'),
+      liveIn: await manifest('1 hour', 'k-live-in'),
+      liveOut: await manifest('1 hour', 'k-live-out'),
+    }
+    const exists = async (id: string) =>
+      (await db.$client`select id from verification where id=${id}`).length === 1
+    try {
+      const kv = { delete: vi.fn(async (_key: string) => {}) }
+      const manifestIds = [ids.expiredIn, ids.liveIn]
+      expect(await retryDeletionCleanup(db, kv, { manifestIds })).toMatchObject({
+        completed: 1,
+        failed: 0,
+      })
+      // 收窄后两条查询各多一个 id 条件，其余文本不变
+      const [expired, live] = retryCandidates(queries)
+      expect(expired.query).toBe(`
+    delete from verification where id in (select id from verification
+      where identifier like $1 and expires_at>=$2 and expires_at<=now() and id in ($3,$4)
+      order by expires_at, id limit $5)
+    returning id`)
+      expect(expired.params.slice(2, 4)).toEqual(manifestIds)
+      expect(live.query).toBe(`
+    select id,value from verification where identifier like $1 and expires_at>now() and id in ($2,$3)
+    order by expires_at, id limit $4`)
+      expect(live.params.slice(1, 3)).toEqual(manifestIds)
+      // 缓存删除与过期删除只针对范围内的清单
+      expect(kv.delete.mock.calls).toEqual([['auth:k-live-in']])
+      expect(await exists(ids.expiredIn)).toBe(false)
+      expect(await exists(ids.liveIn)).toBe(false)
+      expect(await exists(ids.expiredOut)).toBe(true)
+      expect(await exists(ids.liveOut)).toBe(true)
+      // 空范围不选任何清单
+      expect(await retryDeletionCleanup(db, kv, { manifestIds: [] })).toMatchObject({
+        completed: 0,
+        failed: 0,
+      })
+      const [emptyExpired, emptyLive] = retryCandidates(queries)
+      expect(emptyExpired.query).toContain('now() and false\n')
+      expect(emptyLive.query).toContain('now() and false\n')
+      expect(kv.delete).toHaveBeenCalledTimes(1)
+    } finally {
+      await db.$client`delete from verification where id in ${db.$client(Object.values(ids))}`
+      await db.$client.end()
     }
   })
 })

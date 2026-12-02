@@ -289,7 +289,8 @@ export function SubjectChatView({
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="size-8 text-muted-foreground"
+                // 触屏上外观保持 32（抵消 icon 档的触屏 44），点击区域由 Button 扩到 44×44
+                className="size-8 pointer-coarse:size-8 text-muted-foreground"
                 aria-label={m.subject_chat_history()}
               >
                 <History aria-hidden />
@@ -326,7 +327,9 @@ export function SubjectChatView({
           variant="ghost"
           size="icon"
           className={
-            history ? 'size-8 text-muted-foreground max-md:hidden' : 'size-8 text-muted-foreground'
+            history
+              ? 'size-8 pointer-coarse:size-8 text-muted-foreground max-md:hidden'
+              : 'size-8 pointer-coarse:size-8 text-muted-foreground'
           }
           aria-label={m.subject_chat_new()}
           disabled={!canStartNew}
@@ -379,7 +382,7 @@ export function SubjectChatView({
       }
       {...shellProps(shell)}
     >
-      <div data-subject-type={subject.type} className="flex min-w-0 flex-col gap-3.5">
+      <div data-subject-type={subject.type} className="flex min-w-0 flex-col gap-4">
         <FormAlert message={loadError} />
         {loading || !session ? (
           <p role="status" className="text-muted-foreground">

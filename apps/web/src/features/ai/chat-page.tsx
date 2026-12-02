@@ -107,7 +107,7 @@ function ChatPageHeader({ session }: { session: ChatSession }) {
         to="/app/$slug/chat"
         params={{ slug: session.slug }}
         aria-label={m.chat_ui_all_chats()}
-        className="flex h-7 shrink-0 items-center gap-1 rounded-lg pr-2 pl-1 text-body text-muted-foreground outline-none hover:bg-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-(--focus-ring) max-sm:size-9 max-sm:justify-center max-sm:p-0"
+        className="flex h-7 shrink-0 items-center gap-1 rounded-lg pr-2 pl-1 text-body text-muted-foreground outline-none hover:bg-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-(--focus-ring) max-sm:size-9 max-sm:justify-center max-sm:p-0 pointer-coarse:h-11 pointer-coarse:max-sm:size-11"
       >
         <ChevronLeft aria-hidden className="size-4" strokeWidth={1.5} />
         <span className="max-sm:hidden">{m.chat_ui_all_chats()}</span>
@@ -169,7 +169,7 @@ export function ChatPage({
 
   return (
     <div
-      className="mx-auto flex min-h-chat-page w-full min-w-0 max-w-180 flex-col gap-5"
+      className="mx-auto flex min-h-chat-page w-full min-w-0 max-w-180 flex-col gap-6"
       data-chat-page=""
     >
       <ChatPageHeader session={session} />
@@ -183,7 +183,7 @@ export function ChatPage({
       />
       <div
         className={cn(
-          'sticky bottom-0 z-(--z-sticky) -mx-1 px-1 pt-2 pb-5',
+          'sticky bottom-0 z-(--z-sticky) -mx-1 px-1 pt-2 pb-4',
           inShell ? 'bg-surface-2' : 'bg-background',
         )}
       >

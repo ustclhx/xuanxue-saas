@@ -1,4 +1,12 @@
-import { cn, Label, Select, SelectContent, SelectItem, SelectTrigger } from '@xuanxue/ui'
+import {
+  cn,
+  Label,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  touchHitClass,
+} from '@xuanxue/ui'
 import { useId } from 'react'
 import {
   creditEstimate,
@@ -47,7 +55,12 @@ export function ModelPicker({
           <SelectTrigger
             id={id}
             variant="borderless"
-            className="min-w-0 max-w-48 px-2 font-medium text-caption"
+            // 紧凑触发器外观 28 不变，触屏上点击区域以触发器为中心扩到 44（紧凑密度的独立控件只扩点击区域，
+            // add-ui-touch-targets 方案第 4 点、#576 设计师评审）；定位只在触屏上加，鼠标设备不变
+            className={cn(
+              'min-w-0 max-w-48 px-2 font-medium text-caption pointer-coarse:relative',
+              touchHitClass,
+            )}
             placeholder={MODEL_PICKER_COPY.label}
             valueLabel={current?.key}
           />

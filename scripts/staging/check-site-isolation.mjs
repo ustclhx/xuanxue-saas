@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
+import { isMain } from '../lib/is-main.mjs'
 import {
   parseJsonc,
   parsePlausibleSites,
@@ -29,6 +30,8 @@ export function expectedFromWrangler(environment, root = repoRoot) {
   const siteOrigins = (config.env?.[environment]?.routes ?? [])
     .filter((route) => route?.custom_domain && typeof route.pattern === 'string')
     .map((route) => `https://${route.pattern}`)
+  // pvuv 是附加统计，不随漏斗工具的选择变化，只随 features.analytics = false 关闭（add-growth-autoprovision 决策 7）。
+  const pvuv = analytics !== 'false'
   return {
     siteOrigins,
     marketing: !/marketing:\s*\{\s*enabled:\s*false/.test(template),
@@ -36,8 +39,13 @@ export function expectedFromWrangler(environment, root = repoRoot) {
     plausibleDomain: plausible ? (vars.PLAUSIBLE_DOMAIN ?? '') : '',
     plausibleHost: plausible ? (vars.PLAUSIBLE_HOST ?? '') : '',
     plausibleSites: plausible ? (vars.PLAUSIBLE_SITES ?? '') : '',
+    pvuvSite: pvuv ? (vars.PVUV_SITE ?? '') : '',
+    pvuvSites: pvuv ? (vars.PVUV_SITES ?? '') : '',
   }
 }
+
+const PVUV_SCRIPT = /(?:^|\/\/)(?:www\.)?pvuv\.ai\/f\.js\b/i
+const PVUV_SCRIPT_ORIGIN = 'https://www.pvuv.ai'
 
 function attributes(tag) {
   const result = {}
@@ -71,6 +79,19 @@ export function inspectHtml(html) {
       /<script\b[^>]*\bid\s*=\s*["']xuanxue-plausible["'][^>]*>([\s\S]*?)<\/script>/i.exec(
         head,
       )?.[1],
+    // 模板的 pvuv 配置（apps/web features/analytics/pvuv.ts），浏览器在 DNT / GPC 检查后按访问域名插入 f.js。
+    pvuvConfig: /<script\b[^>]*\bid\s*=\s*["']xuanxue-pvuv["'][^>]*>([\s\S]*?)<\/script>/i.exec(
+      head,
+    )?.[1],
+    // 会加载 pvuv f.js 的来源：静态脚本、项目自有的内联加载器，以及模板配置；多于一个就会重复统计。
+    pvuvLoaders: [...head.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)].filter(
+      ([, attrs = '', body = '']) => {
+        const { src, id } = attributes(attrs)
+        if (id === 'xuanxue-pvuv') return true
+        if (src) return PVUV_SCRIPT.test(src)
+        return PVUV_SCRIPT.test(body)
+      },
+    ).length,
   }
 }
 
@@ -82,6 +103,46 @@ export function sitemapUrls(xml) {
   }
 }
 
+/**
+ * pvuv（add-growth-autoprovision 决策 7）：按被检查的访问域名核对 #xuanxue-pvuv 解析出的 site。
+ * 本环境没有 pvuv 配置时页面不得出现这段配置；同一页面只能有一个 f.js 来源（项目自有实现与模板实现不能同时开）。
+ */
+export function pvuvProblems(html, { pvuvSite = '', pvuvSites = '', hostname }) {
+  const problems = []
+  if (html.pvuvLoaders > 1)
+    problems.push(`/: found ${html.pvuvLoaders} pvuv loaders (f.js), expected at most one`)
+  const parsed = parsePlausibleSites(pvuvSites)
+  if (parsed.error) {
+    problems.push(`PVUV_SITES ${parsed.error}`)
+    return problems
+  }
+  const configured = Boolean(pvuvSite.trim()) || Object.keys(parsed.sites).length > 0
+  const expected = resolvePlausibleSite(parsed.sites, pvuvSite.trim(), hostname)
+  if (!configured) {
+    if (html.pvuvConfig !== undefined)
+      problems.push('/: pvuv config present but this environment has no pvuv site')
+    return problems
+  }
+  let config
+  try {
+    config = JSON.parse(html.pvuvConfig ?? '')
+  } catch {
+    problems.push('/: pvuv config missing or invalid')
+    return problems
+  }
+  const site = resolvePlausibleSite(config.sites ?? {}, config.fallback ?? '', hostname)
+  if (site !== expected)
+    problems.push(
+      `/: pvuv site for ${hostname} is ${site || '(none)'}, not ${expected || '(none)'}`,
+    )
+  if (
+    !URL.canParse(config.scriptUrl ?? '') ||
+    new URL(config.scriptUrl).origin !== PVUV_SCRIPT_ORIGIN
+  )
+    problems.push(`/: pvuv script ${config.scriptUrl} is not on ${PVUV_SCRIPT_ORIGIN}`)
+  return problems
+}
+
 export async function checkSiteIsolation({
   baseUrl,
   appUrl,
@@ -89,6 +150,8 @@ export async function checkSiteIsolation({
   plausibleDomain = '',
   plausibleHost = '',
   plausibleSites = '',
+  pvuvSite = '',
+  pvuvSites = '',
   marketing = true,
   fetchImpl = fetch,
   write = console.error,
@@ -212,6 +275,7 @@ export async function checkSiteIsolation({
           problems.push(`/: Plausible script ${config.scriptUrl} is not on ${plausibleHost}`)
       }
     }
+    problems.push(...pvuvProblems(html, { pvuvSite, pvuvSites, hostname }))
   }
 
   // 关闭营销站的项目没有 llms.txt；存在时内容必须指向本站。
@@ -233,7 +297,7 @@ export async function checkSiteIsolation({
   return problems
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   const [environment, baseUrl] = process.argv.slice(2)
   if (!environment || !baseUrl) {
     console.error('usage: check-site-isolation.mjs <staging|production> <base-url>')

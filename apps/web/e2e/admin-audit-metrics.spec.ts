@@ -1,14 +1,17 @@
 import { randomUUID } from 'node:crypto'
 import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
 import { loadEnv } from 'vite'
 import { fixtureDb, register, simulateClientIp } from './fixtures.ts'
 import { stubTurnstile } from './turnstile.ts'
 
 test('管理员查询审计分页与指标日期范围，页面显示数据截止时间', async ({ page }) => {
+  // CI（Nightly 11-22～11-30）实测 18.6–24.3 秒，最高超过默认 30 秒预算的 80%（#391）
+  test.slow()
   const sql = fixtureDb()
   const require = createRequire(new URL('../../../packages/db/package.json', import.meta.url))
-  const local = loadEnv('worktree', new URL('../../../', import.meta.url).pathname, '')
+  const local = loadEnv('worktree', fileURLToPath(new URL('../../../', import.meta.url)), '')
   const migrator = (require('postgres') as (url: string) => typeof sql)(
     local.MIGRATION_DATABASE_URL ?? '',
   )

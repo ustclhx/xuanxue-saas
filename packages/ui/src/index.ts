@@ -207,6 +207,18 @@ export {
   type MessageFeedbackShareLabels,
   type MessageFeedbackValue,
 } from './components/message-feedback.tsx'
+// 页面状态组件（openspec add-ui-state-components，设计稿 D5）：空状态、骨架屏与错误块，文案无默认值
+export {
+  EmptyState,
+  type EmptyStateProps,
+  ErrorState,
+  type ErrorStateProps,
+  type ErrorStateRetry,
+  Skeleton,
+  SkeletonGroup,
+  type SkeletonGroupProps,
+  type SkeletonProps,
+} from './components/page-states.tsx'
 export {
   Pagination,
   type PaginationLabels,
@@ -374,5 +386,16 @@ export {
 export type { IconComponent, IconName } from './lib/icon-context.tsx'
 export type { ShapeVariant } from './lib/shape-context.tsx'
 export type { SizeVariant } from './lib/size-context.tsx'
+// 触屏点击区域类名（add-ui-touch-targets）：页面里自写的小目标（文字链接、紧凑触发器）在粗指针下扩到 44。
+// 使用方须在触屏上是定位元素（如 `pointer-coarse:relative`），见 size-context.tsx 的说明
+export { touchHitClass, touchHitYClass } from './lib/size-context.tsx'
+// 字号阶梯数据（只读常量）：预览页按 default / compact 两档并排展示全部角色
+export {
+  type TypeScaleRole,
+  typeClasses,
+  typeScaleRoles,
+  typeStyles,
+  wideTypeStyles,
+} from './lib/type-scale.ts'
 export { cn } from './lib/utils.ts'
 export { type ShareCardTheme, shareCardThemes } from './share-card-theme.ts'

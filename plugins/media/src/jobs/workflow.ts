@@ -4,10 +4,12 @@ import {
   createTaskMediaProvider,
   getMediaOutputHosts,
   type MediaRuntimeEnv,
+  mediaAttemptRequest,
+  readEnabledMediaProviders,
   readMediaTaskInput,
 } from '@xuanxue/ai'
 import { getMediaProviders, MEDIA_MAX_FILE_BYTES, MEDIA_OUTPUT_MIME_TYPES } from '@xuanxue/config'
-import { createDb } from '@xuanxue/db'
+import { createDb, dbSettingStore } from '@xuanxue/db'
 import { getEntitlements } from '@xuanxue/entitlements'
 import { createCloudflareWorkflowStep } from '@xuanxue/platform/cloudflare'
 import { type JobObserver, newRequestId, withLogContext } from '@xuanxue/shared/log'
@@ -60,10 +62,15 @@ class AiMediaWorkflowBase extends WorkflowEntrypoint<MediaWorkflowEnv, AiMediaPa
             faultEnv: this.env,
             callbackOrigin: templateConfig.app.url,
             callbackSecret: this.env.MEDIA_WEBHOOK_SECRET ?? '',
-            provider: (task) =>
-              createTaskMediaProvider(this.env, task, getMediaProviders(templateConfig)),
+            provider: (task) => createTaskMediaProvider(this.env, task),
+            enabledProviders: () =>
+              readEnabledMediaProviders(
+                { store: dbSettingStore(db) },
+                getMediaProviders(templateConfig),
+              ),
             params: async (task) => {
-              const input = readMediaTaskInput(task)
+              // 当前尝试的参数：切换后为备用模型按 paramMap 改名并校验过的副本。
+              const input = mediaAttemptRequest(task)
               const params = { ...input.params }
               for (const name of input.fileParams) {
                 params[name] = await getFileDownload(db, createCloudflareStorage(this.env), {

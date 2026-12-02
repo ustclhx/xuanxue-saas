@@ -3,11 +3,13 @@ import {
   createFalMediaProvider,
   initialMediaFaultProof,
   MEDIA_HOLD_SWEEP_BUFFER_MS,
+  type MediaFailoverSnapshot,
   type MediaFaultMode,
   type MediaProvider,
   type MediaWebhook,
   mediaCallbackUrl,
   mediaFaultPolicy,
+  nextMediaCandidate,
   readMediaFault,
   settleMediaTask,
   updateMediaFaultProof,
@@ -24,10 +26,12 @@ import {
   file,
   member as membership,
   scoped,
+  setting,
 } from '@xuanxue/db'
 import { DEFAULT_FREE_FEATURES } from '@xuanxue/entitlements'
 import { createCloudflareRateLimiter, createCloudflareWorkflow } from '@xuanxue/platform/cloudflare'
 import { AppError, newId } from '@xuanxue/shared'
+import { eq } from 'drizzle-orm'
 import { afterAll, describe, expect, it } from 'vitest'
 import {
   handleMediaCancel,
@@ -120,7 +124,7 @@ async function model(
   })
   return key
 }
-async function faultModel(mode: MediaFaultMode) {
+async function faultModel(mode: MediaFaultMode, maxImages = 2) {
   const key = `acceptance-fault-${MODEL_PREFIX}${newId()}`
   const workers = mode.startsWith('workers-')
   await db.insert(aiModel).values({
@@ -135,7 +139,7 @@ async function faultModel(mode: MediaFaultMode) {
       properties: {
         prompt: { type: 'string', minLength: 1 },
         image_size: { type: 'string', enum: ['square', 'landscape_4_3'] },
-        num_images: { type: 'integer', minimum: 1, maximum: 2 },
+        num_images: { type: 'integer', minimum: 1, maximum: maxImages },
       },
       'x-acceptance-fault': { mode },
     },
@@ -1378,5 +1382,722 @@ describe.skipIf(!templateConfig.plugins.media || studioModes.length === 0)('Stud
       submitStudioCreation(data, { ...workspace, workspaceReadOnly: true }, options),
     ).rejects.toMatchObject({ code: 'WORKSPACE_READ_ONLY', status: 403 })
     await expectNoMediaReservation(who.workspaceId)
+  })
+})
+
+// add-media-provider-fallback 5.1 / 5.3：受理时的候选筛选与回调归属。
+describe.skipIf(!templateConfig.plugins.media)('media provider failover', () => {
+  async function withProviders<T>(providers: string[], run: () => Promise<T>): Promise<T> {
+    const media = templateConfig.plugins.media
+    if (!media) throw new Error('The media plugin must be enabled')
+    const enabled = media.providers
+    Object.defineProperty(media, 'providers', { value: providers, configurable: true })
+    try {
+      return await run()
+    } finally {
+      Object.defineProperty(media, 'providers', { value: enabled, configurable: true })
+    }
+  }
+  /** 主模型（fal，3 积分）+ Replicate 备用（9 积分，prompt 改名为 text）。 */
+  async function chain(backupSchema?: Record<string, unknown>) {
+    const primary = await model()
+    const backup = await model(
+      {},
+      'replicate',
+      'image',
+      backupSchema ?? {
+        type: 'object',
+        required: ['text'],
+        properties: {
+          text: { type: 'string', minLength: 1 },
+          num_images: { type: 'integer', minimum: 1, maximum: 4 },
+        },
+      },
+    )
+    // 备用更贵且已停用：仍可作为备用执行，用户只看到并支付主模型。
+    await sql`update ai_model set pricing=${JSON.stringify({ mode: 'per_call', credits: 9 })}::jsonb,
+      enabled=false where key=${backup}`
+    await sql`update ai_model set fallbacks=${JSON.stringify([{ modelKey: backup, paramMap: { prompt: 'text' } }])}::jsonb
+      where key=${primary}`
+    return { primary, backup }
+  }
+  const replicateEnv = {
+    MEDIA_WEBHOOK_SECRET: SECRET,
+    REPLICATE_API_TOKEN: 'fixture-only',
+    REPLICATE_WEBHOOK_SECRET: 'fixture-only',
+  }
+
+  it('主服务商未配置：直接由已配置的备用执行，定价快照、参数上限与预扣仍取主模型', async () => {
+    const who = await account('failover-unconfigured')
+    const { primary, backup } = await chain()
+    const { deps } = dependencies()
+    const { providerFactory: _factory, ...realDeps } = deps
+    realDeps.env = replicateEnv
+    const taskId = await withProviders(['fal', 'replicate'], () =>
+      submitted(who, primary, realDeps),
+    )
+    const task = await scoped(db, who.workspaceId).findById(aiTask, taskId)
+    expect(task).toMatchObject({
+      modelKey: primary,
+      provider: 'replicate',
+      providerRequestKey: taskId,
+      pricing: { mode: 'per_call', credits: 3 },
+    })
+    expect(task.providerAttempts).toEqual([
+      {
+        provider: 'replicate',
+        modelKey: backup,
+        providerModelId: 'fal-ai/fixture',
+        at: expect.any(String),
+      },
+    ])
+    expect(task.input).toMatchObject({
+      params: { prompt: 'fixture', num_images: 1 },
+      unitsLimit: 1,
+      failover: {
+        candidates: [
+          { modelKey: backup, provider: 'replicate', params: { text: 'fixture', num_images: 1 } },
+        ],
+        skipped: [
+          {
+            modelKey: primary,
+            provider: 'fal',
+            failure: { kind: 'unavailable', code: 'AI_PROVIDER_NOT_CONFIGURED' },
+          },
+        ],
+      },
+    })
+    expect(await getCreditBalance(db, who.workspaceId)).toMatchObject({ available: 97, held: 3 })
+  })
+
+  it('备用的计量字段表达不了主模型数量时跳过（param_unsupported），主模型照常受理', async () => {
+    const who = await account('failover-units')
+    // 未标注的计量字段（unitsParam）按标准张数对应：主模型 1 张换算到 count，备用至少 2 张，无法表达。
+    const { primary, backup } = await chain({
+      type: 'object',
+      required: ['text'],
+      properties: {
+        text: { type: 'string', minLength: 1 },
+        count: { type: 'integer', minimum: 2, maximum: 4, default: 4 },
+        num_images: { type: 'integer', minimum: 1, maximum: 4 },
+      },
+      'x-media': { unitsParam: 'count' },
+    })
+    const { deps } = dependencies()
+    const taskId = await withProviders(['fal', 'replicate'], () => submitted(who, primary, deps))
+    const task = await scoped(db, who.workspaceId).findById(aiTask, taskId)
+    expect(task.provider).toBe('fal')
+    expect(task.input).toMatchObject({
+      unitsLimit: 1,
+      failover: {
+        candidates: [{ modelKey: primary }],
+        skipped: [
+          {
+            modelKey: backup,
+            provider: 'replicate',
+            failure: { kind: 'rejected_input', code: 'param_unsupported' },
+            params: ['num_outputs'],
+          },
+        ],
+      },
+    })
+    expect((task.input.failover as { candidates: unknown[] }).candidates).toHaveLength(1)
+  })
+
+  // provider-compatible-media-params D4：规格「计量不相等时跳过」——备用少生成同样跳过。
+  it('备用固定生成 1 张：主模型要 2 张时跳过（param_unsupported），要 1 张时可用', async () => {
+    const who = await account('failover-units-fewer')
+    const { primary, backup } = await chain({
+      type: 'object',
+      required: ['text'],
+      properties: { text: { type: 'string', minLength: 1 } },
+    })
+    const { deps } = dependencies()
+    const failover = async (num_images: number) => {
+      const res = await withProviders(['fal', 'replicate'], () =>
+        submit(who, primary, deps, { prompt: 'fixture', num_images }),
+      )
+      expect(res.status).toBe(202)
+      const { taskId } = (await res.json()) as { taskId: string }
+      const task = await scoped(db, who.workspaceId).findById(aiTask, taskId)
+      return task.input.failover as { candidates: { modelKey: string }[]; skipped: unknown[] }
+    }
+    const two = await failover(2)
+    expect(two.candidates.map(({ modelKey }) => modelKey)).toEqual([primary])
+    expect(two.skipped).toEqual([
+      expect.objectContaining({
+        modelKey: backup,
+        failure: { kind: 'rejected_input', code: 'param_unsupported' },
+        params: ['num_outputs'],
+      }),
+    ])
+    const one = await failover(1)
+    expect(one.candidates.map(({ modelKey }) => modelKey)).toEqual([primary, backup])
+  })
+
+  // provider-compatible-media-params 3.1：规格「切换时的参数换算」。
+  const prompt = { type: 'string', minLength: 1, 'x-standard': { param: 'prompt' } }
+  const ratios = (values: string[], defaultValue = values[0]) => ({
+    type: 'string',
+    enum: values,
+    default: defaultValue,
+    'x-standard': { param: 'aspect_ratio' },
+  })
+  async function fallbackChain(
+    kind: 'image' | 'video',
+    primarySchema: Record<string, unknown>,
+    backups: { provider: string; schema: Record<string, unknown> }[],
+  ) {
+    const primary = await model({}, 'fal', kind, primarySchema)
+    const keys: string[] = []
+    for (const backup of backups) keys.push(await model({}, backup.provider, kind, backup.schema))
+    await sql`update ai_model set fallbacks=${JSON.stringify(keys.map((modelKey) => ({ modelKey })))}::jsonb
+      where key=${primary}`
+    return { primary, backups: keys }
+  }
+  const failoverOf = async (who: { workspaceId: string }, taskId: string) =>
+    (await scoped(db, who.workspaceId).findById(aiTask, taskId)).input
+      .failover as MediaFailoverSnapshot
+
+  it('画面比例换算：fal image_size square → Replicate aspect_ratio 1:1，按主模型价格预扣', async () => {
+    const who = await account('failover-ratio')
+    const { primary, backups } = await fallbackChain(
+      'image',
+      {
+        type: 'object',
+        required: ['prompt'],
+        properties: {
+          prompt,
+          image_size: {
+            type: 'string',
+            enum: ['square_hd', 'square', 'landscape_16_9'],
+            default: 'landscape_16_9',
+            'x-standard': {
+              param: 'aspect_ratio',
+              values: { square: '1:1', landscape_16_9: '16:9' },
+            },
+          },
+          num_images: {
+            type: 'integer',
+            minimum: 1,
+            maximum: 2,
+            default: 1,
+            'x-standard': { param: 'num_outputs' },
+          },
+        },
+      },
+      [
+        {
+          provider: 'replicate',
+          schema: {
+            type: 'object',
+            required: ['prompt'],
+            properties: {
+              prompt,
+              aspect_ratio: ratios(['1:1', '16:9', '9:16']),
+              num_outputs: {
+                type: 'integer',
+                minimum: 1,
+                maximum: 4,
+                default: 1,
+                'x-standard': { param: 'num_outputs' },
+              },
+              output_format: { type: 'string', enum: ['webp', 'png'], default: 'webp' },
+            },
+            'x-media': { unitsParam: 'num_outputs' },
+          },
+        },
+      ],
+    )
+    const { deps } = dependencies()
+    const response = await withProviders(['fal', 'replicate'], () =>
+      submit(who, primary, deps, { prompt: 'fixture', image_size: 'square' }),
+    )
+    expect(response.status).toBe(202)
+    const { taskId } = (await response.json()) as { taskId: string }
+    const task = await scoped(db, who.workspaceId).findById(aiTask, taskId)
+    expect(task).toMatchObject({ provider: 'fal', pricing: { mode: 'per_call', credits: 3 } })
+    expect(task.input.params).toEqual({ prompt: 'fixture', image_size: 'square', num_images: 1 })
+    expect(await failoverOf(who, taskId)).toEqual({
+      candidates: [
+        expect.objectContaining({ modelKey: primary }),
+        {
+          modelKey: backups[0],
+          provider: 'replicate',
+          providerModelId: 'fal-ai/fixture',
+          params: { prompt: 'fixture', aspect_ratio: '1:1', num_outputs: 1, output_format: 'webp' },
+          fileParams: [],
+        },
+      ],
+      skipped: [],
+    })
+    expect(await getCreditBalance(db, who.workspaceId)).toMatchObject({ available: 97, held: 3 })
+  })
+
+  it('帧数与秒数换算：固定 5 秒的主模型切到 kie 时提交 duration "5"，帧数备用为 81 帧', async () => {
+    const who = await account('failover-duration')
+    const { primary, backups } = await fallbackChain(
+      'video',
+      {
+        type: 'object',
+        required: ['prompt'],
+        properties: { prompt },
+        'x-media': { fixedDuration: 5 },
+      },
+      [
+        {
+          provider: 'replicate',
+          schema: {
+            type: 'object',
+            required: ['prompt'],
+            properties: {
+              prompt,
+              num_frames: {
+                type: 'integer',
+                minimum: 81,
+                maximum: 121,
+                default: 81,
+                'x-standard': { param: 'duration', scale: 16, offset: 1, round: 'nearest' },
+              },
+            },
+          },
+        },
+        {
+          provider: 'kie',
+          schema: {
+            type: 'object',
+            required: ['prompt', 'duration'],
+            properties: {
+              prompt,
+              duration: { type: 'string', enum: ['5', '10'], 'x-standard': { param: 'duration' } },
+            },
+          },
+        },
+      ],
+    )
+    const { deps } = dependencies()
+    const taskId = await withProviders(['fal', 'replicate', 'kie'], () =>
+      submitted(who, primary, deps),
+    )
+    expect(await failoverOf(who, taskId)).toMatchObject({
+      candidates: [
+        { modelKey: primary },
+        { modelKey: backups[0], params: { prompt: 'fixture', num_frames: 81 } },
+        { modelKey: backups[1], provider: 'kie', params: { prompt: 'fixture', duration: '5' } },
+      ],
+      skipped: [],
+    })
+  })
+
+  it('取值无法表达：21:9 时第一备用记 param_unsupported 跳过，第二备用保留', async () => {
+    const who = await account('failover-unsupported')
+    const backupSchema = (values: string[]) => ({
+      type: 'object',
+      required: ['prompt'],
+      properties: { prompt, aspect_ratio: ratios(values) },
+    })
+    const { primary, backups } = await fallbackChain(
+      'image',
+      backupSchema(['1:1', '16:9', '21:9']),
+      [
+        { provider: 'replicate', schema: backupSchema(['1:1', '16:9', '9:16']) },
+        { provider: 'kie', schema: backupSchema(['1:1', '21:9']) },
+      ],
+    )
+    const { deps } = dependencies()
+    const response = await withProviders(['fal', 'replicate', 'kie'], () =>
+      submit(who, primary, deps, { prompt: 'fixture', aspect_ratio: '21:9' }),
+    )
+    expect(response.status).toBe(202)
+    const { taskId } = (await response.json()) as { taskId: string }
+    const failover = await failoverOf(who, taskId)
+    expect(failover).toMatchObject({
+      candidates: [
+        { modelKey: primary },
+        { modelKey: backups[1], provider: 'kie', params: { aspect_ratio: '21:9' } },
+      ],
+      skipped: [
+        {
+          modelKey: backups[0],
+          provider: 'replicate',
+          failure: { kind: 'rejected_input', code: 'param_unsupported' },
+          params: ['aspect_ratio'],
+        },
+      ],
+    })
+    // 跳过记录只含标准参数名，不含取值。
+    expect(JSON.stringify(failover.skipped)).not.toContain('21:9')
+    // 主模型失败后切到第二备用（第一备用在受理时已排除）。
+    const task = await scoped(db, who.workspaceId).findById(aiTask, taskId)
+    expect(nextMediaCandidate(task)).toMatchObject({ modelKey: backups[1], provider: 'kie' })
+  })
+
+  it('专属字段不带给备用：enable_safety_checker 不传，备用使用自身默认值', async () => {
+    const who = await account('failover-exclusive')
+    const { primary, backups } = await fallbackChain(
+      'image',
+      {
+        type: 'object',
+        required: ['prompt'],
+        properties: { prompt, enable_safety_checker: { type: 'boolean', default: true } },
+      },
+      [
+        {
+          provider: 'replicate',
+          schema: {
+            type: 'object',
+            required: ['prompt'],
+            properties: {
+              prompt,
+              disable_safety_checker: { type: 'boolean', default: false },
+            },
+          },
+        },
+      ],
+    )
+    const { deps } = dependencies()
+    const response = await withProviders(['fal', 'replicate'], () =>
+      submit(who, primary, deps, { prompt: 'fixture', enable_safety_checker: false }),
+    )
+    expect(response.status).toBe(202)
+    const { taskId } = (await response.json()) as { taskId: string }
+    const failover = await failoverOf(who, taskId)
+    expect(failover.candidates[1]).toMatchObject({ modelKey: backups[0] })
+    expect(failover.candidates[1]?.params).toEqual({
+      prompt: 'fixture',
+      disable_safety_checker: false,
+    })
+  })
+
+  it('fal-rate-limited 接受非 square 与 2 张（不改写参数、上限 2 张），其他 fal 故障模式仍拒绝', async () => {
+    const who = await administrator('fault-rate-limited-params')
+    const { deps } = faultDependencies()
+    const limited = await faultModel('fal-rate-limited', 4)
+    const accepted = await submit(who, limited, deps, {
+      prompt: 'fixture',
+      image_size: 'landscape_4_3',
+      num_images: 2,
+    })
+    expect(accepted.status).toBe(202)
+    const { taskId } = (await accepted.json()) as { taskId: string }
+    const task = await scoped(db, who.workspaceId).findById(aiTask, taskId)
+    expect(task.input.params).toEqual({
+      prompt: 'fixture',
+      image_size: 'landscape_4_3',
+      num_images: 2,
+    })
+    expect(task.input.unitsLimit).toBe(2)
+    const tooMany = await submit(who, limited, deps, { prompt: 'fixture', num_images: 3 })
+    expect(tooMany.status).toBe(400)
+    expect(await tooMany.json()).toMatchObject({ error: { code: 'INVALID_PARAMS' } })
+    const jobFailed = await faultModel('fal-failover-job-failed')
+    for (const params of [
+      { prompt: 'fixture', image_size: 'landscape_4_3' },
+      { prompt: 'fixture', num_images: 2 },
+    ]) {
+      const response = await submit(who, jobFailed, deps, params)
+      expect(response.status).toBe(400)
+      expect(await response.json()).toMatchObject({ error: { code: 'INVALID_PARAMS' } })
+    }
+    expect(await scoped(db, who.workspaceId).count(aiTask)).toBe(1)
+  })
+
+  it('验收故障主模型的强制参数只属于 fal 主尝试：备用按用户参数映射并通过自身 schema', async () => {
+    const who = await administrator('failover-fault-params')
+    const primary = await faultModel('fal-rate-limited')
+    const backup = await model({}, 'replicate', 'image', {
+      type: 'object',
+      required: ['prompt'],
+      properties: {
+        prompt: { type: 'string', minLength: 1 },
+        aspect_ratio: { type: 'string', enum: ['1:1'], default: '1:1' },
+      },
+      additionalProperties: false,
+    })
+    await sql`update ai_model set fallbacks=${JSON.stringify([{ modelKey: backup }])}::jsonb
+      where key=${primary}`
+    const { deps } = faultDependencies()
+    const taskId = await withProviders(['fal', 'replicate'], () => submitted(who, primary, deps))
+    const task = await scoped(db, who.workspaceId).findById(aiTask, taskId)
+    expect(task.provider).toBe('fal')
+    // fal-rate-limited 不调用 fal，主尝试不再强制 square / 单张。
+    expect(task.input.params).toEqual({ prompt: 'fixture' })
+    expect(task.input.failover).toMatchObject({
+      candidates: [
+        { modelKey: primary },
+        {
+          modelKey: backup,
+          provider: 'replicate',
+          params: { prompt: 'fixture', aspect_ratio: '1:1' },
+        },
+      ],
+      skipped: [],
+    })
+  })
+
+  it('同步服务商不作为备用：受理时跳过并记 synchronous_provider', async () => {
+    const who = await account('failover-sync')
+    const primary = await model()
+    const backup = await model({}, 'workers-ai')
+    await sql`update ai_model set fallbacks=${JSON.stringify([{ modelKey: backup }])}::jsonb
+      where key=${primary}`
+    const { deps } = dependencies()
+    const taskId = await submitted(who, primary, deps)
+    const task = await scoped(db, who.workspaceId).findById(aiTask, taskId)
+    expect(task.provider).toBe('fal')
+    expect(task.input.failover).toMatchObject({
+      candidates: [{ modelKey: primary }],
+      skipped: [
+        {
+          modelKey: backup,
+          provider: 'workers-ai',
+          failure: { kind: 'unavailable', code: 'synchronous_provider' },
+        },
+      ],
+    })
+  })
+
+  it('所有候选都未配置或参数不兼容时按现有规则拒绝，不建任务也不预扣', async () => {
+    const who = await account('failover-none')
+    const { deps } = dependencies()
+    const { providerFactory: _factory, ...realDeps } = deps
+    realDeps.env = { MEDIA_WEBHOOK_SECRET: SECRET }
+    const unconfigured = await chain()
+    const response = await withProviders(['fal', 'replicate'], () =>
+      submit(who, unconfigured.primary, realDeps),
+    )
+    expect(response.status).toBe(503)
+    expect(await response.json()).toMatchObject({ error: { code: 'AI_PROVIDER_NOT_CONFIGURED' } })
+    // 备用已配置但改名后的参数不满足其 schema（缺必填字段），视为不可用。
+    realDeps.env = replicateEnv
+    const incompatible = await chain({
+      type: 'object',
+      required: ['text', 'seed'],
+      properties: { text: { type: 'string' }, seed: { type: 'integer' } },
+    })
+    expect(
+      (await withProviders(['fal', 'replicate'], () => submit(who, incompatible.primary, realDeps)))
+        .status,
+    ).toBe(503)
+    expect(await scoped(db, who.workspaceId).count(aiTask)).toBe(0)
+    expect(await getCreditBalance(db, who.workspaceId)).toMatchObject({ available: 100, held: 0 })
+  })
+
+  /** 已从 fal（序号 0）切换到 Replicate（序号 1）的任务；按序号选服务商验签。 */
+  async function switchedTask(options: { invalidReplicateSignature?: boolean } = {}) {
+    const who = await account('failover-callback')
+    const { primary, backup } = await chain()
+    const parsed: string[] = []
+    const fake = (id: string): MediaProvider => ({
+      id,
+      capabilities: { idempotentSubmit: false },
+      submit: async () => ({ jobId: 'unused' }),
+      getStatus: async () => ({ status: 'queued' }),
+      parseWebhook: async () => {
+        parsed.push(id)
+        if (id === 'replicate' && options.invalidReplicateSignature)
+          throw new AppError('MEDIA_WEBHOOK_INVALID', 'Invalid provider signature')
+        return {
+          jobId: `${id}-job`,
+          result: { outputs: [{ url: 'https://v3.fal.media/output.png', mime: 'image/png' }] },
+        }
+      },
+    })
+    const state = dependencies()
+    state.deps.providerFactory = (_env, task) => fake(task.provider)
+    const taskId = await submitted(who, primary, state.deps)
+    await scoped(db, who.workspaceId).updateById(aiTask, taskId, {
+      provider: 'replicate',
+      providerJobId: 'replicate-job',
+      providerRequestKey: `${taskId}:a1`,
+      status: 'running',
+      providerAttempts: [
+        {
+          provider: 'fal',
+          modelKey: primary,
+          providerModelId: 'fal-ai/fixture',
+          jobId: 'fal-job',
+          failure: { kind: 'rate_limited', code: 'FAL_RATE_LIMITED' },
+          at: new Date().toISOString(),
+        },
+        {
+          provider: 'replicate',
+          modelKey: backup,
+          providerModelId: 'fal-ai/fixture',
+          jobId: 'replicate-job',
+          at: new Date().toISOString(),
+        },
+      ],
+    })
+    const post = async (provider: string, attempt: number, url?: string) =>
+      handleMediaWebhook(
+        new Request(
+          url ?? (await mediaCallbackUrl(APP_URL, SECRET, { id: taskId, provider, attempt })),
+          { method: 'POST', body: '{}' },
+        ),
+        provider,
+        state.deps,
+      )
+    return { who, taskId, parsed, post, state }
+  }
+
+  it('旧作业的晚到回调：fal 验签后 200 忽略，任务只采用当前 Replicate 作业的结果', async () => {
+    const { who, taskId, parsed, post, state } = await switchedTask()
+    // 旧格式地址（无序号）即序号 0，属于已切走的 fal 尝试。
+    expect((await post('fal', 0)).status).toBe(200)
+    expect(parsed).toEqual(['fal'])
+    let task = await scoped(db, who.workspaceId).findById(aiTask, taskId)
+    expect(task.callbackPayload).toBeNull()
+    expect(state.counts().events).toBe(0)
+    // 序号与路径中的服务商不符：拒绝，不验签。
+    expect((await post('replicate', 0)).status).toBe(404)
+    expect((await post('fal', 1)).status).toBe(404)
+    expect(parsed).toEqual(['fal'])
+    expect((await post('replicate', 1)).status).toBe(200)
+    task = await scoped(db, who.workspaceId).findById(aiTask, taskId)
+    expect(task.callbackPayload).toMatchObject({ jobId: 'replicate-job' })
+    expect(parsed).toEqual(['fal', 'replicate'])
+  })
+
+  it('伪造服务商签名或篡改尝试序号：返回 4xx，任务不变', async () => {
+    const { who, taskId, post, parsed } = await switchedTask({ invalidReplicateSignature: true })
+    expect((await post('replicate', 1)).status).toBe(400)
+    expect(parsed).toEqual(['replicate'])
+    // 用序号 0 的任务签名冒充序号 1：任务签名不成立，不进入服务商验签。
+    const legacy = new URL(
+      await mediaCallbackUrl(APP_URL, SECRET, { id: taskId, provider: 'replicate' }),
+    )
+    legacy.searchParams.set('attempt', '1')
+    expect((await post('replicate', 1, legacy.toString())).status).toBe(400)
+    legacy.searchParams.set('attempt', '01')
+    expect((await post('replicate', 1, legacy.toString())).status).toBe(400)
+    expect(parsed).toEqual(['replicate'])
+    const task = await scoped(db, who.workspaceId).findById(aiTask, taskId)
+    expect(task).toMatchObject({ callbackPayload: null, status: 'running' })
+  })
+  // add-media-provider-fallback 9.1（D9）：启用列表来自运行时设置 ai.mediaProviders。
+  describe('runtime media provider setting', () => {
+    const replicateSecret = 'whsec_C2FVsBQIhrscChlQIMV+b5sSYspob7oD'
+    async function withSetting<T>(value: string[] | null, run: () => Promise<T>): Promise<T> {
+      await db
+        .insert(setting)
+        .values({ key: 'ai.mediaProviders', value })
+        .onConflictDoUpdate({ target: setting.key, set: { value } })
+      try {
+        return await run()
+      } finally {
+        await db.delete(setting).where(eq(setting.key, 'ai.mediaProviders'))
+      }
+    }
+    async function setProviders(value: string[]) {
+      await db.update(setting).set({ value }).where(eq(setting.key, 'ai.mediaProviders'))
+    }
+    async function signedReplicateWebhook(url: string, body: unknown) {
+      const raw = JSON.stringify(body)
+      const id = 'msg_fixture'
+      const timestamp = Math.floor(Date.now() / 1000)
+      const key = await crypto.subtle.importKey(
+        'raw',
+        Uint8Array.from(atob(replicateSecret.slice(6)), (char) => char.charCodeAt(0)),
+        { name: 'HMAC', hash: 'SHA-256' },
+        false,
+        ['sign'],
+      )
+      const mac = await crypto.subtle.sign(
+        'HMAC',
+        key,
+        new TextEncoder().encode(`${id}.${timestamp}.${raw}`),
+      )
+      return new Request(url, {
+        method: 'POST',
+        headers: {
+          'webhook-id': id,
+          'webhook-timestamp': String(timestamp),
+          'webhook-signature': `v1,${btoa(String.fromCharCode(...new Uint8Array(mac)))}`,
+        },
+        body: raw,
+      })
+    }
+
+    it('运行时启用服务商：模板默认未含 replicate，写入设置后不经部署即受理 replicate 模型', async () => {
+      const who = await account('runtime-enable')
+      const { deps } = dependencies()
+      const { providerFactory: _factory, ...realDeps } = deps
+      realDeps.env = replicateEnv
+      const key = await model({}, 'replicate')
+      expect(templateConfig.plugins.media?.providers ?? []).not.toContain('replicate')
+      expect((await submit(who, key, realDeps)).status).toBe(404)
+      const taskId = await withSetting(['fal', 'replicate'], () => submitted(who, key, realDeps))
+      expect(await scoped(db, who.workspaceId).findById(aiTask, taskId)).toMatchObject({
+        provider: 'replicate',
+        status: 'queued',
+      })
+      // 设置删除后回到模板默认：新任务再次被拒绝。
+      expect((await submit(who, key, realDeps)).status).toBe(404)
+    })
+
+    it('停用不影响在途作业：已提交的 replicate 作业仍接收验签回调；新任务与以它为备用的候选不可用', async () => {
+      const who = await account('runtime-disable')
+      const { deps, counts } = dependencies()
+      const { providerFactory: _factory, ...realDeps } = deps
+      realDeps.env = { ...replicateEnv, REPLICATE_WEBHOOK_SECRET: replicateSecret }
+      const key = await model({}, 'replicate')
+      await withSetting(['fal', 'replicate'], async () => {
+        const taskId = await submitted(who, key, realDeps)
+        const jobId = 'gm3qorzdhgbfurvjtvhg6dckhu'
+        const task = await scoped(db, who.workspaceId).findById(aiTask, taskId)
+        await scoped(db, who.workspaceId).updateById(aiTask, taskId, {
+          status: 'running',
+          providerJobId: jobId,
+          output: { submissionAttempted: true },
+          providerAttempts: (task.providerAttempts ?? []).map((attempt) => ({ ...attempt, jobId })),
+        })
+        await setProviders(['fal'])
+
+        // 新任务不再使用 replicate，不建任务也不预扣。
+        const before = await scoped(db, who.workspaceId).count(aiTask)
+        expect((await submit(who, key, realDeps)).status).toBe(404)
+        expect(await scoped(db, who.workspaceId).count(aiTask)).toBe(before)
+
+        // 在途作业的回调仍按 replicate 验签并落库。
+        const url = await mediaCallbackUrl(APP_URL, SECRET, {
+          id: taskId,
+          provider: 'replicate',
+          attempt: 0,
+        })
+        const prediction = {
+          id: jobId,
+          status: 'succeeded',
+          output: ['https://replicate.delivery/xezq/fixture/out-0.webp'],
+          error: null,
+        }
+        const res = await handleMediaWebhook(
+          await signedReplicateWebhook(url, prediction),
+          'replicate',
+          realDeps,
+        )
+        expect(res.status).toBe(200)
+        expect(await scoped(db, who.workspaceId).findById(aiTask, taskId)).toMatchObject({
+          callbackPayload: { jobId },
+        })
+        expect(counts().events).toBe(1)
+
+        // 以 replicate 为备用的候选在受理时记为不可用，主模型照常受理。
+        const { primary, backup } = await chain()
+        const chained = await submitted(who, primary, deps)
+        expect((await scoped(db, who.workspaceId).findById(aiTask, chained)).input).toMatchObject({
+          failover: {
+            candidates: [{ modelKey: primary }],
+            skipped: [
+              {
+                modelKey: backup,
+                provider: 'replicate',
+                failure: { kind: 'unavailable', code: 'MODEL_UNAVAILABLE' },
+              },
+            ],
+          },
+        })
+      })
+    })
   })
 })

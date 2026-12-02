@@ -9,7 +9,9 @@ import {
   CardFooter,
   CardHeader,
   CardTitle,
+  cn,
   Separator,
+  touchHitYClass,
 } from '@xuanxue/ui'
 import { type ReactNode, useEffect, useState } from 'react'
 import { getLocale } from '../../paraglide/runtime.js'
@@ -54,7 +56,7 @@ export function AuthLayout({
         </CardHeader>
         <CardContent>
           {/* SSR controls stay disabled until event handlers are attached. */}
-          <fieldset disabled={!hydrated} className="grid min-w-0 gap-5">
+          <fieldset disabled={!hydrated} className="grid min-w-0 gap-4">
             {children}
           </fieldset>
         </CardContent>
@@ -84,8 +86,11 @@ export function AuthDivider({ children }: { children: ReactNode }) {
 }
 
 /** 页脚等处的文字链接统一样式 */
-export const authLinkClassName =
-  'font-medium text-foreground underline-offset-4 hover:underline focus-visible:underline'
+// 触屏上点击区域纵向扩到 44、横向不扩（设计师 2026-12-02，add-ui-touch-targets 5.8）；定位只在触屏上加，鼠标设备不变
+export const authLinkClassName = cn(
+  'font-medium text-foreground underline-offset-4 hover:underline focus-visible:underline pointer-coarse:relative',
+  touchHitYClass,
+)
 
 /** 表单级错误提示（接口错误按错误码给出的文案） */
 export function FormAlert({ message }: { message: string | null }) {

@@ -15,8 +15,10 @@ import http from 'node:http'
 import https from 'node:https'
 import { createServer } from 'node:net'
 import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { isLocaleReleased } from '../src/features/i18n/rollout.ts'
+import { isMain } from '../../../scripts/lib/is-main.mjs'
 import {
   ACCEPT_LANGUAGE_VARIANTS,
   acceptLanguagePaths,
@@ -38,7 +40,7 @@ import {
 } from './check-links-graph.mjs'
 import { fallbackDevVars } from './prerender-env.ts'
 
-const WEB_ROOT = new URL('..', import.meta.url).pathname
+const WEB_ROOT = fileURLToPath(new URL('..', import.meta.url))
 const CONCURRENCY = 8
 const START_TIMEOUT_MS = 60_000
 const ACCEPT = 'text/html,*/*'
@@ -541,7 +543,7 @@ export function withoutPendingLocales(config) {
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === new URL(import.meta.url).pathname) {
+if (isMain(import.meta.url)) {
   main().catch((error) => {
     console.error(error instanceof Error ? error.message : error)
     process.exitCode = 1

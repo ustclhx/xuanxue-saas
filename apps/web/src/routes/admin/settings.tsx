@@ -4,6 +4,8 @@ import { CircleAlert } from '@xuanxue/ui/icons'
 import { type FormEvent, useEffect, useState } from 'react'
 import { getAdminFeatureModels } from '../../features/admin/feature-models.functions.ts'
 import { FeatureModelsForm } from '../../features/admin/feature-models-form.tsx'
+import { getAdminMediaProviders } from '../../features/admin/media-providers.functions.ts'
+import { MediaProvidersForm } from '../../features/admin/media-providers-form.tsx'
 import { getAdminSettings, saveAdminSettings } from '../../features/admin/settings.functions.ts'
 import { OperationsSettingsForm } from '../../features/admin/settings-operations-form.tsx'
 import { ReadingSettingsForm } from '../../features/admin/settings-readings-form.tsx'
@@ -14,11 +16,12 @@ import { m } from '../../paraglide/messages.js'
 
 export const Route = createFileRoute('/admin/settings')({
   loader: async () => {
-    const [settings, featureModels] = await Promise.all([
+    const [settings, featureModels, mediaProviders] = await Promise.all([
       getAdminSettings(),
       getAdminFeatureModels(),
+      getAdminMediaProviders(),
     ])
-    return { ...settings, featureModels }
+    return { ...settings, featureModels, mediaProviders }
   },
   errorComponent: () => <p role="alert">{m.admin_settings_are_unavailable_please_reload()}</p>,
   component: Settings,
@@ -85,7 +88,7 @@ function Settings() {
   return (
     <AdminPage title={m.admin_runtime_settings()} className="max-w-3xl">
       <form onSubmit={submit} aria-label={m.admin_runtime_settings()} className={panelClass()}>
-        <fieldset disabled={!hydrated || busy} className="grid min-w-0 gap-5">
+        <fieldset disabled={!hydrated || busy} className="grid min-w-0 gap-4">
           {saved.fallbackKeys.length > 0 && (
             <Alert>
               <CircleAlert />
@@ -238,6 +241,7 @@ function Settings() {
       )}
       <ReadingSettingsForm />
       <FeatureModelsForm items={saved.featureModels} />
+      <MediaProvidersForm setting={saved.mediaProviders} />
       <OperationsSettingsForm />
     </AdminPage>
   )

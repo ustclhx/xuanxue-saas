@@ -432,6 +432,12 @@ importers:
       happy-dom:
         specifier: ^20.14.5
         version: 20.14.5
+      mdast-util-gfm-table:
+        specifier: ^2.0.1
+        version: 2.0.1(supports-color@10.2.2)
+      micromark-extension-gfm-table:
+        specifier: ^2.1.2
+        version: 2.1.2
       openai:
         specifier: ^7.28.0
         version: 7.28.0(@aws-sdk/credential-provider-node@3.972.85)(@smithy/signature-v4@5.7.4)(undici@7.29.1)(ws@8.21.0)(zod@4.6.5)

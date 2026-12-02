@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 import { defaultPricing, invalidateModelCache, PricingError } from '@xuanxue/ai'
-import { getMediaProviders, isAiFaultInjectionEnabled } from '@xuanxue/config'
+import { isAiFaultInjectionEnabled } from '@xuanxue/config'
 import { AppError } from '@xuanxue/shared'
 import { z } from 'zod'
 import { withBilling } from '../../server/feature-gates.ts'
@@ -14,7 +14,9 @@ import { availableMediaProviders } from './admin-model-provider.ts'
 import { adminModelInput, adminModelKey, adminModelKinds } from './admin-models.schema.ts'
 import {
   copyAdminModelRecord,
+  listAdminFallbackOptions,
   listAdminModels,
+  readAdminMediaProviders,
   saveAdminModelRecord,
   setAdminModelRecordEnabled,
 } from './admin-models.ts'
@@ -62,12 +64,17 @@ export const getAdminModels = createServerFn({ method: 'GET' })
   )
   .handler(async ({ context, data }) => {
     const search = adminListSearch(['kind', 'order'])(data)
-    const result = await listAdminModels(context.db, { ...search, limit: ADMIN_PAGE_SIZE })
+    const [result, fallbackOptions, enabledMediaProviders] = await Promise.all([
+      listAdminModels(context.db, { ...search, limit: ADMIN_PAGE_SIZE }),
+      listAdminFallbackOptions(context.db),
+      readAdminMediaProviders(context.db),
+    ])
     const modes = templateConfig.ai.defaultPricingMode
     return {
       ...result,
+      fallbackOptions,
       mediaProviders: availableMediaProviders(
-        getMediaProviders(templateConfig),
+        enabledMediaProviders,
         modelRuntimeCapabilities().workersAiAvailable,
       ),
       defaults: Object.fromEntries(

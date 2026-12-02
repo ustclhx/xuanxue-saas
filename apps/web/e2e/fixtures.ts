@@ -1,11 +1,21 @@
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
 import { stripVTControlCharacters } from 'node:util'
 import { expect, type Page } from '@playwright/test'
 import type { Database } from '@xuanxue/db'
 import { DEFAULT_FREE_FEATURES } from '@xuanxue/entitlements'
 import { newId } from '@xuanxue/shared'
 import { loadEnv } from 'vite'
+
+/**
+ * 等待客户端水合完成：根布局的 effect 在整棵树水合后给 <html> 写入 data-hydrated（root-document.tsx）。
+ * 角标、按钮可用状态、对话记录等只在水合后出现；CI 的 dev 服务器水合需 4–6 秒，超过默认 5 秒的
+ * 断言超时（#391）。goto / reload 后、断言这类状态前调用。
+ */
+export async function hydrated(page: Page) {
+  await expect(page.locator('html[data-hydrated]')).toBeAttached({ timeout: 30_000 })
+}
 
 export const PASSWORD = 'correct-horse-battery'
 export const APP_URL = /\/app\/u-[a-z0-9]+\/?$/
@@ -14,9 +24,11 @@ export const APP_URL = /\/app\/u-[a-z0-9]+\/?$/
  * 东方站的根路径按浏览器语言 302 到语言首页（/zh-hant、/zh-hans、/ko），因此允许这三个前缀。
  */
 export const HOME_URL = /^https?:\/\/[^/]+(?:\/(?:zh-hant|zh-hans|ko))?\/?$/
-const env = loadEnv('worktree', new URL('../../../', import.meta.url).pathname, '')
+const env = loadEnv('worktree', fileURLToPath(new URL('../../../', import.meta.url)), '')
 const require = createRequire(new URL('../../../packages/db/package.json', import.meta.url))
 // Never fall back to a shared checkout database.
+// jsonb 参数用 sql.json(x)：裸 postgres.js 客户端会把 JSON.stringify(x)::jsonb 再编码一次，存成 JSON 字符串。
+// drizzle()/createDb() 会把所传客户端的 json 序列化改成直通，之后 sql.json 报错；需要 drizzle 时另开一个客户端。
 export function fixtureDb() {
   if (!env.DATABASE_URL || !new URL(env.DATABASE_URL).pathname.startsWith('/xuanxue_wt_'))
     throw new Error('E2E fixtures require an isolated worktree DATABASE_URL')
@@ -47,9 +59,9 @@ export async function seedWorkspaceSeats(slug: string) {
     if (!workspace) throw new Error('Workspace fixture is missing')
     const planId = newId()
     const priceId = newId()
-    const features = JSON.stringify({ ...DEFAULT_FREE_FEATURES, maxSeats: 5 })
     await sql`insert into plan (id,key,name,type,credits,features,sort,active)
-      values (${planId},${`e2e-seats-${planId}`},'E2E seats','subscription',0,${features}::jsonb,1000,false)`
+      values (${planId},${`e2e-seats-${planId}`},'E2E seats','subscription',0,
+        ${sql.json({ ...DEFAULT_FREE_FEATURES, maxSeats: 5 })},1000,false)`
     await sql`insert into plan_price (id,plan_id,provider,provider_price_id,interval,amount,currency,active)
       values (${priceId},${planId},'stripe',${`e2e:${priceId}`},'month',0,'usd',false)`
     // A canceled subscription still carries its paid period; deletion needs no remote call.

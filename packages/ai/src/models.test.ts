@@ -32,6 +32,7 @@ function row(overrides: Partial<AiModel> & Pick<AiModel, 'id' | 'key'>): AiModel
     paramsSchema: null,
     enabled: true,
     supportsTools: false,
+    fallbacks: [],
     sort: 0,
     createdAt: new Date(0),
     updatedAt: new Date(0),
@@ -49,6 +50,9 @@ function memoryStore(rows: AiModel[]) {
     },
     async findEnabled(id) {
       return rows.find((r) => r.id === id && r.enabled)
+    },
+    async findByKeys(keys) {
+      return rows.filter((r) => keys.includes(r.key))
     },
   }
   return { store, rows, listCalls: () => listCalls }
@@ -90,7 +94,7 @@ function faultRow(mode: AcceptanceFaultMode = 'chat-before-stream'): AiModel {
 }
 
 describe('parseAcceptanceFault', () => {
-  it('只接受与指定 Provider、种类和模型配对的九个模式', () => {
+  it('只接受与指定 Provider、种类和模型配对的十一个模式', () => {
     const modes: AcceptanceFaultMode[] = [
       'workers-error',
       'workers-timeout',
@@ -99,6 +103,8 @@ describe('parseAcceptanceFault', () => {
       'fal-submit-response-lost',
       'fal-provider-error',
       'fal-timeout',
+      'fal-rate-limited',
+      'fal-failover-job-failed',
       'chat-before-stream',
       'chat-mid-stream',
     ]
