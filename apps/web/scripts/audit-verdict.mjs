@@ -1,3 +1,5 @@
+// content-growth-v2-tools 决策 14：从构建后的站点地图取页，覆盖预渲染和 SSR。
+// 用法：node apps/web/scripts/audit-verdict.mjs --rule verdict|marriage-topic [--base-url <preview>]
 import { parseArgs } from 'node:util'
 import { Window } from 'happy-dom'
 import { isMain } from '../../../scripts/lib/is-main.mjs'

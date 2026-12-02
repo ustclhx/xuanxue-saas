@@ -34,10 +34,10 @@ afterEach(() => {
 })
 
 describe('脚本目录在含空格与中文的路径下', () => {
-  // 项目改动：本项目的 prerender-env.ts 导入 site-build.ts → template.config.ts → @xuanxue/config，
-  // 单独复制到临时目录无法解析这条链；路径写法与模板相同（fileURLToPath），由模板仓库的同名用例覆盖
-  it.skip('prerender-env.ts 的默认根目录找到 .dev.vars.example', async () => {
+  it('prerender-env.ts 的默认根目录找到 .dev.vars.example', async () => {
     const web = spacedWebRoot(['prerender-env.ts'])
+    // 项目改动：本项目的 prerender-env.ts 导入 site-build.ts（再到 template.config.ts），临时目录里放一个桩
+    writeFileSync(join(web, 'scripts', 'site-build.ts'), "export const prerenderToken = ''\n")
     writeFileSync(join(web, '.dev.vars.example'), 'APP_URL=http://localhost:3000\n')
     const module = pathToFileURL(join(web, 'scripts', 'prerender-env.ts'))
     // 旧写法求得的目录不存在
