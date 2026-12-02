@@ -821,7 +821,7 @@ describe('cleanup safeguards (add-ops-safeguards 1.2)', () => {
       order by expires_at, id limit $3)
     returning id`
   const RETRY_LIVE = `
-    select id,value from verification where identifier like $1 and expires_at>now()
+    select id,value,site from verification where identifier like $1 and expires_at>now()
     order by expires_at, id limit $2`
   const retryCandidates = (queries: { query: string; params: unknown[] }[]) => {
     const found = queries.filter((q) =>
@@ -843,8 +843,8 @@ describe('cleanup safeguards (add-ops-safeguards 1.2)', () => {
     const kv = { delete: vi.fn(async () => Promise.reject(new Error('read only'))) }
     // 真表中一个已过期的清单：调用期间必须未被加锁，回滚后必须仍在
     const id = newId()
-    await db.$client`insert into verification (id,identifier,value,expires_at,created_at,updated_at)
-      values (${id},${DELETION_CLEANUP_PREFIX + id},'[]',now()-interval '1 minute',now(),now())`
+    await db.$client`insert into verification (site,id,identifier,value,expires_at,created_at,updated_at)
+      values ('west',${id},${DELETION_CLEANUP_PREFIX + id},'[]',now()-interval '1 minute',now(),now())`
     const other = app().db
     await db.$client`begin`
     try {
@@ -878,8 +878,8 @@ describe('cleanup safeguards (add-ops-safeguards 1.2)', () => {
     const { db, queries } = recordingDb()
     const manifest = async (expiresIn: string, key: string) => {
       const id = newId()
-      await db.$client`insert into verification (id,identifier,value,expires_at,created_at,updated_at)
-        values (${id},${DELETION_CLEANUP_PREFIX + id},${JSON.stringify([key])},now()+${expiresIn}::interval,now(),now())`
+      await db.$client`insert into verification (site,id,identifier,value,expires_at,created_at,updated_at)
+        values ('west',${id},${DELETION_CLEANUP_PREFIX + id},${JSON.stringify([key])},now()+${expiresIn}::interval,now(),now())`
       return id
     }
     const ids = {
@@ -906,11 +906,11 @@ describe('cleanup safeguards (add-ops-safeguards 1.2)', () => {
     returning id`)
       expect(expired.params.slice(2, 4)).toEqual(manifestIds)
       expect(live.query).toBe(`
-    select id,value from verification where identifier like $1 and expires_at>now() and id in ($2,$3)
+    select id,value,site from verification where identifier like $1 and expires_at>now() and id in ($2,$3)
     order by expires_at, id limit $4`)
       expect(live.params.slice(1, 3)).toEqual(manifestIds)
       // 缓存删除与过期删除只针对范围内的清单
-      expect(kv.delete.mock.calls).toEqual([['auth:k-live-in']])
+      expect(kv.delete.mock.calls).toEqual([['auth:west:k-live-in']])
       expect(await exists(ids.expiredIn)).toBe(false)
       expect(await exists(ids.liveIn)).toBe(false)
       expect(await exists(ids.expiredOut)).toBe(true)
