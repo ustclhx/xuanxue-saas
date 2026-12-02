@@ -39,6 +39,7 @@
   "admin_feedback_down": "倒讚",
   "admin_feedback_satisfaction": "滿意度",
   "admin_feedback_model": "模型",
+  "admin_feedback_served_model": "由 {served} 生成（主模型 {primary}）",
   "admin_feedback_subject": "對象類型",
   "admin_feedback_subject_placeholder": "輸入類型，或用 - 表示無",
   "admin_feedback_rating": "評價",

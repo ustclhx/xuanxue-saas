@@ -39,6 +39,7 @@
   "admin_feedback_down": "Negativas",
   "admin_feedback_satisfaction": "Satisfacción",
   "admin_feedback_model": "Modelo",
+  "admin_feedback_served_model": "Generado por {served} (principal: {primary})",
   "admin_feedback_subject": "Tipo de contenido",
   "admin_feedback_subject_placeholder": "Escribe un tipo, o - para ninguno",
   "admin_feedback_rating": "Calificación",

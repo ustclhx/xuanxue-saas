@@ -39,6 +39,7 @@
   "admin_feedback_down": "싫어요",
   "admin_feedback_satisfaction": "만족도",
   "admin_feedback_model": "모델",
+  "admin_feedback_served_model": "{served}이(가) 생성(기본: {primary})",
   "admin_feedback_subject": "대상 유형",
   "admin_feedback_subject_placeholder": "유형 입력, 없으면 -",
   "admin_feedback_rating": "평가",
