@@ -394,4 +394,33 @@ export const PVUV_SCENARIOS: readonly PvuvScenario[] = [
         .toBe(true)
     },
   },
+  {
+    name: '首触来源是另一个站（只是主机名）时事件照常发出、来源保留',
+    expectReports: true,
+    async run(page, origin, _fake, captured) {
+      const other = new URL(origin).hostname === 'ganjiday.com' ? 'arcanumber.com' : 'ganjiday.com'
+      await page.goto(`${origin}/pricing?utm_source=${other}`, { referer: `https://${other}/` })
+      await waitForPvuv(page)
+      await waitForPageview(captured, '/pricing')
+      await page.evaluate((source) => {
+        const pvuv = (window as Window & { pvuv?: (...args: unknown[]) => void }).pvuv
+        pvuv?.('event', 'e2e_source', { source, tool: 'probe' })
+      }, other)
+      await expect
+        .poll(() => captured.some((report) => report.body.includes('e2e_source')), {
+          timeout: 20_000,
+        })
+        .toBe(true)
+      const events = captured.flatMap((report) => {
+        const parsed = JSON.parse(report.body) as unknown
+        return (Array.isArray(parsed) ? parsed : [parsed]) as {
+          e?: string
+          ft?: { s?: string }
+          p?: { source?: string }
+        }[]
+      })
+      expect(events.find((item) => item.e === 'e2e_source')?.p?.source).toBe(other)
+      expect(events.find((item) => item.e === 'pageview')?.ft?.s).toBe(other)
+    },
+  },
 ]
