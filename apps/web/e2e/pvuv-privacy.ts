@@ -146,7 +146,10 @@ export async function waitForPageview(captured: readonly CapturedReport[], pathn
     .toBe(true)
 }
 
-/** 本地丢弃计数（features/site/pvuv-transport.ts）：正常场景下应全为 0，否则说明统计在悄悄变少 */
+/**
+ * 本地丢弃计数（features/site/pvuv-transport.ts）：正常场景下应全为 0，否则说明统计在悄悄变少。
+ * 计数对象在第一次丢弃时才创建，不存在即表示没有任何丢弃；旧版本（没有传输闸）同样不存在。
+ */
 export async function expectNoDrops(page: Page) {
   const counts = await page.evaluate(
     () => (window as Window & { __pvuvDropped?: Record<string, number> }).__pvuvDropped ?? null,
