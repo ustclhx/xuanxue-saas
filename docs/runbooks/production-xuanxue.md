@@ -6,14 +6,17 @@
 
 - Cloudflare account：`170a06d37ad50396b19943eb6b77a21d`。
 - 东方站 `ganjiday.com`，西方站 `arcanumber.com`，一个 web Worker 绑定两个 custom domain。
-- 暂不开支付（v0.1.x 现状）：不配置 Stripe live / PayPal，不写支付密钥，不运行 `billing:sync`。后续只接 PayPal（change `enable-paypal-checkout`）：生产 `PAYMENT_MODE=live`、`PAYPAL_*` secrets、`billing:activate-packs` 与验收步骤见 [PayPal 上线 runbook](paypal-launch.md)；本文历史记录保持原样，以该 runbook 为准。
+- 支付现状（主人 2026-12-02 确认，2026-12-02 核对仓库与线上配置）：两站已开通 PayPal 与 Stripe，生产 `PAYMENT_MODE=live`，web/jobs 均有 `PAYPAL_*` 与 `STRIPE_*` secrets（只核对名称）。
+  - PayPal：最迟于 2026-10-30 已在生产开放一次性积分包（依据：私有验收目录 `prod-paypal-live-20261030/` 的生产定价页截图显示可购买；私有状态日志 `status-archive/xuanxue-status-log-to-20261121.md` 2026-11-07 条记「Stripe 生产仍不可用（未配密钥，PayPal 照常）」；2026-11-18 v0.1.26 调价时 `billing:activate-packs` 改为现价）。PayPal 只卖积分包、只收美元，步骤见 [PayPal 上线 runbook](paypal-launch.md)。
+  - Stripe：2026-11-09 写入生产 secrets，最迟于 2026-11-10 已开放积分包售卖并完成西方站真实购买与退款（依据：同一私有状态日志的「2026-11-09 晚」与「2026-11-10 更新」条）；2026-11-16 随 v0.1.23 写入并激活月付订阅与 TWD/KRW 价格（见 change `enable-subscriptions-daily-credits` 7.3、`localize-checkout-currency` 7.2 的归档记录）。步骤见 [Stripe 上线 runbook](stripe-launch.md)。
+  - 原「暂不开支付（v0.1.x 现状）……后续只接 PayPal」是 2026-10-20 上线时的决定，已不再适用；下文历史记录保持原样。
 - 邮件使用 Resend，两站分别验证 `mail.ganjiday.com`、`mail.arcanumber.com`（发件地址 `noreply@mail.<域名>`）；key 为 jobs Worker 的 `RESEND_API_KEY_EAST`/`RESEND_API_KEY_WEST`，production 的 `EMAIL_TRANSPORT=resend`（2026-11-16 起）。
 - 收件使用 Cloudflare Email Routing：两个裸域的 `support@` 均转发到用户确认的同一 Gmail；目标地址不写入文档。Routing 使用裸域 MX/SPF，Resend 继续使用独立 `send` 子域。
 - 不使用 Sentry。仅操作本轮新建资源；`production-neon.md` 属于模板项目，只参考流程。
 - Google OAuth 同意屏幕按协调者最新决定使用 `https://arcanumber.com/privacy`、`https://arcanumber.com/terms`，不使用旧 `/legal/...` 路径。
 - 协调者随后确认：Google OAuth 支持邮箱与开发者联系邮箱暂用用户确认的当前 Google 账号 Gmail（地址不入文档）。
 - 密钥只进入 Wrangler secrets 或主 checkout 的 gitignored、600 文件；本文不含密钥。
-- 成本基线（2026-11-02 用户决定，规则见 [production-neon §4](production-neon.md#4-项目设置与预算)）：生产算力改为 0.25–1 CU；无真实用户期间 production 使用 `CRON_PROFILE=reduced`，开放支付或有真实用户依赖定时任务前改回 `CRON_PROFILE=default` 与默认 triggers；两个 zone 配扫描路径 WAF 规则。reduced 期间 PayPal 补 capture 等补偿任务最长延迟约 30 分钟。实际生效状态以 Neon、Cloudflare 回读为准。
+- 成本基线（2026-11-02 用户决定，规则见 [production-neon §4](production-neon.md#4-项目设置与预算)）：生产算力改为 0.25–1 CU；无真实用户期间 production 使用 `CRON_PROFILE=reduced`，开放支付或有真实用户依赖定时任务前改回 `CRON_PROFILE=default` 与默认 triggers；**待改回**：支付已开通，但 2026-12-02 只读回读生产 jobs Worker（部署版本 `b2ca2f72`，commit `3742bbb4`）仍为 `CRON_PROFILE=reduced`、triggers `*/30 * * * *`、`0 * * * *`、`0 3 * * *`、`0 4 * * *`，与 `apps/jobs/wrangler.jsonc` 的 production 一致，尚未改回 default；改回需使用者决定。两个 zone 配扫描路径 WAF 规则。reduced 期间 PayPal 补 capture 等补偿任务最长延迟约 30 分钟。实际生效状态以 Neon、Cloudflare 回读为准。
 
 ## 资源
 
@@ -85,6 +88,8 @@
 ## 本轮发布准备（2026-10-20）
 
 ### 本轮决定与预检
+
+> 本节记录 2026-10-20 上线时的历史状态（当时不开支付）。支付现状见上文「用户决定与边界」。
 
 - 用户已明确：两站以支付未开通状态上线。不配置 Stripe / PayPal / DeepSeek / Resend / Sentry；不接 Creem；不运行 `billing:sync`。上述历史缺项不再是本轮必需项，Resend 发信单独保持未完成。
 - web production 只读 secret list 确认 BETTER_AUTH_SECRET、BOOTSTRAP_ADMIN_EMAILS、GOOGLE_CLIENT_ID、GOOGLE_CLIENT_SECRET、TURNSTILE_SECRET_KEY 五项名称齐全；没有打印或读回真值，没有重写/轮换 Worker secret。jobs 邮件默认 log，媒体与支付关闭，本轮没有必需 jobs secret，不为检查创建空壳。证据：[secret 名称预检](evidence/launch-v1/secrets-preflight.json)。
