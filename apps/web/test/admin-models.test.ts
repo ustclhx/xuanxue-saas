@@ -20,6 +20,17 @@ vi.mock('@tanstack/react-start', () => ({
   },
 }))
 vi.mock('../src/features/admin/admin.functions.ts', () => ({ adminMiddleware: {} }))
+// 项目改动：本项目不启用 media 插件，媒体服务商启用列表为空；备用模型用例按模板默认服务商启用 media
+vi.mock('../src/server/template-config.ts', async (importActual) => {
+  const actual = await importActual<typeof import('../src/server/template-config.ts')>()
+  return {
+    ...actual,
+    templateConfig: {
+      ...actual.templateConfig,
+      plugins: { ...actual.templateConfig.plugins, media: {} },
+    },
+  }
+})
 vi.mock('../src/server/runtime.ts', () => ({
   getWebRuntime: () => ({
     cache: adminCache,
