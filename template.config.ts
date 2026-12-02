@@ -95,10 +95,12 @@ export default defineTemplateConfig({
     // 客户端构建摇掉未引用的 schema），设置后含 zod 即构建失败，并取代 check-home-bundle.mjs 的各首页预算。
     // 取值 = 2026-11-16 本地 `pnpm --filter @xuanxue/web build` 实测四个首页静态闭包 gzip 335403 B（水合闭包相同）× 1.05，向上取整；
     // 写普通字面量（template-sync 静态解析不支持数字分隔符）
+    // 2026-12-03 由 352174 上调到 353500：模板 0.12.0 触屏规则等共享控件改动进入首页闭包，CI 实测 352715 B（同步前 352039 B）。
+    // 下一步用模板的 pvuv 接入替换自有实现后（模板把传输闸和改写改成按需加载，模板首页闭包因此少约 3 KB），按那时 CI 实测值重新收紧。
     performance: {
       hydration: 'after-paint',
       criticalCss: 'used',
-      homeScriptGzipBudget: 352174,
+      homeScriptGzipBudget: 353500,
     },
   },
   // 站内链接规范（docs/seo-internal-linking.md）：未配置 seo.linking 时构建后链接图检查为 report（只报告）；
