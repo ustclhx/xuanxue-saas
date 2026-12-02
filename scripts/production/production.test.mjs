@@ -100,12 +100,18 @@ test('production jobs must declare a Cron profile that matches its triggers', ()
       'jobs: production CRON_PROFILE must be declared as reduced or default',
     ),
   )
+  // 用与当前档位相反的触发器构造不一致，生产档位改动时用例不随之失效
   const mismatch = wrangler('jobs')
-  mismatch.env.production.triggers.crons = ['*/5 * * * *']
+  const profile = mismatch.env.production.vars.CRON_PROFILE
+  mismatch.env.production.triggers.crons = [profile === 'reduced' ? '*/5 * * * *' : '*/30 * * * *']
   assert.ok(
     checkEnvs('jobs', mismatch).includes(
-      'jobs: production crons do not match CRON_PROFILE=reduced',
+      `jobs: production crons do not match CRON_PROFILE=${profile}`,
     ),
+  )
+  assert.deepEqual(
+    checkEnvs('jobs', wrangler('jobs')).filter((line) => line.includes('CRON_PROFILE')),
+    [],
   )
 })
 
@@ -206,12 +212,18 @@ test('production jobs must declare a Cron profile that matches its triggers', ()
       'jobs: production CRON_PROFILE must be declared as reduced or default',
     ),
   )
+  // 用与当前档位相反的触发器构造不一致，生产档位改动时用例不随之失效
   const mismatch = wrangler('jobs')
-  mismatch.env.production.triggers.crons = ['*/5 * * * *']
+  const profile = mismatch.env.production.vars.CRON_PROFILE
+  mismatch.env.production.triggers.crons = [profile === 'reduced' ? '*/5 * * * *' : '*/30 * * * *']
   assert.ok(
     checkEnvs('jobs', mismatch).includes(
-      'jobs: production crons do not match CRON_PROFILE=reduced',
+      `jobs: production crons do not match CRON_PROFILE=${profile}`,
     ),
+  )
+  assert.deepEqual(
+    checkEnvs('jobs', wrangler('jobs')).filter((line) => line.includes('CRON_PROFILE')),
+    [],
   )
 })
 
