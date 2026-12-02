@@ -77,9 +77,14 @@ export function startPvuv(
   const id = pvuvSiteId(window.location.hostname, config, ids)
   if (!id) return Promise.resolve(false)
   loading = import('./pvuv-loader.ts')
-    .then(({ loadPvuvScript }) => loadPvuvScript(id, config))
+    .then(({ loadPvuvScript }) => {
+      const inserted = loadPvuvScript(id, config)
+      // 传输闸没装好、未插入时清空状态，下次路由变化时重试
+      if (!inserted) loading = null
+      return inserted
+    })
     .catch(() => {
-      // 分包加载失败（网络抖动、发版后旧分包失效）：下次路由变化时重试
+      // 分包加载失败（网络抖动、发版后旧分包失效）或传输闸安装抛错：下次路由变化时重试
       loading = null
       return false
     })

@@ -9,7 +9,11 @@ import {
   pvuvExcludeAttribute,
 } from './pvuv.ts'
 import { PVUV_URL_FIELDS, rewritePvuvReport } from './pvuv-rewrite.ts'
-import { installPvuvTransportGuard } from './pvuv-transport.ts'
+import {
+  installPvuvTransportGuard,
+  pvuvTransportGuardActive,
+  recordPvuvDrop,
+} from './pvuv-transport.ts'
 
 /**
  * pvuv 加载分包（由 pvuv.ts startPvuv 按需导入，不进首页包）：先安装传输闸，再插入 f.js。
@@ -26,13 +30,18 @@ export function pvuvRewrite(body: string, config: HostsConfig = templateConfig):
     locales: templateConfig.i18n.locales,
     urlFields: PVUV_URL_FIELDS,
     appAreaPrefixes: APP_AREA_PREFIXES,
+    onDrop: (kind) => recordPvuvDrop(kind === 'event' ? 'events' : 'fields'),
   })
 }
 
-/** 安装传输闸后插入 f.js；已插入时不重复 */
+/**
+ * 安装传输闸后插入 f.js；已插入时不重复。安装抛错，或装完后 fetch / sendBeacon 不是包装函数时不插入
+ * （半装状态下加载 f.js 会失败开放）；下次路由变化时重试。
+ */
 export function loadPvuvScript(siteId: string, config: HostsConfig = templateConfig): boolean {
   if (document.getElementById(PVUV_SCRIPT_ID)) return false
   installPvuvTransportGuard(PVUV_API_ORIGIN, (body) => pvuvRewrite(body, config))
+  if (!pvuvTransportGuardActive()) return false
   const script = document.createElement('script')
   script.id = PVUV_SCRIPT_ID
   script.defer = true

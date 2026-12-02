@@ -1,11 +1,13 @@
 import { expect, type Page, test } from '@playwright/test'
 import {
   capturePvuv,
+  expectNoDrops,
   expectNoLeak,
   fakeValues,
   flushPvuv,
   PVUV_SCENARIOS,
   reportedAddresses,
+  silencePvuv,
 } from './pvuv-privacy.ts'
 
 /**
@@ -63,11 +65,17 @@ for (const host of ['arcanumber.com', 'ganjiday.com'])
       await proxySite(page, host, new URL(baseURL ?? 'http://localhost:3000'))
       const fake = fakeValues()
       const captured = await capturePvuv(page)
-      await scenario.run(page, origin, fake, captured)
-      await flushPvuv(page)
-      if (scenario.expectReports)
-        await expect.poll(() => reportedAddresses(captured).length).toBeGreaterThan(0)
-      expect(unproxied, '站点请求必须经本地代理，不能直连生产').toEqual([])
-      expectNoLeak(captured, fake)
-      for (const address of reportedAddresses(captured)) expect(address).not.toMatch(/[?#](?!utm_)/)
+      try {
+        await scenario.run(page, origin, fake, captured)
+        await flushPvuv(page)
+        await expectNoDrops(page)
+        if (scenario.expectReports)
+          await expect.poll(() => reportedAddresses(captured).length).toBeGreaterThan(0)
+        expect(unproxied, '站点请求必须经本地代理，不能直连生产').toEqual([])
+        expectNoLeak(captured, fake)
+        for (const address of reportedAddresses(captured))
+          expect(address).not.toMatch(/[?#](?!utm_)/)
+      } finally {
+        await silencePvuv(page)
+      }
     })

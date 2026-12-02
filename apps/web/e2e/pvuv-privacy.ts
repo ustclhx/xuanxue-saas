@@ -15,10 +15,21 @@ export interface CapturedReport {
   readonly body: string
 }
 
-/** 拦截上报主机：任何类型的请求（fetch、beacon、图片、iframe 等）都记录下来并就地应答 204 */
+/**
+ * 拦截上报主机：任何类型的请求（fetch、beacon、图片、iframe 等）都记录下来并就地应答 204。
+ * 挂在 BrowserContext 上：页面关闭时 f.js 用 sendBeacon 发出的 page_leave、新开的标签页同样经过拦截。
+ * 外链点击场景的目标主机（example.com）也在这里就地应答，不访问真实站点。
+ */
 export async function capturePvuv(page: Page): Promise<CapturedReport[]> {
   const captured: CapturedReport[] = []
-  await page.route(`**://${PVUV_API_HOST}/**`, async (route) => {
+  await page.context().route('https://example.com/**', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'text/html',
+      body: '<!doctype html><title>x</title>',
+    }),
+  )
+  await page.context().route(`**://${PVUV_API_HOST}/**`, async (route) => {
     const request = route.request()
     captured.push({
       url: request.url(),
@@ -133,6 +144,30 @@ export async function waitForPageview(captured: readonly CapturedReport[], pathn
       { timeout: 20_000 },
     )
     .toBe(true)
+}
+
+/** 本地丢弃计数（features/site/pvuv-transport.ts）：正常场景下应全为 0，否则说明统计在悄悄变少 */
+export async function expectNoDrops(page: Page) {
+  const counts = await page.evaluate(
+    () => (window as Window & { __pvuvDropped?: Record<string, number> }).__pvuvDropped ?? null,
+  )
+  if (counts) expect(counts).toEqual({ requests: 0, events: 0, fields: 0 })
+}
+
+/**
+ * 用例结束前让 sendBeacon 与 fetch 失效：关闭页面触发 pagehide 时 f.js 会再发一次 page_leave，
+ * 防止它在拦截卸载后到达真实服务。
+ */
+export async function silencePvuv(page: Page) {
+  if (page.isClosed()) return
+  await page
+    .evaluate(() => {
+      const noop = () => true
+      Navigator.prototype.sendBeacon = noop
+      Object.defineProperty(navigator, 'sendBeacon', { configurable: true, value: noop })
+      window.fetch = () => Promise.resolve(new Response(null, { status: 204 }))
+    })
+    .catch(() => {})
 }
 
 export async function waitForPvuv(page: Page) {
@@ -289,6 +324,74 @@ export const PVUV_SCENARIOS: readonly PvuvScenario[] = [
       expect(await page.evaluate(() => document.referrer)).toContain(fake.fullToken)
       await waitForPvuv(page)
       await waitForPageview(captured, '/')
+    },
+  },
+  {
+    name: '自定义事件的地址类属性（landing_path、href）经同样规则改写',
+    expectReports: true,
+    async run(page, origin, fake, captured) {
+      await page.goto(`${origin}/pricing`)
+      await waitForPvuv(page)
+      await waitForPageview(captured, '/pricing')
+      await page.evaluate((token) => {
+        const pvuv = (window as Window & { pvuv?: (...args: unknown[]) => void }).pvuv
+        pvuv?.('event', 'e2e_probe', {
+          landing_path: `/reset-password?token=${token}`,
+          href: `https://example.com/x?token=${token}`,
+          tool: 'probe',
+        })
+      }, fake.resetToken)
+      await expect
+        .poll(() => captured.some((report) => report.body.includes('e2e_probe')), {
+          timeout: 20_000,
+        })
+        .toBe(true)
+    },
+  },
+  {
+    name: '外链点击的地址只留 origin',
+    expectReports: true,
+    async run(page, origin, fake, captured) {
+      await page.goto(`${origin}/pricing`)
+      await waitForPvuv(page)
+      await waitForPageview(captured, '/pricing')
+      const popup = page.context().waitForEvent('page')
+      await page.evaluate((token) => {
+        const link = document.createElement('a')
+        link.href = `https://example.com/out?token=${token}`
+        link.target = '_blank'
+        link.textContent = 'out'
+        document.body.appendChild(link)
+        link.click()
+      }, fake.resetToken)
+      await (await popup).close()
+      await expect
+        .poll(() => captured.some((report) => report.body.includes('outbound_click')), {
+          timeout: 20_000,
+        })
+        .toBe(true)
+    },
+  },
+  {
+    name: 'not_found 的来源（上一页为带令牌的敏感页）经改写',
+    expectReports: true,
+    async run(page, origin, fake, captured) {
+      await page.goto(`${origin}/pricing`)
+      await waitForPvuv(page)
+      await waitForPageview(captured, '/pricing')
+      await clientNavigateTo(page, `/reset-password?token=${fake.spaToken}`)
+      // f.js 在页面带 <meta name="pvuv:404"> 时于页面浏览后发 not_found，来源是上一个地址
+      await page.evaluate(() => {
+        const meta = document.createElement('meta')
+        meta.name = 'pvuv:404'
+        document.head.appendChild(meta)
+      })
+      await clientNavigateTo(page, '/no-such-page-e2e')
+      await expect
+        .poll(() => captured.some((report) => report.body.includes('not_found')), {
+          timeout: 20_000,
+        })
+        .toBe(true)
     },
   },
 ]

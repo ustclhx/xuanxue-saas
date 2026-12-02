@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { checkPvuvScript } from './check-pvuv-fjs.mjs'
+import { checkPvuvScript, PVUV_FJS_SHA256, sha256 } from './check-pvuv-fjs.mjs'
 
 // 与线上 f.js 相同的传输写法（压缩代码的片段），填充到足够长度
 const padding = `/*${'x'.repeat(1200)}*/`
@@ -17,9 +17,19 @@ test('改用 XHR、图片信标或新路径时报告', () => {
   )
   assert.match(checkPvuvScript(`${current};new Image().src=ge+"/p"`).join(), /图片信标/)
   assert.match(checkPvuvScript(`${current};fetch(ge+"/collect")`).join(), /\/collect/)
+  assert.match(checkPvuvScript(`${current};fetch(\`\${ge}/collect\`)`).join(), /\/collect/)
+  assert.match(checkPvuvScript(`${current};fetchLater(ge+"/in")`).join(), /fetchLater/)
   assert.match(
     checkPvuvScript(current.replaceAll('sendBeacon', 'beacon')).join(),
     /不再使用 sendBeacon/,
   )
   assert.deepEqual(checkPvuvScript(''), ['f.js 内容为空或过短'])
+})
+
+test('哈希按字节计算，固定值是 64 位十六进制', async () => {
+  assert.match(PVUV_FJS_SHA256, /^[0-9a-f]{64}$/)
+  assert.equal(
+    await sha256('abc'),
+    'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
+  )
 })
