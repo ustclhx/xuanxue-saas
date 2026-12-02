@@ -225,6 +225,13 @@
       "when": 1794576753756,
       "tag": "0031_tpl_studio_publication_quota",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1794576753757,
+      "tag": "0032_tpl_media_provider_fallback",
+      "breakpoints": true
     }
   ]
 }
