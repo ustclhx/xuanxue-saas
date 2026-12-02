@@ -9,7 +9,7 @@
 
 ## 0. 边界与前提
 
-- 只启用 PayPal 一次性积分包（`billing.providers: ['paypal']`），订阅 `pro` / `team` 保持停用，Stripe 不启用。
+- 本 runbook 只覆盖 PayPal 一次性积分包（PayPal 不卖订阅、只收美元）。change 当时只启用 PayPal、Stripe 不启用；现状（主人 2026-12-02 确认）两站已同时开通 PayPal 与 Stripe（`billing.providers: ['stripe', 'paypal']`），Stripe 步骤见 [stripe-launch](stripe-launch.md)，开通日期见 [production-xuanxue](production-xuanxue.md#用户决定与边界)。
 - 仓库公开：Client ID / Secret、Webhook ID、数据库 URL、账号邮箱都不写入本文、证据、PR 或日志。secret 只经
   stdin 写入 Wrangler；证据只记录名称、ID 前缀以外的非敏感字段和退出码。
 - 合并到 main 不等于上线。生产仍由版本 tag 加 GitHub production 审批触发，审批由用户点击。
