@@ -105,8 +105,8 @@ async function seedUser(overrides = {}) {
   const id = newId()
   const email = `${id}@growth-it.example`
   await sql`
-    insert into "user" (id, name, email, email_verified, role, banned)
-    values (${id}, 'growth it', ${email}, ${overrides.emailVerified ?? true}, ${overrides.role ?? 'admin'}, false)`
+    insert into "user" (site, id, name, email, email_verified, role, banned)
+    values ('west', ${id}, 'growth it', ${email}, ${overrides.emailVerified ?? true}, ${overrides.role ?? 'admin'}, false)`
   seeded.push(id)
   return { id, email }
 }
