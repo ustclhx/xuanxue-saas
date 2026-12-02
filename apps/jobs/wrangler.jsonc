@@ -119,7 +119,7 @@
       }
     },
     // launch-v1-production 2.1：本项目独立资源，见 docs/runbooks/production-xuanxue.md。
-    // 无真实用户期间用 reduced Cron（2026-11-02 用户决定），开放支付前改回默认档，见 production-xuanxue.md。
+    // Cron 用默认档：2026-11-02 起曾用 reduced 节省 Neon 算力，支付开通后于 2026-12-02 改回（主人批准），见 production-xuanxue.md。
     // 支付使用 live，先配置 PayPal secrets 再发布。
     // 生产禁止 AI_FAULT_INJECTION。
     "production": {
@@ -137,7 +137,7 @@
         "PLAUSIBLE_DOMAIN": "",
         "PLAUSIBLE_HOST": "https://stats.ganjiday.com",
         "PLAUSIBLE_SITES": "ganjiday.com=ganjiday.com,arcanumber.com=arcanumber.com",
-        "CRON_PROFILE": "reduced"
+        "CRON_PROFILE": "default"
       },
 
       "r2_buckets": [{ "binding": "FILES", "bucket_name": "xuanxue-files-production" }],
@@ -176,7 +176,8 @@
         ]
       },
       "triggers": {
-        "crons": ["*/30 * * * *", "0 3 * * *", "0 * * * *", "0 4 * * *"]
+        // 默认档：5 分钟心跳、10 分钟计费重试，小时与每日任务同顶层
+        "crons": ["*/5 * * * *", "0 3 * * *", "0 * * * *", "*/10 * * * *", "0 4 * * *"]
       }
     }
   }
