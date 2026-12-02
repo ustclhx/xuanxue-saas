@@ -1,9 +1,8 @@
 #!/usr/bin/env -S node --experimental-strip-types
-import { resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import type { TemplateConfig } from '@xuanxue/config'
 import { createDb } from '@xuanxue/db'
 import { readLocalEnv } from '@xuanxue/db/worktree-env'
+import { isMain } from '../../../scripts/lib/is-main.mjs'
 import templateConfig from '../../../template.config.ts'
 import { syncCatalog } from '../src/catalog.ts'
 import { createPayPalProvider } from '../src/paypal/index.ts'
@@ -60,6 +59,6 @@ async function sync() {
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   await sync()
 }

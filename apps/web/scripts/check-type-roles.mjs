@@ -7,7 +7,7 @@
 // 用法：node apps/web/scripts/check-type-roles.mjs [--write-allowlist]
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { isMain } from '../../../scripts/lib/is-main.mjs'
 
 const WEB_ROOT = resolve(import.meta.dirname, '..')
 export const ALLOWLIST_PATH = join(import.meta.dirname, 'check-type-roles.allow.json')
@@ -83,7 +83,7 @@ export function readAllowlist(path = ALLOWLIST_PATH) {
   return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : {}
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+if (isMain(import.meta.url)) {
   const counts = scan()
   if (process.argv.includes('--write-allowlist')) {
     const sorted = Object.fromEntries(Object.entries(counts).sort(([a], [b]) => a.localeCompare(b)))

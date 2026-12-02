@@ -1,11 +1,12 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 // openspec separate-landing-homepage tasks 3.1、design.md D5：语言首页是品牌落地页，
 // 内容（概念页、数字页、指南、博客、牌义）不得再以首页作为排盘 / 计算器入口。
 // 逐页的必备链接由 scripts/check-content-concepts.mjs 检查；这里随 `pnpm test` 扫描全部内容文件。
-const contentRoot = new URL('../../../content/', import.meta.url).pathname
+const contentRoot = fileURLToPath(new URL('../../../content/', import.meta.url))
 /** 链接目标为某语言首页：`/`、`/zh-hant`、`/zh-hans`、`/ko`（可带结尾斜杠、查询或片段） */
 const HOME_TARGET = /^\/(?:(?:zh-hant|zh-hans|ko)\/?)?(?:[?#].*)?$/i
 /** 工具关键词锚文本（design.md D5a） */

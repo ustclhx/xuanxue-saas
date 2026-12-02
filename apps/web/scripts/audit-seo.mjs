@@ -15,7 +15,9 @@ import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
+import { isMain } from '../../../scripts/lib/is-main.mjs'
 import { hostRequest, withoutPendingLocales } from './check-links.mjs'
 import {
   classifyHref,
@@ -28,7 +30,7 @@ import {
 } from './check-links-graph.mjs'
 import { fallbackDevVars } from './prerender-env.ts'
 
-const WEB_ROOT = new URL('..', import.meta.url).pathname
+const WEB_ROOT = fileURLToPath(new URL('..', import.meta.url))
 const CONCURRENCY = 8
 
 /**
@@ -513,7 +515,7 @@ async function main() {
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === new URL(import.meta.url).pathname) {
+if (isMain(import.meta.url)) {
   main().catch((error) => {
     console.error(error instanceof Error ? error.message : error)
     process.exitCode = 1

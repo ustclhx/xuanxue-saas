@@ -15,6 +15,7 @@ import {
   retrogradePeriods,
   retrogradeSigns,
 } from '../packages/astro/src/retrograde.ts'
+import { isMain } from './lib/is-main.mjs'
 
 const webRequire = createRequire(new URL('../apps/web/package.json', import.meta.url))
 const coreRequire = createRequire(webRequire.resolve('@content-collections/core/package.json'))
@@ -350,7 +351,7 @@ export function checkRetrogradeTable(today = new Date().toISOString().slice(0, 1
   return { failures, rows }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMain(import.meta.url)) {
   const { values } = parseArgs({ options: { report: { type: 'string' } } })
   const copy = checkRetrogradeCopy()
   const facts = retrogradeFacts()

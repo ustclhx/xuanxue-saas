@@ -2,9 +2,10 @@
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 
-const web = new URL('../', import.meta.url).pathname
+const web = fileURLToPath(new URL('../', import.meta.url))
 const dist = join(web, 'dist/client')
 const concepts = JSON.parse(
   readFileSync(join(web, '.content-collections/generated/allConcepts.js'), 'utf8')

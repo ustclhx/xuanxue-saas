@@ -11,9 +11,11 @@
 // 用法：node scripts/check-locale-content.mjs [--root <apps/web 目录>]
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
+import { isMain } from '../../../scripts/lib/is-main.mjs'
 
-const WEB_ROOT = new URL('..', import.meta.url).pathname
+const WEB_ROOT = fileURLToPath(new URL('..', import.meta.url))
 
 /** 各站点法律页的原文语言 */
 export const LEGAL_SOURCE_LOCALES = { west: 'en', east: 'zh-Hant' }
@@ -166,4 +168,4 @@ async function main() {
   )
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === new URL(import.meta.url).pathname) await main()
+if (isMain(import.meta.url)) await main()

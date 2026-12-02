@@ -24,7 +24,9 @@
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
+import { isMain } from '../../../scripts/lib/is-main.mjs'
 import { startPreview } from './check-links.mjs'
 import {
   createExtractor,
@@ -40,7 +42,7 @@ import {
 } from './locale-similarity.mjs'
 import { loadTemplateConfig, pool, siteClient } from './measure-locale-similarity.mjs'
 
-const WEB_ROOT = new URL('..', import.meta.url).pathname
+const WEB_ROOT = fileURLToPath(new URL('..', import.meta.url))
 const REPO_ROOT = resolve(WEB_ROOT, '../..')
 
 /**
@@ -965,7 +967,7 @@ function mkdirOut(dir) {
   return dir
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === new URL(import.meta.url).pathname) {
+if (isMain(import.meta.url)) {
   main().catch((error) => {
     console.error(error instanceof Error ? error.message : error)
     process.exitCode = 1

@@ -11,6 +11,7 @@ import { zodiacPairFacts } from '../packages/bazi/src/almanac.ts'
 import { BRANCHES } from '../packages/bazi/src/constants.ts'
 import { factIssuesEn, koFactIssues } from './check-content-yearly.mjs'
 import { factIssues } from './check-content-zodiac.mjs'
+import { isMain } from './lib/is-main.mjs'
 
 const webRequire = createRequire(new URL('../apps/web/package.json', import.meta.url))
 const coreRequire = createRequire(webRequire.resolve('@content-collections/core/package.json'))
@@ -651,7 +652,7 @@ export function checkLocale(locale, dir = new URL(`${locale}/`, ROOT)) {
   return { failures, rows, factsChecked }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMain(import.meta.url)) {
   const { values } = parseArgs({ options: { report: { type: 'string' } } })
   const failures = []
   const lines = [

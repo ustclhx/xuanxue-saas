@@ -12,6 +12,7 @@ import { createRequire } from 'node:module'
 import { parseArgs } from 'node:util'
 import { angelFacts } from '../apps/web/src/features/west-content/angel-numbers/numbers.ts'
 import { ANGEL_NUMBERS } from '../apps/web/src/features/west-content/angel-numbers/paths.ts'
+import { isMain } from './lib/is-main.mjs'
 
 const webRequire = createRequire(new URL('../apps/web/package.json', import.meta.url))
 const coreRequire = createRequire(webRequire.resolve('@content-collections/core/package.json'))
@@ -435,8 +436,7 @@ export function checkContent() {
   return { failures, rows, anchors: anchorReport, factsChecked }
 }
 
-const isMain = import.meta.url === new URL(process.argv[1], 'file://').href
-if (isMain) {
+if (isMain(import.meta.url)) {
   const { values } = parseArgs({ options: { report: { type: 'string' } } })
   const factIssuesList = recomputeFacts()
   const { failures, rows, anchors, factsChecked } = checkContent()
