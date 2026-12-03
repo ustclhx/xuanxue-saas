@@ -6,21 +6,9 @@ export const headerMenuItem =
   'flex min-h-11 w-full items-center justify-between gap-6 rounded-field px-3 text-left text-body text-ink no-underline transition-colors hover:bg-surface-2 aria-[current=page]:font-medium aria-[current=true]:font-medium'
 
 /**
- * 页头 `<details>` 浮层的补充行为：点击外部与 Esc 关闭，Esc 后焦点回到按钮（展开与收起本身不依赖脚本）。
- * 以 <head> 内联脚本在整个文档上委托（__root.tsx），页面脚本就绪（水合）前同样生效：面板服务端即可展开，
- * 刚加载就打开时也要能关。只处理带 `data-dismiss` 的 `<details>`（第一个子元素是 `<summary>`）。Esc 只在焦点位于打开的菜单内
- * （或页面没有焦点）时处理，且跳过组件已处理（defaultPrevented）的按键：正文输入框、对话框、其他弹层的 Esc 不受影响；
- * 关闭全部打开的菜单后只把焦点还给一次——焦点所在的最外层菜单的按钮。
- * 路由水合时脚本会再执行一次，已注册则直接返回。按字节手写压缩：脚本字符串计入首页脚本体积。
- */
-export function headerMenuDismissScript(): string {
-  return `(function(d,q){if(d.__dm)return;d.__dm=1;function l(){return d.querySelectorAll(q)}d.addEventListener('pointerdown',function(e){l().forEach(function(x){x.contains(e.target)||(x.open=!1)})});d.addEventListener('keydown',function(e){var t=e.target,o=l(),f,i;if(e.key!='Escape'||e.defaultPrevented||!o.length)return;for(i=0;i<o.length;i++)if(o[i].contains(t)){f=o[i];break}if(!f&&t!=d.body&&t!=d.documentElement)return;for(i=o.length;i--;)o[i].open=!1;(f||o[0]).firstChild.focus()})})(document,'details[data-dismiss][open]')`
-}
-
-/**
  * 页头的下拉菜单与手机导航面板（openspec refresh-visual-system-warm design.md D7）。
  * 用原生 `<details>` 实现：服务端即可输出完整结构，不依赖水合（首页水合推迟到首帧之后）；
- * 点击外部与 Esc 关闭、Esc 后焦点回到按钮由 headerMenuDismissScript（<head> 内联脚本）补充，水合前同样生效。
+ * 点击外部与 Esc 关闭、Esc 后焦点回到按钮由 header-menu-script.ts 的 <head> 内联脚本补充，水合前同样生效。
  * - `icon`：图标按钮（手机页头的语言、账户、导航）；
  * - `text`：文字加箭头（桌面导航的「排盤工具 ▾」「繁體中文 ▾」）。两者都给时手机显示图标、桌面显示文字。
  * - `wide`：面板占满页头宽度（手机导航面板），需要页头外层是定位容器。

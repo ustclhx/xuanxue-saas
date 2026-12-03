@@ -18,7 +18,7 @@ vi.mock('../i18n/language-select.tsx', () => ({ LanguageSelect: () => null }))
 import { getLocale } from '../../paraglide/runtime.js'
 import { Route } from '../../routes/__root.tsx'
 import { templateConfig } from '../../server/template-config.ts'
-import { headerMenuDismissScript } from '../site/header-menu.tsx'
+import { headerMenuDismissScript } from '../site/header-menu-script.ts'
 import { siteFontScript, siteThemeScript } from '../site/theme.ts'
 import { analyticsHeadScripts } from './head.ts'
 

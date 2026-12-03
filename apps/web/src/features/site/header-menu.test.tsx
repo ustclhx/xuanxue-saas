@@ -2,7 +2,8 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { closeHeaderMenu, HeaderMenu, headerMenuDismissScript, MenuIcon } from './header-menu.tsx'
+import { closeHeaderMenu, HeaderMenu, MenuIcon } from './header-menu.tsx'
+import { headerMenuDismissScript } from './header-menu-script.ts'
 
 // 页头菜单 / 手机导航面板的键盘行为（refresh-visual-system-warm 4.3）：原生 <details> 负责展开，
 // 这里补的是 Esc 关闭并把焦点还给按钮、点击外部关闭、选择菜单项后收起。
