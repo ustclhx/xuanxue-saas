@@ -4,6 +4,7 @@ import { LOCALE_RELEASE } from '../i18n/rollout.ts'
 import { overrideRelease } from '../i18n/rollout-fixture.ts'
 import { llmsTxt, sitemap, sitemapLocales } from '../seo/crawlers.ts'
 import { alternateLinks, pageHead } from '../seo/metadata.ts'
+import { NOINDEX_FAMILIES } from '../seo/noindex-families.ts'
 import { publicPages } from '../seo/pages.ts'
 import { siteNavLocale, siteServesLocale } from '../site/site.ts'
 import { mainToolPath, toolsForSite } from '../tools/registry.ts'
@@ -164,7 +165,10 @@ describe('hreflang 与 x-default', () => {
     expect(sitemapLocales('east')).toEqual(['zh-Hant', 'zh-Hans', 'ko', 'ja', 'en'])
     const eastXml = sitemap(publicPages(content, new Date(), templateConfig), EAST, 'en', 'east')
     expect(eastXml).toContain(`<loc>${EAST}/bazi-calculator</loc>`)
-    expect(eastXml).toContain(`<loc>${EAST}/tarot-feelings/the-sun</loc>`)
+    // as feelings 牌页按族设为 noindex 时不进站点地图（seo/noindex-families.ts）
+    if (NOINDEX_FAMILIES.eastTarotFeelings.enabled)
+      expect(eastXml).not.toContain(`<loc>${EAST}/tarot-feelings/the-sun</loc>`)
+    else expect(eastXml).toContain(`<loc>${EAST}/tarot-feelings/the-sun</loc>`)
     expect(eastXml).toContain(`<loc>${EAST}/pricing</loc>`)
     expect(eastXml).not.toContain('arcanumber.com')
     expect(eastXml).not.toContain('/life-path-number')

@@ -100,6 +100,12 @@ describe('全部公开页的 hreflang 与站点地图（fix-seo-canonical-indexi
       if (!isLocaleReleased(page.locale, templateConfig)) continue
       const { canonical, alternates } = headAlternates(page)
       const entry = entries.get(canonical)
+      // 按族设为 noindex 的页面（seo/noindex-families.ts）：不在站点地图里，head 也不输出 hreflang
+      if (page.indexable === false) {
+        expect(entry, canonical).toBeUndefined()
+        expect(alternates, canonical).toEqual({})
+        continue
+      }
       expect(entry, canonical).toBeDefined()
       // 东方站首页额外与 /en 入口页互指；/en 有自己的 en 子图
       expect(alternates, canonical).toEqual(entry)

@@ -346,6 +346,9 @@ export function tagPageTitle(tag: string, locale: string): string {
   return `Posts tagged “${tag}”`
 }
 
+/** 按页面族设为 noindex 的页面（seo/noindex-families.ts）的 robots 指令：不收录，但跟随页面上的链接 */
+export const NOINDEX_FOLLOW = 'noindex, follow'
+
 /** 认证页的 robots 指令：响应头（server.ts）与页面 meta 共用 */
 export const AUTH_ROBOTS = 'noindex, nofollow'
 
@@ -453,6 +456,8 @@ export function pageHead(
   const image = page.cover
     ? absoluteUrl(appUrl, page.cover)
     : absoluteUrl(appUrl, ogImagePath(page))
+  // 项目扩展（seo/noindex-families.ts）：不可索引的页面输出 noindex, follow，且不输出 hreflang（站点地图同样不列）
+  const noindex = page.indexable === false
   return {
     meta: [
       { title },
@@ -470,10 +475,20 @@ export function pageHead(
       { name: 'twitter:description', content: page.description },
       { name: 'twitter:image', content: image },
       { name: 'twitter:image:alt', content: title },
+      ...(noindex ? [{ name: 'robots', content: NOINDEX_FOLLOW }] : []),
     ],
     links: [
       { rel: 'canonical', href: url },
-      ...alternateLinks(appUrl, page.path, languages, pageAlternates(page), page.locale, page.site),
+      ...(noindex
+        ? []
+        : alternateLinks(
+            appUrl,
+            page.path,
+            languages,
+            pageAlternates(page),
+            page.locale,
+            page.site,
+          )),
     ],
     scripts: structuredData.map((data) => ({
       type: 'application/ld+json',

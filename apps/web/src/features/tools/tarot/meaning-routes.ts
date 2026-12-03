@@ -1,6 +1,7 @@
 // 注册表随主入口加载：只引用牌组清单，不引用三语牌义数据
 import { CARDS } from '@xuanxue/tarot/cards'
 import { localeText } from '../../i18n/split-messages.ts'
+import { isNoindexPage } from '../../seo/noindex-families.ts'
 import type { ToolRoute } from '../registry.ts'
 import {
   TAROT_LOCALES,
@@ -132,13 +133,22 @@ export interface TarotMeaningContent {
 
 /** 地图、OG 与页面 head 同用正文 frontmatter，避免导航名覆盖文章 Title。 */
 export function tarotMeaningSeoPages(content: readonly TarotMeaningContent[], site?: TarotSite) {
-  return content.map((page) => ({
-    path: tarotMeaningPath(page.slug, page.locale),
-    title: page.title,
-    description: page.description,
-    locale: page.locale,
-    alternates: meaningAlternates(page.slug, site ?? tarotSite(page.locale)),
-  }))
+  return content.map((page) => {
+    const pageSite = site ?? tarotSite(page.locale)
+    return {
+      path: tarotMeaningPath(page.slug, page.locale),
+      title: page.title,
+      description: page.description,
+      locale: page.locale,
+      // hreflang 不指向已设为 noindex 的语言版本（东方站英文 as feelings 页，seo/noindex-families.ts）；
+      // 语言切换器读注册表的 paths，仍可切过去
+      alternates: Object.fromEntries(
+        Object.entries(meaningAlternates(page.slug, pageSite)).filter(
+          ([locale, path]) => !isNoindexPage(pageSite, locale, path),
+        ),
+      ),
+    }
+  })
 }
 
 /**

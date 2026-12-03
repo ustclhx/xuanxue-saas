@@ -75,6 +75,19 @@ resvg 不为嵌入的 SVG 加载字体，图形中的 `<text>` 会被拆出、�
 - 本项目登记了 Noto Sans KR Regular（`NotoSansKR-Regular.otf`，许可证同 `NOTO-LICENSE`），韩语页面的分享图显示完整谚文。
 - 副标题为「应用名 · 首页 SEO 标题」（按页面语言），多站点项目可按站点覆盖，见 [分享卡片 §6.1](../../../../../docs/share-cards.md#61-多站点)。
 
+## 按页面族 noindex
+
+`noindex-families.ts` 的 `NOINDEX_FAMILIES` 按族登记要设为 noindex 的子页（站点、语言、路径规则）。当前启用：东方站生肖配对子页（简中、韩、英各 78）与东方站英文塔罗感情子页（78），共 312 页；枢纽页仍可索引，西方站不受影响。启用的族：
+
+- 子页的清单条目为 `indexable: false`（由各族 `seo-pages.ts` 按 `isNoindexPage` 设置），因此不进站点地图与 llms.txt，不作为站内链接区块（同组、相关）的目标；
+- 页面 head 输出 `<meta name="robots" content="noindex, follow">`、自指 canonical，不输出 hreflang；
+- 别的页面不把它们列为 hreflang（东方站牌义页不再指向英文 as feelings 页，x-default 回到繁中）；语言切换器读工具注册表，仍可切过去；
+- 页面照常能打开、照常预渲染，正文里的普通入口保留。
+
+`noindex-families.test.ts` 守住：清单里不可索引的页面必须恰好是登记族匹配到的页面（别的族一个都不能被连带），每个启用的族每种语言都至少匹配一页，当前共 312 页。
+
+**撤回**：把对应族的 `enabled` 改为 `false`，跑 `pnpm --filter @xuanxue/web test --project unit src/features/seo src/features/tools/tarot src/features/east-en`（测试按开关取期望值，不用改），合并发版。发版后页面恢复可索引、回到站点地图与 hreflang；在 Search Console 重新提交东方站站点地图。
+
 ## 验证
 
 ```sh
