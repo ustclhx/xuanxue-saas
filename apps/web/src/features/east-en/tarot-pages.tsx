@@ -3,6 +3,7 @@ import { PageWidth } from '@xuanxue/ui/project'
 import { useMemo } from 'react'
 import { MarketingShell } from '../marketing/marketing-shell.tsx'
 import { RichContent } from '../marketing/rich-content.tsx'
+import { isNoindexFamily } from '../seo/noindex-families.ts'
 import { Breadcrumb } from '../tools/breadcrumb.tsx'
 import { ToolContext, useTool } from '../tools/context.tsx'
 import { Disclaimer } from '../tools/disclaimer.tsx'
@@ -102,7 +103,11 @@ export function EastEnFeelingsIndex() {
               <p className="m-0 max-w-180 text-body text-ink-muted">
                 {FEELINGS_INDEX.groups[suit].about}
               </p>
-              <ul className="m-0 grid list-none grid-cols-2 gap-x-4 p-0 sm:grid-cols-4 sm:gap-x-8">
+              {/* 感情子页设为 noindex 时（seo/noindex-families.ts）这是枢纽保留的入口，标为导航区 */}
+              <ul
+                data-link-zone={isNoindexFamily('eastTarotFeelings') ? 'nav' : undefined}
+                className="m-0 grid list-none grid-cols-2 gap-x-4 p-0 sm:grid-cols-4 sm:gap-x-8"
+              >
                 {cards.map((card) => (
                   <li key={card.id} className="flex min-h-11 items-baseline gap-2 py-2">
                     {suit === 'major' && (
@@ -145,6 +150,8 @@ const RELATED_LABEL: Readonly<Record<RelatedRole, (major: boolean) => string>> =
  */
 function RelatedFeelings({ card }: { card: Card }) {
   const { track } = useTool()
+  // 感情子页设为 noindex 时（seo/noindex-families.ts）子页之间不再互相链接，回到枢纽页走面包屑
+  if (isNoindexFamily('eastTarotFeelings')) return null
   const major = card.suit === 'major'
   const name = cardName(card.id, card.slug)
   return (

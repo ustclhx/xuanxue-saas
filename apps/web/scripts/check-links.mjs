@@ -515,10 +515,25 @@ async function main() {
       console.error(`链接图检查失败：${result.failures.length} 项失败级问题（mode=enforce）`)
     else if (result.failures.length > 0)
       console.log(`report 模式：${result.failures.length} 项失败级问题只报告，不影响退出码`)
-    process.exitCode = code
+    const enforced = projectEnforcedFailures(result)
+    if (enforced.length > 0)
+      console.error(
+        `链接图检查失败：${enforced.length} 条可索引页链接到不可索引页（link-to-noindex 在任何模式下都不允许）。` +
+          '按族设为 noindex 的子页（features/seo/noindex-families.ts）只能从枢纽页的导航区（data-link-zone="nav"）进入，' +
+          '正文改用 indexableBodyLinks 指向枢纽页，相关与系列区块按 isNoindexFamily 隐藏',
+      )
+    process.exitCode = code || (enforced.length > 0 ? 1 : 0)
   } finally {
     preview?.stop()
   }
+}
+
+/**
+ * 项目扩展（东方站两族 noindex，2026-12-03）：link-to-noindex 在 report 模式下也算失败。可索引页在正文或区块里
+ * 链接到不可索引页会把权重导向不收录的页面；当前两站为 0 条，新增一条即失败。
+ */
+export function projectEnforcedFailures(result) {
+  return result.failures.filter((failure) => failure.rule === 'link-to-noindex')
 }
 
 /**

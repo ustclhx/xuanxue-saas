@@ -77,16 +77,17 @@ resvg 不为嵌入的 SVG 加载字体，图形中的 `<text>` 会被拆出、�
 
 ## 按页面族 noindex
 
-`noindex-families.ts` 的 `NOINDEX_FAMILIES` 按族登记要设为 noindex 的子页（站点、语言、路径规则）。当前启用：东方站生肖配对子页（简中、韩、英各 78）与东方站英文塔罗感情子页（78），共 312 页；枢纽页仍可索引，西方站不受影响。启用的族：
+`noindex-families.ts` 的 `NOINDEX_FAMILIES` 按族登记要设为 noindex 的子页（站点、各语言枢纽页，子页是枢纽下一级的全部页面）。当前启用：东方站生肖配对子页（简中、韩、英各 78）与东方站英文塔罗感情子页（78），共 312 页；枢纽页仍可索引，西方站不受影响。启用的族：
 
-- 子页的清单条目为 `indexable: false`（由各族 `seo-pages.ts` 按 `isNoindexPage` 设置），因此不进站点地图与 llms.txt，不作为站内链接区块（同组、相关）的目标；
-- 页面 head 输出 `<meta name="robots" content="noindex, follow">`、自指 canonical，不输出 hreflang；
-- 别的页面不把它们列为 hreflang（东方站牌义页不再指向英文 as feelings 页，x-default 回到繁中）；语言切换器读工具注册表，仍可切过去；
-- 页面照常能打开、照常预渲染，正文里的普通入口保留。
+- 子页的清单条目为 `indexable: false`（`isNoindexPage`），因此不进站点地图与 llms.txt；页面 head 输出 `noindex, follow`、自指 canonical，不输出 hreflang；别的页面也不把它们列为 hreflang（东方站牌义页 x-default 回到繁中），语言切换器读工具注册表，仍可切过去；
+- 枢纽页保留的子页入口（配对网格与选择器、78 张牌列表）标为导航区 `data-link-zone="nav"`（`isNoindexFamily`）；
+- 子页之间的相关配对、上一对与下一对、相关牌按 `isNoindexFamily` 隐藏，回到枢纽页走面包屑与相关区块里的枢纽入口；
+- 内容文件正文里指向子页的链接经 `indexableBodyLinks` 改指枢纽页（生肖资料页、配对页正文）；
+- 页面照常能打开、照常预渲染。
 
-`noindex-families.test.ts` 守住：清单里不可索引的页面必须恰好是登记族匹配到的页面（别的族一个都不能被连带），每个启用的族每种语言都至少匹配一页，当前共 312 页。
+守住：`noindex-families.test.ts` 在当前配置、全部开启、全部关闭三种情况下校验——不可索引页恰好是开启的族匹配到的页面且数量对得上，开启时子页 head 为 noindex 且不在站点地图，关闭时恢复可索引并回到站点地图；`pnpm --filter @xuanxue/web check:links`（CI build job）对实际渲染页面检查，`link-to-noindex` 在任何模式下都算失败。
 
-**撤回**：把对应族的 `enabled` 改为 `false`，跑 `pnpm --filter @xuanxue/web test --project unit src/features/seo src/features/tools/tarot src/features/east-en`（测试按开关取期望值，不用改），合并发版。发版后页面恢复可索引、回到站点地图与 hreflang；在 Search Console 重新提交东方站站点地图。
+**撤回**：把对应族的 `enabled` 改为 `false`，合并发版（测试按开关取期望值，不用改）。发版后页面恢复可索引、回到站点地图、hreflang 与子页之间的链接；在 Search Console 重新提交东方站站点地图。
 
 ## 验证
 

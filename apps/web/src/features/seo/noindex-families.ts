@@ -10,33 +10,77 @@ import type { SiteId } from '@xuanxue/config'
  * 清单里不可索引的页面必须恰好是这里匹配到的页面，由 seo/noindex-families.test.ts 守住。
  */
 export const NOINDEX_FAMILIES = {
-  /** 东方站生肖配对子页（简中、韩、英各 78）；枢纽页 /zh-hans/生肖配对、/ko/띠궁합、/chinese-zodiac-compatibility 不在内 */
+  /** 东方站生肖配对子页（简中、韩、英各 78）；枢纽页本身仍可索引 */
   eastZodiacPair: {
     enabled: true,
     site: 'east',
-    paths: {
-      'zh-Hans': /^\/生肖配对\/[^/]+$/,
-      ko: /^\/띠궁합\/[^/]+$/,
-      en: /^\/chinese-zodiac-compatibility\/[^/]+$/,
-    },
+    hubs: { 'zh-Hans': '/生肖配对', ko: '/띠궁합', en: '/chinese-zodiac-compatibility' },
   },
-  /** 东方站英文塔罗感情子页（78）；牌义索引页 /tarot-feelings 不在内 */
+  /** 东方站英文塔罗感情子页（78）；牌义索引页 /tarot-feelings 仍可索引 */
   eastTarotFeelings: {
     enabled: true,
     site: 'east',
-    paths: { en: /^\/tarot-feelings\/[^/]+$/ },
+    hubs: { en: '/tarot-feelings' },
   },
-} as const satisfies Record<
-  string,
-  { enabled: boolean; site: SiteId; paths: Readonly<Record<string, RegExp>> }
->
+} as const satisfies Record<string, NoindexFamily>
 
-/** 该站该语言、不带语言前缀的解码后路径是否属于已设为 noindex 的族 */
+/**
+ * 一个页面族：各语言的枢纽页（不带语言前缀的解码后路径），子页是枢纽下一级的全部页面（`<枢纽>/<slug>`）。
+ * 东方站英文没有语言前缀，其他语言前缀见 PUBLIC_PREFIX。
+ */
+interface NoindexFamily {
+  readonly enabled: boolean
+  readonly site: SiteId
+  readonly hubs: Readonly<Record<string, string>>
+}
+
+export type NoindexFamilyKey = keyof typeof NOINDEX_FAMILIES
+
+/** 东方站各语言对外地址的前缀（features/i18n/url-prefix.ts 的规则：根路径英文无前缀） */
+const PUBLIC_PREFIX: Readonly<Record<string, string>> = {
+  'zh-Hant': '/zh-hant',
+  'zh-Hans': '/zh-hans',
+  ko: '/ko',
+  ja: '/ja',
+  en: '',
+}
+
+function familyOf(site: SiteId, locale: string, path: string) {
+  for (const family of Object.values(NOINDEX_FAMILIES) as NoindexFamily[]) {
+    const hub = family.hubs[locale]
+    if (family.site !== site || !hub) continue
+    if (path.startsWith(`${hub}/`) && !path.slice(hub.length + 1).includes('/'))
+      return { family, hub }
+  }
+  return undefined
+}
+
+/** 该站该语言、不带语言前缀的解码后路径是否属于已设为 noindex 的族的子页 */
 export function isNoindexPage(site: SiteId, locale: string, path: string): boolean {
-  return Object.values(NOINDEX_FAMILIES).some(
-    (family) =>
-      family.enabled &&
-      family.site === site &&
-      (family.paths as Readonly<Record<string, RegExp>>)[locale]?.test(path) === true,
-  )
+  return familyOf(site, locale, path)?.family.enabled === true
+}
+
+/** 族是否已设为 noindex：枢纽页的子页列表据此标为导航区（data-link-zone="nav"），子页的相关与系列链接据此隐藏 */
+export function isNoindexFamily(key: NoindexFamilyKey): boolean {
+  return NOINDEX_FAMILIES[key].enabled
+}
+
+/**
+ * 可索引页正文（内容文件渲染的 HTML）里指向 noindex 子页的链接改指该族的枢纽页：站内链接检查不允许
+ * 可索引页在正文与区块里链接到不可索引页（check:links 的 link-to-noindex）。族关闭时原样返回。
+ */
+export function indexableBodyLinks(html: string, site: SiteId, locale: string): string {
+  const prefix = PUBLIC_PREFIX[locale]
+  if (prefix === undefined) return html
+  return html.replace(/href="([^"#?]+)"/g, (whole, href: string) => {
+    let path: string
+    try {
+      path = decodeURI(href)
+    } catch {
+      return whole
+    }
+    if (!path.startsWith(`${prefix}/`)) return whole
+    const match = familyOf(site, locale, path.slice(prefix.length))
+    return match?.family.enabled ? `href="${encodeURI(`${prefix}${match.hub}`)}"` : whole
+  })
 }
