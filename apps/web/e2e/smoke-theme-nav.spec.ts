@@ -87,3 +87,73 @@ for (const [site, url] of [
       await expect(link).toBeHidden()
     })
 }
+
+test('另一标签页在本页就绪前改了主题：本页接管后显示新主题', async ({ context }) => {
+  const first = await context.newPage()
+  await first.emulateMedia({ colorScheme: 'light' })
+  await first.goto(east('/'))
+  await hydrated(first)
+
+  // 第二页的页面脚本先扣住不放：只有首帧脚本执行过（读到的是「跟随系统」）
+  const second = await context.newPage()
+  await second.emulateMedia({ colorScheme: 'light' })
+  let release = () => {}
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await second.route('**/*', async (route) => {
+    if (route.request().resourceType() === 'script') await gate
+    await route.continue()
+  })
+  await second.goto(east('/zh-hant'), { waitUntil: 'commit' })
+  await expect(html(second)).toHaveAttribute('data-theme-pref', 'system')
+
+  await option(first, 'dark').click()
+  await expect(html(first)).toHaveClass(/\bdark\b/)
+  release()
+  await hydrated(second)
+  await expect(html(second)).toHaveClass(/\bdark\b/)
+  await expect(option(second, 'dark')).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('焦点在正文输入框时按 Esc：页头菜单不抢焦点', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.goto(west('/numerology-calculator'))
+  await hydrated(page)
+  const menu = page.locator('header').first().locator('nav details').first()
+  await menu.locator(':scope > summary').click()
+  await expect(menu).toHaveAttribute('open', '')
+  const input = page.getByRole('textbox', { name: 'Full name' })
+  await input.focus()
+  await page.keyboard.press('Escape')
+  await expect(input).toBeFocused()
+})
+
+test('手机导航面板里再打开语言菜单，Esc 一次关闭两层、焦点只归还一次到导航按钮', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(east('/zh-hant'))
+  await hydrated(page)
+  const details = mobileNavPanel(page)
+  const summary = details.locator(':scope > summary')
+  await summary.click()
+  const language = details.locator('details').first()
+  await language.locator(':scope > summary').click()
+  await expect(language).toHaveAttribute('open', '')
+  await language.locator('a').first().focus()
+  await page.evaluate(() => {
+    const target = window as Window & { focusLog?: string[] }
+    target.focusLog = []
+    document.addEventListener('focusin', (event) =>
+      target.focusLog?.push((event.target as HTMLElement).outerHTML.slice(0, 40)),
+    )
+  })
+  await page.keyboard.press('Escape')
+  await expect(details).not.toHaveAttribute('open', '')
+  await expect(language).not.toHaveAttribute('open', '')
+  await expect(summary).toBeFocused()
+  expect(
+    await page.evaluate(() => (window as Window & { focusLog?: string[] }).focusLog),
+  ).toHaveLength(1)
+})

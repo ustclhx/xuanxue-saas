@@ -69,6 +69,35 @@ describe('首屏前内联脚本', () => {
   })
 })
 
+describe('水合时补上其他标签页的改动', () => {
+  it('本页就绪前另一标签页把偏好改成深色：接管后按存储显示深色并选中深色', () => {
+    mockSystemDark(false)
+    runInitScript()
+    const root = document.documentElement
+    expect(root.getAttribute('data-theme-pref')).toBe('system')
+    localStorage.setItem(THEME_STORAGE_KEY, 'dark')
+    render(<ThemeToggle labels={labels} />)
+    expect(root.classList.contains('dark')).toBe(true)
+    expect(root.getAttribute('data-theme-pref')).toBe('dark')
+    expect(screen.getByRole('button', { name: 'Dark' }).getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('存储不可用时沿用本页已选的偏好', () => {
+    mockSystemDark(false)
+    runInitScript()
+    const root = document.documentElement
+    root.setAttribute('data-theme-pref', 'dark')
+    root.classList.add('dark')
+    const denied = () => {
+      throw new Error('denied')
+    }
+    vi.stubGlobal('localStorage', { getItem: denied, setItem: denied, removeItem: denied })
+    render(<ThemeToggle labels={labels} />)
+    expect(root.classList.contains('dark')).toBe(true)
+    expect(root.getAttribute('data-theme-pref')).toBe('dark')
+  })
+})
+
 describe('水合时补上系统配色变化', () => {
   it('「跟随系统」时水合前系统从深色变浅色：主题切换挂载后按当前系统配色重设', () => {
     mockSystemDark(true)
