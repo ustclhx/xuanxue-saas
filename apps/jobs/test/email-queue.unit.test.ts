@@ -130,3 +130,54 @@ it.each([
     expect(vi.mocked(console.warn).mock.calls.flat().join('')).toContain('email.site_missing')
   },
 )
+
+it('旧生产者的退款邮件（整数金额 + USD）新消费者照常发送；查不到原订单时按 USD 显示', async () => {
+  // 审查回归：发布前已入队或轮换期间旧 web 投递的旧格式消息不能被当作格式错误直接确认丢弃
+  const http = vi.spyOn(globalThis, 'fetch').mockResolvedValue(reply(200))
+  const legacy = message({
+    ...body,
+    template: 'refund-update',
+    props: {
+      status: 'approved',
+      amount: 400,
+      currency: 'USD',
+      note: '',
+      supportEmail: 'support@arcanumber.com',
+    },
+    idempotencyKey: 'refund-notification:refund-1:approved',
+  })
+  await handleEmailBatch(batch([legacy]), transport, { observer })
+  expect(legacy.ack).toHaveBeenCalledOnce()
+  expect(legacy.retry).not.toHaveBeenCalled()
+  const sent = JSON.parse(String(http.mock.calls[0]?.[1]?.body)) as { text: string }
+  expect(sent.text).toContain('Amount: $4.00.')
+})
+
+it('旧生产者的非 USD 订单退款邮件按原订单币种显示（KRW 2800 → ₩2,800，不是 $28.00）', async () => {
+  // 审查第 2 轮回归：旧生产者对所有币种都写死 USD 标签；消费端按退款通知键查原订单币种
+  const http = vi.spyOn(globalThis, 'fetch').mockResolvedValue(reply(200))
+  const legacyRefundAmount = vi.fn(async () => '₩2,800')
+  const legacy = message({
+    ...body,
+    template: 'refund-update',
+    locale: 'ko',
+    props: {
+      status: 'refunded',
+      amount: 2800,
+      currency: 'USD',
+      note: '',
+      supportEmail: 'support@ganjiday.com',
+    },
+    idempotencyKey: 'refund-notification:01900000-0000-7000-8000-000000000001:refunded',
+  })
+  await handleEmailBatch(batch([legacy]), transport, { observer, legacyRefundAmount })
+  expect(legacyRefundAmount).toHaveBeenCalledWith({
+    idempotencyKey: 'refund-notification:01900000-0000-7000-8000-000000000001:refunded',
+    amountMinor: 2800,
+    locale: 'ko',
+  })
+  expect(legacy.ack).toHaveBeenCalledOnce()
+  const sent = JSON.parse(String(http.mock.calls[0]?.[1]?.body)) as { text: string }
+  expect(sent.text).toContain('₩2,800')
+  expect(sent.text).not.toContain('28.00')
+})

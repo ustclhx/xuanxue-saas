@@ -39,6 +39,27 @@ describe('parseEmailQueueMessage', () => {
     expect(parseEmailQueueMessage({ ...valid, requestId: 42 })).toEqual(valid)
   })
 
+  it('退款邮件兼容旧格式（整数金额 + 不可信的 USD 标签，保留原始金额待消费端换算），新格式为已格式化字符串', () => {
+    const base = {
+      v: EMAIL_QUEUE_MESSAGE_VERSION,
+      template: 'refund-update',
+      to: 'buyer@example.com',
+      appName: 'Acme',
+      idempotencyKey: 'refund-notification:r1:approved',
+    }
+    const props = { status: 'approved', note: '', supportEmail: 'support@example.test' }
+    expect(
+      parseEmailQueueMessage({ ...base, props: { ...props, amount: 400, currency: 'USD' } })?.props,
+    ).toEqual({ ...props, amount: null, legacyAmountMinor: 400 })
+    expect(
+      parseEmailQueueMessage({ ...base, props: { ...props, amount: null, currency: 'USD' } })
+        ?.props,
+    ).toEqual({ ...props, amount: null })
+    expect(
+      parseEmailQueueMessage({ ...base, props: { ...props, amount: '₩2,800' } })?.props,
+    ).toEqual({ ...props, amount: '₩2,800' })
+  })
+
   it('按模板名校验 props', () => {
     const invitation = {
       ...valid,

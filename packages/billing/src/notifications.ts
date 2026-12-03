@@ -3,6 +3,7 @@ import {
   auditLog,
   bulkJobFloorSql,
   type Database,
+  payment,
   probeBulkJob,
   refundRequest,
   user,
@@ -12,6 +13,7 @@ import type { QueueProducer } from '@xuanxue/platform'
 import { BULK_JOB_TIME_FLOOR, type BulkJobOutcome, bulkJobOutcome } from '@xuanxue/shared/bulk-job'
 import { withRequestId } from '@xuanxue/shared/log'
 import { and, asc, eq, gte, isNotNull, lte, ne, notExists, type SQL, sql } from 'drizzle-orm'
+import { formatMoney } from './currency.ts'
 import type { RefundNotification } from './refunds.ts'
 
 export interface RefundMailOptions {
@@ -41,6 +43,12 @@ export async function notifyRefundRequest(
     .from(user)
     .where(eq(user.id, request.userId))
   if (!applicant) throw new Error('Refund applicant missing')
+  // 退款金额是原订单币种的最小单位（JPY/KRW 无小数、TWD 按 Stripe 记两位），按订单币种格式化
+  const [paid] = await options.db
+    .select({ currency: payment.currency })
+    .from(payment)
+    .where(eq(payment.id, request.paymentId))
+  if (!paid) throw new Error('Refund payment missing')
   const message = parseEmailQueueMessage({
     v: 1,
     site: applicant.site,
@@ -51,8 +59,10 @@ export async function notifyRefundRequest(
     idempotencyKey: `refund-notification:${request.id}:${request.status}`,
     props: {
       status: request.status,
-      amount: request.approvedAmount,
-      currency: 'USD',
+      amount:
+        request.approvedAmount === null
+          ? null
+          : formatMoney(request.approvedAmount, paid.currency, applicant.locale ?? 'en'),
       note: request.reviewNote ?? '',
       supportEmail: options.supportEmail(applicant.locale, applicant.site),
     },
@@ -148,4 +158,23 @@ export async function flushRefundNotifications(
       guard: bulkJobOutcome({ processed: rows.length, cap: REFUND_NOTIFICATION_LIMIT, outOfRange }),
     }),
   }
+}
+
+/**
+ * 旧格式退款邮件（整数最小单位 + 写死的 USD 标签）的金额：按退款通知键 `refund-notification:<申请 ID>:<状态>`
+ * 查原订单币种，用与新消息相同的 formatMoney 换算。找不到申请或订单时返回 null（由调用方决定回退）。
+ * 只读，不改退款金额与流程。
+ */
+export async function legacyRefundAmountText(
+  db: Database,
+  input: { idempotencyKey: string; amountMinor: number; locale: string | null | undefined },
+): Promise<string | null> {
+  const requestId = /^refund-notification:([0-9a-f-]{36}):/.exec(input.idempotencyKey)?.[1]
+  if (!requestId) return null
+  const [row] = await db
+    .select({ currency: payment.currency })
+    .from(refundRequest)
+    .innerJoin(payment, eq(payment.id, refundRequest.paymentId))
+    .where(eq(refundRequest.id, requestId))
+  return row ? formatMoney(input.amountMinor, row.currency, input.locale ?? 'en') : null
 }

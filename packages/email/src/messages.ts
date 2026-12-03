@@ -9,10 +9,15 @@ export interface EmailTemplateProps {
 
   'refund-update': {
     readonly status: 'approved' | 'rejected' | 'refunded'
-    readonly amount: number | null
-    readonly currency: string
+    /** 已按币种与收件人语言格式化的退款金额（如 `NT$65`、`₩2,800`、`$1.99`），null 表示未定额 */
+    readonly amount: string | null
     readonly note: string
     readonly supportEmail: string
+    /**
+     * 旧格式消息（整数最小单位 + 写死的 USD 标签）的原始金额：旧生产者对所有币种都标 USD，标签不可信，
+     * 由消费端按退款通知键查原订单币种换算后填入 `amount`（apps/jobs queues/email.ts）；新消息没有这个字段
+     */
+    readonly legacyAmountMinor?: number
   }
 
   /** 付费详批生成完成，附报告链接 */
@@ -124,10 +129,7 @@ const en: CopyBuilders = {
     footer: 'You received this email because you confirmed your subscription.',
   }),
 
-  'refund-update': (
-    { status, amount, currency, note, supportEmail },
-    { appName, recipientName },
-  ) => ({
+  'refund-update': ({ status, amount, note, supportEmail }, { appName, recipientName }) => ({
     subject: `Your ${appName} refund request: ${status}`,
     preview: `Your refund request is ${status}.`,
     heading: 'Refund request update',
@@ -138,7 +140,7 @@ const en: CopyBuilders = {
         : status === 'refunded'
           ? 'The payment provider has confirmed your refund.'
           : 'Your refund request was rejected.',
-      ...(amount === null ? [] : [`Amount: ${(amount / 100).toFixed(2)} ${currency}.`]),
+      ...(amount === null ? [] : [`Amount: ${amount}.`]),
       ...(note ? [note] : []),
       `For help, contact ${supportEmail}.`,
     ],
@@ -280,10 +282,7 @@ const zhHant: CopyBuilders = {
     footer: '你收到此郵件是因為已確認訂閱。',
   }),
 
-  'refund-update': (
-    { status, amount, currency, note, supportEmail },
-    { appName, recipientName },
-  ) => ({
+  'refund-update': ({ status, amount, note, supportEmail }, { appName, recipientName }) => ({
     subject: `${appName} 退款申請：${{ approved: '已批准', rejected: '已駁回', refunded: '已退款' }[status]}`,
     preview: `退款申請${{ approved: '已批准，待平台確認', rejected: '已駁回', refunded: '已由平台確認退款' }[status]}。`,
     heading: '退款申請進度',
@@ -294,7 +293,7 @@ const zhHant: CopyBuilders = {
         : status === 'refunded'
           ? '付款平台已確認退款。'
           : '退款申請已駁回。',
-      ...(amount === null ? [] : [`金額：${(amount / 100).toFixed(2)} ${currency}。`]),
+      ...(amount === null ? [] : [`金額：${amount}。`]),
       ...(note ? [note] : []),
       `如需協助，請聯絡 ${supportEmail}。`,
     ],
@@ -428,10 +427,7 @@ const zhHans: CopyBuilders = {
     footer: '你收到此邮件是因为已确认订阅。',
   }),
 
-  'refund-update': (
-    { status, amount, currency, note, supportEmail },
-    { appName, recipientName },
-  ) => ({
+  'refund-update': ({ status, amount, note, supportEmail }, { appName, recipientName }) => ({
     subject: `${appName} 退款申请：${{ approved: '已批准', rejected: '已驳回', refunded: '已退款' }[status]}`,
     preview: `退款申请${{ approved: '已批准，待平台确认', rejected: '已驳回', refunded: '已由平台确认退款' }[status]}。`,
     heading: '退款申请进度',
@@ -442,7 +438,7 @@ const zhHans: CopyBuilders = {
         : status === 'refunded'
           ? '付款平台已确认退款。'
           : '退款申请已驳回。',
-      ...(amount === null ? [] : [`金额：${(amount / 100).toFixed(2)} ${currency}。`]),
+      ...(amount === null ? [] : [`金额：${amount}。`]),
       ...(note ? [note] : []),
       `如需协助，请联络 ${supportEmail}。`,
     ],
@@ -580,10 +576,7 @@ const ko: CopyBuilders = {
     footer: '구독을 확인하셨기 때문에 이 메일을 받으셨습니다.',
   }),
 
-  'refund-update': (
-    { status, amount, currency, note, supportEmail },
-    { appName, recipientName },
-  ) => ({
+  'refund-update': ({ status, amount, note, supportEmail }, { appName, recipientName }) => ({
     subject: `${appName} 환불 요청: ${{ approved: '승인됨', rejected: '거절됨', refunded: '환불 완료' }[status]}`,
     preview: `환불 요청이 ${{ approved: '승인되어 결제 서비스의 확인을 기다리고 있습니다', rejected: '거절되었습니다', refunded: '결제 서비스에서 환불 처리되었습니다' }[status]}.`,
     heading: '환불 요청 진행 상황',
@@ -594,7 +587,7 @@ const ko: CopyBuilders = {
         : status === 'refunded'
           ? '결제 서비스에서 환불을 확인했습니다.'
           : '환불 요청이 거절되었습니다.',
-      ...(amount === null ? [] : [`금액: ${(amount / 100).toFixed(2)} ${currency}.`]),
+      ...(amount === null ? [] : [`금액: ${amount}.`]),
       ...(note ? [note] : []),
       `도움이 필요하시면 ${supportEmail}(으)로 문의하세요.`,
     ],
@@ -743,10 +736,7 @@ const es: CopyBuilders = {
     footer: 'Recibes este correo porque confirmaste tu suscripción.',
   }),
 
-  'refund-update': (
-    { status, amount, currency, note, supportEmail },
-    { appName, recipientName },
-  ) => ({
+  'refund-update': ({ status, amount, note, supportEmail }, { appName, recipientName }) => ({
     subject: `Solicitud de reembolso en ${appName}: ${{ approved: 'aprobada', rejected: 'rechazada', refunded: 'reembolsada' }[status]}`,
     preview: `Tu solicitud de reembolso fue ${{ approved: 'aprobada', rejected: 'rechazada', refunded: 'procesada por el proveedor de pago' }[status]}.`,
     heading: 'Novedades sobre tu reembolso',
@@ -757,7 +747,7 @@ const es: CopyBuilders = {
         : status === 'refunded'
           ? 'El proveedor de pago ya confirmó tu reembolso.'
           : 'Tu solicitud de reembolso fue rechazada.',
-      ...(amount === null ? [] : [`Monto: ${(amount / 100).toFixed(2)} ${currency}.`]),
+      ...(amount === null ? [] : [`Monto: ${amount}.`]),
       ...(note ? [note] : []),
       `Si necesitas ayuda, escríbenos a ${supportEmail}.`,
     ],
@@ -901,10 +891,7 @@ const ja: CopyBuilders = {
     footer: '購読を確認いただいたため、このメールをお送りしています。',
   }),
 
-  'refund-update': (
-    { status, amount, currency, note, supportEmail },
-    { appName, recipientName },
-  ) => ({
+  'refund-update': ({ status, amount, note, supportEmail }, { appName, recipientName }) => ({
     subject: `${appName} 返金リクエスト：${{ approved: '承認', rejected: '却下', refunded: '返金完了' }[status]}`,
     preview: `返金リクエストは${{ approved: '承認され、決済サービスの確認待ちです', rejected: '却下されました', refunded: '決済サービスで返金が確認されました' }[status]}。`,
     heading: '返金リクエストの状況',
@@ -915,7 +902,7 @@ const ja: CopyBuilders = {
         : status === 'refunded'
           ? '決済サービスで返金が確認されました。'
           : '返金リクエストは却下されました。',
-      ...(amount === null ? [] : [`金額：${(amount / 100).toFixed(2)} ${currency}`]),
+      ...(amount === null ? [] : [`金額：${amount}`]),
       ...(note ? [note] : []),
       `ご不明な点は ${supportEmail} までお問い合わせください。`,
     ],
