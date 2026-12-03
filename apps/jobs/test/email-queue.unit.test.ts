@@ -130,3 +130,25 @@ it.each([
     expect(vi.mocked(console.warn).mock.calls.flat().join('')).toContain('email.site_missing')
   },
 )
+
+it('旧生产者的退款邮件（整数金额 + USD）新消费者照常发送，金额按 USD 显示', async () => {
+  // 审查回归：发布前已入队或轮换期间旧 web 投递的旧格式消息不能被当作格式错误直接确认丢弃
+  const http = vi.spyOn(globalThis, 'fetch').mockResolvedValue(reply(200))
+  const legacy = message({
+    ...body,
+    template: 'refund-update',
+    props: {
+      status: 'approved',
+      amount: 400,
+      currency: 'USD',
+      note: '',
+      supportEmail: 'support@arcanumber.com',
+    },
+    idempotencyKey: 'refund-notification:refund-1:approved',
+  })
+  await handleEmailBatch(batch([legacy]), transport, { observer })
+  expect(legacy.ack).toHaveBeenCalledOnce()
+  expect(legacy.retry).not.toHaveBeenCalled()
+  const sent = JSON.parse(String(http.mock.calls[0]?.[1]?.body)) as { text: string }
+  expect(sent.text).toContain('Amount: $4.00.')
+})

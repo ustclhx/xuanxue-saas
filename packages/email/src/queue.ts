@@ -16,6 +16,8 @@ export const EMAIL_QUEUE_MESSAGE_VERSION = 1
 const url = z.url({ protocol: /^https?$/ })
 const minutes = z.number().int().positive()
 
+const refundStatus = z.enum(['approved', 'rejected', 'refunded'])
+
 /** 各模板 props 的运行时校验，与 `EmailTemplateProps` 保持一致（类型不一致时编译报错）。 */
 const templatePropsSchemas = {
   'waitlist-invitation': z.object({ url }),
@@ -25,13 +27,32 @@ const templatePropsSchemas = {
     body: z.string().min(1).max(50000),
     unsubscribeUrl: url,
   }),
-  'refund-update': z.object({
-    status: z.enum(['approved', 'rejected', 'refunded']),
-    // 已格式化的金额（billing formatMoney，按订单币种与收件人语言），邮件原样显示
-    amount: z.string().min(1).max(40).nullable(),
-    note: z.string().max(2000),
-    supportEmail: z.email(),
-  }),
+  'refund-update': z.union([
+    z.object({
+      status: refundStatus,
+      // 已格式化的金额（billing formatMoney，按订单币种与收件人语言），邮件原样显示
+      amount: z.string().min(1).max(40).nullable(),
+      note: z.string().max(2000),
+      supportEmail: z.email(),
+    }),
+    // 旧格式（发布前已入队、或轮换期间旧 web 投递）：整数最小单位 + 固定 USD。
+    // 旧生产者只发 USD 标注，按 USD 两位小数显示，与旧版邮件一致；jobs 先于 web 部署，新消费者兼容旧消息
+    z
+      .object({
+        status: refundStatus,
+        amount: z.number().int().positive().nullable(),
+        currency: z.literal('USD'),
+        note: z.string().max(2000),
+        supportEmail: z.email(),
+      })
+      .transform(({ currency, amount, ...rest }) => ({
+        ...rest,
+        amount:
+          amount === null
+            ? null
+            : new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(amount / 100),
+      })),
+  ]),
   'reading-ready': z.object({ url, title: z.string().min(1).max(200).optional() }),
   'reading-summary': z.object({
     name: z.string().max(80),
