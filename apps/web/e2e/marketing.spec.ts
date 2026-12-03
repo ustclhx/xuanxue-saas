@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
 import { supportEmail } from '@xuanxue/config'
 import templateConfig from '../../../template.config.ts'
@@ -51,20 +51,42 @@ test('博客清单与列表页一致（blog-fixtures.ts）', async ({ page }) =>
     expect([...posts].sort(), hint).toEqual([...(fixture?.posts ?? [])].sort())
     expect([...tags].sort(), hint).toEqual([...(fixture?.tags ?? [])].sort())
     if (fixture) {
+      // 写进清单的语言必须真有文章；没有文章的语言应从 BLOG_PUBLISHED 删除（按空列表检查）
+      expect(
+        fixture.posts.length,
+        `${hint}：没有文章的语言不要写进 BLOG_PUBLISHED`,
+      ).toBeGreaterThan(0)
       expect(fixture.posts, `${hint}：sample.post 须在 posts 中`).toContain(fixture.sample.post)
-      expect(fixture.tags, `${hint}：sample.tag 须在 tags 中`).toContain(fixture.sample.tag)
+      // 标签可以为空（产品允许文章没有标签）：有标签时必须给出标签样例，没有标签时不得给出
+      if (fixture.tags.length > 0)
+        expect(fixture.tags, `${hint}：该语言有标签，sample.tag 须是其中之一`).toContain(
+          fixture.sample.tag,
+        )
+      else expect(fixture.sample.tag, `${hint}：该语言没有标签，不要写 sample.tag`).toBeUndefined()
     }
     // 定时发布的文章在任何语言的列表里都不出现
     expect(posts.has(SCHEDULED_POST), `${lang} 列表出现了未到期的 ${SCHEDULED_POST}`).toBe(false)
   }
+  // 定时发布样例的源文件仍在（不在任何列表里由上面逐语言确认）：删掉它后「未到期文章 404」只是在访问不存在的地址，
+  // 断言会悄悄失去意义，这里报错提示同步更新 SCHEDULED_POST 与相关用例
+  expect(
+    existsSync(new URL(`../content/blog/${defaultLocale}/${SCHEDULED_POST}.mdx`, import.meta.url)),
+    `content/blog/${defaultLocale}/${SCHEDULED_POST}.mdx 不存在：更新 blog-fixtures.ts 的 SCHEDULED_POST`,
+  ).toBe(true)
   // 空列表语言的 404 样例确实存在于默认语言
   const defaults = BLOG_PUBLISHED[defaultLocale]
   expect(defaults?.posts, 'MISSING_IN_OTHER_LOCALES.post 须是默认语言已发布的文章').toContain(
     MISSING_IN_OTHER_LOCALES.post,
   )
-  expect(defaults?.tags, 'MISSING_IN_OTHER_LOCALES.tag 须是默认语言已有的标签').toContain(
-    MISSING_IN_OTHER_LOCALES.tag,
-  )
+  if ((defaults?.tags.length ?? 0) > 0)
+    expect(defaults?.tags, 'MISSING_IN_OTHER_LOCALES.tag 须是默认语言已有的标签').toContain(
+      MISSING_IN_OTHER_LOCALES.tag,
+    )
+  else
+    expect(
+      MISSING_IN_OTHER_LOCALES.tag,
+      '默认语言没有标签：从 MISSING_IN_OTHER_LOCALES 去掉 tag',
+    ).toBeUndefined()
 })
 
 for (const lang of languages) {
@@ -167,7 +189,9 @@ for (const lang of languages) {
       await expect(page.locator(`main a[href^="${prefix}/blog/"]`)).toHaveCount(0)
       for (const path of [
         `${prefix}/blog/${MISSING_IN_OTHER_LOCALES.post}`,
-        `${prefix}/blog/tags/${MISSING_IN_OTHER_LOCALES.tag}`,
+        ...(MISSING_IN_OTHER_LOCALES.tag
+          ? [`${prefix}/blog/tags/${MISSING_IN_OTHER_LOCALES.tag}`]
+          : []),
         `${prefix}/blog/${SCHEDULED_POST}`,
       ])
         expect((await page.goto(path))?.status(), path).toBe(404)
@@ -181,8 +205,11 @@ for (const lang of languages) {
     await expect(page).toHaveURL(new RegExp(`${prefix}/blog/${slug}$`))
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
 
-    await page.goto(`${prefix}/blog/tags/${tag}`)
-    await expect(page.locator(`a[href="${prefix}/blog/${slug}"]`).first()).toBeVisible()
+    // 该语言有标签时，标签页列出样例文章（样例的文章与标签关联由此验证）；没有标签时不访问标签页
+    if (tag) {
+      await page.goto(`${prefix}/blog/tags/${tag}`)
+      await expect(page.locator(`a[href="${prefix}/blog/${slug}"]`).first()).toBeVisible()
+    }
     expect((await page.goto(`${prefix}/blog/${SCHEDULED_POST}`))?.status()).toBe(404)
   })
 

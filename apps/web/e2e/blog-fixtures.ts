@@ -7,12 +7,15 @@ import templateConfig from '../../../template.config.ts'
  * marketing.spec「博客清单与列表页一致」逐语言拿本清单对照列表页，对不上时按报错更新这里。
  */
 export interface BlogLocaleFixture {
-  /** 列表页显示的全部文章 slug */
+  /** 列表页显示的全部文章 slug（至少一篇；没有文章的语言不要写进清单） */
   readonly posts: readonly string[]
-  /** 列表页显示的全部标签 */
+  /** 列表页显示的全部标签；产品允许文章没有标签（没有标签时列表页不渲染分类导航），此时为空数组 */
   readonly tags: readonly string[]
-  /** 列表、详情与标签页用例使用的样例：sample.tag 必须是 sample.post 的标签 */
-  readonly sample: { readonly post: string; readonly tag: string }
+  /**
+   * 列表、详情与标签页用例使用的样例。`post` 始终必填；`tag` 只在该语言有标签时填写，且必须是 `post` 的标签
+   * （标签页列出 `post`）。该语言没有任何标签时不写 `tag`，用例不访问标签页。
+   */
+  readonly sample: { readonly post: string; readonly tag?: string }
 }
 
 /** 有已发布文章的语言；不在这里的语言是空列表（空状态、noindex, follow） */
@@ -32,8 +35,12 @@ export const BLOG_PUBLISHED: Readonly<Record<string, BlogLocaleFixture>> = {
 /**
  * 空列表语言的 404 样例：在默认语言里真实存在的文章与标签（i18n.untranslated 为 hide，其他语言没有对应版本即 404）。
  * 对照用例确认它们确实出现在默认语言的列表页上，样例不会因清单变化悄悄失效。
+ * 默认语言没有任何标签时不写 `tag`（对照用例要求此时必须不写，有标签时必须写），空列表语言就不检查标签页 404。
  */
-export const MISSING_IN_OTHER_LOCALES = { post: 'welcome', tag: 'guide' } as const
+export const MISSING_IN_OTHER_LOCALES: { readonly post: string; readonly tag?: string } = {
+  post: 'welcome',
+  tag: 'guide',
+}
 
 /**
  * 定时发布、尚未到期的文章（content/blog/en/scheduled-example.mdx，发布日期 2099-01-01）：

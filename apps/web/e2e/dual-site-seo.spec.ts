@@ -40,9 +40,17 @@ test('韩语浏览器打开东方站根路径停在英文首页，禁用 JS 同�
     nodes.map((node) => ({
       tag: node.tagName.toLowerCase(),
       text: (node.textContent ?? '').replace(/새 도구$/, ''),
+      // 只看 DOM 顺序时，被样式隐藏的链接或标题也会通过；同时记下展开后是否真的可见
+      visible: node.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }),
     })),
   )
   const texts = items.filter((item) => item.tag === 'a').map((item) => item.text)
+  // 展开后每个链接都可见，且 DOM 里的链接与可访问链接（getByRole 不含隐藏元素）完全一致
+  expect(
+    items.filter((item) => item.tag === 'a' && !item.visible).map((item) => item.text),
+    '展开后不可见的链接',
+  ).toEqual([])
+  expect((await links.allTextContents()).map((text) => text.replace(/새 도구$/, ''))).toEqual(texts)
   // 恰好一条完整匹配的季节链接，只能在第 2 位（主卡之后）或第 5 位（精选末位）
   const seasonal = texts.flatMap((text, index) => (SEASONAL.test(text) ? [index] : []))
   expect(seasonal, texts.join(' | ')).toHaveLength(1)
@@ -58,15 +66,19 @@ test('韩语浏览器打开东方站根路径停在英文首页，禁用 JS 同�
     '오늘의 운세',
     '요금제',
   ])
-  // 分组标题紧接在 5 项精选之后、「띠」之前
-  const label = items.findIndex((item) => item.tag === 'p' && item.text === '역법과 띠')
-  expect(label, items.map((item) => item.text).join(' | ')).toBe(5)
-  expect(items[label + 1]).toEqual({ tag: 'a', text: '띠' })
-  // 工具枢纽链接到本语言的全部工具页
-  await expect(navigation.locator('a[data-nav-hub]')).toHaveAttribute(
-    'href',
-    `/ko/${encodeURI('도구')}`,
+  // 分组标题恰好一个、可见，并紧接在 5 项精选之后、「띠」之前
+  const headings = items.flatMap((item, index) =>
+    item.tag === 'p' && item.text === '역법과 띠' ? [index] : [],
   )
+  expect(headings, items.map((item) => item.text).join(' | ')).toEqual([5])
+  expect(items[5]?.visible, '分组标题可见').toBe(true)
+  await expect(navigation.getByText('역법과 띠', { exact: true })).toBeVisible()
+  expect(items[6]).toEqual({ tag: 'a', text: '띠', visible: true })
+  // 工具枢纽可见，且链接到本语言的全部工具页
+  const hub = navigation.locator('a[data-nav-hub]')
+  await expect(hub).toHaveCount(1)
+  await expect(hub).toBeVisible()
+  await expect(hub).toHaveAttribute('href', `/ko/${encodeURI('도구')}`)
   for (const link of await links.all()) await expect(link).toHaveAttribute('href', /^\/ko(?:\/|$)/)
   const noJs = await browser.newContext({ javaScriptEnabled: false, locale: 'ko-KR' })
   const staticPage = await noJs.newPage()
