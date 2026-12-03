@@ -264,7 +264,7 @@ export const OPERATIONS_CLAIM_LEASE_MS = 60_000
 
 /**
  * 逐渠道投递。每个渠道先在短事务里按「渠道 + 事件」加锁领取（审计 `operations.claim.<channel>`，60 秒租约），
- * 在事务外调用渠道，成功后写 `operations.sent.<channel>`。已发送的跳过；另一条重复消息正持有租约时抛可重试
+ * 在事务外调用渠道，成功后写 `operations.sent.<channel>`；发送失败写 `operations.release.<channel>` 释放领取。已发送的跳过；另一条重复消息正持有租约时抛可重试
  * 错误，由队列稍后重试。渠道已收到但写已发送失败时，租约过后会重发一次：通用 webhook 带确定的
  * Idempotency-Key（`<event>:<sourceId>`）供接收端去重，Telegram / Discord 这种情况下可能收到两条。
  */
@@ -274,6 +274,7 @@ export async function deliverOperations(db: Database, event: OperationsEvent) {
     if (!configured(channel, channels)) continue
     const sent = `operations.sent.${channel}`
     const claim = `operations.claim.${channel}`
+    const release = `operations.release.${channel}`
     const targetId = `${event.event}:${event.sourceId}`
     const state = await db.transaction(async (tx) => {
       await tx.execute(
@@ -282,10 +283,24 @@ export async function deliverOperations(db: Database, event: OperationsEvent) {
       const marks = await tx
         .select({ action: auditLog.action, createdAt: auditLog.createdAt })
         .from(auditLog)
-        .where(and(inArray(auditLog.action, [sent, claim]), eq(auditLog.targetId, targetId)))
+        .where(
+          and(inArray(auditLog.action, [sent, claim, release]), eq(auditLog.targetId, targetId)),
+        )
       if (marks.some((mark) => mark.action === sent)) return 'sent' as const
+      // 租约内、且之后没有因发送失败而释放的领取，视为另一条消息正在发送
       const leaseFrom = Date.now() - OPERATIONS_CLAIM_LEASE_MS
-      if (marks.some((mark) => mark.action === claim && mark.createdAt.getTime() > leaseFrom))
+      const released = Math.max(
+        0,
+        ...marks.filter((mark) => mark.action === release).map((mark) => mark.createdAt.getTime()),
+      )
+      if (
+        marks.some(
+          (mark) =>
+            mark.action === claim &&
+            mark.createdAt.getTime() > leaseFrom &&
+            mark.createdAt.getTime() > released,
+        )
+      )
         return 'busy' as const
       await tx.insert(auditLog).values({
         action: claim,
@@ -300,7 +315,16 @@ export async function deliverOperations(db: Database, event: OperationsEvent) {
       throw new AppError('OPERATIONS_DELIVERY_IN_FLIGHT', 'Operations delivery in flight', {
         status: 503,
       })
-    await sendOperationsChannel(channel, channels, event)
+    try {
+      await sendOperationsChannel(channel, channels, event)
+    } catch (error) {
+      // 发送失败：释放领取，队列重试时可立即重新领取
+      await db
+        .insert(auditLog)
+        .values({ action: release, targetType: 'operations_event', targetId })
+        .catch(() => {})
+      throw error
+    }
     await db.insert(auditLog).values({
       action: sent,
       targetType: 'operations_event',

@@ -24,7 +24,7 @@
 
 ## D3 运营通知按渠道去重
 
-消费者对每个渠道在短事务里按「渠道 + 事件」加锁领取（审计 `operations.claim.<channel>`，60 秒租约），在事务外调用渠道，成功写 `operations.sent.<channel>`。已发送的跳过，租约内的重复消息抛可重试错误。渠道收到但写已发送失败时会重发一次：通用 webhook 带确定的 Idempotency-Key，Telegram / Discord 可能收到两条。
+消费者对每个渠道在短事务里按「渠道 + 事件」加锁领取（审计 `operations.claim.<channel>`，60 秒租约），在事务外调用渠道，成功写 `operations.sent.<channel>`，失败写 `operations.release.<channel>` 释放领取（队列重试可立即重新领取）。已发送的跳过，租约内且未释放的重复消息抛可重试错误；持有者中断未释放的，租约过后可被接手。渠道收到但写已发送失败时会重发一次：通用 webhook 带确定的 Idempotency-Key，Telegram / Discord 可能收到两条。
 
 ## D4 回调被拒告警
 

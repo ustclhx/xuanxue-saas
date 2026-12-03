@@ -54,7 +54,7 @@ Idempotency-Key: <event>:<sourceId>
 - 4xx（408、429 除外）视为渠道配置错误（`OPERATIONS_WEBHOOK_REJECTED`，日志 `operations.channel_rejected`）：
   不重试，直接进死信；死信消费者告警时遇到同样的拒收，死信记录落库后即确认，不再每分钟重投。
 - 其余非 2xx（408、429、5xx、3xx，不跟随重定向）或 5 秒超时视为暂时失败，以 503 语义进入队列重试，耗尽后进入死信。
-- 每个渠道发送前在短事务里按「渠道 + 事件」加锁领取（审计 `operations.claim.<渠道>`，60 秒租约），在事务外发送；同一事件的重复消息看到租约未过会稍后重试，看到已发送即跳过。渠道已收到但记录失败时会重发一次：通用 webhook 带确定的 `Idempotency-Key`，Telegram / Discord 可能收到两条。
+- 每个渠道发送前在短事务里按「渠道 + 事件」加锁领取（审计 `operations.claim.<渠道>`，60 秒租约），在事务外发送，成功写 `operations.sent.<渠道>`，失败写 `operations.release.<渠道>` 释放领取（重试可立即重新领取）；同一事件的重复消息看到租约未过会稍后重试，看到已发送即跳过。渠道已收到但记录失败时会重发一次：通用 webhook 带确定的 `Idempotency-Key`，Telegram / Discord 可能收到两条。
 - 每个渠道成功后写一条审计 `operations.sent.<telegram|discord|webhook>`（targetId 为 `<event>:<sourceId>`），
   重试只补发尚未成功的渠道。
 - 投递失败不影响触发告警的业务流程。排查时查 jobs 日志中的 `OPERATIONS_WEBHOOK_DELIVERY_FAILED`；
