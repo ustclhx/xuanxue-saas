@@ -279,68 +279,71 @@ export function SubjectChatView({
     inputRef.current?.focus()
   }
 
-  // 头部按钮组：触屏上间距 8（点击区由 32 扩到 44，间距 6 时会互相重叠），右侧再留 2 与模板的关闭按钮（头部 gap 6）拉开到 8
-  const headerAction = (
-    <span className="flex items-center gap-1.5 pointer-coarse:mr-0.5 pointer-coarse:gap-2">
-      {history ? (
-        <DropdownMenu>
-          <DropdownTrigger
-            render={
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                // 触屏上外观保持 32（抵消 icon 档的触屏 44），点击区域由 Button 扩到 44×44
-                className="size-8 pointer-coarse:size-8 text-muted-foreground"
-                aria-label={m.subject_chat_history()}
-              >
-                <History aria-hidden />
-              </Button>
-            }
-          />
-          <DropdownContent
-            align="end"
-            checkedIndex={conversations.findIndex((item) => item.id === activeKey) + 1}
-          >
-            {/* 手机抽屉的头部没有「新对话」按钮，放在菜单第一项 */}
-            <MenuItem
-              index={0}
-              label={m.subject_chat_new()}
-              disabled={blank || !canStartNew}
-              onSelect={newConversation}
+  // 头部按钮组：触屏上间距 8（点击区由 32 扩到 44，间距 6 时会互相重叠），右侧再留 2 与模板的关闭按钮（头部 gap 6）拉开到 8；
+  // 两个按钮都不显示时不渲染这一层，头部不留空元素
+  const showNewChat = !blank && Boolean(start)
+  const headerAction =
+    history || showNewChat ? (
+      <span className="flex items-center gap-1.5 pointer-coarse:mr-0.5 pointer-coarse:gap-2">
+        {history ? (
+          <DropdownMenu>
+            <DropdownTrigger
+              render={
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  // 触屏上外观保持 32（抵消 icon 档的触屏 44），点击区域由 Button 扩到 44×44
+                  className="size-8 pointer-coarse:size-8 text-muted-foreground"
+                  aria-label={m.subject_chat_history()}
+                >
+                  <History aria-hidden />
+                </Button>
+              }
             />
-            <DropdownSeparator />
-            {conversations.map((item, index) => (
+            <DropdownContent
+              align="end"
+              checkedIndex={conversations.findIndex((item) => item.id === activeKey) + 1}
+            >
+              {/* 手机抽屉的头部没有「新对话」按钮，放在菜单第一项 */}
               <MenuItem
-                key={item.id}
-                index={index + 1}
-                label={item.title || m.subject_chat_untitled()}
-                checked={item.id === activeKey}
-                onSelect={() => void switchTo(item.id)}
+                index={0}
+                label={m.subject_chat_new()}
+                disabled={blank || !canStartNew}
+                onSelect={newConversation}
               />
-            ))}
-          </DropdownContent>
-        </DropdownMenu>
-      ) : null}
-      {!blank && start ? (
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          className={
-            history
-              ? 'size-8 pointer-coarse:size-8 text-muted-foreground max-md:hidden'
-              : 'size-8 pointer-coarse:size-8 text-muted-foreground'
-          }
-          aria-label={m.subject_chat_new()}
-          disabled={!canStartNew}
-          onClick={newConversation}
-        >
-          <SquarePen aria-hidden />
-        </Button>
-      ) : null}
-    </span>
-  )
+              <DropdownSeparator />
+              {conversations.map((item, index) => (
+                <MenuItem
+                  key={item.id}
+                  index={index + 1}
+                  label={item.title || m.subject_chat_untitled()}
+                  checked={item.id === activeKey}
+                  onSelect={() => void switchTo(item.id)}
+                />
+              ))}
+            </DropdownContent>
+          </DropdownMenu>
+        ) : null}
+        {showNewChat ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className={
+              history
+                ? 'size-8 pointer-coarse:size-8 text-muted-foreground max-md:hidden'
+                : 'size-8 pointer-coarse:size-8 text-muted-foreground'
+            }
+            aria-label={m.subject_chat_new()}
+            disabled={!canStartNew}
+            onClick={newConversation}
+          >
+            <SquarePen aria-hidden />
+          </Button>
+        ) : null}
+      </span>
+    ) : null
 
   const intro: ReactNode = (
     <div className="flex flex-col gap-3">

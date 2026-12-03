@@ -112,6 +112,11 @@
   /* 主按钮底与其上的文字：浅色为墨黑；链接（--accent-ink）与正文同色，靠下划线区分 */
   --primary: #16181b;
   --primary-foreground: #ffffff;
+  /*
+   * 开关开启时的滑块取主按钮上的文字色（设计师方案，使用者 2026-12-03 同意）：浅色为白、深色为 #121315；
+   * 深色下 --fluid-accent 指向近白的 --primary，模板默认的白色滑块对开启轨道只有 1.17:1。
+   */
+  --switch-thumb-on: var(--primary-foreground);
   --accent-ink: #16181b;
   /* 强调色上的文字（印章、日主高亮等） */
   --on-accent: #ffffff;

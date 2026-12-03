@@ -10,11 +10,18 @@ const row = 'flex min-h-11 items-center justify-between gap-3'
 const label = 'text-caption text-ink-subtle'
 
 /** 设置行中的主题切换：标签加三选一按钮组（浅色 / 深色 / 跟随系统），两站都显示 */
-export function ThemeSetting({ className }: { className?: string }) {
+export function ThemeSetting({
+  className,
+  toggleClassName,
+}: {
+  className?: string
+  /** 传给三选一按钮组（如页头菜单面板在触屏上把整条撑到 44） */
+  toggleClassName?: string
+}) {
   return (
     <div className={cn(row, className)}>
       <span className={label}>{m.theme_toggle_label()}</span>
-      <ThemeToggle />
+      <ThemeToggle {...(toggleClassName ? { className: toggleClassName } : {})} />
     </div>
   )
 }
