@@ -46,7 +46,7 @@ async function seedReading(slug: string) {
 }
 
 test('换会话后在列表中打开报告，报告页 noindex，非成员访问返回 404', async ({ page, browser }) => {
-  // 用例依次注册、换会话登录、再注册陌生人，三次走真实 Turnstile 与认证流程，
+  // 用例依次注册、换会话登录、再注册陌生人，三次走真实认证流程（浏览器端 Turnstile 为本地桩，服务端仍真实校验令牌），
   // 本地 vite dev 冷编译时总耗时约 1–1.5 分钟，默认 30 秒不够（group8 验收在 main 上同样超时）
   test.setTimeout(90_000)
   const email = `reader-${newId()}@example.com`

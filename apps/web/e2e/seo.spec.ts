@@ -1,8 +1,8 @@
-import { existsSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
 import { brandName } from '@xuanxue/config'
 import templateConfig from '../../../template.config.ts'
 import { localePrefix } from '../src/features/i18n/url-prefix.ts'
+import { blogLocales } from './blog-fixtures.ts'
 
 const { locales, defaultLocale } = templateConfig.i18n
 // 首页为品牌标题（站名在前、不再追加站名）；内页为「页面标题 + 分隔符 + 站名」
@@ -37,15 +37,13 @@ for (const locale of locales) {
     const titles = new Set<string>()
     const canonicals = new Set<string>()
     // 法律页只有英文；其他语言的同一路径显示英文并 noindex（marketing.spec 覆盖）
-    // 没有博客文章的语言（content/blog/<语言>/ 下没有文章）：/blog 是 noindex 的空列表、文章与标签页不存在，
-    // 不在本清单里；空列表的 noindex, follow 与空状态由 marketing.spec「博客列表」覆盖（#268）
-    const hasBlogPosts = existsSync(
-      new URL(`../content/blog/${locale}/welcome.mdx`, import.meta.url),
-    )
+    // 没有已发布博客文章的语言（blog-fixtures.ts）：/blog 是空列表，仍检查 200、标题与 canonical，但按 #268 为
+    // noindex, follow；文章与标签页不存在（404 与空状态由 marketing.spec「博客列表」覆盖）
+    const emptyBlog = !blogLocales.includes(locale)
     const paths = publicPaths.filter(
       (path) =>
         (locale === 'en' || !legalPaths.includes(path)) &&
-        (hasBlogPosts || !path.startsWith('/blog')),
+        (!emptyBlog || !path.startsWith('/blog/')),
     )
     for (const path of paths) {
       const prefix = locale === defaultLocale ? '' : localePrefix(locale)
@@ -75,7 +73,9 @@ for (const locale of locales) {
         /^https?:\/\//,
       )
       await expect(page.locator('link[rel="alternate"][hreflang="x-default"]')).toHaveCount(1)
-      await expect(page.locator('meta[name="robots"][content*="noindex"]')).toHaveCount(0)
+      await expect(page.locator('meta[name="robots"][content*="noindex"]')).toHaveCount(
+        emptyBlog && path === '/blog' ? 1 : 0,
+      )
     }
     // 导航后也必须更换 canonical；localhost 预览使用西方站导航：西方站语言（en、#262 发布的 es）的定价链接
     // 带本语言前缀，东方站语言回到西方站默认语言的无前缀地址。
@@ -84,7 +84,11 @@ for (const locale of locales) {
     const pricingHref = `${westLocale && locale !== defaultLocale ? localePrefix(locale) : ''}/pricing`
     // 页头里有两个定价链接：桌面导航与手机导航面板，点可见的桌面导航
     await page.locator(`header nav a[href="${pricingHref}"]`).first().click()
-    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', /\/pricing$/)
+    await expect(page).toHaveURL((url) => url.pathname === pricingHref)
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+      'href',
+      new RegExp(`^https?://[^/]+${pricingHref}$`),
+    )
   })
 }
 

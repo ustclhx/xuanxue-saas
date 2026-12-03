@@ -1,9 +1,10 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
 import { supportEmail } from '@xuanxue/config'
 import templateConfig from '../../../template.config.ts'
 import { releaseState } from '../src/features/i18n/rollout.ts'
 import { localePrefix } from '../src/features/i18n/url-prefix.ts'
+import { blogLocales, blogPosts } from './blog-fixtures.ts'
 import { seedBillingCatalog } from './fixtures.ts'
 
 // 营销站（openspec add-marketing-i18n-seo tasks.md 3.1、3.3、3.4、3.5）：首页区块、博客、法律页与文档站，
@@ -12,13 +13,14 @@ const { defaultLocale } = templateConfig.i18n
 const otherLocales = templateConfig.i18n.locales.filter((locale) => locale !== defaultLocale)
 const languages = [defaultLocale, ...otherLocales]
 const EAST_TOOL_HOMES: readonly string[] = ['zh-Hant', 'zh-Hans', 'ko', 'ja']
-// 博客文章按语言放在 content/blog/<语言>/：目前只有 en 与 zh-Hant 有文章。其他语言的 /blog 显示空状态并
-// noindex, follow（#130 空状态、#268 空列表 noindex）；发布第一篇后这些语言自动走有文章的断言
-const hasBlogPosts = (lang: string) =>
-  existsSync(new URL(`../content/blog/${lang}/welcome.mdx`, import.meta.url))
+// 博客按语言发布：有已发布文章的语言由 blog-fixtures.ts 按产品同一规则从 content/blog 读出。
+// 没有文章的语言 /blog 显示空状态并 noindex, follow（#130 空状态、#268 空列表 noindex）；发布第一篇后自动走有文章的断言
 const blogEmptyText = (lang: string): string =>
   JSON.parse(readFileSync(new URL(`../messages/${lang}/marketing.json`, import.meta.url), 'utf8'))
     .marketing_blog_empty
+// 空列表语言用来核对 404 的文章与标签：默认语言里真实存在、但该语言没有的条目（untranslated: hide）
+const [defaultPost] = blogPosts(defaultLocale).published
+if (templateConfig.features.blog && !defaultPost) throw new Error('默认语言没有已发布的博客文章')
 
 for (const lang of languages) {
   const prefix = lang === defaultLocale ? '' : localePrefix(lang)
@@ -99,30 +101,49 @@ for (const lang of languages) {
   })
 
   test(`博客列表、文章与标签（${lang}）`, async ({ page }) => {
-    await page.goto(`${prefix}/blog`)
+    const response = await page.goto(`${prefix}/blog`)
+    expect(response?.status()).toBe(200)
     await expect(page.locator('html')).toHaveAttribute('lang', lang)
-    if (!hasBlogPosts(lang)) {
-      // 没有文章的语言：空状态，不进索引但链接照常跟随，列表里没有文章链接
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+      'href',
+      new RegExp(`^https?://[^/]+${prefix}/blog$`),
+    )
+    if (!blogLocales.includes(lang)) {
+      // 没有文章的语言：空状态，不进索引但链接照常跟随，列表里没有文章链接；文章与标签页不存在
       await expect(page.getByRole('heading', { level: 2, name: blogEmptyText(lang) })).toBeVisible()
       await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
         'content',
         'noindex, follow',
       )
       await expect(page.locator(`main a[href^="${prefix}/blog/"]`)).toHaveCount(0)
+      const missingTag = defaultPost?.tags[0]
+      for (const path of [
+        `${prefix}/blog/${defaultPost?.slug}`,
+        ...(missingTag ? [`${prefix}/blog/tags/${missingTag}`] : []),
+      ])
+        expect((await page.goto(path))?.status(), path).toBe(404)
       return
     }
     await expect(page.locator('meta[name="robots"][content*="noindex"]')).toHaveCount(0)
-    const post = page.locator(`a[href="${prefix}/blog/welcome"]`).first()
+    const { published, scheduled } = blogPosts(lang)
+    const [latest] = published
+    if (!latest) throw new Error(`${lang} 没有已发布的博客文章`)
+    const post = page.locator(`a[href="${prefix}/blog/${latest.slug}"]`).first()
     await expect(post).toBeVisible()
-    // 定时发布的文章到期前不出现在列表
-    await expect(page.locator(`a[href="${prefix}/blog/scheduled-example"]`)).toHaveCount(0)
+    // 定时发布的文章到期前不出现在列表，直接访问 404
+    for (const item of scheduled)
+      await expect(page.locator(`a[href="${prefix}/blog/${item.slug}"]`)).toHaveCount(0)
     await post.click()
-    await expect(page).toHaveURL(new RegExp(`${prefix}/blog/welcome$`))
+    await expect(page).toHaveURL(new RegExp(`${prefix}/blog/${latest.slug}$`))
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
 
-    await page.goto(`${prefix}/blog/tags/guide`)
-    await expect(page.locator(`a[href="${prefix}/blog/welcome"]`).first()).toBeVisible()
-    expect((await page.goto(`${prefix}/blog/scheduled-example`))?.status()).toBe(404)
+    const tag = latest.tags[0]
+    if (tag) {
+      await page.goto(`${prefix}/blog/tags/${tag}`)
+      await expect(page.locator(`a[href="${prefix}/blog/${latest.slug}"]`).first()).toBeVisible()
+    }
+    for (const item of scheduled)
+      expect((await page.goto(`${prefix}/blog/${item.slug}`))?.status(), item.slug).toBe(404)
   })
 
   test(`法律页（${lang}）`, async ({ page, request, baseURL }) => {

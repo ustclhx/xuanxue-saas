@@ -118,12 +118,21 @@ test('部分退款：填写金额后被要求验证，邮箱验证码通过后�
       page.getByRole('status').filter({ hasText: /^Verified, \d+ min left$/ }),
     ).toBeVisible()
   } finally {
-    // 先停用夹具套餐：超时后页面已关闭时 unrouteAll 会抛错，不能让夹具积分包留在公开定价页上
-    await sql`update plan set active=false where id=${plan}`
-    await sql`update plan_price set active=false where id=${price}`
-    await sql.end()
-    // 测试结束时仍在途的 GET 会让 route.fetch 抛「Test ended」，再撤掉拦截
-    await page.unrouteAll({ behavior: 'ignoreErrors' })
+    // 先停用夹具套餐（同一事务）：超时后页面已关闭时 unrouteAll 会抛错，不能让夹具积分包留在公开定价页上；
+    // 关连接与撤拦截各自保证执行
+    try {
+      try {
+        await sql.begin(async (tx) => {
+          await tx`update plan set active=false where id=${plan}`
+          await tx`update plan_price set active=false where id=${price}`
+        })
+      } finally {
+        await sql.end()
+      }
+    } finally {
+      // 测试结束时仍在途的 GET 会让 route.fetch 抛「Test ended」，再撤掉拦截
+      await page.unrouteAll({ behavior: 'ignoreErrors' })
+    }
   }
 })
 

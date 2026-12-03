@@ -31,15 +31,29 @@ test('韩语浏览器打开东方站根路径停在英文首页，禁用 JS 同�
   // 页头导航（refresh-visual-system-warm D7）：工具收进下拉，每日运势与定价是一级项
   await expect(links).toHaveText(['오늘의 운세', '요금제'])
   await navigation.locator('summary').click()
-  // 工具下拉（content-growth-v2-tools 决策 5，#294）：首页精选（主卡在首位，季节位与「新」标随日期变化，不逐项写死）、
-  // 「历法与生肖」分组，末行「全部工具」；之后仍是一级项每日运势与定价
-  await expect(links.first()).toHaveText('만세력')
-  for (const name of ['사주궁합', '무료 타로'])
-    await expect(links.filter({ hasText: name })).toHaveCount(1)
-  await expect(navigation.locator('a[data-nav-hub]')).toHaveText(/^전체 도구/)
-  const texts = await links.allTextContents()
-  expect(texts.slice(-3, -2)[0]).toMatch(/^전체 도구/)
-  expect(texts.slice(-2)).toEqual(['오늘의 운세', '요금제'])
+  // 桌面导航的工具下拉（content-growth-v2-tools 决策 5，设计稿 Nav.dc.html，#294）：首页精选（主卡、季节位、副卡，最多 5 项）、
+  // 「역법과 띠」分组、末行「전체 도구」枢纽页；之后仍是一级项每日运势与定价。
+  // 按日期变化的只有两处：토정비결 在 12-01～02-28 是季节位（带年份小标、排在主卡之后），其余时间进副卡末位；
+  // 新工具的「새 도구」小标到期不渲染。去掉这两处变化后，其余链接的顺序固定
+  const texts = (await links.allTextContents()).map((text) => text.replace(/새 도구$/, ''))
+  expect(texts.filter((text) => !text.startsWith('토정비결'))).toEqual([
+    '만세력',
+    '사주궁합',
+    '띠궁합',
+    '무료 타로',
+    '띠',
+    '전체 도구→',
+    '오늘의 운세',
+    '요금제',
+  ])
+  expect(texts.filter((text) => /^토정비결(?:\d{4})?$/.test(text))).toHaveLength(1)
+  expect(texts.indexOf(texts.find((text) => text.startsWith('토정비결')) ?? '')).toBeLessThan(5)
+  // 分组标题在「띠」之前；工具枢纽链接到本语言的全部工具页
+  await expect(navigation.locator('p', { hasText: '역법과 띠' })).toBeVisible()
+  await expect(navigation.locator('a[data-nav-hub]')).toHaveAttribute(
+    'href',
+    `/ko/${encodeURI('도구')}`,
+  )
   for (const link of await links.all()) await expect(link).toHaveAttribute('href', /^\/ko(?:\/|$)/)
   const noJs = await browser.newContext({ javaScriptEnabled: false, locale: 'ko-KR' })
   const staticPage = await noJs.newPage()
