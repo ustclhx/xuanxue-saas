@@ -9,15 +9,15 @@
 
 ## 1. 核对这笔订单（在告警所写的站点后台操作）
 
-1. **后台 → 计费 → 一次性购买**，按空间（告警的 `Workspace`）筛选，找 ID 等于告警 `Reference` 的那笔，看「状态」「付款金额」「付款时间」。状态「已付款」说明回调后来已入账，处理结束；「待付款」或「失败」继续。
-2. **后台 → 审计日志**，按同一空间、操作 `billing.paypal.unrecorded_alerted` 筛选，目标 ID 为该订单 ID 的那条，详情里有完整的 PayPal 订单号 `providerOrderId`、扣款时间 `capturedAt`、价格 ID `planPriceId`。
+1. **后台 → 计费 → 一次性购买**（`/admin/billing/purchases`），按空间（告警的 `Workspace`）筛选，找 ID 等于告警 `Reference` 的那笔，看「状态」「付款金额」。状态「已付款」说明回调后来已入账，处理结束；「待付款」或「失败」继续（未入账的订单「付款时间」为空，属正常）。
+2. **后台 → 运维 → 审计日志**（`/admin/audit`），按同一空间、操作 `billing.paypal.unrecorded_alerted` 筛选，打开目标 ID 为该订单 ID 的那条「查看详情」：有完整的 PayPal 订单号 `providerOrderId`、PayPal 扣款时间 `capturedAt`（即实际付款时间）、价格 ID `planPriceId`（本功能上线前的旧记录可能没有）。
 3. 到 PayPal 商家后台（生产 paypal.com，预发 sandbox.paypal.com）按完整订单号核对：确有这笔收款，并看是否已有退款。
-4. **后台 → 积分**（`/admin/credits`）选该空间看积分批次与流水，确认这笔订单没有发过积分（积分包的入账批次来源为 `purchase`）。
+4. **后台 → 用户与空间 → 积分调整**（`/admin/credits`）按空间筛选看积分批次；流水在 **用户与空间 → 空间 → 该空间详情 → 最近积分流水**。批次与流水不显示订单号：积分包入账批次来源为 `purchase`、到期时间为付款时间 + 有效天数，按这两点确认没有一批对应 `capturedAt` 这笔。
 
 ## 2. 这笔该发多少积分、有效期多久
 
 - **首选告警里的 `Credit pack` 一行**：它取自这笔订单所属的积分包，和回调正常入账时发的一样（积分数为积分包当前的设定）。
-- **对照价格表核对**（告警缺这一行或想复核时）：用订单的「付款金额」和币种在下表找积分包。表中含已下架的旧价格，旧价格订单按积分包当前积分数发放。有效期从**付款时间**起算。
+- **对照价格表核对**（告警缺这一行或想复核时）：用订单的「付款金额」和币种在下表找积分包。表中含已下架的旧价格，旧价格订单按积分包当前积分数发放。有效期从**付款时间**起算：未入账的订单在后台没有付款时间，用审计详情里的 `capturedAt`。
 
   生产（2026-12-03 只读核对数据库的积分包与 PayPal 价格）：
 
@@ -37,8 +37,8 @@
 出处：[PayPal Webhooks](https://developer.paypal.com/api/rest/webhooks/)、[Webhooks Events dashboard](https://developer.paypal.com/api/rest/webhooks/events-dashboard/)、[Resend event](https://developer.paypal.com/api/webhooks/v1/webhooks-events-resend)，2026-12-03 核对。
 
 **B. 手工补积分（回调无法重新送达时，例如已超过 3 天且查不到事件）**：
-1. **后台 → 积分**，选该空间，「调整积分」→ 增加：积分数按第 2 步；过期时间填「付款时间 + 有效天数」；原因写 `PayPal 已扣款未入账，人工补发，订单 <本站订单 ID>，PayPal 订单 …<末6位>`。按提示重新验证后执行（管理员 MCP 为 `credits.adjust`，`kind: "grant"`，`expiresAt` 为 ISO 时间）。
-2. **后台 → 审计日志** 按空间、操作 `credits.adjust` 筛选，确认这条调整已生效、原因正确；再看积分页余额已增加。
+1. **后台 → 用户与空间 → 积分调整**，选该空间，调整积分 → 增加：积分数按第 2 步；过期时间填「`capturedAt` + 有效天数」；原因写 `PayPal 已扣款未入账，人工补发，订单 <本站订单 ID>，PayPal 订单 …<末6位>`。按提示重新验证后执行（管理员 MCP 为 `credits.adjust`，`kind: "grant"`，`expiresAt` 为 ISO 时间）。
+2. **后台 → 运维 → 审计日志** 按空间、操作 `credits.adjust` 筛选，确认这条调整已生效、原因正确；再在空间详情的「最近积分流水」看到这笔发放。
 3. **补完之后不要再修回调重发这笔事件**：迟到的回调会再按积分包发一次。若之后它仍然到达，只能用「调整积分 → 收回」收回那一批的**剩余**积分（`credits.adjust` 的 `kind: "revoke"` 按批次收回，不能按金额扣回已经用掉的部分），已用掉的部分记录在案、按情况和买家沟通。
 
 ## 4. 标记已处理
@@ -48,4 +48,4 @@
 - 已退款不补：同样会每天提醒到 35 天，在运维 bot 的这条告警下注明「已退款，无需补发」即可。
 - 在运维 bot 的这条告警下回复处理方式（A / B / 已退款）和本站订单 ID。
 
-实测记录（预发，2026-12-03）：`~/.claude/codex-specs/xuanxue-saas/paypal-failures/evidence/runbook-walkthrough.md`（不在仓库内）。
+实测记录（预发，2026-12-03，按本手册第 1、2 节只读走查一笔真实的沙箱未入账订单，并据走查结果修正了页面名称与付款时间取法）：`~/.claude/codex-specs/xuanxue-saas/paypal-failures/evidence/runbook-walkthrough.md` 与同目录截图（不在仓库内）。
