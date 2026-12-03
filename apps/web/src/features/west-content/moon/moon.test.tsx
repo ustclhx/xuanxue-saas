@@ -6,7 +6,6 @@ import { Route as TwoSegment } from '../../../routes/$section/$item.tsx'
 import { Route as SingleSegment } from '../../../routes/$slug.tsx'
 import { templateConfig } from '../../../server/template-config.ts'
 import { prerenderEntryPages } from '../../marketing/prerender.ts'
-import { hasContentSearch } from '../../routing/search.ts'
 import { TOOL_ROUTES } from '../../tools/registry.ts'
 import { westContentRouteOf } from '../routes.ts'
 import { FULL_MOON_NAME_KEYS, MOON_COPY_ES } from './copy.ts'
@@ -21,7 +20,7 @@ import {
 } from './model.ts'
 import { MOON_QUERY_ROBOTS, type MoonData, type MoonEntry, moonPage } from './moon.functions.ts'
 import { MoonPage } from './pages.tsx'
-import { MOON_ES_PATHS, MOON_TOOL_ROUTES, moonMonthPath } from './paths.ts'
+import { isMoonQueryRequest, MOON_ES_PATHS, MOON_TOOL_ROUTES, moonMonthPath } from './paths.ts'
 
 const runtime = vi.hoisted(() => ({ locale: 'en' }))
 vi.mock('../../../paraglide/runtime.js', async (original) => {
@@ -156,9 +155,11 @@ describe('月相页', () => {
     // 超出覆盖期：仍为查询结果（noindex），显示默认年份
     const outside = page('november', '2026-11-23T08:00:00Z', '2031')
     expect(outside.payload).toMatchObject({ query: true, view: { year: 2026 } })
-    // 带 ?year= 时预渲染页改走 SSR 才能渲染所请求年份（static-pages.ts 按 hasContentSearch 判断）
-    expect(hasContentSearch(new URLSearchParams('year=2027'))).toBe(true)
-    expect(hasContentSearch(new URLSearchParams('utm=x'))).toBe(false)
+    expect(isMoonQueryRequest('/moon-calendar/november', new URLSearchParams('year=2027'))).toBe(
+      true,
+    )
+    expect(isMoonQueryRequest('/moon-calendar/november', new URLSearchParams('utm=x'))).toBe(false)
+    expect(isMoonQueryRequest('/moon-phase-today', new URLSearchParams('year=2027'))).toBe(false)
   })
 
   it('数据库不可达时各页照常返回数据，查询参数结果为 noindex', async () => {

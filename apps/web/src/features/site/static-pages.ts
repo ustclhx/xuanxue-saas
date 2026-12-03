@@ -1,7 +1,13 @@
 import { templateConfig } from '../../server/template-config.ts'
+import {
+  hasTojeongShareQuery,
+  TOJEONG_PATH,
+  TOJEONG_QUERY_ROBOTS,
+} from '../east-content/tojeong/paths.ts'
 import { prefixLocale } from '../i18n/url-prefix.ts'
 import { isPrerenderedPath } from '../marketing/prerender.ts'
-import { hasContentSearch } from '../routing/search.ts'
+import { CONTENT_SEARCH_KEYS, hasContentSearch } from '../routing/search.ts'
+import { isMoonQueryRequest } from '../west-content/moon/paths.ts'
 import { EAST_ENGLISH_PATH, EAST_ENGLISH_URL, resolveSite, siteOfLocale } from './site.ts'
 
 /**
@@ -60,10 +66,34 @@ export async function siteFaviconResponse(
   return result
 }
 
-/** 只读取已知站点的公开 HTML；预览 Host 走 SSR，保留西方品牌与 noindex。 */
+function isTojeongPath(path: string): boolean {
+  try {
+    return decodeURI(path) === `/ko${TOJEONG_PATH}`
+  } catch {
+    return false
+  }
+}
+
+/**
+ * 真正按查询参数渲染内容的预渲染页：月相月份页的 `?year=`（content-growth-v2-tools 第 19 组）、
+ * 토정비결分享页的 `?gwae=`/`?year=`（决策 8）。黄历工具页的 `?date=` 不预渲染，本就走 SSR。
+ */
+function rendersQuery(path: string, search: URLSearchParams): boolean {
+  return isMoonQueryRequest(path, search) || (isTojeongPath(path) && hasTojeongShareQuery(search))
+}
+
+/**
+ * 只读取已知站点的公开 HTML；预览 Host 走 SSR，保留西方品牌与 noindex。
+ * 带内容路由 loader 依赖的参数（`date`、`gwae`、`year`，routing/search.ts）时，预渲染 HTML 是按无参数生成的，
+ * 直接返回会与客户端首次匹配的依赖不一致而水合失败：
+ * - 真正按参数渲染的页面（rendersQuery）走 SSR；环境校验失败时仍返回预渲染 HTML（public-site-availability），
+ *   토정비결分享页另以响应头 noindex, follow；
+ * - 其他页面上这些参数没有意义：301 到去掉它们的地址（保留 utm 等其余参数），仍读预渲染 HTML。
+ */
 export async function staticPageResponse(
   request: Request,
   fetchAsset: (request: Request) => Promise<Response>,
+  envValid = true,
 ): Promise<Response | null> {
   const url = new URL(request.url)
   const site = resolveSite(url.host, templateConfig)
@@ -71,13 +101,18 @@ export async function staticPageResponse(
     !site.known ||
     !templateConfig.marketing.enabled ||
     !['GET', 'HEAD'].includes(request.method) ||
-    !isPrerenderedPath(url.pathname, templateConfig.i18n.locales) ||
-    // 带内容路由 loader 依赖的参数（`date`、`gwae`、`year`）时走 SSR：月相月份页渲染所请求年份并 noindex
-    // （content-growth-v2-tools 第 19 组），토정비결分享页 noindex, follow（决策 8）；预渲染 HTML 按无参数生成，
-    // 直接返回会与客户端首次匹配的依赖不一致而水合失败（同名但无关的参数如 /numerology?year= 也一样）
-    hasContentSearch(url.searchParams)
+    !isPrerenderedPath(url.pathname, templateConfig.i18n.locales)
   )
     return null
+  // 复制一份：下面改写 url.search 会清空 url.searchParams
+  const query = new URLSearchParams(url.search)
+  const renders = rendersQuery(url.pathname, query)
+  if (renders && envValid) return null
+  if (!renders && hasContentSearch(query)) {
+    const target = new URL(url)
+    for (const key of CONTENT_SEARCH_KEYS) target.searchParams.delete(key)
+    return new Response(null, { status: 301, headers: { location: target.href } })
+  }
   const path = url.pathname.replace(/\/+$/, '') || '/'
   // 东方站 `/` 是英文首页：读取预渲染的 en.html（site.ts EAST_ENGLISH_URL）；东方站其他无前缀地址
   // 能走到这里的只有已放行的根路径英文页面（站点守卫），文件在 `en/…`（features/east-en/paths.ts）
@@ -94,8 +129,9 @@ export async function staticPageResponse(
   url.search = ''
   const response = await fetchAsset(new Request(url, request))
   if (!response.ok) return null
-  if (!new URL(request.url).searchParams.has('r')) return response
+  const robots = query.has('r') ? 'noindex, nofollow' : renders ? TOJEONG_QUERY_ROBOTS : null
+  if (!robots) return response
   const result = new Response(response.body, response)
-  result.headers.set('x-robots-tag', 'noindex, nofollow')
+  result.headers.set('x-robots-tag', robots)
   return result
 }

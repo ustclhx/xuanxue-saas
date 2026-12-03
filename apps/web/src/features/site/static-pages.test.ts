@@ -78,32 +78,63 @@ describe('双站静态 HTML 分流', () => {
     expect(shared?.headers.get('x-robots-tag')).toBe('noindex, nofollow')
   })
 
-  it('带内容依赖参数（date、gwae、year）时改走 SSR，无关参数仍读预渲染 HTML', async () => {
-    // 回归：预渲染 HTML 按无参数生成，带这些参数直接返回会与客户端首次匹配不一致而水合失败（React #418），
-    // 包括 토정비결分享页与同名但无关的 /numerology?year=；SSR 输出各自的 noindex
+  it('只有按参数渲染的页面走 SSR，其他页面去掉无意义参数后仍读预渲染 HTML', async () => {
+    // 回归（审查第 1、2 轮）：预渲染 HTML 按无参数生成，带 date/gwae/year 直接返回会与客户端首次匹配不一致而
+    // 水合失败（React #418）；但只有月相月份页的 ?year= 与 토정비결分享页真正按参数渲染，其他页面不能因同名参数
+    // 丢掉静态响应（环境校验失败时会变成 500）
     const fetchAsset = vi.fn(async (_request: Request) => new Response('html'))
-    for (const path of [
-      `/ko/${encodeURIComponent('토정비결')}?gwae=463&year=2027`,
-      '/moon-calendar/january?year=2027',
-    ])
-      expect(
-        await staticPageResponse(new Request(`https://ganjiday.com${path}`), fetchAsset),
-      ).toBeNull()
+    const tojeong = `/ko/${encodeURIComponent('토정비결')}`
     expect(
       await staticPageResponse(
-        new Request('https://arcanumber.com/numerology?year=2027'),
+        new Request(`https://ganjiday.com${tojeong}?gwae=463&year=2027`),
         fetchAsset,
       ),
     ).toBeNull()
+    expect(
+      await staticPageResponse(
+        new Request('https://arcanumber.com/moon-calendar/january?year=2027'),
+        fetchAsset,
+      ),
+    ).toBeNull()
+    expect(fetchAsset).not.toHaveBeenCalled()
+    for (const [url, location] of [
+      [
+        'https://arcanumber.com/numerology?year=2027&utm_source=x',
+        'https://arcanumber.com/numerology?utm_source=x',
+      ],
+      ['https://arcanumber.com/faq?year=2027', 'https://arcanumber.com/faq'],
+      [`https://ganjiday.com${tojeong}?date=2027-01-01`, `https://ganjiday.com${tojeong}`],
+    ] as const) {
+      const response = await staticPageResponse(new Request(url), fetchAsset)
+      expect(response?.status, url).toBe(301)
+      expect(response?.headers.get('location'), url).toBe(location)
+    }
     expect(fetchAsset).not.toHaveBeenCalled()
     const utm = await staticPageResponse(
       new Request(`https://ganjiday.com/ko/${encodeURIComponent('띠')}?utm_source=x&fbclid=y`),
       fetchAsset,
     )
-    expect(utm).not.toBeNull()
+    expect(utm?.status).toBe(200)
     expect(fetchAsset.mock.calls[0]?.[0].url).toBe(
       `https://ganjiday.com/ko/${encodeURIComponent('띠')}.html`,
     )
+  })
+
+  it('环境校验失败时按参数渲染的页面仍返回预渲染 HTML，토정비결分享页带 noindex, follow', async () => {
+    const fetchAsset = vi.fn(async (_request: Request) => new Response('html'))
+    const shared = await staticPageResponse(
+      new Request(`https://ganjiday.com/ko/${encodeURIComponent('토정비결')}?gwae=463&year=2027`),
+      fetchAsset,
+      false,
+    )
+    expect(shared?.status).toBe(200)
+    expect(shared?.headers.get('x-robots-tag')).toBe('noindex, follow')
+    const moon = await staticPageResponse(
+      new Request('https://arcanumber.com/moon-calendar/january?year=2027'),
+      fetchAsset,
+      false,
+    )
+    expect(moon?.status).toBe(200)
   })
 
   it('/favicon.ico 按 Host 直接返回本站图标，不重定向', async () => {

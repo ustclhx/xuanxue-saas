@@ -57,7 +57,7 @@ function withRobots(request: Request, response: Response): Response {
 
 export async function gateProjectRequest(
   request: Request,
-  { env }: ProjectGateContext,
+  { env, envValid }: ProjectGateContext,
 ): Promise<ProjectGateResult> {
   // 构建期预渲染请求（本地 preview 的随机令牌）与内部 `/_site` 路径由动态流程处理（server.ts）
   if (prerenderRequest(request, env.SITE_PRERENDER_TOKEN)) return noStaticAsset(request)
@@ -69,7 +69,7 @@ export async function gateProjectRequest(
   const fetchAsset = (asset: Request) => env.ASSETS.fetch(asset)
   const asset =
     (await siteFaviconResponse(request, fetchAsset)) ??
-    (await staticPageResponse(request, fetchAsset))
+    (await staticPageResponse(request, fetchAsset, envValid))
   if (!asset) return noStaticAsset(request)
   return withRobots(request, decision.noindex ? withSiteNoindex(asset) : asset)
 }
