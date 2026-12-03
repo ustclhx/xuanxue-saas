@@ -44,7 +44,7 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   const sql = fixtureDb()
   try {
-    await sql`delete from setting where key = 'readings.numerology-full.modelKey'`
+    await sql`delete from setting where key in ('readings.numerology-full.modelKey', 'readings.bazi-full.modelKey', 'readings.saju-full.modelKey')`
     await sql`delete from plan_price where id = ${PACK_PRICE}`
     await sql`delete from plan where id = ${PACK_PLAN}`
     await sql`delete from ai_model where key = ${MODEL_KEY}`
@@ -560,5 +560,129 @@ test('详批价格调到超过注册赠送时，卡片、登录页与注册页�
   } finally {
     await sql`delete from setting where key = 'readings.numerology-full.credits'`
     await sql.end()
+  }
+})
+
+/**
+ * 从解锁卡进入的登录页保持本站语言前缀与品牌（两站各语言，手机与桌面）：解锁卡整页跳到本语言登录页；
+ * 切到「已有账号？登录」后注册链接仍带同一前缀。东方站各语言的工具页经 east.localhost 访问（features/site/site.ts）。
+ */
+const UNLOCK_ENTRIES = [
+  {
+    site: 'east',
+    path: '/zh-hant/八字排盤',
+    login: '/zh-hant/login',
+    brand: '干支日',
+    signIn: '登入',
+  },
+  {
+    site: 'east',
+    path: '/zh-hans/八字排盘',
+    login: '/zh-hans/login',
+    brand: '干支日',
+    signIn: '登录',
+  },
+  { site: 'east', path: '/ko/만세력', login: '/ko/login', brand: '간지데이', signIn: '로그인' },
+  { site: 'east', path: '/ja/四柱推命', login: '/ja/login', brand: '干支日', signIn: 'ログイン' },
+  // 东方站没有英文认证页：无前缀 /login 由服务端 302 到繁体中文（features/i18n/auth-locale.ts）；
+  // 解锁卡整页跳转，经过这次 302，仍是东方站与本站品牌
+  {
+    site: 'east',
+    path: '/bazi-calculator',
+    login: '/zh-hant/login',
+    brand: '干支日',
+    signIn: '登入',
+  },
+  { site: 'west', path: TOOL, login: '/login', brand: 'Arcanumber', signIn: 'Sign in' },
+  {
+    site: 'west',
+    path: '/es/numero-de-vida',
+    login: '/es/login',
+    brand: 'Arcanumber',
+    signIn: 'Iniciar sesión',
+  },
+] as const
+
+test('从解锁卡进入的登录页保持两站各语言的前缀与品牌', async ({ page, baseURL }) => {
+  test.setTimeout(300_000)
+  await stubTurnstile(page)
+  // 东西两站详批都选夹具模型
+  const admin = `unlock-entry-admin-${newId()}@example.com`
+  await register(page, admin, 'Unlock Entry Admin')
+  {
+    const sql = fixtureDb()
+    await sql`update "user" set role = 'admin' where email = ${admin}`
+    await sql.end()
+  }
+  await page.goto('/admin/settings')
+  const form = page.getByRole('form', { name: 'Paid readings' })
+  for (const kind of ['numerology-full', 'bazi-full', 'saju-full'])
+    await chooseOption(form.locator(`#reading-model-${kind}`), MODEL_KEY)
+  await form.getByRole('button', { name: 'Save paid readings' }).click()
+  await expect(form.getByRole('status')).toHaveText(/^Saved\./)
+  await page.context().clearCookies()
+  await offlinePayPal(page, 'unused@example.com', [])
+  // 拦截后的转发由 Node 发出、不解析 *.localhost：改发 localhost 并保留原 Host（站点按 Host 识别）
+  await page.route('**/_serverFn/**', async (route) => {
+    const url = new URL(route.request().url())
+    if (!url.hostname.endsWith('.localhost')) return route.fallback()
+    const host = url.host
+    url.hostname = 'localhost'
+    const override = { url: url.toString(), headers: { ...route.request().headers(), host } }
+    if (route.request().method() !== 'POST') return route.fallback(override)
+    return route.fulfill({ response: await route.fetch(override) })
+  })
+  const origin = (site: string) => {
+    const url = new URL(baseURL ?? 'http://localhost:3000')
+    url.hostname = `${site}.localhost`
+    return url.origin
+  }
+
+  for (const [index, entry] of UNLOCK_ENTRIES.entries()) {
+    // 手机宽度为主，东方站韩语与英文另看桌面
+    const sizes =
+      entry.path === '/ko/만세력' || entry.path === '/bazi-calculator'
+        ? [
+            { width: 390, height: 844 },
+            { width: 1440, height: 900 },
+          ]
+        : [{ width: 390, height: 844 }]
+    for (const size of sizes) {
+      await page.setViewportSize(size)
+      await page.goto(`${origin(entry.site)}${encodeURI(entry.path)}`)
+      const submit = page.locator('form button[type="submit"]').first()
+      await expect(submit).toBeEnabled({ timeout: 60_000 })
+      const segmented = (await page.locator('[data-part="year"]').count()) > 0
+      const part = (name: string) =>
+        page.locator(segmented ? `[data-part="${name}"]` : `input[name="${name}"]`).first()
+      await part('year').fill('1990')
+      await part('month').fill('5')
+      await part('day').fill('15')
+      const hour = segmented ? part('hour') : page.locator('input[placeholder="10"]').first()
+      if (await hour.count()) {
+        await hour.fill('10')
+        await (segmented ? part('minute') : page.locator('input[placeholder="30"]').first()).fill(
+          '30',
+        )
+      }
+      await submit.click()
+      const button = page.getByTestId('reading-unlock').getByTestId('reading-unlock-button')
+      await expect(button).toBeEnabled({ timeout: 60_000 })
+      await button.click()
+
+      // 整页跳到本站、本语言的登录页，品牌是本站
+      await expect(page).toHaveURL((url) => url.pathname === entry.login, { timeout: 30_000 })
+      expect(new URL(page.url()).host, `${index} 站点`).toBe(new URL(origin(entry.site)).host)
+      await expect(page.getByTestId('unlock-sign-in')).toBeAttached()
+      await expect(page.locator('main > a').first(), `${entry.path} 品牌`).toHaveText(entry.brand)
+      // 「已有账号？登录」后的注册链接保留同一语言前缀与回跳
+      const signIn = page.getByRole('button', { name: entry.signIn, exact: true })
+      await expect(signIn).toBeEnabled()
+      await signIn.click()
+      const registerHref = await page.locator(`a[href*="register"]`).last().getAttribute('href')
+      expect(registerHref, `${entry.path} 注册链接`).toMatch(
+        new RegExp(`^${entry.login.replace('/login', '')}/register\\?redirect=`),
+      )
+    }
   }
 })
