@@ -17,24 +17,34 @@ const DARK_QUERY = '(prefers-color-scheme: dark)'
  * 首屏前执行的内联脚本：读取偏好并给 <html> 设置 `dark` 类与 `data-theme-pref`（切换按钮的选中标记据此显示）。
  * 放在 <head> 中、样式表之前，且不依赖任何打包产物；读取失败（如禁用存储）时按跟随系统处理。
  * 项目改动：同时在 document 上委托 `[data-theme-option]` 的点击，页面脚本就绪（水合）前点主题按钮也立即生效；
- * 水合后由 useTheme 处理，委托只在 <html> 没有 `data-theme-ready` 时动作。
+ * 水合前同步按钮的 aria-pressed（DOM 就绪时与每次点击后）；水合后由 useTheme 处理，委托只在 <html> 没有
+ * `data-theme-ready` 时动作。`data-theme-pref` 是本页的偏好状态：存储不可用时选择仍保留在本页（useTheme 读它）。
  */
 export function themeInitScript(storageKey: string = THEME_STORAGE_KEY): string {
   const key = JSON.stringify(storageKey)
-  return `(function(){var r=document.documentElement;function a(t){t=t==='light'||t==='dark'?t:'system';r.classList.toggle('dark',t==='dark'||(t==='system'&&matchMedia(${JSON.stringify(DARK_QUERY)}).matches));r.setAttribute('data-theme-pref',t)}var t;try{t=localStorage.getItem(${key})}catch(e){}a(t);document.addEventListener('click',function(e){var b=e.target&&e.target.closest&&e.target.closest('[data-theme-option]');if(!b||r.hasAttribute('data-theme-ready'))return;var v=b.getAttribute('data-theme-option');try{v==='system'?localStorage.removeItem(${key}):localStorage.setItem(${key},v)}catch(e){}a(v)})})()`
+  return `(function(){var r=document.documentElement;function p(){if(r.hasAttribute('data-theme-ready'))return;var t=r.getAttribute('data-theme-pref');document.querySelectorAll('[data-theme-option]').forEach(function(b){b.setAttribute('aria-pressed',String(b.getAttribute('data-theme-option')===t))})}function a(t){t=t==='light'||t==='dark'?t:'system';r.classList.toggle('dark',t==='dark'||(t==='system'&&matchMedia(${JSON.stringify(DARK_QUERY)}).matches));r.setAttribute('data-theme-pref',t);p()}var t;try{t=localStorage.getItem(${key})}catch(e){}a(t);document.addEventListener('DOMContentLoaded',p);document.addEventListener('click',function(e){var b=e.target&&e.target.closest&&e.target.closest('[data-theme-option]');if(!b||r.hasAttribute('data-theme-ready'))return;var v=b.getAttribute('data-theme-option');try{v==='system'?localStorage.removeItem(${key}):localStorage.setItem(${key},v)}catch(e){}a(v)})})()`
 }
 
 function isTheme(value: unknown): value is Theme {
   return THEMES.includes(value as Theme)
 }
 
-function readTheme(storageKey: string): Theme {
+function readStoredTheme(storageKey: string): Theme {
   try {
     const value = localStorage.getItem(storageKey)
     return isTheme(value) ? value : 'system'
   } catch {
     return 'system'
   }
+}
+
+/**
+ * 本页当前偏好：以首帧脚本与 applyTheme 写在 <html> 上的 `data-theme-pref` 为准，存储被拒绝时
+ * 首帧点击或本页的选择也不会在水合后丢失；没有该属性（未执行首帧脚本）时读存储。
+ */
+function readTheme(storageKey: string): Theme {
+  const current = document.documentElement.getAttribute('data-theme-pref')
+  return isTheme(current) ? current : readStoredTheme(storageKey)
 }
 
 function applyTheme(theme: Theme) {
@@ -51,8 +61,11 @@ function subscribe(storageKey: string, onChange: () => void) {
     applyTheme(readTheme(storageKey))
     onChange()
   }
+  // 其他标签页改了偏好：以存储为准更新本页
   const onStorage = (event: StorageEvent) => {
-    if (event.key === storageKey) sync()
+    if (event.key !== storageKey) return
+    applyTheme(readStoredTheme(storageKey))
+    onChange()
   }
   const media = matchMedia(DARK_QUERY)
   listeners.add(onChange)

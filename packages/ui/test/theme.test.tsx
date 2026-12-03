@@ -85,6 +85,35 @@ describe('首帧脚本的选中标记与水合前点击', () => {
   })
 })
 
+describe('存储不可用与水合接手', () => {
+  it('存储被拒绝时首帧点击的选择在水合后保留，水合前后 aria-pressed 一致', async () => {
+    // 审查回归：存储拒绝时首帧点深色立即变暗，水合后跳回跟随系统
+    mockSystemDark(false)
+    const denied = () => {
+      throw new DOMException('denied', 'SecurityError')
+    }
+    vi.stubGlobal('localStorage', { getItem: denied, setItem: denied, removeItem: denied })
+    runInitScript()
+    const root = document.documentElement
+    const html = renderToString(<ThemeToggle labels={labels} />)
+    document.body.innerHTML = html
+    document.dispatchEvent(new Event('DOMContentLoaded'))
+    const early = (value: string) =>
+      document.querySelector(`[data-theme-option="${value}"]`)?.getAttribute('aria-pressed')
+    expect(early('system')).toBe('true')
+    ;(document.querySelector('[data-theme-option="dark"]') as HTMLElement).click()
+    expect(root.classList.contains('dark')).toBe(true)
+    expect(early('dark')).toBe('true')
+    expect(early('system')).toBe('false')
+
+    document.body.innerHTML = ''
+    render(<ThemeToggle labels={labels} />)
+    expect(screen.getByRole('button', { name: 'Dark' }).getAttribute('aria-pressed')).toBe('true')
+    expect(root.classList.contains('dark')).toBe(true)
+    expect(root.hasAttribute('data-theme-ready')).toBe(true)
+  })
+})
+
 describe('ThemeToggle', () => {
   it('切换后更新 <html> 类名与 localStorage，选择跟随系统时清除偏好', async () => {
     mockSystemDark(false)
