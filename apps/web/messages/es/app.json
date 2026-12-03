@@ -23,5 +23,6 @@
   "app_table_apply": "Aplicar",
   "app_table_reset": "Restablecer",
   "app_table_filters": "Filtros",
-  "app_table_pagination": "Paginación"
+  "app_table_pagination": "Paginación",
+  "app_document_title": "{name} · Espacio de trabajo"
 }

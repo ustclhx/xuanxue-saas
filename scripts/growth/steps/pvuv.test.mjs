@@ -1,11 +1,16 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { checkEnvs, parseJsonc } from '../../production/check-wrangler-envs.mjs'
+import { runCommand } from '../lib/exec.mjs'
+import {
+  createFixtureRepo,
+  FIXTURE_TEMPLATE_CONFIG,
+  FIXTURE_WRANGLER,
+} from '../lib/fixture-repo.mjs'
 import { createRedactor } from '../lib/redact.mjs'
 import { environmentTarget } from '../lib/targets.mjs'
 import { run } from '../provision.mjs'
@@ -74,16 +79,10 @@ after(() => {
   for (const root of roots) rmSync(root, { recursive: true, force: true })
 })
 
-/** 临时副本：只含步骤会读写的两个文件（真实仓库不受影响）。 */
+/** 夹具仓库：wrangler / template.config.ts 用夹具或传入的内容（不读本仓库的真实配置）。 */
 function tempRoot({ wrangler, template } = {}) {
-  const root = mkdtempSync(join(tmpdir(), 'growth-pvuv-'))
+  const root = createFixtureRepo({ [WRANGLER]: wrangler, [TEMPLATE]: template })
   roots.push(root)
-  cpSync(join(REPO, 'apps/web'), join(root, 'apps/web'), {
-    recursive: true,
-    filter: (source) => source === join(REPO, 'apps/web') || source.endsWith('wrangler.jsonc'),
-  })
-  if (wrangler) writeFileSync(join(root, WRANGLER), wrangler)
-  writeFileSync(join(root, TEMPLATE), template ?? readFileSync(join(REPO, TEMPLATE), 'utf8'))
   return root
 }
 
@@ -124,10 +123,10 @@ function context({ root, fetch, apply = false, writeConfig = false, token = TOKE
   }
 }
 
-/** 单站形态：生产 APP_URL 改成一个真实形态的域名。 */
-function singleSiteWrangler(host = 'example.com') {
-  return readFileSync(join(REPO, WRANGLER), 'utf8').replace(
-    '"APP_URL": "https://app.ezarouter.cc"',
+/** 单站形态：生产 APP_URL 改成给定的域名（夹具默认 example.org）。 */
+function singleSiteWrangler(host = 'example.org') {
+  return FIXTURE_WRANGLER.replace(
+    '"APP_URL": "https://example.org"',
     `"APP_URL": "https://${host}"`,
   )
 }
@@ -143,21 +142,21 @@ describe('pvuv 步骤', () => {
         /("production"[\s\S]*?"PVUV_SITE": ")"/,
         '$1site_xxx1"',
       ),
-      template: readFileSync(join(REPO, TEMPLATE), 'utf8').replace(
+      template: FIXTURE_TEMPLATE_CONFIG.replace(
         /\n\}\)\n$/,
         "\n  analytics: {\n    pvuvSite: 'site_xxx1',\n    pvuvSites: '',\n  },\n})\n",
       ),
     })
-    const { fetch, calls } = fakePvuv({ registered: { 'example.com': 'site_xxx1' } })
+    const { fetch, calls } = fakePvuv({ registered: { 'example.org': 'site_xxx1' } })
     const ctx = context({ root, fetch, apply: true })
     const result = await pvuvStep.run(ctx)
     assert.equal(result.status, 'ok', result.summary)
     assert.deepEqual(result.manifest, {
-      pvuv: { sites: { 'example.com': 'site_xxx1' }, keychain: 'pvuv-provision-token' },
+      pvuv: { sites: { 'example.org': 'site_xxx1' }, keychain: 'pvuv-provision-token' },
     })
     assert.deepEqual(
       calls.map((call) => [call.method, call.path, call.domain]),
-      [['GET', '/v1/sites/lookup', 'example.com']],
+      [['GET', '/v1/sites/lookup', 'example.org']],
     )
     assert.equal(calls[0].authorization, `Bearer ${TOKEN}`)
     assertNoLeak(result, ctx.logs)
@@ -166,7 +165,7 @@ describe('pvuv 步骤', () => {
   it('已存在但配置为空：只列出将写入的文件、键和值；缺 --apply 或 --write-config 时已跟踪文件不变', async () => {
     const root = tempRoot({ wrangler: singleSiteWrangler() })
     const before = snapshot(root)
-    const { fetch } = fakePvuv({ registered: { 'example.com': 'site_xxx1' } })
+    const { fetch } = fakePvuv({ registered: { 'example.org': 'site_xxx1' } })
     for (const [apply, writeConfig, hint] of [
       [false, false, '加 --apply --write-config 自动写入'],
       [true, false, '加 --apply --write-config 自动写入'],
@@ -176,8 +175,8 @@ describe('pvuv 步骤', () => {
       const result = await pvuvStep.run(context({ root, fetch, apply, writeConfig }))
       assert.equal(result.status, 'planned')
       assert.deepEqual(result.actions, [
-        '将写入 apps/web/wrangler.jsonc env.production.vars.PVUV_SITES = "example.com=site_xxx1"',
-        '将写入 template.config.ts analytics.pvuvSites = "example.com=site_xxx1"',
+        '将写入 apps/web/wrangler.jsonc env.production.vars.PVUV_SITES = "example.org=site_xxx1"',
+        '将写入 template.config.ts analytics.pvuvSites = "example.org=site_xxx1"',
         hint,
       ])
       assertNoLeak(result)
@@ -298,10 +297,13 @@ describe('pvuv 步骤', () => {
 describe('--write-config', () => {
   const biome = join(REPO, 'node_modules/.bin/biome')
 
-  /** 写配置后对副本跑 check-wrangler-envs 与 Biome 格式检查（pnpm check 的相关部分）。 */
-  function assertChecksPass(root) {
+  /**
+   * 写配置后对副本跑 check-wrangler-envs 与 Biome 格式检查（pnpm check 的相关部分）。
+   * 检查器可能带项目自己的生产规则（衍生项目会加），夹具不必满足它们：只要求写入不引入新的问题。
+   */
+  function assertChecksPass(root, wranglerBefore) {
     const web = parseJsonc(readFileSync(join(root, WRANGLER), 'utf8'))
-    assert.deepEqual(checkEnvs('web', web), [])
+    assert.deepEqual(checkEnvs('web', web), checkEnvs('web', parseJsonc(wranglerBefore)))
     // 副本在仓库之外，Biome 需要从标准输入读取并按仓库配置格式化，结果必须与文件原文相同
     for (const file of [WRANGLER, TEMPLATE]) {
       const text = readFileSync(join(root, file), 'utf8')
@@ -317,7 +319,7 @@ describe('--write-config', () => {
   it('单站：也只写 PVUV_SITES 映射（一项），不写 PVUV_SITE，保留注释，检查通过', async () => {
     const root = tempRoot({ wrangler: singleSiteWrangler() })
     const [wranglerBefore] = snapshot(root)
-    const { fetch } = fakePvuv({ registered: { 'example.com': 'site_xxx1' } })
+    const { fetch } = fakePvuv({ registered: { 'example.org': 'site_xxx1' } })
     const ctx = context({ root, fetch, apply: true, writeConfig: true })
     const result = await pvuvStep.run(ctx)
     assert.equal(result.status, 'done', result.summary)
@@ -325,15 +327,15 @@ describe('--write-config', () => {
     const [wranglerAfter, templateAfter] = snapshot(root)
     const web = parseJsonc(wranglerAfter)
     assert.equal(web.env.production.vars.PVUV_SITE, '')
-    assert.equal(web.env.production.vars.PVUV_SITES, 'example.com=site_xxx1')
+    assert.equal(web.env.production.vars.PVUV_SITES, 'example.org=site_xxx1')
     assert.equal(web.env.staging.vars.PVUV_SITES, '')
     // 只有一行变化，注释都在
     const changed = wranglerAfter
       .split('\n')
       .filter((line, i) => line !== wranglerBefore.split('\n')[i])
-    assert.deepEqual(changed, ['        "PVUV_SITES": "example.com=site_xxx1",'])
-    assert.deepEqual(readTemplatePvuv(templateAfter), { site: '', sites: 'example.com=site_xxx1' })
-    assertChecksPass(root)
+    assert.deepEqual(changed, ['        "PVUV_SITES": "example.org=site_xxx1",'])
+    assert.deepEqual(readTemplatePvuv(templateAfter), { site: '', sites: 'example.org=site_xxx1' })
+    assertChecksPass(root, wranglerBefore)
     assertNoLeak(result, ctx.logs, wranglerAfter, templateAfter)
 
     // 再运行一次：配置一致，不再写
@@ -343,12 +345,13 @@ describe('--write-config', () => {
   })
 
   it('多站：只写 PVUV_SITES 映射；生产缺这两个键时只插入 PVUV_SITES', async () => {
-    const wrangler = readFileSync(join(REPO, WRANGLER), 'utf8')
-      .replace(/\n\s*\/\/ pvuv 的公开 site id[^\n]*\n\s*"PVUV_SITE": "",\n\s*"PVUV_SITES": "",/, '')
-      .replace(
-        '"PLAUSIBLE_DOMAIN": "",',
-        '"PLAUSIBLE_DOMAIN": "",\n        "PLAUSIBLE_SITES": "a.example=a,www.b.example=b",',
-      )
+    const wrangler = FIXTURE_WRANGLER.replace(
+      /\n\s*\/\/ pvuv 的公开 site id[^\n]*\n\s*"PVUV_SITE": "",\n\s*"PVUV_SITES": "",/,
+      '',
+    ).replace(
+      '"PLAUSIBLE_DOMAIN": "",',
+      '"PLAUSIBLE_DOMAIN": "",\n        "PLAUSIBLE_SITES": "a.example=a,www.b.example=b",',
+    )
     assert.ok(!/"production"[\s\S]*"PVUV_SITE"/.test(wrangler))
     const root = tempRoot({ wrangler })
     const { fetch } = fakePvuv({ registered: { 'a.example': 'site_a', 'b.example': 'site_b' } })
@@ -363,17 +366,18 @@ describe('--write-config', () => {
       sites: 'a.example=site_a,b.example=site_b',
     })
     assert.doesNotMatch(templateAfter, /pvuvSite:/)
-    assertChecksPass(root)
+    assertChecksPass(root, wrangler)
   })
 
   it('多站：保留已有的 PVUV_SITE 兜底，计划与执行输出都写明保留的值', async () => {
-    const wrangler = readFileSync(join(REPO, WRANGLER), 'utf8')
-      .replace(/("production"[\s\S]*?"PVUV_SITE": ")"/, '$1site_fb"')
-      .replace(
-        '"PLAUSIBLE_DOMAIN": "",',
-        '"PLAUSIBLE_DOMAIN": "",\n        "PLAUSIBLE_SITES": "a.example=a,b.example=b",',
-      )
-    const template = readFileSync(join(REPO, TEMPLATE), 'utf8').replace(
+    const wrangler = FIXTURE_WRANGLER.replace(
+      /("production"[\s\S]*?"PVUV_SITE": ")"/,
+      '$1site_fb"',
+    ).replace(
+      '"PLAUSIBLE_DOMAIN": "",',
+      '"PLAUSIBLE_DOMAIN": "",\n        "PLAUSIBLE_SITES": "a.example=a,b.example=b",',
+    )
+    const template = FIXTURE_TEMPLATE_CONFIG.replace(
       /\n\}\)\n$/,
       "\n  analytics: {\n    pvuvSite: 'site_fb',\n  },\n})\n",
     )
@@ -396,17 +400,17 @@ describe('--write-config', () => {
       site: 'site_fb',
       sites: 'a.example=site_a,b.example=site_b',
     })
-    assertChecksPass(root)
+    assertChecksPass(root, wrangler)
   })
 
   it('单站：在已有映射上合并，其他域名的项保留，本域名指错时改正；已有映射格式错误时阻塞不写', async () => {
     const withSites = (sites) =>
       singleSiteWrangler().replace(/("production"[\s\S]*?"PVUV_SITES": ")"/, `$1${sites}"`)
-    const { fetch } = fakePvuv({ registered: { 'example.com': 'site_xxx1' } })
+    const { fetch } = fakePvuv({ registered: { 'example.org': 'site_xxx1' } })
 
     for (const [existing, expected] of [
-      ['other.example=site_o', 'other.example=site_o,example.com=site_xxx1'],
-      ['example.com=site_wrong,other.example=site_o', 'example.com=site_xxx1,other.example=site_o'],
+      ['other.example=site_o', 'other.example=site_o,example.org=site_xxx1'],
+      ['example.org=site_wrong,other.example=site_o', 'example.org=site_xxx1,other.example=site_o'],
     ]) {
       const root = tempRoot({ wrangler: withSites(existing) })
       const result = await pvuvStep.run(context({ root, fetch, apply: true, writeConfig: true }))
@@ -417,15 +421,15 @@ describe('--write-config', () => {
       )
       const vars = parseJsonc(snapshot(root)[0]).env.production.vars
       assert.deepEqual([vars.PVUV_SITE, vars.PVUV_SITES], ['', expected])
-      assertChecksPass(root)
+      assertChecksPass(root, withSites(existing))
     }
 
     // wrangler 中格式错误的映射在读取目标时就报参数错误；template.config.ts 的格式错误由本步骤阻塞
     const broken = tempRoot({
       wrangler: singleSiteWrangler(),
-      template: readFileSync(join(REPO, TEMPLATE), 'utf8').replace(
+      template: FIXTURE_TEMPLATE_CONFIG.replace(
         /\n\}\)\n$/,
-        "\n  analytics: {\n    pvuvSites: 'example.com',\n  },\n})\n",
+        "\n  analytics: {\n    pvuvSites: 'example.org',\n  },\n})\n",
       ),
     })
     const before = snapshot(broken)
@@ -445,6 +449,77 @@ describe('--write-config', () => {
     assert.equal(result.status, 'planned')
     assert.match(result.actions.join('\n'), /加 --apply --write-config/)
     assert.deepEqual(snapshot(root), before)
+  })
+})
+
+describe('--app-url 指向别的项目', () => {
+  /** 本仓库 production 的 APP_URL 为 example.org，--app-url 给另一个（或同一个）域名。 */
+  function appUrlTargets(root, appUrl) {
+    const vars = parseJsonc(readFileSync(join(root, WRANGLER), 'utf8')).env.production.vars
+    return {
+      analytics: { enabled: true },
+      environments: { production: environmentTarget('production', vars, { appUrl }) },
+    }
+  }
+
+  it('不一致且给了 --write-config：阻塞，不调用 pvuv、不写任何文件（计划与执行模式）', async () => {
+    const root = tempRoot({ wrangler: singleSiteWrangler() })
+    const before = snapshot(root)
+    const targets = appUrlTargets(root, 'https://other.example')
+    for (const apply of [false, true]) {
+      const pvuv = fakePvuv({ registered: { 'other.example': 'site_other' } })
+      const result = await pvuvStep.run(
+        context({ root, fetch: pvuv.fetch, apply, writeConfig: true, targets }),
+      )
+      assert.equal(result.status, 'blocked')
+      assert.match(result.missing[0].how, /--app-url 的域名 other\.example 与本仓库/)
+      assert.equal(pvuv.calls.length, 0)
+      assertNoLeak(result)
+    }
+    assert.deepEqual(snapshot(root), before)
+  })
+
+  it('不一致、未给 --write-config：只查 site id，给出提示，不建议写入本仓库配置', async () => {
+    const root = tempRoot({ wrangler: singleSiteWrangler() })
+    const before = snapshot(root)
+    const targets = appUrlTargets(root, 'https://other.example')
+    const { fetch } = fakePvuv({ registered: { 'other.example': 'site_other' } })
+    const result = await pvuvStep.run(context({ root, fetch, apply: true, targets }))
+    assert.equal(result.status, 'ok', result.summary)
+    assert.match(result.summary, /other\.example=site_other；--app-url 指向别的项目/)
+    assert.equal(result.actions.length, 1)
+    assert.match(result.actions[0], /配置写入不适用/)
+    assert.ok(!result.actions.some((action) => action.includes('将写入')))
+    assert.deepEqual(result.manifest.pvuv.sites, { 'other.example': 'site_other' })
+
+    // 还没有 site 时，计划里不再建议「建站后写入配置」
+    const plan = await pvuvStep.run(context({ root, fetch: fakePvuv().fetch, targets }))
+    assert.equal(plan.status, 'planned')
+    assert.ok(!plan.actions.some((action) => action.includes('--write-config 自动写入')))
+    assert.match(plan.actions.at(-1), /配置写入不适用/)
+    assert.deepEqual(snapshot(root), before)
+  })
+
+  it('一致或 APP_URL 为 localhost：行为不变，--apply --write-config 照常写配置', async () => {
+    for (const [wrangler, appUrl, host] of [
+      [singleSiteWrangler(), 'https://www.example.org', 'example.org'],
+      [
+        singleSiteWrangler('localhost:3000').replace('https://localhost', 'http://localhost'),
+        'https://self.example',
+        'self.example',
+      ],
+    ]) {
+      const root = tempRoot({ wrangler })
+      const targets = appUrlTargets(root, appUrl)
+      assert.equal(targets.environments.production.foreignAppUrl, null)
+      const { fetch } = fakePvuv({ registered: { [host]: 'site_xxx1' } })
+      const result = await pvuvStep.run(
+        context({ root, fetch, apply: true, writeConfig: true, targets }),
+      )
+      assert.equal(result.status, 'done', result.summary)
+      const web = parseJsonc(readFileSync(join(root, WRANGLER), 'utf8'))
+      assert.equal(web.env.production.vars.PVUV_SITES, `${host}=site_xxx1`)
+    }
   })
 })
 
@@ -541,7 +616,7 @@ describe('经总命令运行 --only pvuv', () => {
   it('输出与清单中不含假令牌，不加 --write-config 时已跟踪文件不变', async () => {
     const root = tempRoot({ wrangler: singleSiteWrangler() })
     const before = snapshot(root)
-    const { fetch } = fakePvuv({ registered: { 'example.com': 'site_xxx1' } })
+    const { fetch } = fakePvuv({ registered: { 'example.org': 'site_xxx1' } })
     const out = []
     const code = await run(['--only', 'pvuv', '--project', 'demo', '--env', 'production'], {
       root,
@@ -555,14 +630,92 @@ describe('经总命令运行 --only pvuv', () => {
     assert.equal(code, 0)
     const text = out.join('\n')
     assert.match(text, /pvuv 站点（pvuv）：待执行/)
-    assert.match(text, /example\.com/)
+    assert.match(text, /example\.org/)
     assert.ok(!text.includes(TOKEN))
     const manifest = readFileSync(join(root, 'test-results/growth/demo.json'), 'utf8')
     assert.ok(!manifest.includes(TOKEN))
     assert.equal(
-      JSON.parse(manifest).environments.production.pvuv.sites['example.com'],
+      JSON.parse(manifest).environments.production.pvuv.sites['example.org'],
       'site_xxx1',
     )
     assert.deepEqual(snapshot(root), before)
+  })
+})
+
+describe('经总命令运行 --apply：manifest 只认运行前就有的配置改动', () => {
+  /** 临时副本建成 git 仓库并提交，模拟干净的工作区；docs/growth-sources.md 先放占位内容。 */
+  function committedRoot() {
+    const root = tempRoot({ wrangler: singleSiteWrangler() })
+    mkdirSync(join(root, 'docs'))
+    writeFileSync(join(root, 'docs/growth-sources.md'), 'original\n')
+    const git = (...args) => execFileSync('git', ['-C', root, ...args], { stdio: 'ignore' })
+    git('init', '-q')
+    git('add', '-A')
+    git(
+      '-c',
+      'user.name=t',
+      '-c',
+      'user.email=t@example.org',
+      '-c',
+      'commit.gpgsign=false',
+      'commit',
+      '-qm',
+      'init',
+    )
+    return root
+  }
+
+  /** 只放行 git（查工作区状态），其他子进程（钥匙串等）一律按失败返回，不碰真实钥匙串。 */
+  const exec = async (command, args) =>
+    command === 'git' ? runCommand(command, args) : { code: 1, stdout: '', stderr: '' }
+
+  async function provision(root, argv) {
+    const { fetch } = fakePvuv({ registered: { 'example.org': 'site_xxx1' } })
+    const out = []
+    const code = await run(
+      ['--apply', ...argv, '--only', 'pvuv', '--project', 'demo', '--env', 'production'],
+      {
+        root,
+        env: { PVUV_PROVISION_TOKEN: TOKEN },
+        fetch,
+        exec,
+        targets: { ...targetsFor(root), template: null, adminMcp: { enabled: false } },
+        stdout: (line) => out.push(line),
+        stderr: (line) => out.push(line),
+      },
+    )
+    const text = out.join('\n')
+    assert.ok(!text.includes(TOKEN))
+    return { code, out: text, doc: readFileSync(join(root, 'docs/growth-sources.md'), 'utf8') }
+  }
+
+  it('运行前干净、pvuv 本次 --write-config 写了配置：仍更新 docs/growth-sources.md', async () => {
+    const root = committedRoot()
+    const result = await provision(root, ['--write-config'])
+    assert.equal(result.code, 0, result.out)
+    assert.match(result.out, /pvuv：已把公开 site id 写入 apps\/web\/wrangler\.jsonc/)
+    assert.doesNotMatch(result.out, /有未提交改动/)
+    assert.match(result.out, /docs\/growth-sources\.md 有变化，请提交/)
+    assert.match(result.doc, /growth-sources:json/)
+  })
+
+  it('运行前就有改动（未给 --write-config）：不更新文档并提示该文件', async () => {
+    const root = committedRoot()
+    writeFileSync(join(root, WRANGLER), `${readFileSync(join(root, WRANGLER), 'utf8')}\n`)
+    const result = await provision(root, [])
+    assert.equal(result.code, 0, result.out)
+    assert.match(result.out, /提示：apps\/web\/wrangler\.jsonc 有未提交改动/)
+    assert.equal(result.doc, 'original\n')
+  })
+
+  it('运行前有改动且 pvuv 本次也写了配置：不更新文档，只提示运行前就有改动的文件', async () => {
+    const root = committedRoot()
+    writeFileSync(join(root, TEMPLATE), `// 临时\n${readFileSync(join(root, TEMPLATE), 'utf8')}`)
+    const result = await provision(root, ['--write-config'])
+    assert.equal(result.code, 0, result.out)
+    assert.match(result.out, /pvuv：已把公开 site id 写入 apps\/web\/wrangler\.jsonc/)
+    assert.match(result.out, /提示：template\.config\.ts 有未提交改动，清单只写到本机/)
+    assert.doesNotMatch(result.out, /wrangler\.jsonc 有未提交改动/)
+    assert.equal(result.doc, 'original\n')
   })
 })

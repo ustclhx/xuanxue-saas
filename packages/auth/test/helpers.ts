@@ -137,6 +137,8 @@ export interface SetupOptions {
   readonly hosts?: readonly string[]
   /** 认证实例的站点；APP_URL 是未登记的 localhost，与生产入口一样按西方站处理（决策 1） */
   readonly site?: SiteId
+  /** siteverify 超时（默认 8 s）；超时用例取很小的值 */
+  readonly turnstileTimeoutMs?: number
 }
 
 /**
@@ -177,6 +179,7 @@ export function setup(options: SetupOptions = {}) {
       site: options.site ?? 'west',
       config: defineTemplateConfig({ app, ...options.config }),
       resolveMaxSeats: async () => options.maxSeats ?? null,
+      turnstileTimeoutMs: options.turnstileTimeoutMs,
       sendEmail: async (message) => {
         sent.push(message)
       },

@@ -73,6 +73,8 @@ export const Route = createFileRoute('/app/$slug/billing-return')({
       returnTo: optionalString(search.returnTo, 1024),
     }),
   component: BillingReturnPage,
+  // 侧边栏布局下本页没有导航项：顶部条标题由路由声明，服务端首屏即输出（设计规范 §6）
+  staticData: { shellPageTitle: () => m.billing_return_title() },
 })
 
 type Phase = 'confirming' | 'redirecting' | 'declined' | 'error'

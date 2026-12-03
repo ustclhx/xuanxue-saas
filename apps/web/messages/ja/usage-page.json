@@ -1,0 +1,17 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "usage_page_source_purchase": "クレジットパック",
+  "usage_page_source_admin": "管理者による付与",
+  "usage_page_source_refund": "返還",
+  "usage_page_source_promo": "キャンペーン",
+  "usage_page_status_expired": "期限切れ",
+  "usage_page_status_revoked": "取り消し済み",
+  "usage_page_type_grant": "付与",
+  "usage_page_type_consume": "使用",
+  "usage_page_type_expire": "失効",
+  "usage_page_type_refund": "返還",
+  "usage_page_type_revoke": "取り消し",
+  "usage_page_type_adjust": "調整",
+  "usage_page_type_debt": "未払い",
+  "usage_page_type_debt_repay": "未払いの返済"
+}

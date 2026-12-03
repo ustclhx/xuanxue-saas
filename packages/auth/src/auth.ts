@@ -51,6 +51,8 @@ export interface CreateAuthDeps {
   /** 认证邮件的发送点；由调用方注入（后续接 EMAIL_QUEUE），测试中用假实现 */
   readonly sendEmail: SendAuthEmail
   readonly resolveMaxSeats?: ResolveMaxSeats
+  /** 仅测试注入 Turnstile siteverify 超时（默认 TURNSTILE_SITEVERIFY_TIMEOUT_MS）；业务调用方不传 */
+  readonly turnstileTimeoutMs?: number | undefined
   /** Runs after verification is persisted, or after an already-verified registration's personal workspace.
    * Errors propagate; the caller must provide an idempotent callback and a claim endpoint for retries.
    */
@@ -213,6 +215,7 @@ export function createAuth(env: AuthEnv, db: Database, deps: CreateAuthDeps) {
         rateLimiter: deps.rateLimiter,
         clientIp: deps.clientIp,
         turnstileSecret: config.auth.turnstile ? (vars.TURNSTILE_SECRET_KEY ?? null) : null,
+        turnstileTimeoutMs: deps.turnstileTimeoutMs,
       }),
       // 敏感接口按数据库实时校验会话与封禁（fresh-session.ts）
       freshSessionGuard(db, site),

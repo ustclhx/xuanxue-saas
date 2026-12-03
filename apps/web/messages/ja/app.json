@@ -23,5 +23,6 @@
   "app_table_apply": "適用",
   "app_table_reset": "リセット",
   "app_table_filters": "絞り込み",
-  "app_table_pagination": "ページ送り"
+  "app_table_pagination": "ページ送り",
+  "app_document_title": "{name} · ワークスペース"
 }

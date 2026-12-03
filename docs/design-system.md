@@ -83,11 +83,11 @@ grep -nE -- '^ *--[a-z0-9-]+:' apps/web/src/styles/brand.css
 | 次级 | `--secondary(-foreground)` `--muted` `--muted-foreground` | `bg-secondary` `bg-muted` `text-muted-foreground` | 次要底色、说明文字（在 muted 与高层表面上满足 4.5:1） |
 | 较重强调底 | `--accent` `--accent-foreground` | `bg-accent` | Fluid 原值，较重；普通悬停与当前项改用 `bg-hover` / `bg-active` |
 | 中性填充 | `--neutral-fill` | `bg-neutral-fill` | 灰色实心 Badge 等中性底（与 `--accent` 默认同值但独立）；品牌层改 `--accent` 不影响它，一般不需要覆盖 |
-| 状态 | `--destructive` `--destructive-light` `--success` `--warning` | `text-destructive` `bg-destructive-light` `text-success` `text-warning` | 危险、成功与提醒（对话「未完成」，浅 `#8a5a00` / 深 `#fcd34d`）；作文字时（含自身 10%–15% 淡底上）满足 4.5:1 |
+| 状态 | `--destructive` `--destructive-light` `--success` `--success-text` `--warning` | `text-destructive` `bg-destructive-light` `text-success` `text-success-text` `text-warning` | 危险、成功与提醒（对话「未完成」，浅 `#8a5a00` / 深 `#fcd34d`）。`--destructive`、`--warning` 作文字时（含自身 10%–15% 淡底上）满足 4.5:1；`--success` 在淡底上不足，文字（成功提示、徽标、「已配置」等）用 `--success-text`（成功色 72% 与正文色混合，默认浅约 `#1a622e` / 深约 `#71d783`，随 `--success` 变），`--success` 只作图标。状态徽标与提示条的配色统一取 `statusTone`（`packages/ui/src/lib/status-tone.ts`，`@xuanxue/ui` 导出），中性项为透明底加 `--border` 内描边与次要文字；文字不带透明度；每项在页面与卡片上（工具卡片徽标另算悬停底色）的对比度由预设测试与 `pnpm check:ui` 检查 |
 | 边框与输入 | `--border` `--input` | `border-border` `border-input` | 边框由前景色混出，随明暗自动变化 |
-| 对话填充 | `--chat-fill` | `bg-chat-fill` | 前景色 6% 半透明：用户气泡、中性状态徽标、不可用的输入框。叠在所处表面上，卡片上同样可见（深色下 `--secondary` 与卡片同色） |
+| 对话填充 | `--chat-fill` | `bg-chat-fill` | 前景色 6% 半透明：用户气泡、不可用的输入框。叠在所处表面上，卡片上同样可见（深色下 `--secondary` 与卡片同色） |
 | 交互态 | `--hover` `--active` `--selected` `--tint` `--tint-hover` | `bg-hover` `bg-active` `bg-selected` `bg-tint` | 悬停、按下、选中与按钮底色层 |
-| 焦点与品牌强调 | `--fluid-accent` `--fluid-accent-text` `--focus-ring` `--ring` | `bg-fluid-accent` `text-fluid-accent-text` `ring-ring` | 唯一的品牌强调色：开关、选区与焦点环；焦点环与背景、与主按钮 ≥ 3:1。`--fluid-accent-text` 为强调色作小字（强调色 72% 与正文色混合，默认浅约 `#3362b1` / 深约 `#7da7f9`，浅色更深、深色更亮，随预设换色） |
+| 焦点与品牌强调 | `--fluid-accent` `--fluid-accent-text` `--focus-ring` `--ring` | `bg-fluid-accent` `text-fluid-accent-text` `ring-ring` | 唯一的品牌强调色：开关、选区与焦点环；焦点环与背景、与主按钮 ≥ 3:1。`--fluid-accent-text` 为强调色作小字（强调色 64% 与正文色混合，默认浅约 `#305a9e` / 深约 `#8ab0fa`，浅色更深、深色更亮，随预设换色） |
 | 表面阶梯 | `--surface-1` … `--surface-8` | `bg-surface-1` … `bg-surface-8` | 浅色靠阴影分层，深色层级越高越亮 |
 | 阴影 | `--shadow-1` … `--shadow-8` | `shadow-surface-1` … `shadow-surface-8` | 与表面层级配对使用 |
 | 圆角 | `--radius` | `rounded-sm/md/lg/xl` | 基准值；控件 `rounded-lg`、容器 `rounded-xl`；按钮、选择器与弹窗的形状另由 `ui.shape` 控制 |
@@ -109,12 +109,14 @@ grep -nE -- '^ *--[a-z0-9-]+:' apps/web/src/styles/brand.css
 | hero | `text-hero` | 36 / 40，视口 ≥ 640 为 48 / 52 | 32 / 36，视口 ≥ 640 为 40 / 44 | 营销首屏与营销页面的主标题，每页至多一个 |
 | display | `text-display` | 28 / 34 | 24 / 30 | 营销区块标题、文章标题、价格等大数字 |
 | heading-lg | `text-heading-lg` | 24 / 32 | 20 / 26 | 应用页与后台页的页面标题 |
-| heading | `text-heading` | 20 / 28 | 18 / 24 | 页面内的区块标题、长文二级标题、首屏导语 |
+| heading | `text-heading` | 20 / 28 | 18 / 24 | 下面还带一级标题的分节或卡片标题、长文二级标题、首屏导语 |
 | title | `text-title` | 16 / 22 | 15 / 20 | 卡片与分组标题、长文正文、导语 |
 | subtitle | `text-subtitle` | 14 / 20 | 13 / 18 | 小标题（配半粗） |
 | body | `text-body` | 14 / 20 | 12 / 18 | 界面正文、表格、表单 |
 | caption | `text-caption` | 12 / 16 | 11 / 14 | 说明文字、徽标、时间 |
 | micro | `text-micro` | 11 / 14 | 10 / 12 | 角标、键帽等极小文字 |
+
+**标题规则**（使用者 2026-12-03 确认）：应用页的页面标题用 heading-lg（24）。页面里的分节标题和卡片、面板标题用 title（16）。当一个分节或卡片下面还有一级标题时，上一级用 heading（20），相邻两级标题不同号。工作台首页的问候语不算页面标题，用 display；对话页（包括 agents 对话页）工具行里的对话名称不按页面标题取值，用 subtitle 半粗。
 
 compact 一列只在组件内部生效（组件经 size-context 按密度取类）。页面上直接写的 text-<角色> 不随 ui.density 变化，始终取 default 值；hero 随视口的切换不受密度影响。
 
@@ -132,12 +134,22 @@ compact 一列只在组件内部生效（组件经 size-context 按密度取类�
 | `text-xs` | caption | 不用 micro；micro 只留给角标与键帽 |
 | `text-sm` | body | 带半粗的小标题也落 body，保留原有字重 |
 | `text-base` | title | 字号不变，行高 24 → 22；原有 `leading-*` 保留 |
-| `text-lg` | title；紧跟 hero 的两处导语落 heading | heading 的两处：`features/marketing/sections/hero.tsx`、`features/marketing/pricing-page.tsx` |
-| `text-xl` | heading | |
+| `text-lg` | title；紧跟 hero 的两处导语落 heading | heading 的两处：`features/marketing/sections/hero.tsx`、`features/marketing/pricing-page.tsx`。下列 7 处按标题规则另行取值 |
+| `text-xl` | heading | 下列 7 处按标题规则另行取值 |
 | `text-2xl` | heading-lg | |
-| `text-3xl` | display | 营销区块标题，30 → 28 |
+| `text-3xl` | display | 营销区块标题，30 → 28。下列 7 处按标题规则另行取值 |
 | `text-4xl` | 按页面落 hero 或 display | hero：`sections/hero.tsx`、`pricing-page.tsx`、`blog/blog-hub.tsx`、`routes/guides/index.tsx`、`not-found.tsx`；display：`routes/blog/$slug.tsx`、`routes/guides/$slug.tsx`、`routes/legal/$slug.tsx` |
 | `text-5xl` | hero | 与 `text-4xl` 成对出现（`text-4xl sm:text-5xl`）时两个类合并为一个 `text-hero` |
+
+按标题规则另行取值的 7 处（路径相对仓库根）：
+
+1. `plugins/agents/src/web/list-page.tsx` 列表页标题：heading → heading-lg。
+2. `apps/web/src/routes/account/index.tsx` 页面标题：display → heading-lg。
+3. `apps/web/src/routes/admin/models.tsx` 模型编辑卡标题（下面还有 legend 分节标题）：title → heading。
+4. `apps/web/src/features/billing/billing-sections.tsx` 的 `BillingSection` 分节标题（下面还有卡片标题）：title → heading。
+5. `apps/web/src/features/deletion/deletion-section.tsx` 删除账户卡片标题：heading → title。
+6. `apps/web/src/features/billing/billing-sections.tsx` 的 `BillingPageTitle`（顶部布局下的页面标题）：display → heading-lg。
+7. `apps/web/src/routes/app/$slug/api-keys.tsx` 页面标题：heading → heading-lg。
 
 路径相对 `apps/web/src`（`sections/` 指 `features/marketing/sections/`，`blog/` 指 `features/marketing/blog/`，`not-found.tsx` 在 `features/marketing/`）。
 文章标题（来自内容、可能很长）按画布推荐的 A 落 display，页面自己写死的短标题落 hero。
@@ -845,10 +857,20 @@ export function registerProjectAppNav() {
 写错路径时类型检查失败。当前项取路径相同或位于条目之下、路径最长的条目（`exact` 只匹配相同路径）。
 顶部布局保留原有链接，并在其后渲染项目新增的条目（模板条目 id 之外的）。
 
-顶部条的标题是页面 h1（默认为当前导航项名称），页面正文从 h2 开始，不再重复同名标题。页面需要把面包屑、操作按钮或进度条
+顶部条的标题是页面 h1（默认为当前导航项名称），页面正文从 h2 开始，不再重复同名标题。页头带说明和主操作的页面
+（agents 列表、对话页、agents 对话页、临时上下文对话页）由正文页头承担页面 h1，顶部条不出标题，由路由 `staticData.shellTitle` 声明：
+`false` 时顶部条不出标题（对话页、agents 对话页、临时上下文对话页，含其不存在、令牌无效与已过期状态）；`'mobile'` 时顶部条标题只在 768px 以下显示，768px 以上由正文页头承担 h1，
+页面在侧边栏布局下给正文页头加 `max-md:hidden`（agents 列表，设计稿 `agents/ListMobile.dc.html`）。`'mobile'` 按 CSS 断点切换，
+服务端首屏与水合后一致；两个 h1 都在 DOM 中，任一宽度下只有一个可见，另一个 `display: none` 不进无障碍树。
+其余页面的标题只在顶部条：有导航项的页面用默认标题；没有导航项的子页面（任务详情、结账返回、生成媒体）在路由
+`staticData.shellPageTitle`（如 `() => m.media_tasks_detail()`）声明本页标题，服务端首屏即输出，水合前后一致、禁用脚本时也显示
+（`shellPageTitle` 只决定文字，`shellTitle` 为 `'mobile'` 时同样按它取值）；正文不再渲染页面级标题。
+顶部布局没有顶部条标题，每页由正文渲染唯一的 h1：上述标题只在顶部条的页面在正文写 `TopbarPageTitle`（只在顶部布局渲染，heading-lg 半粗），
+原本没有页面标题的首页、创作、我的作品同样用它，文字取导航文案。
+页面需要动态标题（如当前文档名、面包屑）、操作按钮或进度条
 放进顶部条时渲染 `<AppShellBar title={…} actions={…} progress={…} />`（`features/app-shell/bar.tsx`）：内容经 portal
 挂到顶部条 h1 内的标题插槽、操作插槽与底边进度条位置，**水合后才出现**（服务端首屏与水合前显示默认标题）；标题插槽有内容时
-默认标题由 CSS 隐藏，页面卸载后自动恢复，同一页面可渲染多个 AppShellBar。
+默认标题由 CSS 隐藏，页面卸载后自动恢复，同一页面可渲染多个 AppShellBar。固定的页面标题不用 AppShellBar，以免首屏先显示默认标题。
 `useAppShellBarAvailable()` 为 false（顶部布局）时页面自行渲染工具条。打印时侧边栏、打开的抽屉、顶部条与通知入口隐藏，
 面板去掉外边距与阴影，正文随文档流完整输出。顶部条与抽屉里的语言选择用 `LanguageControls placement="bare"`（无底色与阴影）；
 `SidebarInset as="div"` 让顶部条不落在 `<main>` 地标里；`MenuItem` 的 `render`（如 `<Link to="/account" />`）让菜单项成为真实链接。

@@ -1,0 +1,17 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "usage_page_source_purchase": "Paquete de créditos",
+  "usage_page_source_admin": "Concedido por un administrador",
+  "usage_page_source_refund": "Reembolso",
+  "usage_page_source_promo": "Promoción",
+  "usage_page_status_expired": "Caducado",
+  "usage_page_status_revoked": "Revocado",
+  "usage_page_type_grant": "Concesión",
+  "usage_page_type_consume": "Uso",
+  "usage_page_type_expire": "Caducidad",
+  "usage_page_type_refund": "Reembolso",
+  "usage_page_type_revoke": "Revocación",
+  "usage_page_type_adjust": "Ajuste",
+  "usage_page_type_debt": "Deuda",
+  "usage_page_type_debt_repay": "Pago de deuda"
+}

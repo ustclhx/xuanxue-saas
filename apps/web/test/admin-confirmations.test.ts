@@ -1,3 +1,4 @@
+import { isNotFound } from '@tanstack/react-router'
 import { MODEL_CACHE_KEY } from '@xuanxue/ai'
 import { parseAuthEnv } from '@xuanxue/auth'
 import { grant } from '@xuanxue/credits'
@@ -462,7 +463,7 @@ describe.skipIf(!templateConfig.plugins['admin-mcp'] || !templateConfig.credits.
       // 发起后余额变化（另一笔发放）：确认页按打开时的实时余额计算「当前 → 执行后」
       await seed(5)
       const page = await view(admin.verified, id)
-      expect(page).toMatchObject({ found: true, liveBalance: 45 })
+      expect(page).toMatchObject({ liveBalance: 45 })
       expect(await confirm(admin.verified, id)).toMatchObject({ ok: true, status: 'done' })
       expect(await adminCreditBalance(db, workspace.id)).toBe(145)
       expect(
@@ -484,6 +485,12 @@ describe.skipIf(!templateConfig.plugins['admin-mcp'] || !templateConfig.credits.
       })
       // 已结束的记录不再读实时余额
       expect(await view(admin.verified, id)).toMatchObject({ liveBalance: null })
+    })
+
+    it('不存在或非 UUID 的确认记录抛出路由 notFound（确认页返回 404）', async () => {
+      const admin = await createAdmin()
+      for (const id of [newId(), 'not-a-uuid'])
+        await expect(view(admin.verified, id)).rejects.toSatisfy(isNotFound)
     })
   },
 )
@@ -702,7 +709,9 @@ describe('每日清理（cleanupAdminPendingActions）', () => {
       .returning({ id: adminPendingAction.id })
     const result = await cleanupAdminPendingActions(db)
     expect(result.expired).toBeGreaterThanOrEqual(1)
-    expect(result.guard.tripped).toEqual([])
+    // 只看本用例的行：区间外探测按全库计数，库里结束时间早于下限的遗留终态记录（不会被删除）会让
+    // 每一轮都带上 rows-out-of-range；本用例的四行都在区间内，不应触发其他防护（时钟、截止时间、保留期）。
+    expect(result.guard.tripped.filter(({ reason }) => reason !== 'rows-out-of-range')).toEqual([])
     expect(await record(overdue?.id ?? '')).toMatchObject({
       status: 'expired',
       secretCiphertext: null,

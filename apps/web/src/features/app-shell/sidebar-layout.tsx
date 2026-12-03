@@ -1,6 +1,7 @@
 import { Link, Outlet, useRouterState } from '@tanstack/react-router'
 import {
   Button,
+  cn,
   DropdownContent,
   DropdownLabel,
   DropdownMenu,
@@ -64,9 +65,22 @@ export function SidebarLayout({
 }) {
   const [open, setOpen] = useState(defaultOpen)
   const pathname = useRouterState({ select: (state) => state.location.pathname })
-  // 路由声明 staticData.shellTitle = false 时（对话页）页面自己渲染带标题的头部，顶部条不再显示标题，避免两行标题
-  const hideTitle = useRouterState({
-    select: (state) => state.matches.some((match) => match.staticData.shellTitle === false),
+  // 路由声明 staticData.shellTitle = false 时（对话页）页面自己渲染带标题的头部，顶部条不再显示标题，避免两行标题；
+  // 'mobile' 时（agents 列表）顶部条标题只在手机宽度显示，桌面由正文页头承担 h1（bar.tsx 的 shellTitle 注释）
+  const shellTitle = useRouterState({
+    select: (state): boolean | 'mobile' => {
+      const values = state.matches.map((match) => match.staticData.shellTitle)
+      if (values.includes(false)) return false
+      return values.includes('mobile') ? 'mobile' : true
+    },
+  })
+  // 没有导航项的子页面在路由 staticData.shellPageTitle 声明本页标题，服务端首屏即输出（取最深一个声明）；
+  // 该路由渲染「不存在」状态（notFound）时不取，顶部条回到导航项名称
+  const pageTitle = useRouterState({
+    select: (state) =>
+      state.matches.findLast(
+        (match) => match.staticData.shellPageTitle && match.status !== 'notFound',
+      )?.staticData.shellPageTitle,
   })
   const slug = page.workspace.slug
   const groups = useMemo(
@@ -163,18 +177,26 @@ export function SidebarLayout({
             <SidebarTrigger aria-label={m.app_shell_open_nav()} className="md:hidden">
               <Menu />
             </SidebarTrigger>
-            {/* 页面标题（h1）：默认为当前导航项名称；页面经 AppShellBar 放入标题时 CSS 隐藏默认标题。
-                路由声明 shellTitle: false 时不渲染（页面自己的头部是 h1） */}
-            {hideTitle ? (
+            {/* 页面标题（h1）：默认为路由声明的本页标题（shellPageTitle），否则当前导航项名称；
+                页面经 AppShellBar 放入标题时 CSS 隐藏默认标题。
+                路由声明 shellTitle: false 时不渲染（页面自己的头部是 h1）；'mobile' 时只在 md 以下显示，
+                md 以上由占位撑开右侧操作 */}
+            {shellTitle === false ? (
               <span className="flex-1" />
             ) : (
-              <h1 className="flex min-w-0 flex-1 items-center font-semibold text-title">
+              <h1
+                className={cn(
+                  'flex min-w-0 flex-1 items-center font-semibold text-title',
+                  shellTitle === 'mobile' && 'md:hidden',
+                )}
+              >
                 <span ref={setTitleSlot} className="peer contents" />
                 <span className="truncate peer-[:not(:empty)]:hidden" data-testid="app-page-title">
-                  {activeItem ? activeItem.label() : page.workspace.name}
+                  {pageTitle ? pageTitle() : activeItem ? activeItem.label() : page.workspace.name}
                 </span>
               </h1>
             )}
+            {shellTitle === 'mobile' ? <span className="flex-1 max-md:hidden" /> : null}
             <div ref={setActionsSlot} className="flex shrink-0 items-center gap-2 empty:hidden" />
             <NotificationBell />
             <div className="flex items-center gap-3 max-sm:hidden">

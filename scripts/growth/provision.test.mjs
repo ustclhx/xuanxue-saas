@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, it } from 'node:test'
+import { after, describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { runCommand } from './lib/exec.mjs'
+import { createFixtureRepo } from './lib/fixture-repo.mjs'
 import { createRedactor } from './lib/redact.mjs'
 import { ArgumentError, exitCodeFor, runSteps, STATUS, selectSteps } from './lib/steps.mjs'
 import {
   environmentTarget,
+  foreignAppUrlNotice,
   loadTargets,
   repoNameFromRemote,
   resolveProjectName,
@@ -22,6 +25,17 @@ import {
 } from './steps/cloudflare-dns.fakes.mjs'
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url))
+
+/** 夹具仓库（package.json name 为 fixture-pkg，production APP_URL 为 https://example.org），全部用例结束后删除。 */
+const fixtureRoots = []
+after(() => {
+  for (const root of fixtureRoots) rmSync(root, { recursive: true, force: true })
+})
+function fixtureRoot(files) {
+  const root = createFixtureRepo(files)
+  fixtureRoots.push(root)
+  return root
+}
 const FAKE_SECRET = 'fake-secret-value-0123456789'
 
 function step(id, status, extra = {}) {
@@ -49,8 +63,8 @@ function makeRegistry(statuses) {
 const fakeTargets = {
   template: null,
   environments: {
-    production: environmentTarget('production', { APP_URL: 'https://xuanxue-west.example' }),
-    staging: environmentTarget('staging', { APP_URL: 'https://staging.example.com' }),
+    production: environmentTarget('production', { APP_URL: 'https://example.org' }),
+    staging: environmentTarget('staging', { APP_URL: 'https://staging.example.org' }),
   },
   adminMcp: { enabled: true, maxTokenDays: 365 },
   analytics: { enabled: true, tool: 'plausible', goals: [], props: [] },
@@ -62,7 +76,7 @@ async function runWith(argv, registry, extra = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'growth-'))
   try {
     const code = await run([...argv, '--manifest-dir', dir], {
-      root: ROOT,
+      root: fixtureRoot(),
       registry,
       targets: fakeTargets,
       env: { GROWTH_PROJECT: 'demo' },
@@ -136,7 +150,7 @@ describe('parseArgs', () => {
     ]
     const err = []
     const code = await run(['--timezone', 'Mars/Base'], {
-      root: ROOT,
+      root: fixtureRoot(),
       registry,
       targets: fakeTargets,
       env: { GROWTH_PROJECT: 'demo' },
@@ -260,20 +274,16 @@ describe('退出码', () => {
     }
     const verifiedBing = {
       sites: [
-        {
-          Url: 'https://xuanxue-west.example/',
-          IsVerified: true,
-          AuthenticationCode: 'f'.repeat(32),
-        },
+        { Url: 'https://example.org/', IsVerified: true, AuthenticationCode: 'f'.repeat(32) },
       ],
-      feeds: { 'https://xuanxue-west.example/': ['https://xuanxue-west.example/sitemap.xml'] },
+      feeds: { 'https://example.org/': ['https://example.org/sitemap.xml'] },
     }
 
     it('cloudflare-dns 阻塞而 gsc、bing 都已就绪：退出码 0', async () => {
       const net = combineFetch(
         fakeGoogle({
-          sites: [{ siteUrl: 'sc-domain:example.com', permissionLevel: 'siteOwner' }],
-          sitemaps: { 'sc-domain:example.com': ['https://xuanxue-west.example/sitemap.xml'] },
+          sites: [{ siteUrl: 'sc-domain:example.org', permissionLevel: 'siteOwner' }],
+          sitemaps: { 'sc-domain:example.org': ['https://example.org/sitemap.xml'] },
         }),
         fakeBing(verifiedBing),
         fakeCloudflareDns(),
@@ -294,7 +304,7 @@ describe('退出码', () => {
         fetch: net.fetch,
         keychain: KEYCHAIN,
       })
-      assert.match(result.out, /gsc）：阻塞，example\.com 需要 DNS 验证/)
+      assert.match(result.out, /gsc）：阻塞，example\.org 需要 DNS 验证/)
       assert.match(result.out, /bing）：已就绪/)
       assert.equal(result.code, 3)
     })
@@ -335,26 +345,30 @@ describe('退出码', () => {
 describe('目标推导', () => {
   it('模板形态：单站取 APP_URL 的域名', () => {
     const target = environmentTarget('production', {
-      APP_URL: 'https://app.example.com/',
-      PLAUSIBLE_DOMAIN: 'example.com',
+      APP_URL: 'https://app.example.org/',
+      PLAUSIBLE_DOMAIN: 'example.org',
     })
-    assert.equal(target.appUrl, 'https://app.example.com')
-    assert.deepEqual(target.hosts, ['app.example.com'])
-    assert.equal(target.plausible.domain, 'example.com')
+    assert.equal(target.appUrl, 'https://app.example.org')
+    assert.deepEqual(target.hosts, ['app.example.org'])
+    assert.equal(target.plausible.domain, 'example.org')
   })
 
   it('xuanxue 形态：多站取 PLAUSIBLE_SITES 的键并规范化', () => {
     const target = environmentTarget('production', {
-      APP_URL: 'https://arcanumber.com',
-      PLAUSIBLE_SITES: 'www.Arcanumber.com=arcanumber.com, ganjiday.com:443=ganjiday.com',
-      PVUV_SITES: 'arcanumber.com=west,ganjiday.com=east',
+      APP_URL: 'https://site-a.example.org',
+      PLAUSIBLE_SITES:
+        'www.Site-a.example.org=site-a.example.org, site-b.example.org:443=site-b.example.org',
+      PVUV_SITES: 'site-a.example.org=west,site-b.example.org=east',
     })
-    assert.deepEqual(target.hosts, ['arcanumber.com', 'ganjiday.com'])
+    assert.deepEqual(target.hosts, ['site-a.example.org', 'site-b.example.org'])
     assert.deepEqual(target.plausible.sites, {
-      'arcanumber.com': 'arcanumber.com',
-      'ganjiday.com': 'ganjiday.com',
+      'site-a.example.org': 'site-a.example.org',
+      'site-b.example.org': 'site-b.example.org',
     })
-    assert.deepEqual(target.pvuv.sites, { 'arcanumber.com': 'west', 'ganjiday.com': 'east' })
+    assert.deepEqual(target.pvuv.sites, {
+      'site-a.example.org': 'west',
+      'site-b.example.org': 'east',
+    })
   })
 
   it('http 的 APP_URL 不影响目标推导（只由 admin-token 在发送令牌前阻塞）', () => {
@@ -375,31 +389,279 @@ describe('目标推导', () => {
     )
   })
 
-  it('读取本仓库已提交的配置', async () => {
-    const targets = await loadTargets({ root: ROOT })
-    assert.match(targets.environments.staging.appUrl, /^https:\/\//)
-    assert.equal(targets.adminMcp.enabled, true)
-    assert.ok(targets.adminMcp.maxTokenDays >= 1)
+  it('从已提交的配置读取目标（夹具仓库）', async () => {
+    const targets = await loadTargets({
+      root: fixtureRoot({ '.template-base.json': '{ "version": "1.2.3" }\n' }),
+    })
+    assert.equal(targets.template, '1.2.3')
+    assert.equal(targets.environments.production.appUrl, 'https://example.org')
+    assert.deepEqual(targets.environments.production.hosts, ['example.org'])
+    assert.equal(targets.environments.staging.appUrl, 'https://staging.example.org')
+    assert.deepEqual(targets.adminMcp, { enabled: true, maxTokenDays: 30 })
+    assert.equal(targets.analytics.enabled, true)
     assert.equal(targets.analytics.tool, 'plausible')
-    assert.ok(targets.analytics.goals.includes('sign_up'))
+    assert.deepEqual(targets.analytics.goals, ['sign_up', 'fixture_goal'])
+    assert.deepEqual(targets.analytics.props, ['source', 'locale'])
+  })
+
+  it('注入的 templateConfig 优先于 template.config.ts', async () => {
+    const targets = await loadTargets({
+      root: fixtureRoot(),
+      templateConfig: { features: { analytics: false } },
+    })
+    assert.deepEqual(targets.adminMcp, { enabled: false })
+    assert.equal(targets.analytics.enabled, false)
+  })
+
+  it('本仓库的配置可以读取（只核对结构，不比对具体值）', async () => {
+    const targets = await loadTargets({ root: ROOT })
+    assert.deepEqual(Object.keys(targets.environments), ['production', 'staging'])
+    assert.ok(Array.isArray(targets.analytics.goals))
     assert.ok(!targets.analytics.goals.includes('page_view'))
-    assert.deepEqual(targets.analytics.props, [
-      'source',
-      'landing_path',
-      'locale',
-      'plan',
-      'device',
-    ])
+    assert.ok(Array.isArray(targets.analytics.props))
   })
 
   it('--app-url 只作用于指定环境', async () => {
     const targets = await loadTargets({
-      root: ROOT,
+      root: fixtureRoot(),
       appUrl: 'https://self.example',
       appUrlEnv: 'production',
     })
     assert.equal(targets.environments.production.appUrl, 'https://self.example')
-    assert.notEqual(targets.environments.staging.appUrl, 'https://self.example')
+    assert.equal(targets.environments.staging.appUrl, 'https://staging.example.org')
+  })
+})
+
+describe('--app-url 指向别的项目', () => {
+  const foreignOf = (committed, appUrl) =>
+    environmentTarget('production', { APP_URL: committed }, { appUrl }).foreignAppUrl
+
+  it('已提交的 APP_URL 是公开 https 域名且与 --app-url 不同：标记并给出提示', () => {
+    assert.deepEqual(foreignOf('https://app.example.org', 'https://other.example.org'), {
+      appUrlHost: 'other.example.org',
+      committedHost: 'app.example.org',
+    })
+    const target = environmentTarget(
+      'production',
+      { APP_URL: 'https://app.example.org' },
+      { appUrl: 'https://other.example.org' },
+    )
+    assert.match(
+      foreignAppUrlNotice(target),
+      /--app-url 的域名 other\.example\.org 与本仓库 env\.production 的 APP_URL（app\.example\.org）不一致.*配置写入不适用/,
+    )
+  })
+
+  it('同一域名（去 www、大小写不同）、APP_URL 为空、http、localhost 或未给 --app-url：不标记', () => {
+    assert.equal(foreignOf('https://www.Example.org', 'https://example.org/path'), null)
+    assert.equal(foreignOf('', 'https://self.example'), null)
+    assert.equal(foreignOf(undefined, 'https://self.example'), null)
+    assert.equal(foreignOf('http://localhost:3000', 'https://self.example'), null)
+    assert.equal(foreignOf('https://localhost', 'https://self.example'), null)
+    assert.equal(foreignOf('https://127.0.0.1:8443', 'https://self.example'), null)
+    assert.equal(foreignOf('http://app.example.org', 'https://self.example'), null)
+    assert.equal(foreignOf('https://app.example.org', undefined), null)
+    assert.equal(foreignAppUrlNotice(environmentTarget('production', {})), undefined)
+  })
+
+  it('只作用于 --env 指定的环境', async () => {
+    const targets = await loadTargets({
+      root: fixtureRoot(),
+      appUrl: 'https://other-project.example',
+      appUrlEnv: 'staging',
+    })
+    assert.equal(targets.environments.staging.foreignAppUrl?.appUrlHost, 'other-project.example')
+    assert.equal(targets.environments.production.foreignAppUrl, null)
+  })
+
+  /** --apply 跑 manifest：本机清单照写；返回输出与 docs/growth-sources.md 是否被写。 */
+  async function applyManifest(targets, env = 'production') {
+    const root = mkdtempSync(join(tmpdir(), 'growth-foreign-'))
+    try {
+      mkdirSync(join(root, 'docs'))
+      writeFileSync(join(root, 'docs/growth-sources.md'), 'original\n')
+      const out = []
+      const code = await run(['--apply', '--env', env, '--project', 'demo'], {
+        root,
+        registry: [(await import('./steps/manifest.mjs')).manifestStep],
+        targets,
+        env: {},
+        keychain: {},
+        exec: async () => ({ code: 1, stdout: '', stderr: '' }),
+        stdout: (line) => out.push(line),
+        stderr: (line) => out.push(line),
+      })
+      return {
+        code,
+        out: out.join('\n'),
+        doc: readFileSync(join(root, 'docs/growth-sources.md'), 'utf8'),
+        manifest: existsSync(join(root, 'test-results/growth/demo.json')),
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  }
+
+  const withProduction = (vars, appUrl) => ({
+    ...fakeTargets,
+    environments: {
+      ...fakeTargets.environments,
+      production: environmentTarget('production', vars, { appUrl }),
+    },
+  })
+
+  it('不一致：输出提示，manifest 不改写 docs/growth-sources.md，本机清单照写', async () => {
+    const result = await applyManifest(
+      withProduction({ APP_URL: 'https://app.example.org' }, 'https://other.example.org'),
+    )
+    assert.equal(result.code, 0)
+    assert.match(
+      result.out,
+      /提示：--app-url 的域名 other\.example\.org 与本仓库 env\.production 的 APP_URL/,
+    )
+    assert.match(result.out, /--app-url 指向别的项目，不改 docs\/growth-sources\.md/)
+    assert.equal(result.doc, 'original\n')
+    assert.equal(result.manifest, true)
+  })
+
+  it('一致、APP_URL 为空或 localhost：行为不变，--apply 改写 docs/growth-sources.md', async () => {
+    for (const [vars, appUrl] of [
+      [{ APP_URL: 'https://www.example.org' }, 'https://example.org'],
+      [{ APP_URL: '' }, 'https://self.example'],
+      [{ APP_URL: 'http://localhost:3000' }, 'https://self.example'],
+    ]) {
+      const result = await applyManifest(withProduction(vars, appUrl))
+      assert.equal(result.code, 0)
+      assert.doesNotMatch(result.out, /提示：--app-url/)
+      assert.match(result.out, /docs\/growth-sources\.md 有变化，请提交/)
+      assert.match(result.doc, /growth-sources:json/)
+      assert.equal(result.manifest, true)
+    }
+  })
+})
+
+describe('manifest：配置有未提交改动时不改写 docs/growth-sources.md', () => {
+  const targets = {
+    ...fakeTargets,
+    environments: { production: fakeTargets.environments.production },
+  }
+  const gitStatus = (stdout, code = 0) => {
+    const calls = []
+    const exec = async (command, args) => {
+      calls.push([command, args])
+      return { code, stdout, stderr: '' }
+    }
+    return { exec, calls }
+  }
+
+  async function applyWith(options) {
+    const root = mkdtempSync(join(tmpdir(), 'growth-dirty-'))
+    try {
+      mkdirSync(join(root, 'docs'))
+      writeFileSync(join(root, 'docs/growth-sources.md'), 'original\n')
+      await options.setup?.(root)
+      const out = []
+      const code = await run(['--apply', '--env', 'production', '--project', 'demo'], {
+        root,
+        registry: [(await import('./steps/manifest.mjs')).manifestStep],
+        targets,
+        env: {},
+        keychain: {},
+        exec: options.exec,
+        stdout: (line) => out.push(line),
+        stderr: (line) => out.push(line),
+      })
+      return {
+        root,
+        code,
+        out: out.join('\n'),
+        doc: readFileSync(join(root, 'docs/growth-sources.md'), 'utf8'),
+        manifest: existsSync(join(root, 'test-results/growth/demo.json')),
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  }
+
+  it('wrangler.jsonc 或 template.config.ts 有未提交改动：不改写，提示是哪个文件，本机清单照写', async () => {
+    for (const [stdout, file] of [
+      [' M apps/web/wrangler.jsonc\n', 'apps/web/wrangler.jsonc'],
+      ['M  template.config.ts\n', 'template.config.ts'],
+    ]) {
+      const { exec, calls } = gitStatus(stdout)
+      const result = await applyWith({ exec })
+      assert.equal(result.code, 0)
+      assert.equal(result.doc, 'original\n')
+      assert.equal(result.manifest, true)
+      assert.ok(result.out.includes(`提示：${file} 有未提交改动，清单只写到本机`))
+      assert.ok(result.out.includes(`${file} 有未提交改动，不改 docs/growth-sources.md`))
+      // 参数以数组传给 git，路径相对仓库根
+      const status = calls.find(([, args]) => args.includes('status'))
+      assert.deepEqual(status, [
+        'git',
+        [
+          '-C',
+          result.root,
+          'status',
+          '--porcelain',
+          '--',
+          'apps/web/wrangler.jsonc',
+          'template.config.ts',
+        ],
+      ])
+    }
+  })
+
+  it('两个配置都干净：照常改写', async () => {
+    const result = await applyWith({ exec: gitStatus('').exec })
+    assert.equal(result.code, 0)
+    assert.match(result.out, /docs\/growth-sources\.md 有变化，请提交/)
+    assert.doesNotMatch(result.out, /未提交改动/)
+    assert.match(result.doc, /growth-sources:json/)
+  })
+
+  it('git 不可用或不在 git 仓库中：照常改写并提示无法判断', async () => {
+    for (const code of [127, 128]) {
+      const result = await applyWith({ exec: gitStatus('', code).exec })
+      assert.equal(result.code, 0)
+      assert.match(result.out, /提示：无法判断 .*是否有未提交改动/)
+      assert.match(result.out, /docs\/growth-sources\.md 有变化，请提交/)
+      assert.match(result.doc, /growth-sources:json/)
+    }
+  })
+
+  it('真实 git：已提交后临时改 wrangler.jsonc 不改写；非仓库目录照常改写', async () => {
+    const git = (root, ...args) => runCommand('git', ['-C', root, ...args])
+    const dirty = await applyWith({
+      exec: runCommand,
+      setup: async (root) => {
+        mkdirSync(join(root, 'apps/web'), { recursive: true })
+        writeFileSync(join(root, 'apps/web/wrangler.jsonc'), '{}\n')
+        writeFileSync(join(root, 'template.config.ts'), 'export default {}\n')
+        await git(root, 'init', '-q')
+        await git(root, 'add', '-A')
+        await git(
+          root,
+          '-c',
+          'user.name=t',
+          '-c',
+          'user.email=t@example.org',
+          '-c',
+          'commit.gpgsign=false',
+          'commit',
+          '-qm',
+          'init',
+        )
+        writeFileSync(join(root, 'apps/web/wrangler.jsonc'), '{ "temp": true }\n')
+      },
+    })
+    assert.equal(dirty.doc, 'original\n')
+    assert.match(dirty.out, /提示：apps\/web\/wrangler\.jsonc 有未提交改动/)
+    assert.doesNotMatch(dirty.out, /template\.config\.ts 有未提交改动/)
+    // 系统临时目录不在任何 git 仓库中：照常改写并提示
+    const outside = await applyWith({ exec: runCommand })
+    assert.match(outside.out, /提示：无法判断/)
+    assert.match(outside.doc, /growth-sources:json/)
   })
 })
 
@@ -410,7 +672,7 @@ describe('项目名', () => {
 
   it('从远端地址取仓库名', () => {
     assert.equal(repoNameFromRemote('https://github.com/o/xuanxue-saas.git\n'), 'xuanxue-saas')
-    assert.equal(repoNameFromRemote('git@github.com:o/xuanxue.git'), 'xuanxue')
+    assert.equal(repoNameFromRemote('git@github.com:o/template-repo.git'), 'template-repo')
     assert.equal(repoNameFromRemote(''), undefined)
   })
 
@@ -419,7 +681,7 @@ describe('项目名', () => {
     assert.equal(
       (
         await resolveProjectName({
-          root: ROOT,
+          root: fixtureRoot(),
           project: 'p',
           env: { GROWTH_PROJECT: 'e' },
           run: remote,
@@ -428,27 +690,31 @@ describe('项目名', () => {
       'p',
     )
     assert.equal(
-      (await resolveProjectName({ root: ROOT, env: { GROWTH_PROJECT: 'e' }, run: remote })).name,
+      (await resolveProjectName({ root: fixtureRoot(), env: { GROWTH_PROJECT: 'e' }, run: remote }))
+        .name,
       'e',
     )
     assert.equal(
-      (await resolveProjectName({ root: ROOT, env: {}, run: remote })).name,
+      (await resolveProjectName({ root: fixtureRoot(), env: {}, run: remote })).name,
       'xuanxue-saas',
     )
     assert.equal(
-      (await resolveProjectName({ root: ROOT, env: {}, run: git('', 2) })).name,
-      'xuanxue',
+      (await resolveProjectName({ root: fixtureRoot(), env: {}, run: git('', 2) })).name,
+      'fixture-pkg',
     )
-    assert.deepEqual((await resolveProjectName({ root: ROOT, env: {}, run: remote })).warnings, [])
+    assert.deepEqual(
+      (await resolveProjectName({ root: fixtureRoot(), env: {}, run: remote })).warnings,
+      [],
+    )
     const mismatch = await resolveProjectName({
-      root: ROOT,
+      root: fixtureRoot(),
       env: { GROWTH_PROJECT: 'xuanxue' },
       run: remote,
     })
     assert.equal(mismatch.source, 'GROWTH_PROJECT')
     assert.match(mismatch.warnings[0], /与 git origin 仓库名 xuanxue-saas 不一致/)
     await assert.rejects(
-      resolveProjectName({ root: ROOT, project: 'a b', env: {}, run: remote }),
+      resolveProjectName({ root: fixtureRoot(), project: 'a b', env: {}, run: remote }),
       /不允许的字符/,
     )
   })
@@ -476,7 +742,7 @@ describe('清单', () => {
         (await import('./steps/manifest.mjs')).manifestStep,
       ]
       const code = await run(['--manifest-dir', dir], {
-        root: ROOT,
+        root: fixtureRoot(),
         registry,
         targets: fakeTargets,
         env: { GROWTH_PROJECT: 'demo' },

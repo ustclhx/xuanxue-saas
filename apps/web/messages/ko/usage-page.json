@@ -1,0 +1,17 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "usage_page_source_purchase": "크레딧 팩",
+  "usage_page_source_admin": "관리자 지급",
+  "usage_page_source_refund": "환급",
+  "usage_page_source_promo": "프로모션",
+  "usage_page_status_expired": "만료됨",
+  "usage_page_status_revoked": "회수됨",
+  "usage_page_type_grant": "지급",
+  "usage_page_type_consume": "사용",
+  "usage_page_type_expire": "만료",
+  "usage_page_type_refund": "환급",
+  "usage_page_type_revoke": "회수",
+  "usage_page_type_adjust": "조정",
+  "usage_page_type_debt": "미납",
+  "usage_page_type_debt_repay": "미납 상환"
+}

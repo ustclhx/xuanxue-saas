@@ -111,7 +111,7 @@ export function MediaTasksPage({ page }: { page: WorkspacePage }) {
         <Link
           to="/app/$slug/media/new"
           params={{ slug: page.workspace.slug }}
-          className="underline"
+          className="ml-auto underline"
         >
           {m.media_title()}
         </Link>
@@ -333,7 +333,7 @@ export function MediaTaskDetailPage({ page, taskId }: { page: WorkspacePage; tas
           ) : null}
           {task.status === 'succeeded' ? (
             <section className="grid gap-4" aria-label={m.media_tasks_results()}>
-              <h3 className="text-title font-semibold">{m.media_tasks_results()}</h3>
+              <h2 className="text-title font-semibold">{m.media_tasks_results()}</h2>
               {task.files.map((file, index) => (
                 <TaskResult
                   key={file.id}

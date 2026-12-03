@@ -3,8 +3,16 @@ import { expect, test } from '@playwright/test'
 import { capture, grant, hold } from '@xuanxue/credits'
 import { createDb } from '@xuanxue/db'
 import { readLocalEnv } from '@xuanxue/db/worktree-env'
+import templateConfig from '../../../template.config.ts'
 import { reply, requestData, serializer } from './billing-actions-helper.ts'
-import { fixtureDb, hydrated, register, seedBillingCatalog, simulateClientIp } from './fixtures.ts'
+import {
+  expectPageTitle,
+  fixtureDb,
+  hydrated,
+  register,
+  seedBillingCatalog,
+  simulateClientIp,
+} from './fixtures.ts'
 import { stubTurnstile } from './turnstile.ts'
 
 test('public pricing describes unavailable payments without a checkout success', async ({
@@ -291,6 +299,194 @@ test('ordinary members see their own ledger without workspace credits or billing
     await expect(page.getByRole('heading', { name: 'Billing', exact: true })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Payment history' })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Continue to checkout' })).toHaveCount(0)
+  } finally {
+    await sql.end()
+  }
+})
+
+test('用量页两张表在 390px 下于盒内横向滚动，页面本身不横向滚动', async ({ page }) => {
+  const sql = fixtureDb()
+  try {
+    await simulateClientIp(page)
+    await stubTurnstile(page)
+    await register(page, `usage-overflow-${randomUUID()}@example.com`)
+    const slug = new URL(page.url()).pathname.split('/')[2] ?? ''
+    const [workspace] = await sql`select id from organization where slug=${slug}`
+    if (!workspace) throw new Error('Missing registered workspace')
+    const [account] = await sql`select user_id from member where organization_id=${workspace.id}`
+    if (!account) throw new Error('Missing workspace owner')
+    const url = readLocalEnv('DATABASE_URL')
+    if (!url) throw new Error('Missing isolated worktree database')
+    const db = createDb({ connectionString: url })
+    let batchId = ''
+    try {
+      // 带 UUID 引用与批次 ID 的流水，自然宽度超过 390px 的内容区
+      const batch = await grant(db, {
+        workspaceId: String(workspace.id),
+        source: 'admin',
+        sourceRef: `usage-overflow:${randomUUID()}`,
+        amount: 100,
+        expiresAt: new Date(Date.UTC(2030, 0, 1)),
+      })
+      batchId = batch.id
+      const reservation = await hold(db, {
+        workspaceId: String(workspace.id),
+        userId: String(account.user_id),
+        amount: 2,
+        refType: 'ai_message',
+        refId: randomUUID(),
+      })
+      await capture(db, {
+        workspaceId: String(workspace.id),
+        holdId: reservation.id,
+        actualAmount: 2,
+      })
+    } finally {
+      await db.$client.end()
+    }
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto(`/app/${slug}/usage`)
+    // 标题层级不跳级：页面 h1 之下两个分节标题是 h2
+    await expect(page.getByRole('heading', { level: 2, name: 'Credit batches' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 2, name: 'Credit ledger' })).toBeVisible()
+    const levels = await page
+      .locator('h1:visible, h2:visible, h3:visible, h4:visible, h5:visible, h6:visible')
+      .evaluateAll((els) => els.map((el) => Number(el.tagName.slice(1))))
+    expect(levels[0]).toBe(1)
+    for (const [i, level] of levels.entries())
+      if (i > 0) expect(level).toBeLessThanOrEqual((levels[i - 1] ?? 0) + 1)
+    const tables = page.getByRole('table')
+    await expect(tables).toHaveCount(2)
+    const boxes = await tables.evaluateAll((els) =>
+      els.map((el) => {
+        const parent = el.parentElement as HTMLElement
+        return {
+          overflowX: getComputedStyle(parent).overflowX,
+          scrollWidth: parent.scrollWidth,
+          clientWidth: parent.clientWidth,
+        }
+      }),
+    )
+    // 两张表的外层都是横向滚动盒；流水表比盒子宽，溢出留在盒内
+    expect(boxes.map((box) => box.overflowX)).toEqual(['auto', 'auto'])
+    const ledger = boxes[1]
+    expect(ledger?.scrollWidth).toBeGreaterThan(ledger?.clientWidth ?? Number.POSITIVE_INFINITY)
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    )
+    expect(overflow).toBeLessThanOrEqual(0)
+    // 单元格有内边距（列文字不粘连），Credits 列右对齐，长引用编号不折行
+    const ledgerTable = tables.nth(1)
+    const credits = ledgerTable.getByRole('cell', { name: '-2', exact: true })
+    await expect(credits).toHaveCSS('text-align', 'right')
+    await expect(credits).toHaveCSS('padding-left', '12px')
+    await expect(ledgerTable.getByRole('columnheader', { name: 'Credits' })).toHaveCSS(
+      'text-align',
+      'right',
+    )
+    await expect(ledgerTable.getByRole('cell', { name: /^ai_message · / })).toHaveCSS(
+      'white-space',
+      'nowrap',
+    )
+    // 批次编号截断，完整值在 title
+    await expect(ledgerTable.locator(`td[title="${batchId}"]`)).toHaveText(batchId)
+    // 1280 侧边栏布局下流水表不再盒内横向滚动；顶部布局内容区更窄，仍在盒内滚动
+    if (templateConfig.ui.appLayout === 'sidebar') {
+      await page.setViewportSize({ width: 1280, height: 900 })
+      await expect
+        .poll(() =>
+          ledgerTable.evaluate((el) => {
+            const box = el.parentElement as HTMLElement
+            return box.scrollWidth - box.clientWidth
+          }),
+        )
+        .toBeLessThanOrEqual(0)
+    }
+  } finally {
+    await sql.end()
+  }
+})
+
+test('用量页枚举值、日期与空间标签页标题跟随账号语言', async ({ page }) => {
+  // 断言模板自带的 en / zh 文案；衍生项目语言不同时跳过
+  const locales: readonly string[] = templateConfig.i18n.locales
+  test.skip(
+    !templateConfig.i18n.enabled || !locales.includes('zh'),
+    '需要启用多语言且包含 zh：用例断言的是模板自带的中英文文案',
+  )
+  const sql = fixtureDb()
+  try {
+    await simulateClientIp(page)
+    await stubTurnstile(page)
+    await register(page, `usage-i18n-${randomUUID()}@example.com`)
+    const slug = new URL(page.url()).pathname.split('/')[2] ?? ''
+    const [workspace] = await sql`select id from organization where slug=${slug}`
+    if (!workspace) throw new Error('Missing registered workspace')
+    const [account] = await sql`select user_id from member where organization_id=${workspace.id}`
+    if (!account) throw new Error('Missing workspace owner')
+    const url = readLocalEnv('DATABASE_URL')
+    if (!url) throw new Error('Missing isolated worktree database')
+    const db = createDb({ connectionString: url })
+    try {
+      await grant(db, {
+        workspaceId: String(workspace.id),
+        source: 'admin',
+        sourceRef: `usage-i18n:${randomUUID()}`,
+        amount: 100,
+        expiresAt: new Date(Date.UTC(2030, 0, 1)),
+      })
+      const reservation = await hold(db, {
+        workspaceId: String(workspace.id),
+        userId: String(account.user_id),
+        amount: 2,
+        refType: 'ai_message',
+        refId: randomUUID(),
+      })
+      await capture(db, {
+        workspaceId: String(workspace.id),
+        holdId: reservation.id,
+        actualAmount: 2,
+      })
+    } finally {
+      await db.$client.end()
+    }
+    const cases = [
+      {
+        locale: 'en',
+        title: / · Workspace$/,
+        batch: ['Admin grant', 'Active', 'Jan 1, 2030'],
+        ledger: ['Grant', 'Usage'],
+        // 日期按语言、固定 UTC，到分钟
+        date: /^[A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d{2}\s[AP]M$/,
+      },
+      {
+        locale: 'zh',
+        title: / · 空间$/,
+        batch: ['管理员发放', '生效中', '2030年1月1日'],
+        ledger: ['发放', '消耗'],
+        date: /^\d{4}年\d{1,2}月\d{1,2}日 \d{2}:\d{2}$/,
+      },
+    ]
+    for (const { locale, title, batch, ledger, date } of cases) {
+      await test.step(locale, async () => {
+        // 应用区按账号语言渲染（每次请求读会话中的 user.locale）
+        await sql`update "user" set locale=${locale} where id=${account.user_id}`
+        await page.goto(`/app/${slug}/usage`)
+        await expect(page.locator('html')).toHaveAttribute('lang', locale)
+        await expect(page).toHaveTitle(title)
+        const [batches, ledgerTable] = [
+          page.getByRole('table').nth(0),
+          page.getByRole('table').nth(1),
+        ]
+        for (const text of batch)
+          await expect(batches.getByRole('cell', { name: text, exact: true })).toBeVisible()
+        for (const text of ledger)
+          await expect(ledgerTable.getByRole('cell', { name: text, exact: true })).toBeVisible()
+        const dates = await ledgerTable.locator('tbody tr td:first-child').allTextContents()
+        expect(dates.length).toBeGreaterThan(0)
+        for (const text of dates) expect(text).toMatch(date)
+      })
+    }
   } finally {
     await sql.end()
   }

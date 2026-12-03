@@ -51,5 +51,6 @@
   "media_tasks_cancel_preview_error": "無法取得取消說明，請重試。",
   "media_tasks_cancel_result_refunded": "任務已取消，預扣積分已全額退回。",
   "media_tasks_cancel_result_charged": "任務已取消，已按全價扣除 {credits} 積分。",
-  "media_tasks_cancel_changed": "確認期間服務商狀態已變化，本次取消的計費以上方結果為準。"
+  "media_tasks_cancel_changed": "確認期間服務商狀態已變化，本次取消的計費以上方結果為準。",
+  "media_tasks_not_found_title": "任務不存在"
 }
