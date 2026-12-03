@@ -19,7 +19,7 @@
 |---|---|---|
 | Telegram | Bot token + Chat ID | 两项都有 |
 | Discord | Webhook URL（`discord.com/api/webhooks/...`） | 有 URL |
-| HTTPS webhook | Webhook URL + Webhook key | 两项都有 |
+| HTTPS webhook | Webhook URL（Webhook key 可选，见下） | 有 URL |
 
 密钥与地址只存数据库 `setting` 表，不进 KV 缓存、不回显，审计记录中为 `[REDACTED]`；保存后立即生效。
 输入框留空表示保留已配置值，勾选「清除」才会删除。
