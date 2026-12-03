@@ -38,3 +38,20 @@ jobs:
   assert.ok(problems.some((p) => p.includes('other: 缺少 timeout-minutes')))
   assert.ok(problems.some((p) => p.includes('needs 缺少 other')))
 })
+
+test('摘掉上传步骤、去掉步骤上限或 --global-timeout 都会被拦下', () => {
+  const noUpload = current.replace(
+    /\n {6}- uses: actions\/upload-artifact@v6[\s\S]*?if-no-files-found: ignore/g,
+    '',
+  )
+  assert.ok(nightlyProblems(noUpload).some((p) => p.includes('要有上传报告')))
+  const noStepTimeout = current.replace(
+    /\n {8}timeout-minutes: \$\{\{ matrix\.step_timeout \}\}/,
+    '',
+  )
+  assert.ok(
+    nightlyProblems(noStepTimeout).some((p) => p.includes('步骤要有自己的 timeout-minutes')),
+  )
+  const noGlobal = current.replace(/ --global-timeout=1200000/g, '')
+  assert.ok(nightlyProblems(noGlobal).some((p) => p.includes('--global-timeout')))
+})

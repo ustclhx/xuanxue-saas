@@ -87,15 +87,16 @@
 
 `nightly.yml` 每天 UTC 19:00 在 main 上运行，失败或超时取消都由 `notify-failure` 开或更新 `nightly-failure` issue。
 结构由 `scripts/check-nightly.mjs`（`pnpm check` 内）守住：每个 job 都有 `timeout-minutes`；本地端到端每个套件一个
-job（`e2e` 矩阵），不在一个 job 里串跑多个套件；上传报告与 trace 的步骤用 `failure() || cancelled()`；
-`notify-failure` 的 `needs` 包含全部 job。
+job（`e2e` 矩阵），不在一个 job 里串跑多个套件；跑 Playwright 的步骤有自己的 `timeout-minutes`、命令带
+`--global-timeout`，比 job 上限早停，留出收尾与上传时间；跑 Playwright 的 job 必须有上传报告与 trace 的步骤，
+且用 `failure() || cancelled()`；`notify-failure` 的 `needs` 包含全部 job。
 
-| job | 内容 | 时长上限（分钟） | 依据 |
+| job | 内容 | job / 测试步骤 / Playwright 上限（分钟） | 依据 |
 |---|---|---|---|
-| `e2e (full)` | 生产构建 + 默认配置全部离线端到端 | 60 | 2026-12-03 实测约 37 分钟（含构建） |
-| `e2e (subject-chat)` | 嵌入式对话配置 | 20 | 2026-12-03 实测用例约 3 分钟，不含安装与准备 |
-| `e2e (pvuv)` | pvuv 配置（下载真实 f.js） | 30 | 还没有 CI 完整实测（拆分前一开始就撞上旧的 45 分钟上限）；首次拆分后按实测收紧 |
-| `e2e-multi-tenant` | 多空间配置（衍生项目未开启时跳过） | 30 | 沿用 |
+| `e2e (full)` | 生产构建 + 默认配置全部离线端到端 | 60 / 45 / 42 | 2026-12-03 实测约 37 分钟（含构建） |
+| `e2e (subject-chat)` | 嵌入式对话配置 | 20 / 13 / 12 | 2026-12-03 实测用例约 3 分钟，不含安装与准备 |
+| `e2e (pvuv)` | pvuv 配置（下载真实 f.js） | 30 / 22 / 20 | 还没有 CI 完整实测（拆分前一开始就撞上旧的 45 分钟上限）；首次拆分后按实测收紧 |
+| `e2e-multi-tenant` | 多空间配置（衍生项目未开启时跳过） | 30 / 22 / 20 | 沿用 |
 | `create-project-verify` | 生成器验证（衍生项目跳过） | 60 | 沿用 |
 | `pvuv-fjs-check` | f.js 巡检 | 5 | 沿用 |
 

@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // Nightly 结构检查（docs/ci.md §7）：一个套件超时曾拖垮同 job 的其他套件，且超时取消时报告与 trace 都没上传。
 // 规则：每个 job 有 timeout-minutes；一个 job 里最多一条 Playwright 命令（多个套件用矩阵各开一个 job）；
-// 上传报告的步骤用 `failure() || cancelled()`；notify-failure 的 needs 包含全部其他 job。
+// 跑 Playwright 的步骤有自己的 timeout-minutes，命令（或矩阵 command）带 --global-timeout，比 job 上限早停、
+// 留出上传时间；跑 Playwright 的 job 必须有上传报告的步骤，且用 `failure() || cancelled()`；
+// notify-failure 的 needs 包含全部其他 job。
 // 只做文本检查（不引入 YAML 解析依赖），依赖 nightly.yml 的两空格缩进写法。
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -10,6 +12,8 @@ import { isMain } from './lib/is-main.mjs'
 const FILE = join(import.meta.dirname, '..', '.github', 'workflows', 'nightly.yml')
 /** 直接执行的 Playwright 步骤（矩阵的 command 条目各是一个 job，不算在同一 job 里） */
 const PLAYWRIGHT = /^\s*(?:- )?run: .*\b(?:playwright test|test:e2e)\b/gm
+/** 跑 Playwright 的步骤：直接写命令，或执行矩阵的 command */
+const PLAYWRIGHT_STEP = /run: (?:.*\b(?:playwright test|test:e2e)\b|\$\{\{ matrix\.command \}\})/
 
 /** 按两空格缩进的 job 键切分 jobs 区块 */
 export function jobsOf(text) {
@@ -37,7 +41,26 @@ export function nightlyProblems(text) {
       problems.push(
         `${name}: 一个 job 里有 ${runs} 条 Playwright 命令；改成 e2e 矩阵的一个套件，各自一个 job 和时长上限`,
       )
-    for (const step of body.split(/\n {6}- /).filter((s) => s.includes('actions/upload-artifact')))
+    const steps = body.split(/\n {6}- /)
+    const playwrightSteps = steps.filter((s) => PLAYWRIGHT_STEP.test(s))
+    for (const step of playwrightSteps) {
+      if (!/^ {8}timeout-minutes:/m.test(step))
+        problems.push(
+          `${name}: 跑 Playwright 的步骤要有自己的 timeout-minutes，比 job 上限早停、留出上传报告的时间`,
+        )
+      const command = step.includes('matrix.command') ? body : step
+      const commands = command.match(/(?:run|command): .*\b(?:playwright test|test:e2e)\b.*/g) ?? []
+      for (const line of commands)
+        if (!/--global-timeout[= ]\d+/.test(line))
+          problems.push(
+            `${name}: Playwright 命令要带 --global-timeout，让它在步骤上限前自己停下并写完报告`,
+          )
+    }
+    if (playwrightSteps.length && !steps.some((s) => s.includes('actions/upload-artifact')))
+      problems.push(
+        `${name}: 跑 Playwright 的 job 要有上传报告与 trace 的步骤（if: failure() || cancelled()）`,
+      )
+    for (const step of steps.filter((s) => s.includes('actions/upload-artifact')))
       if (!/if: failure\(\) \|\| cancelled\(\)/.test(step))
         problems.push(
           `${name}: 上传报告的步骤要用 \`if: failure() || cancelled()\`，超时取消时也上传`,
