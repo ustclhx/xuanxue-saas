@@ -22,7 +22,8 @@ export interface OperationsEvent {
   currency?: string
   /** 批量任务防护告警的计数（区间外行数等）；不含用户数据 */
   count?: number
-  /** 以下为 payment.unrecorded 的处理信息，不含个人信息：站点、订单号末 6 位、PayPal 状态、发现时间 */
+  /** 以下为 payment.unrecorded 的处理信息，不含个人信息：本站订单 ID、站点、订单号末 6 位、PayPal 状态、发现时间 */
+  orderId?: string
   site?: string
   reference?: string
   remoteStatus?: string
@@ -77,6 +78,7 @@ export function parseOperationsMessage(value: unknown) {
       (e.currency !== undefined &&
         (typeof e.currency !== 'string' || !/^[A-Za-z]{3}$/.test(e.currency))) ||
       (e.count !== undefined && (!Number.isSafeInteger(e.count) || (e.count as number) < 0)) ||
+      (e.orderId !== undefined && (typeof e.orderId !== 'string' || !uuid.test(e.orderId))) ||
       (e.site !== undefined && (typeof e.site !== 'string' || !/^[a-z]{1,16}$/.test(e.site))) ||
       (e.reference !== undefined &&
         (typeof e.reference !== 'string' || !/^[A-Za-z0-9]{1,16}$/.test(e.reference))) ||
@@ -99,6 +101,7 @@ export function parseOperationsMessage(value: unknown) {
       ...(e.amount === undefined ? {} : { amount: e.amount as number }),
       ...(e.currency === undefined ? {} : { currency: e.currency as string }),
       ...(e.count === undefined ? {} : { count: e.count as number }),
+      ...(e.orderId === undefined ? {} : { orderId: e.orderId as string }),
       ...(e.site === undefined ? {} : { site: e.site as string }),
       ...(e.reference === undefined ? {} : { reference: e.reference as string }),
       ...(e.remoteStatus === undefined ? {} : { remoteStatus: e.remoteStatus as string }),
@@ -209,6 +212,7 @@ export async function sendOperationsChannel(
       ? [`Amount: ${operationsAmount(event.amount, event.currency)}`]
       : []),
     ...(event.count !== undefined ? [`Count: ${event.count}`] : []),
+    ...(event.orderId ? [`Order: ${event.orderId}`] : []),
     ...(event.site ? [`Site: ${event.site}`] : []),
     ...(event.reference ? [`PayPal order ends with: ${event.reference}`] : []),
     ...(event.remoteStatus ? [`PayPal status: ${event.remoteStatus}`] : []),

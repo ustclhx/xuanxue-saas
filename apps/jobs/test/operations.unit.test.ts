@@ -147,7 +147,8 @@ it('formats operations amounts per currency exponent instead of dividing by 100'
 it('carries the unrecorded-payment handling fields and rejects malformed ones', () => {
   const entry = {
     event: 'payment.unrecorded',
-    sourceId: '01890a5d-ac96-774b-bcce-b302099a8057',
+    sourceId: '01890a5d-ac96-774b-bcce-b302099a8057:2026-12-03',
+    orderId: '01890a5d-ac96-774b-bcce-b302099a8057',
     workspaceId: '01890a5d-ac96-774b-bcce-b302099a8058',
     site: 'west',
     reference: 'ABC123',
@@ -162,6 +163,7 @@ it('carries the unrecorded-payment handling fields and rejects malformed ones', 
   expect(parseOperationsMessage({ v: 1, operations: [entry] })?.operations).toEqual([entry])
   for (const bad of [
     { site: 'West Site' },
+    { orderId: 'not-a-uuid' },
     { reference: 'has spaces' },
     { remoteStatus: 'completed; drop' },
     { detectedAt: 'yesterday' },
@@ -184,7 +186,8 @@ it('puts the handling fields into the alert text', async () => {
     },
     {
       event: 'payment.unrecorded',
-      sourceId: 'purchase-1',
+      sourceId: '01890a5d-ac96-774b-bcce-b302099a8057:2026-12-03',
+      orderId: '01890a5d-ac96-774b-bcce-b302099a8057',
       site: 'east',
       reference: 'ABC123',
       amount: 699,
@@ -199,6 +202,7 @@ it('puts the handling fields into the alert text', async () => {
   const body = JSON.parse(String(http.mock.calls[0]?.[1]?.body)) as { content: string }
   expect(body.content).toContain('docs/runbooks/paypal-unrecorded.md')
   for (const line of [
+    'Order: 01890a5d-ac96-774b-bcce-b302099a8057',
     'Site: east',
     'PayPal order ends with: ABC123',
     'Amount: 6.99 USD',

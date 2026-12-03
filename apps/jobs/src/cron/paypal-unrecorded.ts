@@ -29,7 +29,7 @@ export function createUnrecordedScanProviders(env: BillingEnv) {
   }).providers
 }
 
-/** 查询或入队失败、预算用完都只记日志，不抛错：不影响任何别的任务，未完成的下一次运行再查 */
+/** 查询或入队失败、预算用完都只记日志（未查完），正常结束、不抛错：不影响任何别的任务，未完成的下一次运行再查 */
 export async function runPayPalUnrecordedScan(env: BillingEnv, now = new Date()) {
   const db = env.db.business()
   const result = await scanUnrecordedPayPalPayments(
@@ -47,15 +47,16 @@ export async function runPayPalUnrecordedScan(env: BillingEnv, now = new Date())
       },
     },
   )
-  const event =
-    result.failures.length || result.deferred
-      ? 'paypal_unrecorded_scan.incomplete'
-      : 'paypal_unrecorded_scan.done'
-  log[result.failures.length || result.deferred ? 'warn' : 'info'](event, {
-    checked: result.checked,
-    alerted: result.alerted,
-    deferred: result.deferred,
-    failures: result.failures.length,
-  })
+  const incomplete = result.incomplete || result.failures.length > 0
+  log[incomplete ? 'warn' : 'info'](
+    incomplete ? 'paypal_unrecorded_scan.incomplete' : 'paypal_unrecorded_scan.done',
+    {
+      checked: result.checked,
+      alerted: result.alerted,
+      deferred: result.deferred,
+      timedOut: result.incomplete,
+      failures: result.failures.length,
+    },
+  )
   return result
 }

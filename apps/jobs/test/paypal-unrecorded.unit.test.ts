@@ -47,7 +47,13 @@ it('runs on its own daily trigger, apart from the ten-minute capture group', () 
 
 it('uses its own token cache keys and a fetch with a real deadline for every PayPal request', async () => {
   mocks.runtime.mockReturnValue({ providers: {} })
-  mocks.scan.mockResolvedValue({ checked: 0, alerted: 0, deferred: 0, failures: [] })
+  mocks.scan.mockResolvedValue({
+    checked: 0,
+    alerted: 0,
+    deferred: 0,
+    incomplete: false,
+    failures: [],
+  })
   const { env: context, store } = env()
   await runPayPalUnrecordedScan(context)
   const options = mocks.runtime.mock.calls[0]?.[2]
@@ -66,7 +72,13 @@ it('sends alerts to the operations queue and only logs failures or an exhausted 
   const notice = { event: 'payment.unrecorded', sourceId: 'purchase-1' }
   mocks.scan.mockImplementation(async (_ctx, _now, options) => {
     await options.notify(notice)
-    return { checked: 3, alerted: 1, deferred: 1, failures: [{ targetId: 'p2', error: 'x' }] }
+    return {
+      checked: 3,
+      alerted: 1,
+      deferred: 1,
+      incomplete: true,
+      failures: [{ targetId: 'p2', error: 'x' }],
+    }
   })
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
   const { env: context, send } = env()
@@ -76,5 +88,6 @@ it('sends alerts to the operations queue and only logs failures or an exhausted 
     event: 'paypal_unrecorded_scan.incomplete',
     failures: 1,
     deferred: 1,
+    timedOut: true,
   })
 })

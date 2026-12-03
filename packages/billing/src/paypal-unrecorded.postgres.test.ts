@@ -36,6 +36,8 @@ type Remote = {
   capture?: { status: string; at: Date }
   status?: number
   hang?: boolean
+  /** 订单查询延迟返回的毫秒数 */
+  delayMs?: number
 }
 let ws: string, uid: string, pid: string, pp: string
 let remote: Map<string, Remote>
@@ -52,6 +54,7 @@ const fetchMock: typeof fetch = async (input, init) => {
   const orderId = /^\/v2\/checkout\/orders\/([A-Z0-9]+)$/.exec(path)?.[1] ?? ''
   const state = remote.get(orderId)
   if (state?.hang) return new Promise<Response>(() => {})
+  if (state?.delayMs) await new Promise((resolve) => setTimeout(resolve, state.delayMs))
   if (!state || state.status) return Response.json({}, { status: state?.status ?? 404 })
   const amount = { currency_code: 'USD', value: '0.99' }
   return Response.json({
@@ -204,7 +207,9 @@ it('alerts for a pending order that PayPal has captured, without touching any or
   expect(notices).toEqual([
     {
       event: 'payment.unrecorded',
-      sourceId: row.purchaseId,
+      // 投递标识按「订单 + UTC 日期」
+      sourceId: `${row.purchaseId}:2026-10-26`,
+      orderId: row.purchaseId,
       workspaceId: ws,
       site: 'west',
       reference: row.orderId.slice(-6),
@@ -240,7 +245,10 @@ it('alerts an order at most once per UTC day and reminds again the next day whil
   expect(notices).toHaveLength(1)
   // 第二天仍未处理：再提醒一次
   expect((await scan(new Date(now.getTime() + day))).alerted).toBe(1)
-  expect(notices.map((notice) => notice.sourceId)).toEqual([row.purchaseId, row.purchaseId])
+  expect(notices.map((notice) => [notice.orderId, notice.sourceId])).toEqual([
+    [row.purchaseId, `${row.purchaseId}:2026-10-26`],
+    [row.purchaseId, `${row.purchaseId}:2026-10-27`],
+  ])
   // 已入账后不再提醒
   await db.update(purchase).set({ status: 'paid' }).where(eq(purchase.id, row.purchaseId))
   expect(await scan(new Date(now.getTime() + 2 * day))).toMatchObject({ checked: 0 })
@@ -253,14 +261,14 @@ it('checks every unrecorded order of the last 35 days in one run', async () => {
   const paid = await seed(minutes(20 * 24 * 60), completed(19 * 24 * 60), 'failed')
   const result = await scan()
   expect(result).toMatchObject({ checked: 61, alerted: 1, deferred: 0 })
-  expect(notices.map((notice) => notice.sourceId)).toEqual([paid.purchaseId])
+  expect(notices.map((notice) => notice.orderId)).toEqual([paid.purchaseId])
   expect(rows).toHaveLength(60)
 })
 
 it('catches an order the capture job already marked failed while PayPal shows it paid', async () => {
   const row = await seed(minutes(73 * 60), completed(70 * 60), 'failed', minutes(10))
   await scan()
-  expect(notices.map((notice) => [notice.sourceId, notice.remoteStatus])).toEqual([
+  expect(notices.map((notice) => [notice.orderId, notice.remoteStatus])).toEqual([
     [row.purchaseId, 'COMPLETED'],
   ])
   expect((await alertedAudits(row.purchaseId))[0]?.meta).toMatchObject({ localStatus: 'failed' })
@@ -319,7 +327,7 @@ it('does not mark the order alerted when queueing fails, so the next run tries a
   expect(notices).toHaveLength(1)
 })
 
-it('stops starting new lookups when the run budget is used up', async () => {
+it('stops starting new lookups when the run budget is used up and reports the run as incomplete', async () => {
   for (let index = 0; index < 3; index++) await seed(minutes(60 + index), completed())
   let fakeNow = 0
   const result = await scanUnrecordedPayPalPayments(ctx, now, {
@@ -332,9 +340,44 @@ it('stops starting new lookups when the run budget is used up', async () => {
       return fakeNow
     },
   })
-  expect(result.checked).toBeLessThan(3)
-  expect(result.deferred).toBe(3 - result.checked)
+  // 预算在准备读取或查询途中用完：记为未查完、不抛错，没查到的下一次运行再查
+  expect(result.incomplete).toBe(true)
+  expect(result.alerted).toBeLessThan(3)
   expect((await scan(new Date(now.getTime() + 600_000))).alerted).toBe(3 - result.alerted)
+})
+
+it('does not send when the lookup comes back after the run budget, and records the run as incomplete', async () => {
+  const row = await seed(minutes(60), completed())
+  // 查询在预算前开始、预算后才返回
+  remote.set(row.orderId, { ...completed(), delayMs: 300 })
+  const result = await scanUnrecordedPayPalPayments(ctx, now, {
+    notify,
+    workspaceIds: [ws],
+    budgetMs: 150,
+  })
+  expect(result).toMatchObject({ alerted: 0, incomplete: true, deferred: 1 })
+  expect(notices).toEqual([])
+  expect(await alertedAudits(row.purchaseId)).toHaveLength(0)
+})
+
+it('reports a run whose candidate query fails as incomplete instead of throwing', async () => {
+  await seed(minutes(60), completed())
+  const broken = new Proxy(db, {
+    get(target, key) {
+      if (key === 'select')
+        return () => {
+          throw new Error('simulated database timeout')
+        }
+      const value = Reflect.get(target, key, target)
+      return typeof value === 'function' ? value.bind(target) : value
+    },
+  })
+  const result = await scanUnrecordedPayPalPayments({ ...ctx, db: broken }, now, {
+    notify,
+    workspaceIds: [ws],
+  })
+  expect(result).toMatchObject({ incomplete: true, alerted: 0 })
+  expect(result.failures[0]?.error).toContain('simulated database timeout')
 })
 
 it('does nothing without a notifier or when PayPal is not enabled', async () => {

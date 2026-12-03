@@ -12,7 +12,8 @@ import type { PaymentProvider } from './provider.ts'
  *
  * 每次运行把近 35 天本地未入账（待付款或已判失败）的 PayPal 订单逐个查一遍；PayPal 显示已扣款且过了
  * 宽限期的发告警。同一订单每个 UTC 日最多告警一次（入队成功后写审计 `billing.paypal.unrecorded_alerted`，
- * 当天再遇到就跳过）；仍未处理的订单第二天会再提醒。整轮有时间预算，用完的留到下一次运行。
+ * 当天再遇到就跳过）；投递标识为「订单 + UTC 日期」，仍未处理的订单第二天会再提醒。
+ * 整轮有时间预算：数据库读写、PayPal 查询与入队都只在剩余预算内等待，用完即停、记为未查完并正常返回。
  */
 
 /** 检查范围：近 35 天创建的订单（PayPal 后台可重发最近 30 天的回调，多留几天） */
@@ -34,8 +35,13 @@ const PAID_CAPTURE = new Set(['COMPLETED', 'PARTIALLY_REFUNDED'])
 /** 告警内容：不含个人信息，只有处理所需的站点、订单号末 6 位、金额币种、PayPal 状态与发现时间 */
 export interface UnrecordedPaymentNotice {
   event: 'payment.unrecorded'
-  /** 本站购买 ID（后台「一次性购买」里的订单 ID） */
+  /**
+   * 投递标识 `<本站订单 ID>:<UTC 日期>`：运营通知按「事件 + sourceId」去重，同一订单同一天只送一次，
+   * 第二天标识不同、照常送达
+   */
   sourceId: string
+  /** 本站购买 ID（后台「一次性购买」里的订单 ID） */
+  orderId: string
   workspaceId: string
   site: string
   /** PayPal 订单号末 6 位 */
@@ -55,17 +61,28 @@ export interface UnrecordedPaymentNotice {
 export interface UnrecordedScanResult {
   checked: number
   alerted: number
-  /** 时间预算用完、留到下一次运行的订单数 */
+  /** 时间预算用完、本次没查到的订单数 */
   deferred: number
+  /** 整轮时间预算用完（或准备阶段超时、出错）：本次没查完，已提前结束 */
+  incomplete: boolean
   failures: { targetId: string; error: string }[]
 }
 
-function withDeadline<T>(work: Promise<T>, ms: number): Promise<T> {
+/** 本轮时间预算用完：停止后续查询与发送 */
+class ScanBudgetExceeded extends Error {
+  constructor() {
+    super('PayPal unrecorded scan ran out of time')
+    this.name = 'ScanBudgetExceeded'
+  }
+}
+
+/** 最多等 ms 毫秒；到点抛出 error（底层请求不一定被取消，本任务不再等它） */
+function withDeadline<T>(work: Promise<T>, ms: number, error: () => Error): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined
   return Promise.race([
     work,
     new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error('PayPal order lookup timed out')), ms)
+      timer = setTimeout(() => reject(error()), Math.max(0, ms))
     }),
   ]).finally(() => clearTimeout(timer))
 }
@@ -104,7 +121,13 @@ export async function scanUnrecordedPayPalPayments(
     workspaceIds?: readonly string[]
   } = {},
 ): Promise<UnrecordedScanResult> {
-  const result: UnrecordedScanResult = { checked: 0, alerted: 0, deferred: 0, failures: [] }
+  const result: UnrecordedScanResult = {
+    checked: 0,
+    alerted: 0,
+    deferred: 0,
+    incomplete: false,
+    failures: [],
+  }
   const provider = ctx.providers.paypal
   const { notify } = options
   if (!ctx.enabledProviders.includes('paypal') || provider?.id !== 'paypal' || !notify)
@@ -112,68 +135,99 @@ export async function scanUnrecordedPayPalPayments(
   const clock = options.clock ?? Date.now
   const startedAt = clock()
   const budget = options.budgetMs ?? UNRECORDED_SCAN_BUDGET_MS
+  const remaining = () => budget - (clock() - startedAt)
   /** 本轮的「此刻」：起点 now 加上已用时间 */
   const current = () => new Date(now.getTime() + (clock() - startedAt))
+  /** 本任务的每一步（数据库读写、PayPal 查询、入队）都只在剩余预算内等待；预算用完抛 ScanBudgetExceeded */
+  const step = <T>(work: () => Promise<T>, limit = Number.POSITIVE_INFINITY): Promise<T> => {
+    const left = remaining()
+    if (left <= 0) return Promise.reject(new ScanBudgetExceeded())
+    if (limit < left)
+      return withDeadline(work(), limit, () => new Error('PayPal order lookup timed out'))
+    return withDeadline(work(), left, () => new ScanBudgetExceeded())
+  }
   const scope = options.workspaceIds
     ? options.workspaceIds.length
       ? inArray(purchase.workspaceId, [...options.workspaceIds])
       : sql`false`
     : undefined
+  const day = now.toISOString().slice(0, 10)
 
-  const candidates = await ctx.db
-    .select({
-      row: purchase,
-      site: organization.site,
-      pack: plan.key,
-      credits: plan.credits,
-      expiryDays: plan.creditExpiryDays,
-    })
-    .from(purchase)
-    .innerJoin(organization, eq(organization.id, purchase.workspaceId))
-    .innerJoin(plan, eq(plan.id, purchase.planId))
-    .where(
-      and(
-        eq(purchase.provider, 'paypal'),
-        inArray(purchase.status, ['pending', 'failed']),
-        gte(purchase.createdAt, new Date(now.getTime() - UNRECORDED_SCAN_WINDOW_MS)),
-        lte(purchase.createdAt, new Date(now.getTime() - UNRECORDED_SCAN_MIN_AGE_MS)),
-        scope,
-      ),
-    )
-    .orderBy(asc(purchase.createdAt), asc(purchase.id))
-  if (!candidates.length) return result
-
-  // 当天（UTC）已告警的订单跳过：一次按空间索引批量读取
-  const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()))
-  const alertedToday = new Set(
-    (
-      await ctx.db
-        .select({ targetId: auditLog.targetId })
-        .from(auditLog)
+  let candidates: {
+    row: typeof purchase.$inferSelect
+    site: string
+    pack: string
+    credits: number
+    expiryDays: number | null
+  }[]
+  let alertedToday: Set<string | null>
+  try {
+    candidates = await step(() =>
+      ctx.db
+        .select({
+          row: purchase,
+          site: organization.site,
+          pack: plan.key,
+          credits: plan.credits,
+          expiryDays: plan.creditExpiryDays,
+        })
+        .from(purchase)
+        .innerJoin(organization, eq(organization.id, purchase.workspaceId))
+        .innerJoin(plan, eq(plan.id, purchase.planId))
         .where(
           and(
-            inArray(auditLog.workspaceId, [...new Set(candidates.map((c) => c.row.workspaceId))]),
-            eq(auditLog.action, UNRECORDED_ALERTED_ACTION),
-            inArray(
-              auditLog.targetId,
-              candidates.map((c) => c.row.id),
-            ),
-            gte(auditLog.createdAt, dayStart),
+            eq(purchase.provider, 'paypal'),
+            inArray(purchase.status, ['pending', 'failed']),
+            gte(purchase.createdAt, new Date(now.getTime() - UNRECORDED_SCAN_WINDOW_MS)),
+            lte(purchase.createdAt, new Date(now.getTime() - UNRECORDED_SCAN_MIN_AGE_MS)),
+            scope,
           ),
         )
-    ).map((entry) => entry.targetId),
-  )
+        .orderBy(asc(purchase.createdAt), asc(purchase.id)),
+    )
+    if (!candidates.length) return result
+    // 当天（UTC）已告警的订单跳过：一次按空间索引批量读取
+    const dayStart = new Date(`${day}T00:00:00.000Z`)
+    alertedToday = new Set(
+      (
+        await step(() =>
+          ctx.db
+            .select({ targetId: auditLog.targetId })
+            .from(auditLog)
+            .where(
+              and(
+                inArray(auditLog.workspaceId, [
+                  ...new Set(candidates.map((c) => c.row.workspaceId)),
+                ]),
+                eq(auditLog.action, UNRECORDED_ALERTED_ACTION),
+                inArray(
+                  auditLog.targetId,
+                  candidates.map((c) => c.row.id),
+                ),
+                gte(auditLog.createdAt, dayStart),
+              ),
+            ),
+        )
+      ).map((entry) => entry.targetId),
+    )
+  } catch (error) {
+    // 准备阶段超时或出错：记为未查完，正常结束（不让触发报失败）
+    result.incomplete = true
+    result.failures.push({ targetId: 'scan', error: billingErrorMessage(error) })
+    return result
+  }
 
-  for (const { row, site, pack, credits, expiryDays } of candidates) {
+  for (const [index, { row, site, pack, credits, expiryDays }] of candidates.entries()) {
     if (alertedToday.has(row.id)) continue
-    if (clock() - startedAt >= budget) {
-      result.deferred++
-      continue
+    if (remaining() <= 0) {
+      result.incomplete = true
+      result.deferred += candidates.slice(index).filter((c) => !alertedToday.has(c.row.id)).length
+      break
     }
     result.checked++
     try {
-      const order = await withDeadline(
-        provider.getOrder(row.providerOrderId),
+      const order = await step(
+        () => provider.getOrder(row.providerOrderId),
         UNRECORDED_SCAN_TIMEOUT_MS,
       )
       const capture = firstCapture(order.raw)
@@ -184,43 +238,53 @@ export async function scanUnrecordedPayPalPayments(
       )
         continue
       // 查询期间回调可能已入账：发告警前再看一次本地状态
-      const [local] = await ctx.db
-        .select({ status: purchase.status })
-        .from(purchase)
-        .where(eq(purchase.id, row.id))
+      const [local] = await step(() =>
+        ctx.db.select({ status: purchase.status }).from(purchase).where(eq(purchase.id, row.id)),
+      )
       if (local?.status !== 'pending' && local?.status !== 'failed') continue
-      await notify({
-        event: 'payment.unrecorded',
-        sourceId: row.id,
-        workspaceId: row.workspaceId,
-        site,
-        reference: row.providerOrderId.slice(-6),
-        amount: row.amount,
-        currency: row.currency,
-        remoteStatus: capture.status,
-        detectedAt: current().toISOString(),
-        pack,
-        credits,
-        ...(expiryDays === null ? {} : { expiryDays }),
-      })
-      await ctx.db.insert(auditLog).values({
-        workspaceId: row.workspaceId,
-        action: UNRECORDED_ALERTED_ACTION,
-        targetType: 'purchase',
-        targetId: row.id,
-        createdAt: now,
-        meta: {
-          providerOrderId: row.providerOrderId,
-          localStatus: local.status,
-          remoteStatus: capture.status,
-          capturedAt: capture.createdAt.toISOString(),
+      await step(() =>
+        notify({
+          event: 'payment.unrecorded',
+          sourceId: `${row.id}:${day}`,
+          orderId: row.id,
+          workspaceId: row.workspaceId,
+          site,
+          reference: row.providerOrderId.slice(-6),
           amount: row.amount,
           currency: row.currency,
-          planPriceId: row.planPriceId,
-        },
-      })
+          remoteStatus: capture.status,
+          detectedAt: current().toISOString(),
+          pack,
+          credits,
+          ...(expiryDays === null ? {} : { expiryDays }),
+        }),
+      )
+      await step(() =>
+        ctx.db.insert(auditLog).values({
+          workspaceId: row.workspaceId,
+          action: UNRECORDED_ALERTED_ACTION,
+          targetType: 'purchase',
+          targetId: row.id,
+          createdAt: now,
+          meta: {
+            providerOrderId: row.providerOrderId,
+            localStatus: local.status,
+            remoteStatus: capture.status,
+            capturedAt: capture.createdAt.toISOString(),
+            amount: row.amount,
+            currency: row.currency,
+            planPriceId: row.planPriceId,
+          },
+        }),
+      )
       result.alerted++
     } catch (error) {
+      if (error instanceof ScanBudgetExceeded) {
+        // 预算用完：这一单与之后的都留到下一次运行
+        result.incomplete = true
+        result.deferred += candidates.slice(index).filter((c) => !alertedToday.has(c.row.id)).length
+        break
+      }
       // 查询失败或入队失败：不写已告警记录，下一次运行再试
       result.failures.push({ targetId: row.id, error: billingErrorMessage(error) })
     }

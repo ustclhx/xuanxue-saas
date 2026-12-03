@@ -8,11 +8,11 @@
 
 ## D2 只读扫描
 
-扫描专用 provider：同一配置，令牌缓存键加前缀 `paypal-unrecorded-scan:`，`fetch` 对每个 PayPal 请求（含取令牌）设 10 秒 `AbortSignal.timeout`，共用的请求与取令牌代码不改。候选为近 35 天创建、满 20 分钟、本地仍待付款或已判失败的 PayPal 购买，按创建时间逐个 `getOrder`；整轮 10 分钟预算（定时触发每次最长 15 分钟），用完的留到第二天。扣款 `COMPLETED` / `PARTIALLY_REFUNDED` 且满 10 分钟、复查本地仍待付款或失败才告警。不写订单（状态与 `updated_at` 都不动），不入账，不发起任何写请求。查询或入队失败、预算用完只记日志，不影响其他任务。
+扫描专用 provider：同一配置，令牌缓存键加前缀 `paypal-unrecorded-scan:`，`fetch` 对每个 PayPal 请求（含取令牌）设 10 秒 `AbortSignal.timeout`，共用的请求与取令牌代码不改。候选为近 35 天创建、满 20 分钟、本地仍待付款或已判失败的 PayPal 购买，按创建时间逐个 `getOrder`。整轮 10 分钟预算（定时触发每次最长 15 分钟）覆盖本任务的数据库读写、PayPal 查询与入队：每一步只在剩余预算内等待，用完即停（跨过预算返回的查询不再发送），记为未查完后正常结束；准备阶段出错同样记为未查完、不抛错。没查到的第二天再查（不轮转，仍从最早的订单开始，这是本轮减法的取舍）。扣款 `COMPLETED` / `PARTIALLY_REFUNDED` 且满 10 分钟、复查本地仍待付款或失败才告警。不写订单（状态与 `updated_at` 都不动），不入账，不发起任何写请求。查询或入队失败、预算用完只记日志，不影响其他任务。
 
 ## D3 每单每天最多一条
 
-入队成功后写审计 `billing.paypal.unrecorded_alerted`（含完整 PayPal 订单号、`planPriceId`）；同一订单当天（UTC）已有这条就跳过、也不查询。入队失败不写，下一次运行再试。没有中间状态与轮转；仍未处理的订单第二天再提醒，直到入账或超出 35 天。每天只运行一次，同一天重复告警只在同一天手动重跑等情况下出现。
+投递标识 `sourceId` 为「本站订单 ID:UTC 日期」，运营通知按「事件 + sourceId」去重，所以同一订单同一天只送一次、第二天照常送达；本站订单 ID 另作 `orderId` 字段供后台核对。入队成功后写审计 `billing.paypal.unrecorded_alerted`（含完整 PayPal 订单号、`planPriceId`）；同一订单当天（UTC）已有这条就跳过、也不查询。入队失败不写，下一次运行再试。没有中间状态与轮转；仍未处理的订单第二天再提醒，直到入账或超出 35 天。每天只运行一次，同一天重复告警只在同一天手动重跑等情况下出现。
 
 ## D4 回调被拒告警
 
@@ -20,4 +20,4 @@
 
 ## D5 告警内容与处理
 
-运营通知消息新增可选字段 `site`、`reference`（PayPal 订单号末 6 位）、`remoteStatus`、`detectedAt`、`pack`、`credits`、`expiryDays`；正文另有本站订单 ID 与空间 ID。不含邮箱、姓名、支付账号。运行手册 `docs/runbooks/paypal-unrecorded.md` 给出后台核对步骤、按订单金额对照价格表查积分数与有效期的办法、两种补救方式与边界。运营通知投递沿用现有逻辑（同一事件极少数情况下可能重复一条）。
+运营通知消息新增可选字段 `orderId`、`site`、`reference`（PayPal 订单号末 6 位）、`remoteStatus`、`detectedAt`、`pack`、`credits`、`expiryDays`；正文另有本站订单 ID 与空间 ID。不含邮箱、姓名、支付账号。运行手册 `docs/runbooks/paypal-unrecorded.md` 给出后台核对步骤、按订单金额对照价格表查积分数与有效期的办法、两种补救方式与边界。运营通知投递沿用现有逻辑（同一事件极少数情况下可能重复一条）。
