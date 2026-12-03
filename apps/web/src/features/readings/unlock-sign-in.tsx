@@ -1,6 +1,7 @@
 import { Button, cn } from '@xuanxue/ui'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { m } from '../../paraglide/messages.js'
+import { getLocale } from '../../paraglide/runtime.js'
 import {
   AuthDivider,
   AuthLayout,
@@ -12,9 +13,9 @@ import { authErrorMessage } from '../auth/errors.ts'
 import { LastUsedBadge, OAuthButton } from '../auth/oauth-button.tsx'
 import type { AuthUiOptions, LastLoginMethod } from '../auth/options.ts'
 import { useSiteId } from '../site/context.tsx'
-import type { UnlockSignIn } from './readings.functions.ts'
 import { coversWithSignupBonus } from './signup-offer.ts'
 import { readingTitle } from './title.ts'
+import { getUnlockSignIn, type UnlockSignIn } from './unlock-auth.functions.ts'
 
 /**
  * 从详批解锁进入的登录页（openspec unlock-login-funnel；设计稿 bot-4/designs/unlock-login SPEC 二）：
@@ -61,7 +62,7 @@ export function UnlockSignInPage({
       description={<span className={cn('text-balance', keep)}>{description}</span>}
       footer={
         <p>
-          {m.auth_already_have_an_account()}{' '}
+          {m.readings_unlock_have_account()}{' '}
           <button
             type="button"
             disabled={!hydrated}
@@ -123,10 +124,16 @@ function AutoFocusEmail({ children }: { children: ReactNode }) {
 
 /**
  * 注册页提示（设计稿 SPEC 三）：从解锁来、有注册赠送时说明密码注册要先验证邮箱才到账，
- * Google 或邮箱验证码可以立即到账。不写「免费」。
+ * Google 或邮箱验证码可以立即到账。不写「免费」。解锁上下文在这里取（注册路由不加加载代码，首页脚本预算）。
  */
-export function UnlockRegisterHint({ unlock }: { unlock: UnlockSignIn | null }) {
+export function UnlockRegisterHint({ redirect }: { redirect: string }) {
   const site = useSiteId()
+  const [unlock, setUnlock] = useState<UnlockSignIn | null>(null)
+  useEffect(() => {
+    getUnlockSignIn({ data: { redirect, locale: getLocale() } }).then(setUnlock, () =>
+      setUnlock(null),
+    )
+  }, [redirect])
   if (!unlock || unlock.signupBonus <= 0) return null
   return (
     <div data-testid="unlock-register-hint" className={site === 'east' ? 'break-keep' : undefined}>

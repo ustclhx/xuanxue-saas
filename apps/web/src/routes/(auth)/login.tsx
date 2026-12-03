@@ -22,7 +22,6 @@ import type { AuthUiOptions, LastLoginMethod } from '../../features/auth/options
 import { SignInFailure } from '../../features/auth/site-accounts.tsx'
 import { useTurnstile } from '../../features/auth/turnstile.tsx'
 import { useAuthRequest } from '../../features/auth/use-auth-request.ts'
-import { getUnlockSignIn } from '../../features/readings/readings.functions.ts'
 import { UnlockSignInPage } from '../../features/readings/unlock-sign-in.tsx'
 import { compactSearch, optionalString } from '../../features/routing/search.ts'
 import { authPageHead } from '../../features/seo/metadata.ts'
@@ -129,10 +128,13 @@ export const Route = createFileRoute('/(auth)/login')({
   loader: async ({ deps }) => {
     const [options, unlock] = await Promise.all([
       getAuthUiOptions(),
+      // 按需加载：路由定义在首页入口的静态闭包里，不把这个接口带进首页脚本
       deps.redirect
-        ? getUnlockSignIn({ data: { redirect: deps.redirect, locale: getLocale() } }).catch(
-            () => null,
-          )
+        ? import('../../features/readings/unlock-auth.functions.ts')
+            .then((api) =>
+              api.getUnlockSignIn({ data: { redirect: deps.redirect ?? '', locale: getLocale() } }),
+            )
+            .catch(() => null)
         : null,
     ])
     return { ...options, unlock }

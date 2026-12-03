@@ -11,6 +11,7 @@ import { AiDisclaimer, Disclaimer } from '../tools/disclaimer.tsx'
 import { encodeShareInput, SHARE_PARAM, type ShareInput } from '../tools/share.ts'
 import { useToolEvents } from '../tools/use-tool-events.ts'
 import { primaryButton, secondaryButton } from './buttons.ts'
+import type { FreeCopy } from './free-copy.ts'
 import { toTraditional } from './hant.ts'
 import { Markdown } from './markdown.tsx'
 import { displayPrice, paypalUsdNotice, priceForCredits } from './price.ts'
@@ -225,6 +226,17 @@ function ReadingUnlockCard({
     void refresh().catch(() => setOffer(null))
   }, [refresh])
 
+  // 未登录且注册赠送够付：免费说明的文案按需加载（free-copy.ts）；加载完成前卡片先不显示，失败时按原样显示
+  const freeCandidate = !!offer && !offer.viewer && offer.freeBonus > 0
+  const [freeCopy, setFreeCopy] = useState<FreeCopy | null | false>(null)
+  useEffect(() => {
+    if (freeCandidate && freeCopy === null)
+      import('./free-copy.ts').then(
+        (module) => setFreeCopy(module.freeCopy),
+        () => setFreeCopy(false),
+      )
+  }, [freeCandidate, freeCopy])
+
   const returnPath = () => window.location.pathname
 
   const issueToken = async (input: unknown, share: ShareInput) => {
@@ -416,10 +428,12 @@ function ReadingUnlockCard({
     offer.credits,
     offer.packs.filter((pack) => pack.provider === offer.packs[0]?.provider),
   )
+  if (freeCandidate && freeCopy === null) return null
   const price = headline === null ? null : displayPrice(headline, locale)
   const busy = phase.name === 'busy'
   // 「免费获取」只给未登录访客，且赠送不少于当前价格（服务端按 signup-offer.ts 算好）；已登录与积分不足的人看到原样
-  const free = !offer.viewer && offer.freeBonus > 0
+  const copy = freeCandidate && freeCopy ? freeCopy : null
+  const free = copy !== null
   // 东方站新文案不在词中间断行（设计稿 SPEC 一）
   const keep = site === 'east' && 'break-keep'
   return (
@@ -447,10 +461,10 @@ function ReadingUnlockCard({
           </blockquote>
         </figure>
       )}
-      {free && (
+      {copy && (
         // 未登录且注册赠送够付（openspec unlock-login-funnel；设计稿 SPEC 一）：主文案说这份免费，原价紧跟其后、在按钮上方
         <p className={cn('m-0 text-balance font-bold font-heading text-ink text-subtitle', keep)}>
-          {m.readings_unlock_free_headline({ bonus: String(offer.freeBonus) })}
+          {copy.headline(offer.freeBonus)}
         </p>
       )}
       {/* 免费时原价降为紧跟主文案的一行小字（间距 4 = gap-4 − 3）；空格只加在小字行里，原样时输出不变 */}
@@ -469,7 +483,7 @@ function ReadingUnlockCard({
             {m.billing_cny_reference({ price: price.reference })}
           </span>
         )}
-        {free && `\u00a0· ${m.readings_unlock_free_later()}`}
+        {copy && `\u00a0· ${copy.later()}`}
       </p>
       {phase.name === 'packs' ? (
         <PackChooser
@@ -491,8 +505,8 @@ function ReadingUnlockCard({
             ? phase.label
             : phase.name === 'payment-pending'
               ? m.readings_unlock_payment_pending()
-              : free
-                ? m.readings_unlock_free_cta()
+              : copy
+                ? copy.cta()
                 : // 付费只标在详批按钮上并写明积分数（specs/tool-directory「免费与付费标注」）；
                   // 积分数取本次报价（运行时价格），不写死
                   m.readings_unlock_cta({ credits: String(offer.credits) })}
@@ -501,7 +515,7 @@ function ReadingUnlockCard({
       <PhaseMessage
         phase={phase}
         signedIn={Boolean(offer.viewer)}
-        free={free}
+        note={copy?.note()}
         keep={keep}
         onRetry={unlock}
       />
@@ -550,13 +564,14 @@ export function ReadingComingSoon({ kind }: { kind: string }) {
 function PhaseMessage({
   phase,
   signedIn,
-  free,
+  note,
   keep,
   onRetry,
 }: {
   phase: Phase
   signedIn: boolean
-  free: boolean
+  /** 免费说明（free-copy.ts）；没有时用原来的「需要登录」 */
+  note: string | undefined
   keep: string | false
   onRetry: () => void
 }) {
@@ -576,11 +591,7 @@ function PhaseMessage({
       </div>
     )
   if (!signedIn && phase.name === 'idle')
-    return (
-      <p className={cn(label, keep)}>
-        {free ? m.readings_unlock_free_note() : m.readings_unlock_signin_note()}
-      </p>
-    )
+    return <p className={cn(label, keep)}>{note ?? m.readings_unlock_signin_note()}</p>
   return null
 }
 

@@ -63,5 +63,6 @@
   "readings_unlock_signin_bonus": "Con tu primer registro recibes {bonus} créditos (una vez por correo). Esta lectura necesita {credits} créditos; después de registrarte volverás a la página de resultados y podrás recargar si te faltan.",
   "readings_unlock_signin_plain": "Regístrate o inicia sesión para volver a la página de resultados y continuar.",
   "readings_unlock_signin_email": "Continuar con correo",
-  "readings_unlock_register_hint": "Con tu primer registro recibes {bonus} créditos (una vez por correo). Si te registras con contraseña, llegan después de verificar tu correo; regístrate con Google o con un código por correo para recibirlos de inmediato."
+  "readings_unlock_register_hint": "Con tu primer registro recibes {bonus} créditos (una vez por correo). Si te registras con contraseña, llegan después de verificar tu correo; regístrate con Google o con un código por correo para recibirlos de inmediato.",
+  "readings_unlock_have_account": "¿Ya tienes cuenta?"
 }

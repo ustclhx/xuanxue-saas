@@ -63,5 +63,6 @@
   "readings_unlock_signin_bonus": "首次注册送 {bonus} 积分（每个邮箱限一次）。这份需要 {credits} 积分，完成后回到结果页，积分不足可补充。",
   "readings_unlock_signin_plain": "注册或登录后回到结果页继续解锁。",
   "readings_unlock_signin_email": "使用邮箱继续",
-  "readings_unlock_register_hint": "首次注册送 {bonus} 积分，每个邮箱限一次。用密码注册需先验证邮箱才会到账；用 Google 或邮箱验证码注册可立即到账。"
+  "readings_unlock_register_hint": "首次注册送 {bonus} 积分，每个邮箱限一次。用密码注册需先验证邮箱才会到账；用 Google 或邮箱验证码注册可立即到账。",
+  "readings_unlock_have_account": "已有账号？"
 }

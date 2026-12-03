@@ -336,6 +336,8 @@ describe('未登录访客的注册赠送说明（unlock-login-funnel）', () => 
   it('赠送够付：主文案写赠送与免费，按钮「免费获取」，价格仍在按钮之前可见', async () => {
     withOffer({ viewer: null, credits: 10, freeBonus: 15 })
     await mount()
+    // 免费说明的文案按需加载（free-copy.ts）
+    await act(() => vi.dynamicImportSettled())
     // 破折号前是不换行空格，折行时留在上一行行尾
     expect(headline()?.textContent).toBe(
       'First sign-up gets 15 credits\u00a0— this reading is free',
@@ -355,6 +357,8 @@ describe('未登录访客的注册赠送说明（unlock-login-funnel）', () => 
   it('价格高于赠送（后台调价）：不出现免费，与原样一致', async () => {
     withOffer({ viewer: null, credits: 16, freeBonus: 0 })
     await mount()
+    // 免费说明的文案按需加载（free-copy.ts）
+    await act(() => vi.dynamicImportSettled())
     expect(headline()).toBeNull()
     expect(text()).not.toMatch(/free/i)
     expect(button().textContent).toBe('AI reading · 16 credits')
@@ -363,6 +367,8 @@ describe('未登录访客的注册赠送说明（unlock-login-funnel）', () => 
   it('没有注册赠送时不出现免费', async () => {
     withOffer({ viewer: null, credits: 10, freeBonus: 0 })
     await mount()
+    // 免费说明的文案按需加载（free-copy.ts）
+    await act(() => vi.dynamicImportSettled())
     expect(headline()).toBeNull()
     expect(text()).not.toMatch(/free/i)
   })
@@ -370,6 +376,8 @@ describe('未登录访客的注册赠送说明（unlock-login-funnel）', () => 
   it('已登录（含积分不足）看到原样', async () => {
     withOffer({ credits: 10, freeBonus: 15 })
     await mount()
+    // 免费说明的文案按需加载（free-copy.ts）
+    await act(() => vi.dynamicImportSettled())
     expect(headline()).toBeNull()
     expect(button().textContent).toBe('AI reading · 10 credits')
     expect(text()).not.toMatch(/free/i)
@@ -380,6 +388,8 @@ describe('未登录访客的注册赠送说明（unlock-login-funnel）', () => 
     const assign = vi.fn()
     vi.stubGlobal('location', { ...window.location, assign, pathname: '/', search: '' })
     await mount()
+    // 免费说明的文案按需加载（free-copy.ts）
+    await act(() => vi.dynamicImportSettled())
     await act(async () => button().click())
     expect(trackProductEvent).toHaveBeenCalledWith(
       'unlock_click',

@@ -63,5 +63,6 @@
   "readings_unlock_signin_bonus": "初回登録で{bonus}クレジット付与（メールアドレスごとに一度だけ）。この鑑定には{credits}クレジットが必要です。登録後は結果ページに戻り、足りない場合はクレジットを追加できます。",
   "readings_unlock_signin_plain": "新規登録またはログイン後、結果ページに戻って続けられます。",
   "readings_unlock_signin_email": "メールで続ける",
-  "readings_unlock_register_hint": "初回登録で{bonus}クレジット付与（メールアドレスごとに一度だけ）。パスワードで登録した場合はメール認証後に付与されます。Googleかメールのコードで登録するとすぐに受け取れます。"
+  "readings_unlock_register_hint": "初回登録で{bonus}クレジット付与（メールアドレスごとに一度だけ）。パスワードで登録した場合はメール認証後に付与されます。Googleかメールのコードで登録するとすぐに受け取れます。",
+  "readings_unlock_have_account": "すでにアカウントをお持ちの方"
 }

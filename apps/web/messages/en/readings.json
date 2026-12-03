@@ -63,5 +63,6 @@
   "readings_unlock_signin_bonus": "You get {bonus} credits on your first sign-up (once per email). This reading needs {credits} credits; after signing up you'll return to your results page and can top up if needed.",
   "readings_unlock_signin_plain": "Sign up or sign in to return to your results page and continue.",
   "readings_unlock_signin_email": "Continue with email",
-  "readings_unlock_register_hint": "You get {bonus} credits on your first sign-up, once per email. If you sign up with a password, they arrive after you verify your email; sign up with Google or an email code to get them right away."
+  "readings_unlock_register_hint": "You get {bonus} credits on your first sign-up, once per email. If you sign up with a password, they arrive after you verify your email; sign up with Google or an email code to get them right away.",
+  "readings_unlock_have_account": "Already have an account?"
 }

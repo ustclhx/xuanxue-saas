@@ -3,6 +3,7 @@ import { act, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SiteContext } from '../site/context.tsx'
+import { getUnlockSignIn } from './unlock-auth.functions.ts'
 import { UnlockRegisterHint, UnlockSignInPage } from './unlock-sign-in.tsx'
 
 vi.mock('../../paraglide/runtime.js', async (original) => {
@@ -31,6 +32,7 @@ vi.mock('../auth/auth-layout.tsx', async (original) => ({
     </main>
   ),
 }))
+vi.mock('./unlock-auth.functions.ts', () => ({ getUnlockSignIn: vi.fn() }))
 vi.mock('../auth/oauth-button.tsx', () => ({
   LastUsedBadge: () => null,
   OAuthButton: ({ variant }: { variant: string }) => (
@@ -117,16 +119,18 @@ describe('从解锁进入的登录页（unlock-login-funnel）', () => {
 })
 
 describe('注册页提示', () => {
-  const hint = (signupBonus: number | null) =>
-    act(async () =>
+  const hint = async (signupBonus: number | null) => {
+    vi.mocked(getUnlockSignIn).mockResolvedValue(
+      signupBonus === null ? null : { kind: 'saju-full', credits: 10, signupBonus },
+    )
+    await act(async () =>
       root.render(
         <SiteContext.Provider value="east">
-          <UnlockRegisterHint
-            unlock={signupBonus === null ? null : { kind: 'saju-full', credits: 10, signupBonus }}
-          />
+          <UnlockRegisterHint redirect="/ko/saju?unlock=tok" />
         </SiteContext.Provider>,
       ),
     )
+  }
 
   it('从解锁来且有赠送：说明密码注册要先验证邮箱，不写免费', async () => {
     await hint(15)

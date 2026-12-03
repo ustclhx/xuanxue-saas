@@ -63,5 +63,6 @@
   "readings_unlock_signin_bonus": "首次註冊送 {bonus} 積分（每個信箱限一次）。這份需要 {credits} 積分，完成後回到結果頁，積分不足可補充。",
   "readings_unlock_signin_plain": "註冊或登入後回到結果頁繼續解鎖。",
   "readings_unlock_signin_email": "使用電子郵件繼續",
-  "readings_unlock_register_hint": "首次註冊送 {bonus} 積分，每個信箱限一次。用密碼註冊需先驗證信箱才會入帳；用 Google 或電子郵件驗證碼註冊可立即入帳。"
+  "readings_unlock_register_hint": "首次註冊送 {bonus} 積分，每個信箱限一次。用密碼註冊需先驗證信箱才會入帳；用 Google 或電子郵件驗證碼註冊可立即入帳。",
+  "readings_unlock_have_account": "已有帳號？"
 }

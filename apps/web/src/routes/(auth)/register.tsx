@@ -16,7 +16,6 @@ import { getAuthUiOptions } from '../../features/auth/options.functions.ts'
 import { SiteAccountsHint } from '../../features/auth/site-accounts.tsx'
 import { useTurnstile } from '../../features/auth/turnstile.tsx'
 import { useAuthRequest } from '../../features/auth/use-auth-request.ts'
-import { getUnlockSignIn } from '../../features/readings/readings.functions.ts'
 import { UnlockRegisterHint } from '../../features/readings/unlock-sign-in.tsx'
 import { compactSearch, optionalString } from '../../features/routing/search.ts'
 import { authPageHead } from '../../features/seo/metadata.ts'
@@ -91,19 +90,7 @@ export const Route = createFileRoute('/(auth)/register')({
       error: optionalString(search.error),
       redirect: optionalString(search.redirect),
     }),
-  // 项目改动：从解锁来时取解锁上下文，用于注册赠送到账方式的提示（openspec unlock-login-funnel）
-  loaderDeps: ({ search }) => ({ redirect: search.redirect }),
-  loader: async ({ deps }) => {
-    const [options, unlock] = await Promise.all([
-      getAuthUiOptions(),
-      deps.redirect
-        ? getUnlockSignIn({ data: { redirect: deps.redirect, locale: getLocale() } }).catch(
-            () => null,
-          )
-        : null,
-    ])
-    return { ...options, unlock }
-  },
+  loader: () => getAuthUiOptions(),
   head: () => authPageHead('/register', getLocale(), COPY.metaTitle),
   component: RegisterPage,
 })
@@ -124,7 +111,8 @@ function RegisterPage() {
         </p>
       }
     >
-      <UnlockRegisterHint unlock={options.unlock} />
+      {/* 项目改动：从解锁来时提示注册赠送的到账方式（openspec unlock-login-funnel） */}
+      {redirect ? <UnlockRegisterHint redirect={redirect} /> : null}
       {/* 两站账户分开（split-site-accounts D3）：另一站的用户在这里需要另外注册 */}
       <SiteAccountsHint kind="signup" />
       {callbackError ? <FormAlert message={authErrorMessage(callbackError)} /> : null}

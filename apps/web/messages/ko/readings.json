@@ -63,5 +63,6 @@
   "readings_unlock_signin_bonus": "첫 가입 시 {bonus} 크레딧이 지급됩니다(이메일당 한 번). 이번 풀이에는 {credits} 크레딧이 필요하며, 가입 후 결과 페이지로 돌아와 부족하면 크레딧을 충전할 수 있습니다.",
   "readings_unlock_signin_plain": "가입하거나 로그인하면 결과 페이지로 돌아와 이어서 진행할 수 있습니다.",
   "readings_unlock_signin_email": "이메일로 계속하기",
-  "readings_unlock_register_hint": "첫 가입 시 {bonus} 크레딧이 지급됩니다(이메일당 한 번). 비밀번호로 가입하면 이메일 인증 후 지급되고, Google이나 이메일 코드로 가입하면 바로 지급됩니다."
+  "readings_unlock_register_hint": "첫 가입 시 {bonus} 크레딧이 지급됩니다(이메일당 한 번). 비밀번호로 가입하면 이메일 인증 후 지급되고, Google이나 이메일 코드로 가입하면 바로 지급됩니다.",
+  "readings_unlock_have_account": "이미 계정이 있으신가요?"
 }
