@@ -1,7 +1,35 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
-import { prerenderRequest, siteFaviconResponse, staticPageResponse } from './static-pages.ts'
+import {
+  isInternalSitePath,
+  prerenderRequest,
+  siteFaviconResponse,
+  staticPageResponse,
+} from './static-pages.ts'
 
 describe('双站静态 HTML 分流', () => {
+  it('内部 /_site 路径按解码后判断，非法编码按内部路径处理（404 而非 500）', () => {
+    for (const path of ['/_site', '/_site/east', '/%5fsite/east', '/%5Fsite/east', '/%E0%A4%A'])
+      expect(isInternalSitePath(path), path).toBe(true)
+    for (const path of ['/', '/zh-hant/_site/east', '/_sites', '/site/east'])
+      expect(isInternalSitePath(path), path).toBe(false)
+  })
+
+  it('内部 /_site 路径只在 isInternalSitePath 判断，其他源码不自己写正则', () => {
+    const root = fileURLToPath(new URL('../..', import.meta.url))
+    const offenders = readdirSync(root, { recursive: true, encoding: 'utf8' }).filter(
+      (file) =>
+        /\.(ts|tsx)$/.test(file) &&
+        !/\.test\.tsx?$/.test(file) &&
+        !file.endsWith('features/site/static-pages.ts') &&
+        readFileSync(join(root, file), 'utf8').includes('\\/_site'),
+    )
+    // 改用 features/site/static-pages.ts 的 isInternalSitePath（按解码后的路径判断）
+    expect(offenders).toEqual([])
+  })
+
   it('只有构建期令牌能将语言页面映射到所属站点请求', () => {
     const request = new Request('http://localhost/ko/blog', {
       headers: { 'x-site-prerender': 'local-build' },
