@@ -30,6 +30,57 @@ export function jobsOf(text) {
   return Object.fromEntries(Object.entries(jobs).map(([name, lines]) => [name, lines.join('\n')]))
 }
 
+/** 上限顺序：0 < Playwright --global-timeout < 测试步骤 timeout-minutes < job timeout-minutes（单位换算成分钟） */
+function limitProblem(label, job, step, globalMs) {
+  const missing = [
+    [job, 'job 的 timeout-minutes'],
+    [step, '测试步骤的 timeout-minutes'],
+    [globalMs, 'Playwright 的 --global-timeout'],
+  ]
+    .filter(([value]) => !(value > 0))
+    .map(([, what]) => what)
+  if (missing.length) return `${label}: 缺少 ${missing.join('、')}（要写成具体数值）`
+  if (!(globalMs / 60000 < step && step < job))
+    return `${label}: 上限顺序要是 Playwright（${globalMs / 60000} 分钟）< 测试步骤（${step}）< job（${job}），留出收尾与上传报告的时间`
+  return null
+}
+
+const number = (pattern, text) => {
+  const value = pattern.exec(text)?.[1]
+  return value === undefined ? undefined : Number(value)
+}
+const globalTimeout = (text) => number(/--global-timeout[= ](\d+)/, text)
+
+/** 逐个矩阵项与直接执行的 Playwright 步骤核对三层上限的实际值 */
+function limitProblems(name, body, playwrightSteps) {
+  const problems = []
+  for (const step of playwrightSteps) {
+    if (step.includes('matrix.command')) {
+      const entries = body.split(/\n {10}- (?=suite:)/).slice(1)
+      if (!entries.length) problems.push(`${name}: 执行 matrix.command 但没有矩阵项`)
+      for (const entry of entries) {
+        const suite = /^suite: (\S+)/.exec(entry)?.[1] ?? '?'
+        const problem = limitProblem(
+          `${name} (${suite})`,
+          number(/^ {12}timeout: (\d+)/m, entry),
+          number(/^ {12}step_timeout: (\d+)/m, entry),
+          globalTimeout(/^ {12}command: .*/m.exec(entry)?.[0] ?? ''),
+        )
+        if (problem) problems.push(problem)
+      }
+    } else {
+      const problem = limitProblem(
+        name,
+        number(/^ {4}timeout-minutes: (\d+)/m, body),
+        number(/^ {8}timeout-minutes: (\d+)/m, step),
+        globalTimeout(step),
+      )
+      if (problem) problems.push(problem)
+    }
+  }
+  return problems
+}
+
 export function nightlyProblems(text) {
   const problems = []
   const jobs = jobsOf(text)
@@ -56,6 +107,7 @@ export function nightlyProblems(text) {
             `${name}: Playwright 命令要带 --global-timeout，让它在步骤上限前自己停下并写完报告`,
           )
     }
+    problems.push(...limitProblems(name, body, playwrightSteps))
     if (playwrightSteps.length && !steps.some((s) => s.includes('actions/upload-artifact')))
       problems.push(
         `${name}: 跑 Playwright 的 job 要有上传报告与 trace 的步骤（if: failure() || cancelled()）`,

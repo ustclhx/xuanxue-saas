@@ -55,3 +55,23 @@ test('摘掉上传步骤、去掉步骤上限或 --global-timeout 都会被拦�
   const noGlobal = current.replace(/ --global-timeout=1200000/g, '')
   assert.ok(nightlyProblems(noGlobal).some((p) => p.includes('--global-timeout')))
 })
+
+test('矩阵单项缺上限、超时顺序颠倒都会被拦下（逐项核对实际值）', () => {
+  // full 删掉 step_timeout
+  const noStep = current.replace(/\n {12}step_timeout: 45/, '')
+  assert.ok(
+    nightlyProblems(noStep).some((p) => p.includes('e2e (full): 缺少 测试步骤的 timeout-minutes')),
+  )
+  // 步骤上限超出 job
+  const stepOverJob = current.replace(/step_timeout: 13/, 'step_timeout: 25')
+  assert.ok(nightlyProblems(stepOverJob).some((p) => p.includes('e2e (subject-chat): 上限顺序')))
+  // Playwright 超出步骤（pvuv：步骤 22 分钟，Playwright 改成 25 分钟）
+  const globalOverStep = current.replace(
+    /playwright\.pvuv\.config\.ts --reporter=github,html --global-timeout=1200000/,
+    'playwright.pvuv.config.ts --reporter=github,html --global-timeout=1500000',
+  )
+  assert.ok(nightlyProblems(globalOverStep).some((p) => p.includes('e2e (pvuv): 上限顺序')))
+  // 直接执行的步骤（多空间）：步骤上限超出 job
+  const directOver = current.replace(/timeout-minutes: 22\n/, 'timeout-minutes: 40\n')
+  assert.ok(nightlyProblems(directOver).some((p) => p.includes('e2e-multi-tenant: 上限顺序')))
+})
