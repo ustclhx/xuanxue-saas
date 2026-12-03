@@ -27,7 +27,11 @@ const refundMail = (send: (message: EmailQueueMessage) => void) => {
   let queries = 0
   const query = {
     from: () => query,
-    where: () => Promise.resolve(queries++ === 0 ? [] : [{ site: 'west', locale: null }]),
+    // 依次为：是否已发送、申请人站点与语言、原订单币种
+    where: () =>
+      Promise.resolve(
+        [[], [{ site: 'west', locale: null }], [{ currency: 'USD' }]][queries++] ?? [],
+      ),
   }
   const db = {
     select: () => query,
