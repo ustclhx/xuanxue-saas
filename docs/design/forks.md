@@ -4,7 +4,9 @@
 
 ## 复制到 `packages/ui/src/project/` 的模板组件
 
-暂无。
+| 项目文件 | 来源模板文件 | 改动 | 来源 | 合并要点 |
+|---|---|---|---|---|
+| `packages/ui/src/project/theme.tsx`（经 `@xuanxue/ui/project` 导出 `ThemeToggle`、`themeInitScript`） | `packages/ui/src/components/theme.tsx` | 首帧脚本写 `<html data-theme-pref>` 并委托 `[data-theme-option]` 点击、同步 aria-pressed（水合前点击生效，水合后由 `data-theme-ready` 让出）；`useTheme` 以 `data-theme-pref` 为本页偏好（存储被拒绝时选择不丢）；首帧脚本可重复执行（已有本页偏好时直接返回）、按钮一插入即同步 aria-pressed（MutationObserver）；`ThemeToggle` 水合前不禁用，只对主题按钮抑制水合告警，水合前的选中底色由 `apps/web/src/styles/brand.css` 按 `data-theme-pref` 显示；常量与类型沿用模板 | 2026-12-03 手机验收建议 1：页面刚打开 1–4 秒主题选中项一律显示「System」、点击无效 | 采纳模板改动时对照模板版 diff 合入本副本；模板修好同一问题后删除副本、改回模板导出 |
 
 ## 模板文件中的项目挂载点
 

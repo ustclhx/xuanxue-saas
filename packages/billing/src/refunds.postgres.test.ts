@@ -16,7 +16,11 @@ import {
 import { eq, inArray } from 'drizzle-orm'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { applyBillingEvent, prepareBillingEvents } from './events.ts'
-import { flushRefundNotifications, notifyRefundRequest } from './notifications.ts'
+import {
+  flushRefundNotifications,
+  legacyRefundAmountText,
+  notifyRefundRequest,
+} from './notifications.ts'
 import type { NormalizedEvent, PaymentProvider, RefundInput } from './provider.ts'
 import {
   listRefundablePayments,
@@ -308,6 +312,21 @@ describe('trusted refund service on PostgreSQL', () => {
     })
     await approve(request.id, 10000)
     expect(remote.mock.calls[0]?.[0]).toMatchObject({ amount: 10000, currency: 'TWD' })
+    // 邮件金额按订单币种格式化：TWD 10000 最小单位 → NT$100（不是 100.00 USD）
+    const queue = { send: vi.fn(async () => {}) }
+    const mail = { db, queue, appName: () => 'Tests', supportEmail: () => 'support@example.test' }
+    await flushRefundNotifications(mail, { requestId: request.id })
+    expect(queue.send).toHaveBeenLastCalledWith(
+      expect.objectContaining({ props: expect.objectContaining({ amount: 'NT$100' }) }),
+    )
+    // 旧格式消息（写死 USD 标签）的消费端换算：按退款通知键查到原订单币种 TWD
+    expect(
+      await legacyRefundAmountText(db, {
+        idempotencyKey: `refund-notification:${request.id}:approved`,
+        amountMinor: 10000,
+        locale: 'en',
+      }),
+    ).toBe('NT$100')
   })
   it('persists partial approval before remote failure and retries the same immutable decision/key', async () => {
     const request = await submit()

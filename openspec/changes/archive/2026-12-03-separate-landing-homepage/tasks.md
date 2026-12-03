@@ -125,6 +125,8 @@
 - [x] 6.3 【用户】上线前一周内导出 Search Console 基线（design.md D9 的查询清单，近 28 天，两站），也可授权【Codex】在使用者已登录的浏览器中导出。验证：基线文件存入 `EVIDENCE_DIR`
 - [x] 6.4 【用户】审阅 6.1–6.3 证据，授权生产发布。验证：使用者在会话中确认
 - [x] 6.5 【协调者】随常规版本发布生产（与 `refresh-visual-system-warm` 同批或之后），确认 main 部署流水线成功、两站 `/api/health` 版本 SHA、发布流水线的 IndexNow 提交日志；【Codex】在 Search Console 提交站点地图，并对三个新工具页与 `/life-path-number` 请求编入索引。验证：发布记录、健康检查与 IndexNow 日志存入 `EVIDENCE_DIR`
-- [ ] 6.6 【Codex】上线两周后按 D9 对照基线检查：新 URL 收录、落地 URL、主词展示与排名、首页与工具页是否争同一查询。【协调者】把结论写入项目日志（`kb_journal`），未达标时提出内链与文案调整（不做首页跳转）。验证：对照表存入 `EVIDENCE_DIR`，日志条目存在
+- [x] 6.6 【Codex】上线两周后按 D9 对照基线检查：新 URL 收录、落地 URL、主词展示与排名、首页与工具页是否争同一查询。【协调者】把结论写入项目日志（`kb_journal`），未达标时提出内链与文案调整（不做首页跳转）。验证：对照表存入 `EVIDENCE_DIR`，日志条目存在
   - 2026-11-27 台账核对：v0.1.28 于 2026-11-18 上线，两周检查点约 2026-12-02，待执行
-- [ ] 6.7 【协调者】`redesign-home-chart-visuals` 归档后再归档本 change（`home-hub` 主规格须先存在）。验证：`openspec archive` 成功，主规格 `home-hub`、`eastern-tool-pages`、`numerology-pages`、`seo` 含本 change 的要求
+  - 2026-12-03 裁剪：两站 Google 曝光自 10-30 起整体近零（两站曝光排查，报告在 `codex-specs/xuanxue-saas/seo-drop-ganjiday/report.md`，仓库外），无法做按页的两周对照；搜索表现改由该排查跟进
+- [x] 6.7 【协调者】`redesign-home-chart-visuals` 归档后再归档本 change（`home-hub` 主规格须先存在）。验证：`openspec archive` 成功，主规格 `home-hub`、`eastern-tool-pages`、`numerology-pages`、`seo` 含本 change 的要求
+  - 2026-12-03：`redesign-home-chart-visuals` 已归档，本 change 随之归档
