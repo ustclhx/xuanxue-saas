@@ -44,28 +44,31 @@ export async function seedChatModel(
   const tag = `e2e-chat-${randomUUID().slice(0, 8)}`
   const modelId = newId()
   try {
-    const [workspace] = await sql`select id from organization where slug = ${slug}`
-    if (!workspace) throw new Error('Workspace fixture is missing')
-    const planId = newId()
-    const priceId = newId()
-    await sql`insert into plan (id,key,name,type,credits,features,sort,active)
-      values (${planId},${tag},'E2E chat','subscription',0,
-        ${sql.json({ ...DEFAULT_FREE_FEATURES, models: [tag] })},1000,false)`
-    await sql`insert into plan_price (id,plan_id,provider,provider_price_id,interval,amount,currency,active)
-      values (${priceId},${planId},'stripe',${`e2e:${priceId}`},'month',0,'usd',false)`
-    await sql`insert into subscription (id,workspace_id,plan_id,plan_price_id,provider,
-      provider_subscription_id,status,current_period_start,current_period_end,
-      cancel_at_period_end,canceled_at,last_event_at)
-      values (${newId()},${workspace.id},${planId},${priceId},'stripe',${`e2e:${planId}`},
-        'canceled',now(),now()+interval '1 day',true,now(),now())`
-    // 项目：离线 e2e 只为 anthropic 设置占位 Gateway，provider 由 playwright.config.ts 的 E2E_CHAT_PROVIDER 指定
-    const pricing = {
-      mode: 'per_call',
-      credits: 2,
-      limits: { maxInputTokens: 8000, maxOutputTokens: 2000 },
-    }
-    await sql`insert into ai_model (id,key,kind,provider,provider_model_id,pricing,min_plan_features,sort)
-      values (${modelId},${tag},'text',${provider},'gpt-fixture',${sql.json(pricing)},${sql.json([tag])},-1000)`
+    // 套餐、价格、订阅与模型一起写入：中途失败时不留下半套夹具
+    await sql.begin(async (tx) => {
+      const [workspace] = await tx`select id from organization where slug = ${slug}`
+      if (!workspace) throw new Error('Workspace fixture is missing')
+      const planId = newId()
+      const priceId = newId()
+      await tx`insert into plan (id,key,name,type,credits,features,sort,active)
+        values (${planId},${tag},'E2E chat','subscription',0,
+          ${tx.json({ ...DEFAULT_FREE_FEATURES, models: [tag] })},1000,false)`
+      await tx`insert into plan_price (id,plan_id,provider,provider_price_id,interval,amount,currency,active)
+        values (${priceId},${planId},'stripe',${`e2e:${priceId}`},'month',0,'usd',false)`
+      await tx`insert into subscription (id,workspace_id,plan_id,plan_price_id,provider,
+        provider_subscription_id,status,current_period_start,current_period_end,
+        cancel_at_period_end,canceled_at,last_event_at)
+        values (${newId()},${workspace.id},${planId},${priceId},'stripe',${`e2e:${planId}`},
+          'canceled',now(),now()+interval '1 day',true,now(),now())`
+      // 项目：离线 e2e 只为 anthropic 设置占位 Gateway，provider 由 playwright.config.ts 的 E2E_CHAT_PROVIDER 指定
+      const pricing = {
+        mode: 'per_call',
+        credits: 2,
+        limits: { maxInputTokens: 8000, maxOutputTokens: 2000 },
+      }
+      await tx`insert into ai_model (id,key,kind,provider,provider_model_id,pricing,min_plan_features,sort)
+        values (${modelId},${tag},'text',${provider},'gpt-fixture',${tx.json(pricing)},${tx.json([tag])},-1000)`
+    })
   } finally {
     await sql.end()
   }

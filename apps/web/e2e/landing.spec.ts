@@ -52,7 +52,11 @@ async function measure(browser: Browser, url: string, viewport: { width: number;
   const context = await browser.newContext({ viewport })
   const page = await context.newPage()
   await page.goto(url)
-  await expect(page.locator('[data-landing-block="today"]')).toHaveAttribute('data-today', 'ready')
+  // data-today 在今日两行的容器上（TodayLines，今日条与季节位共用，#294），不在区块 <section> 上
+  await expect(page.locator('[data-landing-block="today"] [data-today]')).toHaveAttribute(
+    'data-today',
+    'ready',
+  )
   await page.evaluate(() => document.fonts.ready)
   const filled = await stripMetrics(page)
   const filledText = await page.locator('[data-landing-block="today"]').innerText()

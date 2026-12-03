@@ -141,8 +141,9 @@ test('禁用脚本：牌义索引 78 条链接、牌义页 4 条延伸牌义、�
     await expect(cards.nth(18)).toHaveAttribute('href', '/tarot/cards/the-moon')
     await expect(page.locator('main section li').nth(18)).toHaveText('XVIIIThe Moon Tarot')
     await expect(cards.nth(22)).toHaveText('Ace of Wands Tarot')
+    // 指向三张牌入口页的锚文本为主词（content-growth-phase1 第 5 组，#270）
     await expect(page.locator('main header p a')).toHaveText([
-      'three-card tarot',
+      'free tarot reading',
       'card of the day',
     ])
     await expect(page.locator('main img')).toHaveCount(0)

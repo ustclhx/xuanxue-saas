@@ -1,7 +1,8 @@
 // biome-ignore-all lint/plugin: 运营通知在后台跨空间消费，只访问系统审计标记与设置。
 import { enabledCurrency, toMajor } from '@xuanxue/billing/currency'
 import { auditLog, type Database, dbSettingStore, getSetting } from '@xuanxue/db'
-import { AppError } from '@xuanxue/shared'
+import { AppError, isAppError } from '@xuanxue/shared'
+import { log } from '@xuanxue/shared/log'
 import { and, eq } from 'drizzle-orm'
 
 export interface OperationsEvent {
@@ -127,16 +128,20 @@ const configured = (channel: OperationsChannel, channels: OperationsChannels) =>
     ? Boolean(channels.telegramBotToken && channels.telegramChatId)
     : channel === 'discord'
       ? Boolean(channels.discordWebhookUrl)
-      : Boolean(channels.webhookUrl && channels.webhookSecret)
+      : Boolean(channels.webhookUrl)
 
-/** 通用 webhook 的 JSON 契约：结构化字段供接收端解析，text 与聊天渠道文案一致；id 供接收端去重。 */
+/**
+ * 通用 webhook 的 JSON 契约：结构化字段供接收端解析，text 与聊天渠道文案一致；id 供接收端去重。
+ * 密钥可选：接收端地址已含凭据（如 Orca 的 /hooks/<id>/<钥匙>）时留空，不带 Authorization 头——
+ * 同时带两份凭据会被 Orca 以 400 ambiguous_credential 拒收。
+ */
 function webhookRequest(channels: OperationsChannels, event: OperationsEvent, text: string) {
   const id = `${event.event}:${event.sourceId}`
   return {
     url: channels.webhookUrl,
     headers: {
       'content-type': 'application/json',
-      authorization: `Bearer ${channels.webhookSecret}`,
+      ...(channels.webhookSecret ? { authorization: `Bearer ${channels.webhookSecret}` } : {}),
       'idempotency-key': id,
     },
     body: { v: 1, id, ...event, text },
@@ -183,6 +188,7 @@ export async function sendOperationsChannel(
         }
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
+  let rejected: number | undefined
   try {
     const response = await fetch(request.url, {
       method: 'POST',
@@ -192,10 +198,22 @@ export async function sendOperationsChannel(
       headers: request.headers,
       body: JSON.stringify(request.body),
     })
+    // 4xx（408、429 除外）是渠道配置错误（凭据、地址），重试不会变好：标记为不可重试，
+    // 事件队列直接进死信，死信消费者也不再对同一坏渠道反复重投（events-dead-letter.ts）。
+    if (response.status >= 400 && response.status < 500 && ![408, 429].includes(response.status))
+      rejected = response.status
     if (!response.ok) throw new Error('HTTP failure')
     if (channel === 'telegram' && !((await response.json()) as { ok?: boolean }).ok)
       throw new Error('API failure')
   } catch {
+    if (rejected !== undefined) {
+      log.error('operations.channel_rejected', { channel, status: rejected })
+      throw new AppError(
+        `OPERATIONS_${channel.toUpperCase()}_REJECTED`,
+        `Operations ${channel} rejected the request; check the channel configuration`,
+        { status: 422 },
+      )
+    }
     throw new AppError(
       `OPERATIONS_${channel.toUpperCase()}_DELIVERY_FAILED`,
       `Operations ${channel} delivery failed`,
@@ -204,6 +222,11 @@ export async function sendOperationsChannel(
   } finally {
     clearTimeout(timer)
   }
+}
+
+/** 渠道配置错误（4xx，408、429 除外）：重试无意义 */
+export function isOperationsChannelRejected(error: unknown): boolean {
+  return isAppError(error) && /^OPERATIONS_[A-Z]+_REJECTED$/.test(error.code)
 }
 
 /** 各渠道分别记录成功，重试只重发尚未成功的渠道；终态失败进入持久死信；告警本身的失败由死信消费者独立重试。 */

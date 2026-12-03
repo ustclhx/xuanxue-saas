@@ -18,7 +18,8 @@
 1. 在 Grok Bot 的 routine 面板中创建或打开 webhook 触发的 routine，复制面板给出的 **Webhook URL**
    与 **sender key**（以面板显示为准，不要自行拼接地址）。
 2. 后台「HTTPS webhook」一栏：URL 填入 **Webhook URL**，key 填入 **Webhook key**，保存。
-   状态显示「已配置」即两项齐全；只填一项会显示「需同时配置地址与密钥」，不会投递。
+   key 可选：接收端地址已含凭据时（如 Orca 的 `/hooks/<hookId>/<钥匙>` 地址）**留空**，否则接收端会因收到两份凭据而拒收。
+   状态显示「已配置」即已填地址；只填 key 会显示「需配置地址」，不会投递。只清 key 用「只清除 Webhook 密钥」。
 3. 地址必须是公网域名的 `https://`，不带端口、用户名密码或 `#` 片段；IP 字面量、`localhost`、
    `.internal` / `.local` 等内网后缀会被拒绝。
 
@@ -27,7 +28,7 @@
 ```http
 POST <Webhook URL>
 Content-Type: application/json
-Authorization: Bearer <Webhook key>
+Authorization: Bearer <Webhook key>   ← 只在填了 key 时发送
 Idempotency-Key: <event>:<sourceId>
 
 {
@@ -44,11 +45,13 @@ Idempotency-Key: <event>:<sourceId>
 
 - `amount` 为最小货币单位整数；`workspaceId` / `amount` / `currency` 视事件可能缺省。
 - `text` 与 Telegram / Discord 的消息文案相同，可直接转发；结构化字段供 routine 自行解析。
-- 接收端应校验 `Authorization`，并按 `id`（或 `Idempotency-Key`）去重：队列重试与死信重放可能重复投递。
+- 填了 key 时接收端应校验 `Authorization`；无论哪种都应按 `id`（或 `Idempotency-Key`）去重：队列重试与死信重放可能重复投递。
 
 ## 失败与重试
 
-- 任意非 2xx（含 3xx，不跟随重定向）或 5 秒超时视为失败，消息以 503 语义进入队列重试，耗尽后进入死信。
+- 4xx（408、429 除外）视为渠道配置错误（`OPERATIONS_WEBHOOK_REJECTED`，日志 `operations.channel_rejected`）：
+  不重试，直接进死信；死信消费者告警时遇到同样的拒收，死信记录落库后即确认，不再每分钟重投。
+- 其余非 2xx（408、429、5xx、3xx，不跟随重定向）或 5 秒超时视为暂时失败，以 503 语义进入队列重试，耗尽后进入死信。
 - 每个渠道成功后写一条审计 `operations.sent.<telegram|discord|webhook>`（targetId 为 `<event>:<sourceId>`），
   重试只补发尚未成功的渠道。
 - 投递失败不影响触发告警的业务流程。排查时查 jobs 日志中的 `OPERATIONS_WEBHOOK_DELIVERY_FAILED`；

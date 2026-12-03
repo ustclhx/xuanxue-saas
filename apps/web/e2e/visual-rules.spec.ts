@@ -184,6 +184,13 @@ const foldTextElements = (page: Page) =>
     ).length
   })
 
+/**
+ * 手机导航面板：页头顶层 `<details>` 的最后一个。面板里的语言下拉也是 `<details>`（多语言 SEO 规范 ML-08，#251），
+ * 只取不嵌套在其他 `<details>` 里的那些，免得取到面板内的语言下拉。
+ */
+const mobileNavPanel = (page: Page) =>
+  page.locator('header').first().locator('details:not(details details)').last()
+
 /** 相邻顶层区块之间的间距（px）：<main> 下第一层容器里的各 <section> */
 const sectionGaps = (page: Page) =>
   page.evaluate(() => {
@@ -226,14 +233,14 @@ for (const target of PAGES) {
       )
       // 导航收进面板：手机页头里看不到桌面导航的链接
       await expect(header.locator('nav').first()).toBeHidden()
-      const menu = header.locator('details').last().locator('summary')
+      const menu = mobileNavPanel(page).locator(':scope > summary')
       await expect(menu).toBeVisible()
     })
 
     test('手机导航面板：点击展开，Esc 关闭并把焦点还给按钮', async ({ page }) => {
       await open(page, target, MOBILE)
-      const details = page.locator('header details').last()
-      const summary = details.locator('summary')
+      const details = mobileNavPanel(page)
+      const summary = details.locator(':scope > summary')
       await summary.click()
       await expect(details.locator('[data-slot="theme-toggle"]')).toBeVisible()
       await expect(details.locator('nav a').first()).toBeVisible()
