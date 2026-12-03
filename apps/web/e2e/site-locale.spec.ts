@@ -157,7 +157,10 @@ test('404 页保持 404 状态，按本站品牌与语言提供返回首页入�
       home: '간지데이 홈으로 돌아가기',
       href: '/ko',
     },
-    { url: `${east}/en/pricing`, lang: 'zh-Hant', home: '返回干支日首頁', href: '/zh-hant' },
+    // 外站语言前缀：东方站发布根路径英文后 /en/<英文页面> 改为 301 到无前缀地址（#262，
+    // /en/pricing 的单跳 301 由 dual-site-seo.spec.ts「两站分开经营：不属于本站的语言返回本站 404…」覆盖），
+    // 这里改用西方站独有的 es 前缀，仍是本站 404
+    { url: `${east}/es/pricing`, lang: 'zh-Hant', home: '返回干支日首頁', href: '/zh-hant' },
   ]
   for (const item of cases) {
     const { context, page } = await siteContext(browser, new URL(item.url).origin)
