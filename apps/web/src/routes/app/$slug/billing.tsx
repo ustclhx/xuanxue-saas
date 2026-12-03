@@ -458,8 +458,9 @@ function BillingPage() {
               <p data-testid="billing-payments-unavailable">{m.billing_payments_unavailable()}</p>
             )}
           {replacement && (
-            // Label 包住 Checkbox：整行（触屏上行高 44）都可点（模板 0.12.0，设计规范 §4 触控目标）
-            <Label htmlFor={confirmId} className="items-start font-normal">
+            // Label 包住 Checkbox：整行（触屏上行高 44）都可点（模板 0.12.0，设计规范 §4 触控目标）；
+            // 共享 Label 自带 leading-none，长确认文案在手机上折成多行时挤在一起，这里恢复正常行高
+            <Label htmlFor={confirmId} className="items-start font-normal leading-normal">
               <Checkbox
                 id={confirmId}
                 disabled={disabled}
