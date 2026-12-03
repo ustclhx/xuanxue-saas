@@ -157,6 +157,7 @@ describe('billing jobs', () => {
     expect(mocks.captures).toHaveBeenCalledWith(
       expect.objectContaining({ db, providers: {}, enabledProviders: ['stripe', 'paypal'] }),
       expect.any(Date),
+      { notify: expect.any(Function) },
     )
     expect(mocks.flush).toHaveBeenCalledOnce()
     mocks.subscription.mockResolvedValue({ processed: 0, failures: [{ error: 'secret=unsafe' }] })
@@ -169,6 +170,22 @@ describe('billing jobs', () => {
       cache: env.cache,
       db,
     })
+  })
+  it('sends pending-capture alerts to the operations queue', async () => {
+    const send = vi.fn()
+    const notice = {
+      event: 'payment.recovered',
+      sourceId: id,
+      workspaceId: id,
+      amount: 199,
+      currency: 'USD',
+    }
+    mocks.captures.mockImplementationOnce(async (_ctx, _now, options) => {
+      await options.notify(notice)
+      return { processed: 1, failures: [] }
+    })
+    await runBillingSchedule(BILLING_RETRY_CRON, { ...env, eventsQueue: { send } } as never)
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ v: 1, operations: [notice] }))
   })
   it('acks invalid envelopes without initializing providers or touching the database', async () => {
     const messages = [

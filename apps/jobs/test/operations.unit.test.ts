@@ -21,6 +21,9 @@ it('accepts the plain event types but rejects malformed envelopes and drops unre
     'payment.succeeded',
     'refund.requested',
     'webhook.failed',
+    'webhook.rejected',
+    'payment.recovered',
+    'payment.unrecorded',
     'reconciliation.failed',
     'admin.step_up.rescue',
   ]) {

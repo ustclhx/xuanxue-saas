@@ -144,12 +144,13 @@ type NormalizedEvent =
   - `canceled=true`：直接重定向回发起页。
   文案在 `apps/web/messages/<locale>/billing.json`（en、zh-Hant、zh-Hans、ko），语言优先取 `returnTo` 的语言前缀，其次按应用区现有解析。
 - **拒付恢复（retryUrl）**：capture 返回 `422` 且 issue 为 `INSTRUMENT_DECLINED` 时，`PayPalHttpError` 只解析 issue 名称（不携带响应正文），`confirmCheckout` 转为带 `retryUrl` 的领域错误；`retryUrl` 是同一订单的 approve 链接 `https://www.paypal.com/checkoutnow?token=<order id>`（Sandbox 为 `www.sandbox.paypal.com`）。服务层转成 `AppError('BILLING_PAYMENT_DECLINED')`，`safe()` 只对该错误码在 `ok:false` 结果中返回 `retryUrl`。其他 PayPal 错误仍统一为 `BILLING_UNAVAILABLE` 并记录脱敏日志。
-- **后台补 capture**：`runPendingCaptures(ctx, now)` 挂在 jobs `BILLING_RETRY_CRON`（默认档 `*/10 * * * *`；staging 与当前生产的 reduced 档并入 `*/30 * * * *`，见 [生产记录](runbooks/production-xuanxue.md)），与回调通知恢复、订阅补偿并列。扫描 `provider='paypal'`、`status='pending'`、创建于 `[now-72h, now-10min]` 的购买，每轮最多 50 条，先经 provider 现有的 `getOrder` 读取订单：
-  - `APPROVED`：调用不依赖用户身份的 `capturePurchase`，幂等键与回跳页相同（`capture:${purchase.id}`，透传为 `PayPal-Request-Id`），因此回跳页与后台并发也只扣一次；
-  - `COMPLETED`：跳过，由回调或补偿入账；
+- **后台补 capture 与补入账**（change `add-paypal-capture-fallback`）：`runPendingCaptures(ctx, now, { notify })` 挂在 jobs `BILLING_RETRY_CRON`（默认档 `*/10 * * * *`；staging 的 reduced 档并入 `*/30 * * * *`，见 [生产记录](runbooks/production-xuanxue.md)），与回调通知恢复、订阅补偿并列。扫描 `provider='paypal'`、`status='pending'`、创建超过 10 分钟的购买，每轮最多 50 条、按 `updated_at` 轮转（出错的行也刷新），先经 provider 的 `getOrder` 读取订单（快照带扣款编号 `providerPaymentId`）：
+  - 已扣款（capture `COMPLETED`）：扣款超过 10 分钟（`PENDING_CAPTURE_WEBHOOK_GRACE_MS`）仍未入账，说明回调没到或验签失败，用与 `PAYMENT.CAPTURE.COMPLETED` 回调同一个 `getPayment` 快照构造同一个 `payment.succeeded`，走 `applyBillingEvent` 入账发积分。事务内先取空间计费锁、再看该扣款是否已有付款记录，只有本次把订单变为已付款才写审计 `billing.paypal.cron_recorded` 并发运营告警 `payment.recovered`；付款与积分的唯一键保证回调先到、后到、同时到或重复运行都只入账一次。扣款不足 10 分钟时只刷新轮转时间等回调；
+  - `APPROVED`（未满 72 小时）：调用不依赖用户身份的 `capturePurchase`，幂等键与回跳页相同（`capture:${purchase.id}`，透传为 `PayPal-Request-Id`），因此回跳页与后台并发也只扣一次；
   - `CREATED` / `PAYER_ACTION_REQUIRED` 超过 3 小时、`VOIDED` 或订单 404：条件更新（`WHERE status='pending'`）为 `failed`；
-  - 超过 72 小时仍 pending：一律标记 `failed`。
-  阈值集中定义为常量，Sandbox 验收后按实际过期行为调整。`CHECKOUT.ORDER.APPROVED` 回调仍只做关联（`checkout.completed`），不在事务内发起远端 capture。不新增迁移。
+  - 超过 72 小时：同样先查平台。已扣款的补入账；扣款处理中（capture `PENDING`）继续等；其余标记 `failed`，已批准的也不再补 capture；
+  - 查询失败（非 404）：不标记失败，下一轮再查；超过 72 小时的订单写审计 `billing.paypal.unrecorded` 并发 `payment.unrecorded`。补入账失败（如金额不符）同样保持 pending 并发 `payment.unrecorded`。这两类告警每个购买只发一次。
+  阈值集中定义为常量。`CHECKOUT.ORDER.APPROVED` 回调仍只做关联（`checkout.completed`），不在事务内发起远端 capture。不新增迁移。
 - **live 积分包激活**：`billing:sync` 仍只允许 `BILLING_SYNC_MODE=test`。生产用 `pnpm billing:activate-packs`（`packages/billing/scripts/activate-credit-packs.ts`，调用 `catalog.ts` 的 `activateCreditPackMappings(db, 'paypal')`）：只在数据库内把当前目录中每个 `credit_pack` 的 PayPal 价格设为 `paypal:credit_pack:{priceId}`（复用 PayPal 模块导出的 `creditPackId`），`active` 取 `plan.active`；不在当前目录元组中的旧 PayPal 积分包价格设为 inactive 并保留映射；跳过订阅价格；不构造 PayPal transport、不发起网络请求。目标库 URL 由进程环境显式注入（同 seed），且必须设置 `BILLING_ACTIVATE_CONFIRM=<数据库名>` 与目标库名一致，输出变更条数、不输出连接串；重复执行报告 0 处变更。脚本名以 C 组实现合并后的 `package.json` 为准。
 - **生产配置**：web 与 jobs 的 production `vars` 设置 `PAYMENT_MODE: "live"`，`check-wrangler-envs.mjs` 断言之；生产 secret 检查复用 `getSecretRequirements()`，只启用 PayPal 时 web 与 jobs 各要求 `PAYPAL_CLIENT_ID` / `PAYPAL_CLIENT_SECRET` / `PAYPAL_WEBHOOK_ID`，不要求 Stripe。只有 live 模式而缺凭据时 provider 不可用，定价页降级为「即将开放」。
 
@@ -229,6 +230,9 @@ Creem / Paddle / Polar 各实现一个 Provider，`capabilities.merchantOfRecord
   `BILLING_CURRENCY_MISMATCH`）在 `webhook_event.error` 中以错误码开头记录，整笔回滚、不入账也不发积分；
   `processWebhook` 返回 `retryable: false`，HTTP 入口经运营通知队列发 `webhook.failed` 告警后返回 200，
   平台不再重投。运营人工核实（如退款或修正配置）后，可在后台重放。
+- **入库前被拒**：带签名头却验签不通过（400），或验签前置条件 / 验签接口失败（intake，500）时，回调不入库，
+  HTTP 入口除日志外发 `webhook.rejected` 告警，sourceId 为 `<服务商>:<verify|intake>:<UTC 日>`，每天每类一条；
+  不带签名头的请求（`WebhookVerificationError.missingSignature`）只记日志。PayPal 已扣款的订单由后台补入账兜底。
 
 **乱序处理**：订阅状态更新以 `occurredAt` / 平台对象的最新状态为准；收到较旧事件时不覆盖较新状态。必要时通过 API 拉取最新对象（`reconcile`）。
 

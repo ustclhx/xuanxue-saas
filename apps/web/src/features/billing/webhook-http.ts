@@ -111,7 +111,8 @@ export async function handleBillingWebhook(
     // 只记录脱敏后的类型、状态码、错误码与消息，便于不开实时 tail 也能区分权限、验签与登记失败。
     // 外层异常发生在业务处理之前：验签失败为 verify，其余（规范化、登记）归为 intake。
     const diagnostics = billingErrorDiagnostics(error)
-    if (error instanceof WebhookVerificationError)
+    const stage = error instanceof WebhookVerificationError ? 'verify' : 'intake'
+    if (stage === 'verify')
       log.warn('billing.webhook_rejected', {
         provider: providerId,
         stage: 'verify',
@@ -119,6 +120,17 @@ export async function handleBillingWebhook(
       })
     else
       log.error('billing.webhook_failed', { provider: providerId, stage: 'intake', ...diagnostics })
+    // 回调没有入库，付款只能靠补扣款任务查询平台后入账：告警提醒检查回调配置。
+    // 请求未经验证，不带任何请求内容；按「服务商 + 阶段 + UTC 日」去重。
+    // 没带签名头的请求不是平台发的（扫描器等），只记日志不告警。
+    if (!(error instanceof WebhookVerificationError && error.missingSignature))
+      await enqueueOperations(
+        { send: (message) => options.queue.send(message) },
+        {
+          event: 'webhook.rejected',
+          sourceId: `${providerId}:${stage}:${new Date().toISOString().slice(0, 10)}`,
+        },
+      )
     return new Response(
       error instanceof WebhookVerificationError ? 'Invalid signature' : 'Processing failed',
       { status: error instanceof WebhookVerificationError ? 400 : 500 },

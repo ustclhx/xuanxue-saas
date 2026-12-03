@@ -10,6 +10,9 @@ export interface OperationsEvent {
     | 'payment.succeeded'
     | 'refund.requested'
     | 'webhook.failed'
+    | 'webhook.rejected'
+    | 'payment.recovered'
+    | 'payment.unrecorded'
     | 'reconciliation.failed'
     | 'queue.dead_letter'
     | 'ops.bulk_job.guard_tripped'
@@ -31,6 +34,9 @@ const events = new Set([
   'payment.succeeded',
   'refund.requested',
   'webhook.failed',
+  'webhook.rejected',
+  'payment.recovered',
+  'payment.unrecorded',
   'reconciliation.failed',
   'queue.dead_letter',
   'ops.bulk_job.guard_tripped',
@@ -113,6 +119,13 @@ const labels = {
   'payment.succeeded': 'New payment',
   'refund.requested': 'New refund request',
   'webhook.failed': 'Webhook processing failed',
+  // 回调进不了库（验签失败等）时付款只能靠补扣款任务向平台查询后入账，这条告警提醒先查回调配置
+  'webhook.rejected':
+    'Payment webhook rejected before processing (signature check or intake failed); check the webhook configuration. Paid PayPal orders are still recorded by the pending-capture job',
+  'payment.recovered':
+    'PayPal captured a payment but no payment webhook was recorded; the pending-capture job granted the credits. Check the PayPal webhook',
+  'payment.unrecorded':
+    'PayPal order may be paid but could not be recorded; the purchase stays pending. Manual check needed',
   'reconciliation.failed': 'Reconciliation failed',
   'queue.dead_letter': 'Events queue dead letter',
   'ops.bulk_job.guard_tripped': 'Bulk job guard tripped; nothing unsafe was deleted or sent',

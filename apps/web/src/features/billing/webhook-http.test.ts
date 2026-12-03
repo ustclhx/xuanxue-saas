@@ -52,6 +52,47 @@ it('rejects invalid signatures but keeps transport and business failure retryabl
   process.mockResolvedValueOnce({ status: 'failed' } as WebhookResult)
   expect((await handleBillingWebhook(request(), 'stripe', options)).status).toBe(500)
 })
+it('alerts operations when a delivery is rejected before processing, deduplicated per provider, stage and UTC day', async () => {
+  vi.useFakeTimers({ now: new Date('2026-12-03T23:59:00Z'), toFake: ['Date'] })
+  try {
+    const send = vi.fn()
+    const both = {
+      ...options,
+      providers: { stripe: { id: 'stripe' }, paypal: { id: 'paypal' } } as BillingProviders,
+      queue: { send },
+    }
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    process.mockRejectedValueOnce(new WebhookVerificationError('invalid'))
+    expect((await handleBillingWebhook(request(), 'paypal', both)).status).toBe(400)
+    // 验签前置条件或验签接口失败：回调同样没入库，状态码保持可重试
+    process.mockRejectedValueOnce(new Error('PayPal webhook ID is not configured'))
+    expect((await handleBillingWebhook(request(), 'paypal', both)).status).toBe(500)
+    process.mockRejectedValueOnce(new WebhookVerificationError('invalid'))
+    expect((await handleBillingWebhook(request(), 'stripe', both)).status).toBe(400)
+    expect(send.mock.calls.map(([message]) => message.operations)).toEqual([
+      [{ event: 'webhook.rejected', sourceId: 'paypal:verify:2026-12-03' }],
+      [{ event: 'webhook.rejected', sourceId: 'paypal:intake:2026-12-03' }],
+      [{ event: 'webhook.rejected', sourceId: 'stripe:verify:2026-12-03' }],
+    ])
+    // 没带签名头的请求不是平台发的：照常 400，只记日志不告警
+    process.mockRejectedValueOnce(
+      new WebhookVerificationError('Missing PayPal transmission header', {
+        missingSignature: true,
+      }),
+    )
+    expect((await handleBillingWebhook(request(), 'paypal', both)).status).toBe(400)
+    expect(send).toHaveBeenCalledTimes(3)
+    // 告警入队失败不改变回调应答
+    send.mockRejectedValueOnce(new Error('Queue unavailable'))
+    process.mockRejectedValueOnce(new WebhookVerificationError('invalid'))
+    expect((await handleBillingWebhook(request(), 'paypal', both)).status).toBe(400)
+    warn.mockRestore()
+    error.mockRestore()
+  } finally {
+    vi.useRealTimers()
+  }
+})
 it('acknowledges committed payments even when post-commit queue delivery needs recovery', async () => {
   process.mockResolvedValueOnce({
     status: 'processed',

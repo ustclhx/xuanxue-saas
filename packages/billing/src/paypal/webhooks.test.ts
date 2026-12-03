@@ -184,7 +184,10 @@ describe('PayPal verified webhook normalization', () => {
           request(),
           JSON.stringify(event('BILLING.SUBSCRIPTION.ACTIVATED', { id: 'I-SUB' })),
         ),
-      ).rejects.toThrow('verification failed')
+      ).rejects.toMatchObject({
+        message: expect.stringContaining('verification failed'),
+        missingSignature: false,
+      })
       h.done()
     },
   )
@@ -193,7 +196,11 @@ describe('PayPal verified webhook normalization', () => {
     for (const header of Object.keys(headers)) {
       const values = { ...headers }
       delete values[header as keyof typeof headers]
-      await expect(h.provider.verifyWebhook(request(values), '{}')).rejects.toThrow('Missing')
+      // 缺签名头单独标记：入口只记日志不告警
+      await expect(h.provider.verifyWebhook(request(values), '{}')).rejects.toMatchObject({
+        message: expect.stringContaining('Missing'),
+        missingSignature: true,
+      })
     }
     const { webhookId: _webhookId, ...withoutWebhook } = h.options
     await expect(

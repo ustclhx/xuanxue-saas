@@ -240,7 +240,10 @@ export function createStripeProvider(options: StripeProviderOptions): PaymentPro
     ...createStripeSnapshots(stripe),
     async verifyWebhook(request, rawBody) {
       const signature = request.headers.get('stripe-signature')
-      if (!signature) throw new WebhookVerificationError('Missing Stripe-Signature header')
+      if (!signature)
+        throw new WebhookVerificationError('Missing Stripe-Signature header', {
+          missingSignature: true,
+        })
       let event: Stripe.Event
       try {
         event = await stripe.webhooks.constructEventAsync(

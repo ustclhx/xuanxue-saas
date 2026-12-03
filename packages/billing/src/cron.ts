@@ -54,7 +54,7 @@ import {
   subscriptionMonthAnchor,
 } from './events.ts'
 import { PayPalHttpError } from './paypal/transport.ts'
-import type { NormalizedEvent } from './provider.ts'
+import type { NormalizedEvent, OrderSnapshot, PaymentSnapshot } from './provider.ts'
 import { type BillingServiceContext, capturePurchase } from './services.ts'
 
 export interface CronFailure {
@@ -550,33 +550,114 @@ export async function clearResolvedRefundContacts(
 export const PENDING_CAPTURE_MIN_AGE_MS = 10 * 60_000
 export const PENDING_CAPTURE_UNAPPROVED_MS = 3 * 3_600_000
 export const PENDING_CAPTURE_MAX_AGE_MS = 72 * 3_600_000
+/**
+ * 扣款后付款回调通常几分钟内到达（预发实测可延迟 2 分钟以上）。扣款超过这段时间本地仍未入账，
+ * 才由本任务按平台扣款补入账并告警，避免正常付款被当成回调丢失。
+ */
+export const PENDING_CAPTURE_WEBHOOK_GRACE_MS = 10 * 60_000
 export const PENDING_CAPTURE_LIMIT = 50
+/** 本任务按平台扣款补入账的审计动作（每个购买至多一条，与入账同一事务提交） */
+export const PENDING_CAPTURE_RECORDED_ACTION = 'billing.paypal.cron_recorded'
+/** 平台可能已扣款而本地无法入账的审计动作；每个购买只记一次，同时只告警一次 */
+export const PENDING_CAPTURE_UNRECORDED_ACTION = 'billing.paypal.unrecorded'
+
+/** 运营告警：sourceId 为购买 ID，运营通知按「事件 + sourceId」去重，同一订单每种告警只送一次 */
+export interface PendingCaptureNotice {
+  event: 'payment.recovered' | 'payment.unrecorded'
+  sourceId: string
+  workspaceId: string
+  amount: number
+  currency: string
+}
 
 export interface PendingCaptureResult extends CronResult {
   captured: number
+  /** 平台已扣款、本地仍待付款，由本任务补入账的购买数 */
+  recorded: number
   failedPurchases: number
 }
 
+type PendingPurchase = typeof purchase.$inferSelect
+
 /**
- * 已批准未 capture 的 PayPal 一次性订单由后台补 capture（design D4）。
+ * 按平台扣款补入账：与 PAYMENT.CAPTURE.COMPLETED 回调用同一个远端快照函数（getPayment）生成同一个
+ * payment.succeeded 事件，走同一条入账路径。付款按平台扣款编号唯一、积分按付款唯一，且都在空间计费锁内，
+ * 所以回调先到、本任务先到、两者同时到或重复运行，都只入账一次、只发一次积分。
+ */
+async function recordCapturedPurchase(
+  ctx: BillingServiceContext,
+  row: PendingPurchase,
+  paid: PaymentSnapshot,
+) {
+  if (paid.kind !== 'one_time' || paid.providerOrderId !== row.providerOrderId)
+    throw new Error('PayPal capture does not belong to this purchase')
+  const event: NormalizedEvent = {
+    provider: 'paypal',
+    type: 'payment.succeeded',
+    occurredAt: paid.paidAt,
+    payment: paid,
+    raw: paid.raw,
+  }
+  const prepared = await prepareBillingEvents([event], ctx.db, ctx.providers)
+  return ctx.db.transaction(async (tx) => {
+    // 先取空间计费锁（与回调同一把，可重入）：并发的回调要么已提交、要么等本事务结束，入账前检查才可靠
+    await lockWorkspaceBilling(tx, row.workspaceId)
+    const [before] = await tx
+      .select({ id: payment.id })
+      .from(payment)
+      .where(
+        and(eq(payment.provider, 'paypal'), eq(payment.providerPaymentId, paid.providerPaymentId)),
+      )
+    await applyBillingEvent(tx, event, prepared)
+    const [after] = await tx
+      .select({ status: purchase.status })
+      .from(purchase)
+      .where(eq(purchase.id, row.id))
+    // 只有本任务把待付款改为已入账时才记审计并告警；回调已先入账（另一事务刚提交）时什么也不报
+    if (before || after?.status !== 'paid') return false
+    await tx.insert(auditLog).values({
+      workspaceId: row.workspaceId,
+      action: PENDING_CAPTURE_RECORDED_ACTION,
+      targetType: 'purchase',
+      targetId: row.id,
+      meta: {
+        providerOrderId: row.providerOrderId,
+        providerPaymentId: paid.providerPaymentId,
+        amount: paid.amount,
+        currency: paid.currency,
+        paidAt: paid.paidAt.toISOString(),
+      },
+    })
+    return true
+  })
+}
+
+/**
+ * 已批准未 capture 的 PayPal 一次性订单由后台补 capture（design D4）；平台已扣款而本地仍待付款
+ * （付款回调没到或验签失败）时按平台扣款补入账并告警。
  * 远端调用都在事务外；标记 failed 一律带 `status='pending'` 条件，不覆盖已入账的购买。
+ * 超过 72 小时的订单判失败前也先查一次平台：已扣款的补入账，查询失败的保持待付款、下一轮再查。
  * 每轮按 updated_at 轮转，已检查的行刷新 updated_at，等待回调的订单不会挤占后续批次。
  */
 export async function runPendingCaptures(
   ctx: BillingServiceContext,
   now = new Date(),
-  options: CronOptions & { limit?: number } = {},
+  options: CronOptions & {
+    limit?: number
+    /** 运营告警投递（jobs 接 events 队列）；投递失败不影响入账结果 */
+    notify?: (notice: PendingCaptureNotice) => Promise<void>
+  } = {},
 ): Promise<PendingCaptureResult> {
   const result: PendingCaptureResult = {
     processed: 0,
     failures: [],
     captured: 0,
+    recorded: 0,
     failedPurchases: 0,
   }
   const provider = ctx.providers.paypal
   if (!ctx.enabledProviders.includes('paypal') || provider?.id !== 'paypal') return result
   const limit = options.limit ?? PENDING_CAPTURE_LIMIT
-  const oldest = new Date(now.getTime() - PENDING_CAPTURE_MAX_AGE_MS)
   const markFailed = async (id: string) => {
     const updated = await ctx.db
       .update(purchase)
@@ -585,19 +666,33 @@ export async function runPendingCaptures(
       .returning({ id: purchase.id })
     result.failedPurchases += updated.length
   }
-  // 超过 72 小时仍待付款的订单不再查询远端，直接标记失败
-  const expired = await ctx.db
-    .update(purchase)
-    .set({ status: 'failed' })
-    .where(
-      and(
-        eq(purchase.provider, 'paypal'),
-        eq(purchase.status, 'pending'),
-        lt(purchase.createdAt, oldest),
-      ),
-    )
-    .returning({ id: purchase.id })
-  result.failedPurchases += expired.length
+  const notice = (event: PendingCaptureNotice['event'], row: PendingPurchase) =>
+    options.notify?.({
+      event,
+      sourceId: row.id,
+      workspaceId: row.workspaceId,
+      amount: row.amount,
+      currency: row.currency,
+    })
+  // 每个购买只记一次、告警一次；之后每轮重试失败只写通用失败审计，不再刷屏
+  const unrecorded = async (row: PendingPurchase, error: unknown) => {
+    const [existing] = await ctx.db
+      .select({ id: auditLog.id })
+      .from(auditLog)
+      .where(
+        and(eq(auditLog.action, PENDING_CAPTURE_UNRECORDED_ACTION), eq(auditLog.targetId, row.id)),
+      )
+      .limit(1)
+    if (existing) return
+    await ctx.db.insert(auditLog).values({
+      workspaceId: row.workspaceId,
+      action: PENDING_CAPTURE_UNRECORDED_ACTION,
+      targetType: 'purchase',
+      targetId: row.id,
+      meta: { providerOrderId: row.providerOrderId, error: billingErrorMessage(error) },
+    })
+    await notice('payment.unrecorded', row)
+  }
   const rows = await ctx.db
     .select()
     .from(purchase)
@@ -605,27 +700,50 @@ export async function runPendingCaptures(
       and(
         eq(purchase.provider, 'paypal'),
         eq(purchase.status, 'pending'),
-        gte(purchase.createdAt, oldest),
         lte(purchase.createdAt, new Date(now.getTime() - PENDING_CAPTURE_MIN_AGE_MS)),
       ),
     )
     .orderBy(asc(purchase.updatedAt), asc(purchase.id))
     .limit(limit)
   for (const row of rows) {
+    const age = now.getTime() - row.createdAt.getTime()
+    const expired = age > PENDING_CAPTURE_MAX_AGE_MS
     try {
-      let remoteStatus: string | undefined
+      let order: OrderSnapshot
       try {
-        remoteStatus = (await provider.getOrder(row.providerOrderId)).remoteStatus
+        order = await provider.getOrder(row.providerOrderId)
       } catch (error) {
         if (error instanceof PayPalHttpError && error.status === 404) {
           await markFailed(row.id)
           result.processed++
           continue
         }
+        // 查询失败不判失败：订单保持待付款、下一轮再查；到期仍无法确认的提醒人工核对
+        if (expired) await unrecorded(row, error)
         throw error
       }
-      const age = now.getTime() - row.createdAt.getTime()
-      if (remoteStatus === 'APPROVED') {
+      // 已有扣款但还在处理中（如电子支票清算，可能超过 72 小时）：钱可能在路上，不判失败，继续等
+      const settling = order.status === 'pending' && Boolean(order.providerPaymentId)
+      const capturedId = order.status === 'paid' ? order.providerPaymentId : null
+      if (capturedId) {
+        const paid = await provider.getPayment({ kind: 'one_time', providerPaymentId: capturedId })
+        if (now.getTime() - paid.paidAt.getTime() >= PENDING_CAPTURE_WEBHOOK_GRACE_MS) {
+          let recorded: boolean
+          try {
+            recorded = await recordCapturedPurchase(ctx, row, paid)
+          } catch (error) {
+            await unrecorded(row, error)
+            throw error
+          }
+          if (recorded) {
+            result.recorded++
+            await notice('payment.recovered', row)
+          }
+          result.processed++
+          continue
+        }
+        // 扣款不足宽限时间：等回调，落到下方刷新轮转时间
+      } else if (!expired && order.remoteStatus === 'APPROVED') {
         try {
           await capturePurchase(ctx, row)
           result.captured++
@@ -634,21 +752,28 @@ export async function runPendingCaptures(
           if (!(error instanceof AppError && error.code === 'BILLING_PAYMENT_DECLINED')) throw error
         }
       } else if (
-        remoteStatus === 'VOIDED' ||
+        // 超过 72 小时仍未扣款的不再补 capture，与原规则一致
+        (expired && !settling) ||
+        order.remoteStatus === 'VOIDED' ||
         (age > PENDING_CAPTURE_UNAPPROVED_MS &&
-          (remoteStatus === 'CREATED' || remoteStatus === 'PAYER_ACTION_REQUIRED'))
+          (order.remoteStatus === 'CREATED' || order.remoteStatus === 'PAYER_ACTION_REQUIRED'))
       ) {
         await markFailed(row.id)
         result.processed++
         continue
       }
-      // COMPLETED 等状态由付款回调或补偿入账；只刷新轮转时间
+      // 刚扣款、回调可能还在路上，或扣款处理中：只刷新轮转时间
       await ctx.db
         .update(purchase)
         .set({ updatedAt: now })
         .where(and(eq(purchase.id, row.id), eq(purchase.status, 'pending')))
       result.processed++
     } catch (error) {
+      // 刷新轮转时间：持续失败的订单不占住每轮名额
+      await ctx.db
+        .update(purchase)
+        .set({ updatedAt: now })
+        .where(and(eq(purchase.id, row.id), eq(purchase.status, 'pending')))
       await failed(ctx.db, result, options, 'pending_capture', row.workspaceId, row.id, error)
     }
   }

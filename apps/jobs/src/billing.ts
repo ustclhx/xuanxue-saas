@@ -209,6 +209,7 @@ interface BillingJobContext {
   billing: BillingContext | undefined
   now: Date
   alert: (failure: CronFailure) => Promise<void>
+  eventsQueue: QueueProducer<unknown> | undefined
 }
 type BillingJob = BulkJobDefinition<BillingJobContext, JobResult & WithGuard> & {
   readonly cron: string
@@ -311,12 +312,14 @@ export const BILLING_JOBS: readonly BillingJob[] = [
         capUnit: '个待 capture 订单',
         order: 'updated_at 升序，再按 ID',
         timeGuard:
-          '应用时钟；只查询创建 10 分钟至 72 小时内的待付款 PayPal 订单，超过 72 小时的只在本地标记失败、不调用平台',
+          '应用时钟；只查询创建超过 10 分钟的待付款 PayPal 订单；超过 72 小时的先查一次平台，已扣款的补入账，未扣款的标记失败、不再补 capture',
       },
       run: (c) =>
         runPendingCaptures(
           { ...payments(c), enabledProviders: templateConfig.billing.providers },
           c.now,
+          // 已扣款未入账的补入账与无法入账都告警；sourceId 为购买 ID，同一订单每种只送一次
+          { notify: (notice) => enqueueOperations(c.eventsQueue, [notice]) },
         ),
     }),
     cron: BILLING_RETRY_CRON,
@@ -406,6 +409,7 @@ export async function runBillingSchedule(
     billing,
     now,
     alert: alerts.alert,
+    eventsQueue: env.eventsQueue,
   }
   const jobs = BILLING_JOBS.filter(
     (job) => job.cron === cron && job.requires.every((feature) => features[feature]),

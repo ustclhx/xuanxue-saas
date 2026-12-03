@@ -13,9 +13,15 @@ import {
   user,
   webhookEvent,
 } from '@xuanxue/db'
-import { eq, inArray } from 'drizzle-orm'
+import { and, eq, inArray } from 'drizzle-orm'
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { PENDING_CAPTURE_LIMIT, runPendingCaptures } from './cron.ts'
+import {
+  PENDING_CAPTURE_LIMIT,
+  PENDING_CAPTURE_RECORDED_ACTION,
+  PENDING_CAPTURE_UNRECORDED_ACTION,
+  type PendingCaptureNotice,
+  runPendingCaptures,
+} from './cron.ts'
 import { createBillingEventHandler } from './events.ts'
 import { createPayPalProvider } from './paypal/index.ts'
 import { processWebhook } from './pipeline.ts'
@@ -35,11 +41,22 @@ const id = () => crypto.randomUUID()
 const now = new Date('2026-10-26T12:00:00Z')
 const minutes = (value: number) => new Date(now.getTime() - value * 60_000)
 
-type Remote = { status?: number; order?: string; onGet?: () => Promise<void> }
+type Remote = {
+  status?: number
+  order?: string
+  onGet?: () => Promise<void>
+  /** 扣款时间；缺省为 now（未过回调宽限） */
+  capturedAt?: Date
+  /** 订单查询失败的状态码（如 503），不同于订单不存在的 404 */
+  getStatus?: number
+  /** 扣款状态；缺省 COMPLETED */
+  captureStatus?: string
+}
 let ws: string, uid: string, pid: string, pp: string
 let remote: Map<string, Remote>
 let captures: { orderId: string; requestId: string | null }[]
 let gets: string[]
+let paymentGets: string[]
 let ctx: BillingServiceContext
 
 // 离线 PayPal：只模拟 OAuth、订单 GET 与 capture，不发起真实网络请求
@@ -47,6 +64,12 @@ const fetchMock: typeof fetch = async (input, init) => {
   const path = new URL(String(input)).pathname
   if (path === '/v1/oauth2/token')
     return Response.json({ access_token: 'offline-token', expires_in: 3600 })
+  const capture = /^\/v2\/payments\/captures\/CAP([A-Z0-9]+)$/.exec(path)
+  if (capture) {
+    const orderId = capture[1] ?? ''
+    paymentGets.push(orderId)
+    return Response.json(captureBody(orderId, remote.get(orderId)))
+  }
   const match = /^\/v2\/checkout\/orders\/([A-Z0-9]+)(\/capture)?$/.exec(path)
   const orderId = match?.[1] ?? ''
   const state = remote.get(orderId)
@@ -64,8 +87,8 @@ const fetchMock: typeof fetch = async (input, init) => {
   }
   gets.push(orderId)
   await state?.onGet?.()
+  if (state?.getStatus) return Response.json({}, { status: state.getStatus })
   if (!state || state.status === 404) return Response.json({}, { status: 404 })
-  const amount = { currency_code: 'USD', value: '0.99' }
   return Response.json({
     id: orderId,
     status: state.order,
@@ -74,22 +97,21 @@ const fetchMock: typeof fetch = async (input, init) => {
         amount,
         // 已完成的订单带 capture；未完成的订单没有 payments
         ...(state.order === 'COMPLETED'
-          ? {
-              payments: {
-                captures: [
-                  {
-                    id: `CAP${orderId}`,
-                    status: 'COMPLETED',
-                    amount,
-                    create_time: now.toISOString(),
-                  },
-                ],
-              },
-            }
+          ? { payments: { captures: [captureBody(orderId, state)] } }
           : {}),
       },
     ],
   })
+}
+const amount = { currency_code: 'USD', value: '0.99' }
+function captureBody(orderId: string, state: Remote | undefined) {
+  return {
+    id: `CAP${orderId}`,
+    status: state?.captureStatus ?? 'COMPLETED',
+    amount,
+    create_time: (state?.capturedAt ?? now).toISOString(),
+    supplementary_data: { related_ids: { order_id: orderId } },
+  }
 }
 
 async function seedPurchase(
@@ -129,6 +151,7 @@ beforeEach(async () => {
   remote = new Map()
   captures = []
   gets = []
+  paymentGets = []
   await db
     .insert(user)
     .values({ site: 'west', id: uid, name: 'Owner', email: `${uid}@test.example` })
@@ -240,8 +263,8 @@ describe('pending PayPal captures on PostgreSQL', () => {
       expect(await statusOf(row.purchaseId)).toBe('failed')
     expect(await statusOf(fresh.purchaseId)).toBe('pending')
     expect(await statusOf(young.purchaseId)).toBe('pending')
-    // 超过 72 小时与不足 10 分钟的订单都不查询远端
-    expect(gets).not.toContain(expired.orderId)
+    // 超过 72 小时的订单判失败前先查一次平台，未扣款才判失败且不再补 capture；不足 10 分钟的不查询
+    expect(gets).toContain(expired.orderId)
     expect(gets).not.toContain(young.orderId)
     expect(captures).toEqual([])
   })
@@ -265,9 +288,9 @@ describe('pending PayPal captures on PostgreSQL', () => {
   it('bounds each round and rotates through waiting orders', async () => {
     expect(PENDING_CAPTURE_LIMIT).toBe(50)
     const rows = [
-      await seedPurchase(minutes(40), 'COMPLETED'),
-      await seedPurchase(minutes(30), 'COMPLETED'),
-      await seedPurchase(minutes(20), 'COMPLETED'),
+      await seedPurchase(minutes(40), 'CREATED'),
+      await seedPurchase(minutes(30), 'CREATED'),
+      await seedPurchase(minutes(20), 'CREATED'),
     ]
     await runPendingCaptures(ctx, now, { limit: 2 })
     expect(gets).toEqual([rows[0]?.orderId, rows[1]?.orderId])
@@ -299,7 +322,8 @@ describe('pending PayPal captures on PostgreSQL', () => {
   })
 
   it('restores a scan-failed purchase to paid when the verified capture arrives, granting once', async () => {
-    const late = await seedPurchase(minutes(73 * 60), 'COMPLETED')
+    // 平台一时查不到订单（404）被判失败，之后验签通过的扣款回调到达
+    const late = await seedPurchase(minutes(73 * 60), null)
     await runPendingCaptures(ctx, now)
     expect(await statusOf(late.purchaseId)).toBe('failed')
     const event: NormalizedEvent = {
@@ -356,5 +380,247 @@ describe('pending PayPal captures on PostgreSQL', () => {
     const result = await runPendingCaptures({ ...ctx, enabledProviders: ['stripe'] }, now)
     expect(result).toMatchObject({ processed: 0, captured: 0, failures: [] })
     expect(gets).toEqual([])
+  })
+})
+
+describe('PayPal captured but not recorded locally', () => {
+  let notices: PendingCaptureNotice[]
+  let deliveries: string[]
+  const notify = async (notice: PendingCaptureNotice) => {
+    notices.push(notice)
+  }
+  beforeEach(() => {
+    notices = []
+    deliveries = []
+  })
+  afterEach(async () => {
+    if (deliveries.length)
+      await db.delete(webhookEvent).where(inArray(webhookEvent.providerEventId, deliveries))
+  })
+  /** 模拟验签通过的 PAYMENT.CAPTURE.COMPLETED：事件与生产回调一样来自远端扣款快照 */
+  async function deliverWebhook(orderId: string) {
+    const paypal = ctx.providers.paypal
+    if (!paypal) throw new Error('PayPal provider missing')
+    const paid = await paypal.getPayment({ kind: 'one_time', providerPaymentId: `CAP${orderId}` })
+    const delivery = id()
+    deliveries.push(delivery)
+    const event: NormalizedEvent = {
+      provider: 'paypal',
+      type: 'payment.succeeded',
+      occurredAt: paid.paidAt,
+      raw: {},
+      payment: paid,
+    }
+    return processWebhook({
+      db,
+      provider: {
+        ...paypal,
+        verifyWebhook: async () => ({
+          providerEventId: delivery,
+          type: 'PAYMENT.CAPTURE.COMPLETED',
+          events: [event],
+        }),
+      },
+      request: new Request('https://example.test'),
+      rawBody: '{}',
+      ...createBillingEventHandler({ db, providers: ctx.providers, now: () => now }),
+    })
+  }
+  async function ledger(purchaseId: string) {
+    const payments = await db.select().from(payment).where(eq(payment.workspaceId, ws))
+    const grants = await db.select().from(creditGrant).where(eq(creditGrant.workspaceId, ws))
+    const audits = (action: string) =>
+      migrator
+        .select()
+        .from(auditLog)
+        .where(and(eq(auditLog.action, action), eq(auditLog.targetId, purchaseId)))
+    return {
+      status: await statusOf(purchaseId),
+      payments: payments.length,
+      credits: grants.map((grant) => grant.amount),
+      recordedAudits: (await audits(PENDING_CAPTURE_RECORDED_ACTION)).length,
+      unrecordedAudits: (await audits(PENDING_CAPTURE_UNRECORDED_ACTION)).length,
+      notices: notices.map((notice) => notice.event),
+    }
+  }
+  const paidLongAgo = async (createdMinutesAgo = 60) => {
+    const row = await seedPurchase(minutes(createdMinutesAgo), 'COMPLETED')
+    remote.set(row.orderId, { order: 'COMPLETED', capturedAt: minutes(30) })
+    return row
+  }
+
+  it('records the capture when the job runs first; a later webhook and reruns change nothing', async () => {
+    const row = await paidLongAgo()
+    const result = await runPendingCaptures(ctx, now, { notify })
+    expect(result).toMatchObject({ recorded: 1, failedPurchases: 0, failures: [] })
+    expect(await ledger(row.purchaseId)).toEqual({
+      status: 'paid',
+      payments: 1,
+      credits: [100],
+      recordedAudits: 1,
+      unrecordedAudits: 0,
+      notices: ['payment.recovered'],
+    })
+    expect(notices[0]).toEqual({
+      event: 'payment.recovered',
+      sourceId: row.purchaseId,
+      workspaceId: ws,
+      amount: 99,
+      currency: 'USD',
+    })
+    // 迟到的回调与重复运行：仍是一笔付款、一次积分、一条告警
+    expect((await deliverWebhook(row.orderId)).status).toBe('processed')
+    expect((await runPendingCaptures(ctx, now, { notify })).recorded).toBe(0)
+    expect(await ledger(row.purchaseId)).toMatchObject({
+      payments: 1,
+      credits: [100],
+      recordedAudits: 1,
+      notices: ['payment.recovered'],
+    })
+  })
+
+  it('stays quiet when the webhook already recorded the payment', async () => {
+    const row = await paidLongAgo()
+    expect((await deliverWebhook(row.orderId)).status).toBe('processed')
+    const result = await runPendingCaptures(ctx, now, { notify })
+    expect(result.recorded).toBe(0)
+    expect(await ledger(row.purchaseId)).toEqual({
+      status: 'paid',
+      payments: 1,
+      credits: [100],
+      recordedAudits: 0,
+      unrecordedAudits: 0,
+      notices: [],
+    })
+  })
+
+  it('does not double-record or alert when the webhook commits while the job reads PayPal', async () => {
+    const row = await paidLongAgo()
+    remote.set(row.orderId, {
+      order: 'COMPLETED',
+      capturedAt: minutes(30),
+      // 定时任务读订单期间回调先提交
+      onGet: async () => {
+        remote.set(row.orderId, { order: 'COMPLETED', capturedAt: minutes(30) })
+        expect((await deliverWebhook(row.orderId)).status).toBe('processed')
+      },
+    })
+    const result = await runPendingCaptures(ctx, now, { notify })
+    expect(result).toMatchObject({ recorded: 0, failures: [] })
+    expect(await ledger(row.purchaseId)).toEqual({
+      status: 'paid',
+      payments: 1,
+      credits: [100],
+      recordedAudits: 0,
+      unrecordedAudits: 0,
+      notices: [],
+    })
+  })
+
+  it('grants once when the webhook and the job run at the same time', async () => {
+    const row = await paidLongAgo()
+    const [cron, hook] = await Promise.all([
+      runPendingCaptures(ctx, now, { notify }),
+      deliverWebhook(row.orderId),
+    ])
+    expect(cron.failures).toEqual([])
+    expect(hook.status).toBe('processed')
+    const state = await ledger(row.purchaseId)
+    expect(state).toMatchObject({ status: 'paid', payments: 1, credits: [100] })
+    // 谁先入账谁算：告警与审计成对出现，且至多一条
+    expect(state.recordedAudits).toBe(state.notices.length)
+    expect(state.recordedAudits).toBeLessThanOrEqual(1)
+  })
+
+  it('waits for the webhook during the grace period after the capture', async () => {
+    const row = await seedPurchase(minutes(60), 'COMPLETED')
+    remote.set(row.orderId, { order: 'COMPLETED', capturedAt: minutes(5) })
+    const result = await runPendingCaptures(ctx, now, { notify })
+    expect(result).toMatchObject({ recorded: 0, failedPurchases: 0, failures: [] })
+    expect(await ledger(row.purchaseId)).toMatchObject({
+      status: 'pending',
+      payments: 0,
+      credits: [],
+      notices: [],
+    })
+  })
+
+  it('checks PayPal before failing orders older than 72 hours', async () => {
+    const paid = await paidLongAgo(73 * 60)
+    const unapproved = await seedPurchase(minutes(73 * 60), 'CREATED')
+    const approved = await seedPurchase(minutes(73 * 60), 'APPROVED')
+    const missing = await seedPurchase(minutes(73 * 60), null)
+    const result = await runPendingCaptures(ctx, now, { notify })
+    expect(result).toMatchObject({ recorded: 1, failedPurchases: 3, failures: [] })
+    expect(await ledger(paid.purchaseId)).toMatchObject({
+      status: 'paid',
+      payments: 1,
+      credits: [100],
+      notices: ['payment.recovered'],
+    })
+    for (const row of [unapproved, approved, missing])
+      expect(await statusOf(row.purchaseId)).toBe('failed')
+    // 超过 72 小时的已批准订单不再补 capture（扣款时机不变）
+    expect(captures).toEqual([])
+  })
+
+  it('keeps waiting on an expired order whose capture is still pending at PayPal', async () => {
+    const row = await seedPurchase(minutes(73 * 60), 'COMPLETED')
+    remote.set(row.orderId, { order: 'COMPLETED', captureStatus: 'PENDING' })
+    const result = await runPendingCaptures(ctx, now, { notify })
+    expect(result).toMatchObject({ recorded: 0, failedPurchases: 0, failures: [] })
+    expect(await ledger(row.purchaseId)).toMatchObject({ status: 'pending', notices: [] })
+  })
+
+  it('keeps an expired order pending when PayPal cannot be queried, alerting once', async () => {
+    const row = await seedPurchase(minutes(73 * 60), 'COMPLETED')
+    remote.set(row.orderId, { order: 'COMPLETED', getStatus: 503 })
+    for (const offset of [0, 600_000]) {
+      const result = await runPendingCaptures(ctx, new Date(now.getTime() + offset), { notify })
+      expect(result.failures).toHaveLength(1)
+      expect(result.failedPurchases).toBe(0)
+    }
+    expect(await ledger(row.purchaseId)).toMatchObject({
+      status: 'pending',
+      payments: 0,
+      credits: [],
+      unrecordedAudits: 1,
+      notices: ['payment.unrecorded'],
+    })
+    // 平台恢复后照常补入账
+    remote.set(row.orderId, { order: 'COMPLETED', capturedAt: minutes(30) })
+    expect((await runPendingCaptures(ctx, now, { notify })).recorded).toBe(1)
+    expect(await ledger(row.purchaseId)).toMatchObject({
+      status: 'paid',
+      credits: [100],
+      notices: ['payment.unrecorded', 'payment.recovered'],
+    })
+  })
+
+  it('does not alert when a young order cannot be queried', async () => {
+    const row = await seedPurchase(minutes(60), 'COMPLETED')
+    remote.set(row.orderId, { order: 'COMPLETED', getStatus: 503 })
+    const result = await runPendingCaptures(ctx, now, { notify })
+    expect(result.failures).toHaveLength(1)
+    expect(await ledger(row.purchaseId)).toMatchObject({ status: 'pending', notices: [] })
+  })
+
+  it('alerts once and grants nothing when a captured payment cannot be recorded', async () => {
+    const row = await paidLongAgo()
+    // 本地价格与平台扣款金额不一致：入账校验拒绝
+    await db.update(planPrice).set({ amount: 199 }).where(eq(planPrice.id, pp))
+    for (const offset of [0, 600_000]) {
+      const result = await runPendingCaptures(ctx, new Date(now.getTime() + offset), { notify })
+      expect(result).toMatchObject({ recorded: 0, failedPurchases: 0 })
+      expect(result.failures).toHaveLength(1)
+    }
+    expect(await ledger(row.purchaseId)).toEqual({
+      status: 'pending',
+      payments: 0,
+      credits: [],
+      recordedAudits: 0,
+      unrecordedAudits: 1,
+      notices: ['payment.unrecorded'],
+    })
   })
 })

@@ -295,6 +295,7 @@ function orderSnapshot(value: PayPalOrderPayload): OrderSnapshot {
     providerPriceId: meta ? creditPackId(meta.planPriceId) : null,
     status,
     remoteStatus: value.status,
+    providerPaymentId: capture ? id(capture.id) : null,
     amount,
     currency: 'USD',
     metadata: meta,

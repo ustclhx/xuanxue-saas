@@ -8,7 +8,18 @@ import type {
 } from '@xuanxue/db/schema'
 
 /** Invalid delivery authentication; transport/enrichment failures remain retryable errors. */
-export class WebhookVerificationError extends Error {}
+export class WebhookVerificationError extends Error {
+  /**
+   * 请求根本没带签名头时为 true：真实的平台回调一定带签名头，这类请求来自扫描器等，
+   * 只记日志、不发运营告警；带了签名头却验不过才说明回调配置出了问题。
+   */
+  readonly missingSignature: boolean
+
+  constructor(message: string, options: { missingSignature?: boolean } = {}) {
+    super(message)
+    this.missingSignature = options.missingSignature ?? false
+  }
+}
 
 /**
  * 付款方式被平台拒绝（PayPal INSTRUMENT_DECLINED）：买家可在同一订单的付款页重新选择方式。
@@ -92,6 +103,8 @@ export interface OrderSnapshot {
   status: 'pending' | 'paid' | 'refunded' | 'failed'
   /** 平台原始订单状态（如 PayPal APPROVED），供补 capture 区分已批准与未批准；status 映射不变 */
   remoteStatus?: string
+  /** 订单上已有的扣款编号（PayPal capture ID）；没有扣款或平台不提供时为 null / 缺省 */
+  providerPaymentId?: string | null
   amount: number
   currency: string
   metadata: CheckoutMetadata | null

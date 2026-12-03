@@ -283,7 +283,9 @@ export async function verifyPayPalWebhook(
   for (const [field, header] of Object.entries(fields)) {
     const value = req.headers.get(header)
     if (!value?.trim())
-      throw new WebhookVerificationError(`Missing PayPal transmission header: ${header}`)
+      throw new WebhookVerificationError(`Missing PayPal transmission header: ${header}`, {
+        missingSignature: true,
+      })
     body[field] = value
   }
   const payload = parsePayload(rawBody)

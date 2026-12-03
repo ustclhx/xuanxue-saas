@@ -314,7 +314,10 @@ describe('Stripe adapter with cryptographically signed synthetic fixtures', () =
     const mock = mockProvider()
     await expect(
       mock.provider.verifyWebhook(new Request('https://offline.test'), '{bad json'),
-    ).rejects.toThrow('Missing Stripe-Signature')
+    ).rejects.toMatchObject({
+      message: expect.stringContaining('Missing Stripe-Signature'),
+      missingSignature: true,
+    })
     mock.complete()
   })
   it.each(['wrong_secret', 'stale', 'tampered', 'version'] as const)(
