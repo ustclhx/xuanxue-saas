@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   flush: vi.fn(),
   compensation: vi.fn(),
   captures: vi.fn(),
+  unrecorded: vi.fn(),
   expiration: vi.fn(),
   annual: vi.fn(),
   hold: vi.fn(),
@@ -29,6 +30,7 @@ vi.mock('@xuanxue/billing', async (original) => ({
   flushRefundNotifications: mocks.flush,
   runPendingCompensations: mocks.compensation,
   runPendingCaptures: mocks.captures,
+  scanUnrecordedPayPalPayments: mocks.unrecorded,
   runCreditExpiration: mocks.expiration,
   runAnnualGrants: mocks.annual,
   runHoldSweep: mocks.hold,
@@ -129,6 +131,7 @@ beforeEach(() => {
   ])
     run.mockResolvedValue({ processed: 0, failures: [] })
   mocks.cleanup.mockResolvedValue({ cleared: 0 })
+  mocks.unrecorded.mockResolvedValue({ checked: 0, alerted: 0, failures: [] })
   vi.spyOn(console, 'warn').mockImplementation(() => {})
 })
 describe('billing jobs', () => {
@@ -169,6 +172,29 @@ describe('billing jobs', () => {
       cache: env.cache,
       db,
     })
+  })
+  it('runs the unrecorded-payment scan after the capture job and sends its alerts to the operations queue', async () => {
+    const order: string[] = []
+    mocks.captures.mockImplementationOnce(async () => {
+      order.push('captures')
+      return { processed: 0, failures: [] }
+    })
+    const send = vi.fn()
+    const notice = { event: 'payment.unrecorded', sourceId: id, workspaceId: id }
+    mocks.unrecorded.mockImplementationOnce(async (_ctx, _now, options) => {
+      order.push('scan')
+      await options.notify(notice)
+      return { checked: 1, alerted: 1, failures: [] }
+    })
+    await runBillingSchedule(BILLING_RETRY_CRON, { ...env, eventsQueue: { send } } as never)
+    expect(order).toEqual(['captures', 'scan'])
+    // 补扣款任务的调用参数与原来一致
+    expect(mocks.captures).toHaveBeenCalledWith(
+      expect.objectContaining({ enabledProviders: ['stripe', 'paypal'] }),
+      expect.any(Date),
+    )
+    expect(mocks.captures.mock.calls[0]).toHaveLength(2)
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ v: 1, operations: [notice] }))
   })
   it('acks invalid envelopes without initializing providers or touching the database', async () => {
     const messages = [

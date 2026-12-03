@@ -19,13 +19,15 @@ import {
   runPendingCompensations,
   runSubscriptionReconciliation,
   SUBSCRIPTION_CANCEL_CAP,
+  scanUnrecordedPayPalPayments,
+  UNRECORDED_SCAN_LIMIT,
 } from '@xuanxue/billing'
 import { plausibleSite, type SiteId, siteBrandName } from '@xuanxue/config'
 import { auditLog, type Database, webhookEvent } from '@xuanxue/db'
 import type { EmailQueueMessage } from '@xuanxue/email/queue'
 import type { DatabaseAccess, KeyValueStore, QueueProducer } from '@xuanxue/platform'
 import { type BulkJobDefinition, defineBulkJob, utcDay } from '@xuanxue/shared/bulk-job'
-import { log } from '@xuanxue/shared/log'
+import { log, withRequestId } from '@xuanxue/shared/log'
 import { and, asc, eq, inArray, notExists, sql } from 'drizzle-orm'
 import templateConfig from '../../../template.config.ts'
 import { enqueueOperations, runBulkJob, type WithGuard } from './bulk-jobs.ts'
@@ -209,6 +211,7 @@ interface BillingJobContext {
   billing: BillingContext | undefined
   now: Date
   alert: (failure: CronFailure) => Promise<void>
+  eventsQueue: QueueProducer<unknown> | undefined
 }
 type BillingJob = BulkJobDefinition<BillingJobContext, JobResult & WithGuard> & {
   readonly cron: string
@@ -338,6 +341,35 @@ export const BILLING_JOBS: readonly BillingJob[] = [
     cron: BILLING_RETRY_CRON,
     requires: ['billing'],
   },
+  // 项目扩展（add-paypal-payment-alerts）：只读发现 PayPal 已扣款而本地未入账的订单并告警。
+  // 排在本组已有任务之后，不改补扣款的候选、名额与顺序，不写订单。
+  {
+    ...defineBulkJob<BillingJobContext, JobResult & WithGuard>({
+      id: 'paypal_unrecorded_scan',
+      safety: {
+        kind: 'send',
+        cap: UNRECORDED_SCAN_LIMIT,
+        capUnit: '个订单的只读查询（每单至多一条告警）',
+        order: '订单创建时间升序，再按 ID',
+        timeGuard:
+          '应用时钟；只查创建满 20 分钟仍待付款、或一小时内被判失败的 PayPal 订单，扣款满 10 分钟才告警；已告警的订单（审计标记）不再查询',
+      },
+      run: async (c) =>
+        scanUnrecordedPayPalPayments(
+          { ...payments(c), enabledProviders: templateConfig.billing.providers },
+          c.now,
+          {
+            // 入队失败必须抛错：不写已告警标记，下一轮重试
+            notify: async (notice) => {
+              if (!c.eventsQueue) throw new Error('Events queue unavailable')
+              await c.eventsQueue.send(withRequestId({ v: 1, operations: [notice] }))
+            },
+          },
+        ),
+    }),
+    cron: BILLING_RETRY_CRON,
+    requires: ['billing'],
+  },
   {
     ...defineBulkJob<BillingJobContext, JobResult & WithGuard>({
       id: 'subscription_reconciliation',
@@ -406,6 +438,7 @@ export async function runBillingSchedule(
     billing,
     now,
     alert: alerts.alert,
+    eventsQueue: env.eventsQueue,
   }
   const jobs = BILLING_JOBS.filter(
     (job) => job.cron === cron && job.requires.every((feature) => features[feature]),

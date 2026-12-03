@@ -29,6 +29,7 @@ export async function handlePaymentWebhook(request: Request, providerId: string)
       db,
       providers: runtime.providers,
       queue: requireCapability(web.eventsQueue, 'Events queue'),
+      cache: web.cache,
       subscriptionCreditGraceHours: templateConfig.billing.subscriptionCreditGraceHours,
     })
   } catch (error) {
