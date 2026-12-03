@@ -196,7 +196,11 @@ export function SiteHeader() {
                   )}
                 </nav>
                 <hr className="mx-3 my-2 border-line" />
-                <ThemeSetting className="px-3 py-1" />
+                {/* 触屏上主题按钮组整条高 44、按钮随之变高，与面板里 44 高的导航项对齐；鼠标设备保持 32（设计师 2026-12-03） */}
+                <ThemeSetting
+                  className="px-3 py-1"
+                  toggleClassName="pointer-coarse:h-11 pointer-coarse:*:h-full"
+                />
                 <LanguageSetting className="px-3 py-1" />
               </HeaderMenu>
             )}

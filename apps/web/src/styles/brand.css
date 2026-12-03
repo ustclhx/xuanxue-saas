@@ -112,6 +112,11 @@
   /* 主按钮底与其上的文字：浅色为墨黑；链接（--accent-ink）与正文同色，靠下划线区分 */
   --primary: #16181b;
   --primary-foreground: #ffffff;
+  /*
+   * 开关开启时的滑块取主按钮上的文字色（设计师方案，使用者 2026-12-03 同意）：浅色为白、深色为 #121315；
+   * 深色下 --fluid-accent 指向近白的 --primary，模板默认的白色滑块对开启轨道只有 1.17:1。
+   */
+  --switch-thumb-on: var(--primary-foreground);
   --accent-ink: #16181b;
   /* 强调色上的文字（印章、日主高亮等） */
   --on-accent: #ffffff;
@@ -387,7 +392,7 @@
   --fs-micro: 13px;
   --lh-micro: 20px;
   /*
-   * 模板 0.12.0 新增的三个角色对齐本作用域已有三档（设计师 2026-12-03 建议，待使用者确认）：heading = subtitle，
+   * 模板 0.12.0 新增的三个角色对齐本作用域已有三档（设计师建议，使用者 2026-12-03 确认，见 docs/design/visual-system.md「字号角色（营销作用域）」）：heading = subtitle，
    * heading-lg = title，hero = display。写成引用：subtitle / title / display 按站点与断点变化时新角色跟着走，
    * 也盖住模板 :root 上 hero 的 640 媒体查询（48/52）。营销页不用紧凑密度，-compact 取同值，避免落回应用区取值。
    */
