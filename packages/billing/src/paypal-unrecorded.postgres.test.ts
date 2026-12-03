@@ -38,6 +38,8 @@ type Remote = {
   hang?: boolean
   /** 订单查询延迟返回的毫秒数 */
   delayMs?: number
+  /** 订单查询返回前调用（测试用来推进时钟） */
+  beforeReply?: () => void
 }
 let ws: string, uid: string, pid: string, pp: string
 let remote: Map<string, Remote>
@@ -55,6 +57,7 @@ const fetchMock: typeof fetch = async (input, init) => {
   const state = remote.get(orderId)
   if (state?.hang) return new Promise<Response>(() => {})
   if (state?.delayMs) await new Promise((resolve) => setTimeout(resolve, state.delayMs))
+  state?.beforeReply?.()
   if (!state || state.status) return Response.json({}, { status: state?.status ?? 404 })
   const amount = { currency_code: 'USD', value: '0.99' }
   return Response.json({
@@ -358,6 +361,33 @@ it('does not send when the lookup comes back after the run budget, and records t
   expect(result).toMatchObject({ alerted: 0, incomplete: true, deferred: 1 })
   expect(notices).toEqual([])
   expect(await alertedAudits(row.purchaseId)).toHaveLength(0)
+})
+
+it('marks the run incomplete when the last lookup returns after the budget, even with nothing to alert', async () => {
+  const row = await seed(minutes(60), { order: 'APPROVED' })
+  let fakeNow = 0
+  // 查询返回前时钟已越过预算（结果先于计时器回来）
+  remote.set(row.orderId, { order: 'APPROVED', beforeReply: () => (fakeNow = 10_000) })
+  const result = await scanUnrecordedPayPalPayments(ctx, now, {
+    notify,
+    workspaceIds: [ws],
+    budgetMs: 5_000,
+    clock: () => fakeNow,
+  })
+  expect(result).toMatchObject({ alerted: 0, incomplete: true })
+  expect(notices).toEqual([])
+})
+
+it('marks the run incomplete when even an empty candidate read finishes after the budget', async () => {
+  let calls = 0
+  // 起点与开始前的检查各读一次时钟，之后时钟越过预算
+  const result = await scanUnrecordedPayPalPayments(ctx, now, {
+    notify,
+    workspaceIds: [ws],
+    budgetMs: 5_000,
+    clock: () => (++calls <= 2 ? 0 : 10_000),
+  })
+  expect(result).toMatchObject({ checked: 0, alerted: 0, incomplete: true })
 })
 
 it('reports a run whose candidate query fails as incomplete instead of throwing', async () => {

@@ -138,13 +138,19 @@ export async function scanUnrecordedPayPalPayments(
   const remaining = () => budget - (clock() - startedAt)
   /** 本轮的「此刻」：起点 now 加上已用时间 */
   const current = () => new Date(now.getTime() + (clock() - startedAt))
-  /** 本任务的每一步（数据库读写、PayPal 查询、入队）都只在剩余预算内等待；预算用完抛 ScanBudgetExceeded */
-  const step = <T>(work: () => Promise<T>, limit = Number.POSITIVE_INFINITY): Promise<T> => {
+  /**
+   * 本任务的每一步（数据库读写、PayPal 查询、入队）都只在剩余预算内等待；开始前与等待结束后都复查剩余时间，
+   * 结果在预算之后才拿到的一律按超时处理（抛 ScanBudgetExceeded，记未查完），不论结果是什么。
+   */
+  const step = async <T>(work: () => Promise<T>, limit = Number.POSITIVE_INFINITY): Promise<T> => {
     const left = remaining()
-    if (left <= 0) return Promise.reject(new ScanBudgetExceeded())
-    if (limit < left)
-      return withDeadline(work(), limit, () => new Error('PayPal order lookup timed out'))
-    return withDeadline(work(), left, () => new ScanBudgetExceeded())
+    if (left <= 0) throw new ScanBudgetExceeded()
+    const value =
+      limit < left
+        ? await withDeadline(work(), limit, () => new Error('PayPal order lookup timed out'))
+        : await withDeadline(work(), left, () => new ScanBudgetExceeded())
+    if (remaining() <= 0) throw new ScanBudgetExceeded()
+    return value
   }
   const scope = options.workspaceIds
     ? options.workspaceIds.length
@@ -242,7 +248,9 @@ export async function scanUnrecordedPayPalPayments(
         ctx.db.select({ status: purchase.status }).from(purchase).where(eq(purchase.id, row.id)),
       )
       if (local?.status !== 'pending' && local?.status !== 'failed') continue
-      await step(() =>
+      // 入队受预算约束：开始前预算已用完就不发
+      if (remaining() <= 0) throw new ScanBudgetExceeded()
+      await withDeadline(
         notify({
           event: 'payment.unrecorded',
           sourceId: `${row.id}:${day}`,
@@ -258,8 +266,11 @@ export async function scanUnrecordedPayPalPayments(
           credits,
           ...(expiryDays === null ? {} : { expiryDays }),
         }),
+        remaining(),
+        () => new ScanBudgetExceeded(),
       )
-      await step(() =>
+      // 告警已发出：记录必须写完（不再受预算打断，只设兜底等待上限），写完再复查剩余时间
+      await withDeadline(
         ctx.db.insert(auditLog).values({
           workspaceId: row.workspaceId,
           action: UNRECORDED_ALERTED_ACTION,
@@ -276,8 +287,17 @@ export async function scanUnrecordedPayPalPayments(
             planPriceId: row.planPriceId,
           },
         }),
+        UNRECORDED_SCAN_TIMEOUT_MS,
+        () => new Error('Recording the alert timed out'),
       )
       result.alerted++
+      if (remaining() <= 0) {
+        result.incomplete = true
+        result.deferred += candidates
+          .slice(index + 1)
+          .filter((c) => !alertedToday.has(c.row.id)).length
+        break
+      }
     } catch (error) {
       if (error instanceof ScanBudgetExceeded) {
         // 预算用完：这一单与之后的都留到下一次运行

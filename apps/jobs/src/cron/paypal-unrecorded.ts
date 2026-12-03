@@ -1,4 +1,8 @@
-import { createPaymentRuntime, scanUnrecordedPayPalPayments } from '@xuanxue/billing'
+import {
+  billingErrorDiagnostics,
+  createPaymentRuntime,
+  scanUnrecordedPayPalPayments,
+} from '@xuanxue/billing'
 import { log, withRequestId } from '@xuanxue/shared/log'
 import templateConfig from '../../../../template.config.ts'
 import type { BillingEnv } from '../billing.ts'
@@ -31,11 +35,36 @@ export function createUnrecordedScanProviders(env: BillingEnv) {
 
 /** 查询或入队失败、预算用完都只记日志（未查完），正常结束、不抛错：不影响任何别的任务，未完成的下一次运行再查 */
 export async function runPayPalUnrecordedScan(env: BillingEnv, now = new Date()) {
-  const db = env.db.business()
+  // 初始化（取数据库、构造扫描专用支付接口）失败也记为未查完并正常结束：日志写明哪一步、错误码与说明，
+  // 缺的是哪项支付配置另见同时记下的 billing.runtime_invalid（只含变量名，不含值）
+  let db: ReturnType<BillingEnv['db']['business']>
+  let providers: ReturnType<typeof createUnrecordedScanProviders>
+  let stage = 'database'
+  try {
+    db = env.db.business()
+    stage = 'payment-providers'
+    providers = createUnrecordedScanProviders(env)
+  } catch (error) {
+    log.warn('paypal_unrecorded_scan.incomplete', {
+      stage,
+      reason:
+        stage === 'database'
+          ? 'database unavailable'
+          : 'payment configuration unavailable (see billing.runtime_invalid for the missing or invalid variables)',
+      ...billingErrorDiagnostics(error),
+    })
+    return {
+      checked: 0,
+      alerted: 0,
+      deferred: 0,
+      incomplete: true,
+      failures: [{ targetId: 'scan', error: stage }],
+    }
+  }
   const result = await scanUnrecordedPayPalPayments(
     {
       db,
-      providers: createUnrecordedScanProviders(env),
+      providers,
       enabledProviders: templateConfig.billing.providers,
     },
     now,

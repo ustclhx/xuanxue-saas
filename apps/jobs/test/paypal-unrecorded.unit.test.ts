@@ -16,7 +16,11 @@ import {
 } from '../src/cron/paypal-unrecorded.ts'
 import { CRON_TASK_GROUPS } from '../src/handlers.ts'
 
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  vi.restoreAllMocks()
+  mocks.runtime.mockReset()
+  mocks.scan.mockReset()
+})
 
 function env(send = vi.fn()) {
   const store = new Map<string, string>()
@@ -89,5 +93,23 @@ it('sends alerts to the operations queue and only logs failures or an exhausted 
     failures: 1,
     deferred: 1,
     timedOut: true,
+  })
+})
+
+it('records a setup failure (payment configuration unavailable) as incomplete without throwing', async () => {
+  const { AppError } = await import('@xuanxue/shared')
+  mocks.runtime.mockImplementation(() => {
+    throw new AppError('BILLING_UNAVAILABLE', 'Payment configuration is unavailable', {
+      status: 503,
+    })
+  })
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const { env: context } = env()
+  await expect(runPayPalUnrecordedScan(context)).resolves.toMatchObject({ incomplete: true })
+  expect(mocks.scan).not.toHaveBeenCalled()
+  expect(JSON.parse(String(warn.mock.calls[0]?.[0]))).toMatchObject({
+    event: 'paypal_unrecorded_scan.incomplete',
+    stage: 'payment-providers',
+    code: 'BILLING_UNAVAILABLE',
   })
 })
