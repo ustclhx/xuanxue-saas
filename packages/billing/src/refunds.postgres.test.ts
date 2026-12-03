@@ -308,6 +308,13 @@ describe('trusted refund service on PostgreSQL', () => {
     })
     await approve(request.id, 10000)
     expect(remote.mock.calls[0]?.[0]).toMatchObject({ amount: 10000, currency: 'TWD' })
+    // 邮件金额按订单币种格式化：TWD 10000 最小单位 → NT$100（不是 100.00 USD）
+    const queue = { send: vi.fn(async () => {}) }
+    const mail = { db, queue, appName: () => 'Tests', supportEmail: () => 'support@example.test' }
+    await flushRefundNotifications(mail, { requestId: request.id })
+    expect(queue.send).toHaveBeenLastCalledWith(
+      expect.objectContaining({ props: expect.objectContaining({ amount: 'NT$100' }) }),
+    )
   })
   it('persists partial approval before remote failure and retries the same immutable decision/key', async () => {
     const request = await submit()

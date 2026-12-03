@@ -27,8 +27,8 @@ const templatePropsSchemas = {
   }),
   'refund-update': z.object({
     status: z.enum(['approved', 'rejected', 'refunded']),
-    amount: z.number().int().positive().nullable(),
-    currency: z.literal('USD'),
+    // 已格式化的金额（billing formatMoney，按订单币种与收件人语言），邮件原样显示
+    amount: z.string().min(1).max(40).nullable(),
     note: z.string().max(2000),
     supportEmail: z.email(),
   }),

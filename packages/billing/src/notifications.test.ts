@@ -15,6 +15,7 @@ it.each(['east', 'west'] as const)(
       .fn()
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([{ site, locale: 'ko' }])
+      .mockResolvedValueOnce([{ currency: 'KRW' }])
     const db = {
       select: () => ({ from: () => ({ where }) }),
       insert: () => ({ values: vi.fn() }),
@@ -44,7 +45,11 @@ it.each(['east', 'west'] as const)(
         to: 'shared@example.com',
         locale: 'ko',
         appName: siteBrandName(config, site, 'ko'),
-        props: expect.objectContaining({ supportEmail: config.sites[site].supportEmail }),
+        // 金额按原订单币种格式化：KRW 无小数（100 最小单位 = ₩100，不是 1.00 USD）
+        props: expect.objectContaining({
+          supportEmail: config.sites[site].supportEmail,
+          amount: '₩100',
+        }),
       }),
     )
   },
