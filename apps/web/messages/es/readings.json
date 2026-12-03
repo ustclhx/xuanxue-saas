@@ -54,7 +54,7 @@
   "readings_plan_option": "{name} · {credits} créditos al mes",
   "readings_plan_price": "{price}/mes",
   "readings_plan_note": "Se renueva automáticamente cada mes; cancela cuando quieras. Tu lectura empieza en cuanto lleguen los créditos del primer mes.",
-  "readings_unlock_free_headline": "Si cumples los requisitos, recibes {bonus} créditos en tu primer registro y esta lectura es gratis",
+  "readings_unlock_free_headline": "Si cumples requisitos, recibes {bonus} créditos y esta lectura gratis",
   "readings_unlock_free_cta": "Obtener gratis",
   "readings_unlock_free_later": "Las siguientes lecturas usan créditos",
   "readings_unlock_free_note": "Regístrate con Google o correo; si cumples los requisitos, la lectura empezará aquí automáticamente. Créditos de registro: una vez por correo; algunos dominios están excluidos.",

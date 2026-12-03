@@ -180,7 +180,7 @@ test('新访客登录并购买积分包后回到原结果页，自动开始生�
   await expect(card.getByRole('listitem').first()).toHaveText('Overview')
   // 未登录且注册赠送够付（unlock-login-funnel）：按钮为「免费获取」，价格仍显示
   await expect(
-    card.getByText('Eligible first sign-ups get 15 credits\u00a0— so this reading is free'),
+    card.getByText('Eligible first sign\u2011ups get 15 credits\u00a0— so this reading is free'),
   ).toBeVisible()
   await card.getByRole('button', { name: 'Get it free' }).click()
 
@@ -479,7 +479,7 @@ test('新访客从解锁登录页用邮箱验证码注册，回到结果页免�
   await page.getByRole('button', { name: 'Calculate' }).first().click()
   const card = page.getByTestId('reading-unlock')
   await expect(
-    card.getByText('Eligible first sign-ups get 15 credits\u00a0— so this reading is free'),
+    card.getByText('Eligible first sign\u2011ups get 15 credits\u00a0— so this reading is free'),
   ).toBeVisible()
   await expect(card.getByTestId('reading-price')).toContainText('10 credits')
   await card.getByRole('button', { name: 'Get it free' }).click()
@@ -489,7 +489,7 @@ test('新访客从解锁登录页用邮箱验证码注册，回到结果页免�
   await expect(page.getByTestId('unlock-sign-in')).toBeAttached()
   await expect(
     page.getByText(
-      'Eligible first sign-ups get 15 credits (once per email; some email domains excluded), so this reading is free.',
+      'Eligible first sign\u2011ups get 15 credits (once per email; some email domains excluded), so this reading is free.',
     ),
   ).toBeVisible()
   await page.getByRole('button', { name: 'Continue with email' }).click()

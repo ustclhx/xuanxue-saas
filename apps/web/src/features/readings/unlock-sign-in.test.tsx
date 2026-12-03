@@ -79,7 +79,7 @@ describe('从解锁进入的登录页（unlock-login-funnel）', () => {
     await render(10, 15)
     expect(container.querySelector('h1')?.textContent).toBe('Your full numerology reading')
     expect(container.querySelector('[data-testid="description"]')?.textContent).toBe(
-      'Eligible first sign-ups get 15 credits (once per email; some email domains excluded), so this reading is free.',
+      'Eligible first sign\u2011ups get 15 credits (once per email; some email domains excluded), so this reading is free.',
     )
     expect(google()?.getAttribute('data-variant')).toBe('default')
     expect(buttonNamed('Continue with email')).toBeTruthy()

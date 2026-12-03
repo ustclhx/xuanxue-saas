@@ -58,7 +58,8 @@ describe('解锁漏斗文案（unlock-login-funnel）', () => {
   ]
   const FIRST: Record<string, RegExp> = {
     en: /first/i,
-    es: /primer/,
+    // 西语卡片主文案宽度只够三行，首次注册由按钮下说明「una vez por correo」写明
+    es: /primer|requisitos/,
     ja: /初回/,
     ko: /첫/,
     'zh-Hans': /首次/,
@@ -84,7 +85,7 @@ describe('解锁漏斗文案（unlock-login-funnel）', () => {
   // 要以「符合条件」为前提，并说明部分邮箱域名不参与（审查 r2）
   const ELIGIBLE: Record<string, RegExp> = {
     en: /eligible/i,
-    es: /cumples los requisitos/,
+    es: /cumples (?:los )?requisitos/,
     ja: /条件を満た/,
     ko: /조건/,
     'zh-Hans': /符合条件/,
@@ -149,6 +150,9 @@ describe('解锁漏斗文案（unlock-login-funnel）', () => {
         expect(all[key], `${key} 不能承诺自动生成`).not.toMatch(
           /自动|自動|automatic|automátic|자동/i,
         )
+      // 词内连字符必须是不换行连字符（\u2011）：普通连字符处会折行（如 sign-ups 断成 sign- / ups）
+      for (const key of keys)
+        expect(all[key], `${key} 的连字符改用不换行连字符 \\u2011`).not.toMatch(/\w[-\u2010]\w/)
       // 分隔符（· — –）前必须是不换行空格（\u00a0）：折行时分隔符留在上一行行尾，不落到下一行行首
       for (const key of keys)
         expect(all[key], `${key} 的分隔符前改用不换行空格 \\u00a0`).not.toMatch(/[ \t][·—–]/)

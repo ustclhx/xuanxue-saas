@@ -59,6 +59,8 @@
 - [x] 7c.2 只有报告保存状态为 ready 才记 generate_success（部分正文、截断、读取失败均不记），回归测试在旧实现上失败
 - [x] 7c.3 e2e：第一跳回跳地址指向发起工具页且带解锁令牌；注册链接的回跳与登录页解析后完全一致
 
+- [x] 7c.4 设计师 r3：英文 sign‑ups 用不换行连字符（守卫测试检查各语言词内连字符）；西语卡片主文案缩到三行（Codex 回译）；日文主文案按短语断行（break-phrase）
+
 ## 8. 上线（协调者）
 
 - [ ] 8.1 `growth:provision --env production --only plausible` 预览后 apply 放行 `entry`

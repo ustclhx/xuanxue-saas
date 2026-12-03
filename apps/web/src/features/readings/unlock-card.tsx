@@ -437,7 +437,11 @@ function ReadingUnlockCard({
   const copy = freeCandidate && freeCopy ? freeCopy : null
   const free = copy !== null
   // 韩语新文案不在词中间断行（设计稿 SPEC 一）。只用于韩语：中文、日文词间没有空格，keep-all 会整句不换行而溢出
-  const keep = locale === 'ko' && 'break-keep'
+  const keep =
+    locale === 'ko'
+      ? 'break-keep'
+      : // 日文按短语断行，避免在片假名词中间断开（不支持 auto-phrase 的浏览器保持默认）
+        locale === 'ja' && 'break-phrase'
   return (
     <section
       aria-labelledby="reading-unlock-title"

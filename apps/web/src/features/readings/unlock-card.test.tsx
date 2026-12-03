@@ -374,7 +374,7 @@ describe('未登录访客的注册赠送说明（unlock-login-funnel）', () => 
     await act(() => vi.dynamicImportSettled())
     // 破折号前是不换行空格，折行时留在上一行行尾
     expect(headline()?.textContent).toBe(
-      'Eligible first sign-ups get 15 credits\u00a0— so this reading is free',
+      'Eligible first sign\u2011ups get 15 credits\u00a0— so this reading is free',
     )
     expect(container.querySelector('[data-testid="reading-price"]')?.textContent).toContain(
       '10 credits $0.20\u00a0· Future readings use credits',
@@ -400,6 +400,8 @@ describe('未登录访客的注册赠送说明（unlock-login-funnel）', () => 
       await mount()
       await act(() => vi.dynamicImportSettled())
       expect(headline()?.classList.contains('break-keep'), lang).toBe(keep)
+      // 日文按短语断行（片假名词不在中间断开）
+      expect(headline()?.classList.contains('break-phrase'), lang).toBe(lang === 'ja')
     }
   })
 
