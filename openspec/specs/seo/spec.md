@@ -23,7 +23,7 @@
 
 #### Scenario: 繁中八字页的语言版本
 - **WHEN** 搜索引擎抓取东方站 `/zh-hant/八字排盤`
-- **THEN** 页面声明东方站 `/ko` 对应页（hreflang=ko）的绝对地址，x-default 为该繁中页自身
+- **THEN** 页面声明东方站 `/zh-hans/八字排盘`（hreflang=zh-Hans）与 `/ko/만세력`（hreflang=ko）的绝对地址，x-default 为该繁中页自身
 
 #### Scenario: 东方站内页的 x-default
 - **WHEN** 搜索引擎抓取东方站 `/ko/pricing`
@@ -39,7 +39,7 @@
 
 #### Scenario: 简体八字页的语言版本
 - **WHEN** 搜索引擎抓取东方站 `/zh-hans/八字排盘`
-- **THEN** 页面声明东方站繁中对应页（hreflang=zh-Hant）与 `/ko` 对应页（hreflang=ko）的绝对地址
+- **THEN** 页面声明东方站 `/zh-hant/八字排盤`（hreflang=zh-Hant）与 `/ko/만세력`（hreflang=ko）的绝对地址
 
 #### Scenario: 缺少中文译文的文章
 - **WHEN** 一篇文章只有英文版本，访客打开 `/zh/blog/<slug>`
@@ -69,11 +69,19 @@
 - **THEN** 页面显示英文原文并附简体提示「仅提供英文版本」，声明 `noindex`，且不列入简体站点地图
 
 ### Requirement: 结构化数据
-首页 SHALL 提供组织与网站的结构化数据，博客文章 SHALL 提供文章结构化数据，定价页 SHALL 提供产品与价格的结构化数据。
+两站各语言首页 SHALL 提供组织（Organization）与网站（WebSite）的结构化数据；主工具页（`/zh-hant/八字排盤`、`/zh-hans/八字排盘`、`/ko/만세력`、`/life-path-number`）SHALL 提供 `WebApplication`（免费 `offers`）、`BreadcrumbList` 与该工具的 `FAQPage`；博客文章 SHALL 提供文章结构化数据，定价页 SHALL 提供产品与价格的结构化数据。结构化数据中的地址 SHALL 与页面 canonical 一致。
 
 #### Scenario: 博客文章结构化数据
 - **WHEN** 搜索引擎抓取一篇博客文章
 - **THEN** 页面中包含作者、发布日期与标题的文章结构化数据
+
+#### Scenario: 东方站首页
+- **WHEN** 请求东方站 `/zh-hant` 的预渲染 HTML
+- **THEN** 包含 Organization 与 WebSite 两段 JSON-LD，不含 FAQPage
+
+#### Scenario: Life Path 工具页
+- **WHEN** 请求西方站 `/life-path-number` 的预渲染 HTML
+- **THEN** 包含 WebApplication、BreadcrumbList 与 FAQPage，其中的 `url` 与 canonical 相同；西方站 `/` 不再输出 FAQPage
 
 ### Requirement: 动态分享图
 没有指定封面的公开页面 SHALL 自动生成包含站点名称与页面标题的分享图片。
@@ -205,6 +213,7 @@
 #### Scenario: 动态日期页的描述
 - **WHEN** `/daily-numerology` 的描述带上最长的英文日期
 - **THEN** 描述仍不超过 160 字符
+
 ### Requirement: 插件附加站点地图
 已启用插件 SHALL 能声明附加站点地图地址；robots 规则 MUST 列出主站点地图与所有附加站点地图。主站点地图与附加站点地图的地址合集 MUST 等于可索引公开页面的集合，同一地址 MUST NOT 同时出现在两者中。插件未启用时其站点地图地址 MUST NOT 出现在 robots 中。
 
@@ -215,3 +224,41 @@
 #### Scenario: 未启用
 - **WHEN** 项目未启用任何声明站点地图的插件
 - **THEN** robots 只列出主站点地图
+
+### Requirement: 首页主词迁移
+迁移前由首页承接的工具主词 SHALL 随工具迁到关键词 URL：工具页的 Title、description 与 H1 沿用迁移前首页的值，工具页自引用 canonical（编码后的地址、不带结尾斜杠）。站点地图 SHALL 列出新工具页并刷新首页与新页的 `lastmod`；站内导航、页脚、工具入口、概念页、数字页、指南、博客、报告页、邮件与 `llms.txt` 中指向该工具的链接 SHALL 指向新 URL。首页 MUST NOT 被重定向。
+
+#### Scenario: 站点地图包含新地址
+- **WHEN** 读取东方站 `/sitemap/ko.xml`
+- **THEN** 包含 `https://ganjiday.com/ko/%EB%A7%8C%EC%84%B8%EB%A0%A5`，其 hreflang 与页面声明一致
+
+#### Scenario: 站内链接
+- **WHEN** 爬取西方站全部预渲染页面中指向 Life Path 计算器的链接
+- **THEN** 链接目标为 `/life-path-number`，没有以 `/` 作为计算器入口、锚文本为「Life Path Number Calculator」的链接
+
+#### Scenario: llms.txt
+- **WHEN** 请求东方站 `/llms.txt`
+- **THEN** 繁中「八字排盤」条目的地址为 `https://ganjiday.com/zh-hant/%E5%85%AB%E5%AD%97%E6%8E%92%E7%9B%A4`，不再是 `https://ganjiday.com/zh-hant`
+
+### Requirement: 页面标题带站名
+每个页面的 `<title>` SHALL 带有当前站点在当前语言下的站名：内页为页面标题在前、站名在后（繁体与简体中文用全角「｜」连接「干支日」，韩语用「 | 」连接「간지데이」，英语用「 | 」连接「Arcanumber」）；首页为站名在前。同一个标题中站名 MUST NOT 出现两次，页面 MUST NOT 使用另一站点的站名。该规则 SHALL 覆盖公开页、认证页、账户页、登录后的应用区页面与分享页；`og:title` 与 `twitter:title` SHALL 与 `<title>` 一致。
+
+#### Scenario: 繁中内页
+- **WHEN** 访客打开东方站 `/zh-hant/pricing`
+- **THEN** 页面标题以「｜干支日」结尾
+
+#### Scenario: 韩语内页
+- **WHEN** 访客打开东方站 `/ko/만세력`
+- **THEN** 页面标题以「 | 간지데이」结尾
+
+#### Scenario: 首页站名在前
+- **WHEN** 访客打开西方站首页
+- **THEN** 页面标题以「Arcanumber」开头，且「Arcanumber」只出现一次
+
+#### Scenario: 认证页与应用区
+- **WHEN** 访客打开东方站繁中登录页，或登录后打开「我的報告」
+- **THEN** 两个页面的标题都以「｜干支日」结尾
+
+#### Scenario: 分享页用当前站点的站名
+- **WHEN** 访客在东方站打开一个分享页
+- **THEN** 页面标题中的站名是东方站的站名，不是「Arcanumber」
