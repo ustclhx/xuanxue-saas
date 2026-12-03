@@ -8,7 +8,13 @@ export default defineConfig({
   ...base,
   // split-site-accounts 4.1：两站账户隔离的双 Host 流程同样只依赖本地服务与隔离库，随冒烟进入 CI；
   // 语言偏好用例（东方站应用区语言回退、页头语言菜单）也只依赖本地服务，一并进入。
-  testMatch: ['smoke.spec.ts', 'split-site-accounts.spec.ts', 'i18n-preference.spec.ts'],
+  // 外部 unlock 链接不自动扣费的关键断言拆成轻量用例（不经注册），进合并前检查
+  testMatch: [
+    'smoke.spec.ts',
+    'smoke-reading-unlock.spec.ts',
+    'split-site-accounts.spec.ts',
+    'i18n-preference.spec.ts',
+  ],
   testIgnore: '**/staging/**',
   globalSetup: './e2e/smoke-setup.ts',
   // 停用冒烟套餐，免得它留在本地 worktree 库里出现在定价页（CI 的 xuanxue_ci_e2e 为一次性库）

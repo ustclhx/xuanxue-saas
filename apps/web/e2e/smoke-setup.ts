@@ -12,7 +12,7 @@ const SMOKE_MODEL_KEY = 'ci-smoke-reading-model'
 const readingModelKeys = READING_KINDS.map((kind) => `readings.${kind}.modelKey`)
 
 /** 冒烟只写本机 worktree 库或 CI 的一次性 xuanxue_ci_e2e 库 */
-function smokeDatabaseUrl() {
+export function smokeDatabaseUrl() {
   const connectionString = readLocalEnv('MIGRATION_DATABASE_URL')
   if (!connectionString) throw new Error('Smoke requires an isolated local database')
   const url = new URL(connectionString)
