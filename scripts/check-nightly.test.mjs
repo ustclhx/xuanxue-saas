@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { nightlyProblems } from './check-nightly.mjs'
+import { nightlyProblems, smokeProblems } from './check-nightly.mjs'
 
 const current = readFileSync(
   join(import.meta.dirname, '..', '.github', 'workflows', 'nightly.yml'),
@@ -96,4 +96,30 @@ test('矩阵项字段换顺序、job 实际上限改小都按实际值核对（�
       problems.some((p) => p.includes(`e2e (${suite}): 上限顺序`)),
       suite,
     )
+})
+
+test('合并前冒烟的上限按实际值核对：Playwright < 冒烟步骤 < job', () => {
+  const root = join(import.meta.dirname, '..')
+  const ci = readFileSync(join(root, '.github', 'workflows', 'ci.yml'), 'utf8')
+  const config = readFileSync(join(root, 'apps', 'web', 'playwright.smoke.config.ts'), 'utf8')
+  assert.deepEqual(smokeProblems(ci, config), [])
+  // 冒烟步骤改成 7 分钟：短于 Playwright 的 8 分钟
+  const shortStep = ci.replace(/(name: Run local e2e smoke\n {8}timeout-minutes: )\d+/, '$17')
+  assert.notEqual(shortStep, ci)
+  assert.ok(smokeProblems(shortStep, config).some((p) => p.includes('上限顺序')))
+  // 步骤上限超出 job
+  const overJob = ci.replace(/(name: Run local e2e smoke\n {8}timeout-minutes: )\d+/, '$120')
+  assert.ok(smokeProblems(overJob, config).some((p) => p.includes('上限顺序')))
+  // Playwright 总时限超出步骤
+  const longGlobal = config.replace(/globalTimeout: [\d_]+/, 'globalTimeout: 720_000')
+  assert.notEqual(longGlobal, config)
+  assert.ok(smokeProblems(ci, longGlobal).some((p) => p.includes('上限顺序')))
+  // 步骤没写上限
+  const noStep = ci.replace(/(name: Run local e2e smoke)\n {8}timeout-minutes: \d+/, '$1')
+  assert.ok(
+    smokeProblems(noStep, config).some((p) => p.includes('缺少 测试步骤的 timeout-minutes')),
+  )
+  // 写成表达式：不计算，直接报错要求改成数字
+  const expression = config.replace(/globalTimeout: [\d_]+/, 'globalTimeout: 12 * 60_000')
+  assert.ok(smokeProblems(ci, expression).some((p) => p.includes('改成毫秒数字字面量')))
 })

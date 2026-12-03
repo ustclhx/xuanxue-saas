@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Nightly 结构检查（docs/ci.md §7）：一个套件超时曾拖垮同 job 的其他套件，且超时取消时报告与 trace 都没上传。
+// Nightly 结构与合并前冒烟上限检查（docs/ci.md §7）：一个套件超时曾拖垮同 job 的其他套件，且超时取消时报告与 trace 都没上传。
 // 规则：每个 job 有 timeout-minutes；一个 job 里最多一条 Playwright 命令（多个套件用矩阵各开一个 job）；
 // 跑 Playwright 的步骤有自己的 timeout-minutes，命令（或矩阵 command）带 --global-timeout，比 job 上限早停、
 // 留出上传时间；跑 Playwright 的 job 必须有上传报告的步骤，且用 `failure() || cancelled()`；
@@ -10,6 +10,8 @@ import { join } from 'node:path'
 import { isMain } from './lib/is-main.mjs'
 
 const FILE = join(import.meta.dirname, '..', '.github', 'workflows', 'nightly.yml')
+const CI_FILE = join(import.meta.dirname, '..', '.github', 'workflows', 'ci.yml')
+const SMOKE_CONFIG = join(import.meta.dirname, '..', 'apps', 'web', 'playwright.smoke.config.ts')
 /** 直接执行的 Playwright 步骤（矩阵的 command 条目各是一个 job，不算在同一 job 里） */
 const PLAYWRIGHT = /^\s*(?:- )?run: .*\b(?:playwright test|test:e2e)\b/gm
 /** 跑 Playwright 的步骤：直接写命令，或执行矩阵的 command */
@@ -152,13 +154,40 @@ export function nightlyProblems(text) {
   return problems
 }
 
+/**
+ * 合并前冒烟（ci.yml 的 e2e-smoke，docs/ci.md）同样按实际值核对三层上限：
+ * playwright.smoke.config.ts 的 globalTimeout < 「Run local e2e smoke」步骤的 timeout-minutes < job 的 timeout-minutes。
+ */
+export function smokeProblems(ciText, smokeConfigText) {
+  const job = jobsOf(ciText)['e2e-smoke']
+  if (!job) return ['ci.yml: 缺少 e2e-smoke job']
+  const step = job.split(/\n {6}- /).find((s) => /name: Run local e2e smoke/.test(s)) ?? ''
+  // 只认完整的整数字面量（可带数字分隔符 _）：写成表达式（如 12 * 60_000）时不去计算，直接报错
+  const raw = /globalTimeout:\s*([^,\n]+)/.exec(smokeConfigText)?.[1]?.trim()
+  if (raw !== undefined && !/^\d[\d_]*$/.test(raw))
+    return [
+      `playwright.smoke.config.ts: globalTimeout 写成了 \`${raw}\`，改成毫秒数字字面量（如 480_000），检查只核对数字`,
+    ]
+  const global = raw
+  const problem = limitProblem(
+    'ci.yml e2e-smoke',
+    minutes(/^ {4}timeout-minutes: (.+)$/m.exec(job)?.[1]),
+    minutes(/^ {8}timeout-minutes: (.+)$/m.exec(step)?.[1]),
+    global === undefined ? undefined : Number(global.replaceAll('_', '')),
+  )
+  return problem ? [`${problem}（Playwright 为 playwright.smoke.config.ts 的 globalTimeout）`] : []
+}
+
 if (isMain(import.meta.url)) {
-  const problems = nightlyProblems(readFileSync(FILE, 'utf8'))
+  const problems = [
+    ...nightlyProblems(readFileSync(FILE, 'utf8')),
+    ...smokeProblems(readFileSync(CI_FILE, 'utf8'), readFileSync(SMOKE_CONFIG, 'utf8')),
+  ]
   if (problems.length) {
     console.error(
       `Nightly 结构检查失败（docs/ci.md §7）：\n${problems.map((p) => `  - ${p}`).join('\n')}`,
     )
     process.exit(1)
   }
-  console.log('Nightly 结构检查通过')
+  console.log('Nightly 结构与合并前冒烟上限检查通过')
 }
