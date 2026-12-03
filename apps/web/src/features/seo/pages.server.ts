@@ -36,6 +36,7 @@ import { angelSeoPages } from '../west-content/angel-numbers/seo-pages.ts'
 import { westContentRouteOf } from '../west-content/routes.ts'
 import { westernZodiacSeoPages } from '../west-content/zodiac/seo-pages.ts'
 import { pageSite, type SeoPage } from './metadata.ts'
+import { withoutNoindexAlternates } from './noindex-families.ts'
 import { type PageLinks, pageLinks } from './page-links.ts'
 import { publicPages } from './pages.ts'
 
@@ -75,7 +76,9 @@ export function getPublicPages(site?: SiteId) {
         guides: allGuides,
         toolPages: [
           ...numerologySeoPages(allNumerologies),
-          ...tarotMeaningSeoPages(allTarots),
+          ...tarotMeaningSeoPages(allTarots).map((page) =>
+            withoutNoindexAlternates(page, pageSite(page)),
+          ),
           ...tarotLocalizedSeoPages(),
           // 东方站根路径英文的 as feelings 牌页（5b）
           ...tarotFeelingsSeoPages(allTarotFeelings),

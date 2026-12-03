@@ -24,6 +24,8 @@ export function tarotMeaningHead(
   page: TarotMeaningPage,
   matches: readonly Pick<AnyRouteMatch, 'loaderData' | 'routeId'>[],
 ) {
-  const seo = tarotMeaningSeoPages([page])[0]
+  const listed = tarotMeaningSeoPages([page])[0]
+  // hreflang 用服务端算好的语言版本（已去掉 noindex 页，meaning.functions.ts），与站点地图一致
+  const seo = listed && { ...listed, alternates: page.alternates }
   return seo ? pageHead(seo, originFromMatches(matches), [faqPageData(faqItems(page.faq))]) : {}
 }

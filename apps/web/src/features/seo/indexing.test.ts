@@ -11,6 +11,7 @@ import { numerologySeoPages } from '../tools/numerology/routes.ts'
 import { tarotLocalizedSeoPages, tarotMeaningSeoPages } from '../tools/tarot/meaning-routes.ts'
 import { sitemap } from './crawlers.ts'
 import { absoluteUrl, localizedPath, pageHead, pageSite } from './metadata.ts'
+import { withoutNoindexAlternates } from './noindex-families.ts'
 import { localeOrigin } from './origins.ts'
 import { publicPages } from './pages.ts'
 
@@ -39,7 +40,10 @@ const allPages = publicPages(
     guides: generated('allGuides'),
     toolPages: [
       ...numerologySeoPages(generated('allNumerologies')),
-      ...tarotMeaningSeoPages(generated('allTarots')),
+      // 与 pages.server.ts 相同：hreflang 不指向已设为 noindex 的语言版本
+      ...tarotMeaningSeoPages(generated('allTarots')).map((page) =>
+        withoutNoindexAlternates(page, pageSite(page)),
+      ),
       ...tarotLocalizedSeoPages(),
       ...tarotFeelingsSeoPages(generated('allTarotFeelings')),
       ...zodiacSeoPages(generated('allZodiacs')),

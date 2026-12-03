@@ -8,7 +8,8 @@ import { EAST_ENGLISH_COPY } from '../src/features/marketing/east-english/conten
 import { EAST_ENGLISH_OG_IMAGE } from '../src/features/marketing/east-english/head.ts'
 import { homeTagline } from '../src/features/seo/home-copy.ts'
 import { assertSeoPages } from '../src/features/seo/linking.ts'
-import { ogImagePath } from '../src/features/seo/metadata.ts'
+import { ogImagePath, pageSite } from '../src/features/seo/metadata.ts'
+import { withoutNoindexAlternates } from '../src/features/seo/noindex-families.ts'
 import { type OgSampleChart, ogSampleChart } from '../src/features/seo/og-sample/pages.ts'
 import { ogImageTitle } from '../src/features/seo/og-title.ts'
 import { publicPages } from '../src/features/seo/pages.ts'
@@ -49,7 +50,10 @@ function pages() {
     docs: read<Content['docs']>('allDocs'),
     toolPages: [
       ...numerologySeoPages(read<Parameters<typeof numerologySeoPages>[0]>('allNumerologies')),
-      ...tarotMeaningSeoPages(read<Parameters<typeof tarotMeaningSeoPages>[0]>('allTarots')),
+      // 与 pages.server.ts 相同：hreflang 不指向已设为 noindex 的语言版本
+      ...tarotMeaningSeoPages(read<Parameters<typeof tarotMeaningSeoPages>[0]>('allTarots')).map(
+        (page) => withoutNoindexAlternates(page, pageSite(page)),
+      ),
       ...tarotLocalizedSeoPages(),
       // 东方站根路径英文的 as feelings 牌页（5b）
       ...tarotFeelingsSeoPages(

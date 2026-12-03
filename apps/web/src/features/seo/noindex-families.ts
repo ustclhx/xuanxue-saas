@@ -84,3 +84,24 @@ export function indexableBodyLinks(html: string, site: SiteId, locale: string): 
     return match?.family.enabled ? `href="${encodeURI(`${prefix}${match.hub}`)}"` : whole
   })
 }
+
+/**
+ * 声明的语言版本里去掉已设为 noindex 的子页：hreflang 不指向不可索引的页面（如东方站牌义页的英文版本是
+ * as feelings 页）。只在服务端的页面清单与页面 head 中调用（seo/pages.server.ts、牌义页 head），
+ * 不放进随首页入口加载的路由表；语言切换器读工具注册表，仍可切过去。
+ */
+export function withoutNoindexAlternates<
+  T extends {
+    locale: string
+    site?: SiteId | undefined
+    alternates?: Readonly<Record<string, string>> | undefined
+  },
+>(page: T, site: SiteId): T {
+  if (!page.alternates) return page
+  const kept = Object.entries(page.alternates).filter(
+    ([locale, path]) => !isNoindexPage(site, locale, path),
+  )
+  return kept.length === Object.keys(page.alternates).length
+    ? page
+    : { ...page, alternates: Object.fromEntries(kept) }
+}

@@ -6,8 +6,8 @@ import { setLocale } from '../../../paraglide/runtime.js'
 import { templateConfig } from '../../../server/template-config.ts'
 import { prerenderEntryPages } from '../../marketing/prerender.ts'
 import { sitemap } from '../../seo/crawlers.ts'
-import { pageHead } from '../../seo/metadata.ts'
-import { NOINDEX_FAMILIES } from '../../seo/noindex-families.ts'
+import { pageHead, pageSite } from '../../seo/metadata.ts'
+import { NOINDEX_FAMILIES, withoutNoindexAlternates } from '../../seo/noindex-families.ts'
 import { publicPages } from '../../seo/pages.ts'
 import { CardFace } from './card.tsx'
 import { TarotIndexContent } from './index-page.tsx'
@@ -108,7 +108,10 @@ describe('三语牌义内容与 SEO', () => {
   })
 
   it('每张牌的 hreflang 只在同站内互指（D5），站点地图与预渲染收录全部牌义页', () => {
-    const toolPages = tarotMeaningSeoPages(content)
+    // 与 pages.server.ts 相同：hreflang 不指向已设为 noindex 的语言版本
+    const toolPages = tarotMeaningSeoPages(content).map((page) =>
+      withoutNoindexAlternates(page, pageSite(page)),
+    )
     const entries = new Set(prerenderEntryPages(templateConfig).map((entry) => entry.path))
     const pages = publicPages({ posts: [], legal: [], docs: [], toolPages })
     const xml = sitemap(pages, '')
