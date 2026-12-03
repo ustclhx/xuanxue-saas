@@ -1,0 +1,63 @@
+#!/usr/bin/env node
+// Nightly 结构检查（docs/ci.md §7）：一个套件超时曾拖垮同 job 的其他套件，且超时取消时报告与 trace 都没上传。
+// 规则：每个 job 有 timeout-minutes；一个 job 里最多一条 Playwright 命令（多个套件用矩阵各开一个 job）；
+// 上传报告的步骤用 `failure() || cancelled()`；notify-failure 的 needs 包含全部其他 job。
+// 只做文本检查（不引入 YAML 解析依赖），依赖 nightly.yml 的两空格缩进写法。
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { isMain } from './lib/is-main.mjs'
+
+const FILE = join(import.meta.dirname, '..', '.github', 'workflows', 'nightly.yml')
+/** 直接执行的 Playwright 步骤（矩阵的 command 条目各是一个 job，不算在同一 job 里） */
+const PLAYWRIGHT = /^\s*(?:- )?run: .*\b(?:playwright test|test:e2e)\b/gm
+
+/** 按两空格缩进的 job 键切分 jobs 区块 */
+export function jobsOf(text) {
+  const body = text.slice(text.indexOf('\njobs:\n') + 7)
+  const jobs = {}
+  let current
+  for (const line of body.split('\n')) {
+    const key = /^ {2}([A-Za-z0-9_-]+):\s*$/.exec(line)?.[1]
+    if (key) {
+      current = key
+      jobs[key] = []
+    } else if (current) jobs[current].push(line)
+  }
+  return Object.fromEntries(Object.entries(jobs).map(([name, lines]) => [name, lines.join('\n')]))
+}
+
+export function nightlyProblems(text) {
+  const problems = []
+  const jobs = jobsOf(text)
+  for (const [name, body] of Object.entries(jobs)) {
+    if (!/^ {4}timeout-minutes:/m.test(body))
+      problems.push(`${name}: 缺少 timeout-minutes（时长上限写进 docs/ci.md §7 的表）`)
+    const runs = (body.match(PLAYWRIGHT) ?? []).length
+    if (runs > 1)
+      problems.push(
+        `${name}: 一个 job 里有 ${runs} 条 Playwright 命令；改成 e2e 矩阵的一个套件，各自一个 job 和时长上限`,
+      )
+    for (const step of body.split(/\n {6}- /).filter((s) => s.includes('actions/upload-artifact')))
+      if (!/if: failure\(\) \|\| cancelled\(\)/.test(step))
+        problems.push(
+          `${name}: 上传报告的步骤要用 \`if: failure() || cancelled()\`，超时取消时也上传`,
+        )
+  }
+  const needs = /^ {4}needs: \[([^\]]*)\]/m.exec(jobs['notify-failure'] ?? '')?.[1]
+  const listed = new Set((needs ?? '').split(',').map((s) => s.trim()))
+  for (const name of Object.keys(jobs))
+    if (name !== 'notify-failure' && !listed.has(name))
+      problems.push(`notify-failure: needs 缺少 ${name}，它失败或超时不会开 issue`)
+  return problems
+}
+
+if (isMain(import.meta.url)) {
+  const problems = nightlyProblems(readFileSync(FILE, 'utf8'))
+  if (problems.length) {
+    console.error(
+      `Nightly 结构检查失败（docs/ci.md §7）：\n${problems.map((p) => `  - ${p}`).join('\n')}`,
+    )
+    process.exit(1)
+  }
+  console.log('Nightly 结构检查通过')
+}
