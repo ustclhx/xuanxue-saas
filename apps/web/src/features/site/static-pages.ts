@@ -9,6 +9,21 @@ import { isPrerenderedPath } from '../marketing/prerender.ts'
 import { isMoonQueryRequest } from '../west-content/moon/paths.ts'
 import { EAST_ENGLISH_PATH, EAST_ENGLISH_URL, resolveSite, siteOfLocale } from './site.ts'
 
+/**
+ * 内部 `/_site` 路径（只给构建期预渲染请求使用，对外一律 404）。
+ * 按解码后的路径判断，`/%5fsite/…` 与 `/_site/…` 一致；解码失败的地址按非法路径处理（视为内部路径，返回 404 而不是 500）。
+ * 项目闸门（server/project-gate.ts）与 Worker 入口（server.ts）都只用这一个判断。
+ */
+export function isInternalSitePath(pathname: string): boolean {
+  let path: string
+  try {
+    path = decodeURI(pathname)
+  } catch {
+    return true
+  }
+  return /^\/_site(?:\/|$)/.test(path)
+}
+
 /** 构建期用仅存在于本地 preview 的随机令牌授权内部入口，并按语言还原真实站点 Host。 */
 export function prerenderRequest(request: Request, token?: string): Request | null {
   if (!token || request.headers.get('x-site-prerender') !== token) return null

@@ -19,6 +19,7 @@ import { responseRobotsTag } from '../features/seo/robots-header.ts'
 import type { SiteGateResult } from '../features/site/gate.ts'
 import { siteGateDecision, withSiteNoindex } from '../features/site/gate.ts'
 import {
+  isInternalSitePath,
   prerenderRequest,
   siteFaviconResponse,
   staticPageResponse,
@@ -60,7 +61,7 @@ export async function gateProjectRequest(
 ): Promise<ProjectGateResult> {
   // 构建期预渲染请求（本地 preview 的随机令牌）与内部 `/_site` 路径由动态流程处理（server.ts）
   if (prerenderRequest(request, env.SITE_PRERENDER_TOKEN)) return noStaticAsset(request)
-  if (/^\/_site(?:\/|$)/.test(new URL(request.url).pathname)) return noStaticAsset(request)
+  if (isInternalSitePath(new URL(request.url).pathname)) return noStaticAsset(request)
   const decision: SiteGateResult = siteGateDecision(request, templateConfig)
   if (decision.kind === 'redirect') return withRobots(request, decision.response)
   // 非本站语言前缀的 404 需要 SSR 渲染本站风格的页面；开发环境与缺少 ASSETS 时不读预渲染文件

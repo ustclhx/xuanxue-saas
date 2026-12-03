@@ -49,7 +49,7 @@ import { workspaceContentDeletionStep } from './features/readings/deletion.serve
 import { responseRobotsTag } from './features/seo/robots-header.ts'
 import { gateSiteRequest } from './features/site/gate.ts'
 import { accountSiteOf, siteHosts } from './features/site/site.ts'
-import { prerenderRequest } from './features/site/static-pages.ts'
+import { isInternalSitePath, prerenderRequest } from './features/site/static-pages.ts'
 import workerPlugins from './plugins.worker.gen.ts'
 import { withSecurityNonce } from './security-context.server.ts'
 import { withSecurityHeaders, withStaticSecurityHeaders } from './security-headers.ts'
@@ -75,8 +75,7 @@ const startHandler = createStartHandler((context) => {
 const worker = instrumentWeb({
   fetch(incoming, env, ctx) {
     const buildRequest = prerenderRequest(incoming, env.SITE_PRERENDER_TOKEN)
-    const path = decodeURI(new URL(incoming.url).pathname)
-    if (!buildRequest && /^\/_site(?:\/|$)/.test(path))
+    if (!buildRequest && isInternalSitePath(new URL(incoming.url).pathname))
       return Promise.resolve(new Response('Not Found', { status: 404 }))
     const request = buildRequest ?? incoming
     const invalid = checkEnv(env)
