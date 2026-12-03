@@ -174,7 +174,9 @@ test('新访客登录并购买积分包后回到原结果页，自动开始生�
   await expect(card.getByTestId('reading-price')).toContainText('$0.60')
   await expect(card.getByRole('listitem').first()).toHaveText('Overview')
   // 未登录且注册赠送够付（unlock-login-funnel）：按钮为「免费获取」，价格仍显示
-  await expect(card.getByTestId('reading-free-headline')).toBeVisible()
+  await expect(
+    card.getByText('First sign-up gets 15 credits\u00a0— this reading is free'),
+  ).toBeVisible()
   await card.getByRole('button', { name: 'Get it free' }).click()
 
   // 未登录：本语言登录页，redirect 带签名的 unlock 参数；已有账号的人切回原登录界面
@@ -356,6 +358,8 @@ test('支付未开通（没有可购买的积分包）时不显示解锁卡，�
 // 2026-11-18「版本 B」：新用户首次登录共 20 积分 = 注册赠送 15 + 当天每日 5。登录后回到公开结果页
 // （不进 App 区）也要到账：验证邮箱时一并领取当天每日积分，解锁卡报价也为已登录访客检查每日积分。
 test('新用户验证邮箱后经解锁卡登录回到结果页，首日共 20 积分并直接生成', async ({ page }) => {
+  // 注册、验证、登录、回跳各走一次整页加载，本地开发服务器冷启动时 30 秒不够（审查 r1 实跑同样超时）
+  test.setTimeout(90_000)
   await stubTurnstile(page)
   await enableReading(page)
   const email = `first-login-${newId()}@example.com`
@@ -396,7 +400,9 @@ test('新用户验证邮箱后经解锁卡登录回到结果页，首日共 20 �
   await form.getByRole('button', { name: 'Sign in', exact: true }).click()
 
   // 20 积分足够一份 10 积分的详批：回到结果页直接生成，不经 App 区
-  await expect(page.getByTestId('reading-stream').getByText('is a master number.')).toBeVisible()
+  await expect(page.getByTestId('reading-stream').getByText('is a master number.')).toBeVisible({
+    timeout: 30_000,
+  })
   expect(generated).toHaveLength(1)
   const sql = fixtureDb()
   try {
@@ -467,21 +473,26 @@ test('新访客从解锁登录页用邮箱验证码注册，回到结果页免�
   await fillDate(page, 'Date of birth', '1987-11-29')
   await page.getByRole('button', { name: 'Calculate' }).first().click()
   const card = page.getByTestId('reading-unlock')
-  await expect(card.getByTestId('reading-free-headline')).toHaveText(
-    'New accounts get 15 credits — this reading is free',
-  )
+  await expect(
+    card.getByText('First sign-up gets 15 credits\u00a0— this reading is free'),
+  ).toBeVisible()
   await expect(card.getByTestId('reading-price')).toContainText('10 credits')
   await card.getByRole('button', { name: 'Get it free' }).click()
 
   await expect(page).toHaveURL(/\/login\?redirect=/)
+  const unlockLogin = page.url()
   await expect(page.getByTestId('unlock-sign-in')).toBeAttached()
   await expect(
-    page.getByText('New accounts get 15 credits, so this reading is free.'),
+    page.getByText(
+      'You get 15 credits on your first sign-up (once per email), so this reading is free.',
+    ),
   ).toBeVisible()
   await page.getByRole('button', { name: 'Continue with email' }).click()
   await expect(page.getByLabel('Email', { exact: true })).toBeFocused()
   await page.getByLabel('Email', { exact: true }).fill(email)
   await page.getByRole('button', { name: 'Send code' }).click()
+  // 发信完成、表单切到填验证码后再取验证码（同 fixtures.loginOtp）
+  await expect(page.getByLabel('Verification code')).toBeVisible({ timeout: 30_000 })
   await page.getByLabel('Verification code').fill(await emailCode(email))
   await page.getByTestId('unlock-sign-in').getByRole('button', { name: 'Sign in' }).click()
 
@@ -502,9 +513,52 @@ test('新访客从解锁登录页用邮箱验证码注册，回到结果页免�
     await sql.end()
   }
 
+  // 已登录后重开这条解锁登录链接：免费说明只给未登录访客，显示普通登录页
+  await page.goto(unlockLogin)
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
+  await expect(page.getByTestId('unlock-sign-in')).toHaveCount(0)
+
   // 直接打开的登录页仍是原样
   await page.context().clearCookies()
   await page.goto('/login')
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
   await expect(page.getByTestId('unlock-sign-in')).toHaveCount(0)
+})
+
+// 审查 r1：价格是运行时设置。后台把详批调到超过注册赠送后，卡片、解锁登录页与注册页提示都不写免费（走真实报价，不注入价格）
+test('详批价格调到超过注册赠送时，卡片、登录页与注册页都不写免费', async ({ page }) => {
+  test.setTimeout(180_000)
+  await stubTurnstile(page)
+  await enableReading(page)
+  await offlinePayPal(page, 'unused@example.com', [])
+  const sql = fixtureDb()
+  try {
+    await sql`insert into setting (id, key, value) values (${newId()}, 'readings.numerology-full.credits', ${sql.json(16)})
+      on conflict (key) do update set value = excluded.value`
+    // 设置经 KV 缓存最多 60 秒：轮询到报价变成 16 积分
+    await expect
+      .poll(
+        async () => {
+          await page.goto(TOOL)
+          await fillDate(page, 'Date of birth', '1987-11-29')
+          await page.getByRole('button', { name: 'Calculate' }).first().click()
+          return page.getByTestId('reading-price').textContent({ timeout: 15_000 })
+        },
+        { timeout: 120_000, intervals: [5_000] },
+      )
+      .toContain('16 credits')
+    const card = page.getByTestId('reading-unlock')
+    await expect(card).not.toContainText(/free/i)
+    await card.getByRole('button', { name: 'AI reading · 16 credits' }).click()
+    await expect(page).toHaveURL(/\/login\?redirect=/)
+    await expect(page.getByTestId('unlock-sign-in')).toBeAttached()
+    await expect(page.locator('main')).toContainText('This reading needs 16 credits')
+    await expect(page.locator('main')).not.toContainText(/free/i)
+    await page.goto(page.url().replace('/login?', '/register?'))
+    await expect(page.getByTestId('unlock-register-hint')).toBeVisible()
+    await expect(page.locator('main')).not.toContainText(/free/i)
+  } finally {
+    await sql`delete from setting where key = 'readings.numerology-full.credits'`
+    await sql.end()
+  }
 })

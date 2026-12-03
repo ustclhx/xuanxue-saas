@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { READING_KINDS, settingDefaults } from '@xuanxue/db'
 import { describe, expect, it } from 'vitest'
 import { templateConfig } from '../../server/template-config.ts'
-import { coversWithSignupBonus, newAccountSignupBonus } from './signup-offer.ts'
+import { coversWithSignupBonus, freeSignupBonus, newAccountSignupBonus } from './signup-offer.ts'
 
 describe('注册赠送是否够付这一份（openspec unlock-login-funnel 决策 1）', () => {
   it('赠送不少于价格才算够', () => {
@@ -14,6 +14,12 @@ describe('注册赠送是否够付这一份（openspec unlock-login-funnel 决�
   it('赠送为 0 或价格无效时不算', () => {
     expect(coversWithSignupBonus(10, 0)).toBe(false)
     expect(coversWithSignupBonus(0, 15)).toBe(false)
+  })
+
+  it('报价里的免费额：够付时为赠送额，价格高于赠送（后台调价）时为 0', () => {
+    const bonus = newAccountSignupBonus()
+    expect(freeSignupBonus(bonus)).toBe(bonus)
+    expect(freeSignupBonus(bonus + 1)).toBe(0)
   })
 
   it('新注册赠送取配置值', () => {
@@ -49,6 +55,22 @@ describe('解锁漏斗文案（unlock-login-funnel）', () => {
     'readings_unlock_register_hint',
     'readings_unlock_signin_email',
   ]
+  const FIRST: Record<string, RegExp> = {
+    en: /first/i,
+    es: /primer/,
+    ja: /初回/,
+    ko: /첫/,
+    'zh-Hans': /首次/,
+    'zh-Hant': /首次/,
+  }
+  const ONCE: Record<string, RegExp> = {
+    en: /once per email/,
+    es: /una vez por correo/,
+    ja: /一度だけ/,
+    ko: /한 번/,
+    'zh-Hans': /限一次/,
+    'zh-Hant': /限一次/,
+  }
   const FREE_WORDS = /免费|免費|free|gratis|無料|무료/i
   const messages = (locale: string): Record<string, string> =>
     JSON.parse(
@@ -64,5 +86,23 @@ describe('解锁漏斗文案（unlock-login-funnel）', () => {
         expect(all[key], `${key} 写死了数字，改用 {bonus} / {credits}`).not.toMatch(/\d/)
       for (const key of NEEDS_BONUS) expect(all[key], key).toContain('{bonus}')
       for (const key of NOT_FREE) expect(all[key], `${key} 不能承诺免费`).not.toMatch(FREE_WORDS)
+      // 赠送资格写清：首次注册、每个邮箱一次（packages/billing/src/signup.ts 按规范化邮箱全局只发一次）
+      expect(all.readings_unlock_free_headline, '卡片主文案要写「首次注册」').toMatch(
+        FIRST[locale] ?? /$^/,
+      )
+      for (const key of [
+        'readings_unlock_signin_free',
+        'readings_unlock_signin_bonus',
+        'readings_unlock_register_hint',
+      ])
+        expect(all[key], `${key} 要写「每个邮箱一次」`).toMatch(ONCE[locale] ?? /$^/)
+      // 不够付 / 无赠送时回到结果页可能要先补积分，不能承诺自动生成
+      for (const key of ['readings_unlock_signin_bonus', 'readings_unlock_signin_plain'])
+        expect(all[key], `${key} 不能承诺自动生成`).not.toMatch(
+          /自动|自動|automatic|automátic|자동/i,
+        )
+      // 分隔符（· — –）前必须是不换行空格（\u00a0）：折行时分隔符留在上一行行尾，不落到下一行行首
+      for (const key of keys)
+        expect(all[key], `${key} 的分隔符前改用不换行空格 \\u00a0`).not.toMatch(/[ \t][·—–]/)
     })
 })

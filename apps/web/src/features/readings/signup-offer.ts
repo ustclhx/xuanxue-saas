@@ -15,3 +15,12 @@ export function coversWithSignupBonus(credits: number, bonus: number): boolean {
 export function newAccountSignupBonus(): number {
   return templateConfig.credits.enabled ? templateConfig.billing.signupBonusCredits : 0
 }
+
+/**
+ * 解锁卡报价里的 `freeBonus`：注册赠送够付这一份时为赠送额，否则为 0。在服务端算好随报价返回，
+ * 卡片只看它是否大于 0（卡片在首页脚本里，少带一个判定函数）。
+ */
+export function freeSignupBonus(credits: number): number {
+  const bonus = newAccountSignupBonus()
+  return coversWithSignupBonus(credits, bonus) ? bonus : 0
+}

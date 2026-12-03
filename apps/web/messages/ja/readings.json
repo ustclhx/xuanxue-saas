@@ -54,14 +54,14 @@
   "readings_plan_option": "{name}・毎月{credits}クレジット",
   "readings_plan_price": "{price}/月",
   "readings_plan_note": "毎月自動で更新されます。いつでも解約できます。初月分のクレジットが付与されると、鑑定が始まります。",
-  "readings_unlock_free_headline": "新規登録で{bonus}クレジット付与・この鑑定は無料",
+  "readings_unlock_free_headline": "初回登録で{bonus}クレジット付与・この鑑定は無料",
   "readings_unlock_free_cta": "無料で受け取る",
   "readings_unlock_free_later": "次回以降の鑑定はクレジットを使います",
-  "readings_unlock_free_note": "Googleかメールですぐに登録できます。登録後はこのページに戻り、鑑定が自動で始まります。",
+  "readings_unlock_free_note": "Googleかメールで登録後、ここに戻り、自動で始まります。",
   "readings_unlock_signin_title": "{title}を見る",
-  "readings_unlock_signin_free": "新規登録で{bonus}クレジット付与。今回の鑑定は無料です。",
-  "readings_unlock_signin_bonus": "新規登録で{bonus}クレジット付与。登録後は結果ページに戻り、鑑定が自動で始まります。",
-  "readings_unlock_signin_plain": "新規登録またはログイン後、結果ページに戻り、鑑定が自動で始まります。",
+  "readings_unlock_signin_free": "初回登録で{bonus}クレジット付与（メールアドレスごとに一度だけ）。今回の鑑定は無料です。",
+  "readings_unlock_signin_bonus": "初回登録で{bonus}クレジット付与（メールアドレスごとに一度だけ）。この鑑定には{credits}クレジットが必要です。登録後は結果ページに戻り、足りない場合はクレジットを追加できます。",
+  "readings_unlock_signin_plain": "新規登録またはログイン後、結果ページに戻って続けられます。",
   "readings_unlock_signin_email": "メールで続ける",
-  "readings_unlock_register_hint": "パスワードで登録した場合、{bonus}クレジットはメール認証後に付与されます。Googleかメールのコードで登録するとすぐに受け取れます。"
+  "readings_unlock_register_hint": "初回登録で{bonus}クレジット付与（メールアドレスごとに一度だけ）。パスワードで登録した場合はメール認証後に付与されます。Googleかメールのコードで登録するとすぐに受け取れます。"
 }

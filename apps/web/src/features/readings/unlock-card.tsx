@@ -25,7 +25,6 @@ import {
   type ReadingView,
 } from './readings.functions.ts'
 import { readingSite } from './release.ts'
-import { coversWithSignupBonus } from './signup-offer.ts'
 import { EMAIL_DELIVERY_HEADER, readReadingStream } from './stream.ts'
 import { readingTitle } from './title.ts'
 import { PAYMENT_POLL_DELAYS, peekUnlockToken, UNLOCK_PARAM, unlockReturnPath } from './unlock.ts'
@@ -244,8 +243,11 @@ function ReadingUnlockCard({
     )
   }
 
-  /** `fromLogin`：未登录点解锁、登录后回到本页自动继续；成功事件带 `entry=unlock`（AnalyticsProps.entry） */
-  const generate = async (input: unknown, fromLogin = false) => {
+  /**
+   * `slug` 取调用方刚读到的报价（回跳时组件里的报价可能还是挂载时的空值），用于读取报告的保存状态；
+   * `fromLogin`：未登录点解锁、登录后回到本页自动继续，成功事件带 `entry=unlock`（AnalyticsProps.entry）
+   */
+  const generate = async (input: unknown, slug: string, fromLogin = false) => {
     setPhase({ name: 'busy', label: m.readings_generating() })
     const response = await fetch('/api/readings', {
       method: 'POST',
@@ -264,8 +266,7 @@ function ReadingUnlockCard({
       const existing = (await response.json().catch(() => null)) as {
         reading?: { id: string }
       } | null
-      const slug = offer?.viewer?.slug ?? (await refresh()).viewer?.slug
-      if (existing?.reading && slug)
+      if (existing?.reading)
         return window.location.assign(`/app/${slug}/readings/${existing.reading.id}`)
       return setPhase({ name: 'error' })
     }
@@ -276,10 +277,10 @@ function ReadingUnlockCard({
     const result = await readReadingStream(response.body, (progress) =>
       setPhase({ name: 'streaming', id, text: progress.text }),
     )
-    // 章节不全等未完整完成的报告由服务端标记失败并退回积分：流结束后以保存的状态为准
-    const slug = offer?.viewer?.slug
-    const settled = slug ? await settledReading(slug, id) : null
-    if (settled?.status === 'failed' || (result.failed && !result.text.trim())) {
+    // 章节不全等未完整完成的报告由服务端标记失败并退回积分：流结束后以保存的状态为准；
+    // 流中途出错时，只有保存状态确认完成才算成功（已输出部分正文也不算）
+    const settled = await settledReading(slug, id)
+    if (settled?.status === 'failed' || (result.failed && settled?.status !== 'ready')) {
       void refresh()
       trackEvent('generate_fail')
       return setPhase({ name: 'failed' })
@@ -309,7 +310,7 @@ function ReadingUnlockCard({
       // 付款确认超时后点击：仍未到账时留在当前提示，不回到积分包选择，避免重复付款
       if (current.viewer.balance < current.credits)
         return setPhase(phase.name === 'payment-pending' ? phase : { name: 'packs' })
-      return generate(request.input)
+      return generate(request.input, current.viewer.slug)
     })
 
   const buy = (pack: ReadingPack | ReadingPlan) =>
@@ -362,7 +363,7 @@ function ReadingUnlockCard({
       if (current.viewer.balance < current.credits)
         return setPhase(checkout === 'success' ? { name: 'payment-pending' } : { name: 'packs' })
       // 没有 checkout 参数即登录回跳（支付回跳由 billing-return 追加 checkout）
-      return generate(pending.input, checkout === null)
+      return generate(pending.input, current.viewer.slug, checkout === null)
     })
   }, [])
 
@@ -417,8 +418,10 @@ function ReadingUnlockCard({
   )
   const price = headline === null ? null : displayPrice(headline, locale)
   const busy = phase.name === 'busy'
-  // 「免费获取」只给未登录访客，且赠送不少于当前价格（signup-offer.ts）；已登录与积分不足的人看到原样
-  const free = !offer.viewer && coversWithSignupBonus(offer.credits, offer.signupBonus)
+  // 「免费获取」只给未登录访客，且赠送不少于当前价格（服务端按 signup-offer.ts 算好）；已登录与积分不足的人看到原样
+  const free = !offer.viewer && offer.freeBonus > 0
+  // 东方站新文案不在词中间断行（设计稿 SPEC 一）
+  const keep = site === 'east' && 'break-keep'
   return (
     <section
       aria-labelledby="reading-unlock-title"
@@ -444,36 +447,30 @@ function ReadingUnlockCard({
           </blockquote>
         </figure>
       )}
-      {free ? (
+      {free && (
         // 未登录且注册赠送够付（openspec unlock-login-funnel；设计稿 SPEC 一）：主文案说这份免费，原价紧跟其后、在按钮上方
-        <div className="flex flex-col gap-1">
-          <p
-            data-testid="reading-free-headline"
-            className={cn(
-              'm-0 text-balance font-bold font-heading text-ink text-subtitle',
-              site === 'east' && 'break-keep',
-            )}
-          >
-            {keepDot(m.readings_unlock_free_headline({ bonus: String(offer.signupBonus) }))}
-          </p>
-          <p className={label} data-testid="reading-price">
-            {m.readings_unlock_credits({ credits: String(offer.credits) })}
-            {price && ` ${price.text}`}
-            {price?.reference && ` ${m.billing_cny_reference({ price: price.reference })}`}
-            {keepDot(` · ${m.readings_unlock_free_later()}`)}
-          </p>
-        </div>
-      ) : (
-        <p className="m-0 flex flex-wrap items-baseline gap-x-2.5" data-testid="reading-price">
-          <span className="font-heading text-ink text-title">
-            {m.readings_unlock_credits({ credits: String(offer.credits) })}
-          </span>
-          {price && <span className={label}>{price.text}</span>}
-          {price?.reference && (
-            <span className={label}>{m.billing_cny_reference({ price: price.reference })}</span>
-          )}
+        <p className={cn('m-0 text-balance font-bold font-heading text-ink text-subtitle', keep)}>
+          {m.readings_unlock_free_headline({ bonus: String(offer.freeBonus) })}
         </p>
       )}
+      {/* 免费时原价降为紧跟主文案的一行小字（间距 4 = gap-4 − 3）；空格只加在小字行里，原样时输出不变 */}
+      <p
+        className={free ? cn(label, '-mt-3') : 'm-0 flex flex-wrap items-baseline gap-x-2.5'}
+        data-testid="reading-price"
+      >
+        <span className={free ? undefined : 'font-heading text-ink text-title'}>
+          {m.readings_unlock_credits({ credits: String(offer.credits) })}
+        </span>
+        {free && ' '}
+        {price && <span className={free ? undefined : label}>{price.text}</span>}
+        {free && price?.reference && ' '}
+        {price?.reference && (
+          <span className={free ? undefined : label}>
+            {m.billing_cny_reference({ price: price.reference })}
+          </span>
+        )}
+        {free && `\u00a0· ${m.readings_unlock_free_later()}`}
+      </p>
       {phase.name === 'packs' ? (
         <PackChooser
           packs={offer.packs}
@@ -501,7 +498,13 @@ function ReadingUnlockCard({
                   m.readings_unlock_cta({ credits: String(offer.credits) })}
         </button>
       )}
-      <PhaseMessage phase={phase} signedIn={Boolean(offer.viewer)} free={free} onRetry={unlock} />
+      <PhaseMessage
+        phase={phase}
+        signedIn={Boolean(offer.viewer)}
+        free={free}
+        keep={keep}
+        onRetry={unlock}
+      />
       {note && (
         <p role="note" data-testid="reading-unlock-extra-note" className={cn(label, 'max-w-180')}>
           {note}
@@ -514,9 +517,6 @@ function ReadingUnlockCard({
     </section>
   )
 }
-
-/** 「·」前用不换行空格：换行时点留在上一行行尾（设计稿 SPEC 一） */
-const keepDot = (text: string) => text.replace(/ ·/g, '\u00a0·')
 
 // 设计稿 warm-refresh/ToolBazi.dc.html「完整分析」：解锁卡是结果区里的一个 surface 对象（14px 圆角、不画边框、不再反色），
 // 主按钮为文字色药丸；字号取营销作用域的角色类
@@ -551,11 +551,13 @@ function PhaseMessage({
   phase,
   signedIn,
   free,
+  keep,
   onRetry,
 }: {
   phase: Phase
   signedIn: boolean
   free: boolean
+  keep: string | false
   onRetry: () => void
 }) {
   const text =
@@ -575,7 +577,7 @@ function PhaseMessage({
     )
   if (!signedIn && phase.name === 'idle')
     return (
-      <p className={label}>
+      <p className={cn(label, keep)}>
         {free ? m.readings_unlock_free_note() : m.readings_unlock_signin_note()}
       </p>
     )

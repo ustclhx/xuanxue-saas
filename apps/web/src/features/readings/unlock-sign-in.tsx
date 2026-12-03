@@ -47,7 +47,10 @@ export function UnlockSignInPage({
       ? m.readings_unlock_signin_plain()
       : coversWithSignupBonus(unlock.credits, unlock.signupBonus)
         ? m.readings_unlock_signin_free({ bonus: String(unlock.signupBonus) })
-        : m.readings_unlock_signin_bonus({ bonus: String(unlock.signupBonus) })
+        : m.readings_unlock_signin_bonus({
+            bonus: String(unlock.signupBonus),
+            credits: String(unlock.credits),
+          })
   return (
     <AuthLayout
       title={

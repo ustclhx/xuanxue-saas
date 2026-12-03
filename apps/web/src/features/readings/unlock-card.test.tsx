@@ -37,7 +37,7 @@ const offer = (balance: number): ReadingOffer => ({
   comingSoon: false,
   chatAvailable: true,
   credits: 100,
-  signupBonus: 15,
+  freeBonus: 0,
   sections: ['Overview'],
   sample: 'A fictional sample paragraph.',
   packs: [{ planPriceId: 'price', provider: 'paypal', credits: 100, amount: 199, currency: 'USD' }],
@@ -257,6 +257,56 @@ describe('登录回跳后生成成功的 entry（unlock-login-funnel）', () => 
     expect(trackEvent).toHaveBeenCalledWith('generate_success', { entry: 'unlock' })
   })
 
+  // 组件挂载时报价还是空值：回跳生成须用刚读到的报价去确认报告状态（审查 r1）
+  it('登录回跳后输出部分正文再失败：记 generate_fail，不记成功', async () => {
+    window.history.replaceState(null, '', '/?unlock=tok')
+    vi.mocked(getReading).mockResolvedValue({ status: 'failed', content: null } as never)
+    fetchMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'x-reading-id': 'r1' }),
+      body: new ReadableStream({
+        start(controller) {
+          controller.enqueue(
+            new TextEncoder().encode(
+              'data: {"type":"text-delta","id":"t","delta":"Partial"}\n\ndata: {"type":"error","errorText":"x"}\n\n',
+            ),
+          )
+          controller.close()
+        },
+      }),
+    })
+    await mount()
+    await advance(0)
+    expect(trackEvent).toHaveBeenCalledWith('generate_fail')
+    expect(trackEvent).not.toHaveBeenCalledWith('generate_success', expect.anything())
+    expect(vi.mocked(getReading).mock.calls[0]?.[0]).toEqual({ data: { slug: 'me', id: 'r1' } })
+  })
+
+  it('流中途出错且读不到保存状态：不记成功', async () => {
+    window.history.replaceState(null, '', '/?unlock=tok')
+    vi.mocked(getReading).mockRejectedValue(new Error('offline'))
+    fetchMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'x-reading-id': 'r1' }),
+      body: new ReadableStream({
+        start(controller) {
+          controller.enqueue(
+            new TextEncoder().encode(
+              'data: {"type":"text-delta","id":"t","delta":"Partial"}\n\ndata: {"type":"error","errorText":"x"}\n\n',
+            ),
+          )
+          controller.close()
+        },
+      }),
+    })
+    await mount()
+    await advance(0)
+    expect(trackEvent).toHaveBeenCalledWith('generate_fail')
+    expect(trackEvent).not.toHaveBeenCalledWith('generate_success', expect.anything())
+  })
+
   it('支付回跳生成成功时不带 entry', async () => {
     await mount()
     await advance(0)
@@ -274,13 +324,25 @@ describe('未登录访客的注册赠送说明（unlock-login-funnel）', () => 
 
   const withOffer = (patch: Partial<ReadingOffer>) =>
     vi.mocked(getReadingOffer).mockImplementation(async () => ({ ...offer(0), ...patch }))
-  const headline = () => container.querySelector('[data-testid="reading-free-headline"]')
+  // 免费主文案紧挨在价格行之前（首页脚本预算紧，不另加测试标记）
+  const headline = () => {
+    const previous = container.querySelector(
+      '[data-testid="reading-price"]',
+    )?.previousElementSibling
+    return previous?.classList.contains('text-subtitle') ? previous : null
+  }
   const text = () => container.querySelector('[data-testid="reading-unlock"]')?.textContent ?? ''
 
   it('赠送够付：主文案写赠送与免费，按钮「免费获取」，价格仍在按钮之前可见', async () => {
-    withOffer({ viewer: null, credits: 10, signupBonus: 15 })
+    withOffer({ viewer: null, credits: 10, freeBonus: 15 })
     await mount()
-    expect(headline()?.textContent).toBe('New accounts get 15 credits — this reading is free')
+    // 破折号前是不换行空格，折行时留在上一行行尾
+    expect(headline()?.textContent).toBe(
+      'First sign-up gets 15 credits\u00a0— this reading is free',
+    )
+    expect(container.querySelector('[data-testid="reading-price"]')?.textContent).toContain(
+      '10 credits $0.20\u00a0· Future readings use credits',
+    )
     expect(button().textContent).toBe('Get it free')
     const price = container.querySelector('[data-testid="reading-price"]')
     expect(price?.textContent).toContain('10 credits')
@@ -291,7 +353,7 @@ describe('未登录访客的注册赠送说明（unlock-login-funnel）', () => 
   })
 
   it('价格高于赠送（后台调价）：不出现免费，与原样一致', async () => {
-    withOffer({ viewer: null, credits: 16, signupBonus: 15 })
+    withOffer({ viewer: null, credits: 16, freeBonus: 0 })
     await mount()
     expect(headline()).toBeNull()
     expect(text()).not.toMatch(/free/i)
@@ -299,14 +361,14 @@ describe('未登录访客的注册赠送说明（unlock-login-funnel）', () => 
   })
 
   it('没有注册赠送时不出现免费', async () => {
-    withOffer({ viewer: null, credits: 10, signupBonus: 0 })
+    withOffer({ viewer: null, credits: 10, freeBonus: 0 })
     await mount()
     expect(headline()).toBeNull()
     expect(text()).not.toMatch(/free/i)
   })
 
   it('已登录（含积分不足）看到原样', async () => {
-    withOffer({ credits: 10, signupBonus: 15 })
+    withOffer({ credits: 10, freeBonus: 15 })
     await mount()
     expect(headline()).toBeNull()
     expect(button().textContent).toBe('AI reading · 10 credits')
@@ -314,7 +376,7 @@ describe('未登录访客的注册赠送说明（unlock-login-funnel）', () => 
   })
 
   it('未登录点击记录 unlock_click 带 entry=unlock', async () => {
-    withOffer({ viewer: null, credits: 10, signupBonus: 15 })
+    withOffer({ viewer: null, credits: 10, freeBonus: 15 })
     const assign = vi.fn()
     vi.stubGlobal('location', { ...window.location, assign, pathname: '/', search: '' })
     await mount()

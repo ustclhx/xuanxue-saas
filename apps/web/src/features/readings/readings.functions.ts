@@ -30,7 +30,7 @@ import { readingDefinition, readingEvalPassed, resolveReadingDefinition } from '
 import { deleteReadingWithContent } from './delete.ts'
 import { finalizeRecordedReading } from './generate.ts'
 import { SAMPLES_APPROVED } from './samples.ts'
-import { newAccountSignupBonus } from './signup-offer.ts'
+import { freeSignupBonus, newAccountSignupBonus } from './signup-offer.ts'
 import {
   signUnlockToken,
   unlockPayloadSchema,
@@ -71,8 +71,8 @@ export interface ReadingOffer {
   /** 「用这个结果问 AI」可用（至少一个文本模型的 Provider 已配置） */
   readonly chatAvailable: boolean
   readonly credits: number
-  /** 新注册账号可得的注册赠送积分（signup-offer.ts）；与 credits 一起决定未登录访客是否写「免费」 */
-  readonly signupBonus: number
+  /** 注册赠送够付这一份时为赠送额，否则为 0（signup-offer.ts freeSignupBonus）；未登录且大于 0 时卡片写「免费」 */
+  readonly freeBonus: number
   /** 报告章节目录（本语言） */
   readonly sections: readonly string[]
   /** 本语言的样例段落（虚构命盘，人工撰写）；不可用时为空字符串 */
@@ -94,7 +94,7 @@ const UNAVAILABLE: ReadingOffer = {
   comingSoon: false,
   chatAvailable: false,
   credits: 0,
-  signupBonus: 0,
+  freeBonus: 0,
   sections: [],
   sample: '',
   packs: [],
@@ -121,6 +121,17 @@ async function viewerIsPlatformAdmin(): Promise<boolean> {
   try {
     const { user } = await readRequestSession({ auth, db, headers: getRequest().headers })
     return isPlatformAdmin(user.role)
+  } catch {
+    return false
+  }
+}
+
+/** 本请求是否已登录；会话无效或读取失败按未登录 */
+async function hasRequestSession(): Promise<boolean> {
+  const { db, auth } = getWebRuntime()
+  try {
+    await readRequestSession({ auth, db, headers: getRequest().headers })
+    return true
   } catch {
     return false
   }
@@ -239,7 +250,7 @@ export const getReadingOffer = createServerFn({ method: 'GET' })
         comingSoon: false,
         chatAvailable,
         credits: status.config.credits,
-        signupBonus: newAccountSignupBonus(),
+        freeBonus: freeSignupBonus(status.config.credits),
         // 章节目录随运行时设置选定的提示词版本变化
         sections: (
           resolveReadingDefinition(definition.kind, data.locale, status.config.promptVersion) ??
@@ -311,12 +322,11 @@ export const getUnlockSignIn = createServerFn({ method: 'GET' })
       const payload = await verifyUnlockToken(getWebRuntime().config.BETTER_AUTH_SECRET, token)
       if (!payload || payload.intent === 'chat') return null
       const definition = readingDefinition(payload.kind, data.locale)
-      if (!definition) return null
-      const adminPreview = await viewerIsPlatformAdmin()
-      if (!adminPreview && !readingEvalPassed(definition.kind, data.locale)) return null
-      const status = await loadReadingAvailability(publicAvailabilityDeps(), definition.kind, {
-        adminPreview,
-      })
+      if (!definition || !readingEvalPassed(definition.kind, data.locale)) return null
+      // 免费说明只给未登录访客：已登录（含重开旧的解锁登录链接）按普通登录页显示，
+      // 也不走解锁卡报价（报价会为已登录访客领取当天每日积分）
+      if (await hasRequestSession()) return null
+      const status = await loadReadingAvailability(publicAvailabilityDeps(), definition.kind)
       if (!status.available) return null
       return {
         kind: definition.kind,

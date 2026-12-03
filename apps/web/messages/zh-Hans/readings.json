@@ -54,14 +54,14 @@
   "readings_plan_option": "{name}・每月 {credits} 积分",
   "readings_plan_price": "{price}/月",
   "readings_plan_note": "每月自动续费，可随时取消；首期积分到账后自动开始生成。",
-  "readings_unlock_free_headline": "新注册送 {bonus} 积分，这份免费",
+  "readings_unlock_free_headline": "首次注册送 {bonus} 积分，这份免费",
   "readings_unlock_free_cta": "免费获取",
   "readings_unlock_free_later": "之后的详批按积分计费",
-  "readings_unlock_free_note": "用 Google 或邮箱一步注册，完成后回到这里自动生成。",
+  "readings_unlock_free_note": "用 Google 或邮箱注册，回到这里自动生成。",
   "readings_unlock_signin_title": "获取{title}",
-  "readings_unlock_signin_free": "新注册送 {bonus} 积分，这份免费。",
-  "readings_unlock_signin_bonus": "新注册送 {bonus} 积分。注册后回到原页面自动生成。",
-  "readings_unlock_signin_plain": "注册或登录后回到原页面自动生成。",
+  "readings_unlock_signin_free": "首次注册送 {bonus} 积分（每个邮箱限一次），这份免费。",
+  "readings_unlock_signin_bonus": "首次注册送 {bonus} 积分（每个邮箱限一次）。这份需要 {credits} 积分，完成后回到结果页，积分不足可补充。",
+  "readings_unlock_signin_plain": "注册或登录后回到结果页继续解锁。",
   "readings_unlock_signin_email": "使用邮箱继续",
-  "readings_unlock_register_hint": "用密码注册需先验证邮箱，{bonus} 积分才会到账；用 Google 或邮箱验证码注册可立即到账。"
+  "readings_unlock_register_hint": "首次注册送 {bonus} 积分，每个邮箱限一次。用密码注册需先验证邮箱才会到账；用 Google 或邮箱验证码注册可立即到账。"
 }

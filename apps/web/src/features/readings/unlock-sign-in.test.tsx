@@ -76,7 +76,7 @@ describe('从解锁进入的登录页（unlock-login-funnel）', () => {
     await render(10, 15)
     expect(container.querySelector('h1')?.textContent).toBe('Your full numerology reading')
     expect(container.querySelector('[data-testid="description"]')?.textContent).toBe(
-      'New accounts get 15 credits, so this reading is free.',
+      'You get 15 credits on your first sign-up (once per email), so this reading is free.',
     )
     expect(google()?.getAttribute('data-variant')).toBe('default')
     expect(buttonNamed('Continue with email')).toBeTruthy()
@@ -96,10 +96,14 @@ describe('从解锁进入的登录页（unlock-login-funnel）', () => {
   it('价格高于赠送时不写免费；没有赠送时只说回跳', async () => {
     await render(16, 15)
     expect(container.textContent).not.toMatch(/free/i)
+    // 不够付时说明需要的积分，不承诺自动生成
+    expect(container.querySelector('[data-testid="description"]')?.textContent).toContain(
+      'This reading needs 16 credits',
+    )
     await render(10, 0)
     expect(container.textContent).not.toMatch(/free/i)
     expect(container.querySelector('[data-testid="description"]')?.textContent).toBe(
-      'Sign up or sign in to return to your results page. The reading starts automatically.',
+      'Sign up or sign in to return to your results page and continue.',
     )
   })
 

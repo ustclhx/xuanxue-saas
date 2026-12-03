@@ -71,7 +71,7 @@ function ReadingsDemoPage() {
     comingSoon: false,
     chatAvailable: false,
     credits: 10,
-    signupBonus: 15,
+    freeBonus: 15,
     sections: SECTIONS[kind] ?? SECTIONS['numerology-full'] ?? [],
     // 演示页不读取目录，样例段落用固定文本占位
     sample: 'Take a fictional profile with Life Path 7 and Expression 3 …',
