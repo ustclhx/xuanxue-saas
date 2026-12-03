@@ -154,12 +154,14 @@ async function noHorizontalScroll(page: Page) {
 
 /**
  * 截图用的实际主题：西方站首次到访固定浅色、不跟随系统（refresh-visual-system-warm D3），只模拟系统偏好仍是浅色。
- * 写入已存偏好（packages/ui theme.tsx 的 storage key `theme`），再切系统偏好：主题订阅在偏好变化时按已存偏好重设
+ * 写入已存偏好与本页偏好（packages/ui/src/project/theme.tsx 的 storage key `theme` 与 data-theme-pref），再切系统偏好：主题订阅在偏好变化时按已存偏好重设
  * 根元素的 dark 类，与这里手动设置的结果一致，没有先后竞争。截图前断言根元素确实是目标主题
  */
 async function applyTheme(page: Page, theme: 'light' | 'dark') {
   await page.evaluate((value) => {
     localStorage.setItem('theme', value)
+    // 本页偏好以根元素的 data-theme-pref 为准（packages/ui/src/project/theme.tsx），只写存储会在系统偏好变化时被改回
+    document.documentElement.setAttribute('data-theme-pref', value)
     document.documentElement.classList.toggle('dark', value === 'dark')
   }, theme)
   await page.emulateMedia({ colorScheme: theme })
