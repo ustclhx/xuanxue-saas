@@ -161,6 +161,7 @@ describe('ThemeToggle', () => {
     const html = renderToString(<ThemeToggle labels={labels} />)
     expect(html).not.toMatch(/aria-pressed/)
     expect(html).not.toMatch(/disabled=""/)
-    expect(html).toContain('in-data-[theme-pref=dark]:before:bg-tint')
+    // 没有任何一项用 secondary 变体（选中底色）：水合前的选中底色由 brand.css 按 data-theme-pref 显示
+    expect(html).not.toMatch(/[\s"]before:bg-tint[\s"]/)
   })
 })

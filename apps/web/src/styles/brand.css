@@ -457,3 +457,20 @@
 @utility text-box-cap {
   text-box: trim-both cap alphabetic;
 }
+
+/*
+ * 主题切换水合前的选中底色（packages/ui/src/project/theme.tsx）：首帧脚本在 <html> 写 data-theme-pref，
+ * 水合前按它显示选中项（与按钮的 secondary 变体同一组 token）；水合后 <html> 有 data-theme-ready，改由组件显示。
+ * 写在样式表里而不是组件类名里：首页脚本预算余量很小。
+ */
+html:not([data-theme-ready])[data-theme-pref="light"] [data-theme-option="light"],
+html:not([data-theme-ready])[data-theme-pref="dark"] [data-theme-option="dark"],
+html:not([data-theme-ready])[data-theme-pref="system"] [data-theme-option="system"] {
+  color: var(--foreground);
+}
+html:not([data-theme-ready])[data-theme-pref="light"] [data-theme-option="light"]::before,
+html:not([data-theme-ready])[data-theme-pref="dark"] [data-theme-option="dark"]::before,
+html:not([data-theme-ready])[data-theme-pref="system"] [data-theme-option="system"]::before {
+  background-color: var(--tint);
+  box-shadow: 0 0 0 1px var(--tint);
+}

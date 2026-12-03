@@ -111,19 +111,8 @@ type ThemeToggleProps = {
 const noopSubscribe = () => () => {}
 
 /**
- * 水合前的选中标记：由首帧脚本写在 <html> 上的 `data-theme-pref` 决定（与 secondary 变体同样的底色），
- * 不显示服务端快照的「跟随系统」。类名逐项写全，供 Tailwind 扫描。
- */
-const EARLY_PRESSED: Record<Theme, string> = {
-  light:
-    'in-data-[theme-pref=light]:text-foreground in-data-[theme-pref=light]:before:bg-tint in-data-[theme-pref=light]:before:ring-1 in-data-[theme-pref=light]:before:ring-tint',
-  dark: 'in-data-[theme-pref=dark]:text-foreground in-data-[theme-pref=dark]:before:bg-tint in-data-[theme-pref=dark]:before:ring-1 in-data-[theme-pref=dark]:before:ring-tint',
-  system:
-    'in-data-[theme-pref=system]:text-foreground in-data-[theme-pref=system]:before:bg-tint in-data-[theme-pref=system]:before:ring-1 in-data-[theme-pref=system]:before:ring-tint',
-}
-
-/**
- * 浅色 / 深色 / 跟随系统 三选一的切换按钮组。项目改动：水合前不禁用、选中标记由首帧脚本决定，
+ * 浅色 / 深色 / 跟随系统 三选一的切换按钮组。项目改动：水合前不禁用、选中底色由首帧脚本写的 data-theme-pref
+ * 经 apps/web/src/styles/brand.css 显示（放在样式表里，不占首页脚本体积），
  * 点击由 themeInitScript 的委托处理；水合后标记 `data-theme-ready`，改由 React 状态处理。
  */
 export function ThemeToggle({ labels, storageKey, className }: ThemeToggleProps) {
@@ -152,7 +141,6 @@ export function ThemeToggle({ labels, storageKey, className }: ThemeToggleProps)
           type="button"
           size="sm"
           variant={hydrated && theme === value ? 'secondary' : 'ghost'}
-          className={hydrated ? undefined : EARLY_PRESSED[value]}
           aria-pressed={hydrated ? theme === value : undefined}
           // 首帧脚本在水合前写入 aria-pressed（服务端不输出）：只对这个有意改动的属性抑制水合告警
           suppressHydrationWarning
