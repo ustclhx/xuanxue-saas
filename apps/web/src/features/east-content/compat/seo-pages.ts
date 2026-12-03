@@ -14,6 +14,8 @@ export interface CompatSeoEntry {
   readonly locale: string
   readonly page: string
   readonly title: string
+  /** 内容文件 frontmatter 的 updated，作站点地图 lastmod */
+  readonly updated?: string
   readonly description: string
   readonly short: string
 }
@@ -36,6 +38,7 @@ export function compatSeoPages(entries: readonly CompatSeoEntry[]): SeoPage[] {
           locale,
           ...site,
           title: entry.title,
+          lastmod: entry.updated,
           description: entry.description,
           titleMain: entry.short,
           parent: '/',
@@ -51,6 +54,7 @@ export function compatSeoPages(entries: readonly CompatSeoEntry[]): SeoPage[] {
         locale,
         ...site,
         title: entry.title,
+        lastmod: entry.updated,
         description: entry.description,
         titleMain: entry.short,
         parent: tool,
