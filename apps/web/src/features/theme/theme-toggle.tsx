@@ -1,4 +1,4 @@
-import { ThemeToggle as BaseThemeToggle } from '@xuanxue/ui'
+import { ThemeToggle as BaseThemeToggle } from '@xuanxue/ui/project'
 import { m } from '../../paraglide/messages.js'
 
 /** 带当前语言文案的主题切换（浅色 / 深色 / 跟随系统）；两站都显示 */
