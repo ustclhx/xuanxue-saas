@@ -15,7 +15,7 @@ vi.mock('@xuanxue/billing', async (importOriginal) => {
 
 import { WebhookVerificationError } from '@xuanxue/billing'
 import { newRequestId, withLogContext } from '@xuanxue/shared/log'
-import { handleBillingWebhook } from './webhook-http.ts'
+import { handleBillingWebhook, resetRejectedAlertMemo } from './webhook-http.ts'
 
 const options = {
   db: {} as Database,
@@ -57,9 +57,11 @@ it('alerts once per provider, stage and UTC day when a signed delivery is reject
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
   const error = vi.spyOn(console, 'error').mockImplementation(() => {})
   try {
+    resetRejectedAlertMemo()
     const send = vi.fn()
     // 当日合并记号放在 KV（内存替身）；options.db 是空对象，告警路径不经数据库
     const marks = new Map<string, string>()
+    const background: Promise<unknown>[] = []
     const both = {
       ...options,
       providers: { stripe: { id: 'stripe' }, paypal: { id: 'paypal' } } as BillingProviders,
@@ -69,6 +71,13 @@ it('alerts once per provider, stage and UTC day when a signed delivery is reject
         put: async (key: string, value: string) => {
           marks.set(key, value)
         },
+        delete: async (key: string) => {
+          marks.delete(key)
+        },
+      },
+      // 告警在应答之后执行
+      waitUntil: (promise: Promise<unknown>) => {
+        background.push(promise)
       },
     }
     const signed = (provider: string) =>
@@ -88,7 +97,9 @@ it('alerts once per provider, stage and UTC day when a signed delivery is reject
     ) => {
       process.mockRejectedValueOnce(cause)
       expect((await handleBillingWebhook(req, provider, both)).status).toBe(status)
+      await Promise.all(background)
     }
+    const operations = () => send.mock.calls.map(([message]) => message.operations)
     await reject('paypal', new WebhookVerificationError('invalid'), 400)
     // 同一天同类重复被拒（平台重投、多条事件）：不再入队
     await reject('paypal', new WebhookVerificationError('invalid'), 400)
@@ -98,30 +109,69 @@ it('alerts once per provider, stage and UTC day when a signed delivery is reject
     // 没带签名头的请求不是平台发的：照常应答，只记日志不告警
     await reject('paypal', new WebhookVerificationError('missing'), 400, request())
     await reject('stripe', new Error('intake'), 500, request())
-    expect(send.mock.calls.map(([message]) => message.operations)).toEqual([
+    expect(operations()).toEqual([
       [{ event: 'webhook.rejected', sourceId: 'paypal:verify:2026-12-03' }],
       [{ event: 'webhook.rejected', sourceId: 'paypal:intake:2026-12-03' }],
       [{ event: 'webhook.rejected', sourceId: 'stripe:verify:2026-12-03' }],
     ])
-    // 入队失败不改变应答、不写记号：下次被拒时重试
+    // 服务商未配置（适配器不存在）：应答仍为 503，带签名头的回调同样告警
+    const unconfigured = await handleBillingWebhook(signed('paypal'), 'paypal', {
+      ...both,
+      providers: { stripe: { id: 'stripe' } } as BillingProviders,
+    })
+    await Promise.all(background)
+    expect(unconfigured.status).toBe(503)
+    expect(operations().at(-1)).toEqual([
+      { event: 'webhook.rejected', sourceId: 'paypal:unconfigured:2026-12-03' },
+    ])
+    // 入队失败不改变应答、撤销占位：下次被拒时重试
     send.mockRejectedValueOnce(new Error('Queue unavailable'))
     await reject('stripe', new Error('verify API down'), 500)
     await reject('stripe', new Error('verify API down'), 500)
-    expect(send.mock.calls.slice(3).map(([message]) => message.operations)).toEqual([
+    await reject('stripe', new Error('verify API down'), 500)
+    expect(operations().slice(4)).toEqual([
       [{ event: 'webhook.rejected', sourceId: 'stripe:intake:2026-12-03' }],
       [{ event: 'webhook.rejected', sourceId: 'stripe:intake:2026-12-03' }],
     ])
-    // KV 不可用时照常入队
-    const noCache = {
-      ...both,
-      cache: { get: async () => Promise.reject(new Error('kv down')), put: async () => {} },
-    }
-    process.mockRejectedValueOnce(new WebhookVerificationError('invalid'))
-    expect((await handleBillingWebhook(signed('stripe'), 'stripe', noCache)).status).toBe(400)
-    expect(send).toHaveBeenCalledTimes(6)
   } finally {
     warn.mockRestore()
     error.mockRestore()
+    vi.useRealTimers()
+  }
+})
+
+it('keeps the rejection alert bounded when KV is unavailable or concurrent', async () => {
+  vi.useFakeTimers({ now: new Date('2026-12-04T10:00:00Z'), toFake: ['Date'] })
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  try {
+    resetRejectedAlertMemo()
+    const send = vi.fn()
+    const down = {
+      ...options,
+      providers: { paypal: { id: 'paypal' } } as BillingProviders,
+      queue: { send },
+      cache: {
+        get: async () => Promise.reject(new Error('kv down')),
+        put: async () => Promise.reject(new Error('kv down')),
+        delete: async () => {},
+      },
+    }
+    const signed = () =>
+      new Request('https://example.test/api/billing/webhooks/paypal', {
+        method: 'POST',
+        headers: { 'paypal-transmission-sig': 'fixture' },
+        body: '{"id":"fixture"}',
+      })
+    // 并发的 20 次被拒（KV 不可用）：本实例只入队一次
+    await Promise.all(
+      Array.from({ length: 20 }, async () => {
+        process.mockRejectedValueOnce(new WebhookVerificationError('invalid'))
+        return handleBillingWebhook(signed(), 'paypal', down)
+      }),
+    )
+    expect(send).toHaveBeenCalledTimes(1)
+  } finally {
+    warn.mockRestore()
     vi.useRealTimers()
   }
 })

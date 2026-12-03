@@ -3,7 +3,7 @@ import { enabledCurrency, toMajor } from '@xuanxue/billing/currency'
 import { auditLog, type Database, dbSettingStore, getSetting } from '@xuanxue/db'
 import { AppError, isAppError } from '@xuanxue/shared'
 import { log } from '@xuanxue/shared/log'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, inArray, sql } from 'drizzle-orm'
 
 export interface OperationsEvent {
   event:
@@ -135,7 +135,7 @@ const labels = {
   'webhook.failed': 'Webhook processing failed',
   // 回调进不了库时，PayPal 已扣款的订单不会自动发积分；先检查回调配置
   'webhook.rejected':
-    'Payment webhook rejected before processing (signature check or intake failed); check the webhook configuration',
+    'Unverified payment webhook rejected before processing (signature check, intake or provider configuration failed); check the webhook configuration',
   'payment.unrecorded':
     'PayPal has captured this payment but it is not recorded here and no credits were granted; follow docs/runbooks/paypal-unrecorded.md',
   'reconciliation.failed': 'Reconciliation failed',
@@ -259,21 +259,50 @@ export function isOperationsChannelRejected(error: unknown): boolean {
 }
 
 /** 各渠道分别记录成功，重试只重发尚未成功的渠道；终态失败进入持久死信；告警本身的失败由死信消费者独立重试。 */
+/** 投递领取的租约：领取者在此期间发送；崩溃或发送失败后租约过期，重试可重新领取 */
+export const OPERATIONS_CLAIM_LEASE_MS = 60_000
+
+/**
+ * 逐渠道投递。每个渠道先在短事务里按「渠道 + 事件」加锁领取（审计 `operations.claim.<channel>`，60 秒租约），
+ * 在事务外调用渠道，成功后写 `operations.sent.<channel>`。已发送的跳过；另一条重复消息正持有租约时抛可重试
+ * 错误，由队列稍后重试。渠道已收到但写已发送失败时，租约过后会重发一次：通用 webhook 带确定的
+ * Idempotency-Key（`<event>:<sourceId>`）供接收端去重，Telegram / Discord 这种情况下可能收到两条。
+ */
 export async function deliverOperations(db: Database, event: OperationsEvent) {
   const channels = await readOperationsChannels(db)
   for (const channel of ['telegram', 'discord', 'webhook'] as const) {
     if (!configured(channel, channels)) continue
-    const action = `operations.sent.${channel}`
+    const sent = `operations.sent.${channel}`
+    const claim = `operations.claim.${channel}`
     const targetId = `${event.event}:${event.sourceId}`
-    const [sent] = await db
-      .select({ id: auditLog.id })
-      .from(auditLog)
-      .where(and(eq(auditLog.action, action), eq(auditLog.targetId, targetId)))
-      .limit(1)
-    if (sent) continue
+    const state = await db.transaction(async (tx) => {
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtextextended(${`${claim}:${targetId}`}, 0))`,
+      )
+      const marks = await tx
+        .select({ action: auditLog.action, createdAt: auditLog.createdAt })
+        .from(auditLog)
+        .where(and(inArray(auditLog.action, [sent, claim]), eq(auditLog.targetId, targetId)))
+      if (marks.some((mark) => mark.action === sent)) return 'sent' as const
+      const leaseFrom = Date.now() - OPERATIONS_CLAIM_LEASE_MS
+      if (marks.some((mark) => mark.action === claim && mark.createdAt.getTime() > leaseFrom))
+        return 'busy' as const
+      await tx.insert(auditLog).values({
+        action: claim,
+        targetType: 'operations_event',
+        targetId,
+        ...(event.workspaceId ? { workspaceId: event.workspaceId } : {}),
+      })
+      return 'claimed' as const
+    })
+    if (state === 'sent') continue
+    if (state === 'busy')
+      throw new AppError('OPERATIONS_DELIVERY_IN_FLIGHT', 'Operations delivery in flight', {
+        status: 503,
+      })
     await sendOperationsChannel(channel, channels, event)
     await db.insert(auditLog).values({
-      action,
+      action: sent,
       targetType: 'operations_event',
       targetId,
       ...(event.workspaceId ? { workspaceId: event.workspaceId } : {}),

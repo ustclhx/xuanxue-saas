@@ -83,6 +83,20 @@ export function createBillingContext(env: BillingEnv) {
   }
 }
 type BillingContext = ReturnType<typeof createBillingContext>
+
+/** 只读扫描的 PayPal 请求截止时间（真实中止，含取令牌）；只用于 paypal_unrecorded_scan */
+export const SCAN_REQUEST_TIMEOUT_MS = 10_000
+
+/** 只读扫描专用 provider：与补扣款共用配置与令牌缓存，但请求走带截止的 fetch，共用的请求代码不改 */
+export function createScanProviders(env: BillingEnv, db: BillingContext['db']) {
+  const timedFetch: typeof fetch = (input, init) =>
+    fetch(input, { ...init, signal: AbortSignal.timeout(SCAN_REQUEST_TIMEOUT_MS) })
+  return createPaymentRuntime(env.config, templateConfig.billing.providers, {
+    cache: env.cache,
+    db,
+    fetch: timedFetch,
+  }).providers
+}
 type JobResult = { failures?: readonly unknown[]; failed?: number } | { cleared: number }
 
 /** Attempt independent jobs even if one fails; expose only job names and failure counts. */
@@ -212,6 +226,8 @@ interface BillingJobContext {
   now: Date
   alert: (failure: CronFailure) => Promise<void>
   eventsQueue: QueueProducer<unknown> | undefined
+  /** 只读扫描专用的支付 provider：每个 PayPal 请求（含取令牌）带真实截止，补扣款等任务不用它 */
+  scanProviders: BillingContext['providers'] | undefined
 }
 type BillingJob = BulkJobDefinition<BillingJobContext, JobResult & WithGuard> & {
   readonly cron: string
@@ -354,18 +370,31 @@ export const BILLING_JOBS: readonly BillingJob[] = [
         timeGuard:
           '应用时钟；只查创建满 20 分钟仍待付款、或一小时内被判失败的 PayPal 订单，扣款满 10 分钟才告警；已告警的订单（审计标记）不再查询',
       },
-      run: async (c) =>
-        scanUnrecordedPayPalPayments(
-          { ...payments(c), enabledProviders: templateConfig.billing.providers },
+      run: async (c) => {
+        if (!c.scanProviders) throw new Error('Billing context unavailable')
+        const result = await scanUnrecordedPayPalPayments(
+          {
+            db: payments(c).db,
+            providers: c.scanProviders,
+            enabledProviders: templateConfig.billing.providers,
+          },
           c.now,
           {
-            // 入队失败必须抛错：不写已告警标记，下一轮重试
+            // 入队失败必须抛错：不写已告警标记，租约过后重试
             notify: async (notice) => {
               if (!c.eventsQueue) throw new Error('Events queue unavailable')
               await c.eventsQueue.send(withRequestId({ v: 1, operations: [notice] }))
             },
           },
-        ),
+        )
+        // 查询或入队失败单独记录，不计入本组维护任务的失败（不让整轮报失败）；未完成的下一轮自动重试
+        if (result.failures.length || result.deferred)
+          log.warn('paypal_unrecorded_scan.incomplete', {
+            failures: result.failures.length,
+            deferred: result.deferred,
+          })
+        return { processed: result.checked, failures: [] }
+      },
     }),
     cron: BILLING_RETRY_CRON,
     requires: ['billing'],
@@ -439,6 +468,7 @@ export async function runBillingSchedule(
     now,
     alert: alerts.alert,
     eventsQueue: env.eventsQueue,
+    scanProviders: billing ? createScanProviders(env, billing.db) : undefined,
   }
   const jobs = BILLING_JOBS.filter(
     (job) => job.cron === cron && job.requires.every((feature) => features[feature]),

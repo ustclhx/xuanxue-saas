@@ -20,14 +20,20 @@ export async function handleBillingWebhook(
     subscriptionCreditGraceHours: number
     providers: BillingProviders
     queue: Pick<QueueProducer<unknown>, 'send'>
-    /** 回调被拒告警的当日合并记号；缺省时每次被拒都入队（由运营通知按事件去重） */
-    cache?: Pick<KeyValueStore, 'get' | 'put'>
+    /** 回调被拒告警的当日合并记号（KV）；缺省或不可用时按实例限一次 */
+    cache?: Pick<KeyValueStore, 'get' | 'put' | 'delete'>
+    /** 告警放到应答之后执行（Workers 的 waitUntil），不拖慢回调应答；缺省时等待完成 */
+    waitUntil?: (promise: Promise<unknown>) => void
   },
 ) {
   if (providerId !== 'stripe' && providerId !== 'paypal')
     return new Response('Not Found', { status: 404 })
   const provider = options.providers[providerId as PaymentProviderId]
-  if (!provider) return new Response('Payments unavailable', { status: 503 })
+  if (!provider) {
+    // 服务商未配置（如缺 webhook ID 或签名密钥）：应答不变；带签名头的平台回调提醒检查配置
+    if (hasSignature(request, providerId)) await alertRejected(options, providerId, 'unconfigured')
+    return new Response('Payments unavailable', { status: 503 })
+  }
   const rawBody = await request.text()
   if (new TextEncoder().encode(rawBody).length > 1_048_576)
     return new Response('Payload too large', { status: 413 })
@@ -141,31 +147,48 @@ function hasSignature(request: Request, providerId: string) {
 
 /** 回调被拒告警的合并窗口：同一服务商、同一阶段、同一 UTC 日只入队一次 */
 const REJECTED_ALERT_TTL_SECONDS = 2 * 86_400
+/** 本实例已入队的合并键：KV 不可用或读到旧值时，每个实例每个键也最多入队一次 */
+const enqueuedInIsolate = new Set<string>()
 
 /**
- * 回调被拒告警：请求未经验证，不带任何请求内容。合并用 KV 记号（不依赖可能正出故障的数据库）：
- * 当天已入队就跳过，入队成功才写记号，入队失败下次被拒时重试；KV 不可用时每次被拒都入队，
- * 由运营通知按「事件 + sourceId」去重。告警失败不改变回调应答。
+ * 回调被拒告警：请求未经核实（签名头可以伪造），告警只说明「收到未经核实的被拒回调」，不带请求内容。
+ * 合并不依赖数据库，且有上限：先查本实例记录与 KV，入队前先写 KV 与本实例记录占位，入队失败再撤销占位、
+ * 下次被拒时重试。KV 不可用时只受本实例记录约束（每实例每键一条）。放在应答之后执行，不改应答。
  */
 async function alertRejected(
   options: {
     queue: Pick<QueueProducer<unknown>, 'send'>
-    cache?: Pick<KeyValueStore, 'get' | 'put'>
+    cache?: Pick<KeyValueStore, 'get' | 'put' | 'delete'>
+    waitUntil?: (promise: Promise<unknown>) => void
   },
   providerId: string,
-  stage: 'verify' | 'intake',
+  stage: 'verify' | 'intake' | 'unconfigured',
 ) {
   const sourceId = `${providerId}:${stage}:${new Date().toISOString().slice(0, 10)}`
   const key = `ops:webhook.rejected:${sourceId}`
-  try {
-    if (await options.cache?.get(key).catch(() => null)) return
-    await options.queue.send(
-      withRequestId({ v: 1, operations: [{ event: 'webhook.rejected', sourceId }] }),
-    )
-    await options.cache
-      ?.put(key, '1', { expirationTtl: REJECTED_ALERT_TTL_SECONDS })
-      .catch(() => {})
-  } catch {
-    log.warn('operations.enqueue_failed', { event: 'webhook.rejected', provider: providerId })
-  }
+  if (enqueuedInIsolate.has(key)) return
+  enqueuedInIsolate.add(key)
+  const work = (async () => {
+    try {
+      if (await options.cache?.get(key).catch(() => null)) return
+      await options.cache
+        ?.put(key, '1', { expirationTtl: REJECTED_ALERT_TTL_SECONDS })
+        .catch(() => {})
+      await options.queue.send(
+        withRequestId({ v: 1, operations: [{ event: 'webhook.rejected', sourceId }] }),
+      )
+    } catch {
+      // 入队失败：撤销占位，下次被拒时重试
+      enqueuedInIsolate.delete(key)
+      await options.cache?.delete(key).catch(() => {})
+      log.warn('operations.enqueue_failed', { event: 'webhook.rejected', provider: providerId })
+    }
+  })()
+  if (options.waitUntil) options.waitUntil(work)
+  else await work
+}
+
+/** 仅供测试：清空本实例的合并记录 */
+export function resetRejectedAlertMemo() {
+  enqueuedInIsolate.clear()
 }

@@ -4,8 +4,9 @@
 
 ## 1. 发现与告警
 
-- [x] 1.1 `scanUnrecordedPayPalPayments`（只读、每单一次、入队失败重试、本任务内截止）与 jobs `paypal_unrecorded_scan`
-- [x] 1.2 回调入口 `webhook.rejected`（签名头判断、KV 当日合并、不经数据库）
+- [x] 1.1 `scanUnrecordedPayPalPayments`（只读；审计表记每单进度、按订单加锁；失败订单查一次、待付款轮流查；整轮预算）与 jobs `paypal_unrecorded_scan`（扫描专用 provider 带请求截止，失败单独记录）
+- [x] 1.2 回调入口 `webhook.rejected`（签名头判断；含服务商未配置；本实例记录加 KV 占位合并、有上限、不经数据库；应答之后执行）
+- [x] 1.4 运营通知投递按渠道加锁领取、事务外发送
 - [x] 1.3 运营通知事件与字段（`site`、`reference`、`remoteStatus`、`detectedAt`）
 
 ## 2. 测试

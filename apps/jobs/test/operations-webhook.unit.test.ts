@@ -30,17 +30,19 @@ const event = {
   currency: 'USD',
 }
 
-// 审计查询返回空（尚未发送），插入记录到 inserted，便于断言审计内容。
+// 审计查询返回空（尚未领取或发送），插入记录到 inserted；领取在事务内加锁，事务对象与数据库同形
 function fakeDb() {
   const inserted: unknown[] = []
-  const db = {
-    select: () => ({ from: () => ({ where: () => ({ limit: async () => [] }) }) }),
+  const db: Database = {
+    select: () => ({ from: () => ({ where: async () => [] }) }),
     insert: (table: unknown) => ({
       values: async (value: unknown) => {
         expect(table).toBe(auditLog)
         inserted.push(value)
       },
     }),
+    execute: async () => [],
+    transaction: async (run: (tx: unknown) => Promise<unknown>) => run(db),
   } as unknown as Database
   return { db, inserted }
 }
@@ -121,6 +123,12 @@ it('投递成功后按渠道审计 operations.sent.webhook，审计与日志不�
   expect(http).toHaveBeenCalledTimes(1)
   expect(inserted).toEqual([
     {
+      action: 'operations.claim.webhook',
+      targetType: 'operations_event',
+      targetId: 'refund.requested:refund-1',
+      workspaceId: event.workspaceId,
+    },
+    {
       action: 'operations.sent.webhook',
       targetType: 'operations_event',
       targetId: 'refund.requested:refund-1',
@@ -138,5 +146,8 @@ it('只配置地址（密钥留空）即算已配置并投递', async () => {
   const { db, inserted } = fakeDb()
   await deliverOperations(db, event)
   expect(http).toHaveBeenCalledTimes(1)
-  expect(inserted).toMatchObject([{ action: 'operations.sent.webhook' }])
+  expect(inserted).toMatchObject([
+    { action: 'operations.claim.webhook' },
+    { action: 'operations.sent.webhook' },
+  ])
 })

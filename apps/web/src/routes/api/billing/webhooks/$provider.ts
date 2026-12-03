@@ -25,11 +25,16 @@ export async function handlePaymentWebhook(request: Request, providerId: string)
       cache: web.cache,
       db,
     })
+    // 回调被拒告警放到应答之后：Cloudflare 入口的后台任务挂在 AI 运行时能力上，未注入时同步等待
+    const background = web.ai?.available ? web.ai.value.background : undefined
     return await handleBillingWebhook(request, providerId, {
       db,
       providers: runtime.providers,
       queue: requireCapability(web.eventsQueue, 'Events queue'),
       cache: web.cache,
+      ...(background
+        ? { waitUntil: (promise: Promise<unknown>) => background.waitUntil(promise) }
+        : {}),
       subscriptionCreditGraceHours: templateConfig.billing.subscriptionCreditGraceHours,
     })
   } catch (error) {

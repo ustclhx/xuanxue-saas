@@ -14,6 +14,8 @@ import { createPayPalProvider } from './paypal/index.ts'
 import {
   scanUnrecordedPayPalPayments,
   UNRECORDED_ALERTED_ACTION,
+  UNRECORDED_CHECKED_ACTION,
+  UNRECORDED_FOUND_ACTION,
   type UnrecordedPaymentNotice,
 } from './paypal-unrecorded.ts'
 import type { BillingServiceContext } from './services.ts'
@@ -188,12 +190,13 @@ async function snapshot() {
     .from(purchase)
     .where(eq(purchase.workspaceId, ws))
 }
-async function alertedAudits(purchaseId: string) {
+async function marks(purchaseId: string, action: string) {
   return migrator
     .select()
     .from(auditLog)
-    .where(and(eq(auditLog.action, UNRECORDED_ALERTED_ACTION), eq(auditLog.targetId, purchaseId)))
+    .where(and(eq(auditLog.action, action), eq(auditLog.targetId, purchaseId)))
 }
+const alertedAudits = (purchaseId: string) => marks(purchaseId, UNRECORDED_ALERTED_ACTION)
 
 it('alerts once for a pending order that PayPal has captured, without touching any order', async () => {
   const row = await seed(minutes(60), completed())
@@ -210,9 +213,13 @@ it('alerts once for a pending order that PayPal has captured, without touching a
       amount: 99,
       currency: 'USD',
       remoteStatus: 'COMPLETED',
-      detectedAt: now.toISOString(),
+      detectedAt: expect.any(String),
     },
   ])
+  // 发现时间是本轮起点加上已用时间
+  const detected = Date.parse(notices[0]?.detectedAt ?? '')
+  expect(detected - now.getTime()).toBeGreaterThanOrEqual(0)
+  expect(detected - now.getTime()).toBeLessThan(60_000)
   expect(await alertedAudits(row.purchaseId)).toHaveLength(1)
   // 已告警的订单不再查询、不再告警
   const second = await scan(new Date(now.getTime() + 600_000))
@@ -231,7 +238,9 @@ it('also catches an order the capture job just marked failed while PayPal shows 
   expect(notices.map((notice) => [notice.sourceId, notice.remoteStatus])).toEqual([
     [row.purchaseId, 'COMPLETED'],
   ])
-  expect((await alertedAudits(row.purchaseId))[0]?.meta).toMatchObject({ localStatus: 'failed' })
+  expect((await marks(row.purchaseId, UNRECORDED_FOUND_ACTION))[0]?.meta).toMatchObject({
+    localStatus: 'failed',
+  })
 })
 
 it('reports a partially refunded capture too', async () => {
@@ -255,7 +264,7 @@ it('stays quiet for normal, unpaid, refunded, recorded and out-of-window orders'
   await seed(minutes(60), { order: 'COMPLETED', capture: { status: 'PENDING', at: minutes(30) } })
   await seed(minutes(60), completed(), 'paid') // 已入账
   await seed(minutes(10), completed(5)) // 订单太新，不查
-  await seed(minutes(5 * 60), completed(), 'failed', minutes(2 * 60)) // 早就判失败，不再查
+  await seed(minutes(9 * 24 * 60), completed(), 'failed', minutes(2 * 60)) // 创建超过 8 天的失败订单，不再查
   const result = await scan()
   expect(result.alerted).toBe(0)
   expect(result.checked).toBe(6)
@@ -283,7 +292,9 @@ it('retries the alert when queueing it fails, without marking it sent', async ()
   })
   expect(result).toMatchObject({ alerted: 0, failures: [{ targetId: row.purchaseId }] })
   expect(await alertedAudits(row.purchaseId)).toHaveLength(0)
-  expect((await scan()).alerted).toBe(1)
+  // 租约（10 分钟）内不重复入队；过期后重试
+  expect((await scan(new Date(now.getTime() + 60_000))).alerted).toBe(0)
+  expect((await scan(new Date(now.getTime() + 11 * 60_000))).alerted).toBe(1)
   expect(notices).toHaveLength(1)
 })
 
@@ -299,4 +310,122 @@ it('does nothing without a notifier or when PayPal is not enabled', async () => 
     }),
   ).toMatchObject({ checked: 0 })
   expect(requests).toEqual([])
+})
+
+it('two concurrent scans of one paid order register it once and enqueue it once', async () => {
+  const row = await seed(minutes(60), completed())
+  let calls = 0
+  let release!: () => void
+  const bothStarted = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const send = async (notice: UnrecordedPaymentNotice) => {
+    calls++
+    release()
+    await bothStarted
+    await notify(notice)
+  }
+  await Promise.all([scan(now, send), scan(now, send)])
+  expect({
+    enqueued: notices.length,
+    found: (await marks(row.purchaseId, UNRECORDED_FOUND_ACTION)).length,
+    alerted: (await alertedAudits(row.purchaseId)).length,
+  }).toEqual({ enqueued: 1, found: 1, alerted: 1 })
+})
+
+it('re-enqueues with the same stable id after a crash between enqueue and marking', async () => {
+  const row = await seed(minutes(60), completed())
+  // 入队成功后写 alerted 失败（模拟连接中断）
+  const flaky = new Proxy(db, {
+    get(target, key) {
+      if (key === 'insert')
+        return () => ({
+          values: async () => {
+            throw new Error('simulated lost database connection')
+          },
+        })
+      const value = Reflect.get(target, key, target)
+      return typeof value === 'function' ? value.bind(target) : value
+    },
+  })
+  const first = await scanUnrecordedPayPalPayments({ ...ctx, db: flaky }, now, {
+    notify,
+    workspaceIds: [ws],
+  })
+  expect(first.failures).toHaveLength(1)
+  expect(await alertedAudits(row.purchaseId)).toHaveLength(0)
+  // 至少一次：租约过后用同一个 sourceId 再入队；运营通知按「事件 + sourceId」在每个渠道只发一次
+  await scan(new Date(now.getTime() + 11 * 60_000))
+  expect(notices.map((notice) => notice.sourceId)).toEqual([row.purchaseId, row.purchaseId])
+  expect(await alertedAudits(row.purchaseId)).toHaveLength(1)
+  await scan(new Date(now.getTime() + 30 * 60_000))
+  expect(notices).toHaveLength(2)
+})
+
+it('a full set of unalertable older orders cannot starve a paid failed order', async () => {
+  for (let index = 0; index < 50; index++) await seed(minutes(180), { order: 'APPROVED' })
+  const paid = await seed(minutes(100), completed(), 'failed', minutes(15))
+  for (let round = 0; round < 3; round++) await scan(new Date(now.getTime() + round * 600_000))
+  expect(notices.map((notice) => notice.sourceId)).toContain(paid.purchaseId)
+})
+
+it('keeps retrying a found alert through a long queue outage, beyond the discovery window', async () => {
+  const paid = await seed(minutes(100), completed(), 'failed', minutes(55))
+  const down = async () => {
+    throw new Error('simulated queue failure')
+  }
+  expect((await scan(now, down)).failures).toHaveLength(1)
+  // 两天后（早已超出「刚判失败一小时」的老窗口）恢复
+  const retry = await scan(new Date(now.getTime() + 2 * 86_400_000))
+  expect(retry.alerted).toBe(1)
+  expect(notices.map((notice) => notice.sourceId)).toEqual([paid.purchaseId])
+})
+
+it('skips a found alert whose order got recorded before it could be sent', async () => {
+  const row = await seed(minutes(60), completed())
+  await scan(now, async () => {
+    throw new Error('simulated queue failure')
+  })
+  await db.update(purchase).set({ status: 'paid' }).where(eq(purchase.id, row.purchaseId))
+  // 已入账的订单不再是候选；回到失败也不会再发（终态 skipped 或已无候选）
+  await scan(new Date(now.getTime() + 11 * 60_000))
+  expect(notices).toEqual([])
+  await db.update(purchase).set({ status: 'failed' }).where(eq(purchase.id, row.purchaseId))
+  await scan(new Date(now.getTime() + 22 * 60_000))
+  expect(notices).toHaveLength(1)
+})
+
+it('checks a failed order once when PayPal shows no capture, then leaves it alone', async () => {
+  const row = await seed(minutes(5 * 60), { order: 'CREATED' }, 'failed', minutes(60))
+  await scan()
+  await scan(new Date(now.getTime() + 600_000))
+  expect(await marks(row.purchaseId, UNRECORDED_CHECKED_ACTION)).toHaveLength(1)
+  expect(
+    requests.filter((request) => request.path === `/v2/checkout/orders/${row.orderId}`),
+  ).toHaveLength(1)
+})
+
+it('stops starting new lookups when the round budget runs out and leaves the rest for later', async () => {
+  for (let index = 0; index < 3; index++) await seed(minutes(60 + index), completed())
+  let fakeNow = 0
+  const result = await scanUnrecordedPayPalPayments(ctx, now, {
+    notify,
+    workspaceIds: [ws],
+    budgetMs: 1_000,
+    // 每次读时钟前进 600 毫秒：第一单之后预算用尽
+    clock: () => {
+      fakeNow += 600
+      return fakeNow
+    },
+  })
+  expect(result.checked).toBeLessThan(3)
+  expect(result.deferred).toBe(3 - result.checked)
+  expect((await scan(new Date(now.getTime() + 600_000))).alerted).toBe(3 - result.alerted)
+})
+
+it('rotates through pending orders when there are more than one round can check', async () => {
+  for (let index = 0; index < 55; index++) await seed(minutes(120 + index), { order: 'APPROVED' })
+  const paid = await seed(minutes(60), completed())
+  for (let round = 0; round < 2; round++) await scan(new Date(now.getTime() + round * 600_000))
+  expect(notices.map((notice) => notice.sourceId)).toEqual([paid.purchaseId])
 })

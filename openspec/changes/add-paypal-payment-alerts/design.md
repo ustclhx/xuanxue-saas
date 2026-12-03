@@ -2,18 +2,34 @@
 
 ## D1 只读发现，与补扣款完全分开
 
-新任务 `paypal_unrecorded_scan` 登记在十分钟组已有任务之后。候选：创建满 20 分钟仍待付款的 PayPal 购买，以及一小时内被判失败的（覆盖补扣款任务把超过 72 小时的订单批量判失败的情形）；已告警的（审计 `billing.paypal.unrecorded_alerted`）排除；按创建时间升序，每轮 50 条。对每单调用现有 `getOrder`，从订单原始数据读第一笔扣款；扣款为 `COMPLETED` 或 `PARTIALLY_REFUNDED` 且已满 10 分钟、发告警前复查本地仍为待付款或失败，才告警。
+新任务 `paypal_unrecorded_scan` 登记在十分钟组已有任务之后（补扣款先跑完）。它用只读扫描专用的 provider：同一配置与令牌缓存，但每个 PayPal 请求（含它自己的取令牌）经带 10 秒截止的 `fetch`，共用的请求、取令牌与快照代码不改。整轮 60 秒预算，到时不再开始新的查询，剩余留到下一轮（远小于 10 分钟调度间隔，不会与下一轮补扣重叠）。查询或入队失败只记日志，不计入本组失败。
 
-不写订单（状态与 `updated_at` 都不动，补扣款任务的轮转顺序不受影响），不入账，不发起任何写请求。15 秒截止在本任务内用计时器实现，不改共用的请求、取令牌与快照代码。
+候选：30 天内创建、满 20 分钟、仍待付款或已判失败的 PayPal 购买。先查 8 天内已判失败、尚未查过的（查过即记 `checked`，队列会清空），再按轮次错开起点轮流查待付款的，每轮最多 50 次查询。扣款 `COMPLETED` / `PARTIALLY_REFUNDED` 且满 10 分钟、本地仍待付款或失败才登记告警。
 
-## D2 每单只告警一次
+不写订单（状态与 `updated_at` 都不动），不入账，不发起任何写请求。
 
-入队成功后写审计 `billing.paypal.unrecorded_alerted`（targetId 为购买 ID），之后该订单不再查询、不再告警。入队失败不写标记，下一轮重试。标记查询带空间 ID，走审计表的空间索引。不做再提醒：处理记录见运行手册。
+## D2 每单进度记在审计表
 
-## D3 回调被拒告警
+不加列、不加表，进度写审计（按空间索引查询），同一订单的状态变更在按订单的事务级咨询锁内进行：
 
-在 HTTP 入口判断：请求带平台签名头（PayPal `paypal-transmission-sig`、Stripe `Stripe-Signature`）且在入库前被拒（验签失败或其他入库前异常）时，发 `webhook.rejected`，sourceId 为 `<服务商>:<verify|intake>:<UTC 日>`。合并用 KV 记号（`ops:webhook.rejected:<sourceId>`，两天过期）：当天已入队跳过，入队成功才写记号；KV 不可用时照常入队，由运营通知按事件去重。不经数据库，应答状态码不变。不带签名头的请求只记日志。签名头判断在入口完成，不改支付适配器。
+| 审计 | 含义 |
+|---|---|
+| `billing.paypal.unrecorded_found` | 发现已扣款未入账，含告警内容与完整 PayPal 订单号；只写一次 |
+| `…_sending` | 准备入队，10 分钟租约；租约内其他执行者不入队 |
+| `…_alerted` | 已交给运营通知队列（终态） |
+| `…_skipped` | 入队前复查发现已入账或退款（终态） |
+| `…_checked` | 已判失败且 PayPal 没有扣款（终态，之后不再查） |
 
-## D4 告警内容
+已登记未送出的每轮重试入队，不受发现窗口限制，所以短暂故障不会漏报。入队在事务外，至少一次：入队成功但写 `alerted` 失败时，租约过后会以同一 sourceId 再入队一次。
 
-运营通知消息新增可选字段 `site`、`reference`（订单号末 6 位）、`remoteStatus`、`detectedAt`，消费者校验格式后写进告警正文；不含邮箱、姓名、支付账号。
+## D3 运营通知按渠道去重
+
+消费者对每个渠道在短事务里按「渠道 + 事件」加锁领取（审计 `operations.claim.<channel>`，60 秒租约），在事务外调用渠道，成功写 `operations.sent.<channel>`。已发送的跳过，租约内的重复消息抛可重试错误。渠道收到但写已发送失败时会重发一次：通用 webhook 带确定的 Idempotency-Key，Telegram / Discord 可能收到两条。
+
+## D4 回调被拒告警
+
+在 HTTP 入口判断：请求带平台签名头（PayPal `paypal-transmission-sig`、Stripe `Stripe-Signature`）且在入库前被拒——验签失败、其他入库前异常、或服务商未配置（适配器不存在时原样返回 503）——时发 `webhook.rejected`，sourceId 为 `<服务商>:<verify|intake|unconfigured>:<UTC 日>`。签名头可以伪造，告警文案写明「未经核实」。合并不依赖数据库且有上限：本实例记录与 KV 记号，入队前先占位，入队失败撤销占位、下次被拒重试；KV 不可用时每实例每键一条。告警放在应答之后（`waitUntil`），应答与耗时不变。不带签名头的请求只记日志。
+
+## D5 告警内容
+
+运营通知消息新增可选字段 `site`、`reference`（PayPal 订单号末 6 位）、`remoteStatus`、`detectedAt`；正文另有本站订单 ID（`Reference`）与空间 ID，供后台核对。不含邮箱、姓名、支付账号。
