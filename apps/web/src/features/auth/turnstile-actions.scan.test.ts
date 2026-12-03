@@ -55,6 +55,14 @@ const OTHER_ENTRIES: readonly {
     actions: ['waitlist', 'newsletter'],
   },
   {
+    // 项目：结果页的订阅卡片（附带本次结果）提交到同一个 /api/newsletter（growth/http.ts）
+    client: 'apps/web/src/features/readings/optin-card.tsx',
+    clientArg: "'newsletter'",
+    server: 'apps/web/src/features/growth/http.ts',
+    serverArg: 'feature',
+    actions: ['newsletter'],
+  },
+  {
     client: 'plugins/studio/src/web/gallery/report-dialog.tsx',
     clientArg: "'studio_report'",
     server: 'plugins/studio/src/web/reports-http.ts',

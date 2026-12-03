@@ -47,13 +47,8 @@
   "media_tasks_cancel_free_started": "El proveedor ya empezó a generar. Cada espacio tiene una cancelación gratuita de una tarea ya iniciada; esta cancelación la usa y devuelve todos los créditos reservados. Las cancelaciones posteriores de tareas iniciadas se cobran completas.",
   "media_tasks_cancel_charged": [
     {
-      "declarations": [
-        "input credits",
-        "local creditsPlural = credits: plural"
-      ],
-      "selectors": [
-        "creditsPlural"
-      ],
+      "declarations": ["input credits", "local creditsPlural = credits: plural"],
+      "selectors": ["creditsPlural"],
       "match": {
         "creditsPlural=one": "El proveedor ya empezó a generar y este espacio ya usó su cancelación gratuita. Si cancelas, se cobra el precio completo de {credits} crédito.",
         "creditsPlural=other": "El proveedor ya empezó a generar y este espacio ya usó su cancelación gratuita. Si cancelas, se cobra el precio completo de {credits} créditos."
@@ -66,13 +61,8 @@
   "media_tasks_cancel_result_refunded": "La tarea está cancelada y te devolvimos los créditos reservados.",
   "media_tasks_cancel_result_charged": [
     {
-      "declarations": [
-        "input credits",
-        "local creditsPlural = credits: plural"
-      ],
-      "selectors": [
-        "creditsPlural"
-      ],
+      "declarations": ["input credits", "local creditsPlural = credits: plural"],
+      "selectors": ["creditsPlural"],
       "match": {
         "creditsPlural=one": "La tarea está cancelada y se cobró el precio completo de {credits} crédito.",
         "creditsPlural=other": "La tarea está cancelada y se cobró el precio completo de {credits} créditos."

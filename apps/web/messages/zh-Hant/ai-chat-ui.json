@@ -78,5 +78,15 @@
   "chat_ui_unit_second": "秒",
   "chat_ui_not_found_title": "找不到這段對話",
   "chat_ui_not_found_body": "這段對話不存在，或你沒有存取權限。",
-  "chat_ui_back_to_chats": "返回對話列表"
+  "chat_ui_back_to_chats": "返回對話列表",
+  "chat_ui_chats": "對話列表",
+  "chat_ui_list_label": "對話",
+  "chat_ui_list_empty": "尚無對話。",
+  "chat_ui_archived_label": "已封存的對話",
+  "chat_ui_archived": "已封存",
+  "chat_ui_rename": "重新命名",
+  "chat_ui_rename_label": "重新命名 {name}",
+  "chat_ui_title_label": "對話標題",
+  "chat_ui_save": "儲存",
+  "chat_ui_unarchive": "取消封存"
 }

@@ -47,13 +47,8 @@
   "media_tasks_cancel_free_started": "プロバイダーはすでに生成を開始しています。生成開始後のタスクは、ワークスペースごとに1回まで無料でキャンセルできます。今回のキャンセルでその1回を使用し、確保したクレジットはすべて返却されます。2回目以降の生成開始後のキャンセルでは、全額が請求されます。",
   "media_tasks_cancel_charged": [
     {
-      "declarations": [
-        "input credits",
-        "local creditsPlural = credits: plural"
-      ],
-      "selectors": [
-        "creditsPlural"
-      ],
+      "declarations": ["input credits", "local creditsPlural = credits: plural"],
+      "selectors": ["creditsPlural"],
       "match": {
         "creditsPlural=one": "プロバイダーはすでに生成を開始しており、このワークスペースは無料キャンセルを使用済みです。キャンセルすると、全額の{credits}クレジットが請求されます。",
         "creditsPlural=other": "プロバイダーはすでに生成を開始しており、このワークスペースは無料キャンセルを使用済みです。キャンセルすると、全額の{credits}クレジットが請求されます。"
@@ -66,13 +61,8 @@
   "media_tasks_cancel_result_refunded": "タスクをキャンセルし、確保していたクレジットを返却しました。",
   "media_tasks_cancel_result_charged": [
     {
-      "declarations": [
-        "input credits",
-        "local creditsPlural = credits: plural"
-      ],
-      "selectors": [
-        "creditsPlural"
-      ],
+      "declarations": ["input credits", "local creditsPlural = credits: plural"],
+      "selectors": ["creditsPlural"],
       "match": {
         "creditsPlural=one": "タスクをキャンセルし、全額の{credits}クレジットを請求しました。",
         "creditsPlural=other": "タスクをキャンセルし、全額の{credits}クレジットを請求しました。"
