@@ -35,8 +35,8 @@ const templatePropsSchemas = {
       note: z.string().max(2000),
       supportEmail: z.email(),
     }),
-    // 旧格式（发布前已入队、或轮换期间旧 web 投递）：整数最小单位 + 固定 USD。
-    // 旧生产者只发 USD 标注，按 USD 两位小数显示，与旧版邮件一致；jobs 先于 web 部署，新消费者兼容旧消息
+    // 旧格式（发布前已入队、或轮换期间旧 web 投递）：整数最小单位 + 写死的 USD 标签。旧生产者对所有
+    // 实际币种都标 USD，标签不可信：保留原始金额，由消费端按退款通知键查原订单币种换算（jobs 先于 web 部署）
     z
       .object({
         status: refundStatus,
@@ -45,12 +45,10 @@ const templatePropsSchemas = {
         note: z.string().max(2000),
         supportEmail: z.email(),
       })
-      .transform(({ currency, amount, ...rest }) => ({
+      .transform(({ currency: _label, amount, ...rest }) => ({
         ...rest,
-        amount:
-          amount === null
-            ? null
-            : new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(amount / 100),
+        amount: null,
+        ...(amount === null ? {} : { legacyAmountMinor: amount }),
       })),
   ]),
   'reading-ready': z.object({ url, title: z.string().min(1).max(200).optional() }),

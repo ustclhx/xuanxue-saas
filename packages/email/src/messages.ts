@@ -13,6 +13,11 @@ export interface EmailTemplateProps {
     readonly amount: string | null
     readonly note: string
     readonly supportEmail: string
+    /**
+     * 旧格式消息（整数最小单位 + 写死的 USD 标签）的原始金额：旧生产者对所有币种都标 USD，标签不可信，
+     * 由消费端按退款通知键查原订单币种换算后填入 `amount`（apps/jobs queues/email.ts）；新消息没有这个字段
+     */
+    readonly legacyAmountMinor?: number
   }
 
   /** 付费详批生成完成，附报告链接 */

@@ -16,7 +16,11 @@ import {
 import { eq, inArray } from 'drizzle-orm'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { applyBillingEvent, prepareBillingEvents } from './events.ts'
-import { flushRefundNotifications, notifyRefundRequest } from './notifications.ts'
+import {
+  flushRefundNotifications,
+  legacyRefundAmountText,
+  notifyRefundRequest,
+} from './notifications.ts'
 import type { NormalizedEvent, PaymentProvider, RefundInput } from './provider.ts'
 import {
   listRefundablePayments,
@@ -315,6 +319,14 @@ describe('trusted refund service on PostgreSQL', () => {
     expect(queue.send).toHaveBeenLastCalledWith(
       expect.objectContaining({ props: expect.objectContaining({ amount: 'NT$100' }) }),
     )
+    // 旧格式消息（写死 USD 标签）的消费端换算：按退款通知键查到原订单币种 TWD
+    expect(
+      await legacyRefundAmountText(db, {
+        idempotencyKey: `refund-notification:${request.id}:approved`,
+        amountMinor: 10000,
+        locale: 'en',
+      }),
+    ).toBe('NT$100')
   })
   it('persists partial approval before remote failure and retries the same immutable decision/key', async () => {
     const request = await submit()

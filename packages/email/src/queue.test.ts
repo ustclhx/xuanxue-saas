@@ -39,7 +39,7 @@ describe('parseEmailQueueMessage', () => {
     expect(parseEmailQueueMessage({ ...valid, requestId: 42 })).toEqual(valid)
   })
 
-  it('退款邮件兼容旧格式（整数金额 + USD），新格式为已格式化字符串', () => {
+  it('退款邮件兼容旧格式（整数金额 + 不可信的 USD 标签，保留原始金额待消费端换算），新格式为已格式化字符串', () => {
     const base = {
       v: EMAIL_QUEUE_MESSAGE_VERSION,
       template: 'refund-update',
@@ -50,7 +50,7 @@ describe('parseEmailQueueMessage', () => {
     const props = { status: 'approved', note: '', supportEmail: 'support@example.test' }
     expect(
       parseEmailQueueMessage({ ...base, props: { ...props, amount: 400, currency: 'USD' } })?.props,
-    ).toEqual({ ...props, amount: '$4.00' })
+    ).toEqual({ ...props, amount: null, legacyAmountMinor: 400 })
     expect(
       parseEmailQueueMessage({ ...base, props: { ...props, amount: null, currency: 'USD' } })
         ?.props,

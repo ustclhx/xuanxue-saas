@@ -159,3 +159,22 @@ export async function flushRefundNotifications(
     }),
   }
 }
+
+/**
+ * 旧格式退款邮件（整数最小单位 + 写死的 USD 标签）的金额：按退款通知键 `refund-notification:<申请 ID>:<状态>`
+ * 查原订单币种，用与新消息相同的 formatMoney 换算。找不到申请或订单时返回 null（由调用方决定回退）。
+ * 只读，不改退款金额与流程。
+ */
+export async function legacyRefundAmountText(
+  db: Database,
+  input: { idempotencyKey: string; amountMinor: number; locale: string | null | undefined },
+): Promise<string | null> {
+  const requestId = /^refund-notification:([0-9a-f-]{36}):/.exec(input.idempotencyKey)?.[1]
+  if (!requestId) return null
+  const [row] = await db
+    .select({ currency: payment.currency })
+    .from(refundRequest)
+    .innerJoin(payment, eq(payment.id, refundRequest.paymentId))
+    .where(eq(refundRequest.id, requestId))
+  return row ? formatMoney(input.amountMinor, row.currency, input.locale ?? 'en') : null
+}
