@@ -12,7 +12,6 @@ import {
 import { authErrorMessage } from '../auth/errors.ts'
 import { LastUsedBadge, OAuthButton } from '../auth/oauth-button.tsx'
 import type { AuthUiOptions, LastLoginMethod } from '../auth/options.ts'
-import { useSiteId } from '../site/context.tsx'
 import { coversWithSignupBonus } from './signup-offer.ts'
 import { readingTitle } from './title.ts'
 import { getUnlockSignIn, type UnlockSignIn } from './unlock-auth.functions.ts'
@@ -38,8 +37,8 @@ export function UnlockSignInPage({
   onSignIn: () => void
 }) {
   const [email, setEmail] = useState(false)
-  // 东方站各语言不在词中间断行（设计稿 SPEC 一、三）
-  const keep = useSiteId() === 'east' && 'break-keep'
+  // 韩语不在词中间断行（设计稿 SPEC 一、三）；中文、日文词间没有空格，keep-all 会整句不换行而溢出
+  const keep = getLocale() === 'ko' && 'break-keep'
   // 与 AuthLayout 内的控件一致：水合前禁用，避免点了没反应
   const [hydrated, setHydrated] = useState(false)
   useEffect(() => setHydrated(true), [])
@@ -127,7 +126,6 @@ function AutoFocusEmail({ children }: { children: ReactNode }) {
  * Google 或邮箱验证码可以立即到账。不写「免费」。解锁上下文在这里取（注册路由不加加载代码，首页脚本预算）。
  */
 export function UnlockRegisterHint({ redirect }: { redirect: string }) {
-  const site = useSiteId()
   const [unlock, setUnlock] = useState<UnlockSignIn | null>(null)
   useEffect(() => {
     getUnlockSignIn({ data: { redirect, locale: getLocale() } }).then(setUnlock, () =>
@@ -136,7 +134,10 @@ export function UnlockRegisterHint({ redirect }: { redirect: string }) {
   }, [redirect])
   if (!unlock || unlock.signupBonus <= 0) return null
   return (
-    <div data-testid="unlock-register-hint" className={site === 'east' ? 'break-keep' : undefined}>
+    <div
+      data-testid="unlock-register-hint"
+      className={getLocale() === 'ko' ? 'break-keep' : undefined}
+    >
       <StatusAlert>
         {m.readings_unlock_register_hint({ bonus: String(unlock.signupBonus) })}
       </StatusAlert>

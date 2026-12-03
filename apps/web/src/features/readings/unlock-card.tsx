@@ -436,8 +436,8 @@ function ReadingUnlockCard({
   // 「免费获取」只给未登录访客，且赠送不少于当前价格（服务端按 signup-offer.ts 算好）；已登录与积分不足的人看到原样
   const copy = freeCandidate && freeCopy ? freeCopy : null
   const free = copy !== null
-  // 东方站新文案不在词中间断行（设计稿 SPEC 一）
-  const keep = site === 'east' && 'break-keep'
+  // 韩语新文案不在词中间断行（设计稿 SPEC 一）。只用于韩语：中文、日文词间没有空格，keep-all 会整句不换行而溢出
+  const keep = locale === 'ko' && 'break-keep'
   return (
     <section
       aria-labelledby="reading-unlock-title"

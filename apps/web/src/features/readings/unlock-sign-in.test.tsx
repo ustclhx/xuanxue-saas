@@ -8,7 +8,7 @@ import { UnlockRegisterHint, UnlockSignInPage } from './unlock-sign-in.tsx'
 
 vi.mock('../../paraglide/runtime.js', async (original) => {
   const actual = await original<typeof import('../../paraglide/runtime.js')>()
-  return { ...actual, getLocale: () => 'en' }
+  return { ...actual, getLocale: () => locale }
 })
 // 外框依赖路由与语言菜单，这里只看框内的标题、副标题、按钮与页脚
 vi.mock('../auth/auth-layout.tsx', async (original) => ({
@@ -32,6 +32,7 @@ vi.mock('../auth/auth-layout.tsx', async (original) => ({
     </main>
   ),
 }))
+let locale = 'en'
 vi.mock('./unlock-auth.functions.ts', () => ({ getUnlockSignIn: vi.fn() }))
 vi.mock('../auth/oauth-button.tsx', () => ({
   LastUsedBadge: () => null,
@@ -137,7 +138,23 @@ describe('注册页提示', () => {
     const node = container.querySelector('[data-testid="unlock-register-hint"]')
     expect(node?.textContent).toContain('15 credits')
     expect(node?.textContent).not.toMatch(/free/i)
-    expect(node?.className).toContain('break-keep')
+    // 英文不加 keep-all
+    expect(node?.className).not.toContain('break-keep')
+  })
+
+  // keep-all 只给韩语：中文、日文词间没有空格，加了会整句不换行而溢出（第三轮截图日文主文案溢出）
+  it('韩语加 break-keep，日文、中文不加', async () => {
+    for (const [lang, keep] of [
+      ['ko', true],
+      ['ja', false],
+      ['zh-Hant', false],
+    ] as const) {
+      locale = lang
+      await hint(15)
+      const node = container.querySelector('[data-testid="unlock-register-hint"]')
+      expect(node?.className?.includes('break-keep') ?? false, lang).toBe(keep)
+    }
+    locale = 'en'
   })
 
   it('不是从解锁来或没有赠送时不显示', async () => {

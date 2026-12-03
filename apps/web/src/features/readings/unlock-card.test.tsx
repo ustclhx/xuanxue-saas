@@ -388,6 +388,21 @@ describe('未登录访客的注册赠送说明（unlock-login-funnel）', () => 
     ).toBe(true)
   })
 
+  // keep-all 只给韩语：日文、中文加了会整句不换行而溢出（第三轮截图日文主文案溢出）
+  it('主文案只在韩语加 break-keep', async () => {
+    for (const [lang, keep] of [
+      ['ko', true],
+      ['ja', false],
+      ['zh-Hans', false],
+    ] as const) {
+      locale = lang
+      withOffer({ viewer: null, credits: 10, freeBonus: 15 })
+      await mount()
+      await act(() => vi.dynamicImportSettled())
+      expect(headline()?.classList.contains('break-keep'), lang).toBe(keep)
+    }
+  })
+
   it('价格高于赠送（后台调价）：不出现免费，与原样一致', async () => {
     withOffer({ viewer: null, credits: 16, freeBonus: 0 })
     await mount()
