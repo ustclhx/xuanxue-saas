@@ -63,7 +63,9 @@ export function sitemap(
             `<xhtml:link rel="alternate" hreflang="${escapeXml(link.hrefLang)}" href="${escapeXml(link.href)}"/>`,
         )
         .join('')
-      return `<url><loc>${escapeXml(absoluteUrl(localeOrigin(page.locale, page.site), localizedPath(page.path, page.locale)))}</loc>${links}</url>`
+      // 项目扩展：只输出正文真实更新日期（内容 frontmatter 的 updated），不用构建时间；未知时省略
+      const lastmod = page.lastmod ? `<lastmod>${escapeXml(page.lastmod)}</lastmod>` : ''
+      return `<url><loc>${escapeXml(absoluteUrl(localeOrigin(page.locale, page.site), localizedPath(page.path, page.locale)))}</loc>${lastmod}${links}</url>`
     })
     .join('')
   return `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">${urls}</urlset>`
