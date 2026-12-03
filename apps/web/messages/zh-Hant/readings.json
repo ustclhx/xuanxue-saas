@@ -53,5 +53,16 @@
   "readings_unlock_or_subscribe": "或訂閱每月方案",
   "readings_plan_option": "{name}・每月 {credits} 積分",
   "readings_plan_price": "{price}/月",
-  "readings_plan_note": "每月自動續費，可隨時取消；首期積分到帳後自動開始生成。"
+  "readings_plan_note": "每月自動續費，可隨時取消；首期積分到帳後自動開始生成。",
+  "readings_unlock_free_headline": "新註冊送 {bonus} 積分，這份免費",
+  "readings_unlock_free_cta": "免費取得",
+  "readings_unlock_free_later": "之後的詳批按積分計費",
+  "readings_unlock_free_note": "用 Google 或電子郵件一步註冊，完成後回到這裡自動生成。",
+  "readings_unlock_signin_title": "取得{title}",
+  "readings_unlock_signin_free": "新註冊送 {bonus} 積分，這份免費。",
+  "readings_unlock_signin_bonus": "新註冊送 {bonus} 積分。註冊後回到原頁面自動生成。",
+  "readings_unlock_signin_plain": "註冊或登入後回到原頁面自動生成。",
+  "readings_unlock_signin_email": "使用電子郵件繼續",
+  "readings_unlock_signin_email_hint": "輸入電子郵件收 6 位驗證碼，未註冊的電子郵件會自動註冊。",
+  "readings_unlock_register_hint": "用密碼註冊需先驗證電子郵件，{bonus} 積分才會入帳；用 Google 或電子郵件驗證碼註冊可立即入帳。"
 }

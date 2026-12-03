@@ -53,5 +53,16 @@
   "readings_unlock_or_subscribe": "Or subscribe to a monthly plan",
   "readings_plan_option": "{name} · {credits} credits a month",
   "readings_plan_price": "{price}/month",
-  "readings_plan_note": "Renews automatically every month; cancel anytime. Your reading starts once the first month's credits arrive."
+  "readings_plan_note": "Renews automatically every month; cancel anytime. Your reading starts once the first month's credits arrive.",
+  "readings_unlock_free_headline": "New accounts get {bonus} credits — this reading is free",
+  "readings_unlock_free_cta": "Get it free",
+  "readings_unlock_free_later": "Future readings use credits",
+  "readings_unlock_free_note": "Sign up with Google or email in one step — you'll come back here and the reading starts automatically.",
+  "readings_unlock_signin_title": "{title}",
+  "readings_unlock_signin_free": "New accounts get {bonus} credits, so this reading is free.",
+  "readings_unlock_signin_bonus": "New accounts get {bonus} credits. After signing up, you'll return to your results page and the reading starts automatically.",
+  "readings_unlock_signin_plain": "Sign up or sign in to return to your results page. The reading starts automatically.",
+  "readings_unlock_signin_email": "Continue with email",
+  "readings_unlock_signin_email_hint": "Enter your email for a 6-digit code. New here? We'll create your account automatically.",
+  "readings_unlock_register_hint": "If you sign up with a password, your {bonus} credits arrive after you verify your email. Sign up with Google or an email code to get them right away."
 }

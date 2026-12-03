@@ -53,5 +53,16 @@
   "readings_unlock_or_subscribe": "O suscríbete a un plan mensual",
   "readings_plan_option": "{name} · {credits} créditos al mes",
   "readings_plan_price": "{price}/mes",
-  "readings_plan_note": "Se renueva automáticamente cada mes; cancela cuando quieras. Tu lectura empieza en cuanto lleguen los créditos del primer mes."
+  "readings_plan_note": "Se renueva automáticamente cada mes; cancela cuando quieras. Tu lectura empieza en cuanto lleguen los créditos del primer mes.",
+  "readings_unlock_free_headline": "Las cuentas nuevas reciben {bonus} créditos: esta lectura es gratis",
+  "readings_unlock_free_cta": "Obtener gratis",
+  "readings_unlock_free_later": "Las siguientes lecturas usan créditos",
+  "readings_unlock_free_note": "Regístrate con Google o correo en un paso: volverás aquí y la lectura empezará automáticamente.",
+  "readings_unlock_signin_title": "{title}",
+  "readings_unlock_signin_free": "Las cuentas nuevas reciben {bonus} créditos, así que esta lectura es gratis.",
+  "readings_unlock_signin_bonus": "Las cuentas nuevas reciben {bonus} créditos. Al registrarte volverás a la página de resultados y la lectura empezará automáticamente.",
+  "readings_unlock_signin_plain": "Regístrate o inicia sesión y volverás a la página de resultados; la lectura empezará automáticamente.",
+  "readings_unlock_signin_email": "Continuar con correo",
+  "readings_unlock_signin_email_hint": "Escribe tu correo para recibir un código de 6 dígitos. ¿Eres nuevo? Creamos tu cuenta automáticamente.",
+  "readings_unlock_register_hint": "Si te registras con contraseña, tus {bonus} créditos llegan después de verificar tu correo. Regístrate con Google o con un código por correo para recibirlos de inmediato."
 }
