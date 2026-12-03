@@ -17,7 +17,9 @@ import { templateConfig } from '../../server/template-config.ts'
 import { ThemeToggle } from '../theme/theme-toggle.tsx'
 import { LinkingSection } from './section-linking.tsx'
 import { MarketingSection } from './section-marketing.tsx'
+import { PageStatesSection } from './section-page-states.tsx'
 import { ShareCardsSection } from './section-share-cards.tsx'
+import { TypeScaleSection } from './section-type-scale.tsx'
 import {
   BadgeTooltipSection,
   ButtonSection,
@@ -50,6 +52,7 @@ const ChatComponentsSection = lazy(() =>
 
 /** 目录顺序与页面各节一致（锚点 id → 标题） */
 const SECTIONS = [
+  ['type-scale', 'Type scale'],
   ['button', 'Button'],
   ['fields', 'Input'],
   ['select', 'Select'],
@@ -64,6 +67,7 @@ const SECTIONS = [
   ['sidebar', 'Sidebar'],
   ['surface', 'Card · Alert'],
   ['data-table', 'DataTable'],
+  ['page-states', 'EmptyState · Skeleton · ErrorState'],
   ['form', 'Form'],
   ['reader', 'Reader'],
   ['chat', 'ChatMessage · ThinkingSteps · ToolCall · InputMessage · ChatMarkdown'],
@@ -101,7 +105,7 @@ export function UiPreviewPage() {
 
   return (
     <UiRoot shape={shape} density={density}>
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-10 px-4 py-8 sm:px-6">
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 py-8 sm:px-6">
         <header className="flex flex-col gap-4">
           <div className="flex flex-col gap-1">
             <h1 className="font-semibold text-title">{m.ui_preview_title()}</h1>
@@ -147,6 +151,7 @@ export function UiPreviewPage() {
             </ul>
           </nav>
         </header>
+        <TypeScaleSection />
         <ButtonSection />
         <FieldsSection />
         <SelectSection />
@@ -161,6 +166,7 @@ export function UiPreviewPage() {
         <SidebarSection />
         <SurfaceSection />
         <DataTableSection />
+        <PageStatesSection />
         <FormSection />
         <Suspense fallback={null}>
           <ReaderSection />

@@ -79,6 +79,18 @@ pnpm deploy:resources --env staging --verify   # 另行核对已固定 ID 在账
 - **回滚**：在部署工作流中删除解析步骤、`--config wrangler.deploy.json`、`WRANGLER_DEPLOY_CONFIG` 与 `--no-x-provision`，即回到直接读 `wrangler.jsonc`。
   已固定 ID 的项目不受影响；依赖自动解析的项目先把 plan 末尾打印的 ID 清单填回 `wrangler.jsonc`。已创建的资源不删除，命令也没有删除功能。
 
+### 首次部署后的增长接入
+
+新站按 `create-project` → `deploy:resources`（Cloudflare）→ 首次部署 → `growth:provision` 的顺序接入。自托管项目完成自身的首次部署后也可运行增长命令。
+
+| | `deploy:resources` | `growth:provision` |
+|---|---|---|
+| 时机 | 构建前解析部署绑定 | 首次部署后使用已迁移的数据库、可访问的站点地图与 MCP 端点 |
+| 运行地点与凭据 | GitHub Actions 使用部署令牌，production 流水线只读 | 维护者在本机通过钥匙串提供数据库直连、Google、Bing、pvuv 和 Cloudflare DNS 凭据，通过本机 SSH 访问 Plausible |
+| 失败影响 | 阻断部署 | 影响增长数据接入或收录，发布照常运行 |
+
+上线后先运行 `pnpm growth:provision` 核对计划，再加 `--apply`。 [增长数据源接入手册](runbooks/growth-provision.md)
+
 ## 1. 自建 Postgres（后路，未采用）
 
 2026-10-15 起生产使用 Neon 付费档（§0），仓库不再提供 VPS 上的 PG / cloudflared / WAL-G Compose。若以后改为自建 PG，经 Cloudflare Tunnel 或 Workers VPC 暴露给 Hyperdrive（§2），沿用下表的数据库账号划分。
@@ -189,7 +201,7 @@ RESEND_API_KEY_EAST / RESEND_API_KEY_WEST   # jobs；仅 EMAIL_TRANSPORT=resend 
 STRIPE_SECRET_KEY / STRIPE_WEBHOOK_SECRET
 PAYPAL_CLIENT_ID / PAYPAL_CLIENT_SECRET / PAYPAL_WEBHOOK_ID
 AI_GATEWAY_TOKEN             # 文本 AI 的 Gateway 鉴权；BYOK 必需
-OPENAI_API_KEY / ANTHROPIC_API_KEY / GOOGLE_API_KEY / DEEPSEEK_API_KEY   # 可选：Provider 密钥放 Worker 而非 BYOK；DeepSeek 配合 AI_TEXT_EGRESS=direct 时直连（#152）
+OPENAI_API_KEY / ANTHROPIC_API_KEY / GOOGLE_API_KEY / DEEPSEEK_API_KEY / OPENROUTER_API_KEY   # 可选：Provider 密钥放 Worker 而非 BYOK；DeepSeek、OpenRouter 配合 AI_TEXT_EGRESS=direct 时直连（#152）
 FAL_KEY
 MEDIA_WEBHOOK_SECRET          # 回调 URL 的 HMAC
 R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY   # R2 S3 API 令牌，仅授权 FILES 桶，用于签发预签名上传/下载 URL
@@ -275,11 +287,12 @@ pnpm --filter @xuanxue/web test:e2e:smoke
 
 ### 夜间全量测试
 
-`.github/workflows/nightly.yml`（Actions 中的 **Nightly**）每日 UTC 19:00（北京时间次日 03:00）定时运行，也支持 `workflow_dispatch` 手动触发；两种入口都仅运行 `main`。三个 job 独立执行，互不阻塞：
+`.github/workflows/nightly.yml`（Actions 中的 **Nightly**）每日 UTC 19:00（北京时间次日 03:00）定时运行，也支持 `workflow_dispatch` 手动触发；两种入口都仅运行 `main`。四个 job 独立执行，互不阻塞：
 
 - `e2e-full`：使用临时 Postgres 17，运行 `pnpm --filter @xuanxue/web test:e2e`，采用默认 `playwright.config.ts` 的离线测试范围，不需要外部服务密钥；不包含 Stripe 专用测试、staging / production 项目及 `ai-chat-disconnect`。
 - `e2e-multi-tenant`：在 runner 的检出副本中用 `sed` 把 `template.config.ts` 改为 `multiTenant: true`，运行 `e2e/workspace.spec.ts` 与 `e2e/app-shell.spec.ts`，覆盖团队空间创建、邀请、成员管理与侧边栏工作区菜单（默认配置只覆盖单空间分支）；使用独立的 `xuanxue_wt_multi_tenant` 库。
 - `create-project-verify`：运行 `pnpm test:create-project:verify`，验证生成项目的真实副本；衍生项目不包含该模板维护脚本，自动省略此步骤。
+- `pvuv-fjs-check`：运行 `node scripts/check-pvuv-fjs.mjs`，只读下载 pvuv 的 `f.js`，核对固定的 SHA-256 与传输方式，不需要凭据。变化时按 [pvuv f.js 巡检](runbooks/pvuv-fjs.md) 核对后更新哈希。
 
 失败时上传 Playwright report 与 trace，保留 14 天。失败通知自动创建带 `nightly-failure` 标签的 issue；如果已有未关闭且带同标签的 issue，则追加评论。通知包含运行日期、失败 job 和 Actions run 链接。
 

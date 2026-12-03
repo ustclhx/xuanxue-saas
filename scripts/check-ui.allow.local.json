@@ -29,5 +29,2076 @@
       }
     ]
   },
-  "pendingReplacement": {}
+  "pendingReplacement": {
+    "apps/web/src/features/ai/ask-ai-entry.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "px-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/ai/chat-page.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "mt-2.5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/ai/chat-unavailable.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "px-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/app-shell/root-fallbacks.project.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "px-7",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/app-shell/space-frame.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "pb-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "p-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/daily/east-page.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:gap-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:pb-28",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "pt-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:pt-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "p-5",
+        "count": 2,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-5",
+        "count": 2,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "mt-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "px-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/daily/today-panel.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "p-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "p-3.5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "px-4.5",
+        "count": 2,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/daily/west-page.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:gap-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:pb-28",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "pt-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:pt-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:gap-7",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "mt-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/east-content/almanac/month-page.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:gap-14",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:pb-28",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-5",
+        "count": 3,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "p-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "px-3.5",
+        "count": 2,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "py-3.5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "max-md:px-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/east-content/almanac/parts.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "px-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "p-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "px-2.5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "pt-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:pt-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/east-content/almanac/tool-page.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:gap-14",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:pb-28",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "p-5",
+        "count": 3,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "px-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-2.5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-5",
+        "count": 2,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/east-content/compat/pages.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-2.5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/east-content/tai-sui-year/page.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:gap-14",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:pb-28",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-5",
+        "count": 2,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/east-content/tojeong/tool-page.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:gap-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:pb-28",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "pt-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:pt-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "px-2.5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-5",
+        "count": 2,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-2.5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "p-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/east-content/yearly-tool/page.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "px-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/east-content/yearly/pages.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "p-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:gap-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:pb-28",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "pt-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:pt-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-5",
+        "count": 5,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/east-content/zodiac-pair/pages.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:gap-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:pb-28",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "pt-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:pt-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-5",
+        "count": 3,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-2.5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "px-7",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "px-2.5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-x-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/east-content/zodiac/pages.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "py-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "p-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:gap-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:pb-28",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "pt-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:pt-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-5",
+        "count": 5,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-2.5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:mt-7",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/east-en/article.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "mt-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/east-en/landing.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "lg:pt-18",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "lg:gap-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "px-7",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/east-en/tarot-pages.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:gap-10",
+        "count": 3,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:pb-28",
+        "count": 2,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "pt-5",
+        "count": 2,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:pt-10",
+        "count": 2,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "px-3.5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:gap-x-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:gap-y-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "[&_h2]:mt-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/growth/forms.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:gap-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "pt-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:pt-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "px-7",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/i18n/locale-prompt.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "md:pl-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "md:px-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/marketing/blog/post-list.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "px-3.5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/marketing/content-page.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:gap-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:pb-28",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "pt-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:pt-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/marketing/docs-layout.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "pt-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:pt-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:pb-28",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/marketing/east-english/page.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "mt-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-5",
+        "count": 2,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/marketing/home-hub/hero.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "lg:pt-18",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "lg:gap-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "px-7",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/marketing/home-hub/landing-page.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-7",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "lg:gap-14",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-2.5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:gap-y-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-3.5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "mt-2.75",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "pb-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/marketing/home-hub/sample-chart-west.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:gap-7",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/marketing/home-hub/today-strip.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:gap-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/marketing/legal-page.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/marketing/pricing-page.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "px-2.5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:pb-28",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "pt-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:pt-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "px-7",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "pb-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/marketing/rich-content.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "[&_p]:my-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "[&_ul]:my-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "[&_ol]:my-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "[&_blockquote]:my-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "[&_pre]:my-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "[&_h2]:mt-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "[&_h2]:mb-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "[&_h3]:mt-7",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "[&_h3]:mb-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/marketing/site-footer.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "pt-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "md:pb-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-7",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "md:gap-x-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/marketing/site-header.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-2.5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "md:gap-9",
+        "count": 2,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-9",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/profiles/profile-editor.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "pr-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/profiles/profiles-page.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "md:py-3.5",
+        "count": 4,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "px-2.5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "px-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "py-7",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/readings/optin-card.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "px-7",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/readings/report-chat.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "p-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-2.5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "px-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/readings/report-page.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "px-2.5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-2.5",
+        "count": 2,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "px-3.5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/readings/unlock-card.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "pl-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-x-2.5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "px-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-2.5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/tools/bazi/bazi-home.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-x-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/tools/bazi/chart-parts.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-2.5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "py-2.5",
+        "count": 2,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/tools/bazi/common.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-2.5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/tools/bazi/gunghap-page.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-2.5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "py-2.5",
+        "count": 6,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/tools/bazi/manseryeok-home.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-x-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/tools/bazi/ziwei-page.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-2.5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "px-3.5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:p-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "py-2.5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/tools/date-field.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "px-2.5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/tools/faq.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "pb-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/tools/form.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "px-3.5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "px-7",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/tools/hub/page.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:gap-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:pb-28",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "pt-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:pt-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/tools/numerology/chart.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-5",
+        "count": 3,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/tools/numerology/compatibility.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "px-2.5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-5",
+        "count": 3,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/tools/numerology/full-calculator.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-5",
+        "count": 3,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/tools/numerology/life-path-calculator.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:gap-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/tools/numerology/name-calculator.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-x-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-5",
+        "count": 3,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/tools/numerology/parts.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "*:py-2.5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:gap-7",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "[&_h2]:mt-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/tools/reading-guide.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "px-7",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-2.5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/tools/share-card/share-card-action.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "px-7",
+        "count": 2,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-x-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/tools/share-link.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "px-7",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/tools/tarot/index-page.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:gap-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:pb-28",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "pt-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:pt-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "px-3.5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/tools/tarot/meaning-page.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:gap-10",
+        "count": 3,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "px-7",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:gap-x-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:gap-y-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:pb-28",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "pt-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:pt-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "[&_h2]:mt-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/tools/tarot/table.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "pb-9",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:gap-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/tools/tarot/tarot-page.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-5",
+        "count": 3,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-2.5",
+        "count": 3,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "mt-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/tools/tool-article.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/tools/tool-links.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-x-7",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/tools/tool-page.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:gap-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:pb-28",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "pt-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:pt-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/west-content/angel-numbers/pages.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:gap-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:pb-28",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "pt-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:pt-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-5",
+        "count": 3,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-2.5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "p-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "py-2.5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "py-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/west-content/moon/pages.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:gap-14",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:pb-28",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "pt-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:pt-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-5",
+        "count": 10,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-2.5",
+        "count": 2,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:gap-7",
+        "count": 2,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "p-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/west-content/natal-chart/pages.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "p-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:gap-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-2.5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "pb-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-x-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/west-content/personal-year/pages.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:pb-28",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "pt-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:pt-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-5",
+        "count": 4,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-2.5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "py-2.5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:gap-7",
+        "count": 2,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "py-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "pl-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/west-content/retrograde-calendar/pages.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:gap-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:pb-28",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "pt-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:pt-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-5",
+        "count": 2,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-2.5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "p-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/west-content/tarot-spreads/page.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "mt-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-2.5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:gap-7",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/west-content/zodiac/pages.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:gap-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:pb-28",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "pt-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:pt-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-5",
+        "count": 6,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-2.5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "px-2.5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/routes/__root.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "pb-20",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/routes/blog/$slug.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/routes/dev/charts.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "py-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "native-font-size",
+        "value": "text-3xl",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "native-font-size",
+        "value": "text-sm",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/routes/dev/readings.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "pt-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "p-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/routes/dev/shell.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "pt-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/routes/dev/tools.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "px-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "pt-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/routes/guides/$slug.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/routes/guides/index.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "py-7",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/routes/newsletter.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:pb-28",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/routes/waitlist.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:pb-28",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "packages/ui/src/project/fact-table.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "py-2.5",
+        "count": 3,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:px-5",
+        "count": 3,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:py-3.5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "max-sm:py-3.5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "packages/ui/src/project/featured-tools.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "px-7",
+        "count": 2,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "packages/ui/src/project/post-card.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "md:pr-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "packages/ui/src/project/retro-timeline.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-2.5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "packages/ui/src/project/section.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "px-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:gap-28",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:pb-28",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:mb-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "[&_blockquote]:py-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "[&_pre]:px-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "packages/ui/src/project/tool-card.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "p-5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "packages/ui/src/project/tools-hub.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "px-3.5",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-10",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:gap-14",
+        "count": 1,
+        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ]
+  },
+  "brandContrast": [
+    {
+      "scope": "*",
+      "check": "焦点环 / 主按钮",
+      "floor": 1.0,
+      "reason": "焦点环和主按钮同为墨色，但环在按钮外 2px 处、中间露出页面底色，环对页面底色的对比度达标，实际看得见"
+    },
+    {
+      "scope": "site=east dark",
+      "check": "Switch 滑块 / 开启轨道",
+      "floor": 1.17,
+      "reason": "待使用者确认修色方案（同步 0.12.0 时登记）"
+    },
+    {
+      "scope": "site=west dark",
+      "check": "Switch 滑块 / 开启轨道",
+      "floor": 1.17,
+      "reason": "待使用者确认修色方案（同步 0.12.0 时登记）"
+    }
+  ]
 }

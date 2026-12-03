@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import { defineConfig, devices } from '@playwright/test'
 import { loadEnv } from 'vite'
 import { paymentKeys } from '../../scripts/local-payment-env.mjs'
@@ -9,7 +10,7 @@ process.env.E2E_CHAT_PROVIDER ??= 'anthropic'
 // 端口取自 Orca worktree 的 .env.worktree（docs/09-parallel-plan.md §2），不存在时用默认端口。
 // 离线 suite 使用独立 dev 子进程并清空支付绑定，避免读取根 dotenv 真值或复用旧 Worker。
 // 测试结束后只停止 Playwright 自己启动的进程。
-const repoRoot = new URL('../../', import.meta.url).pathname
+const repoRoot = fileURLToPath(new URL('../../', import.meta.url))
 const worktreeEnv = loadEnv('worktree', repoRoot, '')
 const webPort = Number(worktreeEnv.WEB_PORT ?? 3000)
 const authLogPath = process.env.E2E_AUTH_LOG ?? '/tmp/p1-phase-e2e-auth.log'
@@ -31,6 +32,11 @@ export default defineConfig({
     // 测试模型由 playwright.agents.config.ts 的独立 Vite 配置注入。
     '**/agents.spec.ts',
     '**/agents-lifecycle.spec.ts',
+    // 触屏验收截图只按需运行，由 playwright.touch-targets.config.ts 运行。
+    '**/touch-targets.spec.ts',
+    // 需要启用 pvuv 的开发服务器，由 playwright.pvuv.config.ts 运行
+    '**/pvuv.spec.ts',
+    '**/touch-pages.spec.ts',
     ...(!productionURL ? ['**/production/**'] : []),
   ],
   // 认证入口按 IP 限流（RL_AUTH 每分钟 10 次），串行执行避免并发请求触发 429

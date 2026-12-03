@@ -11,6 +11,7 @@ import {
   generateMoonBuildData,
   moonQuarterEvents,
 } from '../packages/astro/src/moon.ts'
+import { isMain } from './lib/is-main.mjs'
 
 const webRequire = createRequire(new URL('../apps/web/package.json', import.meta.url))
 const coreRequire = createRequire(webRequire.resolve('@content-collections/core/package.json'))
@@ -481,7 +482,7 @@ export function checkMoonTable(today = new Date().toISOString().slice(0, 10)) {
   return { failures, rows }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMain(import.meta.url)) {
   const { values } = parseArgs({ options: { report: { type: 'string' } } })
   const content = checkMoonContent()
   const es = checkMoonContentEs()

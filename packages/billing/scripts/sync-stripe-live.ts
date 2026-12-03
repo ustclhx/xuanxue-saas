@@ -1,8 +1,7 @@
 #!/usr/bin/env -S node --experimental-strip-types
-import { resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { createDb, plan, planPrice } from '@xuanxue/db'
 import { and, eq, inArray } from 'drizzle-orm'
+import { isMain } from '../../../scripts/lib/is-main.mjs'
 import { describeSubscriptionModels, EXAMPLE_CATALOG, syncCatalog } from '../src/catalog.ts'
 import { createStripeProvider } from '../src/stripe/adapter.ts'
 import { activationDatabaseUrl } from './activate-credit-packs.ts'
@@ -152,7 +151,7 @@ async function run(config: ReturnType<typeof liveSyncConfig>) {
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   let config: ReturnType<typeof liveSyncConfig>
   try {
     // 校验错误只包含固定文本；驱动与 Stripe 错误可能含连接信息或请求细节，不直接打印。

@@ -497,7 +497,7 @@ describe('服务端首页闭包（模板 add-og-images 5.5）', () => {
       'index.html': '<script type="module" src="/assets/entry.js"></script>',
       'assets/entry.js': '',
     })
-    const script = new URL('./check-home-bundle.mjs', import.meta.url).pathname
+    const script = fileURLToPath(new URL('./check-home-bundle.mjs', import.meta.url))
     const result = spawnSync(process.execPath, [script, root, join(root, 'missing-server')], {
       encoding: 'utf8',
     })

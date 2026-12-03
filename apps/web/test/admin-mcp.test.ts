@@ -3,6 +3,7 @@ import {
   adminApiToken,
   adminPendingAction,
   aiModel,
+  aiTask,
   auditLog,
   dbSettingStore,
   getSettingValue,
@@ -22,11 +23,17 @@ import {
 import { newId } from '@xuanxue/shared'
 import { eq, inArray, like } from 'drizzle-orm'
 import { afterAll, describe, expect, it, vi } from 'vitest'
+import {
+  adminTokenPrefix,
+  generateAdminToken,
+  hashAdminToken,
+} from '../../../plugins/admin-mcp/src/token-core.ts'
 import { respondToAdminMcp } from '../../../plugins/admin-mcp/src/web/mcp.ts'
 import {
   createAdminApiToken,
   listAdminApiTokens,
   revokeAdminApiToken,
+  verifyAdminApiToken,
 } from '../../../plugins/admin-mcp/src/web/tokens.ts'
 import { connectAdminMcpTestClient } from '../../../plugins/admin-mcp/test/client.ts'
 import {
@@ -170,7 +177,9 @@ describe.skipIf(!templateConfig.plugins['admin-mcp'])('管理员 MCP', () => {
         'credits.grants',
         'credits.ledger',
         'features.models',
+        ...(templateConfig.plugins.media ? ['media.task'] : []),
         'metrics.summary',
+        'models.get',
         'models.list',
         'models.update',
         'orders.list',
@@ -208,6 +217,121 @@ describe.skipIf(!templateConfig.plugins['admin-mcp'])('管理员 MCP', () => {
       await client.close()
     }
   })
+
+  it.skipIf(!templateConfig.plugins.media)(
+    'media.task 返回主模型、当前服务商与尝试记录，不含参数与提示词',
+    async () => {
+      const { db, createAdmin, connect } = setup()
+      const reader = await connect((await issueToken(db, await createAdmin())).token)
+      const owner = await seedStudioWorkspace(db)
+      studioWorkspaceIds.push(owner.workspaceId)
+      const taskId = newId()
+      const at = new Date().toISOString()
+      await scoped(db, owner.workspaceId).insert(aiTask, {
+        id: taskId,
+        userId: owner.userId,
+        kind: 'image',
+        modelKey: 'primary-image',
+        pricing: { mode: 'per_call', credits: 3 },
+        status: 'succeeded',
+        provider: 'replicate',
+        providerJobId: 'replicate-job',
+        providerRequestKey: `${taskId}:a1`,
+        deadlineAt: new Date(Date.now() + 3600_000),
+        input: {
+          params: { prompt: 'Secret prompt text' },
+          userPrompt: 'Secret prompt text',
+          providerModelId: 'owner/backup',
+          failover: {
+            candidates: [],
+            skipped: [
+              {
+                modelKey: 'kie-image',
+                provider: 'kie',
+                failure: { kind: 'unavailable', code: 'AI_PROVIDER_NOT_CONFIGURED' },
+              },
+              {
+                modelKey: 'replicate-image',
+                provider: 'replicate',
+                failure: { kind: 'rejected_input', code: 'param_unsupported' },
+                params: ['aspect_ratio'],
+              },
+              // 并入 param_unsupported 之前的旧快照码仍可读取。
+              {
+                modelKey: 'legacy-image',
+                provider: 'kie',
+                failure: { kind: 'rejected_input', code: 'units_mismatch' },
+              },
+            ],
+          },
+        },
+        providerAttempts: [
+          {
+            provider: 'fal',
+            modelKey: 'primary-image',
+            providerModelId: 'fal-ai/primary',
+            jobId: 'fal-job',
+            failure: { kind: 'rate_limited', code: 'FAL_RATE_LIMITED' },
+            at,
+          },
+          {
+            provider: 'replicate',
+            modelKey: 'backup-image',
+            providerModelId: 'owner/backup',
+            jobId: 'replicate-job',
+            at,
+          },
+        ],
+      })
+      const result = await reader.callTool({
+        name: 'media.task',
+        arguments: { workspaceId: owner.workspaceId, taskId },
+      })
+      expect(result.structuredContent).toMatchObject({
+        task: {
+          id: taskId,
+          status: 'succeeded',
+          modelKey: 'primary-image',
+          provider: 'replicate',
+          providerModelId: 'owner/backup',
+          providerAttempts: [
+            {
+              provider: 'fal',
+              modelKey: 'primary-image',
+              jobId: 'fal-job',
+              failure: { kind: 'rate_limited', code: 'FAL_RATE_LIMITED' },
+            },
+            { provider: 'replicate', modelKey: 'backup-image', failure: null },
+          ],
+          skippedCandidates: [
+            { modelKey: 'kie-image', provider: 'kie', params: [] },
+            {
+              modelKey: 'replicate-image',
+              provider: 'replicate',
+              failure: { kind: 'rejected_input', code: 'param_unsupported' },
+              params: ['aspect_ratio'],
+              reason: 'The fallback cannot accept the requested value of: aspect_ratio',
+            },
+            {
+              modelKey: 'legacy-image',
+              failure: { code: 'units_mismatch' },
+              reason: 'The fallback cannot accept the requested value of: units',
+            },
+          ],
+        },
+      })
+      expect(JSON.stringify(result)).not.toMatch(/Secret prompt/)
+      // 任务不属于该空间时按不存在处理。
+      expectToolError(
+        await reader.callTool({
+          name: 'media.task',
+          arguments: { workspaceId: newId(), taskId },
+        }),
+        'NOT_FOUND',
+      )
+      await reader.close()
+    },
+  )
 
   it.skipIf(!templateConfig.plugins.studio)(
     'Studio 审核工具使用真实令牌校验、预览和事务审计',
@@ -510,6 +634,31 @@ describe.skipIf(!templateConfig.plugins['admin-mcp'])('管理员 MCP', () => {
     }
   })
 
+  it('settings.set 写 ai.mediaProviders：拒绝未登记的服务商并指出 ID，原设置不变', async () => {
+    const { db, connect, createAdmin } = setup()
+    const { token } = await issueToken(db, await createAdmin(), true)
+    const client = await connect(token)
+    const key = 'ai.mediaProviders'
+    const [original] = await db.select().from(setting).where(eq(setting.key, key))
+    const set = (value: unknown) =>
+      client.callTool({ name: 'settings.set', arguments: { key, value } })
+    try {
+      expect((await set(['fal', 'kie'])).isError).toBeFalsy()
+      const rejected = await set(['fal', 'midjourney'])
+      expectToolError(rejected, 'INVALID_SETTING_VALUE')
+      expect(rejected.structuredContent).toMatchObject({
+        error: { message: expect.stringContaining('midjourney') },
+      })
+      expect(await dbSettingStore(db).find(key)).toEqual(['fal', 'kie'])
+      expect((await set(null)).isError).toBeFalsy()
+      expect(await dbSettingStore(db).find(key)).toBeNull()
+    } finally {
+      await db.delete(setting).where(eq(setting.key, key))
+      if (original) await db.insert(setting).values(original)
+      await client.close()
+    }
+  })
+
   it.skipIf(!templateConfig.billing.enabled)(
     '模型定价与参数复用后台校验，通过后按更新字段审计',
     async () => {
@@ -518,6 +667,8 @@ describe.skipIf(!templateConfig.plugins['admin-mcp'])('管理员 MCP', () => {
       const { token } = await issueToken(db, adminId, true)
       const client = await connect(token)
       const key = `mcp-${newId()}`
+      const fallbackKey = `mcp-${newId()}`
+      const sameProviderKey = `mcp-${newId()}`
       const displayName = 'MCP 测试模型'
       const pricing = { mode: 'token', inputPer1k: 1, outputPer1k: 1, minCharge: 1 } as const
       const update = (args: Record<string, unknown>) =>
@@ -593,8 +744,140 @@ describe.skipIf(!templateConfig.plugins['admin-mcp'])('管理员 MCP', () => {
         })
         const [cleared] = await db.select().from(aiModel).where(eq(aiModel.key, key))
         expect(cleared?.displayName).toBeNull()
+
+        // 备用模型：与后台共用校验，拒绝原因保留模型 key；list 返回链
+        await db.insert(aiModel).values(
+          [
+            [fallbackKey, 'other-provider'],
+            [sameProviderKey, 'test'],
+          ].map(([model, provider]) => ({
+            key: model as string,
+            kind: 'text' as const,
+            provider: provider as string,
+            providerModelId: model as string,
+            pricing,
+          })),
+        )
+        const sameProvider = await update({ fallbacks: [{ modelKey: sameProviderKey }] })
+        expectToolError(sameProvider, 'MODEL_FALLBACK_INVALID')
+        expect(JSON.stringify(sameProvider)).toContain(sameProviderKey)
+        const fallbacks = [{ modelKey: fallbackKey }]
+        expect((await update({ fallbacks, dryRun: true })).structuredContent).toMatchObject({
+          changes: { fallbacks: { before: [], after: fallbacks } },
+          dryRun: true,
+        })
+        expect((await update({ fallbacks })).structuredContent).toMatchObject({
+          key,
+          changes: { fallbacks: { before: [], after: fallbacks } },
+        })
+        const withFallbacks = await client.callTool({
+          name: 'models.list',
+          arguments: { kind: 'text', order: 'sort_desc' },
+        })
+        expect(withFallbacks.structuredContent).toMatchObject({
+          models: expect.arrayContaining([expect.objectContaining({ key, fallbacks })]),
+        })
       } finally {
-        await db.delete(aiModel).where(eq(aiModel.key, key))
+        await db.delete(aiModel).where(inArray(aiModel.key, [key, fallbackKey, sameProviderKey]))
+        await client.close()
+      }
+    },
+  )
+
+  it.skipIf(!templateConfig.billing.enabled)(
+    '媒体备用返回兼容性报告：update（含 dryRun）与 get 列出不可表达取值与专属字段，硬错误拒绝',
+    async () => {
+      const { db, connect, createAdmin } = setup()
+      const adminId = await createAdmin()
+      const { token } = await issueToken(db, adminId, true)
+      const client = await connect(token)
+      const primaryKey = `mcp-${newId()}`
+      const replicateKey = `mcp-${newId()}`
+      const fixedKey = `mcp-${newId()}`
+      const prompt = { type: 'string', 'x-standard': { param: 'prompt' } }
+      const model = (key: string, provider: string, paramsSchema: Record<string, unknown>) =>
+        ({
+          key,
+          kind: 'image',
+          provider,
+          providerModelId: key,
+          pricing: { mode: 'per_unit', unit: 'image', perUnit: 1 },
+          paramsSchema,
+        }) satisfies NewAiModel
+      const call = (name: string, args: Record<string, unknown>) =>
+        client.callTool({ name, arguments: args })
+      try {
+        await db.insert(aiModel).values([
+          model(primaryKey, 'fal', {
+            type: 'object',
+            properties: {
+              prompt,
+              image_size: {
+                type: 'string',
+                enum: ['square', 'landscape_21_9'],
+                'x-standard': {
+                  param: 'aspect_ratio',
+                  values: { square: '1:1', landscape_21_9: '21:9' },
+                },
+              },
+              enable_safety_checker: { type: 'boolean' },
+            },
+            required: ['prompt'],
+          }),
+          model(replicateKey, 'replicate', {
+            type: 'object',
+            properties: {
+              prompt,
+              aspect_ratio: {
+                type: 'string',
+                enum: ['1:1', '16:9'],
+                'x-standard': { param: 'aspect_ratio' },
+              },
+            },
+            required: ['prompt'],
+          }),
+          model(fixedKey, 'kie', {
+            type: 'object',
+            properties: { prompt, num_images: { type: 'integer', default: 2 } },
+            required: ['prompt'],
+          }),
+        ])
+        const fallbacks = [{ modelKey: replicateKey }]
+        const report = {
+          modelKey: replicateKey,
+          errors: [],
+          unsupportedValues: [
+            { param: 'image_size', standard: 'aspect_ratio', values: ['landscape_21_9'] },
+          ],
+          droppedFields: ['enable_safety_checker'],
+          converted: [
+            { param: 'prompt', target: 'prompt', standard: 'prompt' },
+            { param: 'image_size', target: 'aspect_ratio', standard: 'aspect_ratio' },
+          ],
+        }
+        const preview = await call('models.update', { key: primaryKey, fallbacks, dryRun: true })
+        expect(preview.structuredContent).toMatchObject({ dryRun: true, fallbackReports: [report] })
+        const [unchanged] = await db.select().from(aiModel).where(eq(aiModel.key, primaryKey))
+        expect(unchanged?.fallbacks).toEqual([])
+        expect(
+          (await call('models.update', { key: primaryKey, fallbacks })).structuredContent,
+        ).toMatchObject({ changes: { fallbacks: { after: fallbacks } }, fallbackReports: [report] })
+        expect((await call('models.get', { key: primaryKey })).structuredContent).toMatchObject({
+          key: primaryKey,
+          kind: 'image',
+          fallbacks,
+          fallbackReports: [report],
+        })
+        // 备用默认生成 2 张而主模型固定 1 张：计量无法对应，拒绝并指出原因
+        const rejected = await call('models.update', {
+          key: primaryKey,
+          fallbacks: [{ modelKey: fixedKey }],
+        })
+        expectToolError(rejected, 'MODEL_FALLBACK_INVALID')
+        expect(JSON.stringify(rejected)).toContain('images cannot be matched')
+        expectToolError(await call('models.get', { key: `missing-${newId()}` }), 'MODEL_NOT_FOUND')
+      } finally {
+        await db.delete(aiModel).where(inArray(aiModel.key, [primaryKey, replicateKey, fixedKey]))
         await client.close()
       }
     },
@@ -771,6 +1054,23 @@ describe.skipIf(!templateConfig.plugins['admin-mcp'])('管理员 MCP', () => {
     await expectUnauthorized(await post())
     await expectUnauthorized(await post(`xat_${'A'.repeat(43)}`))
     expect(limit).not.toHaveBeenCalled()
+  })
+
+  it('接受命令行按 token-core 直接写入的令牌（growth:provision 的 admin-token 步骤）', async () => {
+    const { db, post, createAdmin } = setup()
+    const adminId = await createAdmin()
+    // 与 scripts/growth/steps/admin-token.mjs 相同：不经 createAdminApiToken，直接写行
+    const token = generateAdminToken()
+    await db.insert(adminApiToken).values({
+      userId: adminId,
+      name: 'growth-bot',
+      prefix: adminTokenPrefix(token),
+      tokenHash: await hashAdminToken(token),
+      scopes: ['admin:read'],
+      expiresAt: new Date(Date.now() + 90 * dayMs),
+    })
+    expect(await verifyAdminApiToken(db, token)).toMatchObject({ adminId, scopes: ['admin:read'] })
+    expect((await post(token)).status).toBe(200)
   })
 
   it.each(['过期', '吊销', '降级', '封禁'] as const)('立即拒绝%s后的令牌', async (state) => {

@@ -105,7 +105,7 @@ export function MediaTasksPage({ page }: { page: WorkspacePage }) {
   }, [page.workspace.id, cursor, reload])
 
   return (
-    <section className="grid gap-5">
+    <section className="grid gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-display font-semibold">{m.media_tasks_title()}</h2>
         <Link
@@ -264,7 +264,7 @@ export function MediaTaskDetailPage({ page, taskId }: { page: WorkspacePage; tas
   }
   const owner = task?.userId === page.user.id
   return (
-    <section className="grid gap-5">
+    <section className="grid gap-6">
       <Link to="/app/$slug/tasks" params={{ slug: page.workspace.slug }} className="underline">
         {m.media_tasks_back()}
       </Link>

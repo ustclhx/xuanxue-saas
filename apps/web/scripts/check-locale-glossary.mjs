@@ -28,8 +28,10 @@
 // 部分（如「正位置」中的「正位」）先遮蔽再匹配。
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { isMain } from '../../../scripts/lib/is-main.mjs'
 
-const REPO_ROOT = resolve(new URL('../../..', import.meta.url).pathname)
+const REPO_ROOT = resolve(fileURLToPath(new URL('../../..', import.meta.url)))
 const GLOSSARY_DIR = join(REPO_ROOT, 'apps/web/i18n/glossary')
 export const REQUIRED_COMPLIANCE = Object.freeze([
   'traditional-method',
@@ -388,4 +390,4 @@ function main() {
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === new URL(import.meta.url).pathname) main()
+if (isMain(import.meta.url)) main()

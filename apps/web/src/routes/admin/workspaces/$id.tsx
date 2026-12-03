@@ -127,7 +127,7 @@ function WorkspaceDetail() {
       />
       {otherSite && <OtherSiteNotice site={data.workspace.site} />}
       {data.workspace.deletedAt && !otherSite && (
-        <div className={panelClass('danger', 'max-w-xl')}>
+        <div className={panelClass('danger', 'max-w-2xl')}>
           <p className="text-body">{m.admin_restore_within_the_30_day_retention_period_only()} </p>
           <Label
             htmlFor="confirm-workspace-restore"

@@ -227,8 +227,10 @@ describe('Studio 作品删除', () => {
     await expect(deleteAccount(await authOptions(actor.userId))).resolves.toEqual({ deleted: true })
     expect(await workRow(earlier.work.id)).toBeDefined()
     expect(await workRow(later.work.id)).toBeDefined()
+    // 只清理本用例删号的用户：库里遗留的已删号用户（id 更早，常因 held 预扣删不完）会先占用批次
+    const userIds = [actor.userId]
     await expect(
-      purgeDeletedUserAiContent(db, { batchSize: 1, maxBatches: 1 }),
+      purgeDeletedUserAiContent(db, { batchSize: 1, maxBatches: 1, userIds }),
     ).resolves.toMatchObject({
       tasks: 0,
       remaining: true,
@@ -236,7 +238,7 @@ describe('Studio 作品删除', () => {
     expect(await workRow(earlier.work.id)).toBeUndefined()
     expect(await workRow(later.work.id)).toBeDefined()
 
-    await expect(purgeDeletedUserAiContent(db, { batchSize: 1 })).resolves.toMatchObject({
+    await expect(purgeDeletedUserAiContent(db, { batchSize: 1, userIds })).resolves.toMatchObject({
       tasks: 0,
       remaining: false,
     })
@@ -258,26 +260,28 @@ describe('Studio 作品删除', () => {
       .set({ deletedAt: BULK_JOB_TIME_FLOOR })
       .where(eq(organization.id, owner.workspaceId))
     const retentionDays = Math.floor((Date.now() - BULK_JOB_TIME_FLOOR.getTime()) / 86_400_000) - 1
-    const options = { retentionDays, workspaceCap: 1 }
     const storage = {
       delete: vi.fn(async (key: string | string[]) => {
         if (key !== r2Key && key !== unlinked.r2Key) throw new Error('Fixture object only')
       }),
     }
 
-    await cleanupFiles(db, storage, { workspaceRetentionDays: retentionDays, workspaceCap: 1 })
+    // 只处理本空间：并行测试文件共用一个库，不限范围时会读到别的用例留下的候选文件
+    const workspaceIds = [owner.workspaceId]
+    await cleanupFiles(db, storage, { workspaceRetentionDays: retentionDays, workspaceIds })
     expect(storage.delete).toHaveBeenCalledExactlyOnceWith(unlinked.r2Key)
     expect(await workRow(work.id)).toBeDefined()
-    expect(await cleanupExpiredWorkspaces(db, options)).toMatchObject({ failed: 0 })
+    expect(
+      await cleanupExpiredWorkspaces(db, { retentionDays, workspaceIds: [owner.workspaceId] }),
+    ).toMatchObject({ failed: 0 })
     expect(await workRow(work.id)).toBeUndefined()
     expect(await reports(work.id)).toEqual([])
     expect(
       await db.query.aiTask.findFirst({ where: (t, { eq }) => eq(t.id, taskId) }),
     ).toBeUndefined()
 
-    const fileCleanupOptions = { workspaceRetentionDays: retentionDays, workspaceCap: 1 }
-    await cleanupFiles(db, storage, fileCleanupOptions)
-    await cleanupFiles(db, storage, fileCleanupOptions)
+    await cleanupFiles(db, storage, { workspaceRetentionDays: retentionDays, workspaceIds })
+    await cleanupFiles(db, storage, { workspaceRetentionDays: retentionDays, workspaceIds })
     expect(storage.delete.mock.calls).toEqual([[unlinked.r2Key], [r2Key]])
     expect(
       await db.query.file.findFirst({ where: (f, { eq }) => eq(f.id, fileId) }),

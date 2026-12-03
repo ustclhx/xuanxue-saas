@@ -4,7 +4,7 @@ import { capture, grant, hold } from '@xuanxue/credits'
 import { createDb } from '@xuanxue/db'
 import { readLocalEnv } from '@xuanxue/db/worktree-env'
 import { reply, requestData, serializer } from './billing-actions-helper.ts'
-import { fixtureDb, register, seedBillingCatalog, simulateClientIp } from './fixtures.ts'
+import { fixtureDb, hydrated, register, seedBillingCatalog, simulateClientIp } from './fixtures.ts'
 import { stubTurnstile } from './turnstile.ts'
 
 test('public pricing describes unavailable payments without a checkout success', async ({
@@ -125,6 +125,8 @@ test('PayPal return captures once automatically and routes each result', async (
     await page.goto(
       `${workspacePath}/billing-return?provider=paypal&token=ORDER-TOKEN&returnTo=${encodeURIComponent('/ko/pricing')}`,
     )
+    // 「다시 시도」在水合后才可用（模板 0.12.0 同款：等水合后再断言与点击）
+    await hydrated(page)
     await expect(page.getByRole('heading', { name: '결제', exact: true })).toBeVisible()
     await expect(notice).toContainText('결제를 확인하지 못했습니다')
     await expect(confirmButton).toHaveCount(0)

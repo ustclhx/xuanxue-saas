@@ -14,6 +14,7 @@
 // 输出缺省为 $EVIDENCE_DIR/locale-fact-sheets/<语言>/（未设置时 test-results/evidence/），不进仓库。
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { computeChart, ENGINE_VERSION } from '@xuanxue/bazi'
 import {
@@ -24,10 +25,11 @@ import {
   normalizeName,
 } from '@xuanxue/numerology'
 import { CARD_MEANINGS, CARDS, SPREADS } from '@xuanxue/tarot'
+import { isMain } from '../../../scripts/lib/is-main.mjs'
 import { globToRegExp } from './check-locale-glossary.mjs'
 import { mdxSections, norm, words } from './locale-similarity.mjs'
 
-const WEB_ROOT = new URL('..', import.meta.url).pathname
+const WEB_ROOT = fileURLToPath(new URL('..', import.meta.url))
 const REPO_ROOT = resolve(WEB_ROOT, '../..')
 const TEMPLATE = join(WEB_ROOT, 'i18n/fact-sheet.template.md')
 
@@ -700,7 +702,7 @@ function main() {
   console.log(`${locale}：生成 ${selected.length} 份事实单 → ${outDir}`)
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === new URL(import.meta.url).pathname) {
+if (isMain(import.meta.url)) {
   try {
     main()
   } catch (error) {

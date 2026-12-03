@@ -15,6 +15,7 @@ import {
   SIGN_KEYS,
   SIGNS,
 } from '../apps/web/src/features/west-content/zodiac/facts.ts'
+import { isMain } from './lib/is-main.mjs'
 
 const webRequire = createRequire(new URL('../apps/web/package.json', import.meta.url))
 const coreRequire = createRequire(webRequire.resolve('@content-collections/core/package.json'))
@@ -491,7 +492,7 @@ export function checkContent({ only } = {}) {
   return { failures, rows, factsChecked }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMain(import.meta.url)) {
   const { values } = parseArgs({
     options: { report: { type: 'string' }, only: { type: 'string' } },
   })

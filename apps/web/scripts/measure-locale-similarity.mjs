@@ -20,8 +20,9 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
+import { isMain } from '../../../scripts/lib/is-main.mjs'
 import { hostRequest, startPreview } from './check-links.mjs'
 import {
   COMPONENT_LOCALES,
@@ -50,7 +51,7 @@ import {
   westCollection,
 } from './locale-similarity.mjs'
 
-const WEB_ROOT = new URL('..', import.meta.url).pathname
+const WEB_ROOT = fileURLToPath(new URL('..', import.meta.url))
 const REPO_ROOT = resolve(WEB_ROOT, '../..')
 const CONCURRENCY = 8
 const DEFAULT_PIVOT = { east: 'zh-Hans' }
@@ -565,7 +566,7 @@ async function main() {
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === new URL(import.meta.url).pathname) {
+if (isMain(import.meta.url)) {
   main().catch((error) => {
     console.error(error instanceof Error ? error.message : error)
     process.exitCode = 1

@@ -7,7 +7,8 @@ import { PROSE_ELEMENTS } from '@xuanxue/ui/project'
  * 字号只用角色类，颜色只用主题变量，深浅色自动适配。限宽由调用方决定（正文页 720px）。
  */
 const prose = [
-  'min-w-0 text-body text-ink-muted',
+  // wrap-break-word（模板 0.12.0）：长链接与行内代码在正文中换行，不把页面撑宽
+  'min-w-0 wrap-break-word text-body text-ink-muted',
   PROSE_ELEMENTS,
   // 块间距：段落之间 20px，H2 之上 40px（设计稿 .article 的 gap 20 + h2 margin-top 20）
   '[&_p]:my-5 [&_ul]:my-5 [&_ol]:my-5 [&_blockquote]:my-5 [&_pre]:my-5',

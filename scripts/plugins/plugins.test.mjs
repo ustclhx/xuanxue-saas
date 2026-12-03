@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -11,6 +13,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
+import { fileURLToPath } from 'node:url'
 import { defineTemplateConfig } from '@xuanxue/config'
 import {
   GENERATED_FILES,
@@ -207,18 +210,20 @@ test('工具扩展点随 Cloudflare agents 启用，只在 Worker 启动时登�
   assert.doesNotMatch(withoutAgents[GENERATED_FILES.web], /agentToolPlugins/)
 })
 
-test('Studio MCP 工具只汇总到同时启用 Studio 与 admin-mcp 的 Web 目标', async () => {
+test('Media 与 Studio 的 MCP 工具只汇总到同时启用该插件与 admin-mcp 的 Web 目标', async () => {
   const loaded = await loadPluginManifests()
-  for (const plugins of [
-    { media: {}, studio: {}, 'admin-mcp': {} },
-    { media: {}, 'admin-mcp': {} },
-    { media: {}, studio: {} },
+  for (const [plugins, expected] of [
+    [{ media: {}, studio: {}, 'admin-mcp': {} }, '[mediaAdminMcpTools, studioAdminMcpTools]'],
+    [{ media: {}, 'admin-mcp': {} }, '[mediaAdminMcpTools]'],
+    [{ media: {}, studio: {} }, null],
   ]) {
     const { files } = await generatePlugins({ root, config: config(plugins), loaded, write: false })
     for (const file of [GENERATED_FILES.adminMcp, GENERATED_FILES.adminMcpNode]) {
-      const pattern = /adminMcpToolPlugins: [^\n]+ = \[studioAdminMcpTools\]/
-      if (plugins.studio && plugins['admin-mcp']) assert.match(files[file], pattern)
-      else assert.doesNotMatch(files[file], /studioAdminMcpTools/)
+      if (expected)
+        assert.ok(
+          files[file].includes(`adminMcpToolPlugins: `) && files[file].includes(`= ${expected}\n`),
+        )
+      else assert.doesNotMatch(files[file], /AdminMcpTools/)
     }
     for (const file of [GENERATED_FILES.web, GENERATED_FILES.webNode, GENERATED_FILES.worker]) {
       assert.doesNotMatch(files[file], /adminMcpTools/)
@@ -383,4 +388,28 @@ test('项目删除 Node 入口（只部署 Cloudflare）时不生成 Node 注册
   } finally {
     rmSync(cfRoot, { recursive: true, force: true })
   }
+})
+
+test('check-artifacts 在含空格与中文的路径下直接运行仍执行检查，不会静默通过', (t) => {
+  // 不取真实路径：macOS 的 tmpdir 在 /var 符号链接下，入口判断（scripts/lib/is-main.mjs）须能解析它
+  const dir = mkdtempSync(join(tmpdir(), '产物 检查 '))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  // 仓库根按脚本位置的 ../../ 推算，所以复制到 <根>/scripts/plugins/ 下，并在 web 产物里放入要求不存在的字符串
+  mkdirSync(join(dir, 'scripts', 'plugins'), { recursive: true })
+  const script = join(dir, 'scripts', 'plugins', 'check-artifacts.mjs')
+  copyFileSync(fileURLToPath(new URL('./check-artifacts.mjs', import.meta.url)), script)
+  mkdirSync(join(dir, 'scripts', 'lib'))
+  copyFileSync(
+    fileURLToPath(new URL('../lib/is-main.mjs', import.meta.url)),
+    join(dir, 'scripts', 'lib', 'is-main.mjs'),
+  )
+  mkdirSync(join(dir, 'apps', 'web', 'dist'), { recursive: true })
+  writeFileSync(join(dir, 'apps', 'web', 'dist', 'a.js'), 'PLUGIN_MARKER_ABSENT\n')
+  const child = spawnSync(
+    process.execPath,
+    [script, '--absent', 'PLUGIN_MARKER_ABSENT', '--only', 'web'],
+    { encoding: 'utf8' },
+  )
+  assert.equal(child.status, 1, child.stderr)
+  assert.match(child.stdout, /✗ web: PLUGIN_MARKER_ABSENT 命中 1 个文件（apps\/web\/dist\/a\.js）/)
 })

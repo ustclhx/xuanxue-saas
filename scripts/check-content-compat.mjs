@@ -23,6 +23,7 @@ import {
   isStemCombine,
   isTriad,
 } from '../packages/bazi/src/relations.ts'
+import { isMain } from './lib/is-main.mjs'
 
 const webRequire = createRequire(new URL('../apps/web/package.json', import.meta.url))
 const coreRequire = createRequire(webRequire.resolve('@content-collections/core/package.json'))
@@ -138,8 +139,7 @@ export function checkCompatContent() {
   return { errors, report }
 }
 
-const isMain = process.argv[1] && new URL(import.meta.url).pathname === process.argv[1]
-if (isMain) {
+if (isMain(import.meta.url)) {
   const { values } = parseArgs({ options: { report: { type: 'string' } } })
   const { errors, report } = checkCompatContent()
   if (values.report) writeFileSync(values.report, JSON.stringify({ errors, report }, null, 2))

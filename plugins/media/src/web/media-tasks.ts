@@ -3,6 +3,7 @@ import { templateConfig } from '@web/server/template-config.ts'
 import type { ResolvedWorkspace } from '@web/server/workspace-context.ts'
 import {
   type AvailableModel,
+  attemptsWithJobId,
   createMediaFault,
   createTaskMediaProvider,
   dbModelStore,
@@ -15,16 +16,32 @@ import {
   isSyncMediaProvider,
   MEDIA_HOLD_SWEEP_BUFFER_MS,
   MEDIA_TASK_TTL_MS,
+  type MediaFailoverCandidate,
+  type MediaFailoverSnapshot,
   type MediaProviderEnv,
   type MediaWebhook,
+  type ModelCandidate,
+  mediaAttemptAt,
+  mediaAttemptIndex,
   mediaTaskFullCredits,
+  parseMediaCallbackAttempt,
+  readEnabledMediaProviders,
   readMediaFault,
   requireAvailableModel,
+  resolveModelCandidates,
   settleMediaTask,
   type TaskMediaProvider,
   validateMediaParams,
   verifyMediaCallbackSignature,
 } from '@xuanxue/ai'
+import {
+  type MediaSchema,
+  mapFallbackMediaParams,
+  parseMediaSchema,
+  STANDARD_UNITS_PARAM,
+  type StandardMediaParam,
+  standardUnits,
+} from '@xuanxue/ai/client'
 import { type AuthContextSource, requireFreshSession } from '@xuanxue/auth'
 import { type AiFaultInjectionEnv, getMediaProviders } from '@xuanxue/config'
 import { hold, lockWorkspaceCredits } from '@xuanxue/credits'
@@ -32,6 +49,7 @@ import {
   type AiTask,
   aiTask,
   type Database,
+  dbSettingStore,
   file,
   member,
   notFound,
@@ -77,29 +95,180 @@ const submitInput = workspaceInput
 const terminal = (task: AiTask) => !['queued', 'running'].includes(task.status)
 const invalid = () => new AppError('INVALID_REQUEST', 'Invalid media task request')
 
+/**
+ * 已有任务（查询、取消、回调验签）的 Provider：按全部已登记服务商构造，不看启用列表——
+ * 停用服务商不能让已提交的在途作业失去查询、回调与取消（D9）。
+ */
 function taskProvider(deps: MediaHttpDeps | WorkspaceMediaDeps, task: AiTask): TaskMediaProvider {
   return deps.providerFactory
     ? deps.providerFactory(deps.env, task)
-    : createTaskMediaProvider(deps.env, task, getMediaProviders(templateConfig))
+    : createTaskMediaProvider(deps.env, task)
 }
 
-function requireSubmissionProvider(providerId: string, kind: string, deps: WorkspaceMediaDeps) {
+/** 新任务可用的服务商：运行时设置 ai.mediaProviders，未设置时沿用模板配置。 */
+function enabledMediaProviders(db: Database) {
+  return readEnabledMediaProviders({ store: dbSettingStore(db) }, getMediaProviders(templateConfig))
+}
+
+/** 服务商不可用于提交时返回对应错误：未启用、不支持该类型、未配置凭据或缺少回调密钥。 */
+function submissionProviderProblem(
+  providerId: string,
+  kind: string,
+  deps: WorkspaceMediaDeps,
+  enabled: readonly string[],
+): AppError | null {
   const definition = getMediaProviderDefinition(providerId)
   if (
     !definition ||
-    !getMediaProviders(templateConfig).some((id) => id === providerId) ||
+    !enabled.includes(providerId) ||
     !definition.supportedKinds.some((supported) => supported === kind)
   )
-    throw new AppError('MODEL_UNAVAILABLE', 'Media provider is not enabled', { status: 404 })
+    return new AppError('MODEL_UNAVAILABLE', 'Media provider is not enabled', { status: 404 })
   // 测试可注入 Provider；生产入口始终按真实密钥 / 绑定检查。
   if (!deps.providerFactory && !definition.isConfigured(deps.env))
-    throw new AppError('AI_PROVIDER_NOT_CONFIGURED', 'Media provider is not configured', {
+    return new AppError('AI_PROVIDER_NOT_CONFIGURED', 'Media provider is not configured', {
       status: 503,
     })
   if (!definition.synchronous && !deps.env.MEDIA_WEBHOOK_SECRET)
-    throw new AppError('MEDIA_WEBHOOK_NOT_CONFIGURED', 'Media callback is not configured', {
+    return new AppError('MEDIA_WEBHOOK_NOT_CONFIGURED', 'Media callback is not configured', {
       status: 503,
     })
+  return null
+}
+
+function requireSubmissionProvider(
+  providerId: string,
+  kind: string,
+  deps: WorkspaceMediaDeps,
+  enabled: readonly string[],
+) {
+  const problem = submissionProviderProblem(providerId, kind, deps, enabled)
+  if (problem) throw problem
+}
+
+/**
+ * 备用候选的请求（provider-compatible-media-params D3）：主参数 → 标准参数 → 备用原生参数 → 备用 schema 校验
+ * （补默认值）。取值无法表达或校验不通过时返回涉及的标准参数名（校验失败时为空）。
+ */
+function fallbackRequest(
+  primarySchema: MediaSchema,
+  candidate: Pick<ModelCandidate, 'paramsSchema' | 'paramMap'>,
+  params: Record<string, unknown>,
+  kind: 'image' | 'video',
+):
+  | { ok: true; schema: MediaSchema; request: ReturnType<typeof validateMediaParams> }
+  | { ok: false; params: StandardMediaParam[] } {
+  let schema: MediaSchema
+  try {
+    schema = parseMediaSchema(candidate.paramsSchema)
+  } catch (error) {
+    if (!(error instanceof AppError)) throw error
+    return { ok: false, params: [] }
+  }
+  const mapped = mapFallbackMediaParams(primarySchema, schema, params, candidate.paramMap, kind)
+  if (!mapped.ok) return { ok: false, params: mapped.unsupported }
+  try {
+    return {
+      ok: true,
+      schema,
+      request: validateMediaParams(candidate.paramsSchema, mapped.params, kind),
+    }
+  } catch (error) {
+    if (!(error instanceof AppError)) throw error
+    return { ok: false, params: [] }
+  }
+}
+
+/**
+ * 受理时的候选（add-media-provider-fallback D5）：按 `[主, ...备用]` 过滤出已启用且已配置的服务商；
+ * 备用参数按标准参数换算（未标注字段按 paramMap 改名或同名透传）后用其自身 schema 校验，
+ * 取值无法表达、校验不通过或计量（标准单位）与主模型不相等时记 `param_unsupported` 跳过。全部不可用时抛出主模型的原错误。
+ * 验收故障任务的首个尝试必须是主模型本身。
+ */
+async function chooseMediaCandidates(
+  tx: Database,
+  model: AvailableModel & { kind: 'image' | 'video' },
+  validated: ReturnType<typeof validateMediaParams>,
+  deps: WorkspaceMediaDeps,
+  faultTask: boolean,
+  enabled: readonly string[],
+  fallbackParams: Record<string, unknown> = validated.params,
+) {
+  const usable: MediaFailoverCandidate[] = []
+  const skipped: MediaFailoverSnapshot['skipped'] = []
+  const primarySchema = parseMediaSchema(model.paramsSchema)
+  // 主模型计量的标准单位：已标注或声明 fixedDuration 时按换算值，否则即 unitsLimit。
+  const primaryUnits =
+    standardUnits(primarySchema, model.kind, validated.params) ?? validated.unitsLimit
+  let primaryProblem: AppError | null = null
+  for (const candidate of await resolveModelCandidates({ store: dbModelStore(tx) }, model)) {
+    const primary = candidate.key === model.key
+    const problem = submissionProviderProblem(candidate.provider, candidate.kind, deps, enabled)
+    if (problem) {
+      if (primary) {
+        if (faultTask) throw problem
+        primaryProblem = problem
+      }
+      skipped.push({
+        modelKey: candidate.key,
+        provider: candidate.provider,
+        failure: { kind: 'unavailable', code: problem.code },
+      })
+      continue
+    }
+    // 首版只在异步服务商之间切换：同步服务商（workers-ai）不作为备用。
+    if (!primary && getMediaProviderDefinition(candidate.provider)?.synchronous) {
+      skipped.push({
+        modelKey: candidate.key,
+        provider: candidate.provider,
+        failure: { kind: 'unavailable', code: 'synchronous_provider' },
+      })
+      continue
+    }
+    let request = validated
+    if (!primary) {
+      const converted = fallbackRequest(primarySchema, candidate, fallbackParams, model.kind)
+      if (!converted.ok) {
+        // 只记标准参数名，不记取值（取值可能含用户输入）。
+        skipped.push({
+          modelKey: candidate.key,
+          provider: candidate.provider,
+          failure: { kind: 'rejected_input', code: 'param_unsupported' },
+          ...(converted.params.length > 0 ? { params: converted.params } : {}),
+        })
+        continue
+      }
+      request = converted.request
+      // 计量按标准单位（张、秒）比较，必须与主模型相等：多生成则用户只按主模型数量结算，
+      // 少生成则用户拿不到所选数量，两种都跳过该备用（provider-compatible-media-params D4）。
+      const units = standardUnits(converted.schema, model.kind, request.params)
+      if (units === undefined || units !== primaryUnits) {
+        skipped.push({
+          modelKey: candidate.key,
+          provider: candidate.provider,
+          failure: { kind: 'rejected_input', code: 'param_unsupported' },
+          params: [STANDARD_UNITS_PARAM[model.kind]],
+        })
+        continue
+      }
+    }
+    usable.push({
+      modelKey: candidate.key,
+      provider: candidate.provider,
+      providerModelId: candidate.providerModelId,
+      params: request.params,
+      fileParams: request.fileParams,
+    })
+  }
+  const initial = usable[0]
+  if (!initial)
+    throw (
+      primaryProblem ?? new AppError('MODEL_UNAVAILABLE', 'Model is not available', { status: 404 })
+    )
+  return {
+    initial,
+    failover: usable.length > 1 || skipped.length > 0 ? { candidates: usable, skipped } : undefined,
+  }
 }
 
 async function response(action: () => Promise<Response>) {
@@ -234,7 +403,11 @@ export async function submitWorkspaceMedia(
     where: (model, { eq }) => eq(model.key, input.modelKey),
   })
   if (!modelRow) throw new AppError('MODEL_UNAVAILABLE', 'Model is not available', { status: 404 })
-  requireSubmissionProvider(modelRow.provider, modelRow.kind, deps)
+  // 每次受理读一次启用列表（无跨请求缓存），管理员改设置后新任务立即按新列表受理。
+  const enabled = await enabledMediaProviders(deps.db)
+  // 无备用时在加锁前快速拒绝；有备用时由事务内的候选筛选决定。
+  if (!modelRow.fallbacks?.length)
+    requireSubmissionProvider(modelRow.provider, modelRow.kind, deps, enabled)
   const submitted = await deps.db.transaction(async (tx) => {
     // 与 billing 回收器统一为 ws → credits → task，防止锁顺序反转。
     await tx.execute(
@@ -257,15 +430,24 @@ export async function submitWorkspaceMedia(
     )
     if (model.kind === 'text' || !templateConfig.ai[model.kind])
       throw new AppError('MODEL_UNAVAILABLE', 'Model is not available', { status: 404 })
-    requireSubmissionProvider(model.provider, model.kind, deps)
+    const mediaModel = { ...model, kind: model.kind }
     if (model.pricing.mode === 'token')
       throw new AppError('MEDIA_PRICING_INVALID', 'Media model pricing is not supported', {
         status: 503,
       })
     const params = deps.prepareParams ? deps.prepareParams(model, input.params) : input.params
     const validated = validateMediaParams(model.paramsSchema, params, model.kind)
+    // 备用候选按用户提交并通过主 schema 的参数映射；下面的验收强制值只属于 fal 主尝试，
+    // 不能带给备用（其 schema 没有这些字段，会被误判为 rejected_input）。
+    const fallbackParams = validated.params
     const acceptanceFault = createMediaFault(model, deps.faultAccess)
-    if (acceptanceFault?.mode.startsWith('fal-')) {
+    if (acceptanceFault?.mode === 'fal-rate-limited') {
+      // 注入的 429 不调用 fal，主尝试无需强制单张 square：保留用户取值（已通过主 schema），
+      // 用于验收按标准参数换算的备用参数（provider-compatible-media-params 5.1）。
+      // 备用会被真实调用，张数上限 2 以控制成本。
+      if (validated.unitsLimit > 2)
+        throw new AppError('INVALID_PARAMS', 'Acceptance media allows at most two images')
+    } else if (acceptanceFault?.mode.startsWith('fal-')) {
       if (
         (validated.params.image_size !== undefined && validated.params.image_size !== 'square') ||
         (validated.params.num_images !== undefined && validated.params.num_images !== 1)
@@ -274,6 +456,15 @@ export async function submitWorkspaceMedia(
       validated.params = { ...validated.params, image_size: 'square', num_images: 1 }
       validated.unitsLimit = 1
     }
+    const { initial, failover } = await chooseMediaCandidates(
+      tx as unknown as Database,
+      mediaModel,
+      validated,
+      deps,
+      Boolean(acceptanceFault),
+      enabled,
+      fallbackParams,
+    )
     const tenant = scoped(tx, resolved.workspace.id)
     const [workspace] = await tx
       .select({ id: organization.id })
@@ -306,16 +497,26 @@ export async function submitWorkspaceMedia(
         userId: resolved.member.userId,
         kind: model.kind,
         modelKey: model.key,
-        provider: model.provider,
+        // provider / providerModelId 表示当前尝试；定价快照、unitsLimit 与 input.params 始终取主模型。
+        provider: initial.provider,
         pricing: model.pricing,
         providerRequestKey: taskId,
+        providerAttempts: [
+          {
+            provider: initial.provider,
+            modelKey: initial.modelKey,
+            providerModelId: initial.providerModelId,
+            at: new Date().toISOString(),
+          },
+        ],
         workflowInstanceId: taskId,
         deadlineAt: new Date(Date.now() + (acceptanceFault?.deadlineMs ?? MEDIA_TASK_TTL_MS)),
         input: {
           ...validated,
           ...(input.userPrompt === undefined ? {} : { userPrompt: input.userPrompt }),
           ...(idempotencyKey ? { idempotencyKey } : {}),
-          providerModelId: model.providerModelId,
+          providerModelId: initial.providerModelId,
+          ...(failover ? { failover } : {}),
           storageBytes,
           callbackOrigin,
           ...(acceptanceFault
@@ -328,6 +529,13 @@ export async function submitWorkspaceMedia(
       })
       .returning()
     if (!created) throw new Error('Media task insert returned no row')
+    if (initial.modelKey !== model.key)
+      log.info('ai.media.failover', {
+        taskId,
+        from: `${model.provider}:${model.key}`,
+        to: `${initial.provider}:${initial.modelKey}`,
+        kind: failover?.skipped[0]?.failure.kind ?? 'unavailable',
+      })
     const reservation = await hold(tx, {
       workspaceId: resolved.workspace.id,
       userId: resolved.member.userId,
@@ -619,26 +827,52 @@ export function handleMediaWebhook(
     const url = new URL(request.url)
     const taskId = url.searchParams.get('task')
     if (!taskId || !z.uuid().safeParse(taskId).success) throw invalid()
+    const attempt = parseMediaCallbackAttempt(url.searchParams.get('attempt'))
+    if (attempt === null) throw invalid()
     if (!deps.env.MEDIA_WEBHOOK_SECRET)
       throw new AppError('MEDIA_WEBHOOK_NOT_CONFIGURED', 'Media callback is not configured', {
         status: 503,
       })
+    // 签名覆盖任务与尝试序号；没有序号的旧地址按序号 0 校验。
     if (
       !(await verifyMediaCallbackSignature(
         deps.env.MEDIA_WEBHOOK_SECRET,
         taskId,
         url.searchParams.get('sig') ?? '',
+        attempt,
       ))
     )
       throw new AppError('MEDIA_WEBHOOK_INVALID', 'Invalid media callback signature')
     // 已验任务专属签名后，先定位空间，再让 scoped 执行所有业务写入。
     // biome-ignore lint/plugin: 任务专属 HMAC 已通过，仅按其 taskId 定位租户，后续业务访问全部 scoped。
     const located = await deps.db.query.aiTask.findFirst({ where: eq(aiTask.id, taskId) })
-    if (!located || located.provider !== providerId) throw notFound()
-    const provider = taskProvider(deps, located)
+    if (!located) throw notFound()
+    // 按序号取该尝试的服务商与模型验签，而不是任务当前的服务商（D4）。
+    const record = mediaAttemptAt(located, attempt)
+    if (!record || record.provider !== providerId) throw notFound()
+    const current = attempt === mediaAttemptIndex(located)
+    const attemptTask: AiTask = {
+      ...located,
+      provider: record.provider,
+      input: { ...located.input, providerModelId: record.providerModelId },
+    }
+    let provider: TaskMediaProvider
+    try {
+      provider = taskProvider(deps, attemptTask)
+    } catch (error) {
+      // 旧尝试的服务商可能已撤销凭据；其回调不会改变任务，直接 200 避免服务商重试。
+      if (current) throw error
+      log.info('ai.media.callback_stale_attempt', { taskId, attempt, verified: false })
+      return Response.json({ ok: true })
+    }
     if (isSyncMediaProvider(provider)) throw notFound()
     const payload: MediaWebhook = await provider.parseWebhook(request, await request.text())
-    const fault = readMediaFault(located)
+    if (!current) {
+      log.info('ai.media.callback_stale_attempt', { taskId, attempt, verified: true })
+      return Response.json({ ok: true })
+    }
+    // 验收故障只作用于首个尝试；切换后的备用尝试按普通回调处理。
+    const fault = attempt === 0 ? readMediaFault(located) : undefined
     // 故障失败/轮询模式只接收验签证据，不能被真实成功回调抢先恢复成功。
     if (fault && fault.mode !== 'fal-callback-early') return Response.json({ ok: true })
     const accepted = await deps.db.transaction(async (tx) => {
@@ -654,6 +888,11 @@ export function handleMediaWebhook(
         log.info('ai.media.callback_after_terminal', { taskId, status: task.status })
         return false
       }
+      // 验签后任务可能已切换到下一尝试；锁内复核，旧尝试的结果一律忽略。
+      if (mediaAttemptIndex(task) !== attempt) {
+        log.info('ai.media.callback_stale_attempt', { taskId, attempt, verified: true })
+        return false
+      }
       if (task.providerJobId && task.providerJobId !== payload.jobId)
         throw new AppError('MEDIA_WEBHOOK_INVALID', 'Callback does not match the task job')
       // 不确定提交没有作业 ID：任务 HMAC 与服务商签名均已通过，采用回调中的作业 ID（D3）。
@@ -665,7 +904,14 @@ export function handleMediaWebhook(
         aiTask,
         {
           callbackPayload: payload,
-          ...(adopt ? { providerJobId: payload.jobId, errorCode: null, errorMessage: null } : {}),
+          ...(adopt
+            ? {
+                providerJobId: payload.jobId,
+                providerAttempts: attemptsWithJobId(task, payload.jobId),
+                errorCode: null,
+                errorMessage: null,
+              }
+            : {}),
           ...(fault && !task.callbackPayload
             ? {
                 input: sql`${aiTask.input} || jsonb_build_object('acceptanceFaultProof', coalesce(${aiTask.input}->'acceptanceFaultProof', '{}'::jsonb) || jsonb_build_object('callbackStoredAt', now()))`,
@@ -683,7 +929,8 @@ export function handleMediaWebhook(
           await requireCapability(deps.workflow, 'Media workflow').get(located.workflowInstanceId)
         ).sendEvent({
           type: MEDIA_DONE_EVENT,
-          payload: { taskId },
+          // 带尝试序号：Workflow 忽略旧尝试残留的唤醒事件。
+          payload: { taskId, attempt },
         })
     } catch {
       log.warn('ai.media.callback_event_failed', { taskId })

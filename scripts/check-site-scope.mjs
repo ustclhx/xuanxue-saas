@@ -4,10 +4,10 @@
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import * as ts from 'typescript/unstable/ast'
 import { createVirtualFileSystem } from 'typescript/unstable/fs'
 import { API } from 'typescript/unstable/sync'
+import { isMain } from './lib/is-main.mjs'
 
 const rules = JSON.parse(readFileSync(new URL('./check-site-scope.rules.json', import.meta.url)))
 const normalize = (text) => text.replace(/\s+/g, ' ').trim()
@@ -289,7 +289,7 @@ export function checkSiteScope(root, paths, exceptions = rules) {
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   const root = resolve(process.argv[2] ?? resolve(import.meta.dirname, '..'))
   const paths = [
     ...new Set(

@@ -39,6 +39,7 @@
   "admin_feedback_down": "低評価",
   "admin_feedback_satisfaction": "満足度",
   "admin_feedback_model": "モデル",
+  "admin_feedback_served_model": "{served} が生成（メイン：{primary}）",
   "admin_feedback_subject": "対象の種類",
   "admin_feedback_subject_placeholder": "種類を入力、なしの場合は -",
   "admin_feedback_rating": "評価",

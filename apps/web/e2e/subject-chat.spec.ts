@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir } from 'node:fs/promises'
 import { resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { expect, type Locator, type Page, test } from '@playwright/test'
 import { newId } from '@xuanxue/shared'
 import { removeModel, seedChatModel, slugOf } from './chat-fixtures.ts'
-import { fixtureDb, register, simulateClientIp } from './fixtures.ts'
+import { fixtureDb, hydrated, register, simulateClientIp } from './fixtures.ts'
 import { stubTurnstile } from './turnstile.ts'
 
 // 嵌入式 SubjectChat（openspec add-ai-chat-components tasks 5.2）：390px 下打开底部抽屉发送，生成中关闭，
@@ -13,7 +14,8 @@ import { stubTurnstile } from './turnstile.ts'
 // 选择器只用结构与 data 属性，不依赖界面语言。
 
 const evidenceDir = resolve(
-  process.env.EVIDENCE_DIR ?? new URL('../../../test-results/evidence', import.meta.url).pathname,
+  process.env.EVIDENCE_DIR ??
+    fileURLToPath(new URL('../../../test-results/evidence', import.meta.url)),
   'add-ai-chat-components',
 )
 
@@ -166,7 +168,8 @@ test('desktop inline card and side panel (5.2 screenshots)', async ({ page }) =>
     await page.emulateMedia({ colorScheme: 'light' })
     const card = page.locator('[data-embedded-chat="inline"]')
     await openWithModel(page, `/app/${slug}/chat/context`, async () => {
-      await expect(card).toBeVisible()
+      // inline 卡片随 SSR 立即可见；等水合后数据加载完成（出现对象类型标记）再判断预计消耗
+      await expect(card.locator('[data-subject-type]')).toBeVisible({ timeout: 30_000 })
     })
     await shoot(page, 'subject-chat-inline-not-started-light')
     const input = card.locator('textarea')
@@ -234,6 +237,7 @@ test('inline chat with history never scrolls the host page (mount and history sw
     await page.setViewportSize({ width: 1440, height: 900 })
     const card = page.locator('[data-embedded-chat="inline"]')
     await page.goto(`/app/${slug}/chat/context`)
+    await hydrated(page)
     await expect(card).toContainText('Latest chat answer 5')
     await page.waitForTimeout(300)
     expect(await page.evaluate(() => window.scrollY)).toBe(0)

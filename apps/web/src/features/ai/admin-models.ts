@@ -1,8 +1,18 @@
-import { type ModelInput, modelValues, parseAcceptanceFault } from '@xuanxue/ai'
+import {
+  MODEL_FALLBACK_INVALID,
+  type ModelFallback,
+  type ModelFallbackReport,
+  type ModelInput,
+  modelFallbackReport,
+  modelValues,
+  parseAcceptanceFault,
+  readEnabledMediaProviders,
+  validateModelFallbacks,
+} from '@xuanxue/ai'
 import { getMediaProviders } from '@xuanxue/config'
-import { aiModel, type Database } from '@xuanxue/db'
+import { aiModel, type Database, dbSettingStore } from '@xuanxue/db'
 import { AppError } from '@xuanxue/shared'
-import { asc, desc, eq, type SQL } from 'drizzle-orm'
+import { asc, desc, eq, inArray, type SQL } from 'drizzle-orm'
 import { templateConfig } from '../../server/template-config.ts'
 import type { AdminActionScope, AdminTransaction } from '../admin/action.ts'
 import type { AdminListSearch } from '../admin/list.ts'
@@ -12,11 +22,16 @@ import { adminModelKinds } from './admin-models.schema.ts'
 
 type Json = string | number | boolean | null | Json[] | { [key: string]: Json }
 type Model = typeof aiModel.$inferSelect
-type ModelSettings = Pick<Model, 'displayName' | 'enabled' | 'pricing' | 'paramsSchema'>
+type ModelSettings = Pick<
+  Model,
+  'displayName' | 'enabled' | 'pricing' | 'paramsSchema' | 'fallbacks'
+>
 type ModelPatch = Partial<ModelSettings>
 type ModelSaveInput = Omit<ModelInput, 'paramsSchema'> & {
   displayName?: string | null | undefined
   paramsSchema: string | null
+  /** 有序备用模型；省略时保留现有链（新建为空）并按新配置重新校验。 */
+  fallbacks?: unknown
 }
 
 interface ModelRuntimeCapabilities {
@@ -50,6 +65,7 @@ export async function listAdminModels(
       tags: aiModel.minPlanFeatures,
       enabled: aiModel.enabled,
       supportsTools: aiModel.supportsTools,
+      fallbacks: aiModel.fallbacks,
       sort: aiModel.sort,
     })
     .from(aiModel)
@@ -67,6 +83,40 @@ export async function listAdminModels(
   }
 }
 
+/** 备用模型下拉的候选上限；模型目录通常只有几十个。 */
+const FALLBACK_OPTION_LIMIT = 500
+
+/** 备用模型下拉需要全部模型（不受列表分页影响），只取筛选所需字段。 */
+export async function listAdminFallbackOptions(db: Database) {
+  const rows = await db
+    .select({
+      key: aiModel.key,
+      displayName: aiModel.displayName,
+      kind: aiModel.kind,
+      provider: aiModel.provider,
+      enabled: aiModel.enabled,
+      // 后台按主模型草稿实时计算兼容性报告（与保存校验同一函数）
+      paramsSchema: aiModel.paramsSchema,
+    })
+    .from(aiModel)
+    .orderBy(asc(aiModel.kind), asc(aiModel.sort), asc(aiModel.key))
+    .limit(FALLBACK_OPTION_LIMIT)
+  return rows.map((row) => ({
+    ...row,
+    paramsSchema: row.paramsSchema as { [key: string]: Json } | null,
+  }))
+}
+
+/** 与 Admin MCP 共用 @xuanxue/ai 的保存校验；省略时沿用现有链，改了参数或服务商也要重新校验。 */
+function fallbacksFor(
+  tx: AdminTransaction,
+  primary: Pick<Model, 'key' | 'kind' | 'provider' | 'supportsTools' | 'paramsSchema' | 'pricing'>,
+  value: unknown,
+  existing: readonly ModelFallback[] | undefined,
+) {
+  return validateModelFallbacks(tx, primary, value === undefined ? (existing ?? []) : value)
+}
+
 function assertAdminFaultConfig(
   model: Parameters<typeof parseAcceptanceFault>[0],
   capabilities: ModelRuntimeCapabilities,
@@ -82,32 +132,47 @@ function assertAdminFaultConfig(
   return fault
 }
 
-function assertProvider(
-  model: Pick<Model, 'provider' | 'kind'>,
-  { workersAiAvailable }: ModelRuntimeCapabilities,
-) {
-  assertModelProviderEnabled(
-    model.kind,
-    model.provider,
+/** 后台可选与可保存的媒体服务商：运行时设置 ai.mediaProviders，未设置时沿用模板配置（D9）。 */
+export function readAdminMediaProviders(db: Database | AdminTransaction) {
+  return readEnabledMediaProviders(
+    { store: dbSettingStore(db as Database) },
     getMediaProviders(templateConfig),
-    workersAiAvailable,
   )
 }
 
-function validatedModelValues(input: ModelSaveInput, capabilities: ModelRuntimeCapabilities) {
-  assertProvider(input, capabilities)
+async function assertProvider(
+  tx: AdminTransaction,
+  model: Pick<Model, 'provider' | 'kind'>,
+  { workersAiAvailable }: ModelRuntimeCapabilities,
+) {
+  // 文本模型不受媒体启用列表约束，免去一次设置读取。
+  const mediaProviders = model.kind === 'text' ? [] : await readAdminMediaProviders(tx)
+  assertModelProviderEnabled(model.kind, model.provider, mediaProviders, workersAiAvailable)
+}
+
+async function validatedModelValues(
+  tx: AdminTransaction,
+  input: ModelSaveInput,
+  capabilities: ModelRuntimeCapabilities,
+) {
+  await assertProvider(tx, input, capabilities)
   const paramsSchema =
     input.paramsSchema === null ? null : parseAdminParamsSchema(input.kind, input.paramsSchema)
   assertAdminFaultConfig({ ...input, paramsSchema }, capabilities)
   return { ...modelValues({ ...input, paramsSchema }), paramsSchema }
 }
 
-function validateEnabled(model: Model, enabled: boolean, capabilities: ModelRuntimeCapabilities) {
+async function validateEnabled(
+  tx: AdminTransaction,
+  model: Model,
+  enabled: boolean,
+  capabilities: ModelRuntimeCapabilities,
+) {
   // 停用不受配置校验限制，确保遗留模型可清理。
   if (!enabled) return
   const fault = assertAdminFaultConfig(model, capabilities)
   if (fault || (model.provider === 'workers-ai' && !capabilities.workersAiAvailable)) {
-    assertProvider(model, capabilities)
+    await assertProvider(tx, model, capabilities)
   }
 }
 
@@ -147,6 +212,9 @@ function modelChanges(
     }),
     ...(fields.paramsSchema !== undefined && {
       paramsSchema: { before: before?.paramsSchema ?? null, after: after.paramsSchema },
+    }),
+    ...(fields.fallbacks !== undefined && {
+      fallbacks: { before: before?.fallbacks ?? null, after: after.fallbacks },
     }),
   }
 }
@@ -204,12 +272,21 @@ export async function saveAdminModelRecord(
   input: ModelSaveInput & { id?: string | undefined },
   capabilities: ModelRuntimeCapabilities,
 ) {
-  const values = {
-    ...validatedModelValues(input, capabilities),
-    displayName: input.displayName === undefined ? undefined : input.displayName || null,
-  }
+  const validated = await validatedModelValues(tx, input, capabilities)
   // 锁住旧行，保证并发编辑时审计中的旧值是本次实际覆盖的值。
   const before = input.id ? await readModel(tx, eq(aiModel.id, input.id), 'update') : undefined
+  const values = {
+    ...validated,
+    displayName: input.displayName === undefined ? undefined : input.displayName || null,
+    fallbacks: (
+      await fallbacksFor(
+        tx,
+        { ...validated, supportsTools: validated.supportsTools ?? false },
+        input.fallbacks,
+        before?.fallbacks,
+      )
+    ).fallbacks,
+  }
   const [saved] = input.id
     ? await tx.update(aiModel).set(values).where(eq(aiModel.id, input.id)).returning()
     : await tx.insert(aiModel).values(values).returning()
@@ -224,7 +301,7 @@ export async function setAdminModelRecordEnabled(
   capabilities: ModelRuntimeCapabilities,
 ) {
   const before = await readModel(tx, eq(aiModel.id, input.id), 'update')
-  validateEnabled(before, input.enabled, capabilities)
+  await validateEnabled(tx, before, input.enabled, capabilities)
   const saved = await updateModel(tx, input.id, { enabled: input.enabled })
   await auditModelEnabled(audit, before, saved)
   return saved.id
@@ -236,6 +313,7 @@ interface ModelUpdateInput {
   readonly enabled?: boolean | undefined
   readonly pricing?: unknown
   readonly paramsSchema?: string | undefined
+  readonly fallbacks?: unknown
 }
 
 /** 更新现有模型的运行时配置。调用方负责在已校验的管理员事务中执行。 */
@@ -249,7 +327,8 @@ export async function updateAdminModelByKey(
   const values: ModelPatch = {}
   if (input.displayName !== undefined) values.displayName = input.displayName || null
   if (input.pricing !== undefined || input.paramsSchema !== undefined) {
-    const validated = validatedModelValues(
+    const validated = await validatedModelValues(
+      tx,
       {
         ...before,
         tags: before.minPlanFeatures,
@@ -264,23 +343,99 @@ export async function updateAdminModelByKey(
     if (input.pricing !== undefined) values.pricing = validated.pricing
     if (input.paramsSchema !== undefined) values.paramsSchema = validated.paramsSchema
   } else if (input.enabled !== undefined) {
-    validateEnabled(before, input.enabled, capabilities)
+    await validateEnabled(tx, before, input.enabled, capabilities)
   }
   if (input.enabled !== undefined) values.enabled = input.enabled
+  // 定价也参与备用校验：按秒计费的主模型须有可换算的时长字段
+  let fallbackReports: ModelFallbackReport[] | undefined
+  if (
+    input.fallbacks !== undefined ||
+    values.paramsSchema !== undefined ||
+    values.pricing !== undefined
+  ) {
+    const checked = await fallbacksFor(
+      tx,
+      {
+        ...before,
+        paramsSchema: values.paramsSchema ?? before.paramsSchema,
+        pricing: values.pricing ?? before.pricing,
+      },
+      input.fallbacks,
+      before.fallbacks,
+    )
+    if (input.fallbacks !== undefined) values.fallbacks = checked.fallbacks
+    fallbackReports = checked.reports
+  }
   const after = dryRun ? { ...before, ...values } : await updateModel(tx, before.id, values)
   if (!dryRun) {
     if (
       values.enabled !== undefined &&
       values.displayName === undefined &&
       values.pricing === undefined &&
-      values.paramsSchema === undefined
+      values.paramsSchema === undefined &&
+      values.fallbacks === undefined
     ) {
       await auditModelEnabled(audit, before, after)
     } else {
       await auditSavedModel(audit, before, after, values)
     }
   }
-  return { id: before.id, key: before.key, changes: modelChanges(before, after, values), dryRun }
+  return {
+    id: before.id,
+    key: before.key,
+    changes: modelChanges(before, after, values),
+    ...(fallbackReports && { fallbackReports }),
+    dryRun,
+  }
+}
+
+/** 已保存备用的报告不抛错：被引用模型后来改了 schema 时，错误也以报告形式返回。 */
+function savedFallbackReport(
+  primary: Model,
+  fallback: Model | undefined,
+  { modelKey, paramMap }: ModelFallback,
+): ModelFallbackReport {
+  const empty = { modelKey, errors: [], unsupportedValues: [], droppedFields: [], converted: [] }
+  if (!fallback)
+    return {
+      ...empty,
+      errors: [{ field: 'modelKey', reason: 'the fallback model does not exist' }],
+    }
+  if (primary.kind === 'text' || fallback.kind !== primary.kind) return empty
+  try {
+    return modelFallbackReport({ ...primary, kind: primary.kind }, fallback, paramMap)
+  } catch (error) {
+    if (error instanceof AppError && error.code === MODEL_FALLBACK_INVALID)
+      return { ...empty, errors: [{ field: 'paramsSchema', reason: error.message }] }
+    throw error
+  }
+}
+
+/** 读取单个模型及其每个备用的兼容性报告（Admin MCP models.get）。 */
+export async function getAdminModelByKey(db: Database, key: string) {
+  const [model] = await db.select().from(aiModel).where(eq(aiModel.key, key))
+  if (!model) throw new AppError('MODEL_NOT_FOUND', 'Model not found', { status: 404 })
+  const keys = model.fallbacks.map(({ modelKey }) => modelKey)
+  const rows = keys.length ? await db.select().from(aiModel).where(inArray(aiModel.key, keys)) : []
+  const byKey = new Map(rows.map((row) => [row.key, row]))
+  return {
+    id: model.id,
+    key: model.key,
+    displayName: model.displayName,
+    kind: model.kind,
+    provider: model.provider,
+    providerModelId: model.providerModelId,
+    enabled: model.enabled,
+    supportsTools: model.supportsTools,
+    tags: model.minPlanFeatures,
+    sort: model.sort,
+    pricing: model.pricing as { [key: string]: Json },
+    paramsSchema: model.paramsSchema as { [key: string]: Json } | null,
+    fallbacks: model.fallbacks,
+    fallbackReports: model.fallbacks.map((entry) =>
+      savedFallbackReport(model, byKey.get(entry.modelKey), entry),
+    ),
+  }
 }
 
 /** 复制已保存的模型，包括媒体参数；副本先停用，审核后再启用。 */
@@ -290,7 +445,7 @@ export async function copyAdminModelRecord(
   capabilities: ModelRuntimeCapabilities,
 ) {
   const source = await readModel(tx, eq(aiModel.id, input.id), 'share')
-  assertProvider(source, capabilities)
+  await assertProvider(tx, source, capabilities)
   const sourceFault = assertAdminFaultConfig(source, capabilities)
   const paramsSchema = parseAdminParamsSchema(source.kind, input.paramsSchema)
   const copiedFault = assertAdminFaultConfig(

@@ -5,7 +5,16 @@ import {
   useRouter,
 } from '@tanstack/react-router'
 import { enabledCurrency, formatMoney } from '@xuanxue/billing/currency'
-import { Badge, Button, Select, SelectContent, SelectItem, SelectTrigger } from '@xuanxue/ui'
+import {
+  Badge,
+  Button,
+  Checkbox,
+  Label,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+} from '@xuanxue/ui'
 import { useEffect, useId, useRef, useState } from 'react'
 import { trackEvent } from '../../../features/analytics/track.ts'
 import { SpacePage } from '../../../features/app-shell/space-frame.tsx'
@@ -113,6 +122,7 @@ function BillingPage() {
   )
   const providerId = useId()
   const planId = useId()
+  const confirmId = useId()
   const [priceId, setPriceId] = useState('')
   const [confirmed, setConfirmed] = useState(false)
   const intent = useRef<{ key: string; uuid: string } | null>(null)
@@ -448,15 +458,18 @@ function BillingPage() {
               <p data-testid="billing-payments-unavailable">{m.billing_payments_unavailable()}</p>
             )}
           {replacement && (
-            <label>
-              <input
-                type="checkbox"
+            // Label 包住 Checkbox：整行（触屏上行高 44）都可点（模板 0.12.0，设计规范 §4 触控目标）
+            <Label htmlFor={confirmId} className="items-start font-normal">
+              <Checkbox
+                id={confirmId}
                 disabled={disabled}
                 checked={confirmed}
-                onChange={(event) => setConfirmed(event.target.checked)}
-              />{' '}
-              {m.billing_switch_confirmation({ date: date(replacement.currentPeriodEnd) })}
-            </label>
+                onCheckedChange={(value) => setConfirmed(value === true)}
+              />
+              <span>
+                {m.billing_switch_confirmation({ date: date(replacement.currentPeriodEnd) })}
+              </span>
+            </Label>
           )}
           {intervalChange && renewing && (
             <p>{m.billing_change_interval_notice({ date: date(renewing.currentPeriodEnd) })}</p>

@@ -51,8 +51,8 @@ export function SiteFooter({
       data-site-footer
       data-link-zone="nav"
       className={cn(
-        'border-line border-t bg-background pt-10 pb-20 sm:pt-12',
-        floatingEntry ? 'md:pb-34' : 'md:pb-10',
+        'border-line border-t bg-background pt-10 pb-24 sm:pt-12',
+        floatingEntry ? 'md:pb-floating-stack' : 'md:pb-10',
       )}
     >
       <PageWidth className="flex flex-col gap-7">

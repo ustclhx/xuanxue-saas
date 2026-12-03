@@ -1,9 +1,8 @@
 // content-growth-v2-tools 决策 14：从构建后的站点地图取页，覆盖预渲染和 SSR。
 // 用法：node apps/web/scripts/audit-verdict.mjs --rule verdict|marriage-topic [--base-url <preview>]
-import { resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { Window } from 'happy-dom'
+import { isMain } from '../../../scripts/lib/is-main.mjs'
 import { startPreview } from './check-links.mjs'
 import { sectionKind, structuredText } from './locale-similarity.mjs'
 import { loadTemplateConfig, pool, siteClient } from './measure-locale-similarity.mjs'
@@ -311,7 +310,7 @@ async function main() {
   if (violations > 0) process.exitCode = 1
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   main().catch((error) => {
     console.error(error instanceof Error ? error.message : error)
     process.exitCode = 1

@@ -248,7 +248,7 @@ export function NotificationPanel(props: NotificationPanelProps) {
       disabled={!ready || unread === 0}
       aria-disabled={busy || undefined}
       onClick={onMarkAll}
-      className={cn('text-foreground', sheet ? 'h-11 px-2' : 'px-2.5')}
+      className={cn('text-foreground', sheet ? 'h-11 px-2' : 'px-2')}
     >
       {m.notifications_mark_all_read()}
     </Button>
@@ -281,7 +281,7 @@ export function NotificationPanel(props: NotificationPanelProps) {
           </div>
         </>
       ) : (
-        <div className="flex items-center gap-2 border-b py-2.5 pr-2.5 pl-4">
+        <div className="flex items-center gap-2 border-b py-2 pr-2 pl-4">
           <PopoverTitle id={titleId}>{m.notifications_title()}</PopoverTitle>
           {unreadBadge}
           <span className="flex-1" />
@@ -299,7 +299,7 @@ export function NotificationPanel(props: NotificationPanelProps) {
           <Alert variant="destructive" className="m-3 w-auto">
             <CircleAlert aria-hidden="true" />
             <AlertTitle>{m.notifications_error_title()}</AlertTitle>
-            <AlertDescription className="gap-2.5 text-destructive">
+            <AlertDescription className="gap-2 text-destructive">
               <span>{m.notifications_error_desc()}</span>
               <Button
                 variant="outline"
@@ -313,7 +313,7 @@ export function NotificationPanel(props: NotificationPanelProps) {
           </Alert>
         ) : null}
         {empty ? (
-          <div className="flex flex-col items-center gap-2 px-6 pt-8 pb-9 text-center">
+          <div className="flex flex-col items-center gap-2 px-6 pt-8 pb-8 text-center">
             <div
               aria-hidden="true"
               className="flex h-16 w-24 items-center justify-center rounded-xl border border-dashed text-muted-foreground"
@@ -332,7 +332,7 @@ export function NotificationPanel(props: NotificationPanelProps) {
       </div>
       {ready && rows.length > 0 ? (
         sheet ? (
-          <div className="border-t px-4 pt-3 pb-5">
+          <div className="border-t px-4 pt-3 pb-4">
             {viewAll(
               'inline-flex h-11 w-full items-center justify-center rounded-lg font-medium text-body ring-1 ring-border ring-inset outline-none hover:bg-hover focus-visible:outline-2 focus-visible:outline-(--focus-ring) focus-visible:outline-offset-2',
               m.notifications_view_all(),
@@ -373,15 +373,17 @@ function PanelList({
       {rows.map((row) => {
         const unread = !row.readAt
         return (
-          <li key={row.id} className="flex items-start gap-0.5">
+          // 触屏平板（md 以上用弹层）上「标为已读」是小图标按钮，间距加到 8 才不盖住左侧通知行
+          <li key={row.id} className="flex items-start gap-0.5 pointer-coarse:gap-2">
             <button
               type="button"
               id={`${rowIdPrefix}${row.id}`}
               aria-disabled={busy || undefined}
               onClick={() => onOpen(row.id)}
               className={cn(
-                'flex min-w-0 flex-1 items-start gap-2.5 rounded-lg pl-3 text-left outline-none hover:bg-hover focus-visible:outline-2 focus-visible:outline-(--focus-ring) aria-disabled:cursor-default',
-                sheet ? 'py-3 pr-1' : 'py-2.5 pr-2',
+                // 只有标题的行约 36 高，触屏上下限 44（设计规范 §4 触控目标）
+                'flex min-w-0 flex-1 items-start gap-2 rounded-lg pl-3 text-left outline-none hover:bg-hover focus-visible:outline-2 focus-visible:outline-(--focus-ring) aria-disabled:cursor-default pointer-coarse:min-h-11',
+                sheet ? 'py-3 pr-1' : 'py-2 pr-2',
               )}
             >
               <span
@@ -448,7 +450,7 @@ function PanelSkeleton({ sheet }: { sheet: boolean }) {
   return (
     <div role="status" aria-label={m.notifications_loading()} className="flex flex-col gap-0.5 p-1">
       {SKELETON_WIDTHS.slice(0, sheet ? 3 : 4).map(([first, second]) => (
-        <div key={first} className={cn('flex gap-2.5 pl-3', sheet ? 'py-3 pr-1' : 'py-2.5 pr-2')}>
+        <div key={first} className={cn('flex gap-2 pl-3', sheet ? 'py-3 pr-1' : 'py-2 pr-2')}>
           <span className="mt-1.5 size-2 shrink-0 animate-pulse rounded-full bg-active motion-reduce:animate-none" />
           <span className="flex flex-1 flex-col gap-2 py-1">
             <span

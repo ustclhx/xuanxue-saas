@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
 import { activationDatabaseUrl } from './activate-credit-packs.ts'
 
 const key = 'CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE'
@@ -25,7 +26,10 @@ test('activation requires an explicitly injected PostgreSQL URL and matching dat
 test('CLI rejects a mismatched confirmation before connecting and never prints the URL or credentials', () => {
   const result = spawnSync(
     process.execPath,
-    ['--experimental-strip-types', new URL('./activate-credit-packs.ts', import.meta.url).pathname],
+    [
+      '--experimental-strip-types',
+      fileURLToPath(new URL('./activate-credit-packs.ts', import.meta.url)),
+    ],
     {
       env: { ...process.env, [key]: url, BILLING_ACTIVATE_CONFIRM: 'wrong' },
       encoding: 'utf8',

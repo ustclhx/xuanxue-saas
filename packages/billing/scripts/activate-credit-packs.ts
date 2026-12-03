@@ -1,7 +1,6 @@
 #!/usr/bin/env -S node --experimental-strip-types
-import { resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { createDb } from '@xuanxue/db'
+import { isMain } from '../../../scripts/lib/is-main.mjs'
 import { activateCreditPackMappings } from '../src/catalog.ts'
 
 // 只读取显式注入的进程环境，不回退到本地 dotenv 或 worktree 数据库。
@@ -33,7 +32,7 @@ async function activate(connectionString: string) {
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   let connectionString: string
   try {
     // 校验错误只包含固定文本；数据库驱动错误可能包含连接信息，不直接打印。

@@ -251,6 +251,8 @@ function createCloudflareWebRuntime(
     PLAUSIBLE_DOMAIN: env.PLAUSIBLE_DOMAIN,
     PLAUSIBLE_HOST: env.PLAUSIBLE_HOST,
     PLAUSIBLE_SITES: env.PLAUSIBLE_SITES,
+    PVUV_SITE: env.PVUV_SITE,
+    PVUV_SITES: env.PVUV_SITES,
     INDEXNOW_KEY: env.INDEXNOW_KEY,
     PAYMENT_MODE: env.PAYMENT_MODE,
     SENTRY_ENVIRONMENT: env.SENTRY_ENVIRONMENT,
@@ -378,10 +380,21 @@ function createCloudflareWebRuntime(
           ANTHROPIC_API_KEY: env.ANTHROPIC_API_KEY,
           GOOGLE_API_KEY: env.GOOGLE_API_KEY,
           DEEPSEEK_API_KEY: env.DEEPSEEK_API_KEY,
+          OPENROUTER_API_KEY: env.OPENROUTER_API_KEY,
           ...(env.FAL_KEY === undefined ? {} : { FAL_KEY: env.FAL_KEY }),
           ...(env.MEDIA_WEBHOOK_SECRET === undefined
             ? {}
             : { MEDIA_WEBHOOK_SECRET: env.MEDIA_WEBHOOK_SECRET }),
+          ...(env.KIE_API_KEY === undefined ? {} : { KIE_API_KEY: env.KIE_API_KEY }),
+          ...(env.KIE_WEBHOOK_SECRET === undefined
+            ? {}
+            : { KIE_WEBHOOK_SECRET: env.KIE_WEBHOOK_SECRET }),
+          ...(env.REPLICATE_API_TOKEN === undefined
+            ? {}
+            : { REPLICATE_API_TOKEN: env.REPLICATE_API_TOKEN }),
+          ...(env.REPLICATE_WEBHOOK_SECRET === undefined
+            ? {}
+            : { REPLICATE_WEBHOOK_SECRET: env.REPLICATE_WEBHOOK_SECRET }),
         },
         workersAi: workersAi
           ? { available: true, value: { run: (model, params) => workersAi.run(model, params) } }

@@ -140,6 +140,25 @@ export interface SetupOptions {
 }
 
 /**
+ * 记录每条发出 SQL 的数据库客户端，用于断言查询文本（postgres.js 的 debug 回调）。
+ * migrator：改用 migrator 账号连接（app 账号没有建临时表的权限）。
+ */
+export function recordingDb({
+  migrator = false,
+  ...options
+}: {
+  max?: number
+  migrator?: boolean
+} = {}) {
+  const queries: { query: string; params: unknown[] }[] = []
+  const db = createDb(migrator ? env.HYPERDRIVE_MIGRATOR : env.HYPERDRIVE, {
+    ...options,
+    debug: (_connection, query, params) => queries.push({ query, params }),
+  })
+  return { db, queries }
+}
+
+/**
  * 创建一个 auth 实例与发请求的辅助函数。默认带 KV（CACHE）与 RL_AUTH 绑定、Turnstile 测试令牌，
  * 以及本次 setup 独有的客户端 IP。
  */

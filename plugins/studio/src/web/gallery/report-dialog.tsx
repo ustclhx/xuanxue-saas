@@ -91,7 +91,7 @@ function Shell({
             <DialogTitle>{m.studio_report_title()}</DialogTitle>
             <DialogDescription>{m.studio_report_description()}</DialogDescription>
           </DialogHeader>
-          <div className="flex min-w-0 flex-col gap-3.5">{children}</div>
+          <div className="flex min-w-0 flex-col gap-4">{children}</div>
         </DialogContent>
       </Dialog>
     )
@@ -188,7 +188,7 @@ function ReportForm({
 
   return (
     <form
-      className="flex flex-col gap-3.5"
+      className="flex flex-col gap-4"
       onSubmit={(event) => {
         event.preventDefault()
         void submit()

@@ -19,8 +19,9 @@
 // 用法：node scripts/check-home-bundle.mjs [dist/client] [dist/server]；`pnpm build` 在预渲染后自动执行。
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, posix, resolve } from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
+import { isMain } from '../../../scripts/lib/is-main.mjs'
 
 /**
  * 分享图模块的特征字符串。分享图按需 import()，不应进入首页静态闭包；
@@ -729,7 +730,7 @@ export function reportHomePages(results) {
   return { ok, lines, warnings }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+if (isMain(import.meta.url)) {
   const args = process.argv.slice(2)
   const [clientArg, serverArg] = args.filter((arg) => !arg.startsWith('--'))
   const clientDir = resolve(clientArg ?? join(dirname(process.argv[1]), '../dist/client'))

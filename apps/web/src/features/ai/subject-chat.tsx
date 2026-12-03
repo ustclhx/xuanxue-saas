@@ -279,8 +279,9 @@ export function SubjectChatView({
     inputRef.current?.focus()
   }
 
+  // 头部按钮组：触屏上间距 8（点击区由 32 扩到 44，间距 6 时会互相重叠），右侧再留 2 与模板的关闭按钮（头部 gap 6）拉开到 8
   const headerAction = (
-    <>
+    <span className="flex items-center gap-1.5 pointer-coarse:mr-0.5 pointer-coarse:gap-2">
       {history ? (
         <DropdownMenu>
           <DropdownTrigger
@@ -289,7 +290,8 @@ export function SubjectChatView({
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="size-8 text-muted-foreground"
+                // 触屏上外观保持 32（抵消 icon 档的触屏 44），点击区域由 Button 扩到 44×44
+                className="size-8 pointer-coarse:size-8 text-muted-foreground"
                 aria-label={m.subject_chat_history()}
               >
                 <History aria-hidden />
@@ -326,7 +328,9 @@ export function SubjectChatView({
           variant="ghost"
           size="icon"
           className={
-            history ? 'size-8 text-muted-foreground max-md:hidden' : 'size-8 text-muted-foreground'
+            history
+              ? 'size-8 pointer-coarse:size-8 text-muted-foreground max-md:hidden'
+              : 'size-8 pointer-coarse:size-8 text-muted-foreground'
           }
           aria-label={m.subject_chat_new()}
           disabled={!canStartNew}
@@ -335,7 +339,7 @@ export function SubjectChatView({
           <SquarePen aria-hidden />
         </Button>
       ) : null}
-    </>
+    </span>
   )
 
   const intro: ReactNode = (
@@ -379,7 +383,7 @@ export function SubjectChatView({
       }
       {...shellProps(shell)}
     >
-      <div data-subject-type={subject.type} className="flex min-w-0 flex-col gap-3.5">
+      <div data-subject-type={subject.type} className="flex min-w-0 flex-col gap-4">
         <FormAlert message={loadError} />
         {loading || !session ? (
           <p role="status" className="text-muted-foreground">

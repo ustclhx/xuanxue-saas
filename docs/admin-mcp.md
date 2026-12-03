@@ -10,6 +10,22 @@
 
 每位管理员管理自己的令牌。端点每次请求都核验令牌、有效期和所属用户当前的管理员角色与封禁状态。令牌只用于本环境的管理员 MCP。轮换时先在客户端验证新令牌，再吊销旧令牌。泄露时立即吊销。已吊销或已过期的令牌会在列表置灰保留 30 天，审计仍可关联其 ID。
 
+## 命令行签发与轮换
+
+首次部署成功后，可运行 `pnpm growth:provision --env production --only admin-token` 查看计划，核对后加 `--apply`。命令只签发名为 `growth-bot`、scope 为 `admin:read` 的令牌。引导管理员必须存在、角色为 `admin`、未封禁且邮箱已验证。签发与吊销各自在同一个事务内写入令牌变更及审计，审计包含 `via: 'cli'`，令牌值和哈希留在审计之外。
+
+后台的 step-up 防止被盗的管理员会话签发令牌。命令行入口持有权限更强的目标数据库直连凭据，且仅能签发只读令牌，因此不需要会话 step-up。有效期默认 90 天，`--days` 可设为 `1..min(365, maxTokenDays)` 的整数，较低的部署上限同样约束默认期限。
+
+计划与执行模式都先检查目标库和钥匙串条目是否可写。条目重复、读取失败或同名条目由手工创建而非 `account=growth` 时会阻塞。同一次运行选择两个环境时，若解析出的数据库主机与库名相同，则在连接前阻塞。单环境运行须自行核对输出的主机与库名。 [项目命名、连接凭据与钥匙串](runbooks/growth-provision.md#钥匙串与环境变量)
+
+已有令牌有效且通过端点验证时可继续使用，距到期不足 14 天或指定 `--rotate` 时轮换。执行顺序如下。
+
+1. 签发新令牌，用它调用目标端点 `ping` 并核对 `pong`。
+2. 将新令牌写入钥匙串并读回核对。
+3. 吊销引导管理员名下其余同名的 `growth-bot` 令牌。若钥匙串中被替换的有效令牌属于另一位管理员，也吊销该令牌，审计原因是 `replaced-in-keychain`。
+
+`ping` 或钥匙串写入失败时，命令吊销新令牌，保留旧令牌。如果钥匙串已改动，命令写回原值。签发前已确认条目不存在时，回滚会删除本次新建的条目。恢复钥匙串失败时，命令会注明条目已改动，并提示原令牌前缀（原令牌存在时）。回滚吊销失败时，按输出中的新令牌前缀到后台 `/admin/api-tokens` 吊销。若只有最后一步的旧令牌吊销失败，新令牌已经可用，可重跑处理残留的同名令牌，或按提示在后台吊销被替换的令牌。
+
 ## 连接 Claude Code
 
 在项目目录执行以下命令，将域名换成目标环境的地址。将 `ADMIN_MCP_TOKEN` 从钥匙串注入启动 Claude Code 的进程环境。下例中的单引号使客户端配置保留变量引用。真值只交给目标环境的 MCP 客户端。
@@ -40,7 +56,8 @@ claude mcp add --transport http --scope local admin-mcp https://app.example.com/
 | `settings.list` | `admin:read` | `{}`。列出登记的运行时设置及其值，密钥项显示设置状态。 |
 | `settings.get` | `admin:read` | `{ key }`。读取设置值与定义，功能模型项在 `resolution` 中返回解析结果。密钥项用 `isSet` 表示是否已设置。`source` 为 `database`、`default` 或 `fallback`；`fallback` 表示已存值不符合当前定义，正在使用默认值。 |
 | `features.models` | `admin:read` | `{}`。列出功能模型的种类、沿用顺序和解析结果。 |
-| `models.list` | `admin:read` | `{ offset?, limit?, kind?, order? }`。查询后台模型目录及显示名 `displayName`（未设置时为 `null`）、启用状态、参数和定价。排序可用 `sort`、`sort_desc`、`key`、`key_desc`。需启用计费。 |
+| `models.list` | `admin:read` | `{ offset?, limit?, kind?, order? }`。查询后台模型目录及显示名 `displayName`（未设置时为 `null`）、启用状态、参数、定价和有序备用链 `fallbacks`（`[{ modelKey, paramMap? }]`，未配置时为 `[]`）。排序可用 `sort`、`sort_desc`、`key`、`key_desc`。需启用计费。 |
+| `models.get` | `admin:read` | `{ key }`。读取单个模型（显示名、类型、服务商、启用状态、参数、定价与有序备用链），并为每个备用返回兼容性报告 `fallbackReports`：`[{ modelKey, errors, unsupportedValues, droppedFields, converted }]`。`errors` 为阻止保存的问题（提示词无法传递、张数或时长按标准单位无法对应、备用必填字段无来源也无默认值）；`unsupportedValues` 列出主模型哪些参数取值会让请求跳过该备用（`{ param, standard?, values, reason? }`）；`droppedFields` 为不传给备用的主模型专属参数；`converted` 为按标准媒体参数换算的字段。被引用模型后来改了 schema 时，问题也以 `errors` 返回而不报错。文本备用的报告为空。需启用计费。 |
 | `users.search` | `admin:read` | `{ offset?, limit?, q? }`。按邮箱、姓名或 ID 搜索用户。 |
 | `users.get` | `admin:read` | `{ id }`。读取单个用户及其空间、登录方式。 |
 | `workspaces.list` | `admin:read` | `{ offset?, limit?, q?, status? }`。按名称、slug、ID 或状态（`active`、`deleted`）筛选空间。 |
@@ -50,10 +67,11 @@ claude mcp add --transport http --scope local admin-mcp https://app.example.com/
 | `audit.list` | `admin:read` | `{ offset?, limit?, actor?, workspaceId?, action?, from?, to? }`。查询审计日志。只对 `log.meta` 脱敏，项目在行上附加的字段（如多站点的 `site`）原样返回。 |
 | `metrics.summary` | `admin:read` | `{ from?, to? }`。读取后台业务指标汇总，默认最近七个完整 UTC 日。 |
 | `confirmations.get` | `admin:read` | `{ id }`。查询需要管理员确认的操作的状态（`pending`、`done`、`failed`、`rejected`、`expired`）、摘要与结果。只能查询同一管理员的令牌发起的记录，不返回执行参数与密钥。 |
-| `settings.set` | `admin:write` | `{ key, value, dryRun? }`。校验并保存登记的设置，返回新旧值。密钥值在结果中脱敏。**改动密钥类设置时返回 `needs_owner_confirm`，经管理员确认后才写入。** |
-| `models.update` | `admin:write` | `{ key, displayName?, enabled?, paramsSchema?, pricing?, dryRun? }`。修改已有模型，至少提供一个可修改字段。显示名去掉首尾空白后最多 60 个字符，传空字符串或 `null` 清除，省略则保留现值。参数 schema 和定价分别传入完整 JSON 对象，结果包含各字段的新旧值。**定价改变时返回 `needs_owner_confirm`，经管理员确认后才写入**。只改显示名、启停或参数时直接写入。需启用计费。 |
+| `settings.set` | `admin:write` | `{ key, value, dryRun? }`。校验并保存登记的设置，返回新旧值。密钥值在结果中脱敏。`ai.mediaProviders`（媒体服务商启用列表，`null` 沿用模板配置）另拒绝未登记的服务商 ID，错误信息指出该 ID。[启用列表](06-ai.md#启用列表运行时设置-aimediaproviders)。**改动密钥类设置时返回 `needs_owner_confirm`，经管理员确认后才写入。** |
+| `models.update` | `admin:write` | `{ key, displayName?, enabled?, paramsSchema?, pricing?, fallbacks?, dryRun? }`。修改已有模型，至少提供一个可修改字段。显示名去掉首尾空白后最多 60 个字符，传空字符串或 `null` 清除，省略则保留现值。参数 schema 和定价分别传入完整 JSON 对象，结果包含各字段的新旧值。`fallbacks` 整体替换备用链（传 `[]` 清除）：至多 2 个已登记模型，与主模型同类型、服务商与主模型及彼此不同；媒体参数按字段的 `x-standard` 标注经标准媒体参数换算（画面比例、时长秒数、张数等），其余参数可用 `paramMap` 改名为备用字段（如 `{ "image_size": "size" }`），标准对应优先于 `paramMap`；主文本模型支持工具调用时备用也须支持。校验与后台模型编辑页共用，只有兼容性报告有 `errors` 时才返回 `MODEL_FALLBACK_INVALID` 并指出模型与字段；取值无法表达与专属字段只作提示。校验了备用链时（改 `fallbacks`、`paramsSchema` 或 `pricing`，含 `dryRun`）结果带 `fallbackReports`，结构同 `models.get`；改 `paramsSchema` 或定价时现有备用链按新配置重新校验。**定价改变时返回 `needs_owner_confirm`，经管理员确认后才写入**。只改显示名、启停、参数或备用链时直接写入（备用不改变用户价格）。需启用计费。 |
 | `credits.adjust` | `admin:write` | `{ workspace, kind, amount?, expiresAt?, grantId?, reason, dryRun? }`。为空间增加积分（`kind: "grant"`，需 `amount`，`expiresAt` 为可选 ISO 时间）或收回一个有效批次的剩余积分（`kind: "revoke"`，需 `grantId`）。`workspace` 为空间 ID 或 slug。始终经管理员确认后执行。需启用积分。 |
 | `refunds.review` | `admin:write` | `{ requestId, decision, approvedAmount?, reviewNote?, dryRun? }`。审核待处理的退款申请：`approve`（`approvedAmount` 缺省为剩余可退金额，最小货币单位）或 `reject`（需 `reviewNote`，会通知用户）。通过与驳回都经管理员确认后执行。需启用计费。 |
+| `media.task` | `admin:read` | `{ workspaceId, taskId }`。读取一个图片或视频任务的状态、主模型 `modelKey`、当前服务商与模型，以及服务商尝试记录 `providerAttempts`（每次尝试的服务商、模型、作业 ID、失败分类 `failure.kind` 与错误码、时间）和受理时跳过的候选 `skippedCandidates`（每项含 `failure`、说明 `reason`，以及 `param_unsupported` 涉及的标准参数名 `params`，不含取值；旧任务的 `units_mismatch` 已并入 `param_unsupported`），用于查看备用模型切换。不返回参数、提示词与产出。需启用 media 插件。 |
 | `studio.works.list` | `admin:read` | `{ tab?, site?, page?, cursor? }`。读取 Studio 审核队列，含作品提示词、作者空间、审核状态和举报原因计数。`tab` 支持 `pending`（默认）、`reported`、`hidden`、`removed`。`site` 缺省时查看所有站点。`page` 从 1 开始，每页 50 条，也可保持同一 `tab` 与 `site` 并传入上次返回的 `nextCursor`。`page` 与 `cursor` 只能选一个。需启用 Studio。 |
 | `studio.works.moderate` | `admin:write` | `{ workId, action, reason?, dryRun? }`。按作品 UUID 执行 `approve`（通过）、`remove`（下架）、`restore`（恢复）、`feature`（精选）或 `unfeature`（取消精选）。`remove` 必传 `reason`，去掉首尾空白后须为 1–200 字符。`dryRun: true` 返回拟变更及审核后的版本。正式操作直接执行，采用后台相同的审核规则。需启用 Studio。 |
 

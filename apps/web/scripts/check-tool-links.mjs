@@ -4,7 +4,7 @@
 // 用法：先 `pnpm --filter @xuanxue/web build`，再 node scripts/check-tool-links.mjs [dist/client]
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { isMain } from '../../../scripts/lib/is-main.mjs'
 
 /** 链接目标为某语言首页：`/`、`/zh-hant`、`/zh-hans`、`/ko`（可带结尾斜杠、查询或片段，也可为绝对地址） */
 const HOME_TARGET = /^(?:https?:\/\/[^/]+)?\/(?:(?:zh-hant|zh-hans|ko)\/?)?(?:[?#].*)?$/i
@@ -33,7 +33,7 @@ function htmlFiles(directory) {
   })
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   const root = resolve(process.argv[2] ?? 'dist/client')
   const files = htmlFiles(root)
   let anchors = 0

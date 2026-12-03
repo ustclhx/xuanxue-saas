@@ -152,6 +152,38 @@ test('signed-out pricing purchase signs in and goes straight to checkout', async
   await expect(page).toHaveURL(/\/billing(?:\?|$)/)
 })
 
+// 触屏触控目标（add-ui-touch-targets 3.6）：粗指针下登录表单的输入框与提交按钮为 44。
+// 项目改动：认证页布局（auth-layout.tsx）对输入框与按钮统一 min-h-11，鼠标设备同样为 44（线上现状）；模板断言鼠标为 36。
+// 完整的触屏截图与其余高度断言在 touch-targets.spec.ts（按需运行）。
+test('login controls are 44px on touch screens and with a mouse', async ({ browser, baseURL }) => {
+  for (const [touch, height] of [
+    [true, 44],
+    [false, 44],
+  ] as const) {
+    const context = await browser.newContext({
+      ...(baseURL ? { baseURL } : {}),
+      viewport: { width: 390, height: 844 },
+      hasTouch: touch,
+      isMobile: touch,
+    })
+    try {
+      const page = await context.newPage()
+      await stubTurnstile(page)
+      await page.goto('/login')
+      const form = page.getByRole('form', { name: 'Sign in with password' })
+      await expect(form).toBeVisible()
+      expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(touch)
+      const heights = await form
+        .locator('input:visible, button[type="submit"]')
+        .evaluateAll((elements) => elements.map((element) => (element as HTMLElement).offsetHeight))
+      expect(heights.length, '邮箱、密码与提交按钮').toBeGreaterThanOrEqual(3)
+      for (const h of heights) expect(h).toBe(height)
+    } finally {
+      await context.close()
+    }
+  }
+})
+
 test('component preview is not served when UI_PREVIEW is off (production parity)', async ({
   request,
 }) => {

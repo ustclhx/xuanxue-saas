@@ -7,6 +7,7 @@
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { tojeongGwae } from '../packages/bazi/src/tojeong.ts'
+import { isMain } from './lib/is-main.mjs'
 
 const ROOT = new URL('../apps/web/content/tojeong/ko/', import.meta.url)
 const SUMMARY_RANGE = [250, 400]
@@ -143,7 +144,7 @@ export function checkToolPage(source) {
   return { errors, length }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMain(import.meta.url)) {
   const { values } = parseArgs({ options: { report: { type: 'string' } } })
   const gwaeDir = new URL('gwae/', ROOT)
   const files = Object.fromEntries(

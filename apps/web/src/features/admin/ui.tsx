@@ -85,7 +85,7 @@ export function AdminSection({
 /** 卡片式区块（表单、编辑器）的样式；tone="danger" 用于封禁等危险操作 */
 export function panelClass(tone: 'default' | 'danger' = 'default', className?: string) {
   return cn(
-    'grid min-w-0 gap-4 rounded-lg border bg-card p-4 text-card-foreground sm:p-5',
+    'grid min-w-0 gap-4 rounded-lg border bg-card p-4 text-card-foreground sm:p-6',
     tone === 'danger' && 'border-destructive/50 bg-destructive/5',
     className,
   )

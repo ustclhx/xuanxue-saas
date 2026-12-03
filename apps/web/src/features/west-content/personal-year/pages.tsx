@@ -172,7 +172,7 @@ export function NumberGrid({
               onClick={() => track('tool_link_click', { target: `personal-year-${value}` })}
               className="flex min-h-18 w-full flex-col items-center justify-center rounded-field bg-surface px-1 py-2 text-center no-underline transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2 aria-[current=true]:ring-1 aria-[current=true]:ring-mark aria-[current=true]:ring-inset"
             >
-              <span className="font-bold font-heading text-heading text-ink">{value}</span>
+              <span className="font-bold font-heading text-body text-ink">{value}</span>
               <span className="text-caption text-ink-muted">{sub(value)}</span>
             </a>
           </li>
@@ -187,7 +187,7 @@ function Related({ locale, items }: { locale: PersonalYearLocale; items: readonl
   if (items.length === 0) return null
   return (
     <nav data-link-zone="related" aria-labelledby={id} className="flex flex-col gap-3">
-      <h2 id={id} className="m-0 font-heading text-heading text-ink">
+      <h2 id={id} className="m-0 font-heading text-body text-ink">
         {PERSONAL_YEAR_COPY[locale].relatedTitle}
       </h2>
       <ul className="m-0 grid list-none grid-cols-1 gap-2.5 p-0 sm:grid-cols-2 lg:grid-cols-4">
@@ -532,7 +532,7 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col gap-0.5">
       <dt className={caption}>{label}</dt>
-      <dd className="m-0 font-heading text-heading text-ink">{children}</dd>
+      <dd className="m-0 font-heading text-body text-ink">{children}</dd>
     </div>
   )
 }

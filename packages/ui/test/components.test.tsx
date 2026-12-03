@@ -151,6 +151,68 @@ describe('Checkbox（Fluid radix/checkbox）', () => {
     expect(screen.getByRole('checkbox', { name: 'All' }).getAttribute('aria-checked')).toBe('mixed')
   })
 
+  it('触屏：包住 Checkbox 的 Label 行高不小于 44，不含 Checkbox 的 Label 不变；方框带 44×44 点击区域', () => {
+    const cls = (el: Element | null) => (el?.getAttribute('class') ?? '').split(/\s+/)
+    const rowClass = 'pointer-coarse:has-[[data-slot=checkbox]]:min-h-11'
+    render(
+      <>
+        <Label htmlFor="notify">
+          <Checkbox id="notify" />
+          Notify
+        </Label>
+        <Label htmlFor="name">Name</Label>
+      </>,
+    )
+    // 类名带 has- 条件：只有真的包住复选框时才在浏览器中生效
+    expect(cls(screen.getByText('Notify'))).toContain(rowClass)
+    expect(screen.getByText('Notify').querySelector('[data-slot=checkbox]')).not.toBeNull()
+    expect(screen.getByText('Name').querySelector('[data-slot=checkbox]')).toBeNull()
+    expect(cls(screen.getByRole('checkbox', { name: 'Notify' }))).toEqual(
+      expect.arrayContaining(['pointer-coarse:after:min-h-11', 'pointer-coarse:after:min-w-11']),
+    )
+  })
+
+  it('整行可点：点 Label 文字只切换一次（不因 label 转发点击而切换两次）', () => {
+    const onCheckedChange = vi.fn()
+    function Row() {
+      const [checked, setChecked] = useState(false)
+      return (
+        <Label htmlFor="row-terms">
+          <Checkbox
+            id="row-terms"
+            checked={checked}
+            onCheckedChange={(value) => {
+              setChecked(value === true)
+              onCheckedChange(value)
+            }}
+          />
+          <span>Accept terms</span>
+        </Label>
+      )
+    }
+    render(<Row />)
+    fireEvent.click(screen.getByText('Accept terms'))
+    expect(onCheckedChange).toHaveBeenCalledTimes(1)
+    expect(
+      screen.getByRole('checkbox', { name: 'Accept terms' }).getAttribute('aria-checked'),
+    ).toBe('true')
+  })
+
+  it('整行可点：复选框禁用时点整行不切换', () => {
+    const onCheckedChange = vi.fn()
+    render(
+      <Label htmlFor="row-locked">
+        <Checkbox id="row-locked" disabled onCheckedChange={onCheckedChange} />
+        <span>Locked option</span>
+      </Label>,
+    )
+    fireEvent.click(screen.getByText('Locked option'))
+    expect(onCheckedChange).not.toHaveBeenCalled()
+    expect(
+      screen.getByRole('checkbox', { name: 'Locked option' }).getAttribute('aria-checked'),
+    ).toBe('false')
+  })
+
   it('静止边框用 --control-border，焦点环为 2px 描边加间隙', () => {
     const html = renderToString(<Checkbox aria-label="Agree" defaultChecked />)
     expect(html).toContain('border-control-border')
@@ -305,6 +367,22 @@ describe('Switch 属性与拖动', () => {
           }),
         ),
     )
+  })
+
+  it('触屏：默认尺寸整行行高不小于 44；无标签时另扩点击区域；紧凑尺寸带标签的行不变', () => {
+    const rowOf = (node: React.ReactElement) =>
+      (/class="([^"]*touch-pan-y[^"]*)"/.exec(renderToString(node))?.[1] ?? '').split(/\s+/)
+    const labeled = rowOf(<Switch label="Sync" checked={false} onToggle={() => {}} />)
+    expect(labeled).toContain('pointer-coarse:min-h-11')
+    expect(labeled).not.toContain('pointer-coarse:after:min-w-11')
+    const bare = rowOf(<Switch aria-label="Sync" checked={false} onToggle={() => {}} />)
+    expect(bare).toEqual(
+      expect.arrayContaining(['pointer-coarse:min-h-11', 'pointer-coarse:after:min-w-11']),
+    )
+    const compact = rowOf(
+      <Switch size="compact" label="Sync" checked={false} onToggle={() => {}} />,
+    )
+    expect(compact.some((c) => c.startsWith('pointer-coarse:'))).toBe(false)
   })
 
   it('默认没有左右内边距，可纵向滚动', () => {

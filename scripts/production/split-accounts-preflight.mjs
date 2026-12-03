@@ -1,6 +1,5 @@
 import { createRequire } from 'node:module'
-import { resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { isMain } from '../lib/is-main.mjs'
 
 const require = createRequire(new URL('../../packages/db/package.json', import.meta.url))
 const eastKinds = ['bazi-full', 'ziwei-full', 'saju-full', 'saju-compat']
@@ -314,7 +313,7 @@ export async function runPreflight(url) {
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   try {
     // biome-ignore lint/suspicious/noUndeclaredEnvVars: 独立人工只读脚本，不经 Turbo 缓存。
     const url = process.env.DATABASE_URL

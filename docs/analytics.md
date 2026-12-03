@@ -7,11 +7,12 @@
 | 系统 | 职责 |
 |---|---|
 | 自建 Plausible | 多站日更漏斗与产品事件，默认真相源 |
+| pvuv | 可选的公开页流量统计 |
 | 数据库 `payment` + `user_attribution` | 付款与归因的最终记录；Plausible 不可用时仍可查询 |
 | GSC / Bing | 收录与查询词 |
 | Sentry | 错误与性能，不被 Plausible 替代 |
 
-`features.analytics` 是单选（`'plausible' | 'posthog' | false`），不存在多套并行。不做会话录制和广告追踪。
+`features.analytics` 选择产品漏斗工具（`'plausible' | 'posthog' | false`）。pvuv 和 Cloudflare Web Analytics 可作为附加的流量统计。
 
 ## 2. 事件字典
 
@@ -124,11 +125,15 @@ order by payments desc;
 
 回滚：删除 `PLAUSIBLE_SITES` 即退回单站行为，`signup_host` 列可以保留不用。
 
-新站开通：
+### 新站开通
 
-1. 在实例中添加两个 site（生产、staging）。
-2. 添加目标（Goals）：`sign_up`、`upload`、`generate_start`、`generate_success`、`generate_fail`、`paywall_view`、`checkout_start`、`payment_success`。未添加的事件不会显示在仪表盘。
-3. 在 Site settings 启用自定义属性：`source`、`landing_path`、`locale`、`plan`、`device`。
+首次部署成功后，运行 `pnpm growth:provision --only plausible` 查看计划，核对环境和 site 后用同一命令加 `--apply`。只开通一个环境时同时指定 `--env production` 或 `--env staging`。 [凭据与步骤](runbooks/growth-provision.md#plausible)
+
+SSH 或 RPC 不可用时，按以下步骤在 Plausible 实例后台手工开通。
+
+1. 为已配置的生产和 staging site ID 分别添加站点。 [添加站点](https://plausible.io/docs/add-website)（2026-12-02 核对）
+2. 在 Goals 中添加 `sign_up`、`upload`、`generate_start`、`generate_success`、`generate_fail`、`paywall_view`、`checkout_start`、`payment_success`。添加后事件目标才会显示在仪表盘。 [目标](https://plausible.io/docs/goal-conversions)（2026-12-02 核对）
+3. 在 Site settings 启用 `source`、`landing_path`、`locale`、`plan`、`device` 五个自定义属性。 [自定义属性](https://plausible.io/docs/custom-props/introduction)（2026-12-02 核对）
 
 ### 开关
 
@@ -146,6 +151,8 @@ order by payments desc;
 
 xuanxue 生产发布对 ganjiday.com 与 arcanumber.com 各运行一次。
 
+pvuv 同样由 `check-wrangler-envs` 校验映射格式和环境间 site ID 隔离。`check-site-isolation` 按访问域名核对 `#xuanxue-pvuv` 解析出的 site，期望为空时不得有该配置，同一页面发现两个 pvuv 脚本时也报错。
+
 新项目的 staging `APP_URL` 默认是 `https://staging.<域名>`，部署前改成实际地址，否则门禁会失败。selfhost 的部署流程尚未接入这个脚本（它从 `wrangler.jsonc` 读取期望值）。
 
 ## 6. llms.txt、IndexNow 与答案页
@@ -158,3 +165,16 @@ xuanxue 生产发布对 ganjiday.com 与 arcanumber.com 各运行一次。
 ## 7. Clarity（默认关闭）
 
 在 `template.config.ts` 设置 `analytics.clarityProjectId` 后才加载，只在公开页面运行，遵守 DNT / GPC；站内导航进入应用区时整页刷新以卸载脚本。Clarity 会录制会话，启用前须更新隐私政策；它不产生漏斗事件，不作为转化真相源。
+
+## 8. pvuv 页面统计
+
+pvuv 默认关闭。在 web 的对应环境配置下列公开值，Cloudflare 写在 `apps/web/wrangler.jsonc` 的 `vars`，自托管写在 `.env`。自托管的预渲染页面在构建时取 `template.config.ts` 的 `analytics.pvuvSite` 和 `analytics.pvuvSites`。这些变量仅用于 web。
+
+| 配置 | 含义 |
+|---|---|
+| `PVUV_SITE` / `analytics.pvuvSite` | 单站的 site ID。多站时作为未登记域名的兜底，留空则未登记的域名不统计。 |
+| `PVUV_SITES` / `analytics.pvuvSites` | 多站映射，格式为 `host=siteId,host=siteId`。域名比较规则沿用 Plausible，转小写并去掉端口、末尾的点和开头的 `www.`。 |
+
+浏览器按实际访问域名选 site。应用区、后台与接口路径，以及地址里带令牌或回跳地址的认证页与分享页（重置密码、接受邀请、登录、注册、找回密码、邮箱验证、`/s/…`，含语言前缀）不加载脚本或上报。pvuv 的脚本会上报完整地址，模板在加载它之前改写发往上报地址的请求：本站地址只保留 origin、路径（分享页令牌、UUID、长串标识与 JWT 折叠为 `:token`，应用区只留前缀）和 `utm_*` 参数（另保留 pvuv 识别机器人用的 `__pvhp=1`），去掉 hash，外站地址只留 origin。其他字段里出现地址时，删除该字段或丢弃这一条事件，丢弃次数记在页面的 `window.__pvuvDropped` 中。改写规则在 `apps/web/src/features/analytics/pvuv-rewrite.ts`，带令牌的路径形态与含地址的事件属性在 `pvuv-loader.ts` 的 `pvuvRewrite` 中配置。关闭 `features.analytics`（设为 `false`）或访客开启 DNT / GPC 时也不加载。符合条件的公开页加载一次 `f.js`：传输闸与改写规则在单独的分包 `pvuv-loader.ts` 中，只在解析到 site、通过 DNT / GPC 与应用区判断、准备插入 `f.js` 时才经 `import()` 加载，未配置 pvuv 时不进任何页面的水合包；分包加载期间的自定义事件先排队，分包加载或传输闸安装失败时不插入 `f.js`，排队的事件整个丢掉、之后也不转发。插入后并通过 `trackEvent` 转发客户端自定义事件，过滤 pvuv 保留的事件名，加载前最多排队 100 条。上报不发送用户标识。
+
+配置 pvuv 后，CSP 才在 `script-src` 放行 `https://www.pvuv.ai`，在 `connect-src` 放行 `https://in.pvuv.ai`。配置为空时页面和 CSP 沿用原输出。只建议配置 `PVUV_SITES` 映射：`PVUV_SITE` 兜底会让所有未登记的访问域名（预览地址、别名）都计入该 site。建站或查询 site ID 可用 `pnpm growth:provision --only pvuv`。 [接入步骤](runbooks/growth-provision.md#pvuv) · [pvuv 浏览器接入](https://api.pvuv.ai/docs/tracking.md)（2026-12-02 核对）

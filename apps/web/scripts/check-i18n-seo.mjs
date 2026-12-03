@@ -14,6 +14,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import http from 'node:http'
 import { dirname, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
+import { isMain } from '../../../scripts/lib/is-main.mjs'
 import { resolveLinkingConfig } from './check-links-graph.mjs'
 
 /** 测试 ML-02 用的浏览器语言（含不带 Accept-Language 的爬虫） */
@@ -281,7 +282,7 @@ async function main() {
   if (report.some((site) => site.problems.length > 0)) process.exitCode = 1
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === new URL(import.meta.url).pathname) {
+if (isMain(import.meta.url)) {
   main().catch((error) => {
     console.error(error instanceof Error ? error.message : error)
     process.exitCode = 1

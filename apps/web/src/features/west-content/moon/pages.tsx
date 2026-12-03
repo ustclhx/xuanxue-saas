@@ -206,7 +206,7 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col gap-0.5">
       <dt className={caption}>{label}</dt>
-      <dd className="m-0 font-heading text-heading text-ink">{children}</dd>
+      <dd className="m-0 font-heading text-body text-ink">{children}</dd>
     </div>
   )
 }
@@ -217,7 +217,7 @@ function Related({ items }: { items: readonly PageLink[] }) {
   if (items.length === 0) return null
   return (
     <nav data-link-zone="related" aria-labelledby={id} className="flex flex-col gap-3">
-      <h2 id={id} className="m-0 font-heading text-heading text-ink">
+      <h2 id={id} className="m-0 font-heading text-body text-ink">
         {copy.relatedTitle}
       </h2>
       <ul className="m-0 grid list-none grid-cols-1 gap-2.5 p-0 sm:grid-cols-2 lg:grid-cols-4">

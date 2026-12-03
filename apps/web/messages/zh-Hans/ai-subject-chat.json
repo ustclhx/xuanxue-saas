@@ -39,6 +39,7 @@
   "admin_feedback_down": "踩",
   "admin_feedback_satisfaction": "满意度",
   "admin_feedback_model": "模型",
+  "admin_feedback_served_model": "由 {served} 生成（主模型 {primary}）",
   "admin_feedback_subject": "对象类型",
   "admin_feedback_subject_placeholder": "输入类型，或用 - 表示无",
   "admin_feedback_rating": "评价",

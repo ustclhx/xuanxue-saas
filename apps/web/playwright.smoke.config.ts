@@ -11,6 +11,8 @@ export default defineConfig({
   testMatch: ['smoke.spec.ts', 'split-site-accounts.spec.ts', 'i18n-preference.spec.ts'],
   testIgnore: '**/staging/**',
   globalSetup: './e2e/smoke-setup.ts',
+  // 停用冒烟套餐，免得它留在本地 worktree 库里出现在定价页（CI 的 xuanxue_ci_e2e 为一次性库）
+  globalTeardown: './e2e/smoke-teardown.ts',
   timeout: 60_000,
   // 含 split-site-accounts 双 Host 流程（本地约 25–60 秒），总时限相应放宽
   globalTimeout: 300_000,

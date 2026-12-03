@@ -1,9 +1,9 @@
 # 项目设计稿索引
 
-经使用者确认的设计稿副本与索引（流程见 `ui-design` 技能与 `docs/design-system.md` §8.2）。
-关卡检查：页面在下表中有一行，且「副本文件」（相对本目录）存在。确认只接受使用者本人在会话中的明确确认，附原话。
+已确认的设计稿副本与索引（流程见 `ui-design` 技能与 `docs/design-system.md` §8.2）。
+关卡检查：页面在下表中有一行，且「副本文件」（相对本目录）存在。确认者见 §8.2：视觉方向、首页与核心流程的整体改版由使用者本人在会话中确认，写「使用者：原话」；其余由设计师按设计规范确认，写「设计师：依据」；项目没有设计师时全部由使用者确认。
 
-| 页面 / 路由 | 画布链接 | 确认日期 | 使用者确认原话 | 副本文件 | 所属 change |
+| 页面 / 路由 | 画布链接 | 确认日期 | 确认者与依据 | 副本文件 | 所属 change |
 |---|---|---|---|---|---|
 | 首页（东方站 /、/zh-hans、/ko）（视觉 token 由 refresh-visual-system-warm 取代，布局仍有效） | https://claude.ai/artifact/SbtXaoziCzKRBForwYbXfj | 2026-11-14 | 「设计稿也没啥问题，就是把东方站的整体主体配色换成纯白的吧」；「确认白底。」 | roadmap/Main.dc.html | redesign-home-chart-visuals |
 | 首页（西方站 /）（视觉 token 由 refresh-visual-system-warm 取代，布局仍有效） | https://claude.ai/artifact/SbtXaoziCzKRBForwYbXfj | 2026-11-14 | 「设计稿也没啥问题，就是把东方站的整体主体配色换成纯白的吧」；「确认白底。」 | roadmap/HomeWest.dc.html | redesign-home-chart-visuals |
