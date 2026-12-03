@@ -69,9 +69,8 @@ const EXACT: Readonly<Record<SiteId, Readonly<Record<string, string>>>> = {
     '/zh-hans/ziwei': '/zh-hans/紫微斗数排盘',
     '/zh-hans/tarot': '/zh-hans/塔罗',
   },
-  west: {
-    '/en.html': '/',
-  },
+  // 西方站的原始 .html 地址按项目闸门规则交给动态流程返回 404（project-gate.test.ts）
+  west: {},
 }
 
 /** 错误地址应跳到的路径（解码后），没有对应时返回 null */
