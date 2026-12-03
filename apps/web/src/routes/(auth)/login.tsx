@@ -170,7 +170,12 @@ function LoginPage() {
         unlock={options.unlock}
         options={options}
         callbackError={callbackError}
-        emailForm={<OtpSignIn siteKey={options.turnstileSiteKey} />}
+        emailForm={
+          <OtpSignIn
+            siteKey={options.turnstileSiteKey}
+            submitLabel={m.readings_unlock_continue()}
+          />
+        }
         onSignIn={() => setSignIn(true)}
       />
     )
@@ -296,12 +301,18 @@ function PasswordSignIn({ siteKey }: { siteKey: string | null }) {
   )
 }
 
-function OtpSignIn({ siteKey }: { siteKey: string | null }) {
+/** `submitLabel`：项目改动，从解锁进入时验证码提交写「继续」（新注册的人也走这一步，openspec unlock-login-funnel） */
+function OtpSignIn({ siteKey, submitLabel }: { siteKey: string | null; submitLabel?: string }) {
   const [email, setEmail] = useState<string | null>(null)
   return email === null ? (
     <OtpRequest siteKey={siteKey} onSent={setEmail} />
   ) : (
-    <OtpVerify siteKey={siteKey} email={email} onBack={() => setEmail(null)} />
+    <OtpVerify
+      siteKey={siteKey}
+      email={email}
+      submitLabel={submitLabel}
+      onBack={() => setEmail(null)}
+    />
   )
 }
 
@@ -347,10 +358,12 @@ function OtpRequest({
 function OtpVerify({
   siteKey,
   email,
+  submitLabel,
   onBack,
 }: {
   siteKey: string | null
   email: string
+  submitLabel?: string | undefined
   onBack: () => void
 }) {
   const turnstile = useTurnstile(siteKey, 'sign-in-otp')
@@ -382,7 +395,7 @@ function OtpVerify({
         </form.AppField>
         {turnstile.widget}
         <form.SubmitButton pendingLabel={COPY.signingIn} disabled={!turnstile.ready}>
-          {COPY.signIn}
+          {submitLabel ?? COPY.signIn}
         </form.SubmitButton>
         <Button type="button" variant="link" onClick={onBack}>
           {COPY.useAnotherEmail}

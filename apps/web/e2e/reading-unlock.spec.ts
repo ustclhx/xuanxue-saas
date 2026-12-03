@@ -499,7 +499,10 @@ test('新访客从解锁登录页用邮箱验证码注册，回到结果页免�
   // 发信完成、表单切到填验证码后再取验证码（同 fixtures.loginOtp）
   await expect(page.getByLabel('Verification code')).toBeVisible({ timeout: 30_000 })
   await page.getByLabel('Verification code').fill(await emailCode(email))
-  await page.getByTestId('unlock-sign-in').getByRole('button', { name: 'Sign in' }).click()
+  await page
+    .getByTestId('unlock-sign-in')
+    .getByRole('button', { name: 'Continue', exact: true })
+    .click()
 
   await expect(page.getByTestId('reading-stream').getByText('is a master number.')).toBeVisible({
     timeout: 30_000,
@@ -728,7 +731,10 @@ test('赠送黑名单邮箱从解锁登录页注册：不到账、不自动生�
     await page.getByRole('button', { name: 'Send code' }).click()
     await expect(page.getByLabel('Verification code')).toBeVisible({ timeout: 30_000 })
     await page.getByLabel('Verification code').fill(await emailCode(email))
-    await page.getByTestId('unlock-sign-in').getByRole('button', { name: 'Sign in' }).click()
+    await page
+      .getByTestId('unlock-sign-in')
+      .getByRole('button', { name: 'Continue', exact: true })
+      .click()
 
     // 回到结果页：没有注册赠送，余额不够，显示积分包，不自动生成
     await expect(page.getByTestId('reading-pack').first()).toBeVisible({ timeout: 30_000 })
