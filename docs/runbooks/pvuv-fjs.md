@@ -1,7 +1,7 @@
 # pvuv f.js 变化后的核对
 
 pvuv.ai 的统计脚本 `https://www.pvuv.ai/f.js` 是远程脚本，随时可能更新。公开页上它的上报都经过
-传输闸与改写函数（`apps/web/src/features/site/pvuv-transport.ts`、`pvuv-rewrite.ts`），
+传输闸与改写函数（`apps/web/src/features/analytics/pvuv-transport.ts`、`pvuv-rewrite.ts`），
 这两处是按某一版 f.js 的行为写的。
 `scripts/check-pvuv-fjs.mjs` 固定了已复核版本的 SHA-256，nightly 的 `pvuv-fjs-check` job 每晚核对，
 任何变化都会失败，并由 `notify-failure` 开或更新 `nightly-failure` issue。
@@ -60,14 +60,13 @@ pvuv.ai 的统计脚本 `https://www.pvuv.ai/f.js` 是远程脚本，随时可�
      新出现的地址字段要加进 `PVUV_URL_FIELDS`（或项目绑定的 `urlFields`），只含路径的字段按 `p.form` 的方式处理。
    - **排除与 SPA 行为**：`data-exclude` 的匹配规则、`pushState` / `replaceState` 的处理、referrer 的记法有没有变。
    - **加载位置**：是否新增需要的 `data-*` 属性或改变 `currentScript` 的读取。
-3. 有行为变化时先改代码与测试，跑 `pnpm --filter @xuanxue/web exec playwright test e2e/pvuv-privacy.spec.ts`
-   （加载真实 f.js，断言上报正文不含假令牌）。
+3. 有行为变化时先改代码与测试，跑 `pnpm --filter @xuanxue/web exec playwright test -c playwright.pvuv.config.ts`
+   （加载真实 f.js，断言上报正文不含假令牌、每页只有一份 f.js；nightly 的 `e2e-full` 也会跑这组）。
 4. 确认无误后更新哈希：把 `scripts/check-pvuv-fjs.mjs` 的 `PVUV_FJS_SHA256` 改为新值，注释里写复核日期与字节数，
    在 PR 描述中写明核对了哪几项、结论是什么。`node scripts/check-pvuv-fjs.mjs` 通过后合并。
 
-## 模板 pvuv 接入（未启用）
+## 本项目的接入
 
-模板 0.12.0 带来了 `apps/web/src/features/analytics/pvuv*.ts`、`apps/web/e2e/pvuv.spec.ts` 与 `playwright.pvuv.config.ts`，
-本项目尚未启用（`PVUV_SITE` / `PVUV_SITES` 未配置），线上仍由 `features/site/pvuv*.ts` 加载 f.js。
-`scripts/check-pvuv-fjs.mjs` 取模板版本，它只下载 f.js 比对固定哈希，对两套实现同样有效；报错文字里的 `features/analytics`
-路径在迁移到模板实现之前指向未使用的目录，以本文的 `features/site` 为准。迁移到模板实现另开 PR（模板升级说明 0.12.0「可选动作」2）。
+两站由模板实现 `apps/web/src/features/analytics/pvuv*.ts` 加载 f.js，生产配置是 `apps/web/wrangler.jsonc` 的
+`PVUV_SITES`（`arcanumber.com` 与 `ganjiday.com` 各自的 site，不设兜底），staging 不统计。
+只能有这一个加载器：`scripts/check-pvuv-single-loader.mjs`（在 `pnpm check` 中）拦住另写的 f.js 加载代码。

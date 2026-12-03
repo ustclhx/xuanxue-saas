@@ -98,4 +98,22 @@ describe('分析脚本页面 head', () => {
     for (const pathname of ['/app', '/account', '/admin', '/admin/users', '/api/health'])
       expect(analyticsHeadScripts(pathname, west, templateConfig)).toEqual([])
   })
+
+  it('根 head 把 loader 的 pvuv 映射输出到公开页，敏感页与应用区不输出', async () => {
+    const head = Route.options.head
+    if (!head) throw new Error('Root head is missing')
+    const pvuv = {
+      fallback: '',
+      sites: { 'arcanumber.com': '9WXDSwET', 'ganjiday.com': 'jphDLWjj' },
+    }
+    const loaderData = { site: { id: 'west', known: true }, pvuv }
+    const configTags = async (pathname: string) =>
+      (
+        await head({ matches: [{ pathname }], loaderData } as unknown as Parameters<typeof head>[0])
+      )?.scripts?.filter((script) => script && 'id' in script && script.id === 'xuanxue-pvuv')
+    for (const pathname of ['/', '/zh-hant/pricing', '/numerology-calculator'])
+      expect(await configTags(pathname)).toHaveLength(1)
+    for (const pathname of ['/reset-password', '/zh-hant/accept-invitation', '/s/sample/T', '/app'])
+      expect(await configTags(pathname)).toEqual([])
+  })
 })

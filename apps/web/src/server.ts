@@ -14,7 +14,7 @@
 
 import { createStartHandler, defaultStreamHandler } from '@tanstack/react-start/server'
 import { type AuthEmail, parseAuthEnv, type SendAuthEmail } from '@xuanxue/auth'
-import { loadEnv, plausibleSite, type SiteId, siteBrandName } from '@xuanxue/config'
+import { loadEnv, plausibleSite, pvuvSite, type SiteId, siteBrandName } from '@xuanxue/config'
 import type { Database } from '@xuanxue/db'
 import type { KeyValueStore, RequestMetadata } from '@xuanxue/platform'
 import {
@@ -189,6 +189,7 @@ function staticSecurity(request: Request, env: Cloudflare.Env) {
     sentryDsn: env.SENTRY_DSN,
     analyticsOrigin: plausibleSite(templateConfig.features.analytics, env)?.origin,
     clarity: Boolean(templateConfig.analytics.clarityProjectId.trim()),
+    pvuv: pvuvSite(templateConfig.features.analytics, env) !== null,
   }
 }
 

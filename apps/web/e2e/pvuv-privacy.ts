@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { expect, type Page } from '@playwright/test'
+import { expect, type Page, test } from '@playwright/test'
 
 /**
  * pvuv 上报地址脱敏的端到端场景（本地 e2e/pvuv-privacy.spec.ts 与生产只读 e2e/production/pvuv-privacy.spec.ts 共用）：
@@ -8,6 +8,88 @@ import { expect, type Page } from '@playwright/test'
  */
 
 export const PVUV_API_HOST = 'in.pvuv.ai'
+
+/** 两站各自的 pvuv site（与 apps/web/wrangler.jsonc 的 production PVUV_SITES 相同） */
+export const PVUV_SITE_BY_HOST: Readonly<Record<string, string>> = {
+  'arcanumber.com': '9WXDSwET',
+  'ganjiday.com': 'jphDLWjj',
+}
+
+/** f.js 元素（模板实现 features/analytics/pvuv.ts 的 PVUV_SCRIPT_ID）与头部配置（PVUV_CONFIG_ID） */
+const FJS = 'script[src*="pvuv.ai/f.js"]'
+const CONFIG = '#xuanxue-pvuv'
+const SCRIPT = '#xuanxue-pvuv-script'
+
+const FJS_URL = /(^|\/\/)(www\.)?pvuv\.ai\/f\.js\b/
+
+/** 按实际文档计 f.js：请求按 Chromium 的 loaderId（每个提交的文档一个）归集，文档内另记脚本元素的插入次数 */
+export interface FjsCounter {
+  /** loaderId → 该文档的 f.js 请求次数 */
+  readonly requests: ReadonlyMap<string, number>
+  /** 当前文档的 loaderId */
+  currentDocument(): Promise<string>
+}
+
+/**
+ * 「任何页面最多加载一份」按文档核对（只算本标签页，不含弹出的新标签页）：客户端跳转留在同一文档里，
+ * 整页跳转（站内有些链接本来就是整页加载）提交新文档、重新加载一份是正常的；没有提交的导航（如返回 204）不换文档。
+ * 请求按 loaderId 归集，不按「发出过导航请求」分段（那样会把旧文档里的第二份记到新段里）。
+ * 复用已下载资源或短暂重复插入不一定产生请求，所以页面里另装一个观察器，记下本文档插入过几次 f.js 元素。
+ * 只支持 Chromium（CDP）；每个用例是新的浏览器上下文。
+ */
+export async function countFjs(page: Page): Promise<FjsCounter> {
+  const requests = new Map<string, number>()
+  const cdp = await page.context().newCDPSession(page)
+  cdp.on('Network.requestWillBeSent', (event) => {
+    if (event.type !== 'Document' && FJS_URL.test(event.request.url))
+      requests.set(event.loaderId, (requests.get(event.loaderId) ?? 0) + 1)
+  })
+  await cdp.send('Network.enable')
+  await page.addInitScript(() => {
+    const target = window as Window & { __pvuvFjsInserted?: number }
+    target.__pvuvFjsInserted = 0
+    new MutationObserver((records) => {
+      for (const record of records)
+        for (const node of record.addedNodes)
+          if (node instanceof HTMLScriptElement && /pvuv\.ai\/f\.js/.test(node.src))
+            target.__pvuvFjsInserted = (target.__pvuvFjsInserted ?? 0) + 1
+    }).observe(document, { childList: true, subtree: true })
+  })
+  return {
+    requests,
+    async currentDocument() {
+      const { frameTree } = await cdp.send('Page.getFrameTree')
+      return frameTree.frame.loaderId
+    },
+  }
+}
+
+/** f.js 请求总数（DNT / GPC 等不应加载的场景断言为 0） */
+export const fjsTotal = (counter: FjsCounter) =>
+  [...counter.requests.values()].reduce((sum, count) => sum + count, 0)
+
+/** 场景结束时：页面上恰好一个 f.js 元素、本文档只插入过一次；每个文档最多请求一次，当前文档恰好一次 */
+export async function expectSingleFjs(page: Page, counter: FjsCounter) {
+  await expect(page.locator(FJS)).toHaveCount(1)
+  const inserted = await page.evaluate(
+    () => (window as Window & { __pvuvFjsInserted?: number }).__pvuvFjsInserted,
+  )
+  expect(inserted, '当前文档插入 f.js 的次数').toBe(1)
+  const perDocument = [...counter.requests.values()]
+  expect(Math.max(0, ...perDocument), `每个文档的 f.js 请求次数 ${perDocument.join(',')}`).toBe(1)
+  expect(counter.requests.get(await counter.currentDocument()), '当前文档的 f.js 请求次数').toBe(1)
+}
+
+/**
+ * 敏感页落地：头部没有 pvuv 配置；f.js 由客户端插入，要等水合完成（路由挂到 window 上）再留出分包加载时间，
+ * 之后仍没有 f.js 才算证明。
+ */
+export async function expectNoPvuv(page: Page) {
+  await expect(page.locator(CONFIG)).toHaveCount(0)
+  await page.waitForFunction(() => '__TSR_ROUTER__' in window, undefined, { timeout: 60_000 })
+  await page.waitForTimeout(1_500)
+  await expect(page.locator(FJS)).toHaveCount(0)
+}
 
 export interface CapturedReport {
   readonly url: string
@@ -104,6 +186,52 @@ export function expectNoLeak(captured: readonly CapturedReport[], fake: FakeValu
   }
 }
 
+/** f.js 事件里的地址字段（与 pvuv-rewrite.ts 的 PVUV_URL_FIELDS 对应） */
+const URL_FIELDS = ['u', 'r', 'ft.r', 'p.referrer', 'p.href', 'p.url', 'p.landing_path'] as const
+/** 上报地址只允许 utm_* 与批准的固定例外 __pvhp=1（replace-pvuv-with-template D8） */
+const KEPT_PARAMS = /^utm_(source|medium|campaign|term|content)$/
+
+function field(event: Record<string, unknown>, path: string): unknown {
+  return path
+    .split('.')
+    .reduce<unknown>((value, key) => (value as Record<string, unknown> | undefined)?.[key], event)
+}
+
+function reportedEvents(captured: readonly CapturedReport[]): Record<string, unknown>[] {
+  return captured.flatMap((report) => {
+    try {
+      const parsed = JSON.parse(report.body) as unknown
+      return (Array.isArray(parsed) ? parsed : [parsed]) as Record<string, unknown>[]
+    } catch {
+      return []
+    }
+  })
+}
+
+/**
+ * 逐条核对拦截到的上报（本地与生产只读共用同一规则）：站点标识是当前站点自己的 site；每个地址字段不带片段，
+ * 查询参数只有 utm_* 与 __pvhp=1；分享页令牌已折叠为 :token。
+ */
+export function expectCleanReports(captured: readonly CapturedReport[], origin: string) {
+  const site = PVUV_SITE_BY_HOST[new URL(origin).hostname.replace(/^www\./, '')]
+  for (const event of reportedEvents(captured)) {
+    const where = String(event.e)
+    expect(event.s, `${where} 的站点标识`).toBe(site)
+    for (const path of URL_FIELDS) {
+      const value = field(event, path)
+      if (typeof value !== 'string') continue
+      expect(value, `${where}.${path} 带片段`).not.toContain('#')
+      const url = new URL(value, 'http://relative.invalid')
+      for (const [name, param] of url.searchParams)
+        if (name !== '__pvhp' || param !== '1')
+          expect(name, `${where}.${path} 带查询参数 ${name}`).toMatch(KEPT_PARAMS)
+      expect(url.pathname, `${where}.${path} 分享页令牌未折叠`).not.toMatch(
+        /\/s\/[^/]+\/(?!:token$)/,
+      )
+    }
+  }
+}
+
 /** 从页面事件中取出所有地址字段，用于确认场景确实产生了上报（避免空跑通过） */
 export function reportedAddresses(captured: readonly CapturedReport[]): string[] {
   const out: string[] = []
@@ -123,12 +251,19 @@ export function reportedAddresses(captured: readonly CapturedReport[]): string[]
   return out
 }
 
-/** f.js 的页面浏览经短暂延迟才发出：等到某路径的 pageview 已被拦截，再做下一步跳转 */
-export async function waitForPageview(captured: readonly CapturedReport[], pathname: string) {
+/**
+ * f.js 的页面浏览经短暂延迟才发出：等到某路径的 pageview 已被拦截，再做下一步跳转。
+ * since：只看第 since 条之后新拦截的上报（同一路径前面已经报过时，避免旧上报满足等待）。
+ */
+export async function waitForPageview(
+  captured: readonly CapturedReport[],
+  pathname: string,
+  since = 0,
+) {
   await expect
     .poll(
       () =>
-        captured.some((report) => {
+        captured.slice(since).some((report) => {
           try {
             const parsed: unknown = JSON.parse(report.body)
             return (Array.isArray(parsed) ? parsed : [parsed]).some(
@@ -147,7 +282,7 @@ export async function waitForPageview(captured: readonly CapturedReport[], pathn
 }
 
 /**
- * 本地丢弃计数（features/site/pvuv-transport.ts）：正常场景下应全为 0，否则说明统计在悄悄变少。
+ * 本地丢弃计数（features/analytics/pvuv-transport.ts）：正常场景下应全为 0，否则说明统计在悄悄变少。
  * 计数对象在第一次丢弃时才创建，不存在即表示没有任何丢弃；旧版本（没有传输闸）同样不存在。
  */
 export async function expectNoDrops(page: Page) {
@@ -173,15 +308,19 @@ export async function silencePvuv(page: Page) {
     .catch(() => {})
 }
 
+/** 等 f.js 插入并就绪；同时确认只有一份，且 data-site 是当前站点自己的 site（两站不串） */
 export async function waitForPvuv(page: Page) {
   await page.waitForFunction(
-    () => {
-      const script = document.getElementById('xuanxue-pvuv')
+    (id) => {
+      const script = document.querySelector(id)
       return Boolean(script && (window as Window & { pvuv?: { q?: unknown } }).pvuv)
     },
-    undefined,
+    SCRIPT,
     { timeout: 20_000 },
   )
+  await expect(page.locator(FJS)).toHaveCount(1)
+  const site = PVUV_SITE_BY_HOST[new URL(page.url()).hostname.replace(/^www\./, '')]
+  await expect(page.locator(SCRIPT)).toHaveAttribute('data-site', site ?? '(未登记的站点)')
 }
 
 /**
@@ -199,6 +338,19 @@ export async function clientNavigateTo(page: Page, pathAndQuery: string) {
   }, pathAndQuery)
   const expected = new URL(pathAndQuery, 'http://x').pathname
   await page.waitForURL((url) => url.pathname === decodeURI(expected) || url.pathname === expected)
+}
+
+/** 走真实路由的客户端跳转（TanStack Router 在浏览器中挂在 self.__TSR_ROUTER__，同 pvuv.spec.ts）。 */
+export async function routerNavigate(page: Page, href: string) {
+  await page.waitForFunction(() => '__TSR_ROUTER__' in window, undefined, { timeout: 60_000 })
+  await page.evaluate(async (target) => {
+    const router = (
+      window as unknown as { __TSR_ROUTER__: { navigate(o: { href: string }): Promise<void> } }
+    ).__TSR_ROUTER__
+    await router.navigate({ href: target })
+  }, href)
+  const expected = decodeURI(new URL(href, 'http://x').pathname)
+  await page.waitForURL((url) => decodeURI(url.pathname) === expected)
 }
 
 /** f.js 发送的批量事件需要页面隐藏或定时器才发出：切到隐藏状态触发 page_leave 与积压事件 */
@@ -222,7 +374,7 @@ export function toolPath(origin: string): string {
 
 export interface PvuvScenario {
   readonly name: string
-  /** 场景结束时页面应已加载 f.js 并至少上报过一次（确认不是空跑） */
+  /** true：场景结束时页面恰好加载了一份 f.js 并至少上报过一次（确认不是空跑）；false：全程不加载 f.js、没有上报 */
   readonly expectReports: boolean
   run(
     page: Page,
@@ -237,13 +389,100 @@ export interface PvuvScenario {
  * 落地在敏感页时 f.js 不加载，之后客户端跳到普通公开页才加载；落地在公开页（工具页 #r=、?unlock=）时
  * f.js 立即加载，地址字段在发送前改写。
  */
+/** 浏览器发送「请勿跟踪」或「全局隐私控制」：公开页不加载 f.js（模板 startPvuv 的 trackingAllowed） */
+function privacySignalScenario(
+  name: string,
+  signal: 'doNotTrack' | 'globalPrivacyControl',
+): PvuvScenario {
+  return {
+    name,
+    expectReports: false,
+    async run(page, origin) {
+      await page.addInitScript((key) => {
+        Object.defineProperty(Navigator.prototype, key, {
+          configurable: true,
+          get: () => (key === 'doNotTrack' ? '1' : true),
+        })
+      }, signal)
+      await page.goto(`${origin}/pricing`)
+      await expect(page.locator(CONFIG)).toHaveCount(1)
+      await page.waitForFunction(() => '__TSR_ROUTER__' in window, undefined, { timeout: 60_000 })
+      await page.waitForTimeout(1_500)
+      await clientNavigateTo(page, '/')
+      await page.waitForTimeout(1_500)
+      await expect(page.locator(FJS)).toHaveCount(0)
+    },
+  }
+}
+
 export const PVUV_SCENARIOS: readonly PvuvScenario[] = [
+  privacySignalScenario('发送 DNT 的访客不加载 f.js', 'doNotTrack'),
+  privacySignalScenario('发送 GPC 的访客不加载 f.js', 'globalPrivacyControl'),
+  {
+    name: '直接打开邮箱验证页与注册页：水合后仍不加载 f.js',
+    expectReports: false,
+    async run(page, origin, fake) {
+      await page.goto(`${origin}/verify-email?token=${fake.resetToken}`)
+      await expectNoPvuv(page)
+      await page.goto(`${origin}/register`)
+      await expectNoPvuv(page)
+    },
+  },
+  {
+    name: '完整浏览：首页 → 工具 → 结果 → 定价 → 首页，每一步只有一份 f.js',
+    expectReports: true,
+    async run(page, origin, fake, captured) {
+      // 五步各要等一次攒批上报，超过默认的单条 30 秒
+      test.setTimeout(120_000)
+      const tool = toolPath(origin)
+      // 记下页面实际走过的地址（含查询串）：上报里的查询串已被改写，结果步骤据此确认确实带着 ?unlock= 导航
+      await page.addInitScript(() => {
+        const target = window as Window & { __e2eNavigations?: string[] }
+        target.__e2eNavigations = [location.href]
+        for (const name of ['pushState', 'replaceState'] as const) {
+          const original = history[name].bind(history)
+          history[name] = (data, unused, url) => {
+            if (url != null) target.__e2eNavigations?.push(new URL(url, location.href).href)
+            return original(data, unused, url)
+          }
+        }
+      })
+      // 首页与工具页同一语言：东方站 / 是英文首页，跨语言跳转不走客户端路由，从繁中首页出发
+      const home = new URL(origin).hostname === 'ganjiday.com' ? '/zh-hant' : '/'
+      await page.goto(`${origin}${home}`)
+      await waitForPvuv(page)
+      await waitForPageview(captured, home)
+      const result = `${tool}?unlock=${fake.unlock}&checkout=success`
+      const navigations = () =>
+        page.evaluate(
+          () => (window as Window & { __e2eNavigations?: string[] }).__e2eNavigations ?? [],
+        )
+      const pricing = home === '/' ? '/pricing' : `${home}/pricing`
+      for (const step of [tool, result, pricing, home]) {
+        const since = captured.length
+        await routerNavigate(page, step)
+        if (step === result) {
+          // f.js 只在路径变化时记页面浏览：结果页与工具页同路径、只多了查询串，不产生新的页面浏览。
+          // 改为核对这一步确实带着 ?unlock= 导航（上报里的查询串已被改写，只能看页面实际走过的地址）
+          expect(
+            (await navigations()).some((href) => href.includes(`unlock=${fake.unlock}`)),
+            '结果步骤确实带着 ?unlock= 导航',
+          ).toBe(true)
+        } else {
+          // 每一步只认这一步之后新产生的页面浏览（最后一步与首屏同路径）
+          await waitForPageview(captured, new URL(step, 'http://x').pathname, since)
+        }
+        await expect(page.locator(FJS)).toHaveCount(1)
+        await expect(page.locator(SCRIPT)).toHaveCount(1)
+      }
+    },
+  },
   {
     name: '重置密码 ?token= 落地后客户端跳到首页',
     expectReports: true,
     async run(page, origin, fake, captured) {
       await page.goto(`${origin}/reset-password?token=${fake.resetToken}`)
-      await expect(page.locator('#xuanxue-pvuv')).toHaveCount(0)
+      await expectNoPvuv(page)
       await clientNavigateTo(page, '/')
       await waitForPvuv(page)
       await waitForPageview(captured, '/')
@@ -254,7 +493,7 @@ export const PVUV_SCENARIOS: readonly PvuvScenario[] = [
     expectReports: true,
     async run(page, origin, fake, captured) {
       await page.goto(`${origin}/accept-invitation?id=${fake.inviteId}`)
-      await expect(page.locator('#xuanxue-pvuv')).toHaveCount(0)
+      await expectNoPvuv(page)
       await clientNavigateTo(page, '/')
       await waitForPvuv(page)
       await waitForPageview(captured, '/')
@@ -265,7 +504,7 @@ export const PVUV_SCENARIOS: readonly PvuvScenario[] = [
     expectReports: true,
     async run(page, origin, fake, captured) {
       await page.goto(`${origin}/s/sample/${fake.shareToken}`)
-      await expect(page.locator('#xuanxue-pvuv')).toHaveCount(0)
+      await expectNoPvuv(page)
       await clientNavigateTo(page, '/')
       await waitForPvuv(page)
       await waitForPageview(captured, '/')

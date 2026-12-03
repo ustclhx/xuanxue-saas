@@ -15,9 +15,9 @@ import {
 import { getLocale } from '../../paraglide/runtime.js'
 import { templateConfig } from '../../server/template-config.ts'
 import { isAppAreaPath } from '../i18n/app-area.ts'
-import { sendPvuvEvent } from '../site/pvuv.ts'
 import { captureProductEvent, mayCapture } from './client.ts'
 import { type MultiSiteConfig, PLAUSIBLE_CONFIG_ID } from './head.ts'
+import { loadPvuv, sendPvuvEvent } from './pvuv.ts'
 
 interface PlausibleQueue {
   (event: string, options: { u: string; props: Record<string, string> }): void
@@ -119,6 +119,17 @@ export function startClarity(pathname: string) {
   document.head.appendChild(script)
 }
 
+/**
+ * pvuv.ai 页面统计：与 Cloudflare Web Analytics 一样是附加的流量统计，不需要同意弹窗，
+ * 但同样随 features.analytics = false 关闭并尊重 DNT / GPC；只在公开页面、头部有 #xuanxue-pvuv 配置时插入脚本。
+ * 传输闸分包按需加载，返回的 Promise 在插入（或放弃插入）后完成。
+ */
+export function startPvuv(pathname: string): Promise<boolean> {
+  if (templateConfig.features.analytics === false || !trackingAllowed())
+    return Promise.resolve(false)
+  return loadPvuv(pathname)
+}
+
 function baseProps(input: { plan?: string } = {}) {
   const touch = parseFirstTouch(firstTouchCookie())
   return analyticsProps({
@@ -164,8 +175,8 @@ function sendPlausible(name: string, props: Record<string, string>) {
 export function trackEvent(event: ClientAnalyticsEvent, input: { plan?: string } = {}) {
   if (!trackingAllowed() || !providerAllowed()) return
   const props = baseProps(input)
-  // 项目改动：同步给 pvuv.ai（features/site/pvuv.ts），页面浏览由 f.js 自行统计
-  if (event !== 'page_view') sendPvuvEvent(event, props)
+  // 页面浏览由 f.js 自行统计；其余事件只在公开页面、已开始加载 f.js 时转发（规则见 pvuv.ts）
+  if (event !== 'page_view') sendPvuvEvent(event, { ...props })
   if (templateConfig.features.analytics === 'posthog') {
     // 页面浏览由 startPostHog 负责，避免重复计数。
     if (event !== 'page_view') (window as AnalyticsWindow).posthog?.capture(event, { ...props })
@@ -180,7 +191,7 @@ export function trackEvent(event: ClientAnalyticsEvent, input: { plan?: string }
  */
 export function trackProductEvent(event: string, payload: Record<string, string>) {
   if (!trackingAllowed() || !providerAllowed()) return
-  // 项目改动：同一组归因属性与白名单载荷同步给 pvuv.ai（features/site/pvuv.ts）
+  // 项目改动：同一组归因属性与白名单载荷同步给 pvuv.ai（规则见 pvuv.ts）
   sendPvuvEvent(event, { ...baseProps(), ...payload })
   if (templateConfig.features.analytics === 'posthog') {
     captureProductEvent(templateConfig, event, payload)

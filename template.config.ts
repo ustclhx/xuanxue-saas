@@ -96,7 +96,8 @@ export default defineTemplateConfig({
     // 取值 = 2026-11-16 本地 `pnpm --filter @xuanxue/web build` 实测四个首页静态闭包 gzip 335403 B（水合闭包相同）× 1.05，向上取整；
     // 写普通字面量（template-sync 静态解析不支持数字分隔符）
     // 2026-12-03 由 352174 上调到 353500：模板 0.12.0 触屏规则等共享控件改动进入首页闭包，CI 实测 352715 B（同步前 352039 B）。
-    // 下一步用模板的 pvuv 接入替换自有实现后（模板把传输闸和改写改成按需加载，模板首页闭包因此少约 3 KB），按那时 CI 实测值重新收紧。
+    // 2026-12-03 pvuv 改用模板实现（replace-pvuv-with-template D7）后 CI 实测 352970 B（替换前 352731 B，+239 B；自有实现早已按需分包，没有减少）。
+    // 实测 × 1.003 向上取整到百位为 354100，比现值宽，所以预算不放宽、保持 353500；之后只许收紧。
     performance: {
       hydration: 'after-paint',
       criticalCss: 'used',
@@ -192,5 +193,11 @@ export default defineTemplateConfig({
     newsletter: true,
     guides: false,
   },
-  analytics: { plausibleDomain: '', plausibleHost: '', plausibleSites: '' },
+  // pvuvSites 与 wrangler production 的 PVUV_SITES 相同：Cloudflare 运行时不读它，写上让 growth:provision 两处核对一致
+  analytics: {
+    plausibleDomain: '',
+    plausibleHost: '',
+    plausibleSites: '',
+    pvuvSites: 'arcanumber.com=9WXDSwET,ganjiday.com=jphDLWjj',
+  },
 })

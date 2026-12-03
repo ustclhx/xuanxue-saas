@@ -64,6 +64,13 @@ jobs:
         run: pnpm --filter @xuanxue/web exec playwright test -c playwright.subject-chat.config.ts --reporter=github,html --output test-results/subject-chat
         env:
           PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/subject-chat
+      # pvuv（replace-pvuv-with-template D5）：开发服务器启用 pvuv，两站各自的 site、敏感页不加载、每页最多一份 f.js、
+      # 上报地址脱敏。下载真实 f.js，结果随 pvuv 发版变化，所以不进合并检查；上报在浏览器内拦截，不写入 pvuv 数据。
+      - name: Run pvuv e2e
+        if: success() || failure()
+        run: pnpm --filter @xuanxue/web exec playwright test -c playwright.pvuv.config.ts --reporter=github,html --output test-results/pvuv
+        env:
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/pvuv
       - uses: actions/upload-artifact@v6
         if: failure()
         with:

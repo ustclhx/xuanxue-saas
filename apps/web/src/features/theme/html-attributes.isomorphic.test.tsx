@@ -30,7 +30,7 @@ vi.mock('./html-attributes.ts', () => ({ getProjectHtmlAttributes: vi.fn(() => (
 vi.mock('../seo/origin.functions.ts', () => ({
   getSafeImpersonation: vi.fn(),
   getSeoOrigin: vi.fn(),
-  getPlausibleSite: vi.fn(),
+  getAnalyticsSites: vi.fn(),
 }))
 vi.mock('../admin/settings-announcement.functions.ts', () => ({ getAnnouncement: vi.fn() }))
 // 项目根布局额外读取站点与博客语言（xuanxue 两站），单测中替换为空实现

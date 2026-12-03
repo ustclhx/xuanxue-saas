@@ -52,7 +52,8 @@ export const PVUV_KEPT_QUERY_PARAMS = [
   'utm_campaign',
   'utm_term',
   'utm_content',
-  // f.js 在每页插入指向 `?__pvhp=1` 的隐藏链接识别爬虫，保留它 pvuv 才能剔除这部分流量
+  // f.js 在每页插入指向 `?__pvhp=1` 的隐藏链接识别爬虫，保留它 pvuv 才能剔除这部分流量。
+  // 批准的固定例外（replace-pvuv-with-template D8）：值固定、不含个人信息；除 utm_* 外只允许这一个参数
   '__pvhp=1',
 ] as const
 
