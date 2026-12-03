@@ -5,6 +5,7 @@ export * from './deletion.ts'
 export { type BillingErrorDiagnostics, billingErrorDiagnostics } from './errors.ts'
 export * from './events.ts'
 export * from './notifications.ts'
+export * from './operations-outbox.ts'
 export * from './past-due.ts'
 export {
   createPayPalProvider,

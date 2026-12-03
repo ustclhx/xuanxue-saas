@@ -271,7 +271,6 @@ export async function verifyPayPalWebhook(
   webhookId: string | undefined,
   normalize: (payload: unknown) => Promise<VerifiedWebhook>,
 ): Promise<VerifiedWebhook> {
-  if (!webhookId?.trim()) throw new Error('PayPal webhook ID is not configured')
   const fields = {
     auth_algo: 'paypal-auth-algo',
     cert_url: 'paypal-cert-url',
@@ -279,7 +278,7 @@ export async function verifyPayPalWebhook(
     transmission_sig: 'paypal-transmission-sig',
     transmission_time: 'paypal-transmission-time',
   }
-  const body: Record<string, unknown> = { webhook_id: webhookId }
+  const body: Record<string, unknown> = {}
   for (const [field, header] of Object.entries(fields)) {
     const value = req.headers.get(header)
     if (!value?.trim())
@@ -288,6 +287,9 @@ export async function verifyPayPalWebhook(
       })
     body[field] = value
   }
+  // 先确认是带签名头的平台请求再检查配置：缺配置时无签名的扫描请求仍按缺签名处理，不触发告警
+  if (!webhookId?.trim()) throw new Error('PayPal webhook ID is not configured')
+  body.webhook_id = webhookId
   const payload = parsePayload(rawBody)
   body.webhook_event = payload
   const result = await transport.request<{ verification_status?: string }>(

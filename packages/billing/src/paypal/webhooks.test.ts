@@ -206,6 +206,10 @@ describe('PayPal verified webhook normalization', () => {
     await expect(
       createPayPalProvider(withoutWebhook).verifyWebhook(request(), '{}'),
     ).rejects.toThrow('not configured')
+    // 缺配置时，没带签名头的请求仍按缺签名处理（入口不告警），不会被当成配置故障
+    await expect(
+      createPayPalProvider(withoutWebhook).verifyWebhook(request({} as typeof headers), '{}'),
+    ).rejects.toMatchObject({ missingSignature: true })
     h.done()
   })
   it('normalizes activation without inventing a paid period or payment event', async () => {

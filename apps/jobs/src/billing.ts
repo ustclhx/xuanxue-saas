@@ -25,7 +25,7 @@ import { auditLog, type Database, webhookEvent } from '@xuanxue/db'
 import type { EmailQueueMessage } from '@xuanxue/email/queue'
 import type { DatabaseAccess, KeyValueStore, QueueProducer } from '@xuanxue/platform'
 import { type BulkJobDefinition, defineBulkJob, utcDay } from '@xuanxue/shared/bulk-job'
-import { log } from '@xuanxue/shared/log'
+import { log, withRequestId } from '@xuanxue/shared/log'
 import { and, asc, eq, inArray, notExists, sql } from 'drizzle-orm'
 import templateConfig from '../../../template.config.ts'
 import { enqueueOperations, runBulkJob, type WithGuard } from './bulk-jobs.ts'
@@ -312,14 +312,20 @@ export const BILLING_JOBS: readonly BillingJob[] = [
         capUnit: '个待 capture 订单',
         order: 'updated_at 升序，再按 ID',
         timeGuard:
-          '应用时钟；只查询创建超过 10 分钟的待付款 PayPal 订单；超过 72 小时的先查一次平台，已扣款的补入账，未扣款的标记失败、不再补 capture',
+          '应用时钟；只查询创建超过 10 分钟的待付款 PayPal 订单，读请求 15 秒截止；超过 72 小时的先查一次平台，已扣款的补入账，平台明确未扣款的才标记失败、不再补 capture，查不到的保留待付款；告警经待发记录补投、按订单只入队一次',
       },
       run: (c) =>
         runPendingCaptures(
           { ...payments(c), enabledProviders: templateConfig.billing.providers },
           c.now,
-          // 已扣款未入账的补入账与无法入账都告警；sourceId 为购买 ID，同一订单每种只送一次
-          { notify: (notice) => enqueueOperations(c.eventsQueue, [notice]) },
+          // 已扣款未入账的补入账与无法入账都告警；sourceId 为购买 ID，同一订单每种只送一次。
+          // 入队失败必须抛错：待发记录留到下一轮补投
+          {
+            notify: async (notice) => {
+              if (!c.eventsQueue) throw new Error('Events queue unavailable')
+              await c.eventsQueue.send(withRequestId({ v: 1, operations: [notice] }))
+            },
+          },
         ),
     }),
     cron: BILLING_RETRY_CRON,

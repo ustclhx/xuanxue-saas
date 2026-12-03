@@ -13,8 +13,8 @@ import {
   user,
   webhookEvent,
 } from '@xuanxue/db'
-import { and, eq, inArray } from 'drizzle-orm'
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { and, eq, inArray, sql } from 'drizzle-orm'
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   PENDING_CAPTURE_LIMIT,
   PENDING_CAPTURE_RECORDED_ACTION,
@@ -57,17 +57,25 @@ let remote: Map<string, Remote>
 let captures: { orderId: string; requestId: string | null }[]
 let gets: string[]
 let paymentGets: string[]
+let tokenStatus: number | undefined
+let detailStatus: number | undefined
+let orderProbe: ((id: string, signal: AbortSignal | null | undefined) => Promise<void>) | undefined
 let ctx: BillingServiceContext
 
 // 离线 PayPal：只模拟 OAuth、订单 GET 与 capture，不发起真实网络请求
 const fetchMock: typeof fetch = async (input, init) => {
   const path = new URL(String(input)).pathname
   if (path === '/v1/oauth2/token')
-    return Response.json({ access_token: 'offline-token', expires_in: 3600 })
+    return tokenStatus
+      ? Response.json({}, { status: tokenStatus })
+      : Response.json({ access_token: 'offline-token', expires_in: 3600 })
+  if (path === '/v1/notifications/verify-webhook-signature')
+    return Response.json({ verification_status: 'SUCCESS' })
   const capture = /^\/v2\/payments\/captures\/CAP([A-Z0-9]+)$/.exec(path)
   if (capture) {
     const orderId = capture[1] ?? ''
     paymentGets.push(orderId)
+    if (detailStatus) return Response.json({}, { status: detailStatus })
     return Response.json(captureBody(orderId, remote.get(orderId)))
   }
   const match = /^\/v2\/checkout\/orders\/([A-Z0-9]+)(\/capture)?$/.exec(path)
@@ -86,6 +94,7 @@ const fetchMock: typeof fetch = async (input, init) => {
     return Response.json({ id: orderId, status: 'COMPLETED' })
   }
   gets.push(orderId)
+  await orderProbe?.(orderId, init?.signal)
   await state?.onGet?.()
   if (state?.getStatus) return Response.json({}, { status: state.getStatus })
   if (!state || state.status === 404) return Response.json({}, { status: 404 })
@@ -96,7 +105,7 @@ const fetchMock: typeof fetch = async (input, init) => {
       {
         amount,
         // 已完成的订单带 capture；未完成的订单没有 payments
-        ...(state.order === 'COMPLETED'
+        ...(state.order === 'COMPLETED' || state.captureStatus
           ? { payments: { captures: [captureBody(orderId, state)] } }
           : {}),
       },
@@ -152,6 +161,9 @@ beforeEach(async () => {
   captures = []
   gets = []
   paymentGets = []
+  tokenStatus = undefined
+  detailStatus = undefined
+  orderProbe = undefined
   await db
     .insert(user)
     .values({ site: 'west', id: uid, name: 'Owner', email: `${uid}@test.example` })
@@ -186,6 +198,7 @@ beforeEach(async () => {
   const values = new Map<string, string>()
   const paypal = createPayPalProvider({
     environment: 'sandbox',
+    webhookId: 'FIXTURE',
     clientId: 'offline-client',
     clientSecret: 'offline-secret',
     fetch: fetchMock,
@@ -248,8 +261,9 @@ describe('pending PayPal captures on PostgreSQL', () => {
     expect(captures[0]?.requestId).toMatch(/^[0-9a-f]{32}$/)
   })
 
-  it('marks voided, missing, stale unapproved and expired orders failed', async () => {
+  it('marks voided, stale unapproved and expired orders failed but never an order PayPal cannot find', async () => {
     const voided = await seedPurchase(minutes(20), 'VOIDED')
+    // 404 也可能是权限或认证问题，证明不了未扣款：保留待付款、下一轮再查
     const missing = await seedPurchase(minutes(20), null)
     const stale = await seedPurchase(minutes(4 * 60), 'CREATED')
     const action = await seedPurchase(minutes(4 * 60), 'PAYER_ACTION_REQUIRED')
@@ -257,10 +271,11 @@ describe('pending PayPal captures on PostgreSQL', () => {
     const expired = await seedPurchase(minutes(73 * 60), 'APPROVED')
     const young = await seedPurchase(minutes(5), 'APPROVED')
     const result = await runPendingCaptures(ctx, now)
-    expect(result.failures).toEqual([])
-    expect(result.failedPurchases).toBe(5)
-    for (const row of [voided, missing, stale, action, expired])
+    expect(result.failures).toHaveLength(1)
+    expect(result.failedPurchases).toBe(4)
+    for (const row of [voided, stale, action, expired])
       expect(await statusOf(row.purchaseId)).toBe('failed')
+    expect(await statusOf(missing.purchaseId)).toBe('pending')
     expect(await statusOf(fresh.purchaseId)).toBe('pending')
     expect(await statusOf(young.purchaseId)).toBe('pending')
     // 超过 72 小时的订单判失败前先查一次平台，未扣款才判失败且不再补 capture；不足 10 分钟的不查询
@@ -322,8 +337,8 @@ describe('pending PayPal captures on PostgreSQL', () => {
   })
 
   it('restores a scan-failed purchase to paid when the verified capture arrives, granting once', async () => {
-    // 平台一时查不到订单（404）被判失败，之后验签通过的扣款回调到达
-    const late = await seedPurchase(minutes(73 * 60), null)
+    // 平台报告订单已作废而被判失败，之后验签通过的扣款回调到达
+    const late = await seedPurchase(minutes(73 * 60), 'VOIDED')
     await runPendingCaptures(ctx, now)
     expect(await statusOf(late.purchaseId)).toBe('failed')
     const event: NormalizedEvent = {
@@ -549,16 +564,25 @@ describe('PayPal captured but not recorded locally', () => {
     const paid = await paidLongAgo(73 * 60)
     const unapproved = await seedPurchase(minutes(73 * 60), 'CREATED')
     const approved = await seedPurchase(minutes(73 * 60), 'APPROVED')
+    const voided = await seedPurchase(minutes(73 * 60), 'VOIDED')
     const missing = await seedPurchase(minutes(73 * 60), null)
     const result = await runPendingCaptures(ctx, now, { notify })
-    expect(result).toMatchObject({ recorded: 1, failedPurchases: 3, failures: [] })
+    expect(result).toMatchObject({ recorded: 1, failedPurchases: 3 })
+    // 查不到的到期订单保留待付款并提醒人工核对一次
+    expect(await ledger(missing.purchaseId)).toMatchObject({
+      status: 'pending',
+      unrecordedAudits: 1,
+    })
     expect(await ledger(paid.purchaseId)).toMatchObject({
       status: 'paid',
       payments: 1,
       credits: [100],
-      notices: ['payment.recovered'],
     })
-    for (const row of [unapproved, approved, missing])
+    expect(notices.map((notice) => notice.event).sort()).toEqual([
+      'payment.recovered',
+      'payment.unrecorded',
+    ])
+    for (const row of [unapproved, approved, voided])
       expect(await statusOf(row.purchaseId)).toBe('failed')
     // 超过 72 小时的已批准订单不再补 capture（扣款时机不变）
     expect(captures).toEqual([])
@@ -622,5 +646,284 @@ describe('PayPal captured but not recorded locally', () => {
       unrecordedAudits: 1,
       notices: ['payment.unrecorded'],
     })
+  })
+
+  const replayHeaders = {
+    'paypal-auth-algo': 'SHA256withRSA',
+    'paypal-cert-url': 'https://api.sandbox.paypal.com/v1/notifications/certs/FIXTURE',
+    'paypal-transmission-id': 'FIXTURE',
+    'paypal-transmission-sig': 'FIXTURE',
+    'paypal-transmission-time': now.toISOString(),
+  }
+
+  async function deliverThroughAdapter(
+    row: Awaited<ReturnType<typeof paidLongAgo>>,
+    delivery: string,
+    receivedAt: Date,
+  ) {
+    const paypal = ctx.providers.paypal!
+    const rawBody = JSON.stringify({
+      id: delivery,
+      event_type: 'PAYMENT.CAPTURE.COMPLETED',
+      create_time: minutes(30).toISOString(),
+      resource: captureBody(row.orderId, remote.get(row.orderId)),
+    })
+    deliveries.push(delivery)
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(receivedAt)
+    try {
+      return await processWebhook({
+        db,
+        provider: paypal,
+        request: new Request('https://example.test', {
+          method: 'POST',
+          headers: replayHeaders,
+          body: rawBody,
+        }),
+        rawBody,
+        ...createBillingEventHandler({ db, providers: ctx.providers, now: () => receivedAt }),
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+  }
+
+  const hoursLater = new Date(now.getTime() + 4 * 3_600_000)
+  // 手动控制先后的 Promise（测试库的 lib 版本没有 Promise.withResolvers）
+  function deferred() {
+    let resolve!: () => void
+    const promise = new Promise<void>((done) => {
+      resolve = done
+    })
+    return { promise, resolve }
+  }
+
+  it('authentic adapter path receives a four-hour late callback and stable-ID replay', async () => {
+    const row = await paidLongAgo(73 * 60)
+    const eventId = id()
+    await runPendingCaptures(ctx, now, { notify })
+    const expected = {
+      status: 'paid',
+      payments: 1,
+      credits: [100],
+      recordedAudits: 1,
+      unrecordedAudits: 0,
+      notices: ['payment.recovered'],
+    }
+    expect(await ledger(row.purchaseId)).toEqual(expected)
+    expect((await deliverThroughAdapter(row, eventId, hoursLater)).status).toBe('processed')
+    expect((await deliverThroughAdapter(row, eventId, hoursLater)).status).toBe('duplicate')
+    await runPendingCaptures(ctx, hoursLater, { notify })
+    expect(await ledger(row.purchaseId)).toEqual(expected)
+    const entries = await db.select().from(creditLedger).where(eq(creditLedger.workspaceId, ws))
+    expect(entries.filter((entry) => entry.delta === 100)).toHaveLength(1)
+  })
+
+  it('authentic callback first preserves one payment, one grant and no recovery audit', async () => {
+    const row = await paidLongAgo()
+    expect((await deliverThroughAdapter(row, id(), now)).status).toBe('processed')
+    await runPendingCaptures(ctx, hoursLater, { notify })
+    expect(await ledger(row.purchaseId)).toEqual({
+      status: 'paid',
+      payments: 1,
+      credits: [100],
+      recordedAudits: 0,
+      unrecordedAudits: 0,
+      notices: [],
+    })
+  })
+
+  it('two scheduled runs and callback overlap for the same completed capture', async () => {
+    const row = await paidLongAgo()
+    const selected = deferred()
+    const unblock = deferred()
+    let reached = 0
+    remote.set(row.orderId, {
+      order: 'COMPLETED',
+      capturedAt: minutes(30),
+      onGet: async () => {
+        reached++
+        if (reached === 3) selected.resolve()
+        await unblock.promise
+      },
+    })
+    const first = runPendingCaptures(ctx, now, { notify })
+    const second = runPendingCaptures(ctx, now, { notify })
+    const webhook = deliverThroughAdapter(row, id(), now)
+    await selected.promise
+    unblock.resolve()
+    const [a, b, hook] = await Promise.all([first, second, webhook])
+    expect(a.failures).toEqual([])
+    expect(b.failures).toEqual([])
+    expect(hook.status).toBe('processed')
+    const state = await ledger(row.purchaseId)
+    expect(state).toMatchObject({
+      status: 'paid',
+      payments: 1,
+      credits: [100],
+      unrecordedAudits: 0,
+    })
+    expect(state.recordedAudits).toBeLessThanOrEqual(1)
+    expect(state.notices).toEqual(state.recordedAudits ? ['payment.recovered'] : [])
+  })
+
+  it.each(['timeout', 'unknown order status'])(
+    'expired order retains pending on %s',
+    async (caseName) => {
+      const row = await paidLongAgo(73 * 60)
+      remote.set(
+        row.orderId,
+        caseName === 'timeout'
+          ? {
+              order: 'COMPLETED',
+              onGet: async () => {
+                throw new DOMException('fixture timeout', 'TimeoutError')
+              },
+            }
+          : { order: 'UNKNOWN_FUTURE_STATUS' },
+      )
+      await runPendingCaptures(ctx, now, { notify })
+      await runPendingCaptures(ctx, hoursLater, { notify })
+      expect(await ledger(row.purchaseId)).toEqual({
+        status: 'pending',
+        payments: 0,
+        credits: [],
+        recordedAudits: 0,
+        unrecordedAudits: 1,
+        notices: ['payment.unrecorded'],
+      })
+    },
+  )
+
+  it('a 404 from OAuth cannot prove an expired order was not paid', async () => {
+    const row = await paidLongAgo(73 * 60)
+    tokenStatus = 404
+    await runPendingCaptures(ctx, now, { notify })
+    expect(await ledger(row.purchaseId)).toMatchObject({
+      status: 'pending',
+      payments: 0,
+      notices: ['payment.unrecorded'],
+    })
+  })
+
+  it('completed order emits an alert when capture detail cannot be read', async () => {
+    const row = await paidLongAgo()
+    detailStatus = 503
+    await runPendingCaptures(ctx, now, { notify })
+    await runPendingCaptures(ctx, hoursLater, { notify })
+    expect(await ledger(row.purchaseId)).toEqual({
+      status: 'pending',
+      payments: 0,
+      credits: [],
+      recordedAudits: 0,
+      unrecordedAudits: 1,
+      notices: ['payment.unrecorded'],
+    })
+  })
+
+  it('overlapping runs write one unrecorded audit for the same order', async () => {
+    const row = await paidLongAgo(73 * 60)
+    remote.set(row.orderId, { order: 'COMPLETED', getStatus: 503 })
+    let first: ReturnType<typeof runPendingCaptures>
+    let second: ReturnType<typeof runPendingCaptures>
+    await migrator.transaction(async (tx) => {
+      await tx.execute(sql`LOCK TABLE audit_log IN SHARE MODE`)
+      first = runPendingCaptures(ctx, now, { notify })
+      second = runPendingCaptures(ctx, now, { notify })
+      const stop = Date.now() + 2500
+      while (Date.now() < stop) {
+        const [locks] = await tx.execute(sql`
+          SELECT count(*)::int AS n FROM pg_locks
+          WHERE relation = 'audit_log'::regclass AND mode = 'RowExclusiveLock' AND NOT granted
+        `)
+        if (Number(locks?.n) === 2) return
+        await new Promise((resolve) => setTimeout(resolve, 15))
+      }
+    })
+    await Promise.all([first!, second!])
+    expect(await ledger(row.purchaseId)).toMatchObject({
+      status: 'pending',
+      unrecordedAudits: 1,
+      notices: ['payment.unrecorded'],
+    })
+  })
+
+  it.each(['recovered', 'unrecorded'])(
+    'retries %s notification after first enqueue fails',
+    async (kind) => {
+      const row = await paidLongAgo(73 * 60)
+      if (kind === 'unrecorded') remote.set(row.orderId, { order: 'COMPLETED', getStatus: 503 })
+      let callCount = 0
+      const send = async (notice: PendingCaptureNotice) => {
+        if (++callCount === 1) throw new Error('fixture queue unavailable')
+        await notify(notice)
+      }
+      await runPendingCaptures(ctx, now, { notify: send })
+      await runPendingCaptures(ctx, hoursLater, { notify: send })
+      expect(await ledger(row.purchaseId)).toMatchObject({
+        status: kind === 'recovered' ? 'paid' : 'pending',
+        payments: kind === 'recovered' ? 1 : 0,
+        notices: [`payment.${kind}`],
+      })
+    },
+  )
+
+  it('no stale unrecorded warning after a real callback commits during the order query', async () => {
+    const row = await paidLongAgo(73 * 60)
+    remote.set(row.orderId, {
+      order: 'COMPLETED',
+      capturedAt: minutes(30),
+      getStatus: 503,
+      onGet: async () => {
+        remote.set(row.orderId, { order: 'COMPLETED', capturedAt: minutes(30) })
+        expect((await deliverThroughAdapter(row, id(), now)).status).toBe('processed')
+      },
+    })
+    await runPendingCaptures(ctx, now, { notify })
+    expect(await ledger(row.purchaseId)).toMatchObject({
+      status: 'paid',
+      payments: 1,
+      credits: [100],
+      unrecordedAudits: 0,
+      notices: [],
+    })
+  })
+
+  it('a hanging order query leaves room for another order in the same round', async () => {
+    const row = await paidLongAgo(73 * 60)
+    const next = await paidLongAgo(60)
+    let hasSignal = false
+    orderProbe = async (orderId, signal) => {
+      if (orderId !== row.orderId) return
+      hasSignal = Boolean(signal)
+      throw new DOMException('fixture timeout', 'TimeoutError')
+    }
+    await runPendingCaptures(ctx, now, { notify })
+    expect(await statusOf(next.purchaseId)).toBe('paid')
+    expect(hasSignal).toBe(true)
+  })
+
+  it.each(['UNKNOWN_FUTURE_STATUS', 'PENDING'])(
+    'capture state %s on an approved order never starts another capture',
+    async (captureStatus) => {
+      const row = await seedPurchase(minutes(40), 'APPROVED')
+      remote.set(row.orderId, { order: 'APPROVED', captureStatus })
+      await runPendingCaptures(ctx, now, { notify })
+      expect(await statusOf(row.purchaseId)).toBe('pending')
+      expect(captures).toEqual([])
+    },
+  )
+
+  it('partial refund with incomplete local state is surfaced without granting credits', async () => {
+    const row = await paidLongAgo(73 * 60)
+    remote.set(row.orderId, {
+      order: 'COMPLETED',
+      captureStatus: 'PARTIALLY_REFUNDED',
+      capturedAt: minutes(30),
+    })
+    await runPendingCaptures(ctx, now, { notify })
+    const state = await ledger(row.purchaseId)
+    expect(state.credits).toEqual([])
+    expect(state).toMatchObject({ status: 'pending', notices: ['payment.unrecorded'] })
   })
 })

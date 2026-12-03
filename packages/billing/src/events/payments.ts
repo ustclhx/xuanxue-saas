@@ -89,7 +89,7 @@ export async function applyPaymentSucceeded(
       .update(payment)
       .set({ refundedAmount: refunded, status })
       .where(eq(payment.id, paid.id))
-  // 补 capture 扫描可能把实际已付款的订单标记 failed（超时不查远端、VOIDED/404）；
+  // 订单可能先被标记 failed（如平台报告作废后又完成扣款、或付款失败通知先到）；
   // 验签后的付款到达时以平台为准恢复为 paid，已退款的购买不变
   if (purchaseId && status === 'succeeded')
     await tx

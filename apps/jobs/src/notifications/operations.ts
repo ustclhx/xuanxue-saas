@@ -3,7 +3,7 @@ import { enabledCurrency, toMajor } from '@xuanxue/billing/currency'
 import { auditLog, type Database, dbSettingStore, getSetting } from '@xuanxue/db'
 import { AppError, isAppError } from '@xuanxue/shared'
 import { log } from '@xuanxue/shared/log'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 
 export interface OperationsEvent {
   event:
@@ -249,18 +249,25 @@ export async function deliverOperations(db: Database, event: OperationsEvent) {
     if (!configured(channel, channels)) continue
     const action = `operations.sent.${channel}`
     const targetId = `${event.event}:${event.sourceId}`
-    const [sent] = await db
-      .select({ id: auditLog.id })
-      .from(auditLog)
-      .where(and(eq(auditLog.action, action), eq(auditLog.targetId, targetId)))
-      .limit(1)
-    if (sent) continue
-    await sendOperationsChannel(channel, channels, event)
-    await db.insert(auditLog).values({
-      action,
-      targetType: 'operations_event',
-      targetId,
-      ...(event.workspaceId ? { workspaceId: event.workspaceId } : {}),
+    // 按「渠道 + 事件」取事务级咨询锁再查、发、记：同一事件的重复消息并发消费时只发一次；
+    // 发送失败事务不写成功标记、锁随之释放，重试照常进行。
+    await db.transaction(async (tx) => {
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtextextended(${`${action}:${targetId}`}, 0))`,
+      )
+      const [sent] = await tx
+        .select({ id: auditLog.id })
+        .from(auditLog)
+        .where(and(eq(auditLog.action, action), eq(auditLog.targetId, targetId)))
+        .limit(1)
+      if (sent) return
+      await sendOperationsChannel(channel, channels, event)
+      await tx.insert(auditLog).values({
+        action,
+        targetType: 'operations_event',
+        targetId,
+        ...(event.workspaceId ? { workspaceId: event.workspaceId } : {}),
+      })
     })
   }
 }

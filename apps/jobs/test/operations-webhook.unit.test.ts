@@ -33,7 +33,7 @@ const event = {
 // 审计查询返回空（尚未发送），插入记录到 inserted，便于断言审计内容。
 function fakeDb() {
   const inserted: unknown[] = []
-  const db = {
+  const db: Database = {
     select: () => ({ from: () => ({ where: () => ({ limit: async () => [] }) }) }),
     insert: (table: unknown) => ({
       values: async (value: unknown) => {
@@ -41,6 +41,9 @@ function fakeDb() {
         inserted.push(value)
       },
     }),
+    // 投递在事务内加锁：事务对象与数据库同形，咨询锁语句直接放行
+    execute: async () => [],
+    transaction: async (run: (tx: unknown) => Promise<unknown>) => run(db),
   } as unknown as Database
   return { db, inserted }
 }

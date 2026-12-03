@@ -103,8 +103,11 @@ export interface OrderSnapshot {
   status: 'pending' | 'paid' | 'refunded' | 'failed'
   /** 平台原始订单状态（如 PayPal APPROVED），供补 capture 区分已批准与未批准；status 映射不变 */
   remoteStatus?: string
-  /** 订单上已有的扣款编号（PayPal capture ID）；没有扣款或平台不提供时为 null / 缺省 */
-  providerPaymentId?: string | null
+  /**
+   * 订单上已有的扣款（PayPal capture）：编号、平台原始状态与扣款时间。没有扣款或平台不提供时为 null / 缺省。
+   * 补扣款任务按这里的原始状态分流，不依赖上面的 status 映射。
+   */
+  capture?: { id: string; status: string; createdAt: Date } | null
   amount: number
   currency: string
   metadata: CheckoutMetadata | null

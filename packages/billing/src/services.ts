@@ -508,7 +508,7 @@ export async function getPortalUrl(
 /**
  * 不依赖用户身份的 capture：返回页（已校验 owner）与后台补 capture 共用。
  * 两处使用同一幂等键 `capture:${purchase.id}`，并发或重复触发时 PayPal 只扣款一次；
- * 积分只由验签后的付款回调发放，这里不写账务。
+ * 这里不写账务：积分由验签后的付款回调发放，回调没有完成入账时由补扣款任务按平台扣款补发。
  */
 export async function capturePurchase(
   ctx: BillingServiceContext,

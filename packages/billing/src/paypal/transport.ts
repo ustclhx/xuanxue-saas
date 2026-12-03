@@ -28,6 +28,12 @@ export interface PayPalTransport {
   ): Promise<T>
 }
 
+/**
+ * 读取类请求（GET）与取令牌的截止时间：PayPal 挂起时快速失败，补扣款任务把超时当作查询失败、
+ * 保留待付款并轮转到下一单，不会被一个慢请求拖住整轮。扣款等写请求不设截止，行为不变。
+ */
+export const PAYPAL_READ_TIMEOUT_MS = 15_000
+
 /** Do not attach response bodies: OAuth errors can contain sensitive input. */
 export class PayPalHttpError extends Error {
   readonly status: number
@@ -113,6 +119,7 @@ export function createPayPalTransport(options: PayPalTransportOptions): PayPalTr
         'Content-Type': 'application/x-www-form-urlencoded',
       },
       body: 'grant_type=client_credentials',
+      signal: AbortSignal.timeout(PAYPAL_READ_TIMEOUT_MS),
     })
     if (!response.ok) throw new PayPalHttpError(response.status)
     let decoded: unknown
@@ -177,6 +184,7 @@ export function createPayPalTransport(options: PayPalTransportOptions): PayPalTr
         method,
         headers,
         ...(request.body === undefined ? {} : { body: JSON.stringify(request.body) }),
+        ...(method === 'GET' ? { signal: AbortSignal.timeout(PAYPAL_READ_TIMEOUT_MS) } : {}),
       })
       if (!response.ok) throw new PayPalHttpError(response.status, await responseIssue(response))
       if (response.status === 204) return undefined as T
