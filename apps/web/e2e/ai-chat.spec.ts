@@ -92,9 +92,12 @@ test('creates, renames and archives own conversations', async ({ page }) => {
 })
 
 test('text chat pages exclude agent conversations', async ({ page }) => {
-  test.setTimeout(60_000)
+  test.setTimeout(150_000)
   await register(page, `chat-agent-owner-${randomUUID()}@example.com`)
   const slug = slugOf(page)
+  // 空间没有可用模型时对话页是「不可用」状态、不渲染列表（specs/ai-chat「无可用模型时隐藏对话入口」）；
+  // 项目隔离库没有默认对话模型，与同文件其他用例一样先写入测试模型
+  const model = await seedChatModel(slug)
   const sql = fixtureDb()
   const chatId = newId()
   const agentId = newId()
@@ -108,8 +111,18 @@ test('text chat pages exclude agent conversations', async ({ page }) => {
         (${agentId}, ${workspace.id}, ${workspace.id}, 'Active agent', '', 'agent', 'assistant', false),
         (${archivedAgentId}, ${workspace.id}, ${workspace.id}, 'Archived agent', '', 'agent', 'assistant', true)`
 
-    await page.goto(`/app/${slug}/chat`)
-    await expect(page.getByRole('listitem', { name: 'Text chat' })).toBeVisible()
+    // 模型列表经 KV 缓存（TTL 60 秒）：刷新直到对话列表出现
+    const textChat = page.getByRole('listitem', { name: 'Text chat' })
+    await expect
+      .poll(
+        async () => {
+          await page.goto(`/app/${slug}/chat`)
+          return textChat.count()
+        },
+        { timeout: 90_000, intervals: [2_000, 5_000] },
+      )
+      .toBe(1)
+    await expect(textChat).toBeVisible()
     await expect(page.getByText('Active agent', { exact: true })).toHaveCount(0)
     await expect(page.getByText('Archived agent', { exact: true })).toHaveCount(0)
     const response = await page.goto(`/app/${slug}/chat/${agentId}`)
@@ -117,6 +130,7 @@ test('text chat pages exclude agent conversations', async ({ page }) => {
   } finally {
     await sql`delete from ai_conversation where id in ${sql([chatId, agentId, archivedAgentId])}`
     await sql.end()
+    await removeModel(model.modelId)
   }
 })
 

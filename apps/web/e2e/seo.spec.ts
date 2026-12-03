@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
 import { brandName } from '@xuanxue/config'
 import templateConfig from '../../../template.config.ts'
@@ -36,8 +37,16 @@ for (const locale of locales) {
     const titles = new Set<string>()
     const canonicals = new Set<string>()
     // 法律页只有英文；其他语言的同一路径显示英文并 noindex（marketing.spec 覆盖）
-    const paths =
-      locale === 'en' ? publicPaths : publicPaths.filter((path) => !legalPaths.includes(path))
+    // 没有博客文章的语言（content/blog/<语言>/ 下没有文章）：/blog 是 noindex 的空列表、文章与标签页不存在，
+    // 不在本清单里；空列表的 noindex, follow 与空状态由 marketing.spec「博客列表」覆盖（#268）
+    const hasBlogPosts = existsSync(
+      new URL(`../content/blog/${locale}/welcome.mdx`, import.meta.url),
+    )
+    const paths = publicPaths.filter(
+      (path) =>
+        (locale === 'en' || !legalPaths.includes(path)) &&
+        (hasBlogPosts || !path.startsWith('/blog')),
+    )
     for (const path of paths) {
       const prefix = locale === defaultLocale ? '' : localePrefix(locale)
       const response = await page.goto(`${prefix}${path === '/' ? '' : path}` || '/')
@@ -68,10 +77,13 @@ for (const locale of locales) {
       await expect(page.locator('link[rel="alternate"][hreflang="x-default"]')).toHaveCount(1)
       await expect(page.locator('meta[name="robots"][content*="noindex"]')).toHaveCount(0)
     }
-    // 导航后也必须更换 canonical；localhost 预览使用西方站导航，定价链接为无前缀地址。
+    // 导航后也必须更换 canonical；localhost 预览使用西方站导航：西方站语言（en、#262 发布的 es）的定价链接
+    // 带本语言前缀，东方站语言回到西方站默认语言的无前缀地址。
     await page.goto(locale === defaultLocale ? '/' : localePrefix(locale))
+    const westLocale = (templateConfig.sites.west.locales as readonly string[]).includes(locale)
+    const pricingHref = `${westLocale && locale !== defaultLocale ? localePrefix(locale) : ''}/pricing`
     // 页头里有两个定价链接：桌面导航与手机导航面板，点可见的桌面导航
-    await page.locator('header nav a[href="/pricing"]').first().click()
+    await page.locator(`header nav a[href="${pricingHref}"]`).first().click()
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', /\/pricing$/)
   })
 }

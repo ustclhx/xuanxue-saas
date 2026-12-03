@@ -1,6 +1,7 @@
-import { expect, test } from '@playwright/test'
+import { expect, type Page, test } from '@playwright/test'
 import { newId } from '@xuanxue/shared'
-import { fixtureDb, login, register } from './fixtures.ts'
+import { fixtureDb, login, register, simulateClientIp } from './fixtures.ts'
+import { stubTurnstile } from './turnstile.ts'
 
 // add-reading-monetization tasks.md 3.2：换会话后在列表中打开报告；报告 noindex；非成员访问返回 404。
 // 报告行直接写入数据库（生成管线由 test/readings.test.ts 覆盖），不调用模型。
@@ -16,6 +17,17 @@ Your life path **11** is a master number.
 - Sensitive to atmosphere
 
 <script>window.__xss = 1</script>`
+
+// 与其他认证用例相同：Turnstile 换成本地桩（不访问外部脚本），每个页面模拟独立客户端 IP（认证按 IP 限流）。
+// 未打桩时真实小组件在本地拿不到令牌，注册按钮点了不发请求
+async function prepareAuthPage(page: Page) {
+  await simulateClientIp(page)
+  await stubTurnstile(page)
+}
+
+test.beforeEach(async ({ page }) => {
+  await prepareAuthPage(page)
+})
 
 async function seedReading(slug: string) {
   const sql = fixtureDb()
@@ -45,6 +57,7 @@ test('换会话后在列表中打开报告，报告页 noindex，非成员访问
   // 第二会话在非 UTC 时区：服务端（workerd）为 UTC，报告时间若按运行时时区格式化会触发水合错误
   const other = await browser.newContext({ timezoneId: 'Asia/Taipei' })
   const second = await other.newPage()
+  await prepareAuthPage(second)
   const hydrationErrors: string[] = []
   const isHydrationError = (text: string) => /hydrat|#418/i.test(text)
   second.on('pageerror', (error) => {
@@ -83,6 +96,7 @@ test('换会话后在列表中打开报告，报告页 noindex，非成员访问
 
   const strangerContext = await browser.newContext()
   const stranger = await strangerContext.newPage()
+  await prepareAuthPage(stranger)
   await register(stranger, `stranger-${newId()}@example.com`, 'Stranger')
   const response = await stranger.goto(`/app/${slug}/readings/${id}`)
   expect(response?.status()).toBe(404)

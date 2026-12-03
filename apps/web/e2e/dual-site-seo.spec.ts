@@ -31,7 +31,15 @@ test('韩语浏览器打开东方站根路径停在英文首页，禁用 JS 同�
   // 页头导航（refresh-visual-system-warm D7）：工具收进下拉，每日运势与定价是一级项
   await expect(links).toHaveText(['오늘의 운세', '요금제'])
   await navigation.locator('summary').click()
-  await expect(links).toHaveText(['만세력', '사주궁합', '무료 타로', '오늘의 운세', '요금제'])
+  // 工具下拉（content-growth-v2-tools 决策 5，#294）：首页精选（主卡在首位，季节位与「新」标随日期变化，不逐项写死）、
+  // 「历法与生肖」分组，末行「全部工具」；之后仍是一级项每日运势与定价
+  await expect(links.first()).toHaveText('만세력')
+  for (const name of ['사주궁합', '무료 타로'])
+    await expect(links.filter({ hasText: name })).toHaveCount(1)
+  await expect(navigation.locator('a[data-nav-hub]')).toHaveText(/^전체 도구/)
+  const texts = await links.allTextContents()
+  expect(texts.slice(-3, -2)[0]).toMatch(/^전체 도구/)
+  expect(texts.slice(-2)).toEqual(['오늘의 운세', '요금제'])
   for (const link of await links.all()) await expect(link).toHaveAttribute('href', /^\/ko(?:\/|$)/)
   const noJs = await browser.newContext({ javaScriptEnabled: false, locale: 'ko-KR' })
   const staticPage = await noJs.newPage()

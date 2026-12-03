@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
 import { supportEmail } from '@xuanxue/config'
 import templateConfig from '../../../template.config.ts'
@@ -11,6 +12,13 @@ const { defaultLocale } = templateConfig.i18n
 const otherLocales = templateConfig.i18n.locales.filter((locale) => locale !== defaultLocale)
 const languages = [defaultLocale, ...otherLocales]
 const EAST_TOOL_HOMES: readonly string[] = ['zh-Hant', 'zh-Hans', 'ko', 'ja']
+// 博客文章按语言放在 content/blog/<语言>/：目前只有 en 与 zh-Hant 有文章。其他语言的 /blog 显示空状态并
+// noindex, follow（#130 空状态、#268 空列表 noindex）；发布第一篇后这些语言自动走有文章的断言
+const hasBlogPosts = (lang: string) =>
+  existsSync(new URL(`../content/blog/${lang}/welcome.mdx`, import.meta.url))
+const blogEmptyText = (lang: string): string =>
+  JSON.parse(readFileSync(new URL(`../messages/${lang}/marketing.json`, import.meta.url), 'utf8'))
+    .marketing_blog_empty
 
 for (const lang of languages) {
   const prefix = lang === defaultLocale ? '' : localePrefix(lang)
@@ -93,6 +101,17 @@ for (const lang of languages) {
   test(`博客列表、文章与标签（${lang}）`, async ({ page }) => {
     await page.goto(`${prefix}/blog`)
     await expect(page.locator('html')).toHaveAttribute('lang', lang)
+    if (!hasBlogPosts(lang)) {
+      // 没有文章的语言：空状态，不进索引但链接照常跟随，列表里没有文章链接
+      await expect(page.getByRole('heading', { level: 2, name: blogEmptyText(lang) })).toBeVisible()
+      await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
+        'content',
+        'noindex, follow',
+      )
+      await expect(page.locator(`main a[href^="${prefix}/blog/"]`)).toHaveCount(0)
+      return
+    }
+    await expect(page.locator('meta[name="robots"][content*="noindex"]')).toHaveCount(0)
     const post = page.locator(`a[href="${prefix}/blog/welcome"]`).first()
     await expect(post).toBeVisible()
     // 定时发布的文章到期前不出现在列表
