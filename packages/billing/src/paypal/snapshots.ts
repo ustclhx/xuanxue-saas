@@ -601,6 +601,14 @@ async function getPayment(
     raw: payPalRaw(sale),
   }
 }
+/** 给这次快照读取的每个请求加截止时间（只读 GET）；取令牌在 transport 内部，不受影响 */
+function withTimeout(transport: PayPalTransport, timeoutMs: number): PayPalTransport {
+  return {
+    apiOrigin: transport.apiOrigin,
+    request: (method, path, options = {}) =>
+      transport.request(method, path, { ...options, timeoutMs }),
+  }
+}
 export function createPayPalSnapshots(
   transport: PayPalTransport,
   lookupRecordedSale?: PayPalSaleLookup,
@@ -608,7 +616,13 @@ export function createPayPalSnapshots(
   return {
     getSubscription: (subId) => getSubscription(transport, subId),
     getOrder: async (orderId) => orderSnapshot(await order(transport, orderId)),
-    getPayment: (reference) => getPayment(transport, reference, true, lookupRecordedSale),
+    getPayment: (reference, options) =>
+      getPayment(
+        options?.timeoutMs === undefined ? transport : withTimeout(transport, options.timeoutMs),
+        reference,
+        true,
+        lookupRecordedSale,
+      ),
   }
 }
 

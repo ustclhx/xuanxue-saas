@@ -173,6 +173,12 @@ export const purchase = pgTable(
     amount: integer('amount').notNull(),
     currency: text('currency').notNull(),
     paidAt: timestamp('paid_at', { withTimezone: true }),
+    /**
+     * 不再允许发起扣款的时间（add-paypal-capture-fallback）：补扣款任务在原本会把订单判失败、但无法确认
+     * 是否未扣款的情形（PayPal 404、创建超过 72 小时）写入。账务仍待核对（status 保持 pending），
+     * 回跳页与后台都不再对它发起扣款，扣款资格与引入本列前一致。
+     */
+    captureClosedAt: timestamp('capture_closed_at', { withTimezone: true }),
     raw: jsonb('raw').$type<JsonValue>(),
     ...timestamps,
   },
@@ -330,3 +336,49 @@ export type Payment = typeof payment.$inferSelect
 export type PaymentRefund = typeof paymentRefund.$inferSelect
 export type RefundRequest = typeof refundRequest.$inferSelect
 export type WebhookEvent = typeof webhookEvent.$inferSelect
+
+export type OperationsOutboxStatus = 'pending' | 'sending' | 'sent' | 'skipped' | 'dead'
+
+/**
+ * 运营告警待发表（add-paypal-capture-fallback）：与触发告警的业务写入同一事务落库，按 dedupe_key 唯一。
+ * 补扣款任务用短事务领取（sending + 租约），在事务外交给运营通知队列，再按结果改为 sent、退避后重试，
+ * 或达到上限转为 dead（终态，留存可查）。领取前已不再成立的告警改为 skipped。
+ */
+export const operationsOutbox = pgTable(
+  'operations_outbox',
+  {
+    id: uuid('id').primaryKey().$defaultFn(newId),
+    /** `<event>:<sourceId>`，也是运营通知的去重键 */
+    dedupeKey: text('dedupe_key').notNull(),
+    event: text('event').notNull(),
+    sourceId: text('source_id').notNull(),
+    workspaceId: uuid('workspace_id'),
+    amount: integer('amount'),
+    currency: text('currency'),
+    status: text('status').$type<OperationsOutboxStatus>().notNull().default('pending'),
+    attempts: integer('attempts').notNull().default(0),
+    nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true }).notNull().defaultNow(),
+    claimedUntil: timestamp('claimed_until', { withTimezone: true }),
+    lastError: text('last_error'),
+    ...timestamps,
+  },
+  (t) => [
+    unique('operations_outbox_dedupe_key_unique').on(t.dedupeKey),
+    index('operations_outbox_status_next_attempt_idx').on(t.status, t.nextAttemptAt),
+  ],
+)
+
+export type OperationsOutbox = typeof operationsOutbox.$inferSelect
+
+/**
+ * 运营通知逐渠道投递记录：key 为 `<channel>:<event>:<sourceId>`。投递前用单条语句领取（sending + 租约），
+ * 在事务外调用渠道，成功后改为 sent。同一事件的重复消息看到 sent 即跳过，看到未过期的租约则稍后重试。
+ */
+export const operationsDelivery = pgTable('operations_delivery', {
+  key: text('key').primaryKey(),
+  status: text('status').$type<'sending' | 'sent'>().notNull(),
+  claimedUntil: timestamp('claimed_until', { withTimezone: true }).notNull(),
+  attempts: integer('attempts').notNull().default(1),
+  sentAt: timestamp('sent_at', { withTimezone: true }),
+  ...timestamps,
+})

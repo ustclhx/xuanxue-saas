@@ -512,13 +512,14 @@ export async function getPortalUrl(
  */
 export async function capturePurchase(
   ctx: BillingServiceContext,
-  pending: Pick<Purchase, 'id' | 'provider' | 'providerOrderId' | 'status'>,
+  pending: Pick<Purchase, 'id' | 'provider' | 'providerOrderId' | 'status' | 'captureClosedAt'>,
 ) {
   const provider = providerFor(ctx, pending.provider)
   if (!provider.confirmCheckout)
     fail('BILLING_CONFIRM_UNAVAILABLE', 'Provider has no capture operation', 400)
   if (pending.status === 'paid') return
-  if (pending.status !== 'pending')
+  // 扣款资格已关闭（补扣款任务在原本会判失败的情形写入）：账务仍待核对，但不再发起扣款
+  if (pending.status !== 'pending' || pending.captureClosedAt)
     fail('BILLING_PURCHASE_NOT_PENDING', 'Purchase cannot be captured')
   try {
     await provider.confirmCheckout(pending.providerOrderId, {

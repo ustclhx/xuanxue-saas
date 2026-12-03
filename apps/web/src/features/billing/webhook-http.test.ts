@@ -3,24 +3,10 @@ import type { Database } from '@xuanxue/db'
 import { beforeEach, expect, it, vi } from 'vitest'
 
 const process = vi.hoisted(() => vi.fn())
-// 入队去重靠数据库锁与标记（billing 的 Postgres 用例覆盖）；这里用内存记录模拟同样的语义：
-// 发送成功才记下，已记下的不再发送
-const enqueued = vi.hoisted(() => new Set<string>())
 vi.mock('@xuanxue/billing', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@xuanxue/billing')>()
   return {
     ...actual,
-    enqueueOperationOnce: async (
-      _db: unknown,
-      notice: { event: string; sourceId: string },
-      send: (value: typeof notice) => Promise<void>,
-    ) => {
-      const key = `${notice.event}:${notice.sourceId}`
-      if (enqueued.has(key)) return false
-      await send(notice)
-      enqueued.add(key)
-      return true
-    },
     processWebhook: process,
     createBillingEventHandler: () => ({}),
     createCompensationFailureHandler: () => vi.fn(),
@@ -66,17 +52,24 @@ it('rejects invalid signatures but keeps transport and business failure retryabl
   process.mockResolvedValueOnce({ status: 'failed' } as WebhookResult)
   expect((await handleBillingWebhook(request(), 'stripe', options)).status).toBe(500)
 })
-it('alerts operations when a delivery is rejected before processing, once per provider, stage and UTC day', async () => {
+it('alerts operations when a delivery is rejected before processing, once per provider, stage and UTC day without the database', async () => {
   vi.useFakeTimers({ now: new Date('2026-12-03T23:59:00Z'), toFake: ['Date'] })
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
   const error = vi.spyOn(console, 'error').mockImplementation(() => {})
   try {
-    enqueued.clear()
     const send = vi.fn()
+    // 当日合并记号放在 KV（内存替身），不经数据库
+    const marks = new Map<string, string>()
     const both = {
       ...options,
       providers: { stripe: { id: 'stripe' }, paypal: { id: 'paypal' } } as BillingProviders,
       queue: { send },
+      cache: {
+        get: async (key: string) => marks.get(key) ?? null,
+        put: async (key: string, value: string) => {
+          marks.set(key, value)
+        },
+      },
     }
     const reject = async (provider: string, cause: Error, status: number) => {
       process.mockRejectedValueOnce(cause)
@@ -109,6 +102,14 @@ it('alerts operations when a delivery is rejected before processing, once per pr
       [{ event: 'webhook.rejected', sourceId: 'stripe:intake:2026-12-03' }],
       [{ event: 'webhook.rejected', sourceId: 'stripe:intake:2026-12-03' }],
     ])
+    // 数据库（options.db 是空对象）从未被用到；KV 不可用时照常入队
+    const noCache = {
+      ...both,
+      cache: { get: async () => Promise.reject(new Error('kv down')), put: async () => {} },
+    }
+    process.mockRejectedValueOnce(new WebhookVerificationError('invalid'))
+    expect((await handleBillingWebhook(request(), 'stripe', noCache)).status).toBe(400)
+    expect(send).toHaveBeenCalledTimes(6)
   } finally {
     warn.mockRestore()
     error.mockRestore()

@@ -38,7 +38,7 @@ staging / production 的 `CRON_PROFILE=reduced` 合并为 `*/30`；「十分钟�
 | `credit_expiration` | 每小时 | 积分批次置过期并记账 | 200 个空间 | 偏差 ≤5 分钟；`expires_at` 早于下限的批次不过期并告警 | `packages/billing/src/cron.ts` |
 | `hold_sweep` | 十分钟组 | 超时预扣交给登记的结算器 | 500 条预扣 | 偏差 ≤5 分钟；`expires_at` 早于下限的预扣不结算并告警 | `packages/billing/src/cron.ts` |
 | `compensation` | 十分钟组 | 调支付平台取消订阅 / 退款 | 25 个补偿任务 | 只领取 `created_at` 在下限与数据库当前时间之间的任务；区间外保留并告警；租约沿用应用时钟围栏 | `packages/billing/src/compensation.ts` |
-| `pending_captures` | 十分钟组 | PayPal 已批准未 capture 的一次性订单调平台补 capture；平台已扣款而本地未入账的补入账并告警（项目扩展） | 50 个待 capture 订单 | 应用时钟；只查询创建超过 10 分钟的订单，读请求 15 秒截止；超过 72 小时的先查一次平台，已扣款的补入账，平台明确未扣款的才标记失败、不再补 capture，查不到的保留待付款；告警经待发记录补投、按购买 ID 每单只入队一次 | `packages/billing/src/cron.ts` |
+| `pending_captures` | 十分钟组 | PayPal 已批准未 capture 的一次性订单调平台补 capture；平台已扣款而本地未入账的补入账并告警（项目扩展） | 50 个待 capture 订单 | 应用时钟；只查询创建超过 10 分钟的订单；扣款条件与原来相同（超过 72 小时或订单 404 关闭扣款资格）；超过 72 小时的先查一次平台，已扣款的补入账，平台明确未扣款的才标记失败，查不到的保留待付款；告警经 operations_outbox 每轮最多 50 条、退避重试、20 次后转终态 | `packages/billing/src/cron.ts` |
 | `refund_notifications` | 十分钟组 | 退款结果邮件入队 | 100 封邮件 | 只发送 `updated_at` 在下限与数据库当前时间之间的申请；区间外保留并告警；按审计标记去重 | `packages/billing/src/notifications.ts` |
 | `subscription_reconciliation` | 每日 04:00 | PayPal 到期订阅调平台取消（同步本身不限） | 50 次外部取消 | 偏差超过 5 分钟时只同步不取消；`current_period_end` 早于下限的订阅不取消并告警 | `packages/billing/src/cron.ts` |
 | `credit_reconciliation` | 每日 04:00 | 对账失败的运维告警（与 `subscription_reconciliation` 共用） | 10 条明细告警，其余合并为 1 条汇总 | sourceId 为 `reconciliation:<UTC 日>:<序号>` 与 `…:summary`，当天重跑不重复发送 | `apps/jobs/src/billing.ts` |

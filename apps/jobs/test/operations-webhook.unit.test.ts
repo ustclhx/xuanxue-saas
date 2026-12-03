@@ -30,20 +30,22 @@ const event = {
   currency: 'USD',
 }
 
-// 审计查询返回空（尚未发送），插入记录到 inserted，便于断言审计内容。
+// 投递领取总能成功（无并发），审计插入记到 inserted，便于断言审计内容；领取与状态更新只放行
 function fakeDb() {
   const inserted: unknown[] = []
-  const db: Database = {
-    select: () => ({ from: () => ({ where: () => ({ limit: async () => [] }) }) }),
+  const db = {
     insert: (table: unknown) => ({
-      values: async (value: unknown) => {
-        expect(table).toBe(auditLog)
-        inserted.push(value)
+      values: (value: unknown) => {
+        if (table === auditLog) {
+          inserted.push(value)
+          return Promise.resolve()
+        }
+        return {
+          onConflictDoUpdate: () => ({ returning: async () => [{ key: 'claimed' }] }),
+        }
       },
     }),
-    // 投递在事务内加锁：事务对象与数据库同形，咨询锁语句直接放行
-    execute: async () => [],
-    transaction: async (run: (tx: unknown) => Promise<unknown>) => run(db),
+    update: () => ({ set: () => ({ where: async () => [] }) }),
   } as unknown as Database
   return { db, inserted }
 }

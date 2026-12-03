@@ -2,27 +2,30 @@
 
 > 一个合并请求完成 1–4；5 为验收与上线。负责人：主控（Claude）。
 
-## 1. 补入账与 72 小时
+## 1. 补入账与扣款资格
 
 - [x] 1.1 `OrderSnapshot.capture`（编号、原始状态、扣款时间），PayPal 订单快照填写
-- [x] 1.2 `runPendingCaptures`：已扣款满 10 分钟补入账（同源快照、取锁后判定、同事务审计）；按扣款原始状态分流；只有平台明确未扣款才判失败（404、认证失败、超时一律视为未知）；出错行刷新轮转时间
-- [x] 1.4 PayPal 读请求与取令牌 15 秒截止（扣款请求不变）
-- [x] 1.3 `payment.recovered` / `payment.unrecorded`：待发记录随业务事务持久化，`enqueueOperationOnce` 加锁入队、失败下一轮补投；未入账记录在空间锁内复查后只写一次
+- [x] 1.2 `runPendingCaptures`：扣款条件与原来相同；72 小时与 404 改为写 `capture_closed_at`；已扣款满 10 分钟补入账（同源快照、取锁后判定、同事务审计与登记告警）；按扣款原始状态分流账务；只有平台明确未扣款才判失败
+- [x] 1.3 `capturePurchase` 检查 `capture_closed_at`（回跳页与后台共用）
+- [x] 1.4 只有补入账的 `getPayment` 设 15 秒截止；订单查询、取令牌、扣款不设
+- [x] 1.5 迁移 `0033_paypal_capture_fallback`
 
-## 2. 回调被拒告警
+## 2. 告警
 
-- [x] 2.1 `WebhookVerificationError.missingSignature`（PayPal 缺传输头、Stripe 缺签名头）
-- [x] 2.2 回调入口对验签失败与入库前失败经 `enqueueOperationOnce` 投 `webhook.rejected`，按服务商、阶段、UTC 日只入队一次；缺签名头只记日志；PayPal 先查签名头再查 webhook ID 配置
-- [x] 2.3 运营通知投递按「渠道 + 事件」加锁，重复消息并发也只发一次
+- [x] 2.1 `operations_outbox`：业务事务内登记；短事务领取、事务外投递、退避重试、终态 dead；待核对发前重查
+- [x] 2.2 `operations_delivery`：运营通知逐渠道领取后在事务外发送，成功标记，失败释放
+- [x] 2.3 `WebhookVerificationError.missingSignature`；PayPal 先查签名头再查 webhook ID 配置
+- [x] 2.4 回调入口 `webhook.rejected` 用 KV 按服务商、阶段、UTC 日合并
+- [x] 2.5 jobs `pending_captures` 传 `notify`；web / jobs 事件类型、白名单与文案
 
-## 3. 告警接线
+## 3. 测试
 
-- [x] 3.1 jobs `pending_captures` 传 `notify` 接 events 队列；web / jobs 事件类型、白名单与文案增加三个事件
+- [x] 3.1 扣款新旧对照（`capture behaviour is unchanged`，上线前实现与本实现都通过）
+- [x] 3.2 入账幂等、账务分流、告警登记与投递、待发表与投递表的并发与重试
 
-## 4. 测试与文档
+## 4. 文档
 
-- [x] 4.1 集成测试：定时任务先到、回调先到、读平台期间回调提交、同时到、重复跑、宽限、72 小时各分支、查询失败、入账失败；单测：回调告警去重、缺签名头、白名单、jobs 接线
-- [x] 4.2 `docs/05-billing.md`、`docs/bulk-jobs.md`、`docs/runbooks/operations-notifications.md`
+- [x] 4.1 `docs/05-billing.md`、`docs/bulk-jobs.md`、运营通知运行手册
 
 ## 5. 验收与上线
 

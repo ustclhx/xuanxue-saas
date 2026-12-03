@@ -260,6 +260,7 @@ export interface PaymentProvider {
   refund?(input: RefundInput): Promise<{ providerRefundId: string }>
   getSubscription(subId: string): Promise<SubscriptionSnapshot>
   getOrder(orderId: string): Promise<OrderSnapshot>
-  getPayment(payment: PaymentReference): Promise<PaymentSnapshot>
+  /** options.timeoutMs：只读查询的截止时间，适配器支持时生效（PayPal），取令牌不受影响 */
+  getPayment(payment: PaymentReference, options?: { timeoutMs?: number }): Promise<PaymentSnapshot>
   syncPlan(input: PlanSyncInput): Promise<{ providerPriceId: string }>
 }

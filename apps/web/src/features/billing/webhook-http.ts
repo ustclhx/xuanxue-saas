@@ -3,12 +3,11 @@ import {
   billingErrorDiagnostics,
   createBillingEventHandler,
   createCompensationFailureHandler,
-  enqueueOperationOnce,
   processWebhook,
   WebhookVerificationError,
 } from '@xuanxue/billing'
 import type { Database, PaymentProviderId } from '@xuanxue/db'
-import type { QueueProducer } from '@xuanxue/platform'
+import type { KeyValueStore, QueueProducer } from '@xuanxue/platform'
 import { log, withRequestId } from '@xuanxue/shared/log'
 import { enqueueServerAnalytics } from '../analytics/server.ts'
 import { enqueueOperations } from '../notifications/operations.ts'
@@ -21,6 +20,8 @@ export async function handleBillingWebhook(
     subscriptionCreditGraceHours: number
     providers: BillingProviders
     queue: Pick<QueueProducer<unknown>, 'send'>
+    /** 回调被拒告警的当日合并记号；缺省时每次被拒都入队（由运营通知去重） */
+    cache?: Pick<KeyValueStore, 'get' | 'put'>
   },
 ) {
   if (providerId !== 'stripe' && providerId !== 'paypal')
@@ -122,24 +123,43 @@ export async function handleBillingWebhook(
     else
       log.error('billing.webhook_failed', { provider: providerId, stage: 'intake', ...diagnostics })
     // 回调没有入库，付款只能靠补扣款任务查询平台后入账：告警提醒检查回调配置。
-    // 请求未经验证，不带任何请求内容；按「服务商 + 阶段 + UTC 日」加锁去重，当天同类只入队一次，
-    // 入队失败则下一次被拒时重试。没带签名头的请求不是平台发的（扫描器等），只记日志不告警。
+    // 没带签名头的请求不是平台发的（扫描器等），只记日志不告警。
     if (!(error instanceof WebhookVerificationError && error.missingSignature))
-      await enqueueOperationOnce(
-        options.db,
-        {
-          event: 'webhook.rejected',
-          sourceId: `${providerId}:${stage}:${new Date().toISOString().slice(0, 10)}`,
-        },
-        async (notice) => {
-          await options.queue.send(withRequestId({ v: 1, operations: [notice] }))
-        },
-      ).catch(() => {
-        log.warn('operations.enqueue_failed', { event: 'webhook.rejected', provider: providerId })
-      })
+      await alertRejected(options, providerId, stage)
     return new Response(
       error instanceof WebhookVerificationError ? 'Invalid signature' : 'Processing failed',
       { status: error instanceof WebhookVerificationError ? 400 : 500 },
     )
+  }
+}
+
+/** 回调被拒告警的合并窗口：同一服务商、同一阶段、同一 UTC 日只入队一次 */
+const REJECTED_ALERT_TTL_SECONDS = 2 * 86_400
+
+/**
+ * 回调被拒告警：请求未经验证，不带任何请求内容。合并与限流用 KV 记号（不依赖可能正出故障的数据库）：
+ * 当天已入队就跳过，入队成功才写记号，入队失败下次被拒时重试。KV 不可用或最终一致导致的重复入队，
+ * 由运营通知按「渠道 + 事件」的投递记录去重。告警失败不改变回调应答。
+ */
+async function alertRejected(
+  options: {
+    queue: Pick<QueueProducer<unknown>, 'send'>
+    cache?: Pick<KeyValueStore, 'get' | 'put'>
+  },
+  providerId: string,
+  stage: 'verify' | 'intake',
+) {
+  const sourceId = `${providerId}:${stage}:${new Date().toISOString().slice(0, 10)}`
+  const key = `ops:webhook.rejected:${sourceId}`
+  try {
+    if (await options.cache?.get(key).catch(() => null)) return
+    await options.queue.send(
+      withRequestId({ v: 1, operations: [{ event: 'webhook.rejected', sourceId }] }),
+    )
+    await options.cache
+      ?.put(key, '1', { expirationTtl: REJECTED_ALERT_TTL_SECONDS })
+      .catch(() => {})
+  } catch {
+    log.warn('operations.enqueue_failed', { event: 'webhook.rejected', provider: providerId })
   }
 }

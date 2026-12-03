@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:workers'
-import { auditLog, createDb } from '@xuanxue/db'
+import { auditLog, createDb, operationsDelivery } from '@xuanxue/db'
 import { and, eq } from 'drizzle-orm'
 import { expect, it, vi } from 'vitest'
 import { deliverOperations } from '../src/notifications/operations.ts'
@@ -34,12 +34,22 @@ it('delivers one operations event once per channel when duplicate messages are c
   })
   vi.stubGlobal('fetch', send)
   try {
-    const attempts = Promise.all([deliverOperations(db, event), deliverOperations(db, event)])
+    const attempts = Promise.allSettled([
+      deliverOperations(db, event),
+      deliverOperations(db, event),
+    ])
     // 第一条进入发送后再放行：没有加锁时第二条会在第一条写审计前也开始发送
     await entered.promise
     await new Promise((resolve) => setTimeout(resolve, 300))
     release.resolve()
-    await attempts
+    const results = await attempts
+    // 一条发送成功；另一条看到租约未过，抛可重试错误交给队列稍后重试
+    expect(results.map((result) => result.status).sort()).toEqual(['fulfilled', 'rejected'])
+    expect(results.find((result) => result.status === 'rejected')).toMatchObject({
+      reason: { code: 'OPERATIONS_DELIVERY_IN_FLIGHT', status: 503 },
+    })
+    // 队列重试时已发送，直接跳过
+    await deliverOperations(db, event)
     const audits = await cleanup
       .select()
       .from(auditLog)
@@ -48,5 +58,38 @@ it('delivers one operations event once per channel when duplicate messages are c
   } finally {
     vi.unstubAllGlobals()
     await cleanup.delete(auditLog).where(eq(auditLog.targetId, key))
+    await cleanup.delete(operationsDelivery).where(eq(operationsDelivery.key, `telegram:${key}`))
+  }
+})
+
+it('releases the claim when a channel send fails so the queue retry can deliver', async () => {
+  const db = createDb(env.HYPERDRIVE)
+  const cleanup = createDb(env.HYPERDRIVE_MIGRATOR)
+  const event = { event: 'payment.recovered' as const, sourceId: `retry:${crypto.randomUUID()}` }
+  const key = `${event.event}:${event.sourceId}`
+  const send = vi
+    .fn()
+    .mockResolvedValueOnce(new Response(null, { status: 502 }))
+    .mockResolvedValue(Response.json({ ok: true }))
+  vi.stubGlobal('fetch', send)
+  try {
+    await expect(deliverOperations(db, event)).rejects.toMatchObject({ status: 503 })
+    await deliverOperations(db, event)
+    await deliverOperations(db, event)
+    const [row] = await cleanup
+      .select()
+      .from(operationsDelivery)
+      .where(eq(operationsDelivery.key, `telegram:${key}`))
+    expect({ calls: send.mock.calls.length, status: row?.status, attempts: row?.attempts }).toEqual(
+      {
+        calls: 2,
+        status: 'sent',
+        attempts: 2,
+      },
+    )
+  } finally {
+    vi.unstubAllGlobals()
+    await cleanup.delete(auditLog).where(eq(auditLog.targetId, key))
+    await cleanup.delete(operationsDelivery).where(eq(operationsDelivery.key, `telegram:${key}`))
   }
 })

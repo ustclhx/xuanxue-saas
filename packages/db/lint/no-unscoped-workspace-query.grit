@@ -30,6 +30,7 @@ pattern workspace_table() {
     `invitation`,
     `member`,
     `notification`,
+    `operationsOutbox`,
     `payment`,
     `paymentRefund`,
     `purchase`,

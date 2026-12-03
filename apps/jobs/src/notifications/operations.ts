@@ -1,6 +1,12 @@
 // biome-ignore-all lint/plugin: 运营通知在后台跨空间消费，只访问系统审计标记与设置。
 import { enabledCurrency, toMajor } from '@xuanxue/billing/currency'
-import { auditLog, type Database, dbSettingStore, getSetting } from '@xuanxue/db'
+import {
+  auditLog,
+  type Database,
+  dbSettingStore,
+  getSetting,
+  operationsDelivery,
+} from '@xuanxue/db'
 import { AppError, isAppError } from '@xuanxue/shared'
 import { log } from '@xuanxue/shared/log'
 import { and, eq, sql } from 'drizzle-orm'
@@ -243,31 +249,66 @@ export function isOperationsChannelRejected(error: unknown): boolean {
 }
 
 /** 各渠道分别记录成功，重试只重发尚未成功的渠道；终态失败进入持久死信；告警本身的失败由死信消费者独立重试。 */
+/** 投递领取的租约：领取者在此期间发送，超时未完成（崩溃等）则可被重新领取 */
+export const OPERATIONS_DELIVERY_LEASE_SECONDS = 60
+
+/**
+ * 逐渠道投递。每个渠道先用单条语句领取 `<channel>:<event>:<sourceId>`（operations_delivery），
+ * 在事务外调用渠道，成功后标记 sent 并写审计 `operations.sent.<channel>`；失败则释放租约并抛错，由队列重试。
+ * 已 sent 的跳过；另一条重复消息正持有租约时抛可重试错误，稍后再看。
+ * 渠道成功但标记失败时会重发一次：通用 webhook 带确定的 Idempotency-Key（`<event>:<sourceId>`）供接收端去重，
+ * Telegram / Discord 不支持去重，这种情况下可能收到两条。
+ */
 export async function deliverOperations(db: Database, event: OperationsEvent) {
   const channels = await readOperationsChannels(db)
   for (const channel of ['telegram', 'discord', 'webhook'] as const) {
     if (!configured(channel, channels)) continue
-    const action = `operations.sent.${channel}`
-    const targetId = `${event.event}:${event.sourceId}`
-    // 按「渠道 + 事件」取事务级咨询锁再查、发、记：同一事件的重复消息并发消费时只发一次；
-    // 发送失败事务不写成功标记、锁随之释放，重试照常进行。
-    await db.transaction(async (tx) => {
-      await tx.execute(
-        sql`select pg_advisory_xact_lock(hashtextextended(${`${action}:${targetId}`}, 0))`,
-      )
-      const [sent] = await tx
-        .select({ id: auditLog.id })
-        .from(auditLog)
-        .where(and(eq(auditLog.action, action), eq(auditLog.targetId, targetId)))
-        .limit(1)
-      if (sent) return
-      await sendOperationsChannel(channel, channels, event)
-      await tx.insert(auditLog).values({
-        action,
-        targetType: 'operations_event',
-        targetId,
-        ...(event.workspaceId ? { workspaceId: event.workspaceId } : {}),
+    const key = `${channel}:${event.event}:${event.sourceId}`
+    const [claimed] = await db
+      .insert(operationsDelivery)
+      .values({
+        key,
+        status: 'sending',
+        claimedUntil: sql`now() + make_interval(secs => ${OPERATIONS_DELIVERY_LEASE_SECONDS})`,
       })
+      .onConflictDoUpdate({
+        target: operationsDelivery.key,
+        set: {
+          claimedUntil: sql`now() + make_interval(secs => ${OPERATIONS_DELIVERY_LEASE_SECONDS})`,
+          attempts: sql`${operationsDelivery.attempts} + 1`,
+        },
+        setWhere: sql`${operationsDelivery.status} = 'sending' and ${operationsDelivery.claimedUntil} < now()`,
+      })
+      .returning({ key: operationsDelivery.key })
+    if (!claimed) {
+      const [current] = await db
+        .select({ status: operationsDelivery.status })
+        .from(operationsDelivery)
+        .where(eq(operationsDelivery.key, key))
+      if (current?.status === 'sent') continue
+      throw new AppError('OPERATIONS_DELIVERY_IN_FLIGHT', 'Operations delivery in flight', {
+        status: 503,
+      })
+    }
+    try {
+      await sendOperationsChannel(channel, channels, event)
+    } catch (error) {
+      await db
+        .update(operationsDelivery)
+        .set({ claimedUntil: sql`now()` })
+        .where(and(eq(operationsDelivery.key, key), eq(operationsDelivery.status, 'sending')))
+        .catch(() => undefined)
+      throw error
+    }
+    await db
+      .update(operationsDelivery)
+      .set({ status: 'sent', sentAt: sql`now()` })
+      .where(eq(operationsDelivery.key, key))
+    await db.insert(auditLog).values({
+      action: `operations.sent.${channel}`,
+      targetType: 'operations_event',
+      targetId: `${event.event}:${event.sourceId}`,
+      ...(event.workspaceId ? { workspaceId: event.workspaceId } : {}),
     })
   }
 }

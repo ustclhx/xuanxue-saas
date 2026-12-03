@@ -232,6 +232,13 @@
       "when": 1794576753757,
       "tag": "0032_tpl_media_provider_fallback",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796296243777,
+      "tag": "0033_paypal_capture_fallback",
+      "breakpoints": true
     }
   ]
 }
