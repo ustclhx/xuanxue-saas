@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { expect, type Page } from '@playwright/test'
+import { expect, type Page, test } from '@playwright/test'
 
 /**
  * pvuv 上报地址脱敏的端到端场景（本地 e2e/pvuv-privacy.spec.ts 与生产只读 e2e/production/pvuv-privacy.spec.ts 共用）：
@@ -20,31 +20,64 @@ const FJS = 'script[src*="pvuv.ai/f.js"]'
 const CONFIG = '#xuanxue-pvuv'
 const SCRIPT = '#xuanxue-pvuv-script'
 
+const FJS_URL = /(^|\/\/)(www\.)?pvuv\.ai\/f\.js\b/
+
+/** 按实际文档计 f.js：请求按 Chromium 的 loaderId（每个提交的文档一个）归集，文档内另记脚本元素的插入次数 */
+export interface FjsCounter {
+  /** loaderId → 该文档的 f.js 请求次数 */
+  readonly requests: ReadonlyMap<string, number>
+  /** 当前文档的 loaderId */
+  currentDocument(): Promise<string>
+}
+
 /**
- * 按文档记下 f.js 请求次数（只算本标签页的主框架，不含弹出的新标签页）：要求是「任何页面最多加载一份」，
- * 客户端跳转留在同一文档里，整页跳转（站内有些链接本来就是整页加载）开始新文档、重新加载一份是正常的。
- * 每个用例是新的浏览器上下文，没有缓存，请求次数即加载次数。
+ * 「任何页面最多加载一份」按文档核对（只算本标签页，不含弹出的新标签页）：客户端跳转留在同一文档里，
+ * 整页跳转（站内有些链接本来就是整页加载）提交新文档、重新加载一份是正常的；没有提交的导航（如返回 204）不换文档。
+ * 请求按 loaderId 归集，不按「发出过导航请求」分段（那样会把旧文档里的第二份记到新段里）。
+ * 复用已下载资源或短暂重复插入不一定产生请求，所以页面里另装一个观察器，记下本文档插入过几次 f.js 元素。
+ * 只支持 Chromium（CDP）；每个用例是新的浏览器上下文。
  */
-export function countFjs(page: Page): () => readonly number[] {
-  const perDocument: number[] = []
-  page.on('request', (request) => {
-    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) perDocument.push(0)
-    else if (/(^|\/\/)(www\.)?pvuv\.ai\/f\.js\b/.test(request.url()) && perDocument.length > 0)
-      perDocument[perDocument.length - 1] = (perDocument.at(-1) ?? 0) + 1
+export async function countFjs(page: Page): Promise<FjsCounter> {
+  const requests = new Map<string, number>()
+  const cdp = await page.context().newCDPSession(page)
+  cdp.on('Network.requestWillBeSent', (event) => {
+    if (event.type !== 'Document' && FJS_URL.test(event.request.url))
+      requests.set(event.loaderId, (requests.get(event.loaderId) ?? 0) + 1)
   })
-  return () => perDocument
+  await cdp.send('Network.enable')
+  await page.addInitScript(() => {
+    const target = window as Window & { __pvuvFjsInserted?: number }
+    target.__pvuvFjsInserted = 0
+    new MutationObserver((records) => {
+      for (const record of records)
+        for (const node of record.addedNodes)
+          if (node instanceof HTMLScriptElement && /pvuv\.ai\/f\.js/.test(node.src))
+            target.__pvuvFjsInserted = (target.__pvuvFjsInserted ?? 0) + 1
+    }).observe(document, { childList: true, subtree: true })
+  })
+  return {
+    requests,
+    async currentDocument() {
+      const { frameTree } = await cdp.send('Page.getFrameTree')
+      return frameTree.frame.loaderId
+    },
+  }
 }
 
 /** f.js 请求总数（DNT / GPC 等不应加载的场景断言为 0） */
-export const fjsTotal = (requests: () => readonly number[]) =>
-  requests().reduce((sum, count) => sum + count, 0)
+export const fjsTotal = (counter: FjsCounter) =>
+  [...counter.requests.values()].reduce((sum, count) => sum + count, 0)
 
-/** 场景结束时：页面上恰好一个 f.js 元素；每个文档最多请求一次，当前文档恰好一次 */
-export async function expectSingleFjs(page: Page, requests: () => readonly number[]) {
+/** 场景结束时：页面上恰好一个 f.js 元素、本文档只插入过一次；每个文档最多请求一次，当前文档恰好一次 */
+export async function expectSingleFjs(page: Page, counter: FjsCounter) {
   await expect(page.locator(FJS)).toHaveCount(1)
-  const perDocument = requests()
-  expect(Math.max(...perDocument), `每个文档的 f.js 请求次数 ${perDocument.join(',')}`).toBe(1)
-  expect(perDocument.at(-1), '当前文档的 f.js 请求次数').toBe(1)
+  const inserted = await page.evaluate(
+    () => (window as Window & { __pvuvFjsInserted?: number }).__pvuvFjsInserted,
+  )
+  expect(inserted, '当前文档插入 f.js 的次数').toBe(1)
+  const perDocument = [...counter.requests.values()]
+  expect(Math.max(0, ...perDocument), `每个文档的 f.js 请求次数 ${perDocument.join(',')}`).toBe(1)
+  expect(counter.requests.get(await counter.currentDocument()), '当前文档的 f.js 请求次数').toBe(1)
 }
 
 /**
@@ -218,12 +251,19 @@ export function reportedAddresses(captured: readonly CapturedReport[]): string[]
   return out
 }
 
-/** f.js 的页面浏览经短暂延迟才发出：等到某路径的 pageview 已被拦截，再做下一步跳转 */
-export async function waitForPageview(captured: readonly CapturedReport[], pathname: string) {
+/**
+ * f.js 的页面浏览经短暂延迟才发出：等到某路径的 pageview 已被拦截，再做下一步跳转。
+ * since：只看第 since 条之后新拦截的上报（同一路径前面已经报过时，避免旧上报满足等待）。
+ */
+export async function waitForPageview(
+  captured: readonly CapturedReport[],
+  pathname: string,
+  since = 0,
+) {
   await expect
     .poll(
       () =>
-        captured.some((report) => {
+        captured.slice(since).some((report) => {
           try {
             const parsed: unknown = JSON.parse(report.body)
             return (Array.isArray(parsed) ? parsed : [parsed]).some(
@@ -298,6 +338,19 @@ export async function clientNavigateTo(page: Page, pathAndQuery: string) {
   }, pathAndQuery)
   const expected = new URL(pathAndQuery, 'http://x').pathname
   await page.waitForURL((url) => url.pathname === decodeURI(expected) || url.pathname === expected)
+}
+
+/** 走真实路由的客户端跳转（TanStack Router 在浏览器中挂在 self.__TSR_ROUTER__，同 pvuv.spec.ts）。 */
+export async function routerNavigate(page: Page, href: string) {
+  await page.waitForFunction(() => '__TSR_ROUTER__' in window, undefined, { timeout: 60_000 })
+  await page.evaluate(async (target) => {
+    const router = (
+      window as unknown as { __TSR_ROUTER__: { navigate(o: { href: string }): Promise<void> } }
+    ).__TSR_ROUTER__
+    await router.navigate({ href: target })
+  }, href)
+  const expected = decodeURI(new URL(href, 'http://x').pathname)
+  await page.waitForURL((url) => decodeURI(url.pathname) === expected)
 }
 
 /** f.js 发送的批量事件需要页面隐藏或定时器才发出：切到隐藏状态触发 page_leave 与积压事件 */
@@ -379,18 +432,46 @@ export const PVUV_SCENARIOS: readonly PvuvScenario[] = [
     name: '完整浏览：首页 → 工具 → 结果 → 定价 → 首页，每一步只有一份 f.js',
     expectReports: true,
     async run(page, origin, fake, captured) {
+      // 五步各要等一次攒批上报，超过默认的单条 30 秒
+      test.setTimeout(120_000)
       const tool = toolPath(origin)
-      await page.goto(`${origin}/`)
+      // 记下页面实际走过的地址（含查询串）：上报里的查询串已被改写，结果步骤据此确认确实带着 ?unlock= 导航
+      await page.addInitScript(() => {
+        const target = window as Window & { __e2eNavigations?: string[] }
+        target.__e2eNavigations = [location.href]
+        for (const name of ['pushState', 'replaceState'] as const) {
+          const original = history[name].bind(history)
+          history[name] = (data, unused, url) => {
+            if (url != null) target.__e2eNavigations?.push(new URL(url, location.href).href)
+            return original(data, unused, url)
+          }
+        }
+      })
+      // 首页与工具页同一语言：东方站 / 是英文首页，跨语言跳转不走客户端路由，从繁中首页出发
+      const home = new URL(origin).hostname === 'ganjiday.com' ? '/zh-hant' : '/'
+      await page.goto(`${origin}${home}`)
       await waitForPvuv(page)
-      await waitForPageview(captured, '/')
-      for (const step of [
-        tool,
-        `${tool}?unlock=${fake.unlock}&checkout=success`,
-        '/pricing',
-        '/',
-      ]) {
-        await clientNavigateTo(page, step)
-        await waitForPageview(captured, new URL(step, 'http://x').pathname)
+      await waitForPageview(captured, home)
+      const result = `${tool}?unlock=${fake.unlock}&checkout=success`
+      const navigations = () =>
+        page.evaluate(
+          () => (window as Window & { __e2eNavigations?: string[] }).__e2eNavigations ?? [],
+        )
+      const pricing = home === '/' ? '/pricing' : `${home}/pricing`
+      for (const step of [tool, result, pricing, home]) {
+        const since = captured.length
+        await routerNavigate(page, step)
+        if (step === result) {
+          // f.js 只在路径变化时记页面浏览：结果页与工具页同路径、只多了查询串，不产生新的页面浏览。
+          // 改为核对这一步确实带着 ?unlock= 导航（上报里的查询串已被改写，只能看页面实际走过的地址）
+          expect(
+            (await navigations()).some((href) => href.includes(`unlock=${fake.unlock}`)),
+            '结果步骤确实带着 ?unlock= 导航',
+          ).toBe(true)
+        } else {
+          // 每一步只认这一步之后新产生的页面浏览（最后一步与首屏同路径）
+          await waitForPageview(captured, new URL(step, 'http://x').pathname, since)
+        }
         await expect(page.locator(FJS)).toHaveCount(1)
         await expect(page.locator(SCRIPT)).toHaveCount(1)
       }

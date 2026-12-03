@@ -25,7 +25,7 @@ for (const scenario of PVUV_SCENARIOS)
   test(`pvuv 上报不含令牌与出生数据：${scenario.name}`, async ({ page }) => {
     const fake = fakeValues()
     const captured = await capturePvuv(page)
-    const fjsRequests = countFjs(page)
+    const fjsRequests = await countFjs(page)
     try {
       await scenario.run(page, origin, fake, captured)
       await flushPvuv(page)
