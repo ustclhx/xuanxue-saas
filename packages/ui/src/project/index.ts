@@ -23,6 +23,7 @@ export {
   type SectionProps,
   SectionStack,
 } from './section.tsx'
+export { ThemeToggle, themeInitScript } from './theme.tsx'
 export { stretchedLinkClass, ToolCard, type ToolCardProps } from './tool-card.tsx'
 export { ToolLabel, type ToolLabelKind, type ToolLabelProps } from './tool-label.tsx'
 export { HubGroup, HubGroups, HubLinkList, HubToc, HubToolGrid } from './tools-hub.tsx'

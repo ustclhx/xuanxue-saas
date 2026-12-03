@@ -1,6 +1,6 @@
 import { createRootRoute, Outlet, useRouterState } from '@tanstack/react-router'
 import { type SiteId, siteBrandName } from '@xuanxue/config'
-import { themeInitScript } from '@xuanxue/ui'
+import { themeInitScript } from '@xuanxue/ui/project'
 import { ImpersonationBanner } from '../features/admin/impersonation-banner.tsx'
 import { getAnnouncement } from '../features/admin/settings-announcement.functions.ts'
 import { AnnouncementBanner } from '../features/admin/settings-announcement-banner.tsx'

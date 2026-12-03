@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
-import { THEME_STORAGE_KEY, themeInitScript } from '@xuanxue/ui'
+import { THEME_STORAGE_KEY } from '@xuanxue/ui'
+import { themeInitScript } from '@xuanxue/ui/project'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { SITE_THEME_DEFAULT_MARK, siteThemeScript } from './theme.ts'
 
