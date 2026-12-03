@@ -63,7 +63,7 @@ export async function readOperationsSettings(db: Database) {
     telegramConfigured: Boolean(token),
     telegramChatId: String(telegramChatId),
     discordConfigured: Boolean(webhook),
-    // 地址与密钥同时存在才投递；分别返回状态，便于后台提示缺哪一项。
+    // 有地址即投递，密钥可选（接收端地址已含凭据时留空）；分别返回状态，便于后台提示。
     webhookUrlConfigured: Boolean(webhookUrl),
     webhookSecretConfigured: Boolean(webhookSecret),
   }
