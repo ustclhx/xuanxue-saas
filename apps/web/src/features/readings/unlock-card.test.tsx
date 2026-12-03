@@ -307,6 +307,40 @@ describe('登录回跳后生成成功的 entry（unlock-login-funnel）', () => 
     expect(trackEvent).not.toHaveBeenCalledWith('generate_success', expect.anything())
   })
 
+  // 审查 r2：没有错误帧、但保存状态不是 ready（读取失败、仍在生成即截断）时不算成功
+  const partialStream = () =>
+    fetchMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'x-reading-id': 'r1' }),
+      body: new ReadableStream({
+        start(controller) {
+          controller.enqueue(
+            new TextEncoder().encode('data: {"type":"text-delta","id":"t","delta":"Partial"}\n\n'),
+          )
+          controller.close()
+        },
+      }),
+    })
+
+  it('部分正文、流无错误帧但读不到保存状态：不记成功', async () => {
+    window.history.replaceState(null, '', '/?unlock=tok')
+    vi.mocked(getReading).mockRejectedValue(new Error('offline'))
+    partialStream()
+    await mount()
+    await advance(0)
+    expect(trackEvent).not.toHaveBeenCalledWith('generate_success', expect.anything())
+  })
+
+  it('输出截断、保存状态一直是 generating：不记成功', async () => {
+    window.history.replaceState(null, '', '/?unlock=tok')
+    vi.mocked(getReading).mockResolvedValue({ status: 'generating', content: null } as never)
+    partialStream()
+    await mount()
+    await advance(10_000)
+    expect(trackEvent).not.toHaveBeenCalledWith('generate_success', expect.anything())
+  })
+
   it('支付回跳生成成功时不带 entry', async () => {
     await mount()
     await advance(0)
@@ -340,7 +374,7 @@ describe('未登录访客的注册赠送说明（unlock-login-funnel）', () => 
     await act(() => vi.dynamicImportSettled())
     // 破折号前是不换行空格，折行时留在上一行行尾
     expect(headline()?.textContent).toBe(
-      'First sign-up gets 15 credits\u00a0— this reading is free',
+      'Eligible first sign-ups get 15 credits\u00a0— so this reading is free',
     )
     expect(container.querySelector('[data-testid="reading-price"]')?.textContent).toContain(
       '10 credits $0.20\u00a0· Future readings use credits',

@@ -41,6 +41,11 @@ test.beforeAll(async () => {
   }
 })
 
+// 用例结束时页面可能还有被拦截、正在转发的报价请求：解除拦截并忽略它们，避免报「route.fetch: Test ended」
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+})
+
 test.afterAll(async () => {
   const sql = fixtureDb()
   try {
@@ -175,7 +180,7 @@ test('新访客登录并购买积分包后回到原结果页，自动开始生�
   await expect(card.getByRole('listitem').first()).toHaveText('Overview')
   // 未登录且注册赠送够付（unlock-login-funnel）：按钮为「免费获取」，价格仍显示
   await expect(
-    card.getByText('First sign-up gets 15 credits\u00a0— this reading is free'),
+    card.getByText('Eligible first sign-ups get 15 credits\u00a0— so this reading is free'),
   ).toBeVisible()
   await card.getByRole('button', { name: 'Get it free' }).click()
 
@@ -474,7 +479,7 @@ test('新访客从解锁登录页用邮箱验证码注册，回到结果页免�
   await page.getByRole('button', { name: 'Calculate' }).first().click()
   const card = page.getByTestId('reading-unlock')
   await expect(
-    card.getByText('First sign-up gets 15 credits\u00a0— this reading is free'),
+    card.getByText('Eligible first sign-ups get 15 credits\u00a0— so this reading is free'),
   ).toBeVisible()
   await expect(card.getByTestId('reading-price')).toContainText('10 credits')
   await card.getByRole('button', { name: 'Get it free' }).click()
@@ -484,7 +489,7 @@ test('新访客从解锁登录页用邮箱验证码注册，回到结果页免�
   await expect(page.getByTestId('unlock-sign-in')).toBeAttached()
   await expect(
     page.getByText(
-      'You get 15 credits on your first sign-up (once per email), so this reading is free.',
+      'Eligible first sign-ups get 15 credits (once per email; some email domains excluded), so this reading is free.',
     ),
   ).toBeVisible()
   await page.getByRole('button', { name: 'Continue with email' }).click()
@@ -673,6 +678,11 @@ test('从解锁卡进入的登录页保持两站各语言的前缀与品牌', as
       // 整页跳到本站、本语言的登录页，品牌是本站
       await expect(page).toHaveURL((url) => url.pathname === entry.login, { timeout: 30_000 })
       expect(new URL(page.url()).host, `${index} 站点`).toBe(new URL(origin(entry.site)).host)
+      // 第一跳的回跳地址就是发起解锁的工具页，带解锁令牌
+      const redirect = new URL(page.url()).searchParams.get('redirect') ?? ''
+      const back = new URL(redirect, origin(entry.site))
+      expect(decodeURI(back.pathname), `${entry.path} 回跳页`).toBe(entry.path)
+      expect(back.searchParams.get('unlock'), `${entry.path} 解锁令牌`).toBeTruthy()
       await expect(page.getByTestId('unlock-sign-in')).toBeAttached()
       await expect(page.locator('main > a').first(), `${entry.path} 品牌`).toHaveText(entry.brand)
       // 「已有账号？登录」后的注册链接保留同一语言前缀与回跳
@@ -680,9 +690,55 @@ test('从解锁卡进入的登录页保持两站各语言的前缀与品牌', as
       await expect(signIn).toBeEnabled()
       await signIn.click()
       const registerHref = await page.locator(`a[href*="register"]`).last().getAttribute('href')
-      expect(registerHref, `${entry.path} 注册链接`).toMatch(
-        new RegExp(`^${entry.login.replace('/login', '')}/register\\?redirect=`),
+      const register = new URL(registerHref ?? '', origin(entry.site))
+      expect(register.pathname, `${entry.path} 注册链接`).toBe(
+        entry.login.replace('/login', '/register'),
       )
+      // 注册链接带的回跳地址与登录页的完全一致（解析后比对，空值或改写都不通过）
+      expect(register.searchParams.get('redirect'), `${entry.path} 注册回跳`).toBe(redirect)
     }
+  }
+})
+
+// 审查 r2：赠送黑名单里的邮箱首次注册拿不到赠送（规则不变）。从解锁登录页注册后回到结果页，
+// 不自动生成、进入积分包；登录页文案已写明「符合条件」与「部分邮箱域名不参与」，没有对这类邮箱承诺
+test('赠送黑名单邮箱从解锁登录页注册：不到账、不自动生成，文案不对其承诺', async ({ page }) => {
+  test.setTimeout(120_000)
+  await stubTurnstile(page)
+  await enableReading(page)
+  await offlinePayPal(page, 'unused@example.com', [])
+  const generated: unknown[] = []
+  await page.route('**/api/readings', async (route) => {
+    generated.push(route.request().postDataJSON())
+    await route.abort()
+  })
+  const sql = fixtureDb()
+  try {
+    await sql`insert into setting (id, key, value) values (${newId()}, 'billing.signupBonusDomainBlacklist', ${sql.json(['blocked.example'])})
+      on conflict (key) do update set value = excluded.value`
+    const email = `unlock-blocked-${newId()}@blocked.example`
+    await page.goto(TOOL)
+    await fillDate(page, 'Date of birth', '1987-11-29')
+    await page.getByRole('button', { name: 'Calculate' }).first().click()
+    await page.getByTestId('reading-unlock').getByRole('button', { name: 'Get it free' }).click()
+    await expect(page).toHaveURL(/\/login\?redirect=/)
+    await expect(page.locator('main')).toContainText('some email domains excluded')
+    await page.getByRole('button', { name: 'Continue with email' }).click()
+    await page.getByLabel('Email', { exact: true }).fill(email)
+    await page.getByRole('button', { name: 'Send code' }).click()
+    await expect(page.getByLabel('Verification code')).toBeVisible({ timeout: 30_000 })
+    await page.getByLabel('Verification code').fill(await emailCode(email))
+    await page.getByTestId('unlock-sign-in').getByRole('button', { name: 'Sign in' }).click()
+
+    // 回到结果页：没有注册赠送，余额不够，显示积分包，不自动生成
+    await expect(page.getByTestId('reading-pack').first()).toBeVisible({ timeout: 30_000 })
+    expect(generated).toEqual([])
+    const grants =
+      await sql`select g.source from credit_grant g join "user" u on u.id = g.workspace_id
+      where u.email = ${email} and g.source = 'signup'`
+    expect(grants).toEqual([])
+  } finally {
+    await sql`delete from setting where key = 'billing.signupBonusDomainBlacklist'`
+    await sql.end()
   }
 })

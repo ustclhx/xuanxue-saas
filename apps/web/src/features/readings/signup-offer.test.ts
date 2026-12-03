@@ -80,6 +80,24 @@ describe('解锁漏斗文案（unlock-login-funnel）', () => {
     'zh-Hans': /足够时/,
     'zh-Hant': /足夠時/,
   }
+  // 赠送黑名单（后台 billing.signupBonusDomainBlacklist）里的邮箱拿不到赠送：承诺免费 / 自动生成的文案
+  // 要以「符合条件」为前提，并说明部分邮箱域名不参与（审查 r2）
+  const ELIGIBLE: Record<string, RegExp> = {
+    en: /eligible/i,
+    es: /cumples los requisitos/,
+    ja: /条件を満た/,
+    ko: /조건/,
+    'zh-Hans': /符合条件/,
+    'zh-Hant': /符合條件/,
+  }
+  const EXCLUDED: Record<string, RegExp> = {
+    en: /domains/,
+    es: /dominios/,
+    ja: /ドメイン/,
+    ko: /도메인/,
+    'zh-Hans': /域名/,
+    'zh-Hant': /網域/,
+  }
   const FREE_WORDS = /免费|免費|free|gratis|無料|무료/i
   const messages = (locale: string): Record<string, string> =>
     JSON.parse(
@@ -105,6 +123,23 @@ describe('解锁漏斗文案（unlock-login-funnel）', () => {
         'readings_unlock_register_hint',
       ])
         expect(all[key], `${key} 要写「每个邮箱一次」`).toMatch(ONCE[locale] ?? /$^/)
+      for (const key of [
+        'readings_unlock_free_headline',
+        'readings_unlock_free_note',
+        'readings_unlock_signin_free',
+        'readings_unlock_signin_bonus',
+        'readings_unlock_register_hint',
+      ])
+        expect(all[key], `${key} 要以「符合条件」为前提（黑名单邮箱拿不到赠送）`).toMatch(
+          ELIGIBLE[locale] ?? /$^/,
+        )
+      for (const key of [
+        'readings_unlock_free_note',
+        'readings_unlock_signin_free',
+        'readings_unlock_signin_bonus',
+        'readings_unlock_register_hint',
+      ])
+        expect(all[key], `${key} 要说明部分邮箱域名不参与赠送`).toMatch(EXCLUDED[locale] ?? /$^/)
       // 卡片上未登录且不够付时的说明：自动开始要以「积分足够」为条件
       expect(all.readings_unlock_signin_note, '「需要登录」说明的自动开始要写明积分足够时').toMatch(
         ENOUGH[locale] ?? /$^/,

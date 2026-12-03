@@ -297,7 +297,9 @@ function ReadingUnlockCard({
       trackEvent('generate_fail')
       return setPhase({ name: 'failed' })
     }
-    trackEvent('generate_success', fromLogin ? { entry: 'unlock' } : {})
+    // 只有保存状态明确为 ready 才算成功；读不到状态或仍在生成（截断）时不记成功，页面照常显示已输出的正文
+    if (settled?.status === 'ready')
+      trackEvent('generate_success', fromLogin ? { entry: 'unlock' } : {})
     const saved = settled?.status === 'ready' ? settled.content?.trim() : ''
     setPhase({ name: 'done', id, text: saved || result.text, emailed })
     void refresh()
