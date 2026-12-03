@@ -135,6 +135,26 @@ describe('黄历', () => {
     })
   })
 
+  it('清明与上巳同日时两个节日都返回，清明节只在交节日出现', () => {
+    // 1900–2100 年共 9 年清明与农历三月初三同日：1916、1954、1973、2011、2030、2049、2068、2079、2098
+    for (const date of [
+      { year: 2011, month: 4, day: 5 },
+      { year: 2049, month: 4, day: 4 },
+    ]) {
+      expect(almanacDay(date).festivals).toEqual([
+        { calendar: 'lunar', index: 3 },
+        { calendar: 'lunar', index: 4 },
+      ])
+    }
+    expect(almanacDay({ year: 2026, month: 4, day: 5 }).festivals).toEqual([
+      { calendar: 'lunar', index: 4 },
+    ])
+    expect(almanacDay({ year: 2026, month: 12, day: 22 }).festivals).toContainEqual({
+      calendar: 'lunar',
+      index: 10,
+    })
+  })
+
   it('精算时刻与历书日跨日时，逐日的交节标记和月表时刻一致', () => {
     const september = almanacMonth(1927, 9)
     expect(september.solarTerms[0]).toMatchObject({ index: 17, time: { day: 9 } })
