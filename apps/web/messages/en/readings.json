@@ -63,6 +63,5 @@
   "readings_unlock_signin_bonus": "New accounts get {bonus} credits. After signing up, you'll return to your results page and the reading starts automatically.",
   "readings_unlock_signin_plain": "Sign up or sign in to return to your results page. The reading starts automatically.",
   "readings_unlock_signin_email": "Continue with email",
-  "readings_unlock_signin_email_hint": "Enter your email for a 6-digit code. New here? We'll create your account automatically.",
   "readings_unlock_register_hint": "If you sign up with a password, your {bonus} credits arrive after you verify your email. Sign up with Google or an email code to get them right away."
 }

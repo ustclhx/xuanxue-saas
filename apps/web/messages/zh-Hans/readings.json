@@ -63,6 +63,5 @@
   "readings_unlock_signin_bonus": "新注册送 {bonus} 积分。注册后回到原页面自动生成。",
   "readings_unlock_signin_plain": "注册或登录后回到原页面自动生成。",
   "readings_unlock_signin_email": "使用邮箱继续",
-  "readings_unlock_signin_email_hint": "输入邮箱收 6 位验证码，未注册的邮箱会自动注册。",
   "readings_unlock_register_hint": "用密码注册需先验证邮箱，{bonus} 积分才会到账；用 Google 或邮箱验证码注册可立即到账。"
 }

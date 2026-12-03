@@ -37,8 +37,6 @@ describe('注册赠送是否够付这一份（openspec unlock-login-funnel 决�
 describe('解锁漏斗文案（unlock-login-funnel）', () => {
   const LOCALES = ['en', 'es', 'ja', 'ko', 'zh-Hans', 'zh-Hant']
   const FUNNEL = /^readings_unlock_(free|signin|register)_/
-  // 「6 位验证码」是验证码位数，不是赠送或价格
-  const DIGITS_ALLOWED = new Set(['readings_unlock_signin_email_hint'])
   const NEEDS_BONUS = [
     'readings_unlock_free_headline',
     'readings_unlock_signin_free',
@@ -50,7 +48,6 @@ describe('解锁漏斗文案（unlock-login-funnel）', () => {
     'readings_unlock_signin_plain',
     'readings_unlock_register_hint',
     'readings_unlock_signin_email',
-    'readings_unlock_signin_email_hint',
   ]
   const FREE_WORDS = /免费|免費|free|gratis|無料|무료/i
   const messages = (locale: string): Record<string, string> =>
@@ -64,8 +61,7 @@ describe('解锁漏斗文案（unlock-login-funnel）', () => {
       const keys = Object.keys(all).filter((key) => FUNNEL.test(key))
       expect(keys.length).toBeGreaterThan(0)
       for (const key of keys)
-        if (!DIGITS_ALLOWED.has(key))
-          expect(all[key], `${key} 写死了数字，改用 {bonus} / {credits}`).not.toMatch(/\d/)
+        expect(all[key], `${key} 写死了数字，改用 {bonus} / {credits}`).not.toMatch(/\d/)
       for (const key of NEEDS_BONUS) expect(all[key], key).toContain('{bonus}')
       for (const key of NOT_FREE) expect(all[key], `${key} 不能承诺免费`).not.toMatch(FREE_WORDS)
     })

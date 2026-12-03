@@ -22,6 +22,8 @@ import type { AuthUiOptions, LastLoginMethod } from '../../features/auth/options
 import { SignInFailure } from '../../features/auth/site-accounts.tsx'
 import { useTurnstile } from '../../features/auth/turnstile.tsx'
 import { useAuthRequest } from '../../features/auth/use-auth-request.ts'
+import { getUnlockSignIn } from '../../features/readings/readings.functions.ts'
+import { UnlockSignInPage } from '../../features/readings/unlock-sign-in.tsx'
 import { compactSearch, optionalString } from '../../features/routing/search.ts'
 import { authPageHead } from '../../features/seo/metadata.ts'
 import { m } from '../../paraglide/messages.js'
@@ -122,7 +124,19 @@ export const Route = createFileRoute('/(auth)/login')({
       error: optionalString(search.error),
       redirect: optionalString(search.redirect),
     }),
-  loader: () => getAuthUiOptions(),
+  // 项目改动：redirect 带详批解锁令牌时一并取解锁上下文（openspec unlock-login-funnel），失败按普通登录页
+  loaderDeps: ({ search }) => ({ redirect: search.redirect }),
+  loader: async ({ deps }) => {
+    const [options, unlock] = await Promise.all([
+      getAuthUiOptions(),
+      deps.redirect
+        ? getUnlockSignIn({ data: { redirect: deps.redirect, locale: getLocale() } }).catch(
+            () => null,
+          )
+        : null,
+    ])
+    return { ...options, unlock }
+  },
   head: () => authPageHead('/login', getLocale(), COPY.metaTitle),
   component: LoginPage,
 })
@@ -146,6 +160,18 @@ function LoginPage() {
   )
   const otherModes = modes.filter((m) => m !== mode)
   const hasAny = modes.length > 0 || options.oauth.length > 0
+  // 从解锁进入：先显示针对这份详批的注册界面，「已有账号？登录」后回到下面的原登录界面
+  const [signIn, setSignIn] = useState(false)
+  if (options.unlock && options.emailOtp && !signIn)
+    return (
+      <UnlockSignInPage
+        unlock={options.unlock}
+        options={options}
+        callbackError={callbackError}
+        emailForm={<OtpSignIn siteKey={options.turnstileSiteKey} />}
+        onSignIn={() => setSignIn(true)}
+      />
+    )
 
   return (
     <AuthLayout

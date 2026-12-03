@@ -63,6 +63,5 @@
   "readings_unlock_signin_bonus": "Las cuentas nuevas reciben {bonus} créditos. Al registrarte volverás a la página de resultados y la lectura empezará automáticamente.",
   "readings_unlock_signin_plain": "Regístrate o inicia sesión y volverás a la página de resultados; la lectura empezará automáticamente.",
   "readings_unlock_signin_email": "Continuar con correo",
-  "readings_unlock_signin_email_hint": "Escribe tu correo para recibir un código de 6 dígitos. ¿Eres nuevo? Creamos tu cuenta automáticamente.",
   "readings_unlock_register_hint": "Si te registras con contraseña, tus {bonus} créditos llegan después de verificar tu correo. Regístrate con Google o con un código por correo para recibirlos de inmediato."
 }

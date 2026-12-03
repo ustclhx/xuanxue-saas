@@ -63,6 +63,5 @@
   "readings_unlock_signin_bonus": "新註冊送 {bonus} 積分。註冊後回到原頁面自動生成。",
   "readings_unlock_signin_plain": "註冊或登入後回到原頁面自動生成。",
   "readings_unlock_signin_email": "使用電子郵件繼續",
-  "readings_unlock_signin_email_hint": "輸入電子郵件收 6 位驗證碼，未註冊的電子郵件會自動註冊。",
   "readings_unlock_register_hint": "用密碼註冊需先驗證電子郵件，{bonus} 積分才會入帳；用 Google 或電子郵件驗證碼註冊可立即入帳。"
 }

@@ -10,7 +10,7 @@ import {
   serializer,
 } from './billing-actions-helper.ts'
 import { fillDate } from './date-field.ts'
-import { emailLink, fixtureDb, login, PASSWORD, register } from './fixtures.ts'
+import { emailCode, emailLink, fixtureDb, login, PASSWORD, register } from './fixtures.ts'
 import { chooseOption } from './select.ts'
 import { stubTurnstile } from './turnstile.ts'
 
@@ -170,13 +170,19 @@ test('新访客登录并购买积分包后回到原结果页，自动开始生�
   await page.getByRole('button', { name: 'Calculate' }).first().click()
   const card = page.getByTestId('reading-unlock')
   // 每份详批 10 积分（2026-11-17「版本 A」），按 50 积分 $2.99 的积分包（2026-11-18「版本 B」）折算为 $0.60
-  await expect(card.getByText('10 credits', { exact: true })).toBeVisible()
+  await expect(card.getByTestId('reading-price')).toContainText('10 credits')
   await expect(card.getByTestId('reading-price')).toContainText('$0.60')
   await expect(card.getByRole('listitem').first()).toHaveText('Overview')
-  await card.getByRole('button', { name: /^AI reading · \d+ credits$/ }).click()
+  // 未登录且注册赠送够付（unlock-login-funnel）：按钮为「免费获取」，价格仍显示
+  await expect(card.getByTestId('reading-free-headline')).toBeVisible()
+  await card.getByRole('button', { name: 'Get it free' }).click()
 
-  // 未登录：本语言登录页，redirect 带签名的 unlock 参数
+  // 未登录：本语言登录页，redirect 带签名的 unlock 参数；已有账号的人切回原登录界面
   await expect(page).toHaveURL(/\/login\?redirect=%2Flife-path-number%3Funlock%3D/)
+  await expect(page.getByRole('heading', { name: 'Your full numerology reading' })).toBeVisible()
+  // 水合后页脚按钮才可用（邮箱入口按钮在水合前保持禁用）
+  await expect(page.getByRole('button', { name: 'Continue with email' })).toBeEnabled()
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   const form = page.getByRole('form', { name: 'Sign in with password' })
   await form.getByLabel('Email', { exact: true }).fill(email)
   await form.getByLabel('Password', { exact: true }).fill(PASSWORD)
@@ -379,11 +385,11 @@ test('新用户验证邮箱后经解锁卡登录回到结果页，首日共 20 �
   await page.goto(TOOL)
   await fillDate(page, 'Date of birth', '1987-11-29')
   await page.getByRole('button', { name: 'Calculate' }).first().click()
-  await page
-    .getByTestId('reading-unlock')
-    .getByRole('button', { name: /^AI reading · \d+ credits$/ })
-    .click()
+  await page.getByTestId('reading-unlock').getByRole('button', { name: 'Get it free' }).click()
   await expect(page).toHaveURL(/\/login\?redirect=/)
+  // 水合后页脚按钮才可用（邮箱入口按钮在水合前保持禁用）
+  await expect(page.getByRole('button', { name: 'Continue with email' })).toBeEnabled()
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   const form = page.getByRole('form', { name: 'Sign in with password' })
   await form.getByLabel('Email', { exact: true }).fill(email)
   await form.getByLabel('Password', { exact: true }).fill(PASSWORD)
@@ -435,4 +441,70 @@ test('已验证邮箱的用户只停留在公开结果页时，解锁卡报价�
   } finally {
     await sql.end()
   }
+})
+
+// unlock-login-funnel：未登录访客点「免费获取」→ 解锁登录页（Google 主按钮，邮箱收起）→ 邮箱验证码新注册
+// → 注册赠送与当天每日积分当场到账 → 回到结果页自动生成。直接打开的登录页不受影响。
+test('新访客从解锁登录页用邮箱验证码注册，回到结果页免费生成', async ({ page }) => {
+  await stubTurnstile(page)
+  await enableReading(page)
+  await offlinePayPal(page, 'unused@example.com', [])
+  const generated: unknown[] = []
+  await page.route('**/api/readings', async (route) => {
+    generated.push(route.request().postDataJSON())
+    await route.fulfill({
+      status: 200,
+      headers: {
+        'content-type': 'text/event-stream',
+        'x-reading-id': '01900000-0000-7000-8000-000000000004',
+      },
+      body: REPORT_STREAM,
+    })
+  })
+  const email = `unlock-otp-${newId()}@example.com`
+
+  await page.goto(TOOL)
+  await fillDate(page, 'Date of birth', '1987-11-29')
+  await page.getByRole('button', { name: 'Calculate' }).first().click()
+  const card = page.getByTestId('reading-unlock')
+  await expect(card.getByTestId('reading-free-headline')).toHaveText(
+    'New accounts get 15 credits — this reading is free',
+  )
+  await expect(card.getByTestId('reading-price')).toContainText('10 credits')
+  await card.getByRole('button', { name: 'Get it free' }).click()
+
+  await expect(page).toHaveURL(/\/login\?redirect=/)
+  await expect(page.getByTestId('unlock-sign-in')).toBeAttached()
+  await expect(
+    page.getByText('New accounts get 15 credits, so this reading is free.'),
+  ).toBeVisible()
+  await page.getByRole('button', { name: 'Continue with email' }).click()
+  await expect(page.getByLabel('Email', { exact: true })).toBeFocused()
+  await page.getByLabel('Email', { exact: true }).fill(email)
+  await page.getByRole('button', { name: 'Send code' }).click()
+  await page.getByLabel('Verification code').fill(await emailCode(email))
+  await page.getByTestId('unlock-sign-in').getByRole('button', { name: 'Sign in' }).click()
+
+  await expect(page.getByTestId('reading-stream').getByText('is a master number.')).toBeVisible({
+    timeout: 30_000,
+  })
+  expect(generated).toHaveLength(1)
+  const sql = fixtureDb()
+  try {
+    const grants = await sql`select g.source, g.amount from credit_grant g
+      join "user" u on u.id = g.workspace_id
+      where u.email = ${email} and g.source in ('signup', 'daily') order by g.source`
+    expect(grants).toEqual([
+      { source: 'daily', amount: 5 },
+      { source: 'signup', amount: 15 },
+    ])
+  } finally {
+    await sql.end()
+  }
+
+  // 直接打开的登录页仍是原样
+  await page.context().clearCookies()
+  await page.goto('/login')
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
+  await expect(page.getByTestId('unlock-sign-in')).toHaveCount(0)
 })

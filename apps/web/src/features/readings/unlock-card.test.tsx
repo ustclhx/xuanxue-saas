@@ -214,12 +214,115 @@ describe('解锁卡埋点', () => {
       'unlock_click',
       expect.objectContaining({ tool: KIND, locale: 'en' }),
     )
+    // 已登录的点击不计入「从解锁来」的漏斗
+    expect(vi.mocked(trackProductEvent).mock.calls[0]?.[1]).not.toHaveProperty('entry')
     expect(trackEvent).toHaveBeenCalledWith('paywall_view')
     expect(trackEvent).not.toHaveBeenCalledWith('generate_start')
 
     const pack = container.querySelector('[data-testid="reading-pack"]') as HTMLButtonElement
     await act(async () => pack.click())
     expect(trackEvent).toHaveBeenCalledWith('checkout_start', { plan: 'credits-100' })
+  })
+})
+
+describe('登录回跳后生成成功的 entry（unlock-login-funnel）', () => {
+  const stream = () =>
+    fetchMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'x-reading-id': 'r1' }),
+      body: new ReadableStream({
+        start(controller) {
+          controller.enqueue(
+            new TextEncoder().encode(
+              'data: {"type":"text-delta","id":"t","delta":"Text"}\n\ndata: {"type":"finish"}\n\n',
+            ),
+          )
+          controller.close()
+        },
+      }),
+    })
+
+  beforeEach(() => {
+    vi.mocked(trackEvent).mockClear()
+    vi.mocked(getReading).mockResolvedValue({ status: 'ready', content: 'Text' } as never)
+    balance = 100
+    stream()
+  })
+
+  it('登录回跳（没有 checkout 参数）自动生成成功时带 entry=unlock', async () => {
+    window.history.replaceState(null, '', '/?unlock=tok')
+    await mount()
+    await advance(0)
+    expect(trackEvent).toHaveBeenCalledWith('generate_success', { entry: 'unlock' })
+  })
+
+  it('支付回跳生成成功时不带 entry', async () => {
+    await mount()
+    await advance(0)
+    expect(trackEvent).toHaveBeenCalledWith('generate_success', {})
+  })
+})
+
+describe('未登录访客的注册赠送说明（unlock-login-funnel）', () => {
+  beforeEach(() => {
+    window.history.replaceState(null, '', '/')
+    window.sessionStorage.clear()
+    vi.mocked(trackProductEvent).mockClear()
+    vi.mocked(createReadingUnlock).mockResolvedValue({ token: 'tok' } as never)
+  })
+
+  const withOffer = (patch: Partial<ReadingOffer>) =>
+    vi.mocked(getReadingOffer).mockImplementation(async () => ({ ...offer(0), ...patch }))
+  const headline = () => container.querySelector('[data-testid="reading-free-headline"]')
+  const text = () => container.querySelector('[data-testid="reading-unlock"]')?.textContent ?? ''
+
+  it('赠送够付：主文案写赠送与免费，按钮「免费获取」，价格仍在按钮之前可见', async () => {
+    withOffer({ viewer: null, credits: 10, signupBonus: 15 })
+    await mount()
+    expect(headline()?.textContent).toBe('New accounts get 15 credits — this reading is free')
+    expect(button().textContent).toBe('Get it free')
+    const price = container.querySelector('[data-testid="reading-price"]')
+    expect(price?.textContent).toContain('10 credits')
+    expect(price?.textContent).toContain('Future readings use credits')
+    expect(
+      Boolean(price && price.compareDocumentPosition(button()) & Node.DOCUMENT_POSITION_FOLLOWING),
+    ).toBe(true)
+  })
+
+  it('价格高于赠送（后台调价）：不出现免费，与原样一致', async () => {
+    withOffer({ viewer: null, credits: 16, signupBonus: 15 })
+    await mount()
+    expect(headline()).toBeNull()
+    expect(text()).not.toMatch(/free/i)
+    expect(button().textContent).toBe('AI reading · 16 credits')
+  })
+
+  it('没有注册赠送时不出现免费', async () => {
+    withOffer({ viewer: null, credits: 10, signupBonus: 0 })
+    await mount()
+    expect(headline()).toBeNull()
+    expect(text()).not.toMatch(/free/i)
+  })
+
+  it('已登录（含积分不足）看到原样', async () => {
+    withOffer({ credits: 10, signupBonus: 15 })
+    await mount()
+    expect(headline()).toBeNull()
+    expect(button().textContent).toBe('AI reading · 10 credits')
+    expect(text()).not.toMatch(/free/i)
+  })
+
+  it('未登录点击记录 unlock_click 带 entry=unlock', async () => {
+    withOffer({ viewer: null, credits: 10, signupBonus: 15 })
+    const assign = vi.fn()
+    vi.stubGlobal('location', { ...window.location, assign, pathname: '/', search: '' })
+    await mount()
+    await act(async () => button().click())
+    expect(trackProductEvent).toHaveBeenCalledWith(
+      'unlock_click',
+      expect.objectContaining({ tool: KIND, entry: 'unlock' }),
+    )
   })
 })
 

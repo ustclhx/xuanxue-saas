@@ -25,6 +25,7 @@ import {
   type ReadingView,
 } from './readings.functions.ts'
 import { readingSite } from './release.ts'
+import { coversWithSignupBonus } from './signup-offer.ts'
 import { EMAIL_DELIVERY_HEADER, readReadingStream } from './stream.ts'
 import { readingTitle } from './title.ts'
 import { PAYMENT_POLL_DELAYS, peekUnlockToken, UNLOCK_PARAM, unlockReturnPath } from './unlock.ts'
@@ -416,6 +417,8 @@ function ReadingUnlockCard({
   )
   const price = headline === null ? null : displayPrice(headline, locale)
   const busy = phase.name === 'busy'
+  // 「免费获取」只给未登录访客，且赠送不少于当前价格（signup-offer.ts）；已登录与积分不足的人看到原样
+  const free = !offer.viewer && coversWithSignupBonus(offer.credits, offer.signupBonus)
   return (
     <section
       aria-labelledby="reading-unlock-title"
@@ -441,15 +444,36 @@ function ReadingUnlockCard({
           </blockquote>
         </figure>
       )}
-      <p className="m-0 flex flex-wrap items-baseline gap-x-2.5" data-testid="reading-price">
-        <span className="font-heading text-ink text-title">
-          {m.readings_unlock_credits({ credits: String(offer.credits) })}
-        </span>
-        {price && <span className={label}>{price.text}</span>}
-        {price?.reference && (
-          <span className={label}>{m.billing_cny_reference({ price: price.reference })}</span>
-        )}
-      </p>
+      {free ? (
+        // 未登录且注册赠送够付（openspec unlock-login-funnel；设计稿 SPEC 一）：主文案说这份免费，原价紧跟其后、在按钮上方
+        <div className="flex flex-col gap-1">
+          <p
+            data-testid="reading-free-headline"
+            className={cn(
+              'm-0 text-balance font-bold font-heading text-ink text-subtitle',
+              site === 'east' && 'break-keep',
+            )}
+          >
+            {keepDot(m.readings_unlock_free_headline({ bonus: String(offer.signupBonus) }))}
+          </p>
+          <p className={label} data-testid="reading-price">
+            {m.readings_unlock_credits({ credits: String(offer.credits) })}
+            {price && ` ${price.text}`}
+            {price?.reference && ` ${m.billing_cny_reference({ price: price.reference })}`}
+            {keepDot(` · ${m.readings_unlock_free_later()}`)}
+          </p>
+        </div>
+      ) : (
+        <p className="m-0 flex flex-wrap items-baseline gap-x-2.5" data-testid="reading-price">
+          <span className="font-heading text-ink text-title">
+            {m.readings_unlock_credits({ credits: String(offer.credits) })}
+          </span>
+          {price && <span className={label}>{price.text}</span>}
+          {price?.reference && (
+            <span className={label}>{m.billing_cny_reference({ price: price.reference })}</span>
+          )}
+        </p>
+      )}
       {phase.name === 'packs' ? (
         <PackChooser
           packs={offer.packs}
@@ -470,12 +494,14 @@ function ReadingUnlockCard({
             ? phase.label
             : phase.name === 'payment-pending'
               ? m.readings_unlock_payment_pending()
-              : // 付费只标在详批按钮上并写明积分数（specs/tool-directory「免费与付费标注」）；
-                // 积分数取本次报价（运行时价格），不写死
-                m.readings_unlock_cta({ credits: String(offer.credits) })}
+              : free
+                ? m.readings_unlock_free_cta()
+                : // 付费只标在详批按钮上并写明积分数（specs/tool-directory「免费与付费标注」）；
+                  // 积分数取本次报价（运行时价格），不写死
+                  m.readings_unlock_cta({ credits: String(offer.credits) })}
         </button>
       )}
-      <PhaseMessage phase={phase} signedIn={Boolean(offer.viewer)} onRetry={unlock} />
+      <PhaseMessage phase={phase} signedIn={Boolean(offer.viewer)} free={free} onRetry={unlock} />
       {note && (
         <p role="note" data-testid="reading-unlock-extra-note" className={cn(label, 'max-w-180')}>
           {note}
@@ -488,6 +514,9 @@ function ReadingUnlockCard({
     </section>
   )
 }
+
+/** 「·」前用不换行空格：换行时点留在上一行行尾（设计稿 SPEC 一） */
+const keepDot = (text: string) => text.replace(/ ·/g, '\u00a0·')
 
 // 设计稿 warm-refresh/ToolBazi.dc.html「完整分析」：解锁卡是结果区里的一个 surface 对象（14px 圆角、不画边框、不再反色），
 // 主按钮为文字色药丸；字号取营销作用域的角色类
@@ -521,10 +550,12 @@ export function ReadingComingSoon({ kind }: { kind: string }) {
 function PhaseMessage({
   phase,
   signedIn,
+  free,
   onRetry,
 }: {
   phase: Phase
   signedIn: boolean
+  free: boolean
   onRetry: () => void
 }) {
   const text =
@@ -543,7 +574,11 @@ function PhaseMessage({
       </div>
     )
   if (!signedIn && phase.name === 'idle')
-    return <p className={label}>{m.readings_unlock_signin_note()}</p>
+    return (
+      <p className={label}>
+        {free ? m.readings_unlock_free_note() : m.readings_unlock_signin_note()}
+      </p>
+    )
   return null
 }
 

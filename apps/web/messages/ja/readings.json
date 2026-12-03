@@ -63,6 +63,5 @@
   "readings_unlock_signin_bonus": "新規登録で{bonus}クレジット付与。登録後は結果ページに戻り、鑑定が自動で始まります。",
   "readings_unlock_signin_plain": "新規登録またはログイン後、結果ページに戻り、鑑定が自動で始まります。",
   "readings_unlock_signin_email": "メールで続ける",
-  "readings_unlock_signin_email_hint": "メールアドレスを入力すると6桁のコードが届きます。初めての方は、コードを入力するとアカウントが作成されます。",
   "readings_unlock_register_hint": "パスワードで登録した場合、{bonus}クレジットはメール認証後に付与されます。Googleかメールのコードで登録するとすぐに受け取れます。"
 }
