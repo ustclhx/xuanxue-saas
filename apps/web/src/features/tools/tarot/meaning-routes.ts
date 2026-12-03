@@ -128,6 +128,8 @@ export interface TarotMeaningContent {
   locale: TarotLocale
   title: string
   description: string
+  /** frontmatter 的 updated，作站点地图 lastmod */
+  updated?: string
 }
 
 /** 地图、OG 与页面 head 同用正文 frontmatter，避免导航名覆盖文章 Title。 */
@@ -135,6 +137,7 @@ export function tarotMeaningSeoPages(content: readonly TarotMeaningContent[], si
   return content.map((page) => ({
     path: tarotMeaningPath(page.slug, page.locale),
     title: page.title,
+    lastmod: page.updated,
     description: page.description,
     locale: page.locale,
     alternates: meaningAlternates(page.slug, site ?? tarotSite(page.locale)),

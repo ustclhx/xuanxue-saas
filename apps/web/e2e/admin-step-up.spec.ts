@@ -81,7 +81,8 @@ test('部分退款：填写金额后被要求验证，邮箱验证码通过后�
     const card = page.getByRole('article', { name: `Refund ${requestId}` })
     await expect(card.getByRole('button', { name: 'Approve full refund' })).toBeEnabled()
     await card.getByLabel('Review note').fill('Partial refund after step-up')
-    await card.getByLabel('Partial amount (USD cents)').fill('321')
+    // 部分退款金额按币种主单位输入、提交前换算为最小单位（#147）
+    await card.getByLabel('Partial amount (USD)').fill('3.21')
     await card.getByRole('button', { name: 'Approve partial refund' }).click()
 
     const dialog = page.getByRole('dialog', { name: "Confirm it's you" })
@@ -109,7 +110,7 @@ test('部分退款：填写金额后被要求验证，邮箱验证码通过后�
     })
     // 离线环境没有支付平台：重试越过了重新验证，止于退款服务的平台检查
     await expect(card).toContainText('BILLING_UNAVAILABLE')
-    await expect(card.getByLabel('Partial amount (USD cents)')).toHaveValue('321')
+    await expect(card.getByLabel('Partial amount (USD)')).toHaveValue('3.21')
     const [verified] =
       await sql`select meta->>'method' as method from audit_log where actor_user_id=${admin.userId} and action='admin.step_up.verified'`
     expect(verified?.method).toBe('email_otp')
@@ -117,11 +118,21 @@ test('部分退款：填写金额后被要求验证，邮箱验证码通过后�
       page.getByRole('status').filter({ hasText: /^Verified, \d+ min left$/ }),
     ).toBeVisible()
   } finally {
-    // 测试结束时仍在途的 GET 会让 route.fetch 抛「Test ended」，先撤掉拦截
-    await page.unrouteAll({ behavior: 'ignoreErrors' })
-    await sql`update plan set active=false where id=${plan}`
-    await sql`update plan_price set active=false where id=${price}`
-    await sql.end()
+    // 先停用夹具套餐（同一事务）：超时后页面已关闭时 unrouteAll 会抛错，不能让夹具积分包留在公开定价页上；
+    // 关连接与撤拦截各自保证执行
+    try {
+      try {
+        await sql.begin(async (tx) => {
+          await tx`update plan set active=false where id=${plan}`
+          await tx`update plan_price set active=false where id=${price}`
+        })
+      } finally {
+        await sql.end()
+      }
+    } finally {
+      // 测试结束时仍在途的 GET 会让 route.fetch 抛「Test ended」，再撤掉拦截
+      await page.unrouteAll({ behavior: 'ignoreErrors' })
+    }
   }
 })
 
