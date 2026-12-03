@@ -22,6 +22,7 @@ jobs:
     outputs:
       full: ${{ steps.full.outcome }}
       subject-chat: ${{ steps.subject-chat.outcome }}
+      pvuv: ${{ steps.pvuv.outcome }}
       chat-disconnect: ${{ steps.chat-disconnect.outcome }}
       agents: ${{ steps.agents.outcome }}
     # 服务与连接配置沿用 ci.yml/e2e-smoke；全量夹具要求独立库使用 xuanxue_wt_ 前缀。
@@ -77,6 +78,7 @@ jobs:
       # pvuv（replace-pvuv-with-template D5）：开发服务器启用 pvuv，两站各自的 site、敏感页不加载、每页最多一份 f.js、
       # 上报地址脱敏。下载真实 f.js，结果随 pvuv 发版变化，所以不进合并检查；上报在浏览器内拦截，不写入 pvuv 数据。
       - name: Run pvuv e2e
+        id: pvuv
         if: success() || failure()
         run: pnpm --filter @xuanxue/web exec playwright test -c playwright.pvuv.config.ts --reporter=github,html --output test-results/pvuv
         env:
@@ -310,7 +312,7 @@ jobs:
               missing='未运行'
               report_note='报告在 artifact 的 playwright-report/ 根目录（full）与同名子目录。'
             fi
-            steps_line=$(jq -r --arg missing "$missing" '(."e2e-full".outputs // {}) as $o | ["full", "subject-chat", "chat-disconnect", "agents"]
+            steps_line=$(jq -r --arg missing "$missing" '(."e2e-full".outputs // {}) as $o | ["full", "subject-chat", "pvuv", "chat-disconnect", "agents"]
               | map(. as $k | "\($k)=\(($o[$k] // "") | if . == "" then $missing else . end)") | join("，")' <<< "$JOB_RESULTS")
             printf '\ne2e-full 各步骤：%s。%s\n' "$steps_line" "$report_note" >> "$body_file"
           fi

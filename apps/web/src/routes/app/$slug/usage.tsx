@@ -86,7 +86,7 @@ function UsagePage() {
       {page.batches && (
         <SpacePanel title={m.billing_usage_batches()}>
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-body [&_td]:border-line [&_td]:border-b [&_td]:py-3 [&_th]:border-line [&_th]:border-b [&_th]:py-2 [&_th]:font-semibold [&_th]:text-ink-muted">
+            <table className="w-full text-left text-body [&_td]:border-line [&_td]:border-b [&_td]:px-3 [&_td]:py-3 [&_th]:border-line [&_th]:border-b [&_th]:px-3 [&_th]:py-2 [&_th]:font-semibold [&_th]:text-ink-muted">
               <thead>
                 <tr>
                   <th>{m.billing_usage_source()}</th>
@@ -124,12 +124,12 @@ function UsagePage() {
       )}
       <SpacePanel title={m.billing_usage_ledger()}>
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-body [&_td]:border-line [&_td]:border-b [&_td]:py-3 [&_th]:border-line [&_th]:border-b [&_th]:py-2 [&_th]:font-semibold [&_th]:text-ink-muted">
+          <table className="w-full text-left text-body [&_td]:border-line [&_td]:border-b [&_td]:px-3 [&_td]:py-3 [&_th]:border-line [&_th]:border-b [&_th]:px-3 [&_th]:py-2 [&_th]:font-semibold [&_th]:text-ink-muted">
             <thead>
               <tr>
                 <th>{m.billing_date()}</th>
                 <th>{m.billing_usage_type()}</th>
-                <th>{m.billing_usage_credits()}</th>
+                <th className="text-right">{m.billing_usage_credits()}</th>
                 <th>{m.billing_usage_reference()}</th>
                 <th>{m.billing_usage_batch()}</th>
               </tr>
@@ -139,15 +139,21 @@ function UsagePage() {
                 <tr key={item.id}>
                   <td className="whitespace-nowrap">{formatBillingDateTime(item.createdAt)}</td>
                   <td>{label(typeLabels, item.type)}</td>
-                  <td>
+                  <td className="text-right tabular-nums">
                     {item.delta > 0 ? '+' : ''}
                     {item.delta}
                   </td>
-                  <td>
+                  {/* 模板 0.13.0 表格规则：长引用用小号等宽字不折行，批次编号截断、完整值放在 title */}
+                  <td className="whitespace-nowrap font-mono text-caption">
                     {item.refType === 'daily' ? m.daily_credits_source() : item.refType}
                     {item.refType !== 'daily' && item.refId ? ` · ${item.refId}` : ''}
                   </td>
-                  <td>{item.grantId ?? '—'}</td>
+                  <td
+                    className="max-w-32 truncate font-mono text-caption"
+                    title={item.grantId ?? undefined}
+                  >
+                    {item.grantId ?? '—'}
+                  </td>
                 </tr>
               ))}
             </tbody>

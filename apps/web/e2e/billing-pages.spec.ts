@@ -349,7 +349,10 @@ test('用量页两张表在 390px 下于盒内横向滚动，页面本身不横�
     // 标题层级不跳级：页面 h1 之下两个分节标题是 h2
     await expect(page.getByRole('heading', { level: 2, name: 'Credit batches' })).toBeVisible()
     await expect(page.getByRole('heading', { level: 2, name: 'Credit ledger' })).toBeVisible()
+    // 项目：页面框架外层另有 main（含空间侧栏的 h2），层级只看正文区（最内层 main）
     const levels = await page
+      .locator('main')
+      .last()
       .locator('h1:visible, h2:visible, h3:visible, h4:visible, h5:visible, h6:visible')
       .evaluateAll((els) => els.map((el) => Number(el.tagName.slice(1))))
     expect(levels[0]).toBe(1)
@@ -408,12 +411,7 @@ test('用量页两张表在 390px 下于盒内横向滚动，页面本身不横�
 })
 
 test('用量页枚举值、日期与空间标签页标题跟随账号语言', async ({ page }) => {
-  // 断言模板自带的 en / zh 文案；衍生项目语言不同时跳过
-  const locales: readonly string[] = templateConfig.i18n.locales
-  test.skip(
-    !templateConfig.i18n.enabled || !locales.includes('zh'),
-    '需要启用多语言且包含 zh：用例断言的是模板自带的中英文文案',
-  )
+  // 项目：中文用已启用的 zh-Hans（项目没有 zh）；标签页标题带站点名（本地按西方站）
   const sql = fixtureDb()
   try {
     await simulateClientIp(page)
@@ -453,15 +451,16 @@ test('用量页枚举值、日期与空间标签页标题跟随账号语言', as
     const cases = [
       {
         locale: 'en',
-        title: / · Workspace$/,
+        title: 'Personal · Workspace | Arcanumber',
         batch: ['Admin grant', 'Active', 'Jan 1, 2030'],
         ledger: ['Grant', 'Usage'],
         // 日期按语言、固定 UTC，到分钟
         date: /^[A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d{2}\s[AP]M$/,
       },
       {
-        locale: 'zh',
-        title: / · 空间$/,
+        locale: 'zh-Hans',
+        // 本地 localhost 不是登记的站点，按语言取站名
+        title: 'Personal · 空间｜干支日',
         batch: ['管理员发放', '生效中', '2030年1月1日'],
         ledger: ['发放', '消耗'],
         date: /^\d{4}年\d{1,2}月\d{1,2}日 \d{2}:\d{2}$/,

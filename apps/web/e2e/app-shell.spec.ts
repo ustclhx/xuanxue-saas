@@ -3,6 +3,7 @@ import { expect, type Page, test } from '@playwright/test'
 import { newId } from '@xuanxue/shared'
 import templateConfig from '../../../template.config.ts'
 import { actor } from './billing-actions-helper.ts'
+import { removeModel, seedChatModel } from './chat-fixtures.ts'
 import {
   expectHeadingsWithoutSkips,
   fixtureDb,
@@ -320,19 +321,36 @@ test.describe('topbar 布局', () => {
     const base = `/app/${slug}`
     const missing = newId()
     const pages: { path: string; h1: string; status?: number }[] = [
-      { path: base, h1: 'Home' },
+      // 项目：空间概览的页面标题是空间名（SpacePage）
+      { path: base, h1: 'Personal' },
       { path: `/app/no-such-space-${missing}`, h1: 'Workspace not found', status: 404 },
     ]
-    if (templateConfig.ai.text.enabled)
+    let chatModelId: string | undefined
+    if (templateConfig.ai.text.enabled) {
+      // 项目：没有可用模型时对话列表换成空态，先给本空间准备一个夹具模型，用完停用
+      chatModelId = (await seedChatModel(slug)).modelId
+      // 模型列表经 KV 缓存（TTL 60 秒），刷新到列表出现（与 chat-fixtures.ts newConversation 相同）
+      await expect
+        .poll(
+          async () => {
+            await page.goto(`${base}/chat`)
+            return page.getByRole('button', { name: 'New chat' }).count()
+          },
+          { timeout: 90_000, intervals: [2_000, 5_000] },
+        )
+        .toBe(1)
       pages.push(
         { path: `${base}/chat`, h1: 'Chats' },
         { path: `${base}/chat/${missing}`, h1: 'Conversation not found', status: 404 },
         { path: `${base}/chat/context`, h1: 'Chat about this result' },
       )
+    }
+    // 项目：结账返回页是项目自己的 PayPal 确认页，标题为「Payment」；取消时回到账单页
     if (templateConfig.billing.enabled)
       pages.push(
-        { path: `${base}/billing-return?provider=stripe`, h1: 'Checkout return' },
-        { path: `${base}/billing-return?provider=stripe&canceled=true`, h1: 'Checkout return' },
+        { path: `${base}/billing-return?provider=stripe`, h1: 'Payment' },
+        // 项目：从账单页发起的取消直接回到账单页（billing-return.tsx beforeLoad）
+        { path: `${base}/billing-return?provider=stripe&canceled=true`, h1: 'Billing' },
       )
     const sql = fixtureDb()
     try {
@@ -368,6 +386,10 @@ test.describe('topbar 布局', () => {
         { path: `${base}/studio`, h1: 'Create' },
         { path: `${base}/studio/works`, h1: 'My works' },
       )
-    await expectSingleH1(page, pages)
+    try {
+      await expectSingleH1(page, pages)
+    } finally {
+      if (chatModelId) await removeModel(chatModelId)
+    }
   })
 })

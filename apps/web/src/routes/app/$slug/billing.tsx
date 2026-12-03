@@ -298,7 +298,7 @@ function BillingPage() {
       ).length > 1 && <p>{m.billing_overlap_notice()}</p>}
       {page.subscriptions.map((sub) => (
         <section key={sub.id} className="grid gap-3 rounded-xl border border-line bg-surface p-6">
-          <h3 className="font-semibold">{sub.name}</h3>
+          <h2 className="font-semibold">{sub.name}</h2>
           <p>
             {sub.provider} · {sub.status}
           </p>
@@ -355,9 +355,9 @@ function BillingPage() {
           id="credit-packs"
           className="grid gap-3 rounded-xl border border-line bg-surface p-6"
         >
-          <h3 id="subscriptions" className="font-semibold">
+          <h2 id="subscriptions" className="font-semibold">
             {m.billing_choose_plan_or_pack()}
-          </h3>
+          </h2>
           {/* 只有一个可用支付方式时不显示选择器，直接用它结账（design D5） */}
           {availableProviders > 1 && (
             <div className="grid gap-2">
@@ -500,7 +500,7 @@ function BillingPage() {
       />
       {owner && (
         <section className="grid gap-3">
-          <h3 className="font-semibold">{m.billing_payment_history()}</h3>
+          <h2 className="font-semibold">{m.billing_payment_history()}</h2>
           <p>{m.billing_cancel_refund_notice()}</p>
           <table>
             <thead>
@@ -525,7 +525,7 @@ function BillingPage() {
             </tbody>
           </table>
           {page.payments.length === 0 && <p>{m.billing_no_payments()}</p>}
-          <h3 className="font-semibold">{m.billing_refund_requests()}</h3>
+          <h2 className="font-semibold">{m.billing_refund_requests()}</h2>
           {page.refunds.map((refund) => (
             <p key={refund.id}>
               {date(refund.createdAt)} · {refund.status}

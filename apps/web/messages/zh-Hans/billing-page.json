@@ -1,4 +1,7 @@
 {
   "billing_page_daily_claimed_title": "今日已领取",
-  "billing_page_daily_claimed_desc": "今日已领取 {count} 每日积分。"
+  "billing_page_daily_claimed_desc": "今日已领取 {count} 每日积分。",
+  "billing_page_status_active": "生效中",
+  "billing_page_subscription": "订阅",
+  "billing_page_signup": "注册赠送"
 }

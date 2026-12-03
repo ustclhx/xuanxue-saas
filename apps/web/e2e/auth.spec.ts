@@ -195,7 +195,8 @@ test('注册时校验服务不可用：503 提示稍后重试，令牌被拒 403
   const accepted = await submitOnce()
   expect(accepted.request().headers()['x-turnstile-token']).toBe(DUMMY_TURNSTILE_TOKEN)
   expect(accepted.status()).toBe(200)
-  await expect(page).toHaveURL(APP_URL)
+  // 项目：注册成功后回首页（openspec user-auth「登录后的去向」），不进空间页
+  await expect(page).toHaveURL(HOME_URL)
   await expect
     .poll(() => siteverifyFixtureResults().slice(before))
     .toEqual(['network', 'http500', 'reject', true])
@@ -232,7 +233,8 @@ test('注册时校验服务挂起：8 s 超时后 9 s 内返回 503，按钮恢�
   const accepted = await submitOnce()
   expect(accepted.request().headers()['x-turnstile-token']).toBe(DUMMY_TURNSTILE_TOKEN)
   expect(accepted.status()).toBe(200)
-  await expect(page).toHaveURL(APP_URL)
+  // 项目：注册成功后回首页（openspec user-auth「登录后的去向」），不进空间页
+  await expect(page).toHaveURL(HOME_URL)
   await expect.poll(() => siteverifyFixtureResults().slice(before)).toEqual(['hang', true])
 })
 
