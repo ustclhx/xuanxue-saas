@@ -23,6 +23,7 @@ export default defineConfig({
   // 含 split-site-accounts 双 Host 流程（本地约 25–60 秒），总时限相应放宽
   globalTimeout: 300_000,
   reporter: [['list'], ['html', { open: 'never' }]],
+  // trace 默认关；smoke-theme-nav.spec 失败时保留（只含公开页）
   use: { ...base.use, trace: 'off', video: 'off', screenshot: 'off', serviceWorkers: 'block' },
   webServer: {
     ...(Array.isArray(base.webServer) ? base.webServer[0] : base.webServer),

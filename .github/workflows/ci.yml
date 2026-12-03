@@ -234,7 +234,7 @@ jobs:
           database: xuanxue_ci_e2e
       - name: Run local e2e smoke
         run: pnpm --filter @xuanxue/web test:e2e:smoke
-      # 只上传 HTML report；冒烟配置禁用 trace、video 和 screenshot，不上传服务器日志。
+      # 只上传 HTML report；冒烟配置禁用 trace、video 和 screenshot（只有 smoke-theme-nav 失败时保留 trace，只含公开页），不上传服务器日志。
       - uses: actions/upload-artifact@v6
         if: failure()
         with:

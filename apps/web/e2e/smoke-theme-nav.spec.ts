@@ -18,6 +18,9 @@ const option = (page: Page, value: string) =>
 const mobileNavPanel = (page: Page) =>
   page.locator('header').first().locator('details:not(details details)').last()
 /** 拦掉全部外部脚本：页面不水合，只剩服务端输出与 <head> 内联脚本（刚加载、脚本还没就绪的那段时间） */
+// 冒烟默认不录 trace；这份用例失败时保留，偶发失败能直接看当时的页面（只有公开页，不含账号与密钥）
+test.use({ trace: 'retain-on-failure' })
+
 const blockScripts = (page: Page) =>
   page.route('**/*', (route) =>
     route.request().resourceType() === 'script' ? route.abort() : route.continue(),
@@ -82,8 +85,9 @@ for (const [site, url] of [
 
       await summary.click()
       await expect(link).toBeVisible()
-      // 左侧页边（面板左右各缩进 12px、正文有 16px 页边），点不到链接
-      await page.mouse.click(4, 830)
+      // 点正文左上角的页边（面板左右各缩进 12px、正文有 16px 页边）：用元素点击而不是屏幕坐标，
+      // 点之前确认该点没有被面板、语言提示条等遮挡，被挡时直接报出遮挡的元素
+      await page.locator('#main').click({ position: { x: 4, y: 4 } })
       await expect(link).toBeHidden()
     })
 }
