@@ -1,10 +1,14 @@
 // @vitest-environment happy-dom
-import { THEME_STORAGE_KEY, themeInitScript } from '@xuanxue/ui'
+import { THEME_STORAGE_KEY } from '@xuanxue/ui'
+import { themeInitScript } from '@xuanxue/ui/project'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { SITE_THEME_DEFAULT_MARK, siteThemeScript } from './theme.ts'
 
 // 站点默认主题脚本（refresh-visual-system-warm D3）：与模板 themeInitScript 按 __root.tsx 中的顺序先后执行
 function boot(site: 'east' | 'west', systemDark: boolean) {
+  // 每次模拟新打开一页：项目首帧脚本在已有本页偏好时直接返回（路由水合时的重复执行）
+  document.documentElement.removeAttribute('data-theme-pref')
+  document.documentElement.removeAttribute('data-theme-ready')
   document.documentElement.setAttribute('data-site', site)
   document.documentElement.classList.remove('dark')
   window.matchMedia = ((query: string) => ({ matches: systemDark, media: query })) as never

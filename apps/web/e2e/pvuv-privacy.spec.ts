@@ -133,3 +133,30 @@ test('f.js 计数按实际文档归集：204 导航后同一文档的第二份�
     await silencePvuv(page)
   }
 })
+
+/**
+ * 计数只算主框架：只有同源 iframe 加载 f.js、主框架一次也没加载时，计数必须是 0
+ * （否则 DNT / GPC 等「不应加载」的场景会被 iframe 里的脚本误报为已加载）。
+ */
+test('f.js 计数只算主框架：同源 iframe 加载的不计入', async ({ page }) => {
+  const origin = 'https://fixture.example'
+  await page.route(`${origin}/**`, (route) => {
+    const path = new URL(route.request().url()).pathname
+    return route.fulfill({
+      status: 200,
+      contentType: 'text/html',
+      body:
+        path === '/frame'
+          ? '<!doctype html><script src="https://www.pvuv.ai/f.js?e2e-iframe=1"></script>'
+          : '<!doctype html><iframe src="/frame"></iframe>',
+    })
+  })
+  await page.route(/pvuv\.ai\/f\.js/, (route) =>
+    route.fulfill({ status: 200, contentType: 'text/javascript', body: '' }),
+  )
+  const counter = await countFjs(page)
+  const iframeScript = page.waitForRequest((request) => /e2e-iframe=1/.test(request.url()))
+  await page.goto(`${origin}/`)
+  await iframeScript
+  expect(fjsTotal(counter), '主框架的 f.js 请求次数').toBe(0)
+})

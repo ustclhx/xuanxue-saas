@@ -17,6 +17,8 @@ export interface ZodiacSeoEntry {
   readonly locale: string
   readonly key: string
   readonly title: string
+  /** 内容文件 frontmatter 的 updated，作站点地图 lastmod */
+  readonly updated?: string
   readonly description: string
 }
 
@@ -51,6 +53,7 @@ export function zodiacSeoPages(entries: readonly ZodiacSeoEntry[]): SeoPage[] {
         // 东方站根路径英文的语言归属站点是西方站，须显式声明
         ...(hubLocale === 'en' ? { site: 'east' as const } : {}),
         title: entry.title,
+        lastmod: entry.updated,
         description: entry.description,
         titleMain: zodiacHubTitle(hubLocale),
         parent: '/',
@@ -63,6 +66,7 @@ export function zodiacSeoPages(entries: readonly ZodiacSeoEntry[]): SeoPage[] {
       path: zodiacPath(locale, key),
       locale,
       title: entry.title,
+      lastmod: entry.updated,
       description: entry.description,
       titleMain: ZODIAC_SLUGS[locale][key],
       parent: hub,

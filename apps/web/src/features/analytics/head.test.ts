@@ -1,4 +1,4 @@
-import { themeInitScript } from '@xuanxue/ui'
+import { themeInitScript } from '@xuanxue/ui/project'
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('../seo/origin.functions.ts', () => ({

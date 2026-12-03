@@ -56,8 +56,9 @@
 - [x] 4.3 【Claude】按评测结果修订提示词：未达门槛时新建 `*.v5` 而不是改已录制评测的 v4 文件（v4 尚未上线时可直接改 v4 并重跑，以未进生产为准）；按 P95 输出 token 调整 `READING_MAX_OUTPUT_TOKENS`。验证：重跑 4.2 达到门槛（评委各维度 ≥ v3 − 0.1，2026-11-15 使用者决定放宽）
 - [x] 4.4 【用户】审阅每个组合至少 2 份 v4 样例（含边界样本），书面确认或提出修改。验证：确认记录在项目私有验收记录
 - [x] 4.5 【Codex，需用户批准】staging：如模型行 `maxOutputTokens` 低于 4.3 的上限则调高；后台把 4 种详批（八字、사주、紫微、数字命理；按语言共 6 个组合）的提示词版本切到 v4；每个组合用测试账号真实生成 1 份。验证：报告 ready、扣费等于设置积分、报告页目录含逐年小节、`reading.prompt_version` 为 v4；再切回默认并确认新报告恢复 v3、已生成 v4 报告不变
-- [ ] 4.6 【用户批准 → Codex】生产逐个详批切换到 v4（建议先八字 zh-Hant），观察两周 `readings.sections_incomplete` 与失败率；超过 design 决策 5 阈值时切回并向模板提出通用报告模块需求。验证：切换记录、观测数据与（如有）回滚记录写入私有验收记录
+- [x] 4.6 【用户批准 → Codex】生产逐个详批切换到 v4（建议先八字 zh-Hant），观察两周 `readings.sections_incomplete` 与失败率；超过 design 决策 5 阈值时切回并向模板提出通用报告模块需求。验证：切换记录、观测数据与（如有）回滚记录写入私有验收记录
   - 2026-11-27 台账核对：切换已完成——2026-11-16 生产八字（zh-Hant/zh-Hans）、사주、紫微、数字命理切到 v4；现状为八字与紫微中文的代码默认即 v4（设置留空），`saju-full.v4`、`numerology-full.v4` 由后台设置指定（后台 MCP 只读，私有验收目录 `openspec-ledger-20261127/`）。两周观察窗至 2026-11-30，生产详批量很少（近 7 天 1 次、成功率 1），观察结论待写入私有验收记录
+  - 2026-12-03 观察结论：11-16 至 12-02 生产详批生成 5 次、成功率 100%、无退款与章节不全；样本量小（5 次），无法检验「失败率高 3 个百分点」阈值，但无任何失败信号。继续用 v4，不回滚，不向模板提报告模块需求（技术主管同意）
 - [x] 4.7 【协调者】模板发布 R6 提示词评测后，按其升级说明迁移套件与评分标准并删除 `apps/web/scripts/eval-readings/`。验证：`pnpm eval:prompts`（或模板实际命令）能跑通本项目套件
   - （2026-11-16：模板 0.5.0（#167）已提供 `pnpm eval:prompts`（`packages/evals`），但本项目套件与评分标准尚未迁移，`apps/web/scripts/eval-readings/` 仍在）
   - 2026-11-16：迁移到模板 0.5.3 套件 `evals/readings/`（prepareOutput guard.v4、迁移的检查与评分标准、evaluateRun 整批门槛），旧 `apps/web/scripts/eval-readings/` 与 `eval:readings` 已删除。经使用者批准全量重录（pre-v4 $1.52 + v4 $1.71，上限 4.3 USD），回放 `pnpm eval:prompts --suite readings --baseline readings@pre-v4` 退出码 0，自动门槛全部 passed；证据在私有验收目录 `readings-prompt-v4/eval-0.5.3/`
