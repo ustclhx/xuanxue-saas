@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { templateConfig } from '../../server/template-config.ts'
-import { authLocaleRedirect } from './auth-locale.ts'
+import { authLocaleRedirect, loginLocation } from './auth-locale.ts'
 
 const EAST = 'https://ganjiday.com'
 const WEST = 'https://arcanumber.com'
@@ -47,5 +47,44 @@ describe('无前缀认证页的语言', () => {
     expect(
       authLocaleRedirect(new Request(`${EAST}/login`, { method: 'POST' }), templateConfig),
     ).toBeNull()
+  })
+})
+
+describe('loginLocation：服务端转登录页保留访客所在页面的语言与站点', () => {
+  const at = (origin: string, page: string | null, currentLocale = 'en', returnTo?: string) =>
+    loginLocation({
+      requestUrl: `${origin}/_serverFn/x`,
+      referer: page,
+      currentLocale,
+      returnTo,
+      config: templateConfig,
+    })
+  it.each([
+    [WEST, '/', '/login'],
+    [WEST, '/es/tarot', '/es/login'],
+    [EAST, '/', '/zh-hant/login'],
+    [EAST, '/zh-hant/八字排盤', '/zh-hant/login'],
+    [EAST, '/zh-hans', '/zh-hans/login'],
+    [EAST, '/ko', '/ko/login'],
+    [EAST, '/ja', '/ja/login'],
+  ])('%s 从 %s 跳转 → %s', (origin, page, expected) => {
+    // 客户端跳转时服务端函数请求带 x-page-path（路径）
+    expect(at(origin, encodeURI(page))).toBe(expected)
+    // 整页请求的 Referer（完整地址）同样处理
+    expect(at(origin, `${origin}${encodeURI(page)}`)).toBe(expected)
+  })
+  it('访客在应用区（无语言前缀）、跨站或没有来源时用本次请求的语言；东方站英文转繁中', () => {
+    expect(at(EAST, '/app/personal', 'ko')).toBe('/ko/login')
+    expect(at(EAST, `${WEST}/es`, 'ko')).toBe('/ko/login')
+    expect(at(EAST, null, 'en')).toBe('/zh-hant/login')
+    expect(at(WEST, null, 'es')).toBe('/es/login')
+  })
+  it('保留回跳地址', () => {
+    expect(at(EAST, '/ko', 'en', '/account')).toBe(
+      `/ko/login?redirect=${encodeURIComponent('/account')}`,
+    )
+    expect(at(EAST, '/', 'en', '/account')).toBe(
+      `/zh-hant/login?redirect=${encodeURIComponent('/account')}`,
+    )
   })
 })

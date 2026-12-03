@@ -25,7 +25,11 @@ export const Route = createFileRoute('/app/')({
       if (deps.buy && isRedirect(error)) {
         const search = new URLSearchParams({ buy: deps.buy })
         if (deps.returnTo) search.set('returnTo', deps.returnTo)
-        throw redirect({ to: '/login', search: { redirect: `/app?${search}` } })
+        // 沿用会话中间件算好的登录地址（保留语言与站点、不带查询，server/login-redirect.server.ts 的 loginRedirect），加回跳
+        throw redirect({
+          href: `${error.options.href}?redirect=${encodeURIComponent(`/app?${search}`)}`,
+          reloadDocument: true,
+        })
       }
       throw error
     })

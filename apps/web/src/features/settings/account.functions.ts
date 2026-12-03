@@ -1,10 +1,10 @@
-import { redirect } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest } from '@tanstack/react-start/server'
 import { listDeletionRefundReminders } from '@xuanxue/billing'
 import { supportEmail } from '@xuanxue/config'
 import { AppError } from '@xuanxue/shared'
 import { getLocale } from '../../paraglide/runtime.js'
+import { loginRedirect } from '../../server/login-redirect.server.ts'
 import { getWebRuntime } from '../../server/runtime.ts'
 import { templateConfig } from '../../server/template-config.ts'
 import { signupBonusConfig } from '../billing/signup-eligibility.ts'
@@ -12,7 +12,6 @@ import { readRequestSession } from '../i18n/session.server.ts'
 import { loadAccount } from './account.ts'
 
 /** 未登录时跳转的登录页（/login 由认证页面提供，登录后回到 /account） */
-export const ACCOUNT_LOGIN_HREF = `/login?redirect=${encodeURIComponent('/account')}`
 
 /**
  * 设置页数据：会话与封禁状态以数据库为准（requireFreshSession），未登录或已失效时跳转登录页。
@@ -44,7 +43,7 @@ export const getAccount = createServerFn({ method: 'GET' }).handler(async () => 
       signupBonusCredits: (await signupBonusConfig(db, user.id)).signupBonusCredits,
     }
   } catch (error) {
-    if (error instanceof AppError) throw redirect({ href: ACCOUNT_LOGIN_HREF })
+    if (error instanceof AppError) throw loginRedirect('/account')
     throw error
   }
 })

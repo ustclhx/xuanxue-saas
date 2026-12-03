@@ -331,7 +331,22 @@ export async function waitForPvuv(page: Page) {
  * 客户端跳转：页面里有指向该路径的站内链接时点它（TanStack Router 走 pushState），
  * 否则直接 pushState（f.js 包住了 pushState，同样把上一个地址记为 referrer）。
  */
-export async function clientNavigateTo(page: Page, pathAndQuery: string) {
+/**
+ * 未登录时进入需要登录的页面（应用区）会被转到登录页，且可能早于开始等待：目标地址或本站的登录页都算到达。
+ * 东方站没有无前缀的登录页（落到无前缀的 /login 说明转错了站或丢了语言，不算）。
+ */
+function isOwnLoginPage(url: URL) {
+  const eastHost = /(^|\.)ganjiday\.com$|^east\.localhost$/.test(url.hostname)
+  return eastHost
+    ? /^\/(zh-hant|zh-hans|ko|ja)\/login$/.test(url.pathname)
+    : /^(\/es)?\/login$/.test(url.pathname)
+}
+
+export async function clientNavigateTo(
+  page: Page,
+  pathAndQuery: string,
+  options: { orLogin?: boolean } = {},
+) {
   await page.evaluate((target) => {
     const url = new URL(target, location.href)
     const existing = [...document.querySelectorAll<HTMLAnchorElement>('a[href]')].find(
@@ -341,7 +356,12 @@ export async function clientNavigateTo(page: Page, pathAndQuery: string) {
     else window.history.pushState(window.history.state, '', url.href)
   }, pathAndQuery)
   const expected = new URL(pathAndQuery, 'http://x').pathname
-  await page.waitForURL((url) => url.pathname === decodeURI(expected) || url.pathname === expected)
+  await page.waitForURL(
+    (url) =>
+      url.pathname === decodeURI(expected) ||
+      url.pathname === expected ||
+      (options.orLogin === true && isOwnLoginPage(url)),
+  )
 }
 
 /** 走真实路由的客户端跳转（TanStack Router 在浏览器中挂在 self.__TSR_ROUTER__，同 pvuv.spec.ts）。 */
@@ -561,9 +581,11 @@ export const PVUV_SCENARIOS: readonly PvuvScenario[] = [
       await clientNavigateTo(page, `/reset-password?token=${fake.spaToken}`)
       await clientNavigateTo(page, '/pricing')
       await waitForPageview(captured, '/pricing')
+      // 未登录：应用区会转到本站带语言前缀的登录页，可能早于开始等待
       await clientNavigateTo(
         page,
         `/app/personal/billing-return?provider=paypal&token=${fake.appToken}`,
+        { orLogin: true },
       )
       await clientNavigateTo(page, `/s/sample/${fake.shareToken}`)
       await clientNavigateTo(page, '/')

@@ -1,5 +1,6 @@
 import { localeUrlSegment } from '@xuanxue/config'
 import { resolveSite, type SitesConfig } from '../site/site.ts'
+import { isAppAreaPath } from './app-area.ts'
 import { eastDefaultLocale } from './east-home.ts'
 import { localePrefix, prefixLocale } from './url-prefix.ts'
 
@@ -37,4 +38,42 @@ export function authLocaleRedirect(request: Request, config: SitesConfig): Respo
   if (site.id !== 'east' || config.sites.east.defaultLocale !== null) return null
   const location = `/${localeUrlSegment(eastDefaultLocale(config))}${url.pathname}${url.search}`
   return new Response(null, { status: 302, headers: { location } })
+}
+
+/**
+ * 服务端（会话中间件等）把未登录访客转到登录页的地址：保留访客当前所在页面的语言与站点。
+ * - 客户端跳转时，按访客最近完成导航的页面（PAGE_PATH_HEADER，否则 Referer）的语言前缀（无前缀为默认语言）；
+ * - Referer 缺失、跨站或在应用区（应用区不带语言前缀）时，用本次请求解析出的语言 `currentLocale`；
+ * - 东方站没有无前缀的英文认证页，按 authLocaleRedirect 同一规则转到东方站默认语言。
+ * 返回带语言前缀的完整路径，供 `redirect({ href })` 使用：客户端导航中 href 原样使用，不再经过语言改写。
+ */
+/** 服务端函数请求里访客最近一次完成导航的页面路径（src/start.ts 的客户端中间件写入，只用于推断语言） */
+export const PAGE_PATH_HEADER = 'x-page-path'
+
+export function loginLocation(input: {
+  requestUrl: string
+  /** 访客所在页面：PAGE_PATH_HEADER（路径）或 Referer（完整地址） */
+  referer: string | null
+  currentLocale: string
+  returnTo?: string | undefined
+  config: SitesConfig
+}): string {
+  const { config } = input
+  const request = new URL(input.requestUrl)
+  let locale = input.currentLocale
+  if (config.i18n.enabled && input.referer) {
+    try {
+      const referer = new URL(input.referer, request.origin)
+      if (referer.host === request.host && !isAppAreaPath(referer.pathname))
+        locale = prefixLocale(referer.pathname, config.i18n.locales) ?? config.i18n.defaultLocale
+    } catch {
+      // 无法解析的 Referer 按当前请求的语言处理
+    }
+  }
+  const query = input.returnTo ? `?redirect=${encodeURIComponent(input.returnTo)}` : ''
+  const prefix =
+    !config.i18n.enabled || locale === config.i18n.defaultLocale ? '' : localePrefix(locale)
+  const path = `${prefix}/login${query}`
+  const east = authLocaleRedirect(new Request(new URL(path, request.origin)), config)
+  return east?.headers.get('location') ?? path
 }
