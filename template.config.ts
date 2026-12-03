@@ -99,10 +99,14 @@ export default defineTemplateConfig({
     // 2026-12-03 pvuv 改用模板实现（replace-pvuv-with-template D7）后合并时的最终构建实测 352899 B（替换前 352731 B，+168 B，
     // 余量 601 B；自有实现早已按需分包，没有减少）。实测 × 1.003 向上取整到百位为 354000，比现值宽，
     // 所以预算不放宽、保持 353500；之后只许收紧。
+    // 2026-12-03 经 saas总管 批准上调到 354000，覆盖本次同步模板 0.14 和随后的解锁登录流失两件；之后首页再超一律先腾空间。
+    // 模板 0.14 给首页闭包带来：/app/$slug 标签页标题改走文案（app_document_title 六种语言）、后台用户 / 空间详情与 MCP 确认页
+    // 不存在时 404、结账返回与临时对话路由的顶部条声明；本地构建每页 +173 B（351608 → 351781），CI 实测 353567 B。
+    // 试过删掉项目用不到的两处顶部条声明，分包随之变化反而 +85 B，未采用。
     performance: {
       hydration: 'after-paint',
       criticalCss: 'used',
-      homeScriptGzipBudget: 353500,
+      homeScriptGzipBudget: 354000,
     },
   },
   // 站内链接规范（docs/seo-internal-linking.md）：未配置 seo.linking 时构建后链接图检查为 report（只报告）；
