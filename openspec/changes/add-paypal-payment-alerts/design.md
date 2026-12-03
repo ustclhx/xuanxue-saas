@@ -4,7 +4,7 @@
 
 ## D1 单独的每日触发
 
-新增 jobs 触发 `30 5 * * *`（核心任务 `paypal-unrecorded-scan`），production 与 staging 都加在各自档位之后，Node 调度同样注册。与十分钟组的补扣款不在同一次调用：补扣款的代码、令牌缓存、候选、名额与时限都不受影响。账号为 Workers Paid（每账号 1000 个 Cron 触发器；加入后 production 6 个、staging 5 个）。模板以后同步过来的每日告警渠道心跳不再占新触发，挂在每小时触发 `0 * * * *` 上、只在固定一小时执行。
+新增 jobs 触发 `30 5 * * *`（核心任务 `paypal-unrecorded-scan`），production 与 staging 都加在各自档位之后，Node 调度同样注册。与十分钟组的补扣款不在同一次调用：补扣款的代码、令牌缓存、候选、名额与时限都不受影响。账号为 Workers Paid（每账号 1000 个 Cron 触发器；加入后 production 6 个、staging 5 个）。模板以后同步过来的每日告警渠道心跳不再占新触发，挂在已有的每日维护触发 `0 3 * * *`（UTC 03:00）上执行。
 
 ## D2 只读扫描
 
