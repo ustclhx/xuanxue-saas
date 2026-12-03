@@ -69,6 +69,21 @@ describe('首屏前内联脚本', () => {
   })
 })
 
+describe('水合时补上系统配色变化', () => {
+  it('「跟随系统」时水合前系统从深色变浅色：主题切换挂载后按当前系统配色重设', () => {
+    mockSystemDark(true)
+    runInitScript()
+    const root = document.documentElement
+    expect(root.classList.contains('dark')).toBe(true)
+    // 水合前系统改成浅色：首帧脚本不监听系统配色
+    mockSystemDark(false)
+    expect(root.classList.contains('dark')).toBe(true)
+    render(<ThemeToggle labels={labels} />)
+    expect(root.classList.contains('dark')).toBe(false)
+    expect(root.getAttribute('data-theme-pref')).toBe('system')
+  })
+})
+
 describe('首帧脚本的选中标记与水合前点击', () => {
   it('写入 data-theme-pref；水合前点主题按钮立即保存并换色，水合后不再处理', () => {
     mockSystemDark(false)

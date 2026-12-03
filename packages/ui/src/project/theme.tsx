@@ -61,6 +61,8 @@ function subscribe(storageKey: string, onChange: () => void) {
     applyTheme(readTheme(storageKey))
     onChange()
   }
+  // 接管时按本页偏好与当前系统配色重设一次：「跟随系统」时水合前的系统配色变化由这里补上（首帧脚本不监听，省首页体积）
+  applyTheme(readTheme(storageKey))
   // 其他标签页改了偏好：以存储为准更新本页
   const onStorage = (event: StorageEvent) => {
     if (event.key !== storageKey) return
