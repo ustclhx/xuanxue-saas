@@ -31,12 +31,24 @@ test('韩语浏览器打开东方站根路径停在英文首页，禁用 JS 同�
   // 页头导航（refresh-visual-system-warm D7）：工具收进下拉，每日运势与定价是一级项
   await expect(links).toHaveText(['오늘의 운세', '요금제'])
   await navigation.locator('summary').click()
-  // 桌面导航的工具下拉（content-growth-v2-tools 决策 5，设计稿 Nav.dc.html，#294）：首页精选（主卡、季节位、副卡，最多 5 项）、
+  // 桌面导航的工具下拉（content-growth-v2-tools 决策 5，设计稿 Nav.dc.html，#294）：首页精选 5 项（主卡、季节位、副卡）、
   // 「역법과 띠」分组、末行「전체 도구」枢纽页；之后仍是一级项每日运势与定价。
-  // 按日期变化的只有两处：토정비결 在 12-01～02-28 是季节位（带年份小标、排在主卡之后），其余时间进副卡末位；
-  // 新工具的「새 도구」小标到期不渲染。去掉这两处变化后，其余链接的顺序固定
-  const texts = (await links.allTextContents()).map((text) => text.replace(/새 도구$/, ''))
-  expect(texts.filter((text) => !text.startsWith('토정비결'))).toEqual([
+  // 按日期变化的只有两处（featured.ts、east-content/tojeong/paths.ts）：토정비결 在 12-01～02-28 是季节位，排在主卡之后、
+  // 带「2027」小标，其余时间排在精选末位；新工具的「새 도구」小标到期不渲染
+  const SEASONAL = /^토정비결(?:\d{4})?$/
+  const items = await navigation.locator('a, p').evaluateAll((nodes) =>
+    nodes.map((node) => ({
+      tag: node.tagName.toLowerCase(),
+      text: (node.textContent ?? '').replace(/새 도구$/, ''),
+    })),
+  )
+  const texts = items.filter((item) => item.tag === 'a').map((item) => item.text)
+  // 恰好一条完整匹配的季节链接，只能在第 2 位（主卡之后）或第 5 位（精选末位）
+  const seasonal = texts.flatMap((text, index) => (SEASONAL.test(text) ? [index] : []))
+  expect(seasonal, texts.join(' | ')).toHaveLength(1)
+  expect([1, 4], texts.join(' | ')).toContain(seasonal[0])
+  // 去掉这一条后，其余链接整组精确比较（多出的 토정비결… 链接会留在这里使比较失败）
+  expect(texts.filter((_, index) => index !== seasonal[0])).toEqual([
     '만세력',
     '사주궁합',
     '띠궁합',
@@ -46,10 +58,11 @@ test('韩语浏览器打开东方站根路径停在英文首页，禁用 JS 同�
     '오늘의 운세',
     '요금제',
   ])
-  expect(texts.filter((text) => /^토정비결(?:\d{4})?$/.test(text))).toHaveLength(1)
-  expect(texts.indexOf(texts.find((text) => text.startsWith('토정비결')) ?? '')).toBeLessThan(5)
-  // 分组标题在「띠」之前；工具枢纽链接到本语言的全部工具页
-  await expect(navigation.locator('p', { hasText: '역법과 띠' })).toBeVisible()
+  // 分组标题紧接在 5 项精选之后、「띠」之前
+  const label = items.findIndex((item) => item.tag === 'p' && item.text === '역법과 띠')
+  expect(label, items.map((item) => item.text).join(' | ')).toBe(5)
+  expect(items[label + 1]).toEqual({ tag: 'a', text: '띠' })
+  // 工具枢纽链接到本语言的全部工具页
   await expect(navigation.locator('a[data-nav-hub]')).toHaveAttribute(
     'href',
     `/ko/${encodeURI('도구')}`,
