@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { hydrateRoot } from 'react-dom/client'
 import { renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { THEME_STORAGE_KEY } from '../src/index.ts'
@@ -23,6 +24,12 @@ function runInitScript() {
   new Function(themeInitScript())()
 }
 
+/** 模拟新打开一页：首帧脚本已有本页偏好时会直接返回（路由水合时的重复执行），新页面没有这些属性 */
+function newPage() {
+  document.documentElement.removeAttribute('data-theme-pref')
+  document.documentElement.removeAttribute('data-theme-ready')
+}
+
 beforeEach(() => {
   localStorage.clear()
   document.documentElement.className = ''
@@ -42,6 +49,7 @@ describe('首屏前内联脚本', () => {
     expect(document.documentElement.classList.contains('dark')).toBe(true)
 
     document.documentElement.className = ''
+    newPage()
     mockSystemDark(false)
     runInitScript()
     expect(document.documentElement.classList.contains('dark')).toBe(false)
@@ -55,6 +63,7 @@ describe('首屏前内联脚本', () => {
 
     mockSystemDark(true)
     localStorage.setItem(THEME_STORAGE_KEY, 'light')
+    newPage()
     runInitScript()
     expect(document.documentElement.classList.contains('dark')).toBe(false)
   })
@@ -86,32 +95,38 @@ describe('首帧脚本的选中标记与水合前点击', () => {
   })
 })
 
-describe('存储不可用与水合接手', () => {
-  it('存储被拒绝时首帧点击的选择在水合后保留，水合前后 aria-pressed 一致', async () => {
-    // 审查回归：存储拒绝时首帧点深色立即变暗，水合后跳回跟随系统
+describe('真实水合（保留服务端 DOM）', () => {
+  it('存储被拒绝、水合时首帧脚本被重新执行，选择仍保留且没有水合告警', async () => {
+    // 审查第 2 轮回归：路由水合时重新插入首帧脚本，旧脚本从存储读取失败后写回 system，覆盖已选深色；
+    // 首帧脚本写入的 aria-pressed 让 React 报属性水合告警
     mockSystemDark(false)
     const denied = () => {
       throw new DOMException('denied', 'SecurityError')
     }
     vi.stubGlobal('localStorage', { getItem: denied, setItem: denied, removeItem: denied })
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
     runInitScript()
-    const root = document.documentElement
-    const html = renderToString(<ThemeToggle labels={labels} />)
-    document.body.innerHTML = html
-    document.dispatchEvent(new Event('DOMContentLoaded'))
-    const early = (value: string) =>
-      document.querySelector(`[data-theme-option="${value}"]`)?.getAttribute('aria-pressed')
-    expect(early('system')).toBe('true')
-    ;(document.querySelector('[data-theme-option="dark"]') as HTMLElement).click()
-    expect(root.classList.contains('dark')).toBe(true)
-    expect(early('dark')).toBe('true')
-    expect(early('system')).toBe('false')
-
-    document.body.innerHTML = ''
-    render(<ThemeToggle labels={labels} />)
-    expect(screen.getByRole('button', { name: 'Dark' }).getAttribute('aria-pressed')).toBe('true')
-    expect(root.classList.contains('dark')).toBe(true)
-    expect(root.hasAttribute('data-theme-ready')).toBe(true)
+    const container = document.createElement('div')
+    container.innerHTML = renderToString(<ThemeToggle labels={labels} />)
+    document.body.append(container)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    const pressed = (value: string) =>
+      container.querySelector(`[data-theme-option="${value}"]`)?.getAttribute('aria-pressed')
+    // 按钮一出现就有选中语义（不等 DOMContentLoaded）
+    expect(pressed('system')).toBe('true')
+    ;(container.querySelector('[data-theme-option="dark"]') as HTMLElement).click()
+    expect(pressed('dark')).toBe('true')
+    // 路由水合时重新插入并执行首帧脚本：已有本页偏好，不按存储覆盖
+    runInitScript()
+    expect(document.documentElement.getAttribute('data-theme-pref')).toBe('dark')
+    await act(async () => {
+      hydrateRoot(container, <ThemeToggle labels={labels} />)
+    })
+    expect(pressed('dark')).toBe('true')
+    expect(pressed('system')).toBe('false')
+    expect(document.documentElement.classList.contains('dark')).toBe(true)
+    expect(errors).not.toHaveBeenCalled()
+    container.remove()
   })
 })
 

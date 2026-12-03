@@ -15,12 +15,14 @@ const DARK_QUERY = '(prefers-color-scheme: dark)'
  * 首屏前执行的内联脚本：读取偏好并给 <html> 设置 `dark` 类与 `data-theme-pref`（切换按钮的选中标记据此显示）。
  * 放在 <head> 中、样式表之前，且不依赖任何打包产物；读取失败（如禁用存储）时按跟随系统处理。
  * 项目改动：同时在 document 上委托 `[data-theme-option]` 的点击，页面脚本就绪（水合）前点主题按钮也立即生效；
- * 水合前同步按钮的 aria-pressed（DOM 就绪时与每次点击后）；水合后由 useTheme 处理，委托只在 <html> 没有
- * `data-theme-ready` 时动作。`data-theme-pref` 是本页的偏好状态：存储不可用时选择仍保留在本页（useTheme 读它）。
+ * 主题按钮一插入页面就同步 aria-pressed（菜单可能在 DOM 就绪前就打开），每次点击后再同步；水合后由 useTheme
+ * 处理，委托与同步只在 <html> 没有 `data-theme-ready` 时动作。`data-theme-pref` 是本页的偏好状态：存储不可用时
+ * 选择仍保留在本页（useTheme 读它）。路由水合时会重新插入本脚本：已有本页偏好时直接返回，不按存储覆盖、
+ * 不重复注册监听。
  */
 export function themeInitScript(storageKey: string = THEME_STORAGE_KEY): string {
   const key = JSON.stringify(storageKey)
-  return `(function(){var r=document.documentElement;function p(){if(r.hasAttribute('data-theme-ready'))return;var t=r.getAttribute('data-theme-pref');document.querySelectorAll('[data-theme-option]').forEach(function(b){b.setAttribute('aria-pressed',String(b.getAttribute('data-theme-option')===t))})}function a(t){t=t==='light'||t==='dark'?t:'system';r.classList.toggle('dark',t==='dark'||(t==='system'&&matchMedia(${JSON.stringify(DARK_QUERY)}).matches));r.setAttribute('data-theme-pref',t);p()}var t;try{t=localStorage.getItem(${key})}catch(e){}a(t);document.addEventListener('DOMContentLoaded',p);document.addEventListener('click',function(e){var b=e.target&&e.target.closest&&e.target.closest('[data-theme-option]');if(!b||r.hasAttribute('data-theme-ready'))return;var v=b.getAttribute('data-theme-option');try{v==='system'?localStorage.removeItem(${key}):localStorage.setItem(${key},v)}catch(e){}a(v)})})()`
+  return `(function(){var r=document.documentElement;if(r.hasAttribute('data-theme-pref'))return;function p(){if(r.hasAttribute('data-theme-ready'))return;var t=r.getAttribute('data-theme-pref');document.querySelectorAll('[data-theme-option]').forEach(function(b){var v=String(b.getAttribute('data-theme-option')===t);if(b.getAttribute('aria-pressed')!==v)b.setAttribute('aria-pressed',v)})}function a(t){t=t==='light'||t==='dark'?t:'system';r.classList.toggle('dark',t==='dark'||(t==='system'&&matchMedia(${JSON.stringify(DARK_QUERY)}).matches));r.setAttribute('data-theme-pref',t);p()}var t;try{t=localStorage.getItem(${key})}catch(e){}a(t);var o=new MutationObserver(function(){if(r.hasAttribute('data-theme-ready'))o.disconnect();else p()});o.observe(r,{childList:true,subtree:true});document.addEventListener('click',function(e){var b=e.target&&e.target.closest&&e.target.closest('[data-theme-option]');if(!b||r.hasAttribute('data-theme-ready'))return;var v=b.getAttribute('data-theme-option');try{v==='system'?localStorage.removeItem(${key}):localStorage.setItem(${key},v)}catch(e){}a(v)})})()`
 }
 
 function isTheme(value: unknown): value is Theme {
@@ -152,6 +154,8 @@ export function ThemeToggle({ labels, storageKey, className }: ThemeToggleProps)
           variant={hydrated && theme === value ? 'secondary' : 'ghost'}
           className={hydrated ? undefined : EARLY_PRESSED[value]}
           aria-pressed={hydrated ? theme === value : undefined}
+          // 首帧脚本在水合前写入 aria-pressed（服务端不输出）：只对这个有意改动的属性抑制水合告警
+          suppressHydrationWarning
           data-theme-option={value}
           onClick={() => setTheme(value)}
         >
