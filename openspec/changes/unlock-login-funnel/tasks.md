@@ -1,0 +1,49 @@
+# Tasks
+
+> 一个合并请求完成 1–7；8 为上线。负责人：主控（Claude）。设计稿确认后开始 3、4。
+
+## 1. 判定与数据
+
+- [ ] 1.1 `features/readings/signup-offer.ts`：`coversWithSignupBonus`，单测边界（相等、差一、赠送 0、价格 0）
+- [ ] 1.2 `ReadingOffer.signupBonus`；`/dev/readings` 演示数据覆盖免费、赠送不足、已登录三态
+- [ ] 1.3 解锁令牌 `intent`（缺省 reading）；`ask-ai-entry.tsx` 签发 `chat`；旧令牌兼容测试
+
+## 2. 解锁上下文
+
+- [ ] 2.1 `getUnlockSignIn({ redirect, locale })`：回跳校验、验签、排除 chat、读运行时价格；失败返回 null；单测含篡改、过期、chat、调价
+
+## 3. 解锁卡
+
+- [ ] 3.1 未登录且 covers 时的主文案、按钮、次要价格行；其他情况不变；组件测试
+- [ ] 3.2 本地构建实测首页闭包 gzip ≤ 353500，不放宽预算
+
+## 4. 登录与注册页
+
+- [ ] 4.1 `login.tsx` 接入点（loaderDeps、loader、条件渲染、注册链接带 redirect）
+- [ ] 4.2 项目组件 `UnlockSignIn`：标题、副标题、Google 主按钮、邮箱收起→验证码、「已有账号？登录」
+- [ ] 4.3 `OAuthButton` 可选 `variant`（默认不变）；导出 `OtpSignIn`
+- [ ] 4.4 `register.tsx`：登录链接带 redirect；解锁上下文下的验证邮箱提示
+- [ ] 4.5 无令牌 / 篡改 / 过期 / chat 时与主分支截图一致
+
+## 5. 埋点
+
+- [ ] 5.1 `AnalyticsProps.entry`；`unlock_click` 未登录 `entry=unlock`
+- [ ] 5.2 `sign_up`：`getOAuthState().callbackURL` 或同源 `Referer` 取令牌验签 → 队列字段 `entry` → jobs 写 Plausible 属性；测试含伪造、chat
+- [ ] 5.3 `generate_success`：登录回跳后自动生成成功带 `entry=unlock`；AI 对话为 `(none)`
+- [ ] 5.4 `docs/analytics.md` 写明 `entry` 口径与筛选方法
+
+## 6. 文案
+
+- [ ] 6.1 6 个目录的新文案（数字全用占位符）；Gemini 顾问改；非中文回译核对，记录在私有验收目录
+- [ ] 6.2 守卫测试：新键不含阿拉伯数字；所有详批默认价格 ≤ 注册赠送
+
+## 7. 验证
+
+- [ ] 7.1 `pnpm check`、`typecheck`、`check:deps`、`test`、`build` 全绿
+- [ ] 7.2 e2e `reading-unlock.spec.ts` 更新并加「未登录→解锁登录页→验证码新注册→回跳生成」
+- [ ] 7.3 两站、手机与桌面、深浅色截图交设计师验收
+
+## 8. 上线（协调者）
+
+- [ ] 8.1 `growth:provision --env production --only plausible` 预览后 apply 放行 `entry`
+- [ ] 8.2 staging 验收后发布生产，回报上线日期
