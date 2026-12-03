@@ -151,7 +151,7 @@ SSH 或 RPC 不可用时，按以下步骤在 Plausible 实例后台手工开通
 
 xuanxue 生产发布对 ganjiday.com 与 arcanumber.com 各运行一次。
 
-pvuv 同样由 `check-wrangler-envs` 校验映射格式和环境间 site ID 隔离。`check-site-isolation` 按访问域名核对 `#xuanxue-pvuv` 解析出的 site，期望为空时不得有该配置，同一页面发现两个 pvuv 脚本时也报错。
+pvuv 同样由 `check-wrangler-envs` 校验映射格式和环境间 site ID 隔离。`check-site-isolation` 只读服务端输出的 head：按访问域名核对 `#xuanxue-pvuv` 解析出的 site，期望为空时不得有该配置，head 里出现两个 pvuv 脚本来源时也报错；生产流水线对两站分别执行。客户端插入的 `f.js` 它数不到，由 `scripts/check-pvuv-single-loader.mjs`（源码里只有 `features/analytics` 一个加载器）和浏览器用例（本机 `playwright.pvuv.config.ts`、生产只读 `e2e/production/pvuv-privacy.spec.ts`，每页数 `f.js`）确认。
 
 新项目的 staging `APP_URL` 默认是 `https://staging.<域名>`，部署前改成实际地址，否则门禁会失败。selfhost 的部署流程尚未接入这个脚本（它从 `wrangler.jsonc` 读取期望值）。
 

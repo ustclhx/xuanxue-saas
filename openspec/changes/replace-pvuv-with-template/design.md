@@ -24,7 +24,7 @@ site id 以 2026-12-03 生产页面上 f.js 的 `data-site` 为准（西方站 `
 
 ## D5 e2e 组织
 
-`e2e/pvuv-privacy.spec.ts` 需要配置了 pvuv 的 dev 服务器，从默认配置移到 `playwright.pvuv.config.ts`（与模板 `pvuv.spec.ts` 一起），默认配置加 `testIgnore`。该配置下载真实 f.js，不进合并检查，进夜间检查；本 change 验收手动跑一次。生产只读 `e2e/production/pvuv-privacy.spec.ts` 不变，随生产部署跑。
+`e2e/pvuv-privacy.spec.ts` 需要配置了 pvuv 的 dev 服务器，从默认配置移到 `playwright.pvuv.config.ts`（与模板 `pvuv.spec.ts` 一起，只匹配 `e2e/` 顶层这两份），默认配置加 `testIgnore`。生产只读用例不设 `PRODUCTION_URL` 时跳过；`scripts/check-playwright-local.mjs` 用 `--list` 核对本地配置不会列出 `e2e/production/` 与 `e2e/staging/` 下的用例。该配置下载真实 f.js，不进合并检查，进夜间检查；本 change 验收手动跑一次。生产只读 `e2e/production/pvuv-privacy.spec.ts` 不变，随生产部署跑。
 
 ## D6 隐私政策
 
@@ -32,7 +32,11 @@ site id 以 2026-12-03 生产页面上 f.js 的 `data-site` 为准（西方站 `
 
 ## D7 预算
 
-首页脚本 `homeScriptGzipBudget` = 替换后 CI 实测 × 1.05 向上取整。
+首页脚本预算不得高于替换前的 353,500 B。替换后 CI 实测 353,006 B（替换前 352,731 B，+275 B）；按「实测 × 1.003 向上取整到百位」是 354,100 B，会放宽，所以保持 353,500 B，不专门为此减包。以后有确实多余的代码能减，就按减后的 CI 实测向上取整到百位收紧。
+
+## D8 上报地址的参数白名单
+
+上报地址的查询参数只允许 `utm_source`、`utm_medium`、`utm_campaign`、`utm_term`、`utm_content`，以及一个批准的固定例外 `__pvhp=1`：f.js 用它识别爬虫，值固定、不含个人信息，旧实现同样保留。代码（`pvuv-rewrite.ts` 的 `PVUV_KEPT_QUERY_PARAMS`）、浏览器用例的核对规则（`e2e/pvuv-privacy.ts`）与本节是同一条规则；地址一律不带片段。
 
 ## 回滚
 

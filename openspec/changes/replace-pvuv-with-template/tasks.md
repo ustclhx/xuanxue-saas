@@ -31,15 +31,15 @@
 ## 5. 文档与隐私政策
 
 - [x] 5.1 `docs/runbooks/pvuv-fjs.md`、`docs/analytics.md`
-- [ ] 5.2 七份 `privacy.mdx`（主人定稿后）
+- [x] 5.2 七份 `privacy.mdx`（主人定稿；更新日期上线当天填）
 
 ## 6. 验收（本地）
 
 - [x] 6.1 `pnpm check`、`typecheck`、`check:deps`、`check:singletons`、`test`、`build` 全绿
 - [ ] 6.2 生产构建预渲染首页含一个 `#xuanxue-pvuv`，staging 构建不含
-- [ ] 6.3 手动跑 `playwright.pvuv.config.ts` 全过，结果写进合并请求
+- [ ] 6.3 手动跑 `playwright.pvuv.config.ts` 全过，结果写进合并请求（含两站完整浏览流程、邮箱验证与注册页落地、上报 site 与地址规则核对）
 - [x] 6.4 main 对比本分支 f.js 插入时机（各 5 次中位数）写进合并请求
-- [ ] 6.5 CI 实测首页包 × 1.05 写进 `homeScriptGzipBudget`
+- [x] 6.5 首页预算按 D7：CI 实测 353,006 B，保持 353,500 B，更新注释
 
 ## 7. 上线
 

@@ -2,10 +2,12 @@ import { expect, type Page, test } from '@playwright/test'
 import {
   capturePvuv,
   countFjs,
+  expectCleanReports,
   expectNoDrops,
   expectNoLeak,
   expectSingleFjs,
   fakeValues,
+  fjsTotal,
   flushPvuv,
   PVUV_SCENARIOS,
   reportedAddresses,
@@ -76,13 +78,12 @@ for (const host of ['arcanumber.com', 'ganjiday.com'])
           await expect.poll(() => reportedAddresses(captured).length).toBeGreaterThan(0)
           await expectSingleFjs(page, fjsRequests)
         } else {
-          expect(fjsRequests(), 'f.js 请求次数').toBe(0)
+          expect(fjsTotal(fjsRequests), 'f.js 请求次数').toBe(0)
           expect(captured).toEqual([])
         }
         expect(unproxied, '站点请求必须经本地代理，不能直连生产').toEqual([])
         expectNoLeak(captured, fake)
-        for (const address of reportedAddresses(captured))
-          expect(address).not.toMatch(/[?#](?!utm_)/)
+        expectCleanReports(captured, origin)
       } finally {
         await silencePvuv(page)
       }
