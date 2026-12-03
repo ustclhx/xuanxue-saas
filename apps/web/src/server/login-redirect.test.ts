@@ -195,11 +195,17 @@ describe('转登录页的写法', () => {
   it('仓库里没有未本地化的登录页跳转', () => {
     const all = [...files(SRC), ...files(PLUGINS)]
     const sources = new Map(all.map((path) => [path, readFileSync(path, 'utf8')]))
-    // 常量可能从别的文件导入：先合并所有文件的定义
+    // 只有写着 '/login' 的文件、或导入了这些文件所导出名字的文件才可能违规：先按文本筛，再解析语法树
+    // （全部解析在 CI 上要 5 秒以上）
+    const declaring = [...sources].filter(([, source]) => source.includes('/login'))
     const shared = new Map<string, Node[]>()
-    for (const source of sources.values()) collectDefinitions(parseSource(source), shared, true)
+    for (const [, source] of declaring) collectDefinitions(parseSource(source), shared, true)
+    const names = [...shared.keys()]
+    const candidates = [...sources].filter(
+      ([, source]) => source.includes('/login') || names.some((name) => source.includes(name)),
+    )
     const problems: string[] = []
-    for (const [path, source] of sources) {
+    for (const [path, source] of candidates) {
       const file = relative(join(SRC, '..'), path)
       if (ALLOWED.has(file)) continue
       for (const problem of loginRedirectProblems(source, shared))
