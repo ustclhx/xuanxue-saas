@@ -1,4 +1,4 @@
-import { useCallback, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import { cn } from '../lib/utils.ts'
 import { Button } from './button.tsx'
 
@@ -14,11 +14,14 @@ export const THEME_STORAGE_KEY = 'theme'
 const DARK_QUERY = '(prefers-color-scheme: dark)'
 
 /**
- * 首屏前执行的内联脚本：读取偏好并给 <html> 设置 `dark` 类。
+ * 首屏前执行的内联脚本：读取偏好并给 <html> 设置 `dark` 类与 `data-theme-pref`（切换按钮的选中标记据此显示）。
  * 放在 <head> 中、样式表之前，且不依赖任何打包产物；读取失败（如禁用存储）时按跟随系统处理。
+ * 项目改动：同时在 document 上委托 `[data-theme-option]` 的点击，页面脚本就绪（水合）前点主题按钮也立即生效；
+ * 水合后由 useTheme 处理，委托只在 <html> 没有 `data-theme-ready` 时动作。
  */
 export function themeInitScript(storageKey: string = THEME_STORAGE_KEY): string {
-  return `(function(){var t;try{t=localStorage.getItem(${JSON.stringify(storageKey)})}catch(e){}var d=t==='dark'||(t!=='light'&&matchMedia(${JSON.stringify(DARK_QUERY)}).matches);document.documentElement.classList.toggle('dark',d)})()`
+  const key = JSON.stringify(storageKey)
+  return `(function(){var r=document.documentElement;function a(t){t=t==='light'||t==='dark'?t:'system';r.classList.toggle('dark',t==='dark'||(t==='system'&&matchMedia(${JSON.stringify(DARK_QUERY)}).matches));r.setAttribute('data-theme-pref',t)}var t;try{t=localStorage.getItem(${key})}catch(e){}a(t);document.addEventListener('click',function(e){var b=e.target&&e.target.closest&&e.target.closest('[data-theme-option]');if(!b||r.hasAttribute('data-theme-ready'))return;var v=b.getAttribute('data-theme-option');try{v==='system'?localStorage.removeItem(${key}):localStorage.setItem(${key},v)}catch(e){}a(v)})})()`
 }
 
 function isTheme(value: unknown): value is Theme {
@@ -37,6 +40,7 @@ function readTheme(storageKey: string): Theme {
 function applyTheme(theme: Theme) {
   const dark = theme === 'dark' || (theme === 'system' && matchMedia(DARK_QUERY).matches)
   document.documentElement.classList.toggle('dark', dark)
+  document.documentElement.setAttribute('data-theme-pref', theme)
 }
 
 // 同一页面内的订阅者（storage 事件只在其他标签页触发）
@@ -93,7 +97,22 @@ export type ThemeToggleProps = {
 
 const noopSubscribe = () => () => {}
 
-/** 浅色 / 深色 / 跟随系统 三选一的切换按钮组；水合前禁用，避免点击丢失 */
+/**
+ * 水合前的选中标记：由首帧脚本写在 <html> 上的 `data-theme-pref` 决定（与 secondary 变体同样的底色），
+ * 不显示服务端快照的「跟随系统」。类名逐项写全，供 Tailwind 扫描。
+ */
+const EARLY_PRESSED: Record<Theme, string> = {
+  light:
+    'in-data-[theme-pref=light]:text-foreground in-data-[theme-pref=light]:before:bg-tint in-data-[theme-pref=light]:before:ring-1 in-data-[theme-pref=light]:before:ring-tint',
+  dark: 'in-data-[theme-pref=dark]:text-foreground in-data-[theme-pref=dark]:before:bg-tint in-data-[theme-pref=dark]:before:ring-1 in-data-[theme-pref=dark]:before:ring-tint',
+  system:
+    'in-data-[theme-pref=system]:text-foreground in-data-[theme-pref=system]:before:bg-tint in-data-[theme-pref=system]:before:ring-1 in-data-[theme-pref=system]:before:ring-tint',
+}
+
+/**
+ * 浅色 / 深色 / 跟随系统 三选一的切换按钮组。项目改动：水合前不禁用、选中标记由首帧脚本决定，
+ * 点击由 themeInitScript 的委托处理；水合后标记 `data-theme-ready`，改由 React 状态处理。
+ */
 export function ThemeToggle({ labels, storageKey, className }: ThemeToggleProps) {
   const { theme, setTheme } = useTheme(storageKey)
   const hydrated = useSyncExternalStore(
@@ -101,6 +120,9 @@ export function ThemeToggle({ labels, storageKey, className }: ThemeToggleProps)
     () => true,
     () => false,
   )
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme-ready', '')
+  }, [])
   return (
     <fieldset
       aria-label={labels.group}
@@ -116,9 +138,9 @@ export function ThemeToggle({ labels, storageKey, className }: ThemeToggleProps)
           key={value}
           type="button"
           size="sm"
-          variant={theme === value ? 'secondary' : 'ghost'}
-          aria-pressed={theme === value}
-          disabled={!hydrated}
+          variant={hydrated && theme === value ? 'secondary' : 'ghost'}
+          className={hydrated ? undefined : EARLY_PRESSED[value]}
+          aria-pressed={hydrated ? theme === value : undefined}
           data-theme-option={value}
           onClick={() => setTheme(value)}
         >

@@ -25,6 +25,8 @@ function runInitScript() {
 beforeEach(() => {
   localStorage.clear()
   document.documentElement.className = ''
+  document.documentElement.removeAttribute('data-theme-pref')
+  document.documentElement.removeAttribute('data-theme-ready')
 })
 
 afterEach(() => {
@@ -57,6 +59,32 @@ describe('首屏前内联脚本', () => {
   })
 })
 
+describe('首帧脚本的选中标记与水合前点击', () => {
+  it('写入 data-theme-pref；水合前点主题按钮立即保存并换色，水合后不再处理', () => {
+    mockSystemDark(false)
+    localStorage.setItem(THEME_STORAGE_KEY, 'dark')
+    runInitScript()
+    const root = document.documentElement
+    expect(root.getAttribute('data-theme-pref')).toBe('dark')
+
+    const button = document.createElement('button')
+    button.setAttribute('data-theme-option', 'light')
+    const label = document.createElement('span')
+    button.append(label)
+    document.body.append(button)
+    label.click()
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('light')
+    expect(root.classList.contains('dark')).toBe(false)
+    expect(root.getAttribute('data-theme-pref')).toBe('light')
+
+    root.setAttribute('data-theme-ready', '')
+    button.setAttribute('data-theme-option', 'dark')
+    button.click()
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('light')
+    button.remove()
+  })
+})
+
 describe('ThemeToggle', () => {
   it('切换后更新 <html> 类名与 localStorage，选择跟随系统时清除偏好', async () => {
     mockSystemDark(false)
@@ -83,8 +111,11 @@ describe('ThemeToggle', () => {
     expect(screen.getByRole('button', { name: 'Dark' }).getAttribute('aria-pressed')).toBe('true')
   })
 
-  it('服务端渲染时按跟随系统输出，不访问浏览器存储', () => {
+  it('服务端渲染不标记选中项、按钮可点，选中标记交给 <html> 的 data-theme-pref', () => {
+    // 回归：水合前一律显示「跟随系统」且按钮禁用（2026-12-03 手机验收发现）
     const html = renderToString(<ThemeToggle labels={labels} />)
-    expect(html).toMatch(/aria-pressed="true" disabled="" data-theme-option="system"/)
+    expect(html).not.toMatch(/aria-pressed/)
+    expect(html).not.toMatch(/disabled=""/)
+    expect(html).toContain('in-data-[theme-pref=dark]:before:bg-tint')
   })
 })
