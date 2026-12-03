@@ -23,7 +23,7 @@
 - [x] 4.2 项目组件 `UnlockSignIn`：标题、副标题、Google 主按钮、邮箱收起→验证码、「已有账号？登录」
 - [x] 4.3 `OAuthButton` 可选 `variant`（默认不变）；`OtpSignIn` 由登录页作为表单传入（不导出）
 - [x] 4.4 `register.tsx`：登录链接带 redirect；解锁上下文下的验证邮箱提示
-- [ ] 4.5 无令牌 / 篡改 / 过期 / chat 时与主分支截图一致
+- [x] 4.5 无令牌 / 篡改 / 过期 / chat 时与主分支截图一致
 
 ## 5. 埋点
 
@@ -39,9 +39,9 @@
 
 ## 7. 验证
 
-- [ ] 7.1 `pnpm check`、`typecheck`、`check:deps`、`test`、`build` 全绿
+- [x] 7.1 `pnpm check`、`typecheck`、`check:deps`、`test`、`build` 全绿
 - [x] 7.2 e2e `reading-unlock.spec.ts` 更新并加「未登录→解锁登录页→验证码新注册→回跳生成」
-- [ ] 7.3 两站、手机与桌面、深浅色截图交设计师验收
+- [x] 7.3 两站、手机与桌面、深浅色截图交设计师验收
 
 ## 8. 上线（协调者）
 
