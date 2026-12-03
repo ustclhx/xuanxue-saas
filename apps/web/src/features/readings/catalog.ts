@@ -822,8 +822,9 @@ export function recomputeReading(
 }
 
 /**
- * 按版本取定义，版本未注册或该语言没有该版本时回退到代码默认版本并告警
- * （spec「提示词版本的运行时切换」）。类型或语言不存在时返回 undefined。
+ * 按版本取定义（spec「提示词版本的运行时切换」）：版本只对登记了它的语言生效，该语言没有这个版本时
+ * 直接用该语言的代码默认版本、不告警（如数字命理固定 v4 只有英文，西语照常用默认的 v6）；
+ * 只有版本号根本没为该详批注册时才告警。类型或语言不存在时返回 undefined。
  */
 export function resolveReadingDefinition(
   kind: string,
@@ -834,6 +835,7 @@ export function resolveReadingDefinition(
   if (!fallback || !promptVersion) return fallback
   const chosen = readingDefinition(kind, locale, { promptVersion })
   if (chosen) return chosen
+  if (isReadingPromptVersion(kind, promptVersion)) return fallback
   log.warn('readings.prompt_version_fallback', {
     kind,
     locale,

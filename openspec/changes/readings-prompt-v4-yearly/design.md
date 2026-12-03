@@ -63,7 +63,7 @@
 ### 4. 版本选择：运行时设置 `readings.<kind>.promptVersion`
 
 - `packages/db/src/settings.ts` 新增 `readings.<kind>.promptVersion: string`，默认值为空字符串表示「代码默认版本」（即今天线上的版本），避免设置默认值与代码注册表重复维护。
-- `catalog.ts` 改为注册表：`entries[kind].versions[version][locale]`，`readingDefinition(kind, locale, { promptVersion })`；`readingConfig` 增加 `promptVersion`，生成时按设置选版本，设置值未注册或该版本不支持该语言时用默认版本并 `log.warn`。
+- `catalog.ts` 改为注册表：`entries[kind].versions[version][locale]`，`readingDefinition(kind, locale, { promptVersion })`；`readingConfig` 增加 `promptVersion`，生成时按设置选版本：所选版本只对登记了它的语言生效，该版本不支持该语言时直接用该语言的默认版本、不告警（如数字命理固定只有英文的 v4，西语照常用默认版本）；设置值未为该详批注册时用默认版本并 `log.warn`。
 - 后台运行时设置的详批表新增「提示词版本」选择（选项来自注册表，含「默认」），保存时校验；这是现有后台表格加一列，按约定属于小改动，不需要 ui-design 设计稿。
 - 解锁卡章节目录、定价页、chat-context 等读取 `definition.prompt.sections` 的地方随所选版本变化：解锁卡与定价页需读取设置后再取定义（它们已加载 `readingConfig` / availability）。
 - 收尾按记录版本：`finalizeReading` 与 `readings.functions.ts` 读取时的收尾改为 `readingDefinition(row.kind, row.locale, { promptVersion: row.promptVersion })`；找不到该版本时（理论上不会，旧版本文件永久保留）按 ready 保存原文并告警，不误判失败。

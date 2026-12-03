@@ -68,13 +68,21 @@ describe('提示词版本注册表', () => {
     expect(isReadingPromptVersion('bazi-full', 'tarot-spread.v3')).toBe(false)
   })
 
-  it('按记录版本取定义；版本不支持该语言时回退默认版本并告警', () => {
+  it('按记录版本取定义；版本没登记该语言时用该语言默认版本、不告警，版本未注册时告警', () => {
     const warn = vi.spyOn(log, 'warn').mockImplementation(() => {})
     expect(resolveReadingDefinition('bazi-full', 'zh-Hans', 'bazi-full.v3')?.prompt.version).toBe(
       'bazi-full.v3',
     )
     expect(warn).not.toHaveBeenCalled()
     expect(resolveReadingDefinition('bazi-full', 'zh-Hant', 'bazi-full.v3')?.prompt.version).toBe(
+      'bazi-full.v4',
+    )
+    // 回归：生产固定 numerology-full.v4（只有英文）时，西语每次生成都记一条假告警
+    expect(
+      resolveReadingDefinition('numerology-full', 'es', 'numerology-full.v4')?.prompt.version,
+    ).toBe(readingDefinition('numerology-full', 'es')?.prompt.version)
+    expect(warn).not.toHaveBeenCalled()
+    expect(resolveReadingDefinition('bazi-full', 'zh-Hant', 'bazi-full.v99')?.prompt.version).toBe(
       'bazi-full.v4',
     )
     expect(warn).toHaveBeenCalledWith('readings.prompt_version_fallback', expect.anything())
