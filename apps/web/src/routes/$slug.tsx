@@ -3,6 +3,7 @@ import { Suspense } from 'react'
 import { eastContentRouteOf } from '../features/east-content/routes.ts'
 import { eastEnContentRouteOf } from '../features/east-en/paths.ts'
 import { MarketingShell } from '../features/marketing/marketing-shell.tsx'
+import { contentLoaderDeps } from '../features/routing/search.ts'
 import { originFromMatches } from '../features/seo/metadata.ts'
 import { siteOfLocale } from '../features/site/site.ts'
 import { type EasternPageId, easternPageOf } from '../features/tools/bazi/eastern-routes.ts'
@@ -96,8 +97,8 @@ function pageComponent(id: EasternPageId, locale: string) {
 }
 
 export const Route = createFileRoute('/$slug')({
-  // 黄历等工具的查询参数变化时，客户端重新读取页面数据与 head。
-  loaderDeps: ({ search }) => ({ ...search, date: 'date' in search ? search.date : undefined }),
+  // 黄历等工具的查询参数变化时，客户端重新读取页面数据与 head；只取 loader 读的参数（见 contentLoaderDeps）。
+  loaderDeps: ({ search }) => contentLoaderDeps(search),
   loader: async ({ params, deps, parentMatchPromise }) => {
     const locale = getLocale()
     const path = `/${params.slug}`

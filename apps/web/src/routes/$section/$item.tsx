@@ -2,6 +2,7 @@ import { createFileRoute, lazyRouteComponent, notFound, redirect } from '@tansta
 import { eastContentRouteOf } from '../../features/east-content/routes.ts'
 import { eastEnContentRouteOf } from '../../features/east-en/paths.ts'
 import { reversedPairPath } from '../../features/routing/pair-path.ts'
+import { contentLoaderDeps } from '../../features/routing/search.ts'
 import { siteOfLocale } from '../../features/site/site.ts'
 import { toolHref } from '../../features/tools/tool-href.ts'
 import { westContentRouteOf } from '../../features/west-content/routes.ts'
@@ -26,7 +27,7 @@ const WestContentPage = lazyRouteComponent(
 )
 
 export const Route = createFileRoute('/$section/$item')({
-  loaderDeps: ({ search }) => search,
+  loaderDeps: ({ search }) => contentLoaderDeps(search),
   loader: async ({ params, deps = {}, location, parentMatchPromise }) => {
     const locale = getLocale()
     const path = `/${params.section}/${params.item}`
@@ -66,7 +67,7 @@ export const Route = createFileRoute('/$section/$item')({
         EastContentPage.preload?.(),
       ])
       return {
-        eastContent: await loadEastContent(route, 'date' in deps ? deps.date : undefined, deps),
+        eastContent: await loadEastContent(route, deps.date, deps),
       }
     }
     if (

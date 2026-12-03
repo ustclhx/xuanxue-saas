@@ -43,3 +43,19 @@ export function compactSearch<T extends Record<string, unknown>>(
     [K in keyof T]?: Exclude<T[K], undefined>
   }
 }
+
+/**
+ * 内容路由（`$slug`、`$section/$item`）的 loader 只读这些查询参数：黄历 `date`、토정비결分享 `gwae`/`year`、
+ * 月相日历 `year`。loaderDeps 只取它们：带 `?utm_source=` 等无关参数打开预渲染页时，客户端的 match 与
+ * 预渲染时一致、直接复用服务端数据；整串 search 作依赖会让水合失败（React #418），头部 canonical 与 hreflang 各多一份。
+ * 键名写死而不引用各集合的常量，避免把集合模块带进首屏路由树；search.test.ts 校验与集合常量一致。
+ */
+export const CONTENT_SEARCH_KEYS = ['date', 'gwae', 'year'] as const
+
+export function contentLoaderDeps(
+  search: Readonly<Record<string, unknown>>,
+): Partial<Record<(typeof CONTENT_SEARCH_KEYS)[number], unknown>> {
+  const deps: Partial<Record<(typeof CONTENT_SEARCH_KEYS)[number], unknown>> = {}
+  for (const key of CONTENT_SEARCH_KEYS) if (search[key] !== undefined) deps[key] = search[key]
+  return deps
+}
