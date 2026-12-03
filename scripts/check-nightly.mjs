@@ -4,7 +4,7 @@
 // 跑 Playwright 的步骤有自己的 timeout-minutes，命令（或矩阵 command）带 --global-timeout，比 job 上限早停、
 // 留出上传时间；跑 Playwright 的 job 必须有上传报告的步骤，且用 `failure() || cancelled()`；
 // notify-failure 的 needs 包含全部其他 job。
-// 只做文本检查（不引入 YAML 解析依赖），依赖 nightly.yml 的两空格缩进写法。
+// 只做文本检查（不引入 YAML 解析依赖），依赖 nightly.yml 的两空格缩进写法；矩阵项按列表项读取，不依赖键的顺序。
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isMain } from './lib/is-main.mjs'
@@ -51,30 +51,56 @@ const number = (pattern, text) => {
 }
 const globalTimeout = (text) => number(/--global-timeout[= ](\d+)/, text)
 
-/** 逐个矩阵项与直接执行的 Playwright 步骤核对三层上限的实际值 */
+/**
+ * 矩阵 include 的各项：按列表项（`- ` 开头）切分，每项读成 { 键: 值 }，不依赖键的先后顺序。
+ */
+export function matrixEntries(body) {
+  const block = /\n( +)include:\n([\s\S]*?)(?=\n {0,6}[A-Za-z_-]+:|$)/.exec(body)
+  if (!block) return []
+  const entries = []
+  let entry
+  for (const line of block[2].split('\n')) {
+    const item = /^ +- ([A-Za-z_]+): (.*)$/.exec(line)
+    const field = /^ +([A-Za-z_]+): (.*)$/.exec(line)
+    if (item) {
+      entry = { [item[1]]: item[2].trim() }
+      entries.push(entry)
+    } else if (entry && field) entry[field[1]] = field[2].trim()
+  }
+  return entries
+}
+
+/** `timeout-minutes` 的实际值：写死的数字，或 `${{ matrix.<键> }}` 取该矩阵项的值 */
+function minutes(raw, entry) {
+  if (raw === undefined) return undefined
+  const key = /^\$\{\{ matrix\.([A-Za-z_]+) \}\}$/.exec(raw.trim())?.[1]
+  const value = key ? entry?.[key] : raw
+  return value !== undefined && /^\d+$/.test(value.trim()) ? Number(value) : undefined
+}
+
+/**
+ * 逐个矩阵项与直接执行的 Playwright 步骤核对三层上限的实际值：job 与步骤实际使用的 `timeout-minutes`
+ * （常量或矩阵值）、命令里的 --global-timeout。
+ */
 function limitProblems(name, body, playwrightSteps) {
   const problems = []
+  const jobRaw = /^ {4}timeout-minutes: (.+)$/m.exec(body)?.[1]
   for (const step of playwrightSteps) {
+    const stepRaw = /^ {8}timeout-minutes: (.+)$/m.exec(step)?.[1]
     if (step.includes('matrix.command')) {
-      const entries = body.split(/\n {10}- (?=suite:)/).slice(1)
+      const entries = matrixEntries(body)
       if (!entries.length) problems.push(`${name}: 执行 matrix.command 但没有矩阵项`)
       for (const entry of entries) {
-        const suite = /^suite: (\S+)/.exec(entry)?.[1] ?? '?'
         const problem = limitProblem(
-          `${name} (${suite})`,
-          number(/^ {12}timeout: (\d+)/m, entry),
-          number(/^ {12}step_timeout: (\d+)/m, entry),
-          globalTimeout(/^ {12}command: .*/m.exec(entry)?.[0] ?? ''),
+          `${name} (${entry.suite ?? '?'})`,
+          minutes(jobRaw, entry),
+          minutes(stepRaw, entry),
+          globalTimeout(entry.command ?? ''),
         )
         if (problem) problems.push(problem)
       }
     } else {
-      const problem = limitProblem(
-        name,
-        number(/^ {4}timeout-minutes: (\d+)/m, body),
-        number(/^ {8}timeout-minutes: (\d+)/m, step),
-        globalTimeout(step),
-      )
+      const problem = limitProblem(name, minutes(jobRaw), minutes(stepRaw), globalTimeout(step))
       if (problem) problems.push(problem)
     }
   }

@@ -75,3 +75,25 @@ test('矩阵单项缺上限、超时顺序颠倒都会被拦下（逐项核对�
   const directOver = current.replace(/timeout-minutes: 22\n/, 'timeout-minutes: 40\n')
   assert.ok(nightlyProblems(directOver).some((p) => p.includes('e2e-multi-tenant: 上限顺序')))
 })
+
+test('矩阵项字段换顺序、job 实际上限改小都按实际值核对（逆向用例）', () => {
+  // subject-chat 把 timeout 键挪到 suite 前，步骤 25 分钟超出任务 20 分钟
+  const reordered = current.replace(
+    /- suite: subject-chat\n {12}timeout: 20\n {12}step_timeout: 13/,
+    '- timeout: 20\n            suite: subject-chat\n            step_timeout: 25',
+  )
+  assert.notEqual(reordered, current)
+  assert.ok(nightlyProblems(reordered).some((p) => p.includes('e2e (subject-chat): 上限顺序')))
+  // 矩阵任务实际使用的 timeout-minutes 改成写死 10 分钟：三个套件的步骤都超出
+  const jobTen = current.replace(
+    /timeout-minutes: \$\{\{ matrix\.timeout \}\}/,
+    'timeout-minutes: 10',
+  )
+  assert.notEqual(jobTen, current)
+  const problems = nightlyProblems(jobTen)
+  for (const suite of ['full', 'subject-chat', 'pvuv'])
+    assert.ok(
+      problems.some((p) => p.includes(`e2e (${suite}): 上限顺序`)),
+      suite,
+    )
+})
