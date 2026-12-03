@@ -60,6 +60,35 @@ interface EmailBatchOptions {
   observer?: JobObserver
   deadLetters?: DeadLetterSink<unknown>
   sender?: EmailSender
+  /**
+   * 旧格式退款邮件的金额换算（按退款通知键查原订单币种，billing legacyRefundAmountText）；
+   * 未提供或查不到时按旧标签 USD 显示，与旧版邮件一致
+   */
+  legacyRefundAmount?: (input: {
+    idempotencyKey: string
+    amountMinor: number
+    locale: string | null | undefined
+  }) => Promise<string | null>
+}
+
+/** 旧格式退款邮件（整数最小单位 + 写死 USD 标签）：消费前把金额换算成原订单币种的显示文字 */
+async function withLegacyRefundAmount(
+  email: EmailQueueMessage,
+  options: EmailBatchOptions,
+): Promise<EmailQueueMessage> {
+  if (email.template !== 'refund-update' || email.props.legacyAmountMinor === undefined)
+    return email
+  const { legacyAmountMinor: amountMinor, ...props } = email.props
+  const resolved = await options.legacyRefundAmount?.({
+    idempotencyKey: email.idempotencyKey,
+    amountMinor,
+    locale: email.locale,
+  })
+  if (!resolved) log.warn('email.refund_legacy_currency_unresolved', { template: email.template })
+  const amount =
+    resolved ??
+    new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(amountMinor / 100)
+  return { ...email, props: { ...props, amount } }
 }
 
 function createDeliver(transport: JobsEmailTransport, injectedSender?: EmailSender): Deliver {
@@ -161,7 +190,8 @@ async function deliverMessage(
   const meta = { id: message.id, attempts: message.attempts }
   const context = { ...meta, template: email.template, transport: transport.transport }
   try {
-    const providerId = await deliver(email, await render(email))
+    const resolved = await withLegacyRefundAmount(email, options)
+    const providerId = await deliver(resolved, await render(resolved))
     log.info('email.sent', { ...context, providerId })
     message.ack()
   } catch (error) {
