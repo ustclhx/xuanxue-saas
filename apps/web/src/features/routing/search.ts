@@ -52,6 +52,11 @@ export function compactSearch<T extends Record<string, unknown>>(
  */
 export const CONTENT_SEARCH_KEYS = ['date', 'gwae', 'year'] as const
 
+/** 请求是否带内容路由 loader 依赖的参数：带时预渲染页改走 SSR（features/site/static-pages.ts） */
+export function hasContentSearch(search: URLSearchParams): boolean {
+  return CONTENT_SEARCH_KEYS.some((key) => search.has(key))
+}
+
 export function contentLoaderDeps(
   search: Readonly<Record<string, unknown>>,
 ): Partial<Record<(typeof CONTENT_SEARCH_KEYS)[number], unknown>> {

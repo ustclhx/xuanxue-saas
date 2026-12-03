@@ -1,12 +1,7 @@
 import { templateConfig } from '../../server/template-config.ts'
-import {
-  hasTojeongShareQuery,
-  TOJEONG_PATH,
-  TOJEONG_QUERY_ROBOTS,
-} from '../east-content/tojeong/paths.ts'
 import { prefixLocale } from '../i18n/url-prefix.ts'
 import { isPrerenderedPath } from '../marketing/prerender.ts'
-import { isMoonQueryRequest } from '../west-content/moon/paths.ts'
+import { hasContentSearch } from '../routing/search.ts'
 import { EAST_ENGLISH_PATH, EAST_ENGLISH_URL, resolveSite, siteOfLocale } from './site.ts'
 
 /**
@@ -65,14 +60,6 @@ export async function siteFaviconResponse(
   return result
 }
 
-function isTojeongPath(path: string): boolean {
-  try {
-    return decodeURI(path) === `/ko${TOJEONG_PATH}`
-  } catch {
-    return false
-  }
-}
-
 /** 只读取已知站点的公开 HTML；预览 Host 走 SSR，保留西方品牌与 noindex。 */
 export async function staticPageResponse(
   request: Request,
@@ -85,8 +72,10 @@ export async function staticPageResponse(
     !templateConfig.marketing.enabled ||
     !['GET', 'HEAD'].includes(request.method) ||
     !isPrerenderedPath(url.pathname, templateConfig.i18n.locales) ||
-    // 月相月份页带 `?year=`：走 SSR 渲染所请求的年份并输出 noindex（content-growth-v2-tools 第 19 组）
-    isMoonQueryRequest(url.pathname, url.searchParams)
+    // 带内容路由 loader 依赖的参数（`date`、`gwae`、`year`）时走 SSR：月相月份页渲染所请求年份并 noindex
+    // （content-growth-v2-tools 第 19 组），토정비결分享页 noindex, follow（决策 8）；预渲染 HTML 按无参数生成，
+    // 直接返回会与客户端首次匹配的依赖不一致而水合失败（同名但无关的参数如 /numerology?year= 也一样）
+    hasContentSearch(url.searchParams)
   )
     return null
   const path = url.pathname.replace(/\/+$/, '') || '/'
@@ -105,16 +94,8 @@ export async function staticPageResponse(
   url.search = ''
   const response = await fetchAsset(new Request(url, request))
   if (!response.ok) return null
-  const search = new URL(request.url).searchParams
-  // 토정비결分享参数（`?gwae=`、`?year=`）读到的是同一份预渲染 HTML，canonical 已指向工具页；
-  // 用响应头补上 noindex, follow（content-growth-v2-tools 决策 8「索引」）
-  const robots = search.has('r')
-    ? 'noindex, nofollow'
-    : isTojeongPath(path) && hasTojeongShareQuery(search)
-      ? TOJEONG_QUERY_ROBOTS
-      : null
-  if (!robots) return response
+  if (!new URL(request.url).searchParams.has('r')) return response
   const result = new Response(response.body, response)
-  result.headers.set('x-robots-tag', robots)
+  result.headers.set('x-robots-tag', 'noindex, nofollow')
   return result
 }

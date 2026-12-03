@@ -89,18 +89,8 @@ export const MOON_CONTENT_ROUTES: readonly WestContentRoute[] = MOON_LOCALES.fla
 
 const MONTH_NAMES = MOON_MONTHS.map((slug) => slug[0]?.toUpperCase() + slug.slice(1))
 
-/** 月份页只认 `?year=`：其余参数仍渲染规范页 */
+/** 月份页只认 `?year=`：其余参数仍渲染规范页；带它时预渲染页改走 SSR（routing/search.ts 的 hasContentSearch） */
 export const MOON_YEAR_PARAM = 'year'
-
-/**
- * 预渲染页按路径读取静态 HTML（features/site/static-pages.ts）。月份页带 `?year=` 时改走 SSR，
- * 才能输出所请求年份与 `noindex, follow`（spec「月份页随时间滚动」）。
- */
-export function isMoonQueryRequest(pathname: string, search: URLSearchParams): boolean {
-  if (!search.has(MOON_YEAR_PARAM)) return false
-  const path = pathname.replace(/\/+$/, '')
-  return MOON_MONTHS.some((_, i) => moonMonthPath(i + 1) === path)
-}
 
 /**
  * 注册表条目（features/tools/registry.ts）：构建期预渲染（数据为构建期预计算表，spec「预渲染且不查数据库」），
