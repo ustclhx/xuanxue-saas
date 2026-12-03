@@ -1,5 +1,6 @@
 import type { Database } from '@xuanxue/db'
 import type { QueueBatch, QueueMessage } from '@xuanxue/platform'
+import { AppError } from '@xuanxue/shared'
 import { expect, it, vi } from 'vitest'
 import {
   createEventsDeadLetterSink,
@@ -101,4 +102,20 @@ it('retains raw native DLQ messages and explicitly marks unavailable platform fa
   )
   expect(alert).toHaveBeenCalledOnce()
   expect(original.ack).toHaveBeenCalledOnce()
+})
+it('告警渠道拒收（配置错误）时死信已落库即确认，不每分钟重投到同一坏渠道', async () => {
+  const send = vi.fn()
+  await createEventsDeadLetterSink('xuanxue-events-production', {
+    send,
+    sendBatch: vi.fn(),
+  }).failed(message(), { code: 'OPERATIONS_WEBHOOK_REJECTED', retryable: false })
+  const dead = message(send.mock.calls[0]?.[0])
+  const db = { transaction: vi.fn().mockResolvedValue(undefined) } as unknown as Database
+  const alert = vi
+    .fn()
+    .mockRejectedValue(new AppError('OPERATIONS_WEBHOOK_REJECTED', 'rejected', { status: 422 }))
+  const batch = { queue: 'xuanxue-events-dlq-production', messages: [dead] }
+  await handleEventsDeadLetterBatch(batch as unknown as QueueBatch<unknown>, db, alert)
+  expect(dead.ack).toHaveBeenCalledOnce()
+  expect(dead.retry).not.toHaveBeenCalled()
 })

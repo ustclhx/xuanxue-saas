@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { type Database, jobDeadLetter, jobMessage, jobQueue } from '@xuanxue/db'
 import type { DeadLetterSink, QueueBatch, QueueFailure, QueueProducer } from '@xuanxue/platform'
 import { log } from '@xuanxue/shared/log'
-import { deliverOperations } from '../notifications/operations.ts'
+import { deliverOperations, isOperationsChannelRejected } from '../notifications/operations.ts'
 
 export type EventsDeadLetter = {
   kind: 'events.dead-letter'
@@ -121,7 +121,13 @@ export async function handleEventsDeadLetterBatch(
           .onConflictDoNothing()
       })
       // 直接告警，避免运营渠道故障再次进入 events 队列形成循环；渠道成功标记支持重投去重。
-      await alert(db, { event: 'queue.dead_letter', sourceId: id })
+      // 渠道拒收（配置错误）时死信行已落库，确认消息而不是每分钟重投到同一个坏渠道（最多 100 次）。
+      try {
+        await alert(db, { event: 'queue.dead_letter', sourceId: id })
+      } catch (error) {
+        if (!isOperationsChannelRejected(error)) throw error
+        log.error('events.dead_letter_alert_rejected', { messageId: dead.messageId })
+      }
       log.error('events.dead_letter', {
         messageId: dead.messageId,
         queue: dead.queue,

@@ -90,18 +90,19 @@ const publicHttpsUrl = z
 
 export default {
   ...readingSettings,
-  /** 通用 HTTPS webhook（如 Grok Bot routine）；与密钥同时配置才投递，密钥以 Bearer 发送。 */
+  /** 通用 HTTPS webhook（如 Grok Bot routine、Orca）；有地址即投递，密钥可选，填写时以 Bearer 发送。 */
   'operations.webhookUrl': defineSetting({
     schema: z.union([z.literal(''), publicHttpsUrl]),
     default: '',
-    description: '运营通知使用的通用 HTTPS Webhook 地址，与密钥同时配置才投递，空字符串表示清除',
+    description: '运营通知使用的通用 HTTPS Webhook 地址，有地址即投递，空字符串表示清除',
     secret: true,
   }),
   'operations.webhookSecret': defineSetting({
     // 作为 Bearer 放入请求头，只接受可见 ASCII。
     schema: z.union([z.literal(''), z.string().regex(/^[\x21-\x7E]{8,512}$/)]),
     default: '',
-    description: '通用 Webhook 的 Bearer 密钥，空字符串表示清除',
+    description:
+      '通用 Webhook 的 Bearer 密钥（可选）；接收端地址已含凭据（如 Orca 的 webhook 地址）时留空，空字符串表示清除',
     secret: true,
   }),
 }

@@ -16,6 +16,7 @@ export function OperationsSettingsForm() {
   const [httpsUrl, setHttpsUrl] = useState('')
   const [httpsKey, setHttpsKey] = useState('')
   const [clearHttps, setClearHttps] = useState(false)
+  const [clearHttpsKey, setClearHttpsKey] = useState(false)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   useEffect(() => {
@@ -45,7 +46,11 @@ export function OperationsSettingsForm() {
             ? { webhookUrl: null, webhookSecret: null }
             : {
                 ...(httpsUrl ? { webhookUrl: httpsUrl } : {}),
-                ...(httpsKey ? { webhookSecret: httpsKey } : {}),
+                ...(clearHttpsKey
+                  ? { webhookSecret: null }
+                  : httpsKey
+                    ? { webhookSecret: httpsKey }
+                    : {}),
               }),
         },
       })
@@ -57,6 +62,7 @@ export function OperationsSettingsForm() {
       setHttpsUrl('')
       setHttpsKey('')
       setClearHttps(false)
+      setClearHttpsKey(false)
       setSaved(await getOperationsSettings())
       setMessage(m.admin_operations_settings_saved())
     } catch {
@@ -130,10 +136,10 @@ export function OperationsSettingsForm() {
           <div className="grid content-start gap-3">
             <p className="text-body">
               {m.admin_https_webhook()}{' '}
-              {saved?.webhookUrlConfigured && saved.webhookSecretConfigured
+              {saved?.webhookUrlConfigured
                 ? m.admin_configured()
-                : saved?.webhookUrlConfigured || saved?.webhookSecretConfigured
-                  ? m.admin_https_webhook_needs_url_and_key()
+                : saved?.webhookSecretConfigured
+                  ? m.admin_https_webhook_needs_url()
                   : m.admin_not_configured()}
             </p>
             <Field label={m.admin_https_webhook_url()} htmlFor="https-webhook-url">
@@ -145,7 +151,11 @@ export function OperationsSettingsForm() {
                 onChange={(event) => setHttpsUrl(event.target.value)}
               />
             </Field>
-            <Field label={m.admin_https_webhook_key()} htmlFor="https-webhook-key">
+            <Field
+              label={m.admin_https_webhook_key()}
+              htmlFor="https-webhook-key"
+              description={m.admin_https_webhook_key_hint()}
+            >
               <Input
                 id="https-webhook-key"
                 type="password"
@@ -161,6 +171,17 @@ export function OperationsSettingsForm() {
                 onCheckedChange={setClearHttps}
               />
               {m.admin_clear_https_webhook()}
+            </Label>
+            <Label
+              htmlFor="clear-https-webhook-key"
+              className="font-normal text-body leading-normal"
+            >
+              <Checkbox
+                id="clear-https-webhook-key"
+                checked={clearHttpsKey}
+                onCheckedChange={setClearHttpsKey}
+              />
+              {m.admin_clear_https_webhook_key()}
             </Label>
           </div>
         </div>
