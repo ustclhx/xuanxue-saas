@@ -12,6 +12,7 @@ import { prefixLocale } from '../i18n/url-prefix.ts'
 import { reversedPairPath } from '../routing/pair-path.ts'
 import { mainToolPath } from '../tools/registry.ts'
 import { westContentRouteOf } from '../west-content/routes.ts'
+import { legacyPath } from './legacy-paths.ts'
 import {
   EAST_ENGLISH_LOCALE,
   resolveSite,
@@ -277,6 +278,19 @@ export function siteGateDecision(
   const original = new URL(request.url)
   const canonical = canonicalize ? canonicalUrl(original, request.method, config) : null
   const url = canonical ?? original
+  // 站外引用的错误写法（简繁混写、罗马字地址）301 到对应页面，与地址规范化合并为一次跳转
+  if (canonicalize && ['GET', 'HEAD'].includes(request.method)) {
+    const site = resolveSite(url.host, config)
+    const legacy = site.known ? legacyPath(site.id, url.pathname) : null
+    if (legacy)
+      return {
+        kind: 'redirect',
+        response: new Response(null, {
+          status: 301,
+          headers: { location: `${url.origin}${encodeURI(legacy)}${url.search}` },
+        }),
+      }
+  }
   const decision = routeSite(url, config, prerender ? null : LOCALE_RELEASE)
   if (decision.kind === 'redirect')
     return {
