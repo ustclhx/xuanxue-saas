@@ -3,7 +3,7 @@ import { enabledCurrency, toMajor } from '@xuanxue/billing/currency'
 import { auditLog, type Database, dbSettingStore, getSetting } from '@xuanxue/db'
 import { AppError, isAppError } from '@xuanxue/shared'
 import { log } from '@xuanxue/shared/log'
-import { and, eq, inArray, sql } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 
 export interface OperationsEvent {
   event:
@@ -27,6 +27,10 @@ export interface OperationsEvent {
   reference?: string
   remoteStatus?: string
   detectedAt?: string
+  /** 订单的积分包、应发积分数与积分有效天数（人工补发时照此填写） */
+  pack?: string
+  credits?: number
+  expiryDays?: number
 }
 export interface OperationsQueueMessage {
   v: 1
@@ -79,7 +83,13 @@ export function parseOperationsMessage(value: unknown) {
       (e.remoteStatus !== undefined &&
         (typeof e.remoteStatus !== 'string' || !/^[A-Z_]{1,32}$/.test(e.remoteStatus))) ||
       (e.detectedAt !== undefined &&
-        (typeof e.detectedAt !== 'string' || !Number.isFinite(Date.parse(e.detectedAt))))
+        (typeof e.detectedAt !== 'string' || !Number.isFinite(Date.parse(e.detectedAt)))) ||
+      (e.pack !== undefined &&
+        (typeof e.pack !== 'string' || !/^[a-z0-9_-]{1,64}$/.test(e.pack))) ||
+      (e.credits !== undefined &&
+        (!Number.isSafeInteger(e.credits) || (e.credits as number) < 0)) ||
+      (e.expiryDays !== undefined &&
+        (!Number.isSafeInteger(e.expiryDays) || (e.expiryDays as number) < 0))
     )
       return null
     operations.push({
@@ -93,6 +103,9 @@ export function parseOperationsMessage(value: unknown) {
       ...(e.reference === undefined ? {} : { reference: e.reference as string }),
       ...(e.remoteStatus === undefined ? {} : { remoteStatus: e.remoteStatus as string }),
       ...(e.detectedAt === undefined ? {} : { detectedAt: e.detectedAt as string }),
+      ...(e.pack === undefined ? {} : { pack: e.pack as string }),
+      ...(e.credits === undefined ? {} : { credits: e.credits as number }),
+      ...(e.expiryDays === undefined ? {} : { expiryDays: e.expiryDays as number }),
     })
   }
   const requestId =
@@ -200,6 +213,15 @@ export async function sendOperationsChannel(
     ...(event.reference ? [`PayPal order ends with: ${event.reference}`] : []),
     ...(event.remoteStatus ? [`PayPal status: ${event.remoteStatus}`] : []),
     ...(event.detectedAt ? [`Detected: ${event.detectedAt}`] : []),
+    ...(event.pack
+      ? [
+          `Credit pack: ${event.pack}, ${event.credits ?? '?'} credits, ${
+            event.expiryDays === undefined
+              ? 'no expiry'
+              : `valid ${event.expiryDays} days from payment`
+          }`,
+        ]
+      : []),
   ].join('\n')
   const request =
     channel === 'webhook'
@@ -259,74 +281,21 @@ export function isOperationsChannelRejected(error: unknown): boolean {
 }
 
 /** 各渠道分别记录成功，重试只重发尚未成功的渠道；终态失败进入持久死信；告警本身的失败由死信消费者独立重试。 */
-/** 投递领取的租约：领取者在此期间发送；崩溃或发送失败后租约过期，重试可重新领取 */
-export const OPERATIONS_CLAIM_LEASE_MS = 60_000
-
-/**
- * 逐渠道投递。每个渠道先在短事务里按「渠道 + 事件」加锁领取（审计 `operations.claim.<channel>`，60 秒租约），
- * 在事务外调用渠道，成功后写 `operations.sent.<channel>`；发送失败写 `operations.release.<channel>` 释放领取。已发送的跳过；另一条重复消息正持有租约时抛可重试
- * 错误，由队列稍后重试。渠道已收到但写已发送失败时，租约过后会重发一次：通用 webhook 带确定的
- * Idempotency-Key（`<event>:<sourceId>`）供接收端去重，Telegram / Discord 这种情况下可能收到两条。
- */
 export async function deliverOperations(db: Database, event: OperationsEvent) {
   const channels = await readOperationsChannels(db)
   for (const channel of ['telegram', 'discord', 'webhook'] as const) {
     if (!configured(channel, channels)) continue
-    const sent = `operations.sent.${channel}`
-    const claim = `operations.claim.${channel}`
-    const release = `operations.release.${channel}`
+    const action = `operations.sent.${channel}`
     const targetId = `${event.event}:${event.sourceId}`
-    const state = await db.transaction(async (tx) => {
-      await tx.execute(
-        sql`select pg_advisory_xact_lock(hashtextextended(${`${claim}:${targetId}`}, 0))`,
-      )
-      const marks = await tx
-        .select({ action: auditLog.action, createdAt: auditLog.createdAt })
-        .from(auditLog)
-        .where(
-          and(inArray(auditLog.action, [sent, claim, release]), eq(auditLog.targetId, targetId)),
-        )
-      if (marks.some((mark) => mark.action === sent)) return 'sent' as const
-      // 租约内、且之后没有因发送失败而释放的领取，视为另一条消息正在发送
-      const leaseFrom = Date.now() - OPERATIONS_CLAIM_LEASE_MS
-      const released = Math.max(
-        0,
-        ...marks.filter((mark) => mark.action === release).map((mark) => mark.createdAt.getTime()),
-      )
-      if (
-        marks.some(
-          (mark) =>
-            mark.action === claim &&
-            mark.createdAt.getTime() > leaseFrom &&
-            mark.createdAt.getTime() > released,
-        )
-      )
-        return 'busy' as const
-      await tx.insert(auditLog).values({
-        action: claim,
-        targetType: 'operations_event',
-        targetId,
-        ...(event.workspaceId ? { workspaceId: event.workspaceId } : {}),
-      })
-      return 'claimed' as const
-    })
-    if (state === 'sent') continue
-    if (state === 'busy')
-      throw new AppError('OPERATIONS_DELIVERY_IN_FLIGHT', 'Operations delivery in flight', {
-        status: 503,
-      })
-    try {
-      await sendOperationsChannel(channel, channels, event)
-    } catch (error) {
-      // 发送失败：释放领取，队列重试时可立即重新领取
-      await db
-        .insert(auditLog)
-        .values({ action: release, targetType: 'operations_event', targetId })
-        .catch(() => {})
-      throw error
-    }
+    const [sent] = await db
+      .select({ id: auditLog.id })
+      .from(auditLog)
+      .where(and(eq(auditLog.action, action), eq(auditLog.targetId, targetId)))
+      .limit(1)
+    if (sent) continue
+    await sendOperationsChannel(channel, channels, event)
     await db.insert(auditLog).values({
-      action: sent,
+      action,
       targetType: 'operations_event',
       targetId,
       ...(event.workspaceId ? { workspaceId: event.workspaceId } : {}),

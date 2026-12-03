@@ -1,35 +1,23 @@
 # Design
 
-## D1 只读发现，与补扣款完全分开
+主人约束（2026-12-03 第 3 轮减法）：扫描单独一个定时触发、彻底不碰补扣；每天把近 35 天未入账的 PayPal 订单查一遍；同一订单一天最多一条；回调被拒每天每类最多一条（接受多实例偶尔多一条）。
 
-新任务 `paypal_unrecorded_scan` 登记在十分钟组已有任务之后（补扣款先跑完）。它用只读扫描专用的 provider：同一配置与令牌缓存，但每个 PayPal 请求（含它自己的取令牌）经带 10 秒截止的 `fetch`，共用的请求、取令牌与快照代码不改。整轮 60 秒预算，到时不再开始新的查询，剩余留到下一轮（远小于 10 分钟调度间隔，不会与下一轮补扣重叠）。查询或入队失败只记日志，不计入本组失败。
+## D1 单独的每日触发
 
-候选：30 天内创建、满 20 分钟、仍待付款或已判失败的 PayPal 购买。先查 8 天内已判失败、尚未查过的（查过即记 `checked`，队列会清空），再按轮次错开起点轮流查待付款的，每轮最多 50 次查询。扣款 `COMPLETED` / `PARTIALLY_REFUNDED` 且满 10 分钟、本地仍待付款或失败才登记告警。
+新增 jobs 触发 `30 5 * * *`（核心任务 `paypal-unrecorded-scan`），production 与 staging 都加在各自档位之后，Node 调度同样注册。与十分钟组的补扣款不在同一次调用：补扣款的代码、令牌缓存、候选、名额与时限都不受影响。账号为 Workers Paid（每账号 1000 个 Cron 触发器；加入后 production 6 个、staging 5 个）。模板以后同步过来的每日告警渠道心跳不再占新触发，挂在每小时触发 `0 * * * *` 上、只在固定一小时执行。
 
-不写订单（状态与 `updated_at` 都不动），不入账，不发起任何写请求。
+## D2 只读扫描
 
-## D2 每单进度记在审计表
+扫描专用 provider：同一配置，令牌缓存键加前缀 `paypal-unrecorded-scan:`，`fetch` 对每个 PayPal 请求（含取令牌）设 10 秒 `AbortSignal.timeout`，共用的请求与取令牌代码不改。候选为近 35 天创建、满 20 分钟、本地仍待付款或已判失败的 PayPal 购买，按创建时间逐个 `getOrder`；整轮 10 分钟预算（定时触发每次最长 15 分钟），用完的留到第二天。扣款 `COMPLETED` / `PARTIALLY_REFUNDED` 且满 10 分钟、复查本地仍待付款或失败才告警。不写订单（状态与 `updated_at` 都不动），不入账，不发起任何写请求。查询或入队失败、预算用完只记日志，不影响其他任务。
 
-不加列、不加表，进度写审计（按空间索引查询），同一订单的状态变更在按订单的事务级咨询锁内进行：
+## D3 每单每天最多一条
 
-| 审计 | 含义 |
-|---|---|
-| `billing.paypal.unrecorded_found` | 发现已扣款未入账，含告警内容与完整 PayPal 订单号；只写一次 |
-| `…_sending` | 准备入队，10 分钟租约；租约内其他执行者不入队 |
-| `…_alerted` | 已交给运营通知队列（终态） |
-| `…_skipped` | 入队前复查发现已入账或退款（终态） |
-| `…_checked` | 已判失败且 PayPal 没有扣款（终态，之后不再查） |
-
-已登记未送出的每轮重试入队，不受发现窗口限制，所以短暂故障不会漏报。入队在事务外，至少一次：入队成功但写 `alerted` 失败时，租约过后会以同一 sourceId 再入队一次。
-
-## D3 运营通知按渠道去重
-
-消费者对每个渠道在短事务里按「渠道 + 事件」加锁领取（审计 `operations.claim.<channel>`，60 秒租约），在事务外调用渠道，成功写 `operations.sent.<channel>`，失败写 `operations.release.<channel>` 释放领取（队列重试可立即重新领取）。已发送的跳过，租约内且未释放的重复消息抛可重试错误；持有者中断未释放的，租约过后可被接手。渠道收到但写已发送失败时会重发一次：通用 webhook 带确定的 Idempotency-Key，Telegram / Discord 可能收到两条。
+入队成功后写审计 `billing.paypal.unrecorded_alerted`（含完整 PayPal 订单号、`planPriceId`）；同一订单当天（UTC）已有这条就跳过、也不查询。入队失败不写，下一次运行再试。没有中间状态与轮转；仍未处理的订单第二天再提醒，直到入账或超出 35 天。每天只运行一次，同一天重复告警只在同一天手动重跑等情况下出现。
 
 ## D4 回调被拒告警
 
-在 HTTP 入口判断：请求带平台签名头（PayPal `paypal-transmission-sig`、Stripe `Stripe-Signature`）且在入库前被拒——验签失败、其他入库前异常、或服务商未配置（适配器不存在时原样返回 503）——时发 `webhook.rejected`，sourceId 为 `<服务商>:<verify|intake|unconfigured>:<UTC 日>`。签名头可以伪造，告警文案写明「未经核实」。合并不依赖数据库且有上限：本实例记录与 KV 记号，入队前先占位，入队失败撤销占位、下次被拒重试；KV 不可用时每实例每键一条。告警放在应答之后（`waitUntil`），应答与耗时不变。不带签名头的请求只记日志。
+在 HTTP 入口判断：请求带平台签名头（PayPal `paypal-transmission-sig`、Stripe `Stripe-Signature`）且在入库前被拒——验签失败、其他入库前异常、或服务商未配置（适配器不存在时原样返回 503）——时发 `webhook.rejected`，sourceId 为 `<服务商>:<verify|intake|unconfigured>:<UTC 日>`。签名头可以伪造，告警文案写明「未经核实」。合并不依赖数据库：本实例记录与 KV 记号，入队前先占位，入队失败撤销占位、下次被拒重试；多实例或 KV 读到旧值时偶尔多一条。告警放在应答之后（`waitUntil`），应答不变。不带签名头的请求只记日志。
 
-## D5 告警内容
+## D5 告警内容与处理
 
-运营通知消息新增可选字段 `site`、`reference`（PayPal 订单号末 6 位）、`remoteStatus`、`detectedAt`；正文另有本站订单 ID（`Reference`）与空间 ID，供后台核对。不含邮箱、姓名、支付账号。
+运营通知消息新增可选字段 `site`、`reference`（PayPal 订单号末 6 位）、`remoteStatus`、`detectedAt`、`pack`、`credits`、`expiryDays`；正文另有本站订单 ID 与空间 ID。不含邮箱、姓名、支付账号。运行手册 `docs/runbooks/paypal-unrecorded.md` 给出后台核对步骤、按订单金额对照价格表查积分数与有效期的办法、两种补救方式与边界。运营通知投递沿用现有逻辑（同一事件极少数情况下可能重复一条）。

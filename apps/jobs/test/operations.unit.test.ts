@@ -155,6 +155,9 @@ it('carries the unrecorded-payment handling fields and rejects malformed ones', 
     currency: 'USD',
     remoteStatus: 'COMPLETED',
     detectedAt: '2026-12-03T12:00:00.000Z',
+    pack: 'reading_single',
+    credits: 50,
+    expiryDays: 365,
   }
   expect(parseOperationsMessage({ v: 1, operations: [entry] })?.operations).toEqual([entry])
   for (const bad of [
@@ -162,6 +165,8 @@ it('carries the unrecorded-payment handling fields and rejects malformed ones', 
     { reference: 'has spaces' },
     { remoteStatus: 'completed; drop' },
     { detectedAt: 'yesterday' },
+    { pack: 'Starter Pack' },
+    { credits: -1 },
   ])
     expect(parseOperationsMessage({ v: 1, operations: [{ ...entry, ...bad }] })).toBeNull()
 })
@@ -186,6 +191,9 @@ it('puts the handling fields into the alert text', async () => {
       currency: 'USD',
       remoteStatus: 'COMPLETED',
       detectedAt: '2026-12-03T12:00:00.000Z',
+      pack: 'reading_five',
+      credits: 150,
+      expiryDays: 365,
     },
   )
   const body = JSON.parse(String(http.mock.calls[0]?.[1]?.body)) as { content: string }
@@ -196,6 +204,7 @@ it('puts the handling fields into the alert text', async () => {
     'Amount: 6.99 USD',
     'PayPal status: COMPLETED',
     'Detected: 2026-12-03T12:00:00.000Z',
+    'Credit pack: reading_five, 150 credits, valid 365 days from payment',
   ])
     expect(body.content).toContain(line)
 })

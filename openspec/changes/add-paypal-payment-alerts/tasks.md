@@ -4,19 +4,19 @@
 
 ## 1. 发现与告警
 
-- [x] 1.1 `scanUnrecordedPayPalPayments`（只读；审计表记每单进度、按订单加锁；失败订单查一次、待付款轮流查；整轮预算）与 jobs `paypal_unrecorded_scan`（扫描专用 provider 带请求截止，失败单独记录）
-- [x] 1.2 回调入口 `webhook.rejected`（签名头判断；含服务商未配置；本实例记录加 KV 占位合并、有上限、不经数据库；应答之后执行）
-- [x] 1.4 运营通知投递按渠道加锁领取、事务外发送
-- [x] 1.3 运营通知事件与字段（`site`、`reference`、`remoteStatus`、`detectedAt`）
+- [x] 1.1 `scanUnrecordedPayPalPayments`（只读；近 35 天未入账订单逐个查；每单每天最多一条；整轮预算）
+- [x] 1.2 jobs 单独每日触发 `30 5 * * *` 与核心任务 `paypal-unrecorded-scan`（独立令牌缓存键、带截止的 fetch、失败只记日志）
+- [x] 1.3 回调入口 `webhook.rejected`（签名头判断；含服务商未配置；本实例记录加 KV 合并；应答之后执行）
+- [x] 1.4 运营通知事件与字段（站点、订单末 6 位、PayPal 状态、发现时间、积分包、积分数、有效天数）
 
 ## 2. 测试
 
-- [x] 2.1 发现逻辑集成测试（告警一次、刚判失败、部分退款、各种不告警情形、查询失败与挂起、入队失败、未启用）
-- [x] 2.2 回调入口与运营通知单测；扣款、补扣、退款、订单状态路径的代码未改动（diff 核对）且原有测试通过
+- [x] 2.1 扫描集成测试（告警内容、订单不变、每天一条与次日提醒、35 天内全查、已判失败、部分退款、不告警情形、查询失败与挂起、入队失败、预算、未启用）
+- [x] 2.2 jobs 单测（单独触发、独立令牌缓存键与请求截止、失败只记日志、告警入队）；回调入口与运营通知单测；扣款、补扣、退款、订单状态路径的代码未改动（diff 核对）
 
 ## 3. 文档
 
-- [x] 3.1 运行手册 `docs/runbooks/paypal-unrecorded.md`；`docs/05-billing.md`、`docs/bulk-jobs.md`、运营通知运行手册、第三方登记表
+- [x] 3.1 运行手册 `docs/runbooks/paypal-unrecorded.md`（含价格表与有效期、预发实测）；`docs/05-billing.md`、`docs/bulk-jobs.md`、`docs/platform-capabilities.md`、生产记录、运营通知运行手册、第三方登记表
 
 ## 4. 验收与上线
 

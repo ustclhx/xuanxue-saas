@@ -1,64 +1,40 @@
-import { auditLog, type Database, organization, purchase } from '@xuanxue/db'
+import { auditLog, type Database, organization, plan, purchase } from '@xuanxue/db'
 import { and, asc, eq, gte, inArray, lte, sql } from 'drizzle-orm'
 import { billingErrorMessage } from './errors.ts'
 import type { PaymentProvider } from './provider.ts'
 
 /**
- * 只读发现「PayPal 已扣款而本地未入账」并告警（change add-paypal-payment-alerts）。
+ * 每日只读发现「PayPal 已扣款而本地未入账」并告警（change add-paypal-payment-alerts）。
  *
- * 与补扣款任务（runPendingCaptures）完全分开：不改任何订单（状态与 updated_at 都不动），不入账、
- * 不发起扣款，不改补扣款的候选、名额与顺序。对 PayPal 只做订单查询；请求截止由调用方传入的专用
- * provider 实现（jobs 给它一个带截止的 fetch），不改共用的请求与取令牌代码。
+ * jobs 用单独的每日触发调用，与补扣款任务完全分开：不改任何订单（状态与 updated_at 都不动），
+ * 不入账、不发起扣款。对 PayPal 只做订单查询；调用方传入只读扫描专用的 provider
+ * （独立的令牌缓存键、带截止的 fetch），共用的请求与取令牌代码不改。
  *
- * 每笔订单的进度记在审计表（按空间索引查询），不加列、不加表：
- * - found：发现已扣款未入账，记下告警内容（在按订单加锁的短事务里写，同一订单只写一次）
- * - sending：本次准备入队，带 10 分钟租约；租约内其他执行者不重复入队
- * - alerted：已交给运营通知队列（终态）
- * - skipped：入队前复查发现订单已在别处入账或退款，不再告警（终态）
- * - checked：已判失败的订单查过一次、PayPal 没有扣款（终态，之后不再查）
- * found 之后未到终态的，每轮都会重试入队（不受发现窗口限制），所以短暂故障不会漏报。
- * 入队至少一次：入队成功但写 alerted 失败时，租约过后会再入队一次，运营通知按「事件 + 订单」去重。
+ * 每次运行把近 35 天本地未入账（待付款或已判失败）的 PayPal 订单逐个查一遍；PayPal 显示已扣款且过了
+ * 宽限期的发告警。同一订单每个 UTC 日最多告警一次（入队成功后写审计 `billing.paypal.unrecorded_alerted`，
+ * 当天再遇到就跳过）；仍未处理的订单第二天会再提醒。整轮有时间预算，用完的留到下一次运行。
  */
 
-/** 本地仍待付款的订单至少创建这么久才检查（补扣款任务的最早检查时间是 10 分钟） */
+/** 检查范围：近 35 天创建的订单（PayPal 后台可重发最近 30 天的回调，多留几天） */
+export const UNRECORDED_SCAN_WINDOW_MS = 35 * 86_400_000
+/** 订单至少创建这么久才检查 */
 export const UNRECORDED_SCAN_MIN_AGE_MS = 20 * 60_000
 /** PayPal 扣款满这么久本地仍未入账才告警：正常付款的回调通常几分钟内入账 */
 export const UNRECORDED_SCAN_GRACE_MS = 10 * 60_000
-/** 已判失败的订单在创建后这么久内会被检查一次（覆盖 72 小时批量判失败，并留出故障恢复时间） */
-export const UNRECORDED_SCAN_FAILED_WINDOW_MS = 8 * 86_400_000
-/** 已发现但未送出的告警的重试范围（PayPal 后台可重发最近 30 天的回调） */
-export const UNRECORDED_NOTICE_WINDOW_MS = 30 * 86_400_000
-/** 入队租约：租约内其他执行者不重复入队，过期后可重试 */
-export const UNRECORDED_SEND_LEASE_MS = 10 * 60_000
-/** 整轮时间预算：到时不再开始新的查询，剩余订单留到下一轮（远小于 10 分钟的调度间隔） */
-export const UNRECORDED_SCAN_BUDGET_MS = 60_000
+/** 整轮时间预算：到时不再开始新的查询（定时触发每次最长 15 分钟） */
+export const UNRECORDED_SCAN_BUDGET_MS = 10 * 60_000
 /** 单次订单查询的等待上限（真实中止由调用方的 fetch 实现，这里兜底停止等待） */
 export const UNRECORDED_SCAN_TIMEOUT_MS = 15_000
-/** 每轮最多查询的订单数 */
-export const UNRECORDED_SCAN_LIMIT = 50
-
-export const UNRECORDED_FOUND_ACTION = 'billing.paypal.unrecorded_found'
-export const UNRECORDED_SENDING_ACTION = 'billing.paypal.unrecorded_sending'
+/** 已告警记录；targetId 为购买 ID */
 export const UNRECORDED_ALERTED_ACTION = 'billing.paypal.unrecorded_alerted'
-export const UNRECORDED_SKIPPED_ACTION = 'billing.paypal.unrecorded_skipped'
-export const UNRECORDED_CHECKED_ACTION = 'billing.paypal.unrecorded_checked'
-const STATE_ACTIONS = [
-  UNRECORDED_FOUND_ACTION,
-  UNRECORDED_SENDING_ACTION,
-  UNRECORDED_ALERTED_ACTION,
-  UNRECORDED_SKIPPED_ACTION,
-  UNRECORDED_CHECKED_ACTION,
-]
 
 /** PayPal 扣款状态中表示钱已在商户账上的几种（部分退款也算：本地仍应有一笔付款记录） */
 const PAID_CAPTURE = new Set(['COMPLETED', 'PARTIALLY_REFUNDED'])
-/** 已判失败的订单遇到这些状态时还不能下结论，之后再查 */
-const UNSETTLED_CAPTURE = new Set(['PENDING'])
 
 /** 告警内容：不含个人信息，只有处理所需的站点、订单号末 6 位、金额币种、PayPal 状态与发现时间 */
 export interface UnrecordedPaymentNotice {
   event: 'payment.unrecorded'
-  /** 本站购买 ID（运营通知按「事件 + sourceId」去重；后台「一次性购买」里的订单 ID） */
+  /** 本站购买 ID（后台「一次性购买」里的订单 ID） */
   sourceId: string
   workspaceId: string
   site: string
@@ -70,20 +46,18 @@ export interface UnrecordedPaymentNotice {
   remoteStatus: string
   /** 发现时间（ISO 8601，UTC） */
   detectedAt: string
+  /** 这笔订单的积分包：名称、应发积分数、积分有效天数（无期限时缺省）——人工补发时照此填写 */
+  pack: string
+  credits: number
+  expiryDays?: number
 }
 
 export interface UnrecordedScanResult {
   checked: number
-  found: number
   alerted: number
-  /** 时间预算用完、留到下一轮的订单数 */
+  /** 时间预算用完、留到下一次运行的订单数 */
   deferred: number
   failures: { targetId: string; error: string }[]
-}
-
-type Candidate = {
-  row: typeof purchase.$inferSelect
-  site: string
 }
 
 function withDeadline<T>(work: Promise<T>, ms: number): Promise<T> {
@@ -109,27 +83,6 @@ function firstCapture(raw: unknown): { status: string; createdAt: Date } | null 
   return Number.isFinite(createdAt.getTime()) ? { status: capture.status, createdAt } : null
 }
 
-type Tx = Parameters<Parameters<Database['transaction']>[0]>[0]
-/** 同一订单的状态变更串行进行（事务级咨询锁，事务结束释放） */
-async function lockOrder(tx: Tx, purchaseId: string) {
-  await tx.execute(
-    sql`select pg_advisory_xact_lock(hashtextextended(${`paypal-unrecorded:${purchaseId}`}, 0))`,
-  )
-}
-async function states(tx: Tx | Database, workspaceId: string, purchaseId: string) {
-  const rows = await tx
-    .select({ action: auditLog.action, createdAt: auditLog.createdAt, meta: auditLog.meta })
-    .from(auditLog)
-    .where(
-      and(
-        eq(auditLog.workspaceId, workspaceId),
-        inArray(auditLog.action, STATE_ACTIONS),
-        eq(auditLog.targetId, purchaseId),
-      ),
-    )
-  return rows
-}
-
 export async function scanUnrecordedPayPalPayments(
   ctx: {
     db: Database
@@ -138,12 +91,11 @@ export async function scanUnrecordedPayPalPayments(
   },
   now = new Date(),
   options: {
-    /** 运营告警入队，失败须抛错：租约过后重试 */
+    /** 运营告警入队，失败须抛错：不写已告警记录，下一次运行再试 */
     notify?: (notice: UnrecordedPaymentNotice) => Promise<void>
-    limit?: number
     /** 整轮时间预算（毫秒），测试可缩短 */
     budgetMs?: number
-    /** 当前时刻（用于预算与发现时间），测试可替换 */
+    /** 计时用的时钟，测试可替换 */
     clock?: () => number
     /**
      * 仅供测试：只检查这些空间的订单（与 cron.ts 的 CronScope 相同约定，
@@ -152,13 +104,7 @@ export async function scanUnrecordedPayPalPayments(
     workspaceIds?: readonly string[]
   } = {},
 ): Promise<UnrecordedScanResult> {
-  const result: UnrecordedScanResult = {
-    checked: 0,
-    found: 0,
-    alerted: 0,
-    deferred: 0,
-    failures: [],
-  }
+  const result: UnrecordedScanResult = { checked: 0, alerted: 0, deferred: 0, failures: [] }
   const provider = ctx.providers.paypal
   const { notify } = options
   if (!ctx.enabledProviders.includes('paypal') || provider?.id !== 'paypal' || !notify)
@@ -166,149 +112,64 @@ export async function scanUnrecordedPayPalPayments(
   const clock = options.clock ?? Date.now
   const startedAt = clock()
   const budget = options.budgetMs ?? UNRECORDED_SCAN_BUDGET_MS
-  const outOfTime = () => clock() - startedAt >= budget
-  /** 本轮的「此刻」：起点 now 加上已用时间（发现时间与扣款宽限都按它算） */
+  /** 本轮的「此刻」：起点 now 加上已用时间 */
   const current = () => new Date(now.getTime() + (clock() - startedAt))
-  const at = (ms: number) => new Date(now.getTime() - ms)
   const scope = options.workspaceIds
     ? options.workspaceIds.length
       ? inArray(purchase.workspaceId, [...options.workspaceIds])
       : sql`false`
     : undefined
 
-  // 候选：发现窗口内仍待付款或已判失败的 PayPal 订单（只读）
-  const candidates: Candidate[] = await ctx.db
-    .select({ row: purchase, site: organization.site })
+  const candidates = await ctx.db
+    .select({
+      row: purchase,
+      site: organization.site,
+      pack: plan.key,
+      credits: plan.credits,
+      expiryDays: plan.creditExpiryDays,
+    })
     .from(purchase)
     .innerJoin(organization, eq(organization.id, purchase.workspaceId))
+    .innerJoin(plan, eq(plan.id, purchase.planId))
     .where(
       and(
         eq(purchase.provider, 'paypal'),
         inArray(purchase.status, ['pending', 'failed']),
-        gte(purchase.createdAt, at(UNRECORDED_NOTICE_WINDOW_MS)),
-        lte(purchase.createdAt, at(UNRECORDED_SCAN_MIN_AGE_MS)),
+        gte(purchase.createdAt, new Date(now.getTime() - UNRECORDED_SCAN_WINDOW_MS)),
+        lte(purchase.createdAt, new Date(now.getTime() - UNRECORDED_SCAN_MIN_AGE_MS)),
         scope,
       ),
     )
-    // 补扣款任务每轮刷新它查过的待付款订单的 updated_at：按它升序，各订单轮流被检查
-    .orderBy(asc(purchase.updatedAt), asc(purchase.id))
+    .orderBy(asc(purchase.createdAt), asc(purchase.id))
+  if (!candidates.length) return result
 
-  const deliver = async (candidate: Candidate) => {
-    const { row } = candidate
-    const notice = await ctx.db.transaction(async (tx) => {
-      await lockOrder(tx, row.id)
-      const marks = await states(tx, row.workspaceId, row.id)
-      if (
-        marks.some((s) => [UNRECORDED_ALERTED_ACTION, UNRECORDED_SKIPPED_ACTION].includes(s.action))
-      )
-        return null
-      const found = marks.find((s) => s.action === UNRECORDED_FOUND_ACTION)
-      if (!found) return null
-      const leaseFrom = now.getTime() - UNRECORDED_SEND_LEASE_MS
-      if (
-        marks.some(
-          (s) => s.action === UNRECORDED_SENDING_ACTION && s.createdAt.getTime() > leaseFrom,
-        )
-      )
-        return null
-      // 入队前复查：订单已在别处入账或退款时不再告警
-      const [local] = await tx
-        .select({ status: purchase.status })
-        .from(purchase)
-        .where(eq(purchase.id, row.id))
-      if (local?.status !== 'pending' && local?.status !== 'failed') {
-        await tx.insert(auditLog).values({
-          workspaceId: row.workspaceId,
-          action: UNRECORDED_SKIPPED_ACTION,
-          targetType: 'purchase',
-          targetId: row.id,
-          meta: { localStatus: local?.status ?? null },
-        })
-        return null
-      }
-      await tx.insert(auditLog).values({
-        workspaceId: row.workspaceId,
-        action: UNRECORDED_SENDING_ACTION,
-        targetType: 'purchase',
-        targetId: row.id,
-        createdAt: now,
-      })
-      return (found.meta as { notice: UnrecordedPaymentNotice }).notice
-    })
-    if (!notice) return
-    // 事务外入队；失败时不写 alerted，租约过后下一轮重试
-    await notify(notice)
-    await ctx.db.insert(auditLog).values({
-      workspaceId: row.workspaceId,
-      action: UNRECORDED_ALERTED_ACTION,
-      targetType: 'purchase',
-      targetId: row.id,
-    })
-    result.alerted++
-  }
-
-  // 一次取回所有候选的进度记录（按空间索引）
-  const progress = new Map<string, { action: string }[]>()
-  if (candidates.length) {
-    const rows = await ctx.db
-      .select({ action: auditLog.action, targetId: auditLog.targetId })
-      .from(auditLog)
-      .where(
-        and(
-          inArray(auditLog.workspaceId, [...new Set(candidates.map((c) => c.row.workspaceId))]),
-          inArray(auditLog.action, STATE_ACTIONS),
-          inArray(
-            auditLog.targetId,
-            candidates.map((c) => c.row.id),
+  // 当天（UTC）已告警的订单跳过：一次按空间索引批量读取
+  const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()))
+  const alertedToday = new Set(
+    (
+      await ctx.db
+        .select({ targetId: auditLog.targetId })
+        .from(auditLog)
+        .where(
+          and(
+            inArray(auditLog.workspaceId, [...new Set(candidates.map((c) => c.row.workspaceId))]),
+            eq(auditLog.action, UNRECORDED_ALERTED_ACTION),
+            inArray(
+              auditLog.targetId,
+              candidates.map((c) => c.row.id),
+            ),
+            gte(auditLog.createdAt, dayStart),
           ),
-        ),
-      )
-    for (const entry of rows)
-      if (entry.targetId)
-        progress.set(entry.targetId, [...(progress.get(entry.targetId) ?? []), entry])
-  }
-  const toCheck: Candidate[] = []
-  for (const candidate of candidates) {
-    const { row } = candidate
-    const marks = progress.get(row.id) ?? []
-    const done = marks.some((s) =>
-      [UNRECORDED_ALERTED_ACTION, UNRECORDED_SKIPPED_ACTION, UNRECORDED_CHECKED_ACTION].includes(
-        s.action,
-      ),
-    )
-    if (done) continue
-    if (marks.some((s) => s.action === UNRECORDED_FOUND_ACTION)) {
-      // 已发现、未送出：不受发现窗口限制，每轮重试（入队很快，不占查询预算）
-      try {
-        await deliver(candidate)
-      } catch (error) {
-        result.failures.push({ targetId: row.id, error: billingErrorMessage(error) })
-      }
-      continue
-    }
-    if (
-      row.status === 'failed' &&
-      row.createdAt.getTime() < now.getTime() - UNRECORDED_SCAN_FAILED_WINDOW_MS
-    )
-      continue
-    toCheck.push(candidate)
-  }
+        )
+    ).map((entry) => entry.targetId),
+  )
 
-  // 查询顺序：先查已判失败的（每单查过即记 checked，队列会清空），再查待付款的。
-  // 待付款的按轮次错开起点轮流检查（不写任何记录）：即使超过每轮名额，几轮内也都会查到。
-  const failed = toCheck.filter((c) => c.row.status === 'failed')
-  const pending = toCheck.filter((c) => c.row.status === 'pending')
-  const round = Math.floor(now.getTime() / 600_000)
-  const offset = pending.length
-    ? (round * (options.limit ?? UNRECORDED_SCAN_LIMIT)) % pending.length
-    : 0
-  const ordered = [...failed, ...pending.slice(offset), ...pending.slice(0, offset)]
-  for (const candidate of ordered) {
-    if (result.checked >= (options.limit ?? UNRECORDED_SCAN_LIMIT) || outOfTime()) {
+  for (const { row, site, pack, credits, expiryDays } of candidates) {
+    if (alertedToday.has(row.id)) continue
+    if (clock() - startedAt >= budget) {
       result.deferred++
       continue
     }
-    const { row, site } = candidate
     result.checked++
     try {
       const order = await withDeadline(
@@ -316,65 +177,51 @@ export async function scanUnrecordedPayPalPayments(
         UNRECORDED_SCAN_TIMEOUT_MS,
       )
       const capture = firstCapture(order.raw)
-      const paid =
-        capture &&
-        PAID_CAPTURE.has(capture.status) &&
-        current().getTime() - capture.createdAt.getTime() >= UNRECORDED_SCAN_GRACE_MS
-      if (!paid) {
-        // 已判失败且 PayPal 明确没有成功扣款：记一次，之后不再查
-        if (row.status === 'failed' && !(capture && UNSETTLED_CAPTURE.has(capture.status)))
-          await ctx.db.transaction(async (tx) => {
-            await lockOrder(tx, row.id)
-            if ((await states(tx, row.workspaceId, row.id)).length) return
-            await tx.insert(auditLog).values({
-              workspaceId: row.workspaceId,
-              action: UNRECORDED_CHECKED_ACTION,
-              targetType: 'purchase',
-              targetId: row.id,
-              meta: { remoteStatus: capture?.status ?? order.remoteStatus ?? null },
-            })
-          })
+      if (
+        !capture ||
+        !PAID_CAPTURE.has(capture.status) ||
+        current().getTime() - capture.createdAt.getTime() < UNRECORDED_SCAN_GRACE_MS
+      )
         continue
-      }
-      const recorded = await ctx.db.transaction(async (tx) => {
-        await lockOrder(tx, row.id)
-        if ((await states(tx, row.workspaceId, row.id)).length) return false
-        // 查询期间回调可能已入账：登记前再看一次本地状态
-        const [local] = await tx
-          .select({ status: purchase.status })
-          .from(purchase)
-          .where(eq(purchase.id, row.id))
-        if (local?.status !== 'pending' && local?.status !== 'failed') return false
-        const notice: UnrecordedPaymentNotice = {
-          event: 'payment.unrecorded',
-          sourceId: row.id,
-          workspaceId: row.workspaceId,
-          site,
-          reference: row.providerOrderId.slice(-6),
+      // 查询期间回调可能已入账：发告警前再看一次本地状态
+      const [local] = await ctx.db
+        .select({ status: purchase.status })
+        .from(purchase)
+        .where(eq(purchase.id, row.id))
+      if (local?.status !== 'pending' && local?.status !== 'failed') continue
+      await notify({
+        event: 'payment.unrecorded',
+        sourceId: row.id,
+        workspaceId: row.workspaceId,
+        site,
+        reference: row.providerOrderId.slice(-6),
+        amount: row.amount,
+        currency: row.currency,
+        remoteStatus: capture.status,
+        detectedAt: current().toISOString(),
+        pack,
+        credits,
+        ...(expiryDays === null ? {} : { expiryDays }),
+      })
+      await ctx.db.insert(auditLog).values({
+        workspaceId: row.workspaceId,
+        action: UNRECORDED_ALERTED_ACTION,
+        targetType: 'purchase',
+        targetId: row.id,
+        createdAt: now,
+        meta: {
+          providerOrderId: row.providerOrderId,
+          localStatus: local.status,
+          remoteStatus: capture.status,
+          capturedAt: capture.createdAt.toISOString(),
           amount: row.amount,
           currency: row.currency,
-          remoteStatus: capture.status,
-          detectedAt: current().toISOString(),
-        }
-        await tx.insert(auditLog).values({
-          workspaceId: row.workspaceId,
-          action: UNRECORDED_FOUND_ACTION,
-          targetType: 'purchase',
-          targetId: row.id,
-          meta: {
-            notice,
-            providerOrderId: row.providerOrderId,
-            localStatus: local.status,
-            capturedAt: capture.createdAt.toISOString(),
-          },
-        })
-        return true
+          planPriceId: row.planPriceId,
+        },
       })
-      if (!recorded) continue
-      result.found++
-      await deliver(candidate)
+      result.alerted++
     } catch (error) {
-      // 查询失败或入队失败：未登记的下一轮再查，已登记的下一轮重试入队
+      // 查询失败或入队失败：不写已告警记录，下一次运行再试
       result.failures.push({ targetId: row.id, error: billingErrorMessage(error) })
     }
   }
