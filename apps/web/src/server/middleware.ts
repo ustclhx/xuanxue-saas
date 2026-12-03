@@ -1,4 +1,4 @@
-import { notFound, redirect } from '@tanstack/react-router'
+import { notFound } from '@tanstack/react-router'
 import { createMiddleware } from '@tanstack/react-start'
 import { getRequest } from '@tanstack/react-start/server'
 import { type FreshSession, requireFreshSession } from '@xuanxue/auth'
@@ -26,11 +26,8 @@ import { resolveDefaultWorkspace, resolveWorkspaceBySlug } from './workspace-con
  * `{ db, user, session, workspace, member }`；`withWorkspace` 已包含 `withSession`。
  */
 
-/** 未登录时跳转的页面（`/login` 由认证页面提供） */
-export const LOGIN_PATH = '/login'
-
 /**
- * 读取会话并注入 `{ db, user, session }`；未登录重定向到 `/login`。
+ * 读取会话并注入 `{ db, user, session }`；未登录经 loginRedirect 转到本站、访客所在语言的登录页。
  * 应用页面按数据库校验有效会话与封禁，防止删号后的缓存 Cookie 触发个人空间补建。
  * Better Auth 的普通会话接口仍使用 Cookie / KV 缓存；空间成员身份由 `withWorkspace` 查库。
  */

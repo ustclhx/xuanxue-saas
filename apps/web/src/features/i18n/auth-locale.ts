@@ -1,5 +1,5 @@
 import { localeUrlSegment } from '@xuanxue/config'
-import { resolveSite, type SitesConfig } from '../site/site.ts'
+import { resolveSite, type SitesConfig, siteNavLocale, siteServesLocale } from '../site/site.ts'
 import { isAppAreaPath } from './app-area.ts'
 import { eastDefaultLocale } from './east-home.ts'
 import { localePrefix, prefixLocale } from './url-prefix.ts'
@@ -42,17 +42,23 @@ export function authLocaleRedirect(request: Request, config: SitesConfig): Respo
 
 /**
  * 服务端（会话中间件等）把未登录访客转到登录页的地址：保留访客当前所在页面的语言与站点。
- * - 客户端跳转时，按访客最近完成导航的页面（PAGE_PATH_HEADER，否则 Referer）的语言前缀（无前缀为默认语言）；
- * - Referer 缺失、跨站或在应用区（应用区不带语言前缀）时，用本次请求解析出的语言 `currentLocale`；
+ * - 客户端跳转时，按访客所在页面的语言（PAGE_LOCALE_HEADER，只认本站登记的语言）；
+ * - 整页请求时没有该请求头，按 Referer 的语言前缀（无前缀为默认语言）；
+ * - Referer 也缺失、跨站或在应用区（应用区不带语言前缀）时，用本次请求解析出的语言 `currentLocale`；
  * - 东方站没有无前缀的英文认证页，按 authLocaleRedirect 同一规则转到东方站默认语言。
  * 返回带语言前缀的完整路径，供 `redirect({ href })` 使用：客户端导航中 href 原样使用，不再经过语言改写。
  */
-/** 服务端函数请求里访客最近一次完成导航的页面路径（src/start.ts 的客户端中间件写入，只用于推断语言） */
-export const PAGE_PATH_HEADER = 'x-page-path'
+/**
+ * 服务端函数请求里访客所在页面的语言（src/start.ts 的客户端中间件读 <html lang> 写入）。客户端跳转时
+ * 地址栏已切到目标地址，<html lang> 要等新页面渲染才更新，所以此时仍是访客原来所在页面的语言。
+ */
+export const PAGE_LOCALE_HEADER = 'x-page-lang'
 
 export function loginLocation(input: {
   requestUrl: string
-  /** 访客所在页面：PAGE_PATH_HEADER（路径）或 Referer（完整地址） */
+  /** PAGE_LOCALE_HEADER 的值 */
+  pageLocale: string | null
+  /** 整页请求的 Referer */
   referer: string | null
   currentLocale: string
   returnTo?: string | undefined
@@ -60,15 +66,27 @@ export function loginLocation(input: {
 }): string {
   const { config } = input
   const request = new URL(input.requestUrl)
+  const site = resolveSite(request.host, config)
+  // 只认本站的语言（未登记的 Host，如 staging / 预览，不限制）
+  const serves = (locale: string | undefined): locale is string =>
+    locale !== undefined &&
+    config.i18n.locales.includes(locale) &&
+    (!site.known || siteServesLocale(site.id, locale, config))
   let locale = input.currentLocale
-  if (config.i18n.enabled && input.referer) {
+  const fromReferer = () => {
+    if (!input.referer) return undefined
     try {
-      const referer = new URL(input.referer, request.origin)
-      if (referer.host === request.host && !isAppAreaPath(referer.pathname))
-        locale = prefixLocale(referer.pathname, config.i18n.locales) ?? config.i18n.defaultLocale
+      const referer = new URL(input.referer)
+      if (referer.origin !== request.origin || isAppAreaPath(referer.pathname)) return undefined
+      return prefixLocale(referer.pathname, config.i18n.locales) ?? config.i18n.defaultLocale
     } catch {
-      // 无法解析的 Referer 按当前请求的语言处理
+      return undefined
     }
+  }
+  if (config.i18n.enabled) {
+    const page = [input.pageLocale ?? undefined, fromReferer()].find(serves)
+    if (page) locale = page
+    else if (site.known) locale = siteNavLocale(site.id, locale, config)
   }
   const query = input.returnTo ? `?redirect=${encodeURIComponent(input.returnTo)}` : ''
   const prefix =

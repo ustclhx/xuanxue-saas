@@ -33,10 +33,17 @@ async function proxySite(page: Page, host: string, local: URL) {
     const request = route.request()
     const url = new URL(request.url())
     const document = request.resourceType() === 'document'
-    const response = await route.fetch({
-      url: `${local.origin}${url.pathname}${url.search}`,
-      headers: { ...request.headers(), host: localHost },
-      maxRedirects: document ? 0 : 5,
+    const fetchLocal = () =>
+      route.fetch({
+        url: `${local.origin}${url.pathname}${url.search}`,
+        headers: { ...request.headers(), host: localHost },
+        maxRedirects: document ? 0 : 5,
+      })
+    // 本地开发服务器在整页换页（应用区守卫转去登录页）的大批模块请求中偶尔重置连接（2026-12-03 本地 6 次里 2 次
+    // read ECONNRESET）：只对这一种代理连接错误再取一次，其余错误照常失败
+    const response = await fetchLocal().catch((error: unknown) => {
+      if (error instanceof Error && error.message.includes('ECONNRESET')) return fetchLocal()
+      throw error
     })
     const headers: Record<string, string> = { ...response.headers(), [PROXIED]: '1' }
     const location = headers.location

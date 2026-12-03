@@ -1,6 +1,6 @@
 import { redirect } from '@tanstack/react-router'
 import { getRequest } from '@tanstack/react-start/server'
-import { loginLocation, PAGE_PATH_HEADER } from '../features/i18n/auth-locale.ts'
+import { loginLocation, PAGE_LOCALE_HEADER } from '../features/i18n/auth-locale.ts'
 import { getLocale } from '../paraglide/runtime.js'
 import { templateConfig } from './template-config.ts'
 
@@ -17,7 +17,8 @@ export function loginRedirect(returnTo?: string) {
     reloadDocument: true,
     href: loginLocation({
       requestUrl: request.url,
-      referer: request.headers.get(PAGE_PATH_HEADER) ?? request.headers.get('referer'),
+      pageLocale: request.headers.get(PAGE_LOCALE_HEADER),
+      referer: request.headers.get('referer'),
       currentLocale: getLocale(),
       returnTo,
       config: templateConfig,

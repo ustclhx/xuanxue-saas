@@ -11,8 +11,6 @@ import { signupBonusConfig } from '../billing/signup-eligibility.ts'
 import { readRequestSession } from '../i18n/session.server.ts'
 import { loadAccount } from './account.ts'
 
-/** 未登录时跳转的登录页（/login 由认证页面提供，登录后回到 /account） */
-
 /**
  * 设置页数据：会话与封禁状态以数据库为准（requireFreshSession），未登录或已失效时跳转登录页。
  * 修改操作直接调用 Better Auth 的接口（/api/auth/*），其中修改密码、两步验证同样按数据库实时校验。

@@ -51,9 +51,16 @@ describe('无前缀认证页的语言', () => {
 })
 
 describe('loginLocation：服务端转登录页保留访客所在页面的语言与站点', () => {
-  const at = (origin: string, page: string | null, currentLocale = 'en', returnTo?: string) =>
+  const at = (
+    origin: string,
+    page: string | null,
+    currentLocale = 'en',
+    returnTo?: string,
+    pageLocale: string | null = null,
+  ) =>
     loginLocation({
       requestUrl: `${origin}/_serverFn/x`,
+      pageLocale,
       referer: page,
       currentLocale,
       returnTo,
@@ -68,22 +75,43 @@ describe('loginLocation：服务端转登录页保留访客所在页面的语言
     [EAST, '/ko', '/ko/login'],
     [EAST, '/ja', '/ja/login'],
   ])('%s 从 %s 跳转 → %s', (origin, page, expected) => {
-    // 客户端跳转时服务端函数请求带 x-page-path（路径）
-    expect(at(origin, encodeURI(page))).toBe(expected)
-    // 整页请求的 Referer（完整地址）同样处理
+    // 整页请求按 Referer 的语言前缀
     expect(at(origin, `${origin}${encodeURI(page)}`)).toBe(expected)
   })
+  it.each([
+    [WEST, 'en', '/login'],
+    [WEST, 'es', '/es/login'],
+    [EAST, 'en', '/zh-hant/login'],
+    [EAST, 'zh-Hant', '/zh-hant/login'],
+    [EAST, 'zh-Hans', '/zh-hans/login'],
+    [EAST, 'ko', '/ko/login'],
+    [EAST, 'ja', '/ja/login'],
+  ])('%s 客户端跳转、所在页面语言 %s → %s（优先于 Referer）', (origin, lang, expected) => {
+    expect(at(origin, `${origin}/app/personal`, 'en', undefined, lang)).toBe(expected)
+  })
+  it('页面语言请求头不是登记的语言时不采用', () => {
+    expect(at(EAST, `${EAST}/ko`, 'en', undefined, 'zh-hans')).toBe('/ko/login')
+    expect(at(WEST, null, 'es', undefined, '')).toBe('/es/login')
+  })
+  it('另一站的语言不采用：请求头或同源 Referer 带外站语言时继续回退，不先给出外站语言的登录页', () => {
+    expect(at(EAST, `${EAST}/ko`, 'en', undefined, 'es')).toBe('/ko/login')
+    expect(at(EAST, `${EAST}/es/tarot`, 'ko')).toBe('/ko/login')
+    expect(at(EAST, null, 'es')).toBe('/zh-hant/login')
+    expect(at(WEST, `${WEST}/ko`, 'en', undefined, 'ja')).toBe('/login')
+    // 只比主机不够：协议不同的同主机地址不是同源
+    expect(at(EAST, 'http://ganjiday.com/ja', 'ko')).toBe('/ko/login')
+  })
   it('访客在应用区（无语言前缀）、跨站或没有来源时用本次请求的语言；东方站英文转繁中', () => {
-    expect(at(EAST, '/app/personal', 'ko')).toBe('/ko/login')
+    expect(at(EAST, `${EAST}/app/personal`, 'ko')).toBe('/ko/login')
     expect(at(EAST, `${WEST}/es`, 'ko')).toBe('/ko/login')
     expect(at(EAST, null, 'en')).toBe('/zh-hant/login')
     expect(at(WEST, null, 'es')).toBe('/es/login')
   })
   it('保留回跳地址', () => {
-    expect(at(EAST, '/ko', 'en', '/account')).toBe(
+    expect(at(EAST, `${EAST}/ko`, 'en', '/account')).toBe(
       `/ko/login?redirect=${encodeURIComponent('/account')}`,
     )
-    expect(at(EAST, '/', 'en', '/account')).toBe(
+    expect(at(EAST, `${EAST}/`, 'en', '/account')).toBe(
       `/zh-hant/login?redirect=${encodeURIComponent('/account')}`,
     )
   })
