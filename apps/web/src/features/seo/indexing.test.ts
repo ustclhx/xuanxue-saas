@@ -194,7 +194,9 @@ describe('站点地图 lastmod', () => {
     const zodiac = generated<{ locale: string; key: string; updated: string }>('allZodiacs')
     const hub = zodiac.find((entry) => entry.locale === 'zh-Hans' && entry.key === 'index')
     const xml = sitemap(pages, '', 'zh-Hans', 'east')
-    const lastmods = [...xml.matchAll(/<lastmod>([^<]+)<\/lastmod>/g)].map(([, value = '']) => value)
+    const lastmods = [...xml.matchAll(/<lastmod>([^<]+)<\/lastmod>/g)].map(
+      ([, value = '']) => value,
+    )
     expect(lastmods.length).toBeGreaterThan(0)
     expect(xml).toContain(`/zh-hans/%E7%94%9F%E8%82%96</loc><lastmod>${hub?.updated}</lastmod>`)
     const today = new Date().toISOString().slice(0, 10)
