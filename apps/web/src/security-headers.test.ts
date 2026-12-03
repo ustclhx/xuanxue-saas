@@ -43,8 +43,6 @@ describe('统一安全响应头', () => {
       "script-src 'self' 'nonce-request-nonce' https://challenges.cloudflare.com",
     )
     expect(csp).toContain('https://static.cloudflareinsights.com')
-    expect(csp).toMatch(/script-src [^;]*https:\/\/www\.pvuv\.ai/)
-    expect(csp).toMatch(/connect-src [^;]*https:\/\/in\.pvuv\.ai/)
     expect(csp).toContain('https://checkout.stripe.com')
     expect(csp).toContain('https://billing.stripe.com')
     expect(csp).toContain(`https://${'a'.repeat(32)}.r2.cloudflarestorage.com`)
@@ -56,10 +54,23 @@ describe('统一安全响应头', () => {
     )
   })
 
+  it('未配置 pvuv 时策略不含 pvuv；配置后只多出脚本与上报两个来源', () => {
+    for (const options of [
+      { https: true },
+      { https: true, nonce: 'n', clarity: true, analyticsOrigin: 'https://stats.example' },
+    ]) {
+      const off = contentSecurityPolicy({ ...options, pvuv: false })
+      expect(contentSecurityPolicy(options)).toBe(off)
+      expect(off).not.toContain('pvuv')
+      const on = contentSecurityPolicy({ ...options, pvuv: true })
+      expect(on.replace(' https://www.pvuv.ai', '').replace(' https://in.pvuv.ai', '')).toBe(off)
+    }
+  })
+
   it('pvuv 上报主机只出现在 connect-src，脚本主机只在 script-src，其他取资源的指令都不放行', () => {
-    // 策略目前是 Report-Only，不拦截；真正挡住图片信标等方式的是客户端传输闸（features/site/pvuv-transport.ts）
+    // 策略目前是 Report-Only，不拦截；真正挡住图片信标等方式的是客户端传输闸（features/analytics/pvuv-transport.ts）
     for (const clarity of [false, true]) {
-      const directives = contentSecurityPolicy({ https: true, nonce: 'n', clarity })
+      const directives = contentSecurityPolicy({ https: true, nonce: 'n', clarity, pvuv: true })
         .split('; ')
         .map((directive) => directive.split(' '))
       const allowing = (host: string) =>

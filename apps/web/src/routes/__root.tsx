@@ -11,7 +11,7 @@ import { LocalePromptLoader } from '../features/i18n/locale-prompt-loader.tsx'
 import { getBlogLocales } from '../features/marketing/content.functions.ts'
 import { privateMeta, titleWithSite } from '../features/seo/metadata.ts'
 import {
-  getPlausibleSite,
+  getAnalyticsSites,
   getSafeImpersonation,
   getSeoOrigin,
 } from '../features/seo/origin.functions.ts'
@@ -32,15 +32,25 @@ export const Route = createRootRoute({
     htmlAttributes: getHtmlAttributes(location.pathname),
   }),
   loader: async () => {
-    const [impersonation, announcement, appUrl, site, blogLocales, plausible] = await Promise.all([
-      getSafeImpersonation(),
-      getAnnouncement(),
-      getSeoOrigin(),
-      getCurrentSite(),
-      getBlogLocales(),
-      getPlausibleSite(),
-    ])
-    return { impersonation, announcement, appUrl, site, blogLocales, plausible }
+    const [impersonation, announcement, appUrl, site, blogLocales, { plausible, pvuv }] =
+      await Promise.all([
+        getSafeImpersonation(),
+        getAnnouncement(),
+        getSeoOrigin(),
+        getCurrentSite(),
+        getBlogLocales(),
+        getAnalyticsSites(),
+      ])
+    // 未配置 pvuv 时不加 pvuv 键，水合数据与未引入 pvuv 时相同
+    return {
+      impersonation,
+      announcement,
+      appUrl,
+      site,
+      blogLocales,
+      plausible,
+      ...(pvuv ? { pvuv } : {}),
+    }
   },
   staleTime: Infinity,
   head: ({ matches, loaderData }) => ({
@@ -69,8 +79,8 @@ export const Route = createRootRoute({
         loaderData?.site ?? { id: 'west', known: false },
         templateConfig,
         loaderData?.plausible,
+        loaderData && 'pvuv' in loaderData ? loaderData.pvuv : null,
       ),
-      // pvuv.ai 站点统计不在 head 输出：由客户端先安装传输闸再加载（features/site/pvuv.ts startPvuv）
     ],
   }),
   component: RootComponent,

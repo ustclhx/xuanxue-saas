@@ -483,12 +483,12 @@ test('pvuv vars: PVUV_SITES must parse, PVUV_SITE must be one id, staging and pr
     checkPvuv('web', config({ PVUV_SITE: 'a b' }, {})).join(),
     /env\.staging PVUV_SITE "a b" is not a valid site id/,
   )
-  // 本项目 wrangler 两个环境都不配置模板 pvuv（未声明即空值；线上由 features/site/pvuv 自有实现统计）
+  // 本项目：生产两站各自的 pvuv site（沿用线上 data-site），不设兜底；staging 不统计
   const web = wrangler('web')
-  for (const environment of ['staging', 'production']) {
-    assert.equal(web.env[environment].vars.PVUV_SITE ?? '', '')
-    assert.equal(web.env[environment].vars.PVUV_SITES ?? '', '')
-  }
+  assert.equal(web.env.production.vars.PVUV_SITE ?? '', '')
+  assert.equal(web.env.production.vars.PVUV_SITES, 'arcanumber.com=9WXDSwET,ganjiday.com=jphDLWjj')
+  assert.equal(web.env.staging.vars.PVUV_SITE ?? '', '')
+  assert.equal(web.env.staging.vars.PVUV_SITES ?? '', '')
   assert.deepEqual(checkPvuv('web', web), [])
 })
 

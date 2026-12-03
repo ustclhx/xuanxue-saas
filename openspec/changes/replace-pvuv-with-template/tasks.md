@@ -1,0 +1,49 @@
+# Tasks
+
+> 一个合并请求完成 1–6；7 为上线。负责人：主控（Claude）。
+
+## 1. 接入模板实现
+
+- [ ] 1.1 `features/seo/origin.functions.ts` 改为 `getAnalyticsSites`，同步改三处测试 mock
+- [ ] 1.2 `routes/__root.tsx` loader 与 head 传 `pvuv`，删过时注释
+- [ ] 1.3 `features/analytics/head.ts` 追加 `pvuv` 参数与 `pvuvHeadScript`
+- [ ] 1.4 `features/analytics/track.ts` 加 `startPvuv`；`trackEvent` 与 `trackProductEvent` 改调模板 `sendPvuvEvent`
+- [ ] 1.5 `features/analytics/analytics.tsx` 按已匹配路由在 layout effect 启动
+- [ ] 1.6 `security-headers.ts` / `server.ts` 按配置放行 pvuv
+
+## 2. 删除自有实现
+
+- [ ] 2.1 删除 `features/site/pvuv*.ts` 10 个文件，`git grep "site/pvuv"` 为空，全仓查 `xuanxue-pvuv` 与旧说法无残留
+
+## 3. 配置
+
+- [ ] 3.1 `wrangler.jsonc` production `PVUV_SITES`；`template.config.ts` `analytics.pvuvSites`
+
+## 4. 测试与检查
+
+- [ ] 4.1 恢复并适配 `analytics/pvuv.test.ts`（两站、`www.`、未登记域名、DNT / GPC、产品事件排队、项目敏感地址）
+- [ ] 4.2 `security-headers.test.ts`、`root-loader.test.ts`、`head.test.ts`
+- [ ] 4.3 `production.test.mjs`、`staging.test.mjs` 断言生产映射与 staging 为空
+- [ ] 4.4 `scripts/check-pvuv-single-loader.mjs` 进 `pnpm check`，附自测
+- [ ] 4.5 e2e：`pvuv-privacy.ts` 改认 `#xuanxue-pvuv-script`，加 f.js 计数、`data-site`、DNT / GPC、敏感页跳公开页场景
+- [ ] 4.6 `playwright.config.ts` 忽略 `pvuv-privacy.spec.ts`；`playwright.pvuv.config.ts` 配两站并跑两份 spec；`nightly.yml` 加 job
+
+## 5. 文档与隐私政策
+
+- [ ] 5.1 `docs/runbooks/pvuv-fjs.md`、`docs/analytics.md`
+- [ ] 5.2 七份 `privacy.mdx`（主人定稿后）
+
+## 6. 验收（本地）
+
+- [ ] 6.1 `pnpm check`、`typecheck`、`check:deps`、`check:singletons`、`test`、`build` 全绿
+- [ ] 6.2 生产构建预渲染首页含一个 `#xuanxue-pvuv`，staging 构建不含
+- [ ] 6.3 手动跑 `playwright.pvuv.config.ts` 全过，结果写进合并请求
+- [ ] 6.4 main 对比本分支 f.js 插入时机（各 5 次中位数）写进合并请求
+- [ ] 6.5 CI 实测首页包 × 1.05 写进 `homeScriptGzipBudget`
+
+## 7. 上线
+
+- [ ] 7.1 main CI 与 staging 部署成功；staging 首页无 pvuv 配置、CSP 无 pvuv
+- [ ] 7.2 生产发布：流水线两站 `check-site-isolation` 与生产只读 e2e 通过
+- [ ] 7.3 生产只读核对两站：最多一份 f.js、`data-site` 正确、敏感页不加载、上报地址已脱敏
+- [ ] 7.4 通知增长官上线时间与口径变化

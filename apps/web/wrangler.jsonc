@@ -157,6 +157,8 @@
         "PLAUSIBLE_DOMAIN": "",
         "PLAUSIBLE_HOST": "https://stats.ganjiday.com",
         "PLAUSIBLE_SITES": "ganjiday.com=ganjiday.com,arcanumber.com=arcanumber.com",
+        // pvuv.ai 页面统计（features/analytics/pvuv.ts）：两站各自的公开 site id，沿用线上值；不设 PVUV_SITE 兜底，未登记域名不统计
+        "PVUV_SITES": "arcanumber.com=9WXDSwET,ganjiday.com=jphDLWjj",
         "PAYMENT_MODE": "live",
         "APP_URL": "https://arcanumber.com",
         "TURNSTILE_SITE_KEY": "0x4AAAAAAFdAs5UkBviOud_w",

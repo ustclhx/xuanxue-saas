@@ -1,6 +1,7 @@
 import type { TemplateConfig } from '@xuanxue/config'
 import { isAppAreaPath } from '../i18n/app-area.ts'
 import type { ResolvedSite } from '../site/site.ts'
+import { pvuvHeadScript } from './pvuv.ts'
 
 const NOT_TRACKED = /^\/(?:admin|api)(?:\/|$)/
 
@@ -39,6 +40,7 @@ function plausibleScript(plausible: {
  * Cloudflare Web Analytics 只放在公开页面；按站点使用各自的公开 token，未配置时不输出脚本。
  * 未登记的 Host（workers.dev 预览）不统计，避免预览流量混入正式站点。
  * Plausible 负责产品漏斗，应用区也要加载，但不进入后台与接口路径；多站时由映射按访问域名选择 site。
+ * pvuv 只在公开、非敏感页面输出配置（pvuv.ts），由浏览器按访问域名选 site 后插入 f.js；未配置时不输出任何内容。
  */
 export function analyticsHeadScripts(
   pathname: string,
@@ -49,6 +51,7 @@ export function analyticsHeadScripts(
     scriptUrl: string
     sites?: Readonly<Record<string, string>> | undefined
   } | null,
+  pvuv?: { fallback: string; sites: Readonly<Record<string, string>> } | null,
 ) {
   const token = (config.sites[site.id].analyticsToken ?? config.analytics.cloudflareToken).trim()
   return [
@@ -63,5 +66,6 @@ export function analyticsHeadScripts(
             'data-cf-beacon': JSON.stringify({ token, spa: false }),
           },
         ]),
+    ...pvuvHeadScript(pathname, pvuv),
   ]
 }

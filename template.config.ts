@@ -192,5 +192,11 @@ export default defineTemplateConfig({
     newsletter: true,
     guides: false,
   },
-  analytics: { plausibleDomain: '', plausibleHost: '', plausibleSites: '' },
+  // pvuvSites 与 wrangler production 的 PVUV_SITES 相同：Cloudflare 运行时不读它，写上让 growth:provision 两处核对一致
+  analytics: {
+    plausibleDomain: '',
+    plausibleHost: '',
+    plausibleSites: '',
+    pvuvSites: 'arcanumber.com=9WXDSwET,ganjiday.com=jphDLWjj',
+  },
 })

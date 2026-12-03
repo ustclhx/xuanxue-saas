@@ -1,8 +1,10 @@
 import { expect, test } from '@playwright/test'
 import {
   capturePvuv,
+  countFjs,
   expectNoDrops,
   expectNoLeak,
+  expectSingleFjs,
   fakeValues,
   flushPvuv,
   PVUV_SCENARIOS,
@@ -18,12 +20,18 @@ for (const scenario of PVUV_SCENARIOS)
   test(`pvuv 上报不含令牌与出生数据：${scenario.name}`, async ({ page }) => {
     const fake = fakeValues()
     const captured = await capturePvuv(page)
+    const fjsRequests = countFjs(page)
     try {
       await scenario.run(page, origin, fake, captured)
       await flushPvuv(page)
       await expectNoDrops(page)
-      if (scenario.expectReports)
+      if (scenario.expectReports) {
         await expect.poll(() => reportedAddresses(captured).length).toBeGreaterThan(0)
+        await expectSingleFjs(page, fjsRequests)
+      } else {
+        expect(fjsRequests(), 'f.js 请求次数').toBe(0)
+        expect(captured).toEqual([])
+      }
       expectNoLeak(captured, fake)
     } finally {
       await silencePvuv(page)

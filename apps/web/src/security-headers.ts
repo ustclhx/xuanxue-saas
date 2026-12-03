@@ -1,4 +1,4 @@
-import { PVUV_API_ORIGIN, PVUV_SCRIPT_ORIGIN } from './features/site/pvuv.ts'
+import { PVUV_API_ORIGIN, PVUV_SCRIPT_ORIGIN } from '@xuanxue/config'
 
 export interface SecurityHeaderOptions {
   readonly https: boolean
@@ -11,6 +11,8 @@ export interface SecurityHeaderOptions {
   readonly analyticsOrigin?: string | undefined
   /** 配置了 Clarity 项目时放行其域名；默认关闭 */
   readonly clarity?: boolean | undefined
+  /** 部署配置了 pvuv site（PVUV_SITE / PVUV_SITES）时放行其脚本与上报域名；未配置时策略不含 pvuv */
+  readonly pvuv?: boolean | undefined
 }
 
 /** 只列出浏览器实际使用的集成；Sentry 目前仅在服务端运行，预留配置的精确 ingest origin。 */
@@ -39,8 +41,7 @@ export function contentSecurityPolicy(options: SecurityHeaderOptions): string {
     ...(options.scriptHashes ?? []),
     turnstile,
     analyticsScript,
-    // 项目自有：公开页的 pvuv.ai 统计脚本（features/site/pvuv.ts）
-    PVUV_SCRIPT_ORIGIN,
+    ...(options.pvuv ? [PVUV_SCRIPT_ORIGIN] : []),
     ...(analytics ? [analytics] : []),
     ...(options.clarity ? ['https://www.clarity.ms', 'https://*.clarity.ms'] : []),
   ]
@@ -53,7 +54,7 @@ export function contentSecurityPolicy(options: SecurityHeaderOptions): string {
     `img-src 'self' data: blob: ${r2} ${storage} ${clarity}`.replace(/ +/g, ' ').trim(),
     `media-src 'self' blob: ${r2} ${storage}`.trim(),
     "font-src 'self' data:",
-    `connect-src 'self' ${turnstile} ${analyticsBeacon} ${PVUV_API_ORIGIN} ${r2} ${storage} ${sentry} ${analytics} ${clarity}`
+    `connect-src 'self' ${turnstile} ${analyticsBeacon} ${options.pvuv ? PVUV_API_ORIGIN : ''} ${r2} ${storage} ${sentry} ${analytics} ${clarity}`
       .replace(/ +/g, ' ')
       .trim(),
     `frame-src ${turnstile}`,

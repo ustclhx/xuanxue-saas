@@ -21,13 +21,15 @@ vi.mock('@tanstack/react-start/server', async (original) => ({
 }))
 vi.mock('@xuanxue/shared/log', () => ({ log: { warn: vi.fn(), error: vi.fn(), info: vi.fn() } }))
 
+// 各用例可改写的 runtime 配置（pvuv 用例设置 PVUV_SITES）
+const runtimeConfig: Record<string, string> = { APP_URL: 'https://example.test' }
 const failing = () => {
   throw new Error('connect ECONNREFUSED')
 }
 vi.mock('../../server/runtime.ts', async (original) => ({
   ...(await original<typeof import('../../server/runtime.ts')>()),
   getWebRuntime: () => ({
-    config: { APP_URL: 'https://example.test' },
+    config: runtimeConfig,
     get db() {
       return failing()
     },
@@ -51,5 +53,25 @@ describe('根 loader 在数据库与认证故障时降级（public-site-availabi
       impersonation: null,
       announcement: '',
     })
+  })
+
+  it('统计配置合在一次请求里；未配置 pvuv 时 loader 数据不带 pvuv 键（水合数据与引入前相同）', async () => {
+    const loader = Route.options.loader as unknown as () => Promise<Record<string, unknown>>
+    const data = await loader()
+    expect(data.plausible).toBeNull()
+    expect(Object.keys(data)).not.toContain('pvuv')
+  })
+
+  it('生产两站映射时 loader 下发 pvuv 映射（无兜底）', async () => {
+    runtimeConfig.PVUV_SITES = 'arcanumber.com=9WXDSwET,ganjiday.com=jphDLWjj'
+    try {
+      const loader = Route.options.loader as unknown as () => Promise<Record<string, unknown>>
+      expect((await loader()).pvuv).toEqual({
+        fallback: '',
+        sites: { 'arcanumber.com': '9WXDSwET', 'ganjiday.com': 'jphDLWjj' },
+      })
+    } finally {
+      delete runtimeConfig.PVUV_SITES
+    }
   })
 })

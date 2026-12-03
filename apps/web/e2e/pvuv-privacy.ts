@@ -9,6 +9,46 @@ import { expect, type Page } from '@playwright/test'
 
 export const PVUV_API_HOST = 'in.pvuv.ai'
 
+/** 两站各自的 pvuv site（与 apps/web/wrangler.jsonc 的 production PVUV_SITES 相同） */
+export const PVUV_SITE_BY_HOST: Readonly<Record<string, string>> = {
+  'arcanumber.com': '9WXDSwET',
+  'ganjiday.com': 'jphDLWjj',
+}
+
+/** f.js 元素（模板实现 features/analytics/pvuv.ts 的 PVUV_SCRIPT_ID）与头部配置（PVUV_CONFIG_ID） */
+const FJS = 'script[src*="pvuv.ai/f.js"]'
+const CONFIG = '#xuanxue-pvuv'
+const SCRIPT = '#xuanxue-pvuv-script'
+
+/**
+ * 记下本页面（不含弹出的新标签页）请求 f.js 的次数：每个场景从头到尾最多一份 f.js（需求：任何页面最多加载一份）。
+ * 每个用例是新的浏览器上下文，没有缓存，请求次数即加载次数。
+ */
+export function countFjs(page: Page): () => number {
+  let count = 0
+  page.on('request', (request) => {
+    if (/(^|\/\/)(www\.)?pvuv\.ai\/f\.js\b/.test(request.url())) count += 1
+  })
+  return () => count
+}
+
+/** 场景结束时：页面上恰好一个 f.js 元素，整个场景只请求过一次 */
+export async function expectSingleFjs(page: Page, requests: () => number) {
+  await expect(page.locator(FJS)).toHaveCount(1)
+  expect(requests(), 'f.js 请求次数').toBe(1)
+}
+
+/**
+ * 敏感页落地：头部没有 pvuv 配置；f.js 由客户端插入，要等水合完成（路由挂到 window 上）再留出分包加载时间，
+ * 之后仍没有 f.js 才算证明。
+ */
+export async function expectNoPvuv(page: Page) {
+  await expect(page.locator(CONFIG)).toHaveCount(0)
+  await page.waitForFunction(() => '__TSR_ROUTER__' in window, undefined, { timeout: 60_000 })
+  await page.waitForTimeout(1_500)
+  await expect(page.locator(FJS)).toHaveCount(0)
+}
+
 export interface CapturedReport {
   readonly url: string
   readonly type: string
@@ -147,7 +187,7 @@ export async function waitForPageview(captured: readonly CapturedReport[], pathn
 }
 
 /**
- * 本地丢弃计数（features/site/pvuv-transport.ts）：正常场景下应全为 0，否则说明统计在悄悄变少。
+ * 本地丢弃计数（features/analytics/pvuv-transport.ts）：正常场景下应全为 0，否则说明统计在悄悄变少。
  * 计数对象在第一次丢弃时才创建，不存在即表示没有任何丢弃；旧版本（没有传输闸）同样不存在。
  */
 export async function expectNoDrops(page: Page) {
@@ -173,15 +213,19 @@ export async function silencePvuv(page: Page) {
     .catch(() => {})
 }
 
+/** 等 f.js 插入并就绪；同时确认只有一份，且 data-site 是当前站点自己的 site（两站不串） */
 export async function waitForPvuv(page: Page) {
   await page.waitForFunction(
-    () => {
-      const script = document.getElementById('xuanxue-pvuv')
+    (id) => {
+      const script = document.querySelector(id)
       return Boolean(script && (window as Window & { pvuv?: { q?: unknown } }).pvuv)
     },
-    undefined,
+    SCRIPT,
     { timeout: 20_000 },
   )
+  await expect(page.locator(FJS)).toHaveCount(1)
+  const site = PVUV_SITE_BY_HOST[new URL(page.url()).hostname.replace(/^www\./, '')]
+  await expect(page.locator(SCRIPT)).toHaveAttribute('data-site', site ?? '(未登记的站点)')
 }
 
 /**
@@ -222,7 +266,7 @@ export function toolPath(origin: string): string {
 
 export interface PvuvScenario {
   readonly name: string
-  /** 场景结束时页面应已加载 f.js 并至少上报过一次（确认不是空跑） */
+  /** true：场景结束时页面恰好加载了一份 f.js 并至少上报过一次（确认不是空跑）；false：全程不加载 f.js、没有上报 */
   readonly expectReports: boolean
   run(
     page: Page,
@@ -237,13 +281,41 @@ export interface PvuvScenario {
  * 落地在敏感页时 f.js 不加载，之后客户端跳到普通公开页才加载；落地在公开页（工具页 #r=、?unlock=）时
  * f.js 立即加载，地址字段在发送前改写。
  */
+/** 浏览器发送「请勿跟踪」或「全局隐私控制」：公开页不加载 f.js（模板 startPvuv 的 trackingAllowed） */
+function privacySignalScenario(
+  name: string,
+  signal: 'doNotTrack' | 'globalPrivacyControl',
+): PvuvScenario {
+  return {
+    name,
+    expectReports: false,
+    async run(page, origin) {
+      await page.addInitScript((key) => {
+        Object.defineProperty(Navigator.prototype, key, {
+          configurable: true,
+          get: () => (key === 'doNotTrack' ? '1' : true),
+        })
+      }, signal)
+      await page.goto(`${origin}/pricing`)
+      await expect(page.locator(CONFIG)).toHaveCount(1)
+      await page.waitForFunction(() => '__TSR_ROUTER__' in window, undefined, { timeout: 60_000 })
+      await page.waitForTimeout(1_500)
+      await clientNavigateTo(page, '/')
+      await page.waitForTimeout(1_500)
+      await expect(page.locator(FJS)).toHaveCount(0)
+    },
+  }
+}
+
 export const PVUV_SCENARIOS: readonly PvuvScenario[] = [
+  privacySignalScenario('发送 DNT 的访客不加载 f.js', 'doNotTrack'),
+  privacySignalScenario('发送 GPC 的访客不加载 f.js', 'globalPrivacyControl'),
   {
     name: '重置密码 ?token= 落地后客户端跳到首页',
     expectReports: true,
     async run(page, origin, fake, captured) {
       await page.goto(`${origin}/reset-password?token=${fake.resetToken}`)
-      await expect(page.locator('#xuanxue-pvuv')).toHaveCount(0)
+      await expectNoPvuv(page)
       await clientNavigateTo(page, '/')
       await waitForPvuv(page)
       await waitForPageview(captured, '/')
@@ -254,7 +326,7 @@ export const PVUV_SCENARIOS: readonly PvuvScenario[] = [
     expectReports: true,
     async run(page, origin, fake, captured) {
       await page.goto(`${origin}/accept-invitation?id=${fake.inviteId}`)
-      await expect(page.locator('#xuanxue-pvuv')).toHaveCount(0)
+      await expectNoPvuv(page)
       await clientNavigateTo(page, '/')
       await waitForPvuv(page)
       await waitForPageview(captured, '/')
@@ -265,7 +337,7 @@ export const PVUV_SCENARIOS: readonly PvuvScenario[] = [
     expectReports: true,
     async run(page, origin, fake, captured) {
       await page.goto(`${origin}/s/sample/${fake.shareToken}`)
-      await expect(page.locator('#xuanxue-pvuv')).toHaveCount(0)
+      await expectNoPvuv(page)
       await clientNavigateTo(page, '/')
       await waitForPvuv(page)
       await waitForPageview(captured, '/')

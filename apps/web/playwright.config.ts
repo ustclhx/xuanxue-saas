@@ -34,8 +34,9 @@ export default defineConfig({
     '**/agents-lifecycle.spec.ts',
     // 触屏验收截图只按需运行，由 playwright.touch-targets.config.ts 运行。
     '**/touch-targets.spec.ts',
-    // 需要启用 pvuv 的开发服务器，由 playwright.pvuv.config.ts 运行
-    '**/pvuv.spec.ts',
+    // 需要启用 pvuv 的开发服务器，由 playwright.pvuv.config.ts 运行（生产只读的 production/pvuv-privacy.spec.ts 不受影响）
+    '**/e2e/pvuv.spec.ts',
+    '**/e2e/pvuv-privacy.spec.ts',
     '**/touch-pages.spec.ts',
     ...(!productionURL ? ['**/production/**'] : []),
   ],
