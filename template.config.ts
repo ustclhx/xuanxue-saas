@@ -98,11 +98,14 @@ export default defineTemplateConfig({
     // 2026-12-03 由 352174 上调到 353500：模板 0.12.0 触屏规则等共享控件改动进入首页闭包，CI 实测 352715 B（同步前 352039 B）。
     // 2026-12-03 pvuv 改用模板实现（replace-pvuv-with-template D7）后合并时的最终构建实测 352899 B（替换前 352731 B，+168 B，
     // 余量 601 B；自有实现早已按需分包，没有减少）。实测 × 1.003 向上取整到百位为 354000，比现值宽，
-    // 所以预算不放宽、保持 353500；之后只许收紧。
+    // 所以预算不放宽、保持 353500。
+    // 2026-12-03 由 353500 放宽到 354000（saas总管批准）：解锁登录流失改动（openspec unlock-login-funnel）上线，
+    // 免费说明与解锁接口已按需加载，首页仍增约 120 B（CI 实测 353495 B）；再压会让解锁登录页先显示普通登录页再切换（闪烁）。
+    // 条件：「首页体积清单和收紧」做完之前，首页再超预算一律先腾空间，不再放宽。
     performance: {
       hydration: 'after-paint',
       criticalCss: 'used',
-      homeScriptGzipBudget: 353500,
+      homeScriptGzipBudget: 354000,
     },
   },
   // 站内链接规范（docs/seo-internal-linking.md）：未配置 seo.linking 时构建后链接图检查为 report（只报告）；

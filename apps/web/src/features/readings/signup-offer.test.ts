@@ -54,6 +54,7 @@ describe('解锁漏斗文案（unlock-login-funnel）', () => {
     'readings_unlock_signin_plain',
     'readings_unlock_register_hint',
     'readings_unlock_signin_email',
+    'readings_unlock_signin_note',
   ]
   const FIRST: Record<string, RegExp> = {
     en: /first/i,
@@ -70,6 +71,14 @@ describe('解锁漏斗文案（unlock-login-funnel）', () => {
     ko: /한 번/,
     'zh-Hans': /限一次/,
     'zh-Hant': /限一次/,
+  }
+  const ENOUGH: Record<string, RegExp> = {
+    en: /enough credits/,
+    es: /suficientes créditos/,
+    ja: /足りていれば/,
+    ko: /충분하면/,
+    'zh-Hans': /足够时/,
+    'zh-Hant': /足夠時/,
   }
   const FREE_WORDS = /免费|免費|free|gratis|無料|무료/i
   const messages = (locale: string): Record<string, string> =>
@@ -96,6 +105,10 @@ describe('解锁漏斗文案（unlock-login-funnel）', () => {
         'readings_unlock_register_hint',
       ])
         expect(all[key], `${key} 要写「每个邮箱一次」`).toMatch(ONCE[locale] ?? /$^/)
+      // 卡片上未登录且不够付时的说明：自动开始要以「积分足够」为条件
+      expect(all.readings_unlock_signin_note, '「需要登录」说明的自动开始要写明积分足够时').toMatch(
+        ENOUGH[locale] ?? /$^/,
+      )
       // 不够付 / 无赠送时回到结果页可能要先补积分，不能承诺自动生成
       for (const key of ['readings_unlock_signin_bonus', 'readings_unlock_signin_plain'])
         expect(all[key], `${key} 不能承诺自动生成`).not.toMatch(

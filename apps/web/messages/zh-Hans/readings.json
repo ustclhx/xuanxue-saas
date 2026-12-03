@@ -16,7 +16,7 @@
   "readings_unlock_approx": "约 {price}",
   "readings_unlock_cta": "AI 详批 · {credits} 积分",
   "readings_unlock_note": "生成失败不扣积分 · 报告永久保存在你的账户",
-  "readings_unlock_signin_note": "需要先登录，登录后会回到这里并自动开始生成。",
+  "readings_unlock_signin_note": "需要先登录，登录后会回到这里；积分足够时自动开始生成。",
   "readings_unlock_balance": "目前余额：{balance} 积分",
   "readings_unlock_need_credits": "积分不足。选择积分包并完成付款后，会回到这里自动开始生成。",
   "readings_pack_credits": "{credits} 积分",

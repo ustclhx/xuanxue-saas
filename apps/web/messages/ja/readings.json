@@ -16,7 +16,7 @@
   "readings_unlock_approx": "約 {price}",
   "readings_unlock_cta": "AI鑑定 · {credits}クレジット",
   "readings_unlock_note": "生成に失敗した場合は課金されません・アカウントに保存されます",
-  "readings_unlock_signin_note": "続けるにはログインしてください。ログイン後はこのページに戻り、鑑定が自動で始まります。",
+  "readings_unlock_signin_note": "続けるにはログインしてください。ログイン後はこのページに戻り、クレジットが足りていれば鑑定が自動で始まります。",
   "readings_unlock_balance": "現在の残高：{balance}クレジット",
   "readings_unlock_need_credits": "クレジットが足りません。パックを選ぶと、このページに戻って鑑定を始められます。",
   "readings_pack_credits": "{credits}クレジット",

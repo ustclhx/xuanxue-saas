@@ -16,7 +16,7 @@
   "readings_unlock_approx": "≈ {price}",
   "readings_unlock_cta": "AI reading · {credits} credits",
   "readings_unlock_note": "No charge if generation fails · Saved to your account",
-  "readings_unlock_signin_note": "Sign in to continue. You'll come straight back here and the reading starts automatically.",
+  "readings_unlock_signin_note": "Sign in to continue. You'll come straight back here, and the reading starts automatically if you have enough credits.",
   "readings_unlock_balance": "Your balance: {balance} credits",
   "readings_unlock_need_credits": "Not enough credits. Pick a pack and you'll come back here to start the reading.",
   "readings_pack_credits": "{credits} credits",

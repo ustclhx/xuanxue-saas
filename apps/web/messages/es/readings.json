@@ -16,7 +16,7 @@
   "readings_unlock_approx": "≈ {price}",
   "readings_unlock_cta": "Lectura con IA · {credits} créditos",
   "readings_unlock_note": "Sin cargo si la generación falla · Se guarda en tu cuenta",
-  "readings_unlock_signin_note": "Inicia sesión para continuar. Volverás directo aquí y la lectura empezará automáticamente.",
+  "readings_unlock_signin_note": "Inicia sesión para continuar. Volverás directo aquí y la lectura empezará automáticamente si tienes suficientes créditos.",
   "readings_unlock_balance": "Tu saldo: {balance} créditos",
   "readings_unlock_need_credits": "No tienes suficientes créditos. Elige un paquete y volverás aquí para empezar la lectura.",
   "readings_pack_credits": "{credits} créditos",

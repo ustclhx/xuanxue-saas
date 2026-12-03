@@ -16,7 +16,7 @@
   "readings_unlock_approx": "約 {price}",
   "readings_unlock_cta": "AI 詳批 · {credits} 積分",
   "readings_unlock_note": "生成失敗不扣積分 · 報告永久保存在你的帳戶",
-  "readings_unlock_signin_note": "需要先登入，登入後會回到這裡並自動開始生成。",
+  "readings_unlock_signin_note": "需要先登入，登入後會回到這裡；積分足夠時自動開始生成。",
   "readings_unlock_balance": "目前餘額：{balance} 積分",
   "readings_unlock_need_credits": "積分不足。選擇積分包並完成付款後，會回到這裡自動開始生成。",
   "readings_pack_credits": "{credits} 積分",
