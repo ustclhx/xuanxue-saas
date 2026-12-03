@@ -29,13 +29,15 @@
 | `checkout_start` | 浏览器 | 发起结账 |
 | `payment_success` | **服务端** | 验签并提交后的支付事件（含后台重放） |
 
-每个事件都带 `source`、`landing_path`、`locale`、`plan`、`device`，无值时为 `(none)`。
+每个事件都带 `source`、`landing_path`、`locale`、`plan`、`device`、`entry`，无值时为 `(none)`。
+
+`entry` 是漏斗入口。xuanxue 里 `entry=unlock` 标出「未登录点解锁 → 注册 → 回跳生成」这条路径：未登录点解锁的 `unlock_click`、回跳地址带有效详批解锁令牌的 `sign_up`（Google 回调读 OAuth state 的回跳地址，邮箱验证码与密码注册读同源 Referer，令牌经服务端验签，「问 AI」签发的不算），以及登录回跳后自动生成成功的 `generate_success`。在 Plausible 按属性 `entry` 等于 `unlock` 筛选，依次看 `unlock_click`、`sign_up`、`generate_success` 三个目标的转化数。口径从本功能上线日起有效（openspec unlock-login-funnel）。
 
 浏览器统一调用 `trackEvent`（`apps/web/src/features/analytics/track.ts`），类型上不接受 `sign_up` 与 `payment_success`。
 
 xuanxue 详批解锁卡（`features/readings/unlock-card.tsx`）也上报字典事件：显示积分包时记 `paywall_view`，选积分包时记 `checkout_start`（`plan` 为 `credits-<积分数>`），拿到报告 id 时记 `generate_start`，报告完成或失败时记 `generate_success` / `generate_fail`。
 
-工具页另有项目自有事件 `tool_submit`、`result_view`、`block_open`、`tool_link_click`、`optin_submit`、`unlock_click`（`features/tools/events.ts`，载荷只含工具标识、站点、语言与白名单 slug）。它们经 `trackProductEvent` 与字典事件走同一通道和隐私边界；Plausible 下还附带上面五个归因属性。
+工具页另有项目自有事件 `tool_submit`、`result_view`、`block_open`、`tool_link_click`、`optin_submit`、`unlock_click`（`features/tools/events.ts`，载荷只含工具标识、站点、语言与白名单 slug）。它们经 `trackProductEvent` 与字典事件走同一通道和隐私边界；Plausible 下还附带上面六个属性。
 
 媒体任务的终态只在用户停留在详情页时才记录，离开页面后结束的任务不计入 `generate_success` / `generate_fail`。
 
@@ -133,7 +135,7 @@ SSH 或 RPC 不可用时，按以下步骤在 Plausible 实例后台手工开通
 
 1. 为已配置的生产和 staging site ID 分别添加站点。 [添加站点](https://plausible.io/docs/add-website)（2026-12-02 核对）
 2. 在 Goals 中添加 `sign_up`、`upload`、`generate_start`、`generate_success`、`generate_fail`、`paywall_view`、`checkout_start`、`payment_success`。添加后事件目标才会显示在仪表盘。 [目标](https://plausible.io/docs/goal-conversions)（2026-12-02 核对）
-3. 在 Site settings 启用 `source`、`landing_path`、`locale`、`plan`、`device` 五个自定义属性。 [自定义属性](https://plausible.io/docs/custom-props/introduction)（2026-12-02 核对）
+3. 在 Site settings 启用 `source`、`landing_path`、`locale`、`plan`、`device`、`entry` 六个自定义属性。 [自定义属性](https://plausible.io/docs/custom-props/introduction)（2026-12-02 核对）
 
 ### 开关
 

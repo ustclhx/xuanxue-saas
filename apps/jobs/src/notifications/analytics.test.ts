@@ -87,6 +87,7 @@ describe('deliverServerAnalytics', () => {
         locale: 'zh',
         plan: 'pro',
         device: 'mobile',
+        entry: '(none)',
       },
       revenue: { currency: 'USD', amount: '19.99' },
     })
@@ -132,6 +133,24 @@ describe('deliverServerAnalytics', () => {
       'x-forwarded-for': '203.0.113.9',
       'user-agent': 'Mozilla/5.0 Test',
     })
+  })
+
+  it('sign_up 带漏斗入口时写入 entry 属性，否则为缺省值', async () => {
+    const fetchMock = vi.fn(async () => new Response('ok', { status: 202 }))
+    vi.stubGlobal('fetch', fetchMock)
+    await deliverServerAnalytics(fakeDb([[attribution]]).db, target, {
+      event: 'sign_up',
+      userId: 'u1',
+      entry: 'unlock',
+    })
+    await deliverServerAnalytics(fakeDb([[attribution]]).db, target, {
+      event: 'sign_up',
+      userId: 'u2',
+    })
+    const props = (call: unknown) =>
+      JSON.parse(String((call as [string, RequestInit])[1].body)).props
+    expect(props(fetchMock.mock.calls[0])).toMatchObject({ entry: 'unlock' })
+    expect(props(fetchMock.mock.calls[1])).toMatchObject({ entry: '(none)' })
   })
 
   it('发送失败时抛出可重试错误并释放占位，错误不含响应细节', async () => {

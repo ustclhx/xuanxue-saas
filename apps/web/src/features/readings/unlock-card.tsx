@@ -243,7 +243,8 @@ function ReadingUnlockCard({
     )
   }
 
-  const generate = async (input: unknown) => {
+  /** `fromLogin`：未登录点解锁、登录后回到本页自动继续；成功事件带 `entry=unlock`（AnalyticsProps.entry） */
+  const generate = async (input: unknown, fromLogin = false) => {
     setPhase({ name: 'busy', label: m.readings_generating() })
     const response = await fetch('/api/readings', {
       method: 'POST',
@@ -282,7 +283,7 @@ function ReadingUnlockCard({
       trackEvent('generate_fail')
       return setPhase({ name: 'failed' })
     }
-    trackEvent('generate_success')
+    trackEvent('generate_success', fromLogin ? { entry: 'unlock' } : {})
     const saved = settled?.status === 'ready' ? settled.content?.trim() : ''
     setPhase({ name: 'done', id, text: saved || result.text, emailed })
     void refresh()
@@ -299,7 +300,8 @@ function ReadingUnlockCard({
   const unlock = () =>
     run(async () => {
       if (!request) return
-      track('unlock_click')
+      // 未登录的点击会去登录页，是「点解锁 → 注册 → 生成」漏斗的第一步
+      track('unlock_click', offer?.viewer ? {} : { entry: 'unlock' })
       setPhase({ name: 'busy', label: m.readings_generating() })
       const current = await refresh()
       if (!current.viewer) return goLogin(request.input, request.share)
@@ -358,7 +360,8 @@ function ReadingUnlockCard({
       if (!current.viewer) return setPhase({ name: 'idle' })
       if (current.viewer.balance < current.credits)
         return setPhase(checkout === 'success' ? { name: 'payment-pending' } : { name: 'packs' })
-      return generate(pending.input)
+      // 没有 checkout 参数即登录回跳（支付回跳由 billing-return 追加 checkout）
+      return generate(pending.input, checkout === null)
     })
   }, [])
 

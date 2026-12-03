@@ -96,15 +96,15 @@ export const Route = createFileRoute('/(auth)/register')({
 
 function RegisterPage() {
   const options = Route.useLoaderData()
-  const { error: callbackError } = Route.useSearch()
+  const { error: callbackError, redirect } = Route.useSearch()
   return (
     <AuthLayout
       title={COPY.title}
       description={COPY.description}
       footer={
         <p>
-          {COPY.haveAccount}{' '}
-          <Link to="/login" className={authLinkClassName}>
+          {COPY.haveAccount} {/* 项目改动：保留回跳地址（openspec unlock-login-funnel） */}
+          <Link to="/login" search={{ redirect } as never} className={authLinkClassName}>
             {COPY.signIn}
           </Link>
         </p>

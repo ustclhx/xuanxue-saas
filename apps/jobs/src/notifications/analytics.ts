@@ -92,6 +92,7 @@ async function resolve(db: Database, event: ServerAnalyticsEvent): Promise<Resol
         landing_path: row.landingPath ?? undefined,
         locale: row.locale ?? undefined,
         device: row.device ?? undefined,
+        entry: event.entry,
       }),
       ...(event.clientIp ? { clientIp: event.clientIp } : {}),
       ...(event.userAgent ? { userAgent: event.userAgent } : {}),

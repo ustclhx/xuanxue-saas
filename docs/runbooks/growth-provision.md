@@ -82,7 +82,7 @@ pnpm growth:provision --apply
 
 ### Plausible
 
-`plausible` 经本机 SSH 连接自建 Community Edition，在 `bin/plausible rpc` 中查询及补建已配置的 site、目标和属性。实例升级前，先用计划模式核对 RPC 仍可读取现状。若 SSH 或 RPC 不可用，在实例后台按每个环境的 site ID 添加站点，再按 [Plausible 手工兜底](../analytics.md#新站开通) 补上 8 个目标和 5 个属性。 [v3.2.1 源码](https://github.com/plausible/analytics/tree/v3.2.1) · [添加站点](https://plausible.io/docs/add-website) · [目标](https://plausible.io/docs/goal-conversions) · [自定义属性](https://plausible.io/docs/custom-props/introduction)（2026-12-02 核对）
+`plausible` 经本机 SSH 连接自建 Community Edition，在 `bin/plausible rpc` 中查询及补建已配置的 site、目标和属性。实例升级前，先用计划模式核对 RPC 仍可读取现状。若 SSH 或 RPC 不可用，在实例后台按每个环境的 site ID 添加站点，再按 [Plausible 手工兜底](../analytics.md#新站开通) 补上 8 个目标和 6 个属性。 [v3.2.1 源码](https://github.com/plausible/analytics/tree/v3.2.1) · [添加站点](https://plausible.io/docs/add-website) · [目标](https://plausible.io/docs/goal-conversions) · [自定义属性](https://plausible.io/docs/custom-props/introduction)（2026-12-02 核对）
 
 ### pvuv
 

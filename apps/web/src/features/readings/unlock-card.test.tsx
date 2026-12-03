@@ -37,6 +37,7 @@ const offer = (balance: number): ReadingOffer => ({
   comingSoon: false,
   chatAvailable: true,
   credits: 100,
+  signupBonus: 15,
   sections: ['Overview'],
   sample: 'A fictional sample paragraph.',
   packs: [{ planPriceId: 'price', provider: 'paypal', credits: 100, amount: 199, currency: 'USD' }],

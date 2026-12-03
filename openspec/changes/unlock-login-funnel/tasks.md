@@ -4,13 +4,13 @@
 
 ## 1. 判定与数据
 
-- [ ] 1.1 `features/readings/signup-offer.ts`：`coversWithSignupBonus`，单测边界（相等、差一、赠送 0、价格 0）
+- [x] 1.1 `features/readings/signup-offer.ts`：`coversWithSignupBonus`，单测边界（相等、差一、赠送 0、价格 0）
 - [ ] 1.2 `ReadingOffer.signupBonus`；`/dev/readings` 演示数据覆盖免费、赠送不足、已登录三态
-- [ ] 1.3 解锁令牌 `intent`（缺省 reading）；`ask-ai-entry.tsx` 签发 `chat`；旧令牌兼容测试
+- [x] 1.3 解锁令牌 `intent`（缺省 reading）；`ask-ai-entry.tsx` 签发 `chat`；旧令牌兼容测试
 
 ## 2. 解锁上下文
 
-- [ ] 2.1 `getUnlockSignIn({ redirect, locale })`：回跳校验、验签、排除 chat、读运行时价格；失败返回 null；单测含篡改、过期、chat、调价
+- [x] 2.1 `getUnlockSignIn({ redirect, locale })`：回跳校验、验签、排除 chat、读运行时价格；失败返回 null；单测含篡改、过期、chat、调价
 
 ## 3. 解锁卡
 
@@ -27,10 +27,10 @@
 
 ## 5. 埋点
 
-- [ ] 5.1 `AnalyticsProps.entry`；`unlock_click` 未登录 `entry=unlock`
-- [ ] 5.2 `sign_up`：`getOAuthState().callbackURL` 或同源 `Referer` 取令牌验签 → 队列字段 `entry` → jobs 写 Plausible 属性；测试含伪造、chat
-- [ ] 5.3 `generate_success`：登录回跳后自动生成成功带 `entry=unlock`；AI 对话为 `(none)`
-- [ ] 5.4 `docs/analytics.md` 写明 `entry` 口径与筛选方法
+- [x] 5.1 `AnalyticsProps.entry`；`unlock_click` 未登录 `entry=unlock`
+- [x] 5.2 `sign_up`：`getOAuthState().callbackURL` 或同源 `Referer` 取令牌验签 → 队列字段 `entry` → jobs 写 Plausible 属性；测试含伪造、chat
+- [x] 5.3 `generate_success`：登录回跳后自动生成成功带 `entry=unlock`；AI 对话为 `(none)`
+- [x] 5.4 `docs/analytics.md` 写明 `entry` 口径与筛选方法
 
 ## 6. 文案
 

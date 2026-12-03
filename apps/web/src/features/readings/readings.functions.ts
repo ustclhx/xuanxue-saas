@@ -30,7 +30,13 @@ import { readingDefinition, readingEvalPassed, resolveReadingDefinition } from '
 import { deleteReadingWithContent } from './delete.ts'
 import { finalizeRecordedReading } from './generate.ts'
 import { SAMPLES_APPROVED } from './samples.ts'
-import { signUnlockToken, unlockPayloadSchema, verifyUnlockToken } from './unlock.ts'
+import { newAccountSignupBonus } from './signup-offer.ts'
+import {
+  signUnlockToken,
+  unlockPayloadSchema,
+  unlockTokenFromUrl,
+  verifyUnlockToken,
+} from './unlock.ts'
 
 /**
  * 前台详批的 Server Functions：结果页解锁卡的报价与意图令牌（tasks.md 3.1），
@@ -65,6 +71,8 @@ export interface ReadingOffer {
   /** 「用这个结果问 AI」可用（至少一个文本模型的 Provider 已配置） */
   readonly chatAvailable: boolean
   readonly credits: number
+  /** 新注册账号可得的注册赠送积分（signup-offer.ts）；与 credits 一起决定未登录访客是否写「免费」 */
+  readonly signupBonus: number
   /** 报告章节目录（本语言） */
   readonly sections: readonly string[]
   /** 本语言的样例段落（虚构命盘，人工撰写）；不可用时为空字符串 */
@@ -86,6 +94,7 @@ const UNAVAILABLE: ReadingOffer = {
   comingSoon: false,
   chatAvailable: false,
   credits: 0,
+  signupBonus: 0,
   sections: [],
   sample: '',
   packs: [],
@@ -230,6 +239,7 @@ export const getReadingOffer = createServerFn({ method: 'GET' })
         comingSoon: false,
         chatAvailable,
         credits: status.config.credits,
+        signupBonus: newAccountSignupBonus(),
         // 章节目录随运行时设置选定的提示词版本变化
         sections: (
           resolveReadingDefinition(definition.kind, data.locale, status.config.promptVersion) ??
@@ -269,13 +279,54 @@ export const getReadingPricing = createServerFn({ method: 'GET' })
 
 /** 签发意图令牌；`returnTo` 只接受本站结果页路径 */
 export const createReadingUnlock = createServerFn({ method: 'POST' })
-  .validator(unlockPayloadSchema.pick({ kind: true, share: true, returnTo: true }))
+  .validator(unlockPayloadSchema.pick({ kind: true, share: true, returnTo: true, intent: true }))
   .handler(async ({ data }) => {
     const returnTo = safeReturnPath(data.returnTo, templateConfig.i18n.locales)
     if (!readingDefinition(data.kind) || !returnTo || returnTo.includes('?'))
       throw new AppError('INVALID_REQUEST', 'Invalid unlock request')
     const secret = getWebRuntime().config.BETTER_AUTH_SECRET
     return { token: await signUnlockToken(secret, { ...data, returnTo }) }
+  })
+
+/** 从详批解锁进入登录 / 注册页时的上下文：哪种详批、当前价格与新注册赠送 */
+export interface UnlockSignIn {
+  readonly kind: string
+  readonly credits: number
+  readonly signupBonus: number
+}
+
+/**
+ * 登录 / 注册页的 `redirect` 带有效的详批解锁令牌时返回上下文（openspec unlock-login-funnel 决策 3）：
+ * 服务端验签、排除「问 AI」签发的令牌、详批须在本语言对访客开放并取运行时价格。
+ * 任何一步不满足或读取失败都返回 null，登录页按原样显示，不因此不可用。
+ */
+export const getUnlockSignIn = createServerFn({ method: 'GET' })
+  .validator(z.object({ redirect: z.string().max(2048), locale: z.string().min(2).max(35) }))
+  .handler(async ({ data }): Promise<UnlockSignIn | null> => {
+    if (!templateConfig.billing.enabled || !templateConfig.ai.text.enabled) return null
+    const redirect = safeReturnPath(data.redirect, templateConfig.i18n.locales)
+    const token = redirect ? unlockTokenFromUrl(redirect) : null
+    if (!token) return null
+    try {
+      const payload = await verifyUnlockToken(getWebRuntime().config.BETTER_AUTH_SECRET, token)
+      if (!payload || payload.intent === 'chat') return null
+      const definition = readingDefinition(payload.kind, data.locale)
+      if (!definition) return null
+      const adminPreview = await viewerIsPlatformAdmin()
+      if (!adminPreview && !readingEvalPassed(definition.kind, data.locale)) return null
+      const status = await loadReadingAvailability(publicAvailabilityDeps(), definition.kind, {
+        adminPreview,
+      })
+      if (!status.available) return null
+      return {
+        kind: definition.kind,
+        credits: status.config.credits,
+        signupBonus: newAccountSignupBonus(),
+      }
+    } catch (error) {
+      log.warn('readings.unlock_sign_in_failed', { error })
+      return null
+    }
   })
 
 /** 回到结果页时验签；无效或过期返回 null，页面不自动生成 */

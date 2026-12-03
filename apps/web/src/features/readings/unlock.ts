@@ -20,6 +20,11 @@ export const unlockPayloadSchema = z.object({
   share: z.record(z.string().max(64), shareValue),
   /** 结果页的本站路径（不含查询串与片段） */
   returnTo: z.string().max(512),
+  /**
+   * 签发入口：详批解锁（缺省，兼容早于该字段签发的令牌）或「用这个结果问 AI」（chat）。
+   * 只有详批解锁会让登录页显示针对该详批的注册说明（openspec unlock-login-funnel 决策 4）
+   */
+  intent: z.enum(['reading', 'chat']).optional(),
   exp: z.number().int().positive(),
 })
 export type UnlockPayload = z.infer<typeof unlockPayloadSchema>
@@ -44,6 +49,24 @@ export function peekUnlockToken(token: string): UnlockPayload | null {
 export function unlockShareOf(search: string): ShareInput | null {
   const token = new URLSearchParams(search).get(UNLOCK_PARAM)
   return token ? (peekUnlockToken(token)?.share ?? null) : null
+}
+
+/**
+ * 从地址取解锁令牌：结果页回跳地址（`/ko/만세력?unlock=…`），或登录 / 注册页地址里 `redirect` 嵌套的回跳地址
+ * （`/ko/login?redirect=…`，可为完整 URL，如请求的 Referer）。只取出令牌，是否有效由调用方验签。
+ */
+export function unlockTokenFromUrl(value: string | null | undefined): string | null {
+  if (!value || value.length > 4096) return null
+  let url: URL
+  try {
+    url = new URL(value, 'https://unlock.invalid')
+  } catch {
+    return null
+  }
+  const direct = url.searchParams.get(UNLOCK_PARAM)
+  if (direct) return direct
+  const redirect = url.searchParams.get('redirect')
+  return redirect && redirect !== value ? unlockTokenFromUrl(redirect) : null
 }
 
 /** `returnTo` 加上 `unlock` 参数：登录 redirect 与 Checkout returnTo 使用同一个地址 */

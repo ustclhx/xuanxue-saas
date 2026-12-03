@@ -137,7 +137,7 @@ function enabledModes(options: AuthUiOptions): Mode[] {
 
 function LoginPage() {
   const options = Route.useLoaderData()
-  const { error: callbackError } = Route.useSearch()
+  const { error: callbackError, redirect } = Route.useSearch()
   const modes = enabledModes(options)
   // 上次用邮箱类方式登录时默认展开该方式；OAuth 在按钮上标出
   const lastMode = options.lastMethod ? LAST_METHOD_MODE[options.lastMethod] : undefined
@@ -155,7 +155,8 @@ function LoginPage() {
         options.emailPassword ? (
           <p>
             {COPY.noAccount}{' '}
-            <Link to="/register" className={authLinkClassName}>
+            {/* 项目改动：保留回跳地址，从解锁来的访客注册后回到原结果页（openspec unlock-login-funnel） */}
+            <Link to="/register" search={{ redirect } as never} className={authLinkClassName}>
               {COPY.register}
             </Link>
           </p>
