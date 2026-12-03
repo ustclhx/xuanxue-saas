@@ -17,6 +17,8 @@ export interface ZodiacPairSeoEntry {
   readonly locale: string
   readonly key: string
   readonly title: string
+  /** 内容文件 frontmatter 的 updated，作站点地图 lastmod */
+  readonly updated?: string
   readonly description: string
 }
 
@@ -47,6 +49,7 @@ export function zodiacPairSeoPages(
     const base = {
       locale,
       title: entry.title,
+      lastmod: entry.updated,
       description: entry.description,
       site: 'east' as const,
       alternates,

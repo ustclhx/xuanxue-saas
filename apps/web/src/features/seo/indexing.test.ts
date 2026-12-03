@@ -194,3 +194,18 @@ describe('全部公开页的 hreflang 与站点地图（fix-seo-canonical-indexi
       )
   })
 })
+
+describe('站点地图 lastmod', () => {
+  it('只取内容 frontmatter 的 updated，不用构建时间，且不晚于今天', () => {
+    const zodiac = generated<{ locale: string; key: string; updated: string }>('allZodiacs')
+    const hub = zodiac.find((entry) => entry.locale === 'zh-Hans' && entry.key === 'index')
+    const xml = sitemap(pages, '', 'zh-Hans', 'east')
+    const lastmods = [...xml.matchAll(/<lastmod>([^<]+)<\/lastmod>/g)].map(
+      ([, value = '']) => value,
+    )
+    expect(lastmods.length).toBeGreaterThan(0)
+    expect(xml).toContain(`/zh-hans/%E7%94%9F%E8%82%96</loc><lastmod>${hub?.updated}</lastmod>`)
+    const today = new Date().toISOString().slice(0, 10)
+    for (const value of lastmods) expect(value.slice(0, 10) <= today).toBe(true)
+  })
+})

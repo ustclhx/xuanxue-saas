@@ -129,6 +129,8 @@ export interface TarotMeaningContent {
   locale: TarotLocale
   title: string
   description: string
+  /** frontmatter 的 updated，作站点地图 lastmod */
+  updated?: string
 }
 
 /** 地图、OG 与页面 head 同用正文 frontmatter，避免导航名覆盖文章 Title。 */
@@ -138,6 +140,7 @@ export function tarotMeaningSeoPages(content: readonly TarotMeaningContent[], si
     return {
       path: tarotMeaningPath(page.slug, page.locale),
       title: page.title,
+      lastmod: page.updated,
       description: page.description,
       locale: page.locale,
       // hreflang 不指向已设为 noindex 的语言版本（东方站英文 as feelings 页，seo/noindex-families.ts）；

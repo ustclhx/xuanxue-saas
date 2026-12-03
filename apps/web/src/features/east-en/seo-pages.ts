@@ -12,11 +12,12 @@ import { TAROT_LOCALES } from '../tools/tarot/routes.ts'
 
 /** 东方站根路径英文的 as feelings 牌页（content/tarot-feelings/en）：属于东方站，hreflang 指向东方站各语言牌义页 */
 export function tarotFeelingsSeoPages(
-  content: readonly { slug: string; title: string; description: string }[],
+  content: readonly { slug: string; title: string; description: string; updated?: string }[],
 ) {
   return content.map((page) => ({
     path: tarotMeaningPath(page.slug, 'en', 'east'),
     title: page.title,
+    lastmod: page.updated,
     description: page.description,
     locale: 'en' as const,
     site: 'east' as const,

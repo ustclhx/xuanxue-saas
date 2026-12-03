@@ -197,17 +197,10 @@ function tabooList(rules: EastRules, indices: readonly number[]): string[] {
     .map((index) => rules.taboo[index] as string)
 }
 
-function marksOf(glossary: AlmanacGlossary, day: AlmanacDay, locale: AlmanacLocale): string[] {
+function marksOf(glossary: AlmanacGlossary, day: AlmanacDay): string[] {
   const marks: (string | undefined)[] = []
   for (const { calendar, index } of day.festivals) {
-    if (calendar === 'solar') marks.push(glossary.solarFestival[index])
-    else if (locale !== 'zh-Hant' || (index !== 4 && index !== 10))
-      marks.push(glossary.lunarFestival[index])
-  }
-  // 引擎每天只返回一个农历节日；清明、冬节按页面的交节日另列，避免同日节日覆盖。
-  if (locale === 'zh-Hant' && day.solarTerm.beginsToday) {
-    if (day.solarTerm.index === 7) marks.push(glossary.lunarFestival[4])
-    if (day.solarTerm.index === 0) marks.push(glossary.lunarFestival[10])
+    marks.push(calendar === 'solar' ? glossary.solarFestival[index] : glossary.lunarFestival[index])
   }
   if (day.dogDays?.dayIndex === 0) marks.push(glossary.dogDay[day.dogDays.phaseIndex])
   if (day.nineDays?.dayIndex === 0) marks.push(glossary.nineDay[day.nineDays.phaseIndex])
@@ -286,7 +279,7 @@ export function dayView(day: AlmanacDay, locale: AlmanacLocale = ALMANAC_LOCALE)
       name: glossary.solarTerm[day.solarTerm.index] ?? '',
       beginsToday: day.solarTerm.beginsToday,
     },
-    marks: marksOf(glossary, day, locale),
+    marks: marksOf(glossary, day),
   }
 }
 

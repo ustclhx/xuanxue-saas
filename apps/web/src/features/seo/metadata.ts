@@ -29,6 +29,8 @@ export interface SeoPage {
   locale: string
   cover?: string | undefined
   date?: string | undefined
+  /** 项目扩展：正文的真实更新日期（YYYY-MM-DD，内容 frontmatter 的 updated），站点地图输出为 lastmod；未知时省略 */
+  lastmod?: string | undefined
   /** 上级页面；除首页外每个可索引页面都必须声明，且指向存在的可索引页面 */
   parent?: string | undefined
   /** 主词：模板内链区块与面包屑的锚文本；内容集合默认取 title */
