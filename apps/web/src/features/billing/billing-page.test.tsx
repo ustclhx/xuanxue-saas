@@ -93,7 +93,12 @@ vi.mock('../readings/readings.functions.ts', () => ({}))
 vi.mock('./refund.functions.ts', () => ({}))
 vi.mock('./refund-section.tsx', () => ({ RefundSection: () => null }))
 vi.mock('../../server/template-config.ts', () => ({
-  templateConfig: { billing: { enabled: true }, features: { analytics: false } },
+  templateConfig: {
+    billing: { enabled: true },
+    features: { analytics: false },
+    // 埋点模块（analytics/pvuv.ts）加载时按语言前缀生成排除规则
+    i18n: { locales: ['en'] },
+  },
 }))
 
 afterEach(() => {
