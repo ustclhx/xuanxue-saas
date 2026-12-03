@@ -1,4 +1,4 @@
-import { Button } from '@xuanxue/ui'
+import { Button, cn } from '@xuanxue/ui'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { m } from '../../paraglide/messages.js'
 import {
@@ -37,6 +37,8 @@ export function UnlockSignInPage({
   onSignIn: () => void
 }) {
   const [email, setEmail] = useState(false)
+  // 东方站各语言不在词中间断行（设计稿 SPEC 一、三）
+  const keep = useSiteId() === 'east' && 'break-keep'
   // 与 AuthLayout 内的控件一致：水合前禁用，避免点了没反应
   const [hydrated, setHydrated] = useState(false)
   useEffect(() => setHydrated(true), [])
@@ -49,11 +51,11 @@ export function UnlockSignInPage({
   return (
     <AuthLayout
       title={
-        <span className="text-balance">
+        <span className={cn('text-balance', keep)}>
           {m.readings_unlock_signin_title({ title: readingTitle(unlock.kind) })}
         </span>
       }
-      description={<span className="text-balance">{description}</span>}
+      description={<span className={cn('text-balance', keep)}>{description}</span>}
       footer={
         <p>
           {m.auth_already_have_an_account()}{' '}
