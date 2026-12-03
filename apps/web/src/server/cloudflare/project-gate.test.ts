@@ -114,6 +114,13 @@ describe('项目闸门：静态资源之前的站点规则', () => {
     expect(shared?.headers.get('x-robots-tag')).toBe('noindex, nofollow')
   })
 
+  it('内部 /_site 路径按解码后判断：编码写法不先跳转，非法编码不报错', async () => {
+    const { run, fetched } = setup()
+    for (const path of ['/_site/east', '/%5fsite/east', '/%5Fsite/east', '/%E0%A4%A'])
+      expect(await run(`https://ganjiday.com${path}`), path).toBeNull()
+    expect(new Set(fetched())).toEqual(new Set(['/_project-gate/no-static-asset']))
+  })
+
   it('构建期预渲染请求不读静态文件', async () => {
     const fetch = vi.fn(async (asset: Request) =>
       new URL(asset.url).pathname === '/' ? html('stale') : new Response(null, { status: 404 }),
