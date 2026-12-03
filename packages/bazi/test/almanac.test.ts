@@ -21,7 +21,10 @@ const ganZhi = ({ stem, branch }: { stem: Stem; branch: Branch }) =>
   `${STEM_HANZI[STEMS.indexOf(stem)]}${BRANCH_HANZI[BRANCHES.indexOf(branch)]}`
 
 describe('黄历', () => {
-  it('2026 全年逐日的建除、十二神与冲煞与 lunar-javascript 一致', () => {
+  // 全年 365 天逐日跑完整黄历（每天约 0.3 ms：三伏、梅雨、农历节日各要向前推算）再与 lunar-javascript 对照，
+  // 本机约 0.4 s；CI 上 turbo 并行跑全部包、各自开 vitest 工作线程，4 核 runner 争用下实测 3.0–5.6 s，
+  // 超过默认 5 s。与 tojeong 的样本对照一样给出明确上限，不删减天数。
+  it('2026 全年逐日的建除、十二神与冲煞与 lunar-javascript 一致', { timeout: 30_000 }, () => {
     for (let month = 1; month <= 12; month++) {
       const { days } = almanacMonth(2026, month)
       const expectedCount = new Date(Date.UTC(2026, month, 0)).getUTCDate()
@@ -152,7 +155,10 @@ describe('黄历', () => {
 })
 
 describe('生肖与八字表格', () => {
-  it('1924–2043 的各年立春、春节、年干支和纳音与 lunar-javascript 一致', () => {
+  // 120 年逐年对照：本机约 0.2 s，CI 争用下实测约 0.9 s，同样给出明确上限
+  it('1924–2043 的各年立春、春节、年干支和纳音与 lunar-javascript 一致', {
+    timeout: 30_000,
+  }, () => {
     const boundaries = zodiacBoundaries()
     const years = BRANCHES.flatMap((branch) => {
       const rows = zodiacYears(branch)
