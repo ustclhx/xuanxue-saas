@@ -21,7 +21,11 @@ export {
 } from './zodiac-facts.ts'
 
 /** 黄历规则或输出结构变化时递增，独立于排盘与每日运势版本。 */
-export const ALMANAC_RULES_VERSION = '1.2.0'
+export const ALMANAC_RULES_VERSION = '1.3.0'
+
+/** 节气序号 → 按该节气定日的 tyme4ts 农历节日序号：冬至（0）→ 冬至节（10），清明（7）→ 清明节（4） */
+const TERM_FESTIVAL_OF: Readonly<Record<number, number>> = { 0: 10, 7: 4 }
+const TERM_FESTIVALS = new Set(Object.values(TERM_FESTIVAL_OF))
 
 const CHINA_OFFSET_MINUTES = 480
 const LICHUN_INDEX = 3
@@ -111,9 +115,15 @@ export function almanacDay(date: DailyDate): AlmanacDay {
   const fetus = cycleDay.getFetusDay()
   const solarFestival = solar.getFestival()
   const lunarFestival = solar.getLunarDay().getFestival()
+  const solarTerm = solarTermOf(solar)
   const festivals: Festival[] = []
   if (solarFestival) festivals.push({ calendar: 'solar', index: solarFestival.getIndex() })
-  if (lunarFestival) festivals.push({ calendar: 'lunar', index: lunarFestival.getIndex() })
+  // tyme4ts 每天只返回一个农历节日，清明与上巳同日时只给上巳；按节气定的清明节、冬至节
+  // 改由交节日（精算日）另列，与页面的交节标记一致。
+  if (lunarFestival && !TERM_FESTIVALS.has(lunarFestival.getIndex()))
+    festivals.push({ calendar: 'lunar', index: lunarFestival.getIndex() })
+  const termFestival = solarTerm.beginsToday ? TERM_FESTIVAL_OF[solarTerm.index] : undefined
+  if (termFestival !== undefined) festivals.push({ calendar: 'lunar', index: termFestival })
   const dog = solar.getDogDay()
   const nine = solar.getNineDay()
   const plumRain = solar.getPlumRainDay()
@@ -134,7 +144,7 @@ export function almanacDay(date: DailyDate): AlmanacDay {
       // tyme4ts 的房内北返回 -0，对外统一为北方序号 0。
       directionIndex: Math.abs(fetus.getDirection().getIndex()),
     },
-    solarTerm: solarTermOf(solar),
+    solarTerm,
     festivals,
     dogDays: dog && { phaseIndex: dog.getDog().getIndex(), dayIndex: dog.getDayIndex() },
     nineDays: nine && { phaseIndex: nine.getNine().getIndex(), dayIndex: nine.getDayIndex() },

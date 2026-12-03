@@ -35,13 +35,17 @@ export interface FjsCounter {
  * 整页跳转（站内有些链接本来就是整页加载）提交新文档、重新加载一份是正常的；没有提交的导航（如返回 204）不换文档。
  * 请求按 loaderId 归集，不按「发出过导航请求」分段（那样会把旧文档里的第二份记到新段里）。
  * 复用已下载资源或短暂重复插入不一定产生请求，所以页面里另装一个观察器，记下本文档插入过几次 f.js 元素。
+ * 只算主框架：页面里的 iframe（含同源 iframe）加载的 f.js 不算主框架加载，按 Page.getFrameTree 的主框架 ID 过滤，
+ * 否则只有 iframe 加载脚本时 DNT / GPC 等「不应加载」的场景会误报。
  * 只支持 Chromium（CDP）；每个用例是新的浏览器上下文。
  */
 export async function countFjs(page: Page): Promise<FjsCounter> {
   const requests = new Map<string, number>()
   const cdp = await page.context().newCDPSession(page)
+  // 主框架 ID 在同一标签页的整页跳转之间保持不变
+  const mainFrame = (await cdp.send('Page.getFrameTree')).frameTree.frame.id
   cdp.on('Network.requestWillBeSent', (event) => {
-    if (event.type !== 'Document' && FJS_URL.test(event.request.url))
+    if (event.frameId === mainFrame && event.type !== 'Document' && FJS_URL.test(event.request.url))
       requests.set(event.loaderId, (requests.get(event.loaderId) ?? 0) + 1)
   })
   await cdp.send('Network.enable')
@@ -441,9 +445,11 @@ export const PVUV_SCENARIOS: readonly PvuvScenario[] = [
         target.__e2eNavigations = [location.href]
         for (const name of ['pushState', 'replaceState'] as const) {
           const original = history[name].bind(history)
+          // 原方法成功返回后才记：只记已提交的地址
           history[name] = (data, unused, url) => {
-            if (url != null) target.__e2eNavigations?.push(new URL(url, location.href).href)
-            return original(data, unused, url)
+            const result = original(data, unused, url)
+            if (url != null) target.__e2eNavigations?.push(location.href)
+            return result
           }
         }
       })
@@ -460,13 +466,23 @@ export const PVUV_SCENARIOS: readonly PvuvScenario[] = [
       const pricing = home === '/' ? '/pricing' : `${home}/pricing`
       for (const step of [tool, result, pricing, home]) {
         const since = captured.length
+        const navigatedBefore = (await navigations()).length
         await routerNavigate(page, step)
         if (step === result) {
           // f.js 只在路径变化时记页面浏览：结果页与工具页同路径、只多了查询串，不产生新的页面浏览。
-          // 改为核对这一步确实带着 ?unlock= 导航（上报里的查询串已被改写，只能看页面实际走过的地址）
+          // 改为核对这一步提交的导航：路径是工具页、unlock 与 checkout 精确相等（不在历史里搜子串，
+          // 否则 notunlock 或缺 checkout 也会通过）。路由之后若清理查询串，清理前已提交的地址仍在这一步的记录里
+          const committed = (await navigations())
+            .slice(navigatedBefore)
+            .map((href) => new URL(href))
           expect(
-            (await navigations()).some((href) => href.includes(`unlock=${fake.unlock}`)),
-            '结果步骤确实带着 ?unlock= 导航',
+            committed.some(
+              (url) =>
+                decodeURI(url.pathname) === decodeURI(new URL(tool, 'http://x').pathname) &&
+                url.searchParams.get('unlock') === fake.unlock &&
+                url.searchParams.get('checkout') === 'success',
+            ),
+            `结果步骤提交的导航 ${committed.map((url) => url.pathname + url.search).join(' ')}`,
           ).toBe(true)
         } else {
           // 每一步只认这一步之后新产生的页面浏览（最后一步与首屏同路径）

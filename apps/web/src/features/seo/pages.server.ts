@@ -2,13 +2,20 @@ import type { SiteId } from '@xuanxue/config'
 import {
   allAngelNumbers,
   allCompats,
+  allConcepts,
   allDocs,
   allGuides,
   allLegalPages,
+  allMoons,
+  allNatalCharts,
   allNumerologies,
+  allPersonalYears,
   allPosts,
+  allRetrogradeCalendars,
   allTarotFeelings,
+  allTarotSpreads,
   allTarots,
+  allTojeongs,
   allWesternZodiacs,
   allYearlies,
   allZodiacPairs,
@@ -16,50 +23,89 @@ import {
 } from 'content-collections'
 import { templateConfig } from '../../server/template-config.ts'
 import { compatSeoPages } from '../east-content/compat/seo-pages.ts'
+import { eastContentRouteOf } from '../east-content/routes.ts'
 import { yearlySeoPages } from '../east-content/yearly/seo-pages.ts'
 import { zodiacSeoPages } from '../east-content/zodiac/seo-pages.ts'
 import { zodiacPairSeoPages } from '../east-content/zodiac-pair/seo-pages.ts'
 import { tarotFeelingsSeoPages } from '../east-en/seo-pages.ts'
 import { siteOfLocale } from '../site/site.ts'
+import { conceptPagePath } from '../tools/bazi/concepts.ts'
 import { numerologySeoPages } from '../tools/numerology/routes.ts'
 import { tarotLocalizedSeoPages, tarotMeaningSeoPages } from '../tools/tarot/meaning-routes.ts'
 import { angelSeoPages } from '../west-content/angel-numbers/seo-pages.ts'
+import { westContentRouteOf } from '../west-content/routes.ts'
 import { westernZodiacSeoPages } from '../west-content/zodiac/seo-pages.ts'
 import { pageSite, type SeoPage } from './metadata.ts'
 import { type PageLinks, pageLinks } from './page-links.ts'
 import { publicPages } from './pages.ts'
 
+type DatedEntry = { readonly locale: string; readonly key?: string; readonly updated?: string }
+
+/** 经工具注册表进入清单的内容页：按内容路由映射找到原文，取 frontmatter 的 updated 作 lastmod */
+const WEST_REGISTRY_CONTENT: Readonly<Record<string, readonly DatedEntry[]>> = {
+  moon: allMoons,
+  'tarot-spreads': allTarotSpreads,
+  'personal-year': allPersonalYears,
+  'natal-chart': allNatalCharts,
+  'retrograde-calendar': allRetrogradeCalendars,
+}
+
+function registryLastmod(page: SeoPage): string | undefined {
+  const west = westContentRouteOf(page.locale, page.path)
+  if (west)
+    return WEST_REGISTRY_CONTENT[west.collection]?.find(
+      (entry) => entry.locale === west.locale && entry.key === west.id,
+    )?.updated
+  const east = eastContentRouteOf(page.locale, page.path)
+  if (east?.collection === 'tojeong')
+    return allTojeongs.find((entry) => entry.locale === east.locale)?.updated
+  // 命理概念页（`/八字/<slug>`、`/사주/<slug>`）不在内容路由映射中，按概念页地址对照
+  return allConcepts.find(
+    (entry) => entry.locale === page.locale && conceptPagePath(entry) === page.path,
+  )?.updated
+}
+
 export function getPublicPages(site?: SiteId) {
-  return publicPages(
-    {
-      posts: allPosts,
-      legal: allLegalPages,
-      docs: allDocs,
-      guides: allGuides,
-      toolPages: [
-        ...numerologySeoPages(allNumerologies),
-        ...tarotMeaningSeoPages(allTarots),
-        ...tarotLocalizedSeoPages(),
-        // 东方站根路径英文的 as feelings 牌页（5b）
-        ...tarotFeelingsSeoPages(allTarotFeelings),
-        // 东方站生肖枢纽与子页（content-growth-phase2 第 4 组）
-        ...zodiacSeoPages(allZodiacs),
-        // 西方站星座枢纽、档案、配对总表与配对页（content-growth-v2-tools 第 20 组）
-        ...westernZodiacSeoPages(allWesternZodiacs),
-        // 东方站 2027 年度枢纽与年度生肖页（content-growth-v2-tools 第 8 组）
-        ...yearlySeoPages(allYearlies),
-        // 合盘工具页正文与关系场景页（content-growth-v2-tools 第 13 组）
-        ...compatSeoPages(allCompats),
-        // 东方站生肖配对总表与配对页（content-growth-v2-tools 第 16 组）
-        ...zodiacPairSeoPages(allZodiacPairs),
-        // 西方站 angel numbers 枢纽与数字页（content-growth-v2-tools 第 26 组）
-        ...angelSeoPages(allAngelNumbers),
-      ],
-    },
-    new Date(),
-    templateConfig,
-    site,
+  return withRegistryLastmod(
+    publicPages(
+      {
+        posts: allPosts,
+        legal: allLegalPages,
+        docs: allDocs,
+        guides: allGuides,
+        toolPages: [
+          ...numerologySeoPages(allNumerologies),
+          ...tarotMeaningSeoPages(allTarots),
+          ...tarotLocalizedSeoPages(),
+          // 东方站根路径英文的 as feelings 牌页（5b）
+          ...tarotFeelingsSeoPages(allTarotFeelings),
+          // 东方站生肖枢纽与子页（content-growth-phase2 第 4 组）
+          ...zodiacSeoPages(allZodiacs),
+          // 西方站星座枢纽、档案、配对总表与配对页（content-growth-v2-tools 第 20 组）
+          ...westernZodiacSeoPages(allWesternZodiacs),
+          // 东方站 2027 年度枢纽与年度生肖页（content-growth-v2-tools 第 8 组）
+          ...yearlySeoPages(allYearlies),
+          // 合盘工具页正文与关系场景页（content-growth-v2-tools 第 13 组）
+          ...compatSeoPages(allCompats),
+          // 东方站生肖配对总表与配对页（content-growth-v2-tools 第 16 组）
+          ...zodiacPairSeoPages(allZodiacPairs),
+          // 西方站 angel numbers 枢纽与数字页（content-growth-v2-tools 第 26 组）
+          ...angelSeoPages(allAngelNumbers),
+        ],
+      },
+      new Date(),
+      templateConfig,
+      site,
+    ),
   )
+}
+
+function withRegistryLastmod(pages: SeoPage[]): SeoPage[] {
+  return pages.map((page) => {
+    if (page.lastmod) return page
+    const lastmod = registryLastmod(page)
+    return lastmod ? { ...page, lastmod } : page
+  })
 }
 
 // 内链区块按请求计算：清单在同一分钟内复用，定时发布的文章最多延迟一分钟出现在区块中

@@ -115,6 +115,8 @@
   - 2026-11-27 台账核对：通过，断库与禁用 JavaScript 记录见 私有验收目录 `warm-refresh/final-checks/resilience.md`、`no-db/`、`no-js/`
 - [x] 10.4 【用户】审阅 10.1–10.3 证据与关键页面截图，确认上线。验证：使用者在会话中确认
   - 2026-11-27 台账核对：使用者在会话中批准 v0.1.29 生产发布（deploy-production run 44706063102 审批备注「使用者在会话中批准 v0.1.29」）
-- [ ] 10.5 【协调者】【需使用者授权】合并并部署 staging，两站浅 / 深逐项验收（含手机实机：主题切换、导航面板、Select、分享图）；随常规版本发布生产，确认 main 部署流水线成功与两站 `/api/health` 版本 SHA。验证：staging 验收与发布记录存入 `EVIDENCE_DIR`
+- [x] 10.5 【协调者】【需使用者授权】合并并部署 staging，两站浅 / 深逐项验收（含手机实机：主题切换、导航面板、Select、分享图）；随常规版本发布生产，确认 main 部署流水线成功与两站 `/api/health` 版本 SHA。验证：staging 验收与发布记录存入 `EVIDENCE_DIR`
   - 2026-11-27 台账核对：已随 v0.1.29 发布生产（run 44706063102 成功，之后各版本沿用），main 每次合并自动部署 staging 并跑冒烟；手机实机验收（主题切换、导航面板、Select、分享图）没有记录，保持未勾选，待使用者实机走查或明确裁剪
-- [ ] 10.6 【协调者】`redesign-home-chart-visuals` 归档后再归档本 change（`chart-visuals` 主规格须先存在）。验证：`openspec archive` 成功，主规格含「西方站浅色与深色」场景
+  - 2026-12-03 手机验收：设计师按主人 12-02 规则，在生产两站以 390×844 触屏模拟（粗指针、触摸事件）验收通过；真机按规则只在主人抽查时做。证据在设计师目录 `bot-4/reviews/xuanxue-mobile-acceptance-1203/`（仓库外，只引用）
+- [x] 10.6 【协调者】`redesign-home-chart-visuals` 归档后再归档本 change（`chart-visuals` 主规格须先存在）。验证：`openspec archive` 成功，主规格含「西方站浅色与深色」场景
+  - 2026-12-03：`redesign-home-chart-visuals` 已归档，本 change 随之归档

@@ -21,7 +21,10 @@ const ganZhi = ({ stem, branch }: { stem: Stem; branch: Branch }) =>
   `${STEM_HANZI[STEMS.indexOf(stem)]}${BRANCH_HANZI[BRANCHES.indexOf(branch)]}`
 
 describe('黄历', () => {
-  it('2026 全年逐日的建除、十二神与冲煞与 lunar-javascript 一致', () => {
+  // 全年 365 天逐日跑完整黄历（每天约 0.3 ms：三伏、梅雨、农历节日各要向前推算）再与 lunar-javascript 对照，
+  // 本机约 0.4 s；CI 上 turbo 并行跑全部包、各自开 vitest 工作线程，4 核 runner 争用下实测 3.0–5.6 s，
+  // 超过默认 5 s。与 tojeong 的样本对照一样给出明确上限，不删减天数。
+  it('2026 全年逐日的建除、十二神与冲煞与 lunar-javascript 一致', { timeout: 30_000 }, () => {
     for (let month = 1; month <= 12; month++) {
       const { days } = almanacMonth(2026, month)
       const expectedCount = new Date(Date.UTC(2026, month, 0)).getUTCDate()
@@ -135,6 +138,26 @@ describe('黄历', () => {
     })
   })
 
+  it('清明与上巳同日时两个节日都返回，清明节只在交节日出现', () => {
+    // 1900–2100 年共 9 年清明与农历三月初三同日：1916、1954、1973、2011、2030、2049、2068、2079、2098
+    for (const date of [
+      { year: 2011, month: 4, day: 5 },
+      { year: 2049, month: 4, day: 4 },
+    ]) {
+      expect(almanacDay(date).festivals).toEqual([
+        { calendar: 'lunar', index: 3 },
+        { calendar: 'lunar', index: 4 },
+      ])
+    }
+    expect(almanacDay({ year: 2026, month: 4, day: 5 }).festivals).toEqual([
+      { calendar: 'lunar', index: 4 },
+    ])
+    expect(almanacDay({ year: 2026, month: 12, day: 22 }).festivals).toContainEqual({
+      calendar: 'lunar',
+      index: 10,
+    })
+  })
+
   it('精算时刻与历书日跨日时，逐日的交节标记和月表时刻一致', () => {
     const september = almanacMonth(1927, 9)
     expect(september.solarTerms[0]).toMatchObject({ index: 17, time: { day: 9 } })
@@ -152,7 +175,10 @@ describe('黄历', () => {
 })
 
 describe('生肖与八字表格', () => {
-  it('1924–2043 的各年立春、春节、年干支和纳音与 lunar-javascript 一致', () => {
+  // 120 年逐年对照：本机约 0.2 s，CI 争用下实测约 0.9 s，同样给出明确上限
+  it('1924–2043 的各年立春、春节、年干支和纳音与 lunar-javascript 一致', {
+    timeout: 30_000,
+  }, () => {
     const boundaries = zodiacBoundaries()
     const years = BRANCHES.flatMap((branch) => {
       const rows = zodiacYears(branch)

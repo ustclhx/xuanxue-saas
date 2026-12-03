@@ -1,3 +1,4 @@
+import { legacyRefundAmountText } from '@xuanxue/billing'
 import type { AiFaultInjectionEnv } from '@xuanxue/config'
 import type { EmailSender } from '@xuanxue/email'
 import type {
@@ -69,6 +70,8 @@ async function consumeBatch(batch: QueueBatch<unknown>, context: JobsContext) {
   if (EMAIL_QUEUES.has(batch.queue)) {
     return handleEmailBatch(batch, context.emailTransport, {
       observer: context.observer,
+      // 旧格式退款邮件按原订单币种显示金额（只读查询，不改退款）
+      legacyRefundAmount: (input) => legacyRefundAmountText(context.db.business(), input),
       ...(context.emailSender && { sender: context.emailSender }),
       ...(context.emailDeadLetters && { deadLetters: context.emailDeadLetters }),
     })

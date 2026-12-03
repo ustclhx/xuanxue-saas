@@ -228,6 +228,8 @@ interface NumerologyContent {
   readonly locale: string
   readonly title: string
   readonly description: string
+  /** frontmatter 的 updated，作站点地图 lastmod */
+  readonly updated?: string
 }
 
 /**
@@ -248,6 +250,7 @@ export function numerologySeoPages(content: readonly NumerologyContent[]) {
             {
               path: numerologyContentPath(page.slug, page.locale),
               title: page.title,
+              lastmod: page.updated,
               description: page.description,
               locale: page.locale,
               ...(page.slug === 'numerology' && {
