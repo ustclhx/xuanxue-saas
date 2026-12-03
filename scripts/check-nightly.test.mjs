@@ -119,4 +119,7 @@ test('合并前冒烟的上限按实际值核对：Playwright < 冒烟步骤 < j
   assert.ok(
     smokeProblems(noStep, config).some((p) => p.includes('缺少 测试步骤的 timeout-minutes')),
   )
+  // 写成表达式：不计算，直接报错要求改成数字
+  const expression = config.replace(/globalTimeout: [\d_]+/, 'globalTimeout: 12 * 60_000')
+  assert.ok(smokeProblems(ci, expression).some((p) => p.includes('改成毫秒数字字面量')))
 })

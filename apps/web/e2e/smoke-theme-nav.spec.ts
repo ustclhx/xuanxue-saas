@@ -27,6 +27,26 @@ const blockScripts = (page: Page) =>
     route.request().resourceType() === 'script' ? route.abort() : route.continue(),
   )
 
+/**
+ * 点外部的落点核对：落点上的元素必须在 #main 正文内（正文外的遮挡层会被拦下），且本身不是也不在可交互控件或菜单里。
+ * 合格返回 null，否则返回命中元素的说明。
+ */
+async function outsideClickProblem(page: Page, x: number, y: number) {
+  return page.evaluate(
+    ([px, py]) => {
+      const element = document.elementFromPoint(px, py)
+      if (!element || !document.getElementById('main')?.contains(element))
+        return `不在 #main 正文内：${element?.outerHTML.slice(0, 120) ?? '（没有元素）'}`
+      const interactive = element.closest(
+        'a,button,input,select,textarea,summary,label,details,dialog,[contenteditable],[tabindex]:not([tabindex="-1"]),' +
+          '[role=button],[role=link],[role=menuitem],[role=tab],[role=checkbox],[role=switch],[role=option],[role=dialog]',
+      )
+      return interactive ? interactive.outerHTML.slice(0, 120) : null
+    },
+    [x, y] as const,
+  )
+}
+
 test('主题三种模式可切换并在刷新后保留（东方站，页面可交互后操作）', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' })
   await page.goto(east('/'))
@@ -91,18 +111,8 @@ for (const [site, url] of [
       const main = page.locator('#main')
       const box = await main.boundingBox()
       if (!box) throw new Error('#main 不可见')
-      const hit = await page.evaluate(
-        ([x, y]) => {
-          const element = document.elementFromPoint(x, y)
-          const interactive = element?.closest(
-            'a,button,input,select,textarea,summary,label,details,dialog,[contenteditable],[tabindex]:not([tabindex="-1"]),' +
-              '[role=button],[role=link],[role=menuitem],[role=tab],[role=checkbox],[role=switch],[role=option],[role=dialog]',
-          )
-          return interactive ? interactive.outerHTML.slice(0, 120) : null
-        },
-        [box.x + 4, box.y + 4] as const,
-      )
-      expect(hit, '点外部的落点命中了可交互元素或菜单').toBeNull()
+      const hit = await outsideClickProblem(page, box.x + 4, box.y + 4)
+      expect(hit, '点外部的落点要是 #main 正文里不可交互的元素').toBeNull()
       const before = page.url()
       await page.mouse.click(box.x + 4, box.y + 4)
       await expect(link).toBeHidden()
@@ -179,4 +189,24 @@ test('手机导航面板里再打开语言菜单，Esc 一次关闭两层、焦�
   expect(
     await page.evaluate(() => (window as Window & { focusLog?: string[] }).focusLog),
   ).toHaveLength(1)
+})
+
+test('点外部的落点核对能拦下正文外的遮挡层和正文里的控件', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(west('/'))
+  const box = await page.locator('#main').boundingBox()
+  if (!box) throw new Error('#main 不可见')
+  expect(await outsideClickProblem(page, box.x + 4, box.y + 4)).toBeNull()
+  await page.evaluate(() => {
+    const button = document.createElement('button')
+    button.style.cssText = 'display:block;width:40px;height:40px'
+    document.getElementById('main')?.prepend(button)
+  })
+  expect(await outsideClickProblem(page, box.x + 4, box.y + 4)).toMatch(/^<button/)
+  await page.evaluate(() => {
+    const layer = document.createElement('div')
+    layer.style.cssText = 'position:fixed;inset:0;z-index:50'
+    document.body.append(layer)
+  })
+  expect(await outsideClickProblem(page, box.x + 4, box.y + 4)).toMatch(/^不在 #main 正文内/)
 })

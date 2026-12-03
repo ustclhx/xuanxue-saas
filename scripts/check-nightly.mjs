@@ -162,7 +162,13 @@ export function smokeProblems(ciText, smokeConfigText) {
   const job = jobsOf(ciText)['e2e-smoke']
   if (!job) return ['ci.yml: 缺少 e2e-smoke job']
   const step = job.split(/\n {6}- /).find((s) => /name: Run local e2e smoke/.test(s)) ?? ''
-  const global = /globalTimeout:\s*([\d_]+)/.exec(smokeConfigText)?.[1]
+  // 只认完整的整数字面量（可带数字分隔符 _）：写成表达式（如 12 * 60_000）时不去计算，直接报错
+  const raw = /globalTimeout:\s*([^,\n]+)/.exec(smokeConfigText)?.[1]?.trim()
+  if (raw !== undefined && !/^\d[\d_]*$/.test(raw))
+    return [
+      `playwright.smoke.config.ts: globalTimeout 写成了 \`${raw}\`，改成毫秒数字字面量（如 480_000），检查只核对数字`,
+    ]
+  const global = raw
   const problem = limitProblem(
     'ci.yml e2e-smoke',
     minutes(/^ {4}timeout-minutes: (.+)$/m.exec(job)?.[1]),
