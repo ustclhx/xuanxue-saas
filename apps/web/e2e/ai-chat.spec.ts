@@ -92,31 +92,53 @@ test('creates, renames and archives own conversations', async ({ page }) => {
 })
 
 test('text chat pages exclude agent conversations', async ({ page }) => {
-  test.setTimeout(60_000)
+  test.setTimeout(150_000)
   await register(page, `chat-agent-owner-${randomUUID()}@example.com`)
   const slug = slugOf(page)
-  const sql = fixtureDb()
-  const chatId = newId()
-  const agentId = newId()
-  const archivedAgentId = newId()
+  // 空间没有可用模型时对话页是「不可用」状态、不渲染列表（specs/ai-chat「无可用模型时隐藏对话入口」）；
+  // 项目隔离库没有默认对话模型，与同文件其他用例一样先写入测试模型。
+  // 清理分三层，各自保证执行：删会话、关连接、停用模型，前一步失败不跳过后一步
+  const model = await seedChatModel(slug)
   try {
-    const [workspace] = await sql`select id from organization where slug = ${slug}`
-    if (!workspace) throw new Error('Personal workspace missing from isolated database')
-    await sql`insert into ai_conversation (id, workspace_id, user_id, title, model_key, kind, agent_id, archived)
-      values
-        (${chatId}, ${workspace.id}, ${workspace.id}, 'Text chat', '', 'chat', null, false),
-        (${agentId}, ${workspace.id}, ${workspace.id}, 'Active agent', '', 'agent', 'assistant', false),
-        (${archivedAgentId}, ${workspace.id}, ${workspace.id}, 'Archived agent', '', 'agent', 'assistant', true)`
+    const sql = fixtureDb()
+    try {
+      const chatId = newId()
+      const agentId = newId()
+      const archivedAgentId = newId()
+      try {
+        const [workspace] = await sql`select id from organization where slug = ${slug}`
+        if (!workspace) throw new Error('Personal workspace missing from isolated database')
+        await sql`insert into ai_conversation (id, workspace_id, user_id, title, model_key, kind, agent_id, archived)
+          values
+            (${chatId}, ${workspace.id}, ${workspace.id}, 'Text chat', '', 'chat', null, false),
+            (${agentId}, ${workspace.id}, ${workspace.id}, 'Active agent', '', 'agent', 'assistant', false),
+            (${archivedAgentId}, ${workspace.id}, ${workspace.id}, 'Archived agent', '', 'agent', 'assistant', true)`
 
-    await page.goto(`/app/${slug}/chat`)
-    await expect(page.getByRole('listitem', { name: 'Text chat' })).toBeVisible()
-    await expect(page.getByText('Active agent', { exact: true })).toHaveCount(0)
-    await expect(page.getByText('Archived agent', { exact: true })).toHaveCount(0)
-    const response = await page.goto(`/app/${slug}/chat/${agentId}`)
-    expect(response?.status()).toBe(404)
+        // 模型列表经 KV 缓存（packages/ai/src/models.ts，60 秒）：只等对话功能就绪（会话列表区出现），
+        // 再单独断言写入的会话
+        const conversations = page.getByRole('region', { name: 'Conversations', exact: true })
+        await expect
+          .poll(
+            async () => {
+              await page.goto(`/app/${slug}/chat`)
+              return conversations.count()
+            },
+            { timeout: 90_000, intervals: [2_000, 5_000] },
+          )
+          .toBe(1)
+        await expect(conversations.getByRole('listitem', { name: 'Text chat' })).toBeVisible()
+        await expect(page.getByText('Active agent', { exact: true })).toHaveCount(0)
+        await expect(page.getByText('Archived agent', { exact: true })).toHaveCount(0)
+        const response = await page.goto(`/app/${slug}/chat/${agentId}`)
+        expect(response?.status()).toBe(404)
+      } finally {
+        await sql`delete from ai_conversation where id in ${sql([chatId, agentId, archivedAgentId])}`
+      }
+    } finally {
+      await sql.end()
+    }
   } finally {
-    await sql`delete from ai_conversation where id in ${sql([chatId, agentId, archivedAgentId])}`
-    await sql.end()
+    await removeModel(model.modelId)
   }
 })
 

@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 import { brandName } from '@xuanxue/config'
 import templateConfig from '../../../template.config.ts'
 import { localePrefix } from '../src/features/i18n/url-prefix.ts'
+import { BLOG_PUBLISHED } from './blog-fixtures.ts'
 
 const { locales, defaultLocale } = templateConfig.i18n
 // 首页为品牌标题（站名在前、不再追加站名）；内页为「页面标题 + 分隔符 + 站名」
@@ -18,14 +19,19 @@ const titleSuffix = (locale: string) =>
   `${locale.startsWith('zh') || locale === 'ja' ? '｜' : ' | '}${brandName(templateConfig, locale)}`
 const legalPaths = ['/privacy', '/terms', '/refund']
 const publicPaths = ['/', '/pricing', ...legalPaths]
-if (templateConfig.features.blog)
-  publicPaths.push(
+/**
+ * 某语言的博客公开路由：列表页，以及 blog-fixtures.ts 清单里该语言的全部文章与标签页。
+ * 没有已发布文章的语言只有空列表 /blog（#268：noindex, follow）；发布第一篇后按清单（对照用例会提示更新）自动带上文章
+ */
+const blogPaths = (locale: string): string[] => {
+  if (!templateConfig.features.blog) return []
+  const fixture = BLOG_PUBLISHED[locale]
+  return [
     '/blog',
-    '/blog/welcome',
-    '/blog/writing-posts',
-    '/blog/tags/guide',
-    '/blog/tags/announcement',
-  )
+    ...(fixture?.posts ?? []).map((slug) => `/blog/${slug}`),
+    ...(fixture?.tags ?? []).map((tag) => `/blog/tags/${tag}`),
+  ]
+}
 if (templateConfig.features.docs)
   publicPaths.push('/docs', '/docs/getting-started', '/docs/content', '/docs/configuration')
 if (templateConfig.features.waitlist) publicPaths.push('/waitlist')
@@ -36,8 +42,13 @@ for (const locale of locales) {
     const titles = new Set<string>()
     const canonicals = new Set<string>()
     // 法律页只有英文；其他语言的同一路径显示英文并 noindex（marketing.spec 覆盖）
-    const paths =
-      locale === 'en' ? publicPaths : publicPaths.filter((path) => !legalPaths.includes(path))
+    // 博客路由按语言取自 blog-fixtures.ts；没有已发布文章的语言只有空列表 /blog，仍检查 200、标题与 canonical，
+    // 但按 #268 为 noindex, follow（空状态与文章、标签 404 由 marketing.spec「博客列表」覆盖）
+    const emptyBlog = !BLOG_PUBLISHED[locale]
+    const paths = [
+      ...publicPaths.filter((path) => locale === 'en' || !legalPaths.includes(path)),
+      ...blogPaths(locale),
+    ]
     for (const path of paths) {
       const prefix = locale === defaultLocale ? '' : localePrefix(locale)
       const response = await page.goto(`${prefix}${path === '/' ? '' : path}` || '/')
@@ -66,13 +77,22 @@ for (const locale of locales) {
         /^https?:\/\//,
       )
       await expect(page.locator('link[rel="alternate"][hreflang="x-default"]')).toHaveCount(1)
-      await expect(page.locator('meta[name="robots"][content*="noindex"]')).toHaveCount(0)
+      await expect(page.locator('meta[name="robots"][content*="noindex"]')).toHaveCount(
+        emptyBlog && path === '/blog' ? 1 : 0,
+      )
     }
-    // 导航后也必须更换 canonical；localhost 预览使用西方站导航，定价链接为无前缀地址。
+    // 导航后也必须更换 canonical；localhost 预览使用西方站导航：西方站语言（en、#262 发布的 es）的定价链接
+    // 带本语言前缀，东方站语言回到西方站默认语言的无前缀地址。
     await page.goto(locale === defaultLocale ? '/' : localePrefix(locale))
+    const westLocale = (templateConfig.sites.west.locales as readonly string[]).includes(locale)
+    const pricingHref = `${westLocale && locale !== defaultLocale ? localePrefix(locale) : ''}/pricing`
     // 页头里有两个定价链接：桌面导航与手机导航面板，点可见的桌面导航
-    await page.locator('header nav a[href="/pricing"]').first().click()
-    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', /\/pricing$/)
+    await page.locator(`header nav a[href="${pricingHref}"]`).first().click()
+    await expect(page).toHaveURL((url) => url.pathname === pricingHref)
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+      'href',
+      new RegExp(`^https?://[^/]+${pricingHref}$`),
+    )
   })
 }
 

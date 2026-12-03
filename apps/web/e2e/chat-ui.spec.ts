@@ -152,6 +152,21 @@ async function noHorizontalScroll(page: Page) {
   expect(width).toBeLessThanOrEqual(390)
 }
 
+/**
+ * 截图用的实际主题：西方站首次到访固定浅色、不跟随系统（refresh-visual-system-warm D3），只模拟系统偏好仍是浅色。
+ * 写入已存偏好（packages/ui theme.tsx 的 storage key `theme`），再切系统偏好：主题订阅在偏好变化时按已存偏好重设
+ * 根元素的 dark 类，与这里手动设置的结果一致，没有先后竞争。截图前断言根元素确实是目标主题
+ */
+async function applyTheme(page: Page, theme: 'light' | 'dark') {
+  await page.evaluate((value) => {
+    localStorage.setItem('theme', value)
+    document.documentElement.classList.toggle('dark', value === 'dark')
+  }, theme)
+  await page.emulateMedia({ colorScheme: theme })
+  if (theme === 'dark') await expect(page.locator('html')).toHaveClass(/\bdark\b/)
+  else await expect(page.locator('html')).not.toHaveClass(/\bdark\b/)
+}
+
 async function shoot(page: Page, name: string) {
   await mkdir(evidenceDir, { recursive: true })
   // 等入场动效与光标结束后再截图
@@ -168,13 +183,14 @@ test('chat page renders Markdown replies, copies code, stops and fits 390px (4.5
   await register(page, `chat-ui-${randomUUID()}@example.com`)
   const slug = slugOf(page)
   const model = await seedChatModel(slug)
-  const messageIds = [newId(), newId()]
-  const stops: string[] = []
-  await page.route('**/api/ai/chat/*/stop', async (route) => {
-    stops.push(new URL(route.request().url()).pathname)
-    await route.fulfill({ status: 200, json: { status: 'aborted' } })
-  })
+  // 种完模型立即进入 try：之后任何一步失败（含注册路由拦截时页面已关闭）都会停用模型
   try {
+    const messageIds = [newId(), newId()]
+    const stops: string[] = []
+    await page.route('**/api/ai/chat/*/stop', async (route) => {
+      stops.push(new URL(route.request().url()).pathname)
+      await route.fulfill({ status: 200, json: { status: 'aborted' } })
+    })
     await page.setViewportSize({ width: 1440, height: 1000 })
     await page.emulateMedia({ colorScheme: 'light' })
     const conversationId = await newConversation(page, slug)
@@ -228,12 +244,9 @@ test('chat page renders Markdown replies, copies code, stops and fits 390px (4.5
     await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(CODE)
 
     await shoot(page, 'chat-page-desktop-light')
-    // 西方站首次到访固定浅色、不跟随系统（refresh-visual-system-warm D3）：深色截图直接切换根元素的 dark 类
-    await page.emulateMedia({ colorScheme: 'dark' })
-    await page.evaluate(() => document.documentElement.classList.add('dark'))
-    await expect(page.locator('html')).toHaveClass(/\bdark\b/)
+    await applyTheme(page, 'dark')
     await shoot(page, 'chat-page-desktop-dark')
-    await page.evaluate(() => document.documentElement.classList.remove('dark'))
+    await applyTheme(page, 'light')
 
     // 390px：页面没有横向滚动，长代码行只在代码块内滚动
     await page.setViewportSize({ width: 390, height: 844 })
@@ -245,9 +258,9 @@ test('chat page renders Markdown replies, copies code, stops and fits 390px (4.5
       .evaluate((element) => element.scrollWidth > element.clientWidth)
     expect(overflow).toBe(true)
     await shoot(page, 'chat-page-390-light')
-    await page.emulateMedia({ colorScheme: 'dark' })
+    await applyTheme(page, 'dark')
     await shoot(page, 'chat-page-390-dark')
-    await page.emulateMedia({ colorScheme: 'light' })
+    await applyTheme(page, 'light')
 
     // 停止：保留已生成的正文并显示已停止，输入区换回发送
     await input.fill('And the budget?')
