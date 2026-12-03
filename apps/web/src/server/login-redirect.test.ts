@@ -238,21 +238,19 @@ describe('转登录页的写法', () => {
   })
 })
 
-it('客户端中间件把页面语言写进 next({ headers }) 的同名请求头（start.ts 写字面量以免多带模块进首页脚本）', () => {
+it('服务端函数请求的 fetch 把页面语言写进同名请求头（start.ts 的 serverFns.fetch，写字面量以免多带模块进首页脚本）', () => {
   const ast = parseSource(readFileSync(join(SRC, 'start.ts'), 'utf8'))
   let found = false
   walk(ast, (node, parents) => {
-    const key = node.type === 'ObjectProperty' ? (node.key as Node) : undefined
-    if (key?.type !== 'StringLiteral' || key.value !== PAGE_LOCALE_HEADER) return
-    // 父节点依次是：{ … } ← headers: ← { headers } ← next(…)，且在 .client(…) 里
-    const headersProperty = parents.at(-2)
-    const call = parents.at(-4)
-    found ||=
-      headersProperty?.type === 'ObjectProperty' &&
-      (headersProperty.key as Node).name === 'headers' &&
-      call?.type === 'CallExpression' &&
-      calleeName(call) === 'next' &&
-      parents.some((parent) => parent.type === 'CallExpression' && calleeName(parent) === 'client')
+    if (node.type !== 'CallExpression' || calleeName(node) !== 'set') return
+    const [name] = node.arguments as Node[]
+    if (name?.type !== 'StringLiteral' || name.value !== PAGE_LOCALE_HEADER) return
+    // 在 serverFns: { fetch: … } 里
+    const property = (key: string) =>
+      parents.some(
+        (parent) => parent.type === 'ObjectProperty' && (parent.key as Node).name === key,
+      )
+    found ||= property('serverFns') && property('fetch')
   })
   expect(found).toBe(true)
 })

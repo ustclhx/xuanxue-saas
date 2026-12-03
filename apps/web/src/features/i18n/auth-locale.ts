@@ -49,7 +49,7 @@ export function authLocaleRedirect(request: Request, config: SitesConfig): Respo
  * 返回带语言前缀的完整路径，供 `redirect({ href })` 使用：客户端导航中 href 原样使用，不再经过语言改写。
  */
 /**
- * 服务端函数请求里访客所在页面的语言（src/start.ts 的客户端中间件读 <html lang> 写入）。客户端跳转时
+ * 服务端函数请求里访客所在页面的语言（src/start.ts 的 serverFns.fetch 读 <html lang> 写入）。客户端跳转时
  * 地址栏已切到目标地址，<html lang> 要等新页面渲染才更新，所以此时仍是访客原来所在页面的语言。
  */
 export const PAGE_LOCALE_HEADER = 'x-page-lang'
