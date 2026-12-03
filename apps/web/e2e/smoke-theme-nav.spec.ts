@@ -17,10 +17,11 @@ const option = (page: Page, value: string) =>
   page.locator(`[data-theme-option="${value}"]`).filter({ visible: true })
 const mobileNavPanel = (page: Page) =>
   page.locator('header').first().locator('details:not(details details)').last()
-/** 拦掉全部外部脚本：页面不水合，只剩服务端输出与 <head> 内联脚本（刚加载、脚本还没就绪的那段时间） */
-// 冒烟默认不录 trace；这份用例失败时保留，偶发失败能直接看当时的页面（只有公开页，不含账号与密钥）
-test.use({ trace: 'retain-on-failure' })
+// 冒烟默认不录 trace；这份用例失败时保留，偶发失败能直接看当时的页面。不录测试源码（sources: false）：
+// 同一报告里的测试文件与夹具含固定测试口令（e2e/fixtures.ts），不能随失败产物上传
+test.use({ trace: { mode: 'retain-on-failure', sources: false } })
 
+/** 拦掉全部外部脚本：页面不水合，只剩服务端输出与 <head> 内联脚本（刚加载、脚本还没就绪的那段时间） */
 const blockScripts = (page: Page) =>
   page.route('**/*', (route) =>
     route.request().resourceType() === 'script' ? route.abort() : route.continue(),
@@ -85,10 +86,28 @@ for (const [site, url] of [
 
       await summary.click()
       await expect(link).toBeVisible()
-      // 点正文左上角的页边（面板左右各缩进 12px、正文有 16px 页边）：用元素点击而不是屏幕坐标，
-      // 点之前确认该点没有被面板、语言提示条等遮挡，被挡时直接报出遮挡的元素
-      await page.locator('#main').click({ position: { x: 4, y: 4 } })
+      // 点正文左上角的页边（面板左右各缩进 12px、正文有 16px 页边）。点之前核对落点上的元素本身：
+      // 不在任何菜单里、不是也不在可交互控件里（不只是没被遮挡），否则报出命中的元素；点之后地址不变、面板收起
+      const main = page.locator('#main')
+      const box = await main.boundingBox()
+      if (!box) throw new Error('#main 不可见')
+      const hit = await page.evaluate(
+        ([x, y]) => {
+          const element = document.elementFromPoint(x, y)
+          const interactive = element?.closest(
+            'a,button,input,select,textarea,summary,label,details,dialog,[contenteditable],[tabindex]:not([tabindex="-1"]),' +
+              '[role=button],[role=link],[role=menuitem],[role=tab],[role=checkbox],[role=switch],[role=option],[role=dialog]',
+          )
+          return interactive ? interactive.outerHTML.slice(0, 120) : null
+        },
+        [box.x + 4, box.y + 4] as const,
+      )
+      expect(hit, '点外部的落点命中了可交互元素或菜单').toBeNull()
+      const before = page.url()
+      await page.mouse.click(box.x + 4, box.y + 4)
       await expect(link).toBeHidden()
+      await expect(details).not.toHaveAttribute('open', '')
+      expect(page.url()).toBe(before)
     })
 }
 
