@@ -159,7 +159,8 @@ pvuv 同样由 `check-wrangler-envs` 校验映射格式和环境间 site ID 隔�
 
 - `/llms.txt`：由公开页面清单生成，只列默认语言，门禁校验其中链接属于本站。关闭营销站时不存在。
 - IndexNow：`INDEXNOW_KEY` 配置在 web 运行环境（Cloudflare 用 `wrangler secret put`，selfhost 写 `.env`）和生产部署的 GitHub secret，两处相同。协议要求密钥可公开访问，站点从 `/indexnow.txt` 返回；不要写进仓库。
-- 提交时机：生产发布成功后，`scripts/production/submit-indexnow.mjs` 提交站点地图中的本站地址（xuanxue 两站各提交一次），未配置时跳过，失败只告警。staging 不提交。重要页面单独更新后，可手动运行 `INDEXNOW_KEY=... node scripts/production/submit-indexnow.mjs <站点地址>`。selfhost 发布流程未接入，请手动运行。
+- 提交时机：生产发布只提交这一版新增和内容改过的网址。部署前 `scripts/production/submit-indexnow.mjs snapshot` 记下线上两站站点地图的地址与 lastmod，部署并通过冒烟后 `changed` 读取新站点地图对比，提交新增的地址和 lastmod 变了的地址。没有 lastmod 的地址只在新增时提交。lastmod 只在前后都有日期且不同时算改动，空与有日期互换不算。对比前，部署前快照和部署后读到的站点地图都经过同一个校验：根和每个本站子地图必须是结构正确的 XML，子地图必须是非空的 urlset，每条都有一个本站绝对网址的 `loc`，lastmod 是合法日期，快照文件的结构和类型都符合预期，子地图清单前后逐项一致。任何一处不符合，该站本次提交 0 个，日志写明是哪一份子地图、什么问题。新增或下线语言子地图的那一版因此整站不提交，下一版起恢复对比，不要为此手动全量补交。候选并发打开确认可索引：返回非 200、响应头或 meta robots 含 noindex 的不提交，所以不需要另列排除清单。东方站按族设为 noindex 的页面（生肖配对、塔罗感情子页，`apps/web/src/features/seo/noindex-families.ts`）上线后会移出站点地图并输出 noindex，从那一版起自动不提交；开关上线之前的发版仍可能提交这两族里新增或改过的页面。每站读图、逐页确认和发送共用 90 秒时限，逐页确认给发送留出时间；到时还没发出就记 0，发出后没等到回复记为结果未知。普通修复发版应提交零个或个位数；每站最多 50 个，超出只提交前 50 个并在日志告警，防止误判时又全量推。日志每站固定一行 `indexnow: <域名> result: submitted N URLs (a new, b updated; …)`，未提交时括号里写明哪一步（snapshot、read-after-deploy、compare、check-pages、submit）和原因，提交请求没等到回复时记为 `submission result unknown`；提交成功时另列出地址。未配置密钥时跳过，失败只告警，不挡发版。staging 不提交。
+- 全量提交：`node scripts/production/submit-indexnow.mjs full <站点地址>`（或 `pnpm growth:provision --only indexnow`）提交站点地图里的全部本站地址，只用于新站上线当天补交一次。必应建议避免批量提交，日常发版后不要运行。selfhost 发布流程未接入增量提交，发版前后可手动运行 `snapshot` 与 `changed`。
 - 答案页：`features.guides` 开启后，`apps/web/content/guides/<locale>/<slug>.mdx` 自动预渲染并进入站点地图和 `llms.txt`。frontmatter 必填 `title`、`answer_summary`（置顶结论）、`faq[]`（`q`、`a`，同时生成 FAQ JSON-LD）、`kind`（`how-to` / `is-it-free` / `trends`）、`updatedAt`。示例都是占位文案，上线前替换。
 
 ## 7. Clarity（默认关闭）

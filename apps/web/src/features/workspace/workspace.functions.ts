@@ -1,8 +1,8 @@
-import { redirect } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest } from '@tanstack/react-start/server'
 import { requireFreshSession } from '@xuanxue/auth'
 import { AppError } from '@xuanxue/shared'
+import { loginRedirect } from '../../server/login-redirect.server.ts'
 import { withWorkspace } from '../../server/middleware.ts'
 import { getWebRuntime } from '../../server/runtime.ts'
 import { templateConfig } from '../../server/template-config.ts'
@@ -14,7 +14,6 @@ import {
   workspaceMembers,
 } from '../../server/workspace-data.ts'
 import { checkDailyCredits } from '../credits/daily.server.ts'
-
 import { invitationSearch } from './invitation-search.ts'
 
 export const getWorkspacePage = createServerFn({ method: 'GET' })
@@ -88,10 +87,7 @@ export const getInvitationPage = createServerFn({ method: 'GET' })
         multiTenant: templateConfig.tenancy.multiTenant,
       }
     } catch (error) {
-      if (error instanceof AppError)
-        throw redirect({
-          href: `/login?redirect=${encodeURIComponent(`/accept-invitation?id=${data.id}`)}`,
-        })
+      if (error instanceof AppError) throw loginRedirect(`/accept-invitation?id=${data.id}`)
       throw error
     }
   })

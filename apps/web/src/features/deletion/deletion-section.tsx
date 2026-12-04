@@ -1,6 +1,7 @@
 import { Button } from '@xuanxue/ui'
 import { useEffect, useState } from 'react'
 import { m } from '../../paraglide/messages.js'
+import { getLocale, localizeHref } from '../../paraglide/runtime.js'
 import { signOut as signOutClient } from '../auth/auth-client.ts'
 import { forgetSignedIn } from '../i18n/home-locale.ts'
 import { removeAccount, removeWorkspace } from './deletion.functions.ts'
@@ -32,7 +33,7 @@ export function DeletionSection({
       if (result.ok) {
         // 账号已删除：清除客户端登录信号与首页语言标记
         if (!workspace) forgetSignedIn()
-        window.location.assign(workspace ? '/app' : '/login')
+        window.location.assign(workspace ? '/app' : localizeHref('/login', { locale: getLocale() }))
         return
       }
       setCompleted(result.deletionCompleted)
@@ -49,7 +50,7 @@ export function DeletionSection({
     try {
       const result = await signOutClient()
       if (result.error) throw new Error(result.error.message)
-      window.location.assign('/login?redirect=%2Faccount')
+      window.location.assign(localizeHref('/login?redirect=%2Faccount', { locale: getLocale() }))
     } catch {
       setError(m.deletion_signout_error())
       setBusy(false)
@@ -101,7 +102,10 @@ export function DeletionSection({
       </label>
       {error && <p role="alert">{error}</p>}
       {completed && (
-        <a className="underline" href={workspace ? '/app' : '/login'}>
+        <a
+          className="underline"
+          href={workspace ? '/app' : localizeHref('/login', { locale: getLocale() })}
+        >
           {m.deletion_continue()}
         </a>
       )}

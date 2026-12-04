@@ -29,13 +29,18 @@ function isTheme(value: unknown): value is Theme {
   return THEMES.includes(value as Theme)
 }
 
-function readStoredTheme(storageKey: string): Theme {
+/** 存储里的偏好；存储不可用时为 undefined */
+function storedTheme(storageKey: string): Theme | undefined {
   try {
     const value = localStorage.getItem(storageKey)
     return isTheme(value) ? value : 'system'
   } catch {
-    return 'system'
+    return undefined
   }
+}
+
+function readStoredTheme(storageKey: string): Theme {
+  return storedTheme(storageKey) ?? 'system'
 }
 
 /**
@@ -61,6 +66,9 @@ function subscribe(storageKey: string, onChange: () => void) {
     applyTheme(readTheme(storageKey))
     onChange()
   }
+  // 接管（水合）时重设一次：首帧脚本不监听系统配色与其他标签页（省首页体积），这段时间的变化在这里补上——
+  // 存储可读时以存储为准（其他标签页在本页就绪前改过偏好），存储不可用时沿用本页已选的偏好；按当前系统配色应用
+  applyTheme(storedTheme(storageKey) ?? readTheme(storageKey))
   // 其他标签页改了偏好：以存储为准更新本页
   const onStorage = (event: StorageEvent) => {
     if (event.key !== storageKey) return

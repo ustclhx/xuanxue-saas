@@ -16,6 +16,7 @@ import { useSignedInHint } from '../../features/i18n/signed-in.ts'
 import { siteTitle } from '../../features/seo/site-title.ts'
 import { ThemeToggle } from '../../features/theme/theme-toggle.tsx'
 import { m } from '../../paraglide/messages.js'
+import { getLocale, localizeHref } from '../../paraglide/runtime.js'
 import { templateConfig } from '../../server/template-config.ts'
 
 // 后台布局：守卫在 server function 中执行（requireFreshSession + admin 角色），
@@ -138,7 +139,7 @@ function SignOutButton() {
     try {
       const result = await signOutClient()
       if (result.error) throw new Error(result.error.message)
-      window.location.assign('/login')
+      window.location.assign(localizeHref('/login', { locale: getLocale() }))
     } catch {
       setError(ADMIN_COPY.signOutFailed)
       setBusy(false)
