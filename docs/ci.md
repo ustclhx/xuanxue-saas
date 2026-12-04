@@ -6,9 +6,14 @@
 ## 1. 合并前必须通过的检查
 
 - **必须通过**：`CI` workflow 的全部 job（含 `tested-tree <tree>`）与 `Template release checks`。
-- **合并请求必须通过**：`PR UI text review`（`.github/workflows/pr-ui-text.yml`）。改了界面文字（`apps/web/messages`、插件 `messages`、
-  `packages/email/src/messages.ts`、页面组件里新增的显示文字）时，说明里要填「界面文字 Neon 复审」一栏；
-  说明改动也会重跑。模板见 `.github/pull_request_template.md`，判断规则见 `scripts/check-pr-ui-text.mjs`。
+- **合并请求必须通过**：`PR UI text review`（`.github/workflows/pr-ui-text.yml`，判断规则见 `scripts/check-pr-ui-text.mjs`）。
+  改了界面文字时，说明里「界面文字 Neon 复审」一栏的三项（改了哪些界面文字、Neon 原始意见、采纳与不采纳）都要有实际内容，
+  「无」「已复审」、占位、只写署名或写在 HTML 注释里都不算；模板见 `.github/pull_request_template.md`，说明改动也会重跑。
+  算界面文字的：`apps/web/messages`、插件 `messages`、`packages/email/src/messages.ts` 改了就算；copy / labels 文案模块与页面组件
+  （`apps/web/src`、插件 `src`、`packages/ui/src`、`packages/email/src`）按差异块比较改动前后的 JSX 文字、可读属性与 `m.xxx()` 键，
+  文字值和次数都没变（只改逻辑或排版）就放行。
+  已知做不到：普通 `.ts` 里拼出来的文字（如 `AppError` 报错、非 copy 模块里的字符串）、copy 模块里的小写单词与短标识、
+  跨差异块挪动的文字（会被当成改动）、多行 JSX 段落中间没有标签相邻的单个词，以及 Neon 原始意见是否真实存在，都靠审查把关。
 - **触发时必须通过**：`Selfhost images`、`Selfhost disabled features`、`Selfhost deployment gates`。
   它们按路径触发，没有触发不阻塞合并；main 上总会全量运行。
 - 仓库不设分支保护，协调者按上述规则判断「全绿」后合并，不等未触发或与本 PR 无关的检查。
