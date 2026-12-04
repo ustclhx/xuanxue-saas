@@ -81,14 +81,14 @@ it('sends alerts to the operations queue and only logs failures or an exhausted 
       alerted: 1,
       deferred: 1,
       incomplete: true,
-      failures: [{ targetId: 'p2', error: 'x' }],
+      failures: [{ targetId: 'p2', stage: 'notify', error: 'x' }],
     }
   })
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
   const { env: context, send } = env()
   await expect(runPayPalUnrecordedScan(context)).resolves.toMatchObject({ alerted: 1 })
   expect(send).toHaveBeenCalledWith(expect.objectContaining({ v: 1, operations: [notice] }))
-  expect(JSON.parse(String(warn.mock.calls[0]?.[0]))).toMatchObject({
+  expect(JSON.parse(String(warn.mock.calls.at(-1)?.[0]))).toMatchObject({
     event: 'paypal_unrecorded_scan.incomplete',
     failures: 1,
     deferred: 1,
@@ -112,4 +112,51 @@ it('records a setup failure (payment configuration unavailable) as incomplete wi
     stage: 'payment-providers',
     code: 'BILLING_UNAVAILABLE',
   })
+})
+
+it('每笔失败一条日志：取令牌失败与查订单失败事件名不同，带 PayPal 状态码与错误名，只带本站 purchase id', async () => {
+  mocks.runtime.mockReturnValue({ providers: {} })
+  mocks.scan.mockResolvedValue({
+    checked: 2,
+    alerted: 0,
+    deferred: 0,
+    incomplete: false,
+    failures: [
+      {
+        targetId: 'p1',
+        stage: 'token',
+        statusCode: 401,
+        error: 'PayPal HTTP request failed (401)',
+      },
+      {
+        targetId: 'p2',
+        stage: 'order',
+        statusCode: 500,
+        issue: 'INTERNAL_SERVER_ERROR',
+        error: 'PayPal HTTP request failed (500)',
+      },
+    ],
+  })
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const { env: context } = env()
+  await runPayPalUnrecordedScan(context)
+  const lines = warn.mock.calls.map((call) => JSON.parse(String(call[0])))
+  expect(lines).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        event: 'paypal_unrecorded_scan.token_failed',
+        purchaseId: 'p1',
+        stage: 'token',
+        statusCode: 401,
+      }),
+      expect.objectContaining({
+        event: 'paypal_unrecorded_scan.order_lookup_failed',
+        purchaseId: 'p2',
+        stage: 'order',
+        statusCode: 500,
+        issue: 'INTERNAL_SERVER_ERROR',
+      }),
+      expect.objectContaining({ event: 'paypal_unrecorded_scan.incomplete', failures: 2 }),
+    ]),
+  )
 })

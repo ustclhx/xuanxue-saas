@@ -58,7 +58,7 @@ export async function runPayPalUnrecordedScan(env: BillingEnv, now = new Date())
       alerted: 0,
       deferred: 0,
       incomplete: true,
-      failures: [{ targetId: 'scan', error: stage }],
+      failures: [{ targetId: 'scan', stage: 'scan' as const, error: stage }],
     }
   }
   const result = await scanUnrecordedPayPalPayments(
@@ -76,6 +76,22 @@ export async function runPayPalUnrecordedScan(env: BillingEnv, now = new Date())
       },
     },
   )
+  // 每笔失败一条：取令牌失败与查订单失败用不同事件名，带 PayPal 的状态码与错误名；只带本站 purchase id
+  for (const failure of result.failures)
+    log.warn(
+      failure.stage === 'token'
+        ? 'paypal_unrecorded_scan.token_failed'
+        : failure.stage === 'order'
+          ? 'paypal_unrecorded_scan.order_lookup_failed'
+          : 'paypal_unrecorded_scan.failed',
+      {
+        purchaseId: failure.targetId,
+        stage: failure.stage,
+        ...(failure.statusCode === undefined ? {} : { statusCode: failure.statusCode }),
+        ...(failure.issue === undefined ? {} : { issue: failure.issue }),
+        error: failure.error,
+      },
+    )
   const incomplete = result.incomplete || result.failures.length > 0
   log[incomplete ? 'warn' : 'info'](
     incomplete ? 'paypal_unrecorded_scan.incomplete' : 'paypal_unrecorded_scan.done',

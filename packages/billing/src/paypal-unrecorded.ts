@@ -1,6 +1,7 @@
 import { auditLog, type Database, organization, plan, purchase } from '@xuanxue/db'
 import { and, asc, eq, gte, inArray, lte, sql } from 'drizzle-orm'
 import { billingErrorMessage } from './errors.ts'
+import { isPayPalTokenFailure, PayPalHttpError } from './paypal/transport.ts'
 import type { PaymentProvider } from './provider.ts'
 
 /**
@@ -65,7 +66,47 @@ export interface UnrecordedScanResult {
   deferred: number
   /** 整轮时间预算用完（或准备阶段超时、出错）：本次没查完，已提前结束 */
   incomplete: boolean
-  failures: { targetId: string; error: string }[]
+  failures: UnrecordedScanFailure[]
+}
+
+/**
+ * 一笔查不完的订单（或整轮准备失败，targetId 为 `scan`）。只带本站 purchase id、阶段、
+ * PayPal 的 HTTP 状态码与错误名，不带订单详情、金额与付款人信息。
+ * - `token`：取访问令牌失败（与查订单失败分开记录）
+ * - `order`：向 PayPal 查订单失败
+ * - `notify`：查到已扣款，但告警入队或记录失败
+ * - `scan`：整轮准备阶段失败
+ */
+export interface UnrecordedScanFailure {
+  targetId: string
+  stage: 'token' | 'order' | 'notify' | 'scan'
+  error: string
+  statusCode?: number
+  issue?: string
+}
+
+/** PayPal 返回「找不到订单」：本站已判失败或未付款的订单在 PayPal 那边也不存在，算查过、没扣款 */
+function isOrderNotFound(error: unknown) {
+  return (
+    error instanceof PayPalHttpError &&
+    !isPayPalTokenFailure(error) &&
+    (error.status === 404 || error.issue === 'RESOURCE_NOT_FOUND')
+  )
+}
+
+function failureOf(
+  targetId: string,
+  stage: UnrecordedScanFailure['stage'],
+  error: unknown,
+): UnrecordedScanFailure {
+  return {
+    targetId,
+    stage: stage === 'order' && isPayPalTokenFailure(error) ? 'token' : stage,
+    error: billingErrorMessage(error),
+    ...(error instanceof PayPalHttpError
+      ? { statusCode: error.status, ...(error.issue ? { issue: error.issue } : {}) }
+      : {}),
+  }
 }
 
 /** 本轮时间预算用完：停止后续查询与发送 */
@@ -219,7 +260,7 @@ export async function scanUnrecordedPayPalPayments(
   } catch (error) {
     // 准备阶段超时或出错：记为未查完，正常结束（不让触发报失败）
     result.incomplete = true
-    result.failures.push({ targetId: 'scan', error: billingErrorMessage(error) })
+    result.failures.push(failureOf('scan', 'scan', error))
     return result
   }
 
@@ -231,11 +272,17 @@ export async function scanUnrecordedPayPalPayments(
       break
     }
     result.checked++
+    let stage: 'order' | 'notify' = 'order'
     try {
-      const order = await step(
-        () => provider.getOrder(row.providerOrderId),
-        UNRECORDED_SCAN_TIMEOUT_MS,
-      )
+      let order: Awaited<ReturnType<typeof provider.getOrder>>
+      try {
+        order = await step(() => provider.getOrder(row.providerOrderId), UNRECORDED_SCAN_TIMEOUT_MS)
+      } catch (error) {
+        // 本站已判失败或未付款、PayPal 也找不到这笔订单：查过、没扣款，不算失败、不告警
+        if (isOrderNotFound(error)) continue
+        throw error
+      }
+      stage = 'notify'
       const capture = firstCapture(order.raw)
       if (
         !capture ||
@@ -306,7 +353,7 @@ export async function scanUnrecordedPayPalPayments(
         break
       }
       // 查询失败或入队失败：不写已告警记录，下一次运行再试
-      result.failures.push({ targetId: row.id, error: billingErrorMessage(error) })
+      result.failures.push(failureOf(row.id, stage, error))
     }
   }
   return result

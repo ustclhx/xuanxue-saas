@@ -42,6 +42,22 @@ export class PayPalHttpError extends Error {
   }
 }
 
+const TOKEN_FAILURE = Symbol('paypal.tokenFailure')
+
+/**
+ * 取访问令牌失败的标记：原错误照样抛出（类型、消息、状态码不变，现有调用方的处理不受影响），
+ * 只读的检查任务据此把「取令牌失败」与「业务接口失败」分开记录。
+ */
+export function isPayPalTokenFailure(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && TOKEN_FAILURE in error
+}
+
+function markTokenFailure(error: unknown): unknown {
+  if (typeof error === 'object' && error !== null && !Object.isFrozen(error))
+    Object.defineProperty(error, TOKEN_FAILURE, { value: true })
+  return error
+}
+
 // issue 名称是 PayPal 定义的大写常量；其余内容（description、debug_id、链接）一律丢弃
 const ISSUE_NAME = /^[A-Z][A-Z0-9_]{0,63}$/
 
@@ -148,9 +164,13 @@ export function createPayPalTransport(options: PayPalTransportOptions): PayPalTr
 
   async function accessToken() {
     if (!pendingToken)
-      pendingToken = loadToken().finally(() => {
-        pendingToken = undefined
-      })
+      pendingToken = loadToken()
+        .catch((error: unknown) => {
+          throw markTokenFailure(error)
+        })
+        .finally(() => {
+          pendingToken = undefined
+        })
     return pendingToken
   }
 
