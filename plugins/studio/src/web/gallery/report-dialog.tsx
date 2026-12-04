@@ -3,6 +3,7 @@
 
 import { useTurnstile } from '@web/features/auth/turnstile.tsx'
 import { m } from '@web/paraglide/messages.js'
+import { getLocale, localizeHref } from '@web/paraglide/runtime.js'
 import {
   Button,
   Dialog,
@@ -270,7 +271,10 @@ export function ReportDialog({
   const close = () => onOpenChange(false)
   const anonymousClosed = context && !context.signedIn && !context.turnstileSiteKey
   const loginHref = () =>
-    `/login?redirect=${encodeURIComponent(typeof window === 'undefined' ? '/gallery' : window.location.pathname)}`
+    localizeHref(
+      `/login?redirect=${encodeURIComponent(typeof window === 'undefined' ? '/gallery' : window.location.pathname)}`,
+      { locale: getLocale() },
+    )
 
   return (
     <Shell open={open} onOpenChange={onOpenChange}>

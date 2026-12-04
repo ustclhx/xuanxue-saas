@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { expect, type Page, test } from '@playwright/test'
+import { expect, type Page, type Request, test } from '@playwright/test'
 
 /**
  * pvuv 上报地址脱敏的端到端场景（本地 e2e/pvuv-privacy.spec.ts 与生产只读 e2e/production/pvuv-privacy.spec.ts 共用）：
@@ -108,6 +108,16 @@ export interface CapturedReport {
  */
 export async function capturePvuv(page: Page): Promise<CapturedReport[]> {
   const captured: CapturedReport[] = []
+  // 整页换页（如应用区守卫转去登录页）会丢掉旧文档的丢弃计数：离开前存进本标签页的 sessionStorage，
+  // expectNoDrops 一并核对（同源换页时保留）
+  await page.addInitScript((key) => {
+    addEventListener('pagehide', () => {
+      const counts = (window as Window & { __pvuvDropped?: Record<string, number> }).__pvuvDropped
+      if (!counts) return
+      const earlier: unknown[] = JSON.parse(sessionStorage.getItem(key) ?? '[]')
+      sessionStorage.setItem(key, JSON.stringify([...earlier, { url: location.href, counts }]))
+    })
+  }, DROPS_KEY)
   await page.context().route('https://example.com/**', (route) =>
     route.fulfill({
       status: 200,
@@ -290,11 +300,22 @@ export async function waitForPageview(
  * 计数对象在第一次丢弃时才创建，不存在即表示没有任何丢弃；旧版本（没有传输闸）同样不存在。
  */
 export async function expectNoDrops(page: Page) {
-  const counts = await page.evaluate(
-    () => (window as Window & { __pvuvDropped?: Record<string, number> }).__pvuvDropped ?? null,
-  )
-  if (counts) expect(counts).toEqual({ requests: 0, events: 0, fields: 0 })
+  const { counts, earlier } = await page.evaluate((key) => {
+    return {
+      counts: (window as Window & { __pvuvDropped?: Record<string, number> }).__pvuvDropped ?? null,
+      earlier: JSON.parse(sessionStorage.getItem(key) ?? '[]') as {
+        url: string
+        counts: Record<string, number>
+      }[],
+    }
+  }, DROPS_KEY)
+  const none = { requests: 0, events: 0, fields: 0 }
+  for (const page of earlier) expect(page.counts, `换页前 ${page.url} 的丢弃计数`).toEqual(none)
+  if (counts) expect(counts).toEqual(none)
 }
+
+/** 整页换页前旧文档的丢弃计数（capturePvuv 写入） */
+const DROPS_KEY = '__e2ePvuvDroppedEarlier'
 
 /**
  * 用例结束前让 sendBeacon 与 fetch 失效：关闭页面触发 pagehide 时 f.js 会再发一次 page_leave，
@@ -312,8 +333,12 @@ export async function silencePvuv(page: Page) {
     .catch(() => {})
 }
 
-/** 等 f.js 插入并就绪；同时确认只有一份，且 data-site 是当前站点自己的 site（两站不串） */
+/**
+ * 等 f.js 插入并就绪；同时确认只有一份，且 data-site 是当前站点自己的 site（两站不串）。
+ * f.js 在水合后才插入：先等根元素的水合标记（开发服务器冷启动或整套连跑时水合可能超过 20 秒），再等 f.js
+ */
 export async function waitForPvuv(page: Page) {
+  await expect(page.locator('html[data-hydrated]')).toBeAttached({ timeout: 60_000 })
   await page.waitForFunction(
     (id) => {
       const script = document.querySelector(id)
@@ -328,20 +353,108 @@ export async function waitForPvuv(page: Page) {
 }
 
 /**
- * 客户端跳转：页面里有指向该路径的站内链接时点它（TanStack Router 走 pushState），
- * 否则直接 pushState（f.js 包住了 pushState，同样把上一个地址记为 referrer）。
+ * 访客所在页面（按 <html lang>）未登录进入应用区时应落到的登录页：本站、同语言前缀
+ * （server/login-redirect.server.ts）。东方站没有无前缀的英文登录页，英文转繁中。
  */
-export async function clientNavigateTo(page: Page, pathAndQuery: string) {
-  await page.evaluate((target) => {
-    const url = new URL(target, location.href)
-    const existing = [...document.querySelectorAll<HTMLAnchorElement>('a[href]')].find(
-      (anchor) => anchor.href === url.href,
-    )
-    if (existing) existing.click()
-    else window.history.pushState(window.history.state, '', url.href)
-  }, pathAndQuery)
-  const expected = new URL(pathAndQuery, 'http://x').pathname
-  await page.waitForURL((url) => url.pathname === decodeURI(expected) || url.pathname === expected)
+const LOGIN_PREFIX: Record<'east' | 'west', Record<string, string>> = {
+  east: { en: '/zh-hant', 'zh-Hant': '/zh-hant', 'zh-Hans': '/zh-hans', ko: '/ko', ja: '/ja' },
+  west: { en: '', es: '/es' },
+}
+
+async function expectedLoginUrl(page: Page) {
+  const here = new URL(page.url())
+  const lang = await page.evaluate(() => document.documentElement.lang)
+  const site = /(^|\.)ganjiday\.com$|^east\.localhost$/.test(here.hostname) ? 'east' : 'west'
+  const prefix = LOGIN_PREFIX[site][lang]
+  if (prefix === undefined) throw new Error(`${here.href} 的页面语言 ${lang} 不是${site}站的语言`)
+  return `${here.origin}${prefix}/login`
+}
+
+/**
+ * 客户端跳转：页面里有指向该路径的站内链接时点它（TanStack Router 走 pushState），
+ * 否则直接 pushState（f.js 包住了 pushState，同样把上一个地址记为 referrer；`toLogin` 时走路由器，守卫才会执行）。
+ * 触发前先算好终点：本站的完整目标地址；`toLogin`（未登录进入应用区）时是按来源页面语言算出的本站登录页
+ * ——地址栏会先切到应用区地址，守卫随后整页转去登录页，所以不能把应用区地址当作到达。
+ */
+export async function clientNavigateTo(
+  page: Page,
+  pathAndQuery: string,
+  options: { toLogin?: boolean } = {},
+) {
+  const target = new URL(pathAndQuery, page.url())
+  const expected = options.toLogin
+    ? await expectedLoginUrl(page)
+    : `${target.origin}${decodeURI(target.pathname)}`
+  const at = (url: URL) => `${url.origin}${decodeURI(url.pathname)}`
+  const reached = page.waitForURL((url) => at(url) === expected)
+  // 进应用区这一跳要是真正的客户端跳转：应用区不发文档请求，由服务端函数返回登录跳转（整页去登录页）
+  const appDocuments: string[] = []
+  const onRequest = (request: Request) => {
+    const url = new URL(request.url())
+    if (request.resourceType() === 'document' && /^\/app(\/|$)/.test(url.pathname))
+      appDocuments.push(url.pathname)
+  }
+  // 触发前就开始等：同源服务端函数返回的登录跳转（响应带 location，客户端据此整页去登录页）。
+  // 请求失败、返回别的内容时等不到，这一跳失败
+  const loginResponse = options.toLogin
+    ? page.waitForResponse(
+        (response) => {
+          const url = new URL(response.url())
+          return (
+            url.origin === target.origin &&
+            url.pathname.startsWith('/_serverFn/') &&
+            response.headers().location !== undefined
+          )
+        },
+        { timeout: 30_000 },
+      )
+    : undefined
+  if (options.toLogin) page.on('request', onRequest)
+  await page.evaluate(
+    ({ href, viaRouter }) => {
+      const existing = [...document.querySelectorAll<HTMLAnchorElement>('a[href]')].find(
+        (anchor) => anchor.href === new URL(href, location.href).href,
+      )
+      if (existing) return existing.click()
+      // 直接 pushState 只改地址栏、路由不加载：要经过守卫时走路由器（传站内路径与查询串，绝对网址会让路由器整页加载）
+      if (viaRouter)
+        void (
+          window as unknown as { __TSR_ROUTER__: { navigate(o: { href: string }): Promise<void> } }
+        ).__TSR_ROUTER__.navigate({ href })
+      else window.history.pushState(window.history.state, '', href)
+    },
+    { href: `${target.pathname}${target.search}`, viaRouter: options.toLogin === true },
+  )
+  await reached
+  if (!options.toLogin) return
+  page.off('request', onRequest)
+  // 守卫转去登录页是整页加载：等新文档的路由完成，再核对完整地址（不带查询串与片段）
+  await waitForRouterAt(page, expected)
+  expect(page.url(), '路由完成后的完整地址').toBe(encodeURI(expected))
+  expect(appDocuments, '进应用区不应发起文档请求（应是客户端跳转）').toEqual([])
+  const response = await loginResponse
+  expect(response?.ok(), '服务端函数的登录跳转响应').toBe(true)
+  expect(
+    new URL(response?.headers().location ?? '', target.origin).href,
+    '服务端函数返回的登录地址（完整地址）',
+  ).toBe(encodeURI(expected))
+}
+
+/** 等新文档的路由完成首次导航、停在预期地址（resolvedLocation 是最近一次完成的导航，对外地址） */
+async function waitForRouterAt(page: Page, expected: string) {
+  await page.waitForFunction(
+    (path) => {
+      const router = (
+        window as unknown as {
+          __TSR_ROUTER__?: { state: { resolvedLocation?: { publicHref: string } } }
+        }
+      ).__TSR_ROUTER__
+      const href = router?.state.resolvedLocation?.publicHref
+      return href !== undefined && decodeURI(new URL(href, location.origin).pathname) === path
+    },
+    decodeURI(new URL(expected).pathname),
+    { timeout: 60_000 },
+  )
 }
 
 /** 走真实路由的客户端跳转（TanStack Router 在浏览器中挂在 self.__TSR_ROUTER__，同 pvuv.spec.ts）。 */
@@ -552,7 +665,7 @@ export const PVUV_SCENARIOS: readonly PvuvScenario[] = [
     },
   },
   {
-    name: '先开公开页，客户端跳进重置密码页与应用区（带查询串）再跳出',
+    name: '先开公开页，客户端跳进重置密码页（带查询串）再跳出，最后跳进应用区',
     expectReports: true,
     async run(page, origin, fake, captured) {
       await page.goto(`${origin}/`)
@@ -561,13 +674,20 @@ export const PVUV_SCENARIOS: readonly PvuvScenario[] = [
       await clientNavigateTo(page, `/reset-password?token=${fake.spaToken}`)
       await clientNavigateTo(page, '/pricing')
       await waitForPageview(captured, '/pricing')
+      await clientNavigateTo(page, `/s/sample/${fake.shareToken}`)
+      // 开头的首页事件不算：只认跳回首页之后新收到的
+      const since = captured.length
+      await clientNavigateTo(page, '/')
+      await waitForPageview(captured, '/', since)
+      // 最后进应用区（带令牌）：未登录会整页转到本站、来源页面语言的登录页，旧文档的事件在换页时送出
       await clientNavigateTo(
         page,
         `/app/personal/billing-return?provider=paypal&token=${fake.appToken}`,
+        { toLogin: true },
       )
-      await clientNavigateTo(page, `/s/sample/${fake.shareToken}`)
-      await clientNavigateTo(page, '/')
-      await waitForPageview(captured, '/')
+      // 登录页不加载 f.js：回到首页（新文档），用例末尾的核对落在公开页上
+      await page.goto(`${origin}/`)
+      await waitForPvuv(page)
     },
   },
   {

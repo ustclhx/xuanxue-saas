@@ -28,6 +28,8 @@ export default defineConfig({
     /\/e2e\/smoke\.spec\.ts$/,
     // 依赖冒烟准备（smoke-setup.ts 的详批模型与积分包），只随冒烟配置运行
     /\/e2e\/smoke-reading-unlock\.spec\.ts$/,
+    // 合并前冒烟专用（主题刷新保留、手机导航面板关闭），夜间完整端到端不重复跑
+    /\/e2e\/smoke-theme-nav\.spec\.ts$/,
     ...(!stagingURL ? ['**/staging/**', '**/ai-chat-disconnect.spec.ts'] : []),
     // 需要 e2e/subject-chat/vite.ts 的 dev 服务器，由 playwright.subject-chat.config.ts 运行
     '**/subject-chat.spec.ts',

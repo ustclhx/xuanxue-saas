@@ -368,6 +368,9 @@ test('支付未开通（没有可购买的积分包）时不显示解锁卡，�
 // 2026-11-18「版本 B」：新用户首次登录共 20 积分 = 注册赠送 15 + 当天每日 5。登录后回到公开结果页
 // （不进 App 区）也要到账：验证邮箱时一并领取当天每日积分，解锁卡报价也为已登录访客检查每日积分。
 test('新用户验证邮箱后经解锁卡登录回到结果页，首日共 20 积分并直接生成', async ({ page }) => {
+  // 前置准备（管理员开启详批、新用户注册、发信与验证邮箱）在开发服务器上约 27 秒，默认 30 秒不够走到解锁卡
+  //（2026-12-03 Nightly 与本地 trace 复现，卡在工具页水合前）。显式给上限，不加 retry
+  test.setTimeout(90_000)
   await stubTurnstile(page)
   await enableReading(page)
   const email = `first-login-${newId()}@example.com`
@@ -430,6 +433,8 @@ test('新用户验证邮箱后经解锁卡登录回到结果页，首日共 20 �
 })
 
 test('已验证邮箱的用户只停留在公开结果页时，解锁卡报价也领取当天每日积分', async ({ page }) => {
+  // 同上：管理员开启详批与新用户注册在开发服务器上占去大半默认时长
+  test.setTimeout(90_000)
   await stubTurnstile(page)
   await enableReading(page)
   const email = `daily-offer-${newId()}@example.com`

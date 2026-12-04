@@ -24,6 +24,7 @@ import {
 import { ChevronsUpDown, LogOut, Menu, Sparkles, User, X, Zap } from '@xuanxue/ui/icons'
 import { type ReactNode, useMemo, useState } from 'react'
 import { m } from '../../paraglide/messages.js'
+import { getLocale, localizeHref } from '../../paraglide/runtime.js'
 import { templateConfig } from '../../server/template-config.ts'
 import { signOut as signOutClient } from '../auth/auth-client.ts'
 import { DailyCreditsNotice } from '../credits/daily-notice.tsx'
@@ -390,7 +391,7 @@ function AccountEntry({ user }: { user: WorkspacePage['user'] }) {
     try {
       const result = await signOutClient()
       if (result.error) throw new Error(result.error.message)
-      window.location.assign('/login')
+      window.location.assign(localizeHref('/login', { locale: getLocale() }))
     } catch {
       setError(m.app_shell_sign_out_failed())
     }

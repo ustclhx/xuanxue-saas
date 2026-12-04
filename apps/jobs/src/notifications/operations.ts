@@ -10,6 +10,8 @@ export interface OperationsEvent {
     | 'payment.succeeded'
     | 'refund.requested'
     | 'webhook.failed'
+    | 'webhook.rejected'
+    | 'payment.unrecorded'
     | 'reconciliation.failed'
     | 'queue.dead_letter'
     | 'ops.bulk_job.guard_tripped'
@@ -20,6 +22,16 @@ export interface OperationsEvent {
   currency?: string
   /** 批量任务防护告警的计数（区间外行数等）；不含用户数据 */
   count?: number
+  /** 以下为 payment.unrecorded 的处理信息，不含个人信息：本站订单 ID、站点、订单号末 6 位、PayPal 状态、发现时间 */
+  orderId?: string
+  site?: string
+  reference?: string
+  remoteStatus?: string
+  detectedAt?: string
+  /** 订单的积分包、应发积分数与积分有效天数（人工补发时照此填写） */
+  pack?: string
+  credits?: number
+  expiryDays?: number
 }
 export interface OperationsQueueMessage {
   v: 1
@@ -31,6 +43,8 @@ const events = new Set([
   'payment.succeeded',
   'refund.requested',
   'webhook.failed',
+  'webhook.rejected',
+  'payment.unrecorded',
   'reconciliation.failed',
   'queue.dead_letter',
   'ops.bulk_job.guard_tripped',
@@ -63,7 +77,21 @@ export function parseOperationsMessage(value: unknown) {
       (e.amount !== undefined && (!Number.isSafeInteger(e.amount) || (e.amount as number) < 0)) ||
       (e.currency !== undefined &&
         (typeof e.currency !== 'string' || !/^[A-Za-z]{3}$/.test(e.currency))) ||
-      (e.count !== undefined && (!Number.isSafeInteger(e.count) || (e.count as number) < 0))
+      (e.count !== undefined && (!Number.isSafeInteger(e.count) || (e.count as number) < 0)) ||
+      (e.orderId !== undefined && (typeof e.orderId !== 'string' || !uuid.test(e.orderId))) ||
+      (e.site !== undefined && (typeof e.site !== 'string' || !/^[a-z]{1,16}$/.test(e.site))) ||
+      (e.reference !== undefined &&
+        (typeof e.reference !== 'string' || !/^[A-Za-z0-9]{1,16}$/.test(e.reference))) ||
+      (e.remoteStatus !== undefined &&
+        (typeof e.remoteStatus !== 'string' || !/^[A-Z_]{1,32}$/.test(e.remoteStatus))) ||
+      (e.detectedAt !== undefined &&
+        (typeof e.detectedAt !== 'string' || !Number.isFinite(Date.parse(e.detectedAt)))) ||
+      (e.pack !== undefined &&
+        (typeof e.pack !== 'string' || !/^[a-z0-9_-]{1,64}$/.test(e.pack))) ||
+      (e.credits !== undefined &&
+        (!Number.isSafeInteger(e.credits) || (e.credits as number) < 0)) ||
+      (e.expiryDays !== undefined &&
+        (!Number.isSafeInteger(e.expiryDays) || (e.expiryDays as number) < 0))
     )
       return null
     operations.push({
@@ -73,6 +101,14 @@ export function parseOperationsMessage(value: unknown) {
       ...(e.amount === undefined ? {} : { amount: e.amount as number }),
       ...(e.currency === undefined ? {} : { currency: e.currency as string }),
       ...(e.count === undefined ? {} : { count: e.count as number }),
+      ...(e.orderId === undefined ? {} : { orderId: e.orderId as string }),
+      ...(e.site === undefined ? {} : { site: e.site as string }),
+      ...(e.reference === undefined ? {} : { reference: e.reference as string }),
+      ...(e.remoteStatus === undefined ? {} : { remoteStatus: e.remoteStatus as string }),
+      ...(e.detectedAt === undefined ? {} : { detectedAt: e.detectedAt as string }),
+      ...(e.pack === undefined ? {} : { pack: e.pack as string }),
+      ...(e.credits === undefined ? {} : { credits: e.credits as number }),
+      ...(e.expiryDays === undefined ? {} : { expiryDays: e.expiryDays as number }),
     })
   }
   const requestId =
@@ -113,6 +149,11 @@ const labels = {
   'payment.succeeded': 'New payment',
   'refund.requested': 'New refund request',
   'webhook.failed': 'Webhook processing failed',
+  // 回调进不了库时，PayPal 已扣款的订单不会自动发积分；先检查回调配置
+  'webhook.rejected':
+    'Unverified payment webhook rejected before processing (signature check, intake or provider configuration failed); check the webhook configuration',
+  'payment.unrecorded':
+    'PayPal has captured this payment but it is not recorded here and no credits were granted; follow docs/runbooks/paypal-unrecorded.md',
   'reconciliation.failed': 'Reconciliation failed',
   'queue.dead_letter': 'Events queue dead letter',
   'ops.bulk_job.guard_tripped': 'Bulk job guard tripped; nothing unsafe was deleted or sent',
@@ -171,6 +212,20 @@ export async function sendOperationsChannel(
       ? [`Amount: ${operationsAmount(event.amount, event.currency)}`]
       : []),
     ...(event.count !== undefined ? [`Count: ${event.count}`] : []),
+    ...(event.orderId ? [`Order: ${event.orderId}`] : []),
+    ...(event.site ? [`Site: ${event.site}`] : []),
+    ...(event.reference ? [`PayPal order ends with: ${event.reference}`] : []),
+    ...(event.remoteStatus ? [`PayPal status: ${event.remoteStatus}`] : []),
+    ...(event.detectedAt ? [`Detected: ${event.detectedAt}`] : []),
+    ...(event.pack
+      ? [
+          `Credit pack: ${event.pack}, ${event.credits ?? '?'} credits, ${
+            event.expiryDays === undefined
+              ? 'no expiry'
+              : `valid ${event.expiryDays} days from payment`
+          }`,
+        ]
+      : []),
   ].join('\n')
   const request =
     channel === 'webhook'
