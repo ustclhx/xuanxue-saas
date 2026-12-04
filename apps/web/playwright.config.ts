@@ -26,6 +26,8 @@ export default defineConfig({
     /\/e2e\/staging-acceptance\//,
     // 只忽略 CI 本地冒烟（由 playwright.smoke.config.ts 运行），不能误伤 e2e/staging/smoke.spec.ts。
     /\/e2e\/smoke\.spec\.ts$/,
+    // 依赖冒烟准备（smoke-setup.ts 的详批模型与积分包），只随冒烟配置运行
+    /\/e2e\/smoke-reading-unlock\.spec\.ts$/,
     // 合并前冒烟专用（主题刷新保留、手机导航面板关闭），夜间完整端到端不重复跑
     /\/e2e\/smoke-theme-nav\.spec\.ts$/,
     ...(!stagingURL ? ['**/staging/**', '**/ai-chat-disconnect.spec.ts'] : []),

@@ -1,0 +1,64 @@
+import { webcrypto } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import type { BrowserContext } from '@playwright/test'
+import { ensurePersonalWorkspace } from '@xuanxue/auth'
+import { grant } from '@xuanxue/credits'
+import { createDb, session, user } from '@xuanxue/db'
+import { newId } from '@xuanxue/shared'
+import { smokeDatabaseUrl } from './smoke-setup.ts'
+
+/**
+ * 不经注册页、不调用外部人机验证，直接在隔离库里建好「已登录、有积分」的访客：
+ * 用户、个人空间、积分与会话写库，会话 Cookie 按 Better Auth 的方式签名（HMAC-SHA256，`token.签名` 再 URL 编码）。
+ * 签名密钥读本地 apps/web/.dev.vars（CI 由 prepare-local-tests 生成），只在测试进程内使用，不输出。
+ * 只用于冒烟等只关心「已登录访客」行为的用例；注册流程本身由 auth.spec 等覆盖。
+ */
+export async function signedInVisitor(
+  context: BrowserContext,
+  origin: string,
+  { credits = 0, site = 'west' as 'east' | 'west' } = {},
+) {
+  const db = createDb({ connectionString: smokeDatabaseUrl() })
+  try {
+    const id = newId()
+    const email = `fixture-${id}@example.com`
+    await db.insert(user).values({ id, name: 'Fixture Visitor', email, emailVerified: true, site })
+    const workspace = await ensurePersonalWorkspace(db, { id })
+    if (credits > 0)
+      await grant(db, {
+        workspaceId: workspace.id,
+        source: 'purchase',
+        sourceRef: `e2e-fixture:${id}`,
+        amount: credits,
+      })
+    const token = newId().replaceAll('-', '')
+    await db.insert(session).values({
+      id: newId(),
+      token,
+      userId: id,
+      activeOrganizationId: workspace.id,
+      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+    })
+    await context.addCookies([
+      { name: 'better-auth.session_token', value: await signedToken(token), url: origin },
+    ])
+    return { userId: id, workspaceId: workspace.id, email }
+  } finally {
+    await db.$client.end()
+  }
+}
+
+async function signedToken(token: string) {
+  const vars = readFileSync(new URL('../.dev.vars', import.meta.url), 'utf8')
+  const secret = vars.match(/^BETTER_AUTH_SECRET=(.+)$/m)?.[1]?.trim()
+  if (!secret) throw new Error('apps/web/.dev.vars 缺少 BETTER_AUTH_SECRET')
+  const key = await webcrypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  )
+  const signature = await webcrypto.subtle.sign('HMAC', key, new TextEncoder().encode(token))
+  return encodeURIComponent(`${token}.${Buffer.from(signature).toString('base64')}`)
+}
