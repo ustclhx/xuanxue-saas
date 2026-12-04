@@ -125,7 +125,7 @@ export const getCustomerUsage = createServerFn({ method: 'GET' })
       context.workspace.id,
       context.user.id,
       context.member.role,
-      { limit: data.limit, ...(data.cursor ? { cursor: data.cursor } : {}) },
+      { limit: data.limit, offset: data.offset },
       data.kind,
     ),
   )

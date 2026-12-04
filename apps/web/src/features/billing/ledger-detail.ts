@@ -14,11 +14,38 @@ export const CREDIT_SOURCES = [
 ] as const
 export const CREDIT_USES = ['ai_message', 'ai_task', 'agent_turn'] as const
 
+export const LEDGER_TYPES = [
+  'grant',
+  'consume',
+  'expire',
+  'refund',
+  'revoke',
+  'adjust',
+  'debt',
+  'debt_repay',
+] as const
+export const BATCH_STATUSES = ['active', 'expired', 'revoked'] as const
+export type LedgerType = (typeof LEDGER_TYPES)[number]
+export type BatchStatus = (typeof BATCH_STATUSES)[number]
+
 export type CreditSource = (typeof CREDIT_SOURCES)[number]
 export type LedgerDetail = CreditSource | (typeof CREDIT_USES)[number]
 
 const sources = new Set<string>(CREDIT_SOURCES)
 const details = new Set<string>([...CREDIT_SOURCES, ...CREDIT_USES])
+
+const ledgerTypes = new Set<string>(LEDGER_TYPES)
+const batchStatuses = new Set<string>(BATCH_STATUSES)
+
+/** 流水类型：只返回登记过的值，其余为 null */
+export function ledgerType(value: string | null | undefined): LedgerType | null {
+  return value && ledgerTypes.has(value) ? (value as LedgerType) : null
+}
+
+/** 批次状态：只返回登记过的值，其余为 null */
+export function batchStatus(value: string | null | undefined): BatchStatus | null {
+  return value && batchStatuses.has(value) ? (value as BatchStatus) : null
+}
 
 export function creditSource(value: string | null | undefined): CreditSource | null {
   return value && sources.has(value) ? (value as CreditSource) : null

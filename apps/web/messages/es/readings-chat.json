@@ -1,6 +1,6 @@
 {
   "readings_chat_title": "Pregunta sobre este informe",
-  "readings_chat_note": "Las respuestas usan tu informe y tu carta. Tu nombre y tu lugar de nacimiento no se añaden automáticamente.",
+  "readings_chat_note": "Las preguntas de seguimiento se basan en tu informe y en los resultados relacionados, y pueden usar preguntas que escribiste antes. No se leen automáticamente el nombre ni el lugar de nacimiento de tus perfiles.",
   "readings_chat_unavailable_title": "Por ahora no puedes hacer preguntas sobre el informe",
   "readings_chat_unavailable_body": "Puedes seguir leyendo el informe. Vuelve más tarde para hacer tus preguntas."
 }

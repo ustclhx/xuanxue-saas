@@ -1,6 +1,6 @@
 {
   "readings_chat_title": "追问这份报告",
-  "readings_chat_note": "追问会参考你的报告和命盘，不会自动附上你的姓名和出生地",
+  "readings_chat_note": "追问会参考报告和相关结果，也可能用到你先前输入的问题。不会自动读取出生档案中的姓名或出生地。",
   "readings_chat_unavailable_title": "追问暂时不可用",
   "readings_chat_unavailable_body": "报告仍可阅读，追问请稍后再来。"
 }

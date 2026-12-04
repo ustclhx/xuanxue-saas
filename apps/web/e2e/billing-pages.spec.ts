@@ -486,3 +486,48 @@ test('用量页枚举值、日期与空间标签页标题跟随账号语言', as
     await sql.end()
   }
 })
+
+test('用量页超过一页的积分批次：首屏和翻页都不出现批次编号', async ({ page }) => {
+  const sql = fixtureDb()
+  try {
+    await simulateClientIp(page)
+    await stubTurnstile(page)
+    await register(page, `usage-pages-${randomUUID()}@example.com`)
+    const slug = new URL(page.url()).pathname.split('/')[2] ?? ''
+    const [workspace] = await sql`select id from organization where slug=${slug}`
+    if (!workspace) throw new Error('Missing registered workspace')
+    const url = readLocalEnv('DATABASE_URL')
+    if (!url) throw new Error('Missing isolated worktree database')
+    const db = createDb({ connectionString: url })
+    const ids: string[] = []
+    try {
+      // 26 批：第一页 25 批，第二页 1 批（按创建时间倒序，同一时间再按编号倒序）
+      for (let n = 1; n <= 26; n++) {
+        const batch = await grant(db, {
+          workspaceId: String(workspace.id),
+          source: 'admin',
+          sourceRef: `usage-pages:${randomUUID()}`,
+          amount: n,
+          expiresAt: new Date(Date.UTC(2030, 0, 1)),
+        })
+        ids.push(batch.id)
+      }
+    } finally {
+      await db.$client.end()
+    }
+    const response = await page.goto(`/app/${slug}/usage`)
+    const html = (await response?.text()) ?? ''
+    for (const id of ids) expect(html).not.toContain(id)
+    const batches = page.getByRole('table').nth(0)
+    await expect(batches.locator('tbody tr')).toHaveCount(25)
+    const nextBatches = page.waitForResponse((r) => r.url().includes('_serverFn'))
+    await page.getByRole('button', { name: 'Older batches' }).click()
+    const body = await (await nextBatches).text()
+    for (const id of ids) expect(body).not.toContain(id)
+    // 第二页是剩下的批次（本例只预置了 26 批，注册本身不发积分）
+    await expect(batches.locator('tbody tr')).toHaveCount(1)
+    await expect(batches.getByRole('cell', { name: '1', exact: true }).first()).toBeVisible()
+  } finally {
+    await sql.end()
+  }
+})

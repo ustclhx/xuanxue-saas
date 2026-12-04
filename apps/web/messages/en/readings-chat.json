@@ -1,6 +1,6 @@
 {
   "readings_chat_title": "Ask about this report",
-  "readings_chat_note": "Follow-ups use your report and chart. Your name and birthplace aren’t added automatically.",
+  "readings_chat_note": "Follow-ups draw on your report and related results, and may use questions you entered earlier. Names and birthplaces in your birth profiles aren’t read automatically.",
   "readings_chat_unavailable_title": "Follow-up questions are unavailable right now",
   "readings_chat_unavailable_body": "You can keep reading the report. Please come back later to ask questions."
 }

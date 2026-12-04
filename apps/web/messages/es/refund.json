@@ -1,6 +1,6 @@
 {
   "refund_title": "Solicitar un reembolso",
-  "refund_window_notice": "Se pueden revisar los pagos de los últimos {days} días. Los reembolsos requieren aprobación; cancelar o eliminar la cuenta no reembolsa los pagos automáticamente.",
+  "refund_window_notice": "Puedes solicitar el reembolso de los pagos que cumplan los requisitos dentro de los {days} días posteriores al pago. Los reembolsos requieren aprobación; cancelar una suscripción o eliminar tu cuenta no reembolsa los pagos automáticamente.",
   "refund_contact_retention_notice": "Conservamos el correo de contacto para que recibas la decisión aunque elimines tu cuenta. Se borra 30 días después de la decisión final.",
   "refund_payment": "Pago",
   "refund_choose_payment": "Elige un pago",

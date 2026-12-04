@@ -64,12 +64,12 @@ function UsagePage() {
   useEffect(() => setReady(true), [])
   useEffect(() => setPage(initial), [initial])
   async function next(kind: 'ledger' | 'batches') {
-    const cursor = kind === 'ledger' ? page.ledger.nextCursor : page.batches?.nextCursor
-    if (!cursor) return
+    const offset = kind === 'ledger' ? page.ledger.next : page.batches?.next
+    if (offset == null) return
     setBusy(true)
     setMessage('')
     try {
-      const result = await getCustomerUsage({ data: { slug, kind, cursor, limit: 25 } })
+      const result = await getCustomerUsage({ data: { slug, kind, offset, limit: 25 } })
       setPage((old) =>
         kind === 'ledger'
           ? { ...old, ledger: result.ledger }
@@ -128,7 +128,7 @@ function UsagePage() {
           </div>
           {page.batches.items.length === 0 && <p>{m.billing_usage_no_batches()}</p>}
           <Button
-            disabled={!ready || busy || !page.batches.nextCursor}
+            disabled={!ready || busy || page.batches.next == null}
             onClick={() => void next('batches')}
           >
             {m.billing_usage_older_batches()}
@@ -147,8 +147,10 @@ function UsagePage() {
               </tr>
             </thead>
             <tbody>
-              {page.ledger.items.map((item) => (
-                <tr key={item.id}>
+              {page.ledger.items.map((item, index) => (
+                // 接口不返回流水编号；每页整体替换，序号即可作为 key
+                // biome-ignore lint/suspicious/noArrayIndexKey: 行没有对外的稳定标识
+                <tr key={index}>
                   <td className="whitespace-nowrap">{formatBillingDateTime(item.createdAt)}</td>
                   <td>{usageLabel(typeLabels, item.type)}</td>
                   <td className="text-right tabular-nums">
@@ -163,7 +165,7 @@ function UsagePage() {
         </div>
         {page.ledger.items.length === 0 && <p>{m.billing_usage_no_activity()}</p>}
         <Button
-          disabled={!ready || busy || !page.ledger.nextCursor}
+          disabled={!ready || busy || page.ledger.next == null}
           onClick={() => void next('ledger')}
         >
           {m.billing_usage_older_activity()}

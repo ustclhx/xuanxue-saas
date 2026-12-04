@@ -63,32 +63,43 @@ describe('customer data visibility', () => {
       { limit: 25 },
       'ledger',
     )
-    expect(getCreditLedger).toHaveBeenCalledWith(db, 'workspace', { limit: 25 })
+    expect(getCreditLedger).toHaveBeenCalledWith(db, 'workspace', { limit: 25, offset: 0 })
     expect(page.balance).toEqual({ available: 12, held: 2, debt: 0 })
   })
-  it('returns only known labels, never internal references or batch numbers', async () => {
+  it('pages by offset and never returns batch numbers, references or unregistered values', async () => {
+    // 26 批：第一页 25 批时下一页游标带第 25 批的真实编号，接口只能回「下一页从第 25 条开始」
+    const batchId = (n: number) => `00000000-0000-7000-8000-${String(n).padStart(12, '0')}`
+    const batch = (n: number, extra: Record<string, unknown> = {}) => ({
+      id: batchId(n),
+      source: 'signup',
+      amount: n,
+      remaining: n,
+      status: 'active',
+      expiresAt: null,
+      ...extra,
+    })
     vi.mocked(getCreditLedger).mockResolvedValue({
       items: [
         {
-          id: 'l1',
+          id: 'ledger-uuid-1',
           type: 'consume',
           delta: -2,
-          grantId: 'grant-uuid',
+          grantId: batchId(3),
           refType: 'ai_message',
           refId: 'msg-uuid',
           createdAt: new Date(0),
         },
         {
-          id: 'l2',
-          type: 'grant',
+          id: 'ledger-uuid-2',
+          type: 'mystery_type',
           delta: 5,
-          grantId: 'grant-uuid',
+          grantId: batchId(4),
           refType: 'constructor',
           refId: null,
           createdAt: new Date(0),
         },
         {
-          id: 'l3',
+          id: 'ledger-uuid-3',
           type: 'grant',
           delta: 5,
           grantId: null,
@@ -97,30 +108,22 @@ describe('customer data visibility', () => {
           createdAt: new Date(0),
         },
       ],
-      nextCursor: null,
+      nextCursor: { createdAt: '2026-01-01T00:00:00.123456Z', id: 'ledger-uuid-3' },
     } as unknown as Awaited<ReturnType<typeof getCreditLedger>>)
-    vi.mocked(getCreditBatches).mockResolvedValue({
-      items: [
-        {
-          id: 'batch-uuid',
-          source: 'signup',
-          amount: 15,
-          remaining: 15,
-          status: 'active',
-          expiresAt: null,
-        },
-        {
-          id: 'batch-uuid-2',
-          source: 'mystery',
-          amount: 1,
-          remaining: 1,
-          status: 'active',
-          expiresAt: null,
-        },
-      ],
-      nextCursor: null,
-    } as unknown as Awaited<ReturnType<typeof getCreditBatches>>)
-    const page = await customerUsage(
+    vi.mocked(getCreditBatches)
+      .mockResolvedValueOnce({
+        items: Array.from({ length: 25 }, (_, i) =>
+          i === 1
+            ? batch(i + 1, { source: 'mystery_source', status: 'mystery_status' })
+            : batch(i + 1),
+        ),
+        nextCursor: { createdAt: '2026-01-01T00:00:00.123456Z', id: batchId(25) },
+      } as unknown as Awaited<ReturnType<typeof getCreditBatches>>)
+      .mockResolvedValueOnce({
+        items: [batch(26)],
+        nextCursor: null,
+      } as unknown as Awaited<ReturnType<typeof getCreditBatches>>)
+    const first = await customerUsage(
       db,
       'workspace',
       'owner-user',
@@ -128,19 +131,41 @@ describe('customer data visibility', () => {
       { limit: 25 },
       'ledger',
     )
-    expect(page.ledger.items.map((item) => item.detail)).toEqual(['ai_message', null, null])
-    expect(page.batches?.items.map((batch) => batch.source)).toEqual(['signup', null])
-    const json = JSON.stringify(page)
-    for (const internal of [
-      'grant-uuid',
-      'msg-uuid',
-      'batch-uuid',
-      'refId',
-      'grantId',
-      'refType',
-      'mystery',
+    expect(getCreditBatches).toHaveBeenLastCalledWith(db, 'workspace', { limit: 25 })
+    expect(first.ledger.items.map((item) => [item.type, item.detail])).toEqual([
+      ['consume', 'ai_message'],
+      [null, null],
+      ['grant', null],
     ])
-      expect(json).not.toContain(internal)
+    expect(first.ledger.next).toBe(3)
+    expect(first.batches?.items).toHaveLength(25)
+    expect(first.batches?.items[1]).toMatchObject({ source: null, status: null })
+    expect(first.batches?.next).toBe(25)
+    const second = await customerUsage(
+      db,
+      'workspace',
+      'owner-user',
+      'owner',
+      { limit: 25, offset: 25 },
+      'batches',
+    )
+    expect(getCreditBatches).toHaveBeenLastCalledWith(db, 'workspace', { limit: 25, offset: 25 })
+    expect(second.batches?.items.map((item) => item.amount)).toEqual([26])
+    expect(second.batches?.next).toBeNull()
+    for (const page of [first, second]) {
+      const json = JSON.stringify(page)
+      for (const internal of [
+        '00000000-0000-7000-8000',
+        'ledger-uuid',
+        'msg-uuid',
+        'mystery',
+        'refId',
+        'grantId',
+        'refType',
+        'nextCursor',
+      ])
+        expect(json).not.toContain(internal)
+    }
   })
   it.each(['member', 'admin'])('does not query payment or refund history for %s', async (role) => {
     const select = vi.fn(() => ({
@@ -202,16 +227,15 @@ describe('customer data visibility', () => {
     expect(page.summary?.nextRenewalAt).toEqual(active.currentPeriodEnd)
   })
 
-  it('preserves microsecond cursors while bounding page sizes', () => {
-    const cursor = {
-      createdAt: '2026-10-04T09:00:00.123456Z',
-      id: '9e4f8378-149f-440a-bf9b-50c014ecb457',
-    }
-    expect(creditPageSchema.parse({ limit: 100, cursor }).cursor).toEqual(cursor)
+  it('accepts only a page size and a starting position', () => {
+    expect(creditPageSchema.parse({ limit: 100, offset: 25 })).toEqual({ limit: 100, offset: 25 })
+    expect(creditPageSchema.parse({})).toEqual({ limit: 25, offset: 0 })
     expect(creditPageSchema.safeParse({ limit: 101 }).success).toBe(false)
     expect(creditPageSchema.safeParse({ limit: 0 }).success).toBe(false)
-    expect(creditPageSchema.safeParse({ cursor: { ...cursor, createdAt: 'bad' } }).success).toBe(
-      false,
-    )
+    expect(creditPageSchema.safeParse({ offset: -1 }).success).toBe(false)
+    // 旧的游标参数不再接受成翻页依据
+    expect(
+      creditPageSchema.parse({ cursor: { createdAt: '2026-10-04T09:00:00Z', id: 'x' } }),
+    ).toEqual({ limit: 25, offset: 0 })
   })
 })
