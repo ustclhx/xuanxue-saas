@@ -230,6 +230,21 @@ describe('解锁卡埋点', () => {
 describe('解锁登录回跳后没拿到注册赠送的原因', () => {
   const reason = () => container.querySelector('[data-testid="reading-bonus-reason"]')
   const packs = () => container.querySelectorAll('[data-testid="reading-pack"]').length
+  // 触发条件：注册赠送本可让这一份免费（价格 10 ≤ 赠送 15，报价 freeBonus > 0），但新账户余额为 0
+  const freeOffer = (patch: Partial<ReadingOffer> = {}) =>
+    vi.mocked(getReadingOffer).mockImplementation(async () => ({
+      ...offer(balance),
+      credits: 10,
+      freeBonus: 15,
+      packs: [
+        { planPriceId: 'price', provider: 'paypal', credits: 100, amount: 199, currency: 'USD' },
+      ],
+      ...patch,
+    }))
+  beforeEach(() => {
+    vi.mocked(getReadingOffer).mockClear()
+    freeOffer()
+  })
 
   it.each([
     ['already_claimed', 'This email has already received signup credits'],
@@ -245,6 +260,22 @@ describe('解锁登录回跳后没拿到注册赠送的原因', () => {
     })
     expect(packs()).toBeGreaterThan(0)
     expect(generated()).toBe(0)
+    // 只有登录回跳的报价请求读取原因
+    expect(getReadingOffer).toHaveBeenCalledWith({
+      data: { kind: KIND, locale: 'en', bonusReason: true },
+    })
+  })
+
+  it('价格高于注册赠送（freeBonus 为 0）时只显示常规积分不足，不说原因', async () => {
+    bonusReason = 'already_claimed'
+    freeOffer({ credits: 16, freeBonus: 0 })
+    window.history.replaceState(null, '', '/?unlock=tok')
+    await mount()
+    await advance(0)
+    await advance(0)
+    expect(packs()).toBeGreaterThan(0)
+    expect(container.textContent).toContain('Not enough credits')
+    expect(reason()).toBeNull()
   })
 
   it('没有原因（仍可领取或已领取）时只显示积分包', async () => {
@@ -255,13 +286,16 @@ describe('解锁登录回跳后没拿到注册赠送的原因', () => {
     expect(reason()).toBeNull()
   })
 
-  it('支付取消回跳不显示注册赠送原因', async () => {
+  it('支付取消回跳不读取、不显示注册赠送原因', async () => {
     bonusReason = 'already_claimed'
     window.history.replaceState(null, '', '/?unlock=tok&checkout=canceled')
     await mount()
     await advance(0)
     expect(packs()).toBeGreaterThan(0)
     expect(reason()).toBeNull()
+    expect(getReadingOffer).not.toHaveBeenCalledWith({
+      data: expect.objectContaining({ bonusReason: true }),
+    })
   })
 })
 

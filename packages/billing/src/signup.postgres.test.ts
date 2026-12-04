@@ -22,7 +22,11 @@ const db = createDb({ connectionString: url })
 const ids: string[] = []
 const config = { signupBonusCredits: 100 }
 const claim = (userId: string) => grantSignupBonus({ db, userId, config })
-const standing = (userId: string) => signupBonusStanding({ db, userId, config })
+async function standing(userId: string, credits = config.signupBonusCredits) {
+  const [row] = await db.select().from(user).where(eq(user.id, userId))
+  if (!row) throw new Error('Missing account')
+  return signupBonusStanding({ db, account: row, config: { signupBonusCredits: credits } })
+}
 async function account(email?: string, verified = true) {
   const id = newId()
   ids.push(id)
@@ -58,6 +62,19 @@ afterEach(async () => {
 afterAll(() => db.$client.end())
 
 describe('signup bonus on PostgreSQL', () => {
+  it('never reports a reason for an account that already got its bonus, even after its domain is excluded', async () => {
+    const id = await account()
+    await db
+      .update(user)
+      .set({ email: `${id}@later-blocked.test` })
+      .where(eq(user.id, id))
+    expect((await claim(id)).status).toBe('granted')
+    await blacklist(['later-blocked.test'])
+    expect(await standing(id)).toBe('granted')
+    // 发放方的判断顺序不变：再次领取仍按当前域名限制返回
+    expect(await claim(id)).toEqual({ status: 'blacklisted' })
+  })
+
   it('reports why a new account got no bonus, read-only and in step with granting', async () => {
     const local = newId().replaceAll('-', '')
     const base = await account(`${local}@gmail.com`)
@@ -74,9 +91,7 @@ describe('signup bonus on PostgreSQL', () => {
     expect(await claim(blocked)).toEqual({ status: 'blacklisted' })
     const unverified = await account(undefined, false)
     expect(await standing(unverified)).toBe('unverified')
-    expect(await signupBonusStanding({ db, userId: base, config: { signupBonusCredits: 0 } })).toBe(
-      'disabled',
-    )
+    expect(await standing(base, 0)).toBe('disabled')
     // 只读：判定本身不发放、不写入
     expect(
       await db

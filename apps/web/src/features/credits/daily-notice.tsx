@@ -40,7 +40,17 @@ export function DailyGrantNotice({
   )
 }
 
-export function DailyCreditsNotice({ result }: { result: DailyCreditsCheck | null }) {
+/** 账单页（含语言前缀）：余额旁已写每日积分原因，布局提示不再重复 */
+const BILLING_PATH = /\/app\/[^/]+\/billing\/?$/
+
+export function DailyCreditsNotice({
+  result,
+  pathname,
+}: {
+  result: DailyCreditsCheck | null
+  /** 当前页面路径；账单页不重复显示「被同一邮箱的其他账户领走」 */
+  pathname?: string
+}) {
   const [notice, setNotice] = useState<Granted | null>(null)
   useEffect(() => {
     if (result?.status !== 'granted') return
@@ -65,7 +75,7 @@ export function DailyCreditsNotice({ result }: { result: DailyCreditsCheck | nul
     )
   // 今天的积分被同一邮箱的其他账户领走：当天每次都说明，免得以为没发
   if (result?.status === 'claimed_elsewhere')
-    return (
+    return pathname && BILLING_PATH.test(pathname) ? null : (
       <p role="status" className="m-0 text-ink-muted text-body">
         {m.daily_credits_claimed_elsewhere()}
       </p>

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { errors, expect, type Page, test } from '@playwright/test'
 import { grant } from '@xuanxue/credits'
 import { newId } from '@xuanxue/shared'
@@ -787,6 +788,70 @@ test('赠送黑名单邮箱从解锁登录页注册：不到账、不自动生�
     expect(grants).toEqual([])
   } finally {
     await sql`delete from setting where key = 'billing.signupBonusDomainBlacklist'`
+    await sql.end()
+  }
+})
+
+// 审查 r1：Gmail 别名实际走一次解锁登录回跳。基础地址已领过注册赠送（两站共享、按规范化邮箱去重），
+// 别名注册拿不到赠送：回到结果页看到原因与积分包，不发起生成
+test('Gmail 别名从解锁登录页注册：基础地址已领过赠送，回结果页说明原因、不自动生成', async ({
+  page,
+}) => {
+  test.setTimeout(120_000)
+  await stubTurnstile(page)
+  await enableReading(page)
+  await offlinePayPal(page, 'unused@example.com', [])
+  const generated: unknown[] = []
+  await page.route('**/api/readings', async (route) => {
+    generated.push(route.request().postDataJSON())
+    await route.abort()
+  })
+  const local = `unlockalias${newId().replaceAll('-', '')}`
+  const base = `${local}@gmail.com`
+  const alias = `${local.slice(0, 6)}.${local.slice(6)}+unlock@gmail.com`
+  const baseId = newId()
+  const sql = fixtureDb()
+  const db = actionDb()
+  try {
+    // 基础地址的账户与个人空间，以及与发放同一规则的注册赠送记录（sourceRef = 规范化邮箱的 SHA-256）
+    await sql`insert into "user" (id, name, email, email_verified, site)
+      values (${baseId}, 'Alias base', ${base}, true, 'west')`
+    await sql`insert into organization (id, name, slug, is_personal, site)
+      values (${baseId}, 'Alias base', ${`alias-base-${baseId}`}, true, 'west')`
+    await grant(db, {
+      workspaceId: baseId,
+      source: 'signup',
+      sourceRef: createHash('sha256').update(base).digest('hex'),
+      amount: 15,
+    })
+
+    await page.goto(TOOL)
+    await fillDate(page, 'Date of birth', '1987-11-29')
+    await page.getByRole('button', { name: 'Calculate' }).first().click()
+    await page.getByTestId('reading-unlock').getByRole('button', { name: 'Get it free' }).click()
+    await expect(page).toHaveURL(/\/login\?redirect=/)
+    await page.getByRole('button', { name: 'Continue with email' }).click()
+    await page.getByLabel('Email', { exact: true }).fill(alias)
+    await page.getByRole('button', { name: 'Send code' }).click()
+    await expect(page.getByLabel('Verification code')).toBeVisible({ timeout: 30_000 })
+    await page.getByLabel('Verification code').fill(await emailCode(alias))
+    await page
+      .getByTestId('unlock-sign-in')
+      .getByRole('button', { name: 'Continue', exact: true })
+      .click()
+
+    // 回到结果页：积分包上方说明这个邮箱已领过，显示积分包，不自动生成
+    await expect(page.getByTestId('reading-pack').first()).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByTestId('reading-bonus-reason')).toHaveText(
+      "This email has already received signup credits, so this reading isn't free.",
+    )
+    expect(generated).toEqual([])
+    const grants =
+      await sql`select g.source from credit_grant g join "user" u on u.id = g.workspace_id
+      where u.email = ${alias} and g.source = 'signup'`
+    expect(grants).toEqual([])
+  } finally {
+    await db.$client.end()
     await sql.end()
   }
 })

@@ -56,8 +56,9 @@ async function signupBonusClaimant(db: Reader, sourceRef: string): Promise<strin
 
 /**
  * 只读：这个账户的注册赠送现状，供页面说明为什么没有到账。不加锁、不写入，不改变发放结果。
- * `granted` 本人（个人空间 id 即用户 id）已领；`already_claimed` 同一规范化邮箱已由其他账户领取；
- * `eligible` 还没人领、满足条件。
+ * `granted` 本账户个人空间（id 即用户 id）已有注册赠送——先查这一条，已领到的账户之后即使域名被排除
+ * 或邮箱变化，也不会被说成没发；`already_claimed` 同一规范化邮箱已由其他账户领取；
+ * `eligible` 还没人领、满足条件。`account` 由调用方读好传入，避免重复查用户表。
  */
 export type SignupBonusStanding =
   | 'granted'
@@ -69,21 +70,22 @@ export type SignupBonusStanding =
 
 export async function signupBonusStanding(input: {
   db: Database
-  userId: string
+  account: { id: string; email: string; emailVerified: boolean }
   config: Pick<TemplateConfig['billing'], 'signupBonusCredits'>
 }): Promise<SignupBonusStanding> {
-  const { db, userId, config } = input
+  const { db, account, config } = input
   if (config.signupBonusCredits <= 0) return 'disabled'
-  const [account] = await db
-    .select({ email: user.email, emailVerified: user.emailVerified })
-    .from(user)
-    .where(eq(user.id, userId))
-  if (!account) return 'disabled'
+  const [own] = await db
+    .select({ id: creditGrant.id })
+    .from(creditGrant)
+    .where(and(eq(creditGrant.workspaceId, account.id), eq(creditGrant.source, 'signup')))
+    .limit(1)
+  if (own) return 'granted'
   const gate = await signupBonusGate(db, account)
   if (gate.status !== 'open') return gate.status
   const claimant = await signupBonusClaimant(db, gate.sourceRef)
   if (!claimant) return 'eligible'
-  return claimant === userId ? 'granted' : 'already_claimed'
+  return claimant === account.id ? 'granted' : 'already_claimed'
 }
 
 /** No session/cookie email or verified flag is accepted. The database owns eligibility. */

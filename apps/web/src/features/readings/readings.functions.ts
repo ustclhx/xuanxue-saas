@@ -15,7 +15,7 @@ import { templateConfig } from '../../server/template-config.ts'
 import { resolveDefaultWorkspace } from '../../server/workspace-context.ts'
 import { isPlatformAdmin } from '../admin/guard.ts'
 import { customerCatalog } from '../billing/customer-data.ts'
-import { type SignupBonusReason, signupBonusReason } from '../billing/signup-eligibility.ts'
+import { type SignupBonusReason, signupBonusState } from '../billing/signup-eligibility.ts'
 import { checkDailyCredits } from '../credits/daily.server.ts'
 import { readRequestSession } from '../i18n/session.server.ts'
 import { displayPrices } from '../marketing/pricing-data.ts'
@@ -80,8 +80,8 @@ export interface ReadingOffer {
     /** 个人空间已有续费中的订阅：换档走账单页，解锁卡不再提供订阅 */
     readonly subscribed: boolean
     /**
-     * 余额不够这一份、且新账户没有拿到注册赠送时的原因（billing/signup-eligibility.ts）；
-     * 解锁登录回跳后在积分包上方说明。其余情况为 null
+     * 新账户没有拿到注册赠送的原因（billing/signup-eligibility.ts）。只在解锁登录回跳时请求（`bonusReason`）、
+     * 余额不够、且注册赠送本可让这一份免费（freeBonus > 0）时才读取；解锁卡据此在积分包上方说明。其余情况为 null
      */
     readonly signupBonusReason: SignupBonusReason | null
   } | null
@@ -117,15 +117,18 @@ async function missedSignupBonus(
   userId: string,
 ): Promise<SignupBonusReason | null> {
   try {
-    return await signupBonusReason(db, userId)
+    return (await signupBonusState(db, userId)).reason
   } catch (error) {
     log.warn('readings.signup_bonus_reason_failed', { error })
     return null
   }
 }
 
-/** `credits` 为这一份的价格：余额不够时才查注册赠送的原因，够付的访客不多查库 */
-async function viewerOf(credits: number): Promise<ReadingOffer['viewer']> {
+/**
+ * `credits` 为这一份的价格。`wantReason` 只在解锁登录回跳时为真：余额不够且注册赠送本可让这一份免费时
+ * 才查注册赠送的原因，其余报价请求不多查库
+ */
+async function viewerOf(credits: number, wantReason: boolean): Promise<ReadingOffer['viewer']> {
   const { db, auth, site, cache } = getWebRuntime()
   let session: Awaited<ReturnType<typeof readRequestSession>>
   try {
@@ -160,7 +163,9 @@ async function viewerOf(credits: number): Promise<ReadingOffer['viewer']> {
     balance: balance.available,
     subscribed: renewing.length > 0,
     signupBonusReason:
-      balance.available < credits ? await missedSignupBonus(db, session.user.id) : null,
+      wantReason && balance.available < credits && freeSignupBonus(credits) > 0
+        ? await missedSignupBonus(db, session.user.id)
+        : null,
   }
 }
 
@@ -216,7 +221,13 @@ async function readingPurchases(
  * 任何读取失败都降级为不显示解锁入口，不影响免费结果。
  */
 export const getReadingOffer = createServerFn({ method: 'GET' })
-  .validator(kindInput.extend({ locale: z.string().min(2).max(35) }))
+  .validator(
+    kindInput.extend({
+      locale: z.string().min(2).max(35),
+      // 解锁登录回跳：一并读取注册赠送没到账的原因（见 viewer.signupBonusReason）
+      bonusReason: z.boolean().optional(),
+    }),
+  )
   .handler(async ({ data }): Promise<ReadingOffer> => {
     if (!templateConfig.billing.enabled || !templateConfig.ai.text.enabled) return UNAVAILABLE
     const definition = readingDefinition(data.kind, data.locale)
@@ -233,7 +244,7 @@ export const getReadingOffer = createServerFn({ method: 'GET' })
       if (!status.available) return { ...UNAVAILABLE, comingSoon: true, chatAvailable }
       const [{ packs, plans }, viewer] = await Promise.all([
         readingPurchases(data.locale),
-        viewerOf(status.config.credits),
+        viewerOf(status.config.credits, data.bonusReason === true),
       ])
       return {
         available: true,

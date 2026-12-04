@@ -137,6 +137,20 @@ describe('daily credit presentation', () => {
     expect(html).toContain(m.daily_credits_claimed_elsewhere())
     expect(html).not.toContain(m.daily_credits_already_claimed())
     expect(html).not.toMatch(/Arcanumber|Ganjiday/)
+    // 账单页余额旁已有同一句，布局不重复；其他页面照常显示
+    expect(
+      renderToStaticMarkup(
+        <DailyCreditsNotice
+          result={{ status: 'claimed_elsewhere' }}
+          pathname="/app/personal/billing"
+        />,
+      ),
+    ).toBe('')
+    expect(
+      renderToStaticMarkup(
+        <DailyCreditsNotice result={{ status: 'claimed_elsewhere' }} pathname="/app/personal" />,
+      ),
+    ).not.toBe('')
   })
 
   it('shows why a new account got no signup credits instead of a claim button', () => {
