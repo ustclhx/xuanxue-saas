@@ -19,6 +19,8 @@
   "readings_unlock_signin_note": "Inicia sesión para continuar. Volverás directo aquí y la lectura empezará automáticamente si tienes suficientes créditos.",
   "readings_unlock_balance": "Tu saldo: {balance} créditos",
   "readings_unlock_need_credits": "No tienes suficientes créditos. Elige un paquete y volverás aquí para empezar la lectura.",
+  "readings_unlock_bonus_used": "Este correo ya recibió créditos de bienvenida, así que esta lectura no es gratis.",
+  "readings_unlock_bonus_excluded": "Este dominio de correo no recibe créditos de bienvenida, así que esta lectura no es gratis.",
   "readings_pack_credits": "{credits} créditos",
   "readings_pack_price_note": "Se cobra en la moneda que se muestra. Los precios de referencia son solo informativos.",
   "readings_pay_method": "Método de pago",

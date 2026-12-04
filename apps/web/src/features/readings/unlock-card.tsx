@@ -188,6 +188,8 @@ function ReadingUnlockCard({
   const site = readingSite(kind, locale) ?? hostSite
   const [offer, setOffer] = useState<ReadingOffer | null>(previewOffer ?? null)
   const [phase, setPhase] = useState<Phase>({ name: 'idle' })
+  // 解锁登录回跳后余额不够、且新账户没拿到注册赠送：在积分包上方说明原因（只在这一次回跳显示）
+  const [bonusReason, setBonusReason] = useState<string | null>(null)
   const resumeToken = useRef<string | null>(null)
   // 父组件每次渲染传入新函数；经 ref 调用，避免报价重复读取
   const notifyOffer = useRef(onOffer)
@@ -374,8 +376,18 @@ function ReadingUnlockCard({
         current = await refresh().catch(() => previous)
       }
       if (!current.viewer) return setPhase({ name: 'idle' })
-      if (current.viewer.balance < current.credits)
+      if (current.viewer.balance < current.credits) {
+        // 没有 checkout 参数即登录回跳：免费说明落空时讲清原因，下一步仍是积分包 / 订阅
+        const reason = checkout === null ? current.viewer.signupBonusReason : null
+        if (reason)
+          setBonusReason(
+            await import('./bonus-reason-copy.ts').then(
+              (module) => module.bonusReasonText(reason),
+              () => null,
+            ),
+          )
         return setPhase(checkout === 'success' ? { name: 'payment-pending' } : { name: 'packs' })
+      }
       // 没有 checkout 参数即登录回跳（支付回跳由 billing-return 追加 checkout）
       return generate(pending.input, current.viewer.slug, checkout === null)
     })
@@ -491,6 +503,15 @@ function ReadingUnlockCard({
         )}
         {copy && `\u00a0· ${copy.later()}`}
       </p>
+      {phase.name === 'packs' && bonusReason && (
+        <p
+          role="status"
+          data-testid="reading-bonus-reason"
+          className={cn('m-0 text-body text-ink', keep)}
+        >
+          {bonusReason}
+        </p>
+      )}
       {phase.name === 'packs' ? (
         <PackChooser
           packs={offer.packs}

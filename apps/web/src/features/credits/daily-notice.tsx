@@ -63,6 +63,13 @@ export function DailyCreditsNotice({ result }: { result: DailyCreditsCheck | nul
         </Link>
       </p>
     )
+  // 今天的积分被同一邮箱的其他账户领走：当天每次都说明，免得以为没发
+  if (result?.status === 'claimed_elsewhere')
+    return (
+      <p role="status" className="m-0 text-ink-muted text-body">
+        {m.daily_credits_claimed_elsewhere()}
+      </p>
+    )
   // 已领取 / 本月已满只在当天首次检查时返回（之后 KV 返回 cached），因此每天至多提示一次；
   // 同一邮箱两站共享额度（enable-subscriptions-daily-credits D6），提示中说明原因
   if (result?.status === 'already_claimed' || result?.status === 'monthly_limit') {

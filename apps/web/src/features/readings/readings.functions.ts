@@ -15,6 +15,7 @@ import { templateConfig } from '../../server/template-config.ts'
 import { resolveDefaultWorkspace } from '../../server/workspace-context.ts'
 import { isPlatformAdmin } from '../admin/guard.ts'
 import { customerCatalog } from '../billing/customer-data.ts'
+import { type SignupBonusReason, signupBonusReason } from '../billing/signup-eligibility.ts'
 import { checkDailyCredits } from '../credits/daily.server.ts'
 import { readRequestSession } from '../i18n/session.server.ts'
 import { displayPrices } from '../marketing/pricing-data.ts'
@@ -78,6 +79,11 @@ export interface ReadingOffer {
     readonly balance: number
     /** 个人空间已有续费中的订阅：换档走账单页，解锁卡不再提供订阅 */
     readonly subscribed: boolean
+    /**
+     * 余额不够这一份、且新账户没有拿到注册赠送时的原因（billing/signup-eligibility.ts）；
+     * 解锁登录回跳后在积分包上方说明。其余情况为 null
+     */
+    readonly signupBonusReason: SignupBonusReason | null
   } | null
 }
 
@@ -105,7 +111,21 @@ async function viewerIsPlatformAdmin(): Promise<boolean> {
   }
 }
 
-async function viewerOf(): Promise<ReadingOffer['viewer']> {
+/** 原因只是说明：读取失败时不显示，不影响报价 */
+async function missedSignupBonus(
+  db: ReturnType<typeof getWebRuntime>['db'],
+  userId: string,
+): Promise<SignupBonusReason | null> {
+  try {
+    return await signupBonusReason(db, userId)
+  } catch (error) {
+    log.warn('readings.signup_bonus_reason_failed', { error })
+    return null
+  }
+}
+
+/** `credits` 为这一份的价格：余额不够时才查注册赠送的原因，够付的访客不多查库 */
+async function viewerOf(credits: number): Promise<ReadingOffer['viewer']> {
   const { db, auth, site, cache } = getWebRuntime()
   let session: Awaited<ReturnType<typeof readRequestSession>>
   try {
@@ -139,6 +159,8 @@ async function viewerOf(): Promise<ReadingOffer['viewer']> {
     slug: resolved.workspace.slug,
     balance: balance.available,
     subscribed: renewing.length > 0,
+    signupBonusReason:
+      balance.available < credits ? await missedSignupBonus(db, session.user.id) : null,
   }
 }
 
@@ -211,7 +233,7 @@ export const getReadingOffer = createServerFn({ method: 'GET' })
       if (!status.available) return { ...UNAVAILABLE, comingSoon: true, chatAvailable }
       const [{ packs, plans }, viewer] = await Promise.all([
         readingPurchases(data.locale),
-        viewerOf(),
+        viewerOf(status.config.credits),
       ])
       return {
         available: true,

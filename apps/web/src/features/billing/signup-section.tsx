@@ -3,21 +3,36 @@ import { useEffect, useState } from 'react'
 import { m } from '../../paraglide/messages.js'
 import { authClient } from '../auth/auth-client.ts'
 import { claimSignupBonus } from './signup.functions.ts'
+import type { SignupBonusReason } from './signup-eligibility.ts'
 
 export function SignupBonusSection({
   verified,
   email,
   credits,
+  reason = null,
 }: {
   email: string
   verified: boolean
   credits: number
+  /** 新账户拿不到注册赠送的原因：直接说明，不显示领取按钮 */
+  reason?: SignupBonusReason | null
 }) {
   const [ready, setReady] = useState(false)
   useEffect(() => setReady(true), [])
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   if (credits <= 0) return null
+  if (reason)
+    return (
+      <section className="rounded-xl border p-6">
+        <h2 className="font-semibold">{m.billing_signup_title()}</h2>
+        <p role="status">
+          {reason === 'blacklisted'
+            ? m.billing_signup_blacklisted()
+            : m.billing_signup_already_claimed()}
+        </p>
+      </section>
+    )
   async function claim() {
     setBusy(true)
     setMessage('')

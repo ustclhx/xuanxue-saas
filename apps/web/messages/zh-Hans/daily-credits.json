@@ -5,6 +5,7 @@
   "daily_credits_verify": "验证电子邮件以领取每日积分",
   "daily_credits_source": "每日积分",
   "daily_credits_already_claimed": "今天的每日积分已经领取过了，明天（UTC）再来。",
+  "daily_credits_claimed_elsewhere": "使用同一个电子邮件的另一个账号今天已领过每日积分。",
   "daily_credits_monthly_limit": "本月可领取每日积分的天数已用完，下个月（UTC）重新开始。",
   "daily_credits_shared_note": "在{site}与{otherSite}使用同一个电子邮件的账号，共用每天一次的领取机会与每月的天数上限。",
   "daily_credits_faq_q": "每日积分怎么领？",

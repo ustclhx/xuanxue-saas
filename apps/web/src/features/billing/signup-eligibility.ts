@@ -1,3 +1,4 @@
+import { signupBonusStanding } from '@xuanxue/billing'
 import type { Database } from '@xuanxue/db'
 import { templateConfig } from '../../server/template-config.ts'
 
@@ -23,4 +24,23 @@ export async function signupBonusConfig(db: Database, userId: string) {
     columns: { createdAt: true },
   })
   return { signupBonusCredits: signupBonusCreditsFor(row?.createdAt) }
+}
+
+/** 新账户没有拿到注册赠送、需要向用户说明的原因 */
+export type SignupBonusReason = 'already_claimed' | 'blacklisted'
+
+/**
+ * 只读：新账户为什么没有注册赠送（同一规范化邮箱已领过 / 域名不在赠送范围）。
+ * 与发放共用 packages/billing 的判定；决策日前注册的老账户、已领取或仍可领取时为 null。
+ */
+export async function signupBonusReason(
+  db: Database,
+  userId: string,
+): Promise<SignupBonusReason | null> {
+  const standing = await signupBonusStanding({
+    db,
+    userId,
+    config: await signupBonusConfig(db, userId),
+  })
+  return standing === 'already_claimed' || standing === 'blacklisted' ? standing : null
 }

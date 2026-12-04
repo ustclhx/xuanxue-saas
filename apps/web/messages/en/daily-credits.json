@@ -5,6 +5,7 @@
   "daily_credits_verify": "Verify your email to receive daily credits",
   "daily_credits_source": "Daily credits",
   "daily_credits_already_claimed": "Today's daily credits have already been claimed. Come back tomorrow (UTC).",
+  "daily_credits_claimed_elsewhere": "Another account using this email already got today's daily credits.",
   "daily_credits_monthly_limit": "You've used this month's daily credit days. Daily credits start again next month (UTC).",
   "daily_credits_shared_note": "Accounts on {site} and {otherSite} that use the same email share one daily claim and one monthly limit.",
   "daily_credits_faq_q": "How do daily credits work?",

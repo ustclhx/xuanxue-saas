@@ -5,6 +5,7 @@
   "daily_credits_verify": "Verifica tu correo para recibir créditos diarios",
   "daily_credits_source": "Créditos diarios",
   "daily_credits_already_claimed": "Ya reclamaste los créditos diarios de hoy. Vuelve mañana (UTC).",
+  "daily_credits_claimed_elsewhere": "Otra cuenta con este correo ya recibió los créditos diarios de hoy.",
   "daily_credits_monthly_limit": "Ya usaste los días de créditos diarios de este mes. Los créditos diarios vuelven el próximo mes (UTC).",
   "daily_credits_shared_note": "Las cuentas de {site} y {otherSite} que usan el mismo correo comparten un solo reclamo diario y un solo límite mensual.",
   "daily_credits_faq_q": "¿Cómo funcionan los créditos diarios?",

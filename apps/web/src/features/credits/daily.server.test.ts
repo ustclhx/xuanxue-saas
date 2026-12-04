@@ -1,4 +1,4 @@
-import { grantDailyCredits } from '@xuanxue/credits'
+import { getDailyCreditsClaim, grantDailyCredits } from '@xuanxue/credits'
 import type { Database } from '@xuanxue/db'
 import type { KeyValueStore } from '@xuanxue/platform'
 import { AppError } from '@xuanxue/shared'
@@ -6,7 +6,7 @@ import { log } from '@xuanxue/shared/log'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { checkDailyCredits } from './daily.server.ts'
 
-vi.mock('@xuanxue/credits', () => ({ grantDailyCredits: vi.fn() }))
+vi.mock('@xuanxue/credits', () => ({ grantDailyCredits: vi.fn(), getDailyCreditsClaim: vi.fn() }))
 vi.mock('@xuanxue/shared/log', () => ({ log: { warn: vi.fn() } }))
 
 const db = {} as Database
@@ -38,6 +38,7 @@ function fixture() {
 beforeEach(() => {
   vi.clearAllMocks()
   vi.mocked(grantDailyCredits).mockResolvedValue(granted)
+  vi.mocked(getDailyCreditsClaim).mockResolvedValue({ credits: 5, day: '2026-11-10', own: true })
 })
 
 describe('daily App checks', () => {
@@ -66,6 +67,23 @@ describe('daily App checks', () => {
       })
     },
   )
+
+  // 结果页解锁卡先检查并写入缓存，之后进 App 区仍要能说明今天为什么是 0
+  it('keeps explaining a claim taken by another account with the same email all day', async () => {
+    const { cache, input } = fixture()
+    vi.mocked(grantDailyCredits).mockResolvedValueOnce({ status: 'already_claimed' })
+    vi.mocked(getDailyCreditsClaim).mockResolvedValueOnce({
+      credits: 5,
+      day: '2026-11-10',
+      own: false,
+    })
+    expect(await checkDailyCredits(input)).toEqual({ status: 'claimed_elsewhere' })
+    expect(await checkDailyCredits(input)).toEqual({ status: 'claimed_elsewhere' })
+    expect(grantDailyCredits).toHaveBeenCalledTimes(1)
+    expect(cache.put).toHaveBeenCalledWith('daily-credits:user:2026-11-10:false', 'elsewhere', {
+      expirationTtl: 16 * 60 * 60,
+    })
+  })
 
   it('keeps the cache TTL at least 60 seconds near UTC midnight', async () => {
     const { cache, input } = fixture()

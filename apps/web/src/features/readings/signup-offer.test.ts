@@ -150,6 +150,12 @@ describe('解锁漏斗文案（unlock-login-funnel）', () => {
         expect(all[key], `${key} 不能承诺自动生成`).not.toMatch(
           /自动|自動|automatic|automátic|자동/i,
         )
+      // 解锁登录回跳后没拿到注册赠送的原因（不在 FUNNEL 前缀内）：六种语言都有、不写死数字、不点名另一站
+      for (const key of ['readings_unlock_bonus_used', 'readings_unlock_bonus_excluded']) {
+        expect(all[key], `${key} 缺少 ${locale} 文案`).toBeTruthy()
+        expect(all[key], key).not.toMatch(/\d|Arcanumber|Ganjiday|干支日/)
+        expect(all[key], `${key} 的连字符改用不换行连字符 \\u2011`).not.toMatch(/\w[-\u2010]\w/)
+      }
       // 词内连字符必须是不换行连字符（\u2011）：普通连字符处会折行（如 sign-ups 断成 sign- / ups）
       for (const key of keys)
         expect(all[key], `${key} 的连字符改用不换行连字符 \\u2011`).not.toMatch(/\w[-\u2010]\w/)

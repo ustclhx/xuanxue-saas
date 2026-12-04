@@ -19,6 +19,73 @@ export type SignupBonusResult =
 // 增长名单与删号清理共用同一规范化规则，实现放在 shared，避免 auth 反向依赖 billing。
 export { normalizeSignupEmail }
 
+/** 只用到 select：数据库与事务都可传入 */
+type Reader = Pick<Database, 'select'>
+
+/**
+ * 发放与页面说明共用的资格判定（不含全局去重）：未验证、黑名单，否则给出全局去重键。
+ * 规则只写在这里，grantSignupBonus 与 signupBonusStanding 都经它判断。
+ */
+async function signupBonusGate(
+  db: Reader,
+  account: { email: string; emailVerified: boolean },
+): Promise<{ status: 'unverified' | 'blacklisted' } | { status: 'open'; sourceRef: string }> {
+  if (!account.emailVerified) return { status: 'unverified' }
+  const normalized = normalizeSignupEmail(account.email)
+  const [persisted] = await db
+    .select({ value: setting.value })
+    .from(setting)
+    .where(eq(setting.key, SIGNUP_BONUS_DOMAIN_BLACKLIST_KEY))
+  const domains = persisted ? parseSignupBonusDomainBlacklist(persisted.value) : []
+  if (isSignupEmailBlacklisted(account.email, domains)) return { status: 'blacklisted' }
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(normalized))
+  const sourceRef = Array.from(new Uint8Array(digest), (byte) =>
+    byte.toString(16).padStart(2, '0'),
+  ).join('')
+  return { status: 'open', sourceRef }
+}
+
+/** 已领取这一规范化邮箱注册赠送的空间（两站共享）；没人领过为 null */
+async function signupBonusClaimant(db: Reader, sourceRef: string): Promise<string | null> {
+  const [claimed] = await db
+    .select({ workspaceId: creditGrant.workspaceId })
+    .from(creditGrant)
+    .where(and(eq(creditGrant.source, 'signup'), eq(creditGrant.sourceRef, sourceRef)))
+  return claimed?.workspaceId ?? null
+}
+
+/**
+ * 只读：这个账户的注册赠送现状，供页面说明为什么没有到账。不加锁、不写入，不改变发放结果。
+ * `granted` 本人（个人空间 id 即用户 id）已领；`already_claimed` 同一规范化邮箱已由其他账户领取；
+ * `eligible` 还没人领、满足条件。
+ */
+export type SignupBonusStanding =
+  | 'granted'
+  | 'already_claimed'
+  | 'blacklisted'
+  | 'unverified'
+  | 'disabled'
+  | 'eligible'
+
+export async function signupBonusStanding(input: {
+  db: Database
+  userId: string
+  config: Pick<TemplateConfig['billing'], 'signupBonusCredits'>
+}): Promise<SignupBonusStanding> {
+  const { db, userId, config } = input
+  if (config.signupBonusCredits <= 0) return 'disabled'
+  const [account] = await db
+    .select({ email: user.email, emailVerified: user.emailVerified })
+    .from(user)
+    .where(eq(user.id, userId))
+  if (!account) return 'disabled'
+  const gate = await signupBonusGate(db, account)
+  if (gate.status !== 'open') return gate.status
+  const claimant = await signupBonusClaimant(db, gate.sourceRef)
+  if (!claimant) return 'eligible'
+  return claimant === userId ? 'granted' : 'already_claimed'
+}
+
 /** No session/cookie email or verified flag is accepted. The database owns eligibility. */
 export async function grantSignupBonus(input: {
   db: Database
@@ -51,24 +118,11 @@ export async function grantSignupBonus(input: {
       })
     if (account.banned)
       throw new AppError('ACCOUNT_UNAVAILABLE', 'Account unavailable', { status: 403 })
-    if (!account.emailVerified) return { status: 'unverified' }
-    const normalized = normalizeSignupEmail(account.email)
-    const [persisted] = await tx
-      .select({ value: setting.value })
-      .from(setting)
-      .where(eq(setting.key, SIGNUP_BONUS_DOMAIN_BLACKLIST_KEY))
-    const domains = persisted ? parseSignupBonusDomainBlacklist(persisted.value) : []
-    if (isSignupEmailBlacklisted(account.email, domains)) return { status: 'blacklisted' }
-    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(normalized))
-    const sourceRef = Array.from(new Uint8Array(digest), (byte) =>
-      byte.toString(16).padStart(2, '0'),
-    ).join('')
+    const gate = await signupBonusGate(tx, account)
+    if (gate.status !== 'open') return { status: gate.status }
+    const { sourceRef } = gate
     await lockWorkspaceCredits(tx, personal.id)
-    const [claimed] = await tx
-      .select({ id: creditGrant.id })
-      .from(creditGrant)
-      .where(and(eq(creditGrant.source, 'signup'), eq(creditGrant.sourceRef, sourceRef)))
-    if (claimed) return { status: 'already_claimed' }
+    if (await signupBonusClaimant(tx, sourceRef)) return { status: 'already_claimed' }
     try {
       await grant(
         db,

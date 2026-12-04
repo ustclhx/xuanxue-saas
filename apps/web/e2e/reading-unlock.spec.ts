@@ -775,8 +775,11 @@ test('赠送黑名单邮箱从解锁登录页注册：不到账、不自动生�
       .getByRole('button', { name: 'Continue', exact: true })
       .click()
 
-    // 回到结果页：没有注册赠送，余额不够，显示积分包，不自动生成
+    // 回到结果页：没有注册赠送，余额不够，积分包上方一句原因，显示积分包，不自动生成
     await expect(page.getByTestId('reading-pack').first()).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByTestId('reading-bonus-reason')).toHaveText(
+      "This email domain doesn't get sign\u2011up credits, so this reading isn't free.",
+    )
     expect(generated).toEqual([])
     const grants =
       await sql`select g.source from credit_grant g join "user" u on u.id = g.workspace_id
