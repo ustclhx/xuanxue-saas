@@ -1,3 +1,4 @@
+import { writeFileSync } from 'node:fs'
 import type { SiteId } from '@xuanxue/config'
 import { describe, expect, it, vi } from 'vitest'
 import { templateConfig } from '../../server/template-config.ts'
@@ -5,6 +6,7 @@ import { localizedPath, pageAlternates, pageSite } from '../seo/metadata.ts'
 import { getPublicPages } from '../seo/pages.server.ts'
 import { siteGateDecision } from './gate.ts'
 import { LEGACY_EXACT_PATHS, legacyPath } from './legacy-paths.ts'
+import { ZH_PAGE_PATHS } from './legacy-zh-pages.gen.ts'
 
 // 生成的内容集合（typecheck / build 前生成）整体替换虚拟模块，与构建时的清单相同
 vi.mock('content-collections', async () => {
@@ -93,6 +95,32 @@ describe('站外引用的错误地址', () => {
       checked++
     }
     expect(checked).toBeGreaterThan(50)
+  })
+
+  it('简繁改写后没有对应页面的保持 404，不先跳一次', () => {
+    for (const path of [
+      '/zh-hant/塔罗/nonexistent',
+      '/zh-hant/塔罗/是非/typo',
+      '/zh-hans/命盤查詢/x',
+    ])
+      expect(legacyPath('east', path), path).toBeNull()
+  })
+
+  it('繁中 / 简中页面清单（legacy-zh-pages.gen.ts）与公开页面一致', () => {
+    const expected = [...real.east].filter((path) => /^\/zh-han[st]\//.test(path)).sort()
+    if (process.env.UPDATE_ZH_PAGES) {
+      writeFileSync(
+        new URL('./legacy-zh-pages.gen.ts', import.meta.url),
+        `// 由 legacy-paths.test.ts 生成（UPDATE_ZH_PAGES=1 运行该测试即更新），不要手改。\n` +
+          `// 东方站繁中 / 简中的全部公开页面路径：简繁混写的旧地址只在改写后命中这里时 301（legacy-paths.ts）。\n` +
+          `export const ZH_PAGE_PATHS: ReadonlySet<string> = new Set(${JSON.stringify(expected, null, 2)})\n`,
+      )
+      return
+    }
+    expect(
+      [...ZH_PAGE_PATHS].sort(),
+      '页面有增减：用 UPDATE_ZH_PAGES=1 重新运行本测试更新 legacy-zh-pages.gen.ts',
+    ).toEqual(expected)
   })
 
   it('经站点闸门 301，保留查询参数，目标地址已编码', () => {

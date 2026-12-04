@@ -1,4 +1,5 @@
 import type { SiteId } from '@xuanxue/config'
+import { ZH_PAGE_PATHS } from './legacy-zh-pages.gen.ts'
 
 /**
  * 站外引用到的错误地址 301 到对应页面（AI 推荐、搜索引擎抓到的旧写法）。只收「有明确对应页」的写法；
@@ -6,7 +7,7 @@ import type { SiteId } from '@xuanxue/config'
  * legacy-paths.test.ts 核对：每个目标都是本站真实的公开页，来源不是真实页面。
  *
  * 1. 简繁混写：繁中前缀下用了简体写法的路径段（`/zh-hant/八字/大运`），或简中前缀下用了繁体写法
- *    （`/zh-hans/紫微斗數排盤`），逐段换成该语言的写法。对应表取自两种语言页面的 hreflang 配对（2026-12-03 线上站点地图）。
+ *    （`/zh-hans/紫微斗數排盤`），逐段换成该语言的写法；只在改写后是真实页面（legacy-zh-pages.gen.ts）时跳转。对应表取自两种语言页面的 hreflang 配对（2026-12-03 线上站点地图）。
  * 2. 罗马字或英文写法的工具与栏目地址（`/ko/manseryeok`、`/zh-hant/tarot`）：整条地址对应。
  */
 
@@ -88,9 +89,10 @@ export function legacyPath(site: SiteId, pathname: string): string | null {
   const segments = SCRIPT_SEGMENTS[prefix]
   if (!segments || rest.length === 0) return null
   const fixed = rest.map((segment) => segments[segment] ?? segment)
-  return fixed.some((segment, index) => segment !== rest[index])
-    ? `/${prefix}/${fixed.join('/')}`
-    : null
+  if (fixed.every((segment, index) => segment === rest[index])) return null
+  // 只跳到确实存在的页面；改写后没有对应页面的保持原样 404，不先跳一次再 404
+  const target = `/${prefix}/${fixed.join('/')}`
+  return ZH_PAGE_PATHS.has(target) ? target : null
 }
 
 /** 供检查使用：整条地址对应表 */

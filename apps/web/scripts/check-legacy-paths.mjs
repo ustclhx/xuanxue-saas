@@ -1,0 +1,164 @@
+#!/usr/bin/env node
+// 本文件归项目所有。站外引用的旧地址与错误地址逐条请求检查（features/site/legacy-paths.ts）：
+// 构建后启动 vite preview（或 --base-url 指定运行中的服务），按两站 previewHost 请求，不自动跟随跳转，
+// 逐跳核对状态码与跳转目标——有对应页的一次 301 后 200，没有对应页的直接 404，不出现「先跳再 404」。
+// 清单来自增长官 2026-12-03 的 AI 落地与非 200 落地地址（两份按站点、路径去重），外加两条简繁改写后没有对应页的地址。
+// 有跳转到本站页面的，另带查询参数再请求一次，核对查询串原样保留、仍是一次跳转。
+// 用法（先 pnpm --filter @xuanxue/web build）：pnpm --filter @xuanxue/web check:legacy-paths [--base-url <地址>]
+import http from 'node:http'
+import { parseArgs } from 'node:util'
+import { isMain } from '../../../scripts/lib/is-main.mjs'
+
+const HOSTS = { east: 'east.localhost', west: 'west.localhost' }
+
+/**
+ * [站点, 路径, 逐跳预期]。逐跳写成「状态码 目标路径」，最后一跳只写状态码。
+ * 既有行为也写明：认证页无前缀 302 到繁中；路由占位符 307 到编码后的地址再 404（爬虫从脚本里猜的，不修）；
+ * 测试用分享地址 404。
+ */
+export const LEGACY_EXPECTATIONS = [
+  ['east', '/', ['200']],
+  ['east', '/bazi-calculator', ['200']],
+  ['east', '/en', ['301 /', '200']],
+  ['east', '/en.html', ['301 /', '200']],
+  ['east', '/ja', ['200']],
+  ['east', '/ja/タロット/意味/ten-of-swords', ['200']],
+  ['east', '/ko', ['200']],
+  ['east', '/ko/만세력', ['200']],
+  ['east', '/ko/manseryeok', ['301 /ko/만세력', '200']],
+  ['east', '/ko/blog/tags/announcement', ['404']],
+  ['east', '/ko/blog/tags/guide', ['404']],
+  ['east', '/ko/blog/welcome', ['404']],
+  ['east', '/ko/blog/writing-posts', ['404']],
+  ['east', '/login', ['302 /zh-hant/login', '200']],
+  ['east', '/reset-password', ['302 /zh-hant/reset-password', '200']],
+  ['east', '/og/ko/blog/welcome.png', ['404']],
+  ['east', '/og/zh-hans/blog.png', ['404']],
+  ['east', '/og/zh-hans/blog/tags/announcement.png', ['404']],
+  ['east', '/og/zh-hans/blog/welcome.png', ['404']],
+  ['east', '/og/zh-hans/blog/writing-posts.png', ['404']],
+  ['east', '/og/zh-hant/blog/writing-posts.png', ['404']],
+  [
+    'east',
+    '/s/sample/PVUV-LEAK-TEST-SHARE-57NSHK',
+    ['301 /zh-hant/s/sample/PVUV-LEAK-TEST-SHARE-57NSHK', '404'],
+  ],
+  ['east', '/zh-hans/blog/tags/guide', ['404']],
+  ['east', '/zh-hans/blog/welcome', ['404']],
+  ['east', '/zh-hans/blog/writing-posts', ['404']],
+  ['east', '/zh-hans/命盤查詢', ['301 /zh-hans/命盘查询', '200']],
+  ['east', '/zh-hans/紫微斗數排盤', ['301 /zh-hans/紫微斗数排盘', '200']],
+  ['east', '/zh-hant/$slug', ['307 /zh-hant/%24slug', '404']],
+  ['east', '/zh-hant/about', ['404']],
+  ['east', '/zh-hant/blog/tags/announcement', ['404']],
+  ['east', '/zh-hant/blog/tags/guide', ['404']],
+  ['east', '/zh-hant/blog/welcome', ['404']],
+  ['east', '/zh-hant/blog/writing-posts', ['404']],
+  ['east', '/zh-hant/docs', ['404']],
+  ['east', '/zh-hant/numerology-calculator', ['404']],
+  ['east', '/zh-hant/tarot', ['301 /zh-hant/塔羅', '200']],
+  ['east', '/zh-hant/x', ['404']],
+  ['east', '/zh-hant/八字/大运', ['301 /zh-hant/八字/大運', '200']],
+  ['east', '/zh-hant/八字/身强身弱', ['301 /zh-hant/八字/身強身弱', '200']],
+  ['east', '/zh-hant/八字排盤', ['200']],
+  ['east', '/zh-hant/塔罗', ['301 /zh-hant/塔羅', '200']],
+  ['east', '/zh-hant/塔罗/是非', ['301 /zh-hant/塔羅/是非', '200']],
+  // 简繁改写后没有对应页面：直接 404，不先跳一次
+  ['east', '/zh-hant/塔罗/nonexistent', ['404']],
+  ['east', '/zh-hant/塔罗/是非/typo', ['404']],
+  ['west', '/(auth)/login', ['404']],
+  ['west', '/blog/$slug', ['307 /blog/%24slug', '404']],
+  ['west', '/blog/tags/$tag', ['307 /blog/tags/%24tag', '404']],
+  ['west', '/blog/tags/announcement', ['404']],
+  ['west', '/blog/tags/guide', ['404']],
+  ['west', '/blog/welcome', ['404']],
+  ['west', '/blog/writing-posts', ['404']],
+  ['west', '/en.html', ['404']],
+  ['west', '/life-path-number/$number', ['307 /life-path-number/%24number', '404']],
+  ['west', '/s/sample/PVUV-LEAK-TEST-SHARE-DGL51B', ['404']],
+  ['west', '/tarot/$spread', ['307 /tarot/%24spread', '404']],
+  ['west', '/tarot/cards/$slug', ['307 /tarot/cards/%24slug', '404']],
+  ['west', '/x', ['404']],
+]
+
+function request(baseUrl, host, path) {
+  const base = new URL(baseUrl)
+  return new Promise((done, fail) => {
+    const req = http.request(
+      {
+        hostname: base.hostname,
+        port: base.port,
+        path,
+        method: 'GET',
+        headers: { host, accept: 'text/html' },
+      },
+      (res) => {
+        res.resume()
+        res.on('end', () =>
+          done({ status: res.statusCode ?? 0, location: res.headers.location ?? null }),
+        )
+      },
+    )
+    req.on('error', fail)
+    req.end()
+  })
+}
+
+/** 逐跳请求（最多 4 跳），返回「状态码 目标路径（解码）+查询」列表，最后一跳只有状态码 */
+export async function hops(baseUrl, host, path) {
+  const result = []
+  let current = encodeURI(path)
+  for (let i = 0; i < 4; i++) {
+    const { status, location } = await request(baseUrl, host, current)
+    if (status < 300 || status >= 400 || !location) {
+      result.push(String(status))
+      return result
+    }
+    const next = new URL(location, `http://${host}`)
+    result.push(`${status} ${decodeURI(next.pathname)}${next.search}`)
+    current = `${next.pathname}${next.search}`
+  }
+  result.push('跳转超过 4 次')
+  return result
+}
+
+export async function legacyPathProblems(baseUrl, port) {
+  const problems = []
+  for (const [site, path, expected] of LEGACY_EXPECTATIONS) {
+    const host = `${HOSTS[site]}:${port}`
+    const actual = await hops(baseUrl, host, path)
+    if (actual.join(' → ') !== expected.join(' → '))
+      problems.push(`${site} ${path}：预期 ${expected.join(' → ')}，实际 ${actual.join(' → ')}`)
+    // 跳到本站页面的旧地址：查询参数（含重复参数）原样保留，仍是一次跳转后 200
+    if (expected.length === 2 && expected[0].startsWith('301 ') && expected[1] === '200') {
+      const query = '?utm_source=chatgpt.com&a=1&a=2'
+      const withQuery = await hops(baseUrl, host, `${path}${query}`)
+      const want = [`${expected[0]}${query}`, '200']
+      if (withQuery.join(' → ') !== want.join(' → '))
+        problems.push(
+          `${site} ${path}${query}：预期 ${want.join(' → ')}，实际 ${withQuery.join(' → ')}`,
+        )
+    }
+  }
+  return problems
+}
+
+async function main() {
+  const { values } = parseArgs({ options: { 'base-url': { type: 'string' } } })
+  const { startPreview } = await import('./check-links.mjs')
+  const preview = values['base-url'] ? null : await startPreview()
+  const baseUrl = values['base-url'] ?? preview.baseUrl
+  try {
+    const problems = await legacyPathProblems(baseUrl, new URL(baseUrl).port)
+    if (problems.length) {
+      console.error(
+        `旧地址检查失败（apps/web/src/features/site/legacy-paths.ts）：\n${problems.map((p) => `  - ${p}`).join('\n')}`,
+      )
+      process.exitCode = 1
+    } else console.log(`旧地址检查通过：${LEGACY_EXPECTATIONS.length} 个地址逐跳符合预期`)
+  } finally {
+    preview?.stop()
+  }
+}
+
+if (isMain(import.meta.url)) await main()
