@@ -1,6 +1,7 @@
-import { expect, type Page, test } from '@playwright/test'
+import { errors, expect, type Page, test } from '@playwright/test'
 import { grant } from '@xuanxue/credits'
 import { newId } from '@xuanxue/shared'
+import { readShareFragment } from '../src/features/tools/share.ts'
 import {
   actionDb,
   actor,
@@ -326,10 +327,14 @@ test('外部构造的 unlock 链接只恢复输入，不自动扣费', async ({ 
   // 本地没有支付凭据：注入积分包，否则解锁卡按「支付未开通」隐藏
   await offlinePayPal(page, visitor.email, [])
   let posted = 0
-  await page.route('**/api/readings', async (route) => {
-    posted++
-    await route.abort()
-  })
+  await page.route(
+    (url) => url.pathname === '/api/readings',
+    (route) => {
+      if (route.request().method() !== 'POST') return route.fallback()
+      posted++
+      return route.abort()
+    },
+  )
   const body = Buffer.from(
     JSON.stringify({
       v: 1,
@@ -342,16 +347,27 @@ test('外部构造的 unlock 链接只恢复输入，不自动扣费', async ({ 
   // 迁移前签发的令牌 returnTo 为首页：旧首页查询跳转（separate-landing-homepage design.md D4）301 到工具页并保留查询
   await page.goto(`/?unlock=${body}.forged`)
   await expect(page).toHaveURL((url) => url.pathname === TOOL)
-  // 结果按令牌中的日期复现：1990-02-03 → 生命灵数 6。结果区在计算前显示样例卡（数字可能相同），
-  // 以复现结果才有的分享按钮和 1990 的计算步骤为准
+  // 样例卡也可能显示相同的生命灵数，从复现结果的分享链接核对完整日期
   const result = page.locator('#life-path-result')
   await expect(result.getByRole('button', { name: 'Copy share link' })).toBeVisible()
-  await expect(result).toContainText('1990')
+  const shareField = result.getByLabel('Share link')
+  await expect(shareField).toHaveValue(/#r=./)
+  const shareUrl = new URL(await shareField.inputValue())
+  expect(readShareFragment(shareUrl.hash)?.date).toBe('1990-02-03')
   await expect(result.getByRole('heading', { level: 2, name: 'Life Path 6' })).toBeVisible()
-  // 报价加载完成（已登录、余额足够时显示「AI 详批」按钮）：自动继续的判断在挂载时已做完，之后才核对没有生成
+  // 等回跳参数清除、已登录报价可用后，再观察一秒以捕捉延迟发出的生成请求
+  await expect(page).toHaveURL((url) => url.pathname === TOOL && url.search === '')
   const card = page.getByTestId('reading-unlock')
   await expect(card.getByRole('button', { name: /^AI reading · \d+ credits$/ })).toBeEnabled()
   await expect(card).not.toContainText('Sign in to continue')
+  await expect(
+    page.waitForRequest(
+      (request) =>
+        request.method() === 'POST' && new URL(request.url()).pathname === '/api/readings',
+      { timeout: 1_000 },
+    ),
+    '外部链接不得延迟发出生成请求',
+  ).rejects.toBeInstanceOf(errors.TimeoutError)
   expect(posted, '外部链接不得自动生成').toBe(0)
 })
 

@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test'
+import { errors, expect, test } from '@playwright/test'
+import { readShareFragment } from '../src/features/tools/share.ts'
 import { signedInVisitor } from './session-fixture.ts'
 
 // 合并前冒烟（playwright.smoke.config.ts）：外部构造的 unlock 链接只恢复输入、不自动扣费。
@@ -18,10 +19,14 @@ test('外部构造的 unlock 链接：已登录且积分充足也只恢复输入
     credits: 100,
   })
   let posted = 0
-  await page.route('**/api/readings', (route) => {
-    posted++
-    return route.abort()
-  })
+  await page.route(
+    (url) => url.pathname === '/api/readings',
+    (route) => {
+      if (route.request().method() !== 'POST') return route.fallback()
+      posted++
+      return route.abort()
+    },
+  )
   const body = Buffer.from(
     JSON.stringify({
       v: 1,
@@ -33,15 +38,26 @@ test('外部构造的 unlock 链接：已登录且积分充足也只恢复输入
   ).toString('base64url')
   await page.goto(`${TOOL}?unlock=${body}.forged`)
 
-  // 结果按令牌中的日期复现：1990-02-03 → 生命灵数 6。结果区在计算前显示样例卡，只看数字不够：
-  // 复现的结果带分享按钮（样例卡没有），计算步骤里是 1990
+  // 样例卡也可能显示相同的生命灵数，从复现结果的分享链接核对完整日期
   const result = page.locator('#life-path-result')
   await expect(result.getByRole('button', { name: 'Copy share link' })).toBeVisible()
-  await expect(result).toContainText('1990')
+  const shareField = result.getByLabel('Share link')
+  await expect(shareField).toHaveValue(/#r=./)
+  const shareUrl = new URL(await shareField.inputValue())
+  expect(readShareFragment(shareUrl.hash)?.date).toBe('1990-02-03')
   await expect(result.getByRole('heading', { level: 2, name: 'Life Path 6' })).toBeVisible()
-  // 报价加载完成、显示「AI 详批」按钮：自动继续的判断（挂载时）早已做完。访客确实是已登录状态（没有登录提示）
+  // 等回跳参数清除、已登录报价可用后，再观察一秒以捕捉延迟发出的生成请求
+  await expect(page).toHaveURL((url) => url.pathname === TOOL && url.search === '')
   const card = page.getByTestId('reading-unlock')
   await expect(card.getByRole('button', { name: /^AI reading · \d+ credits$/ })).toBeEnabled()
   await expect(card).not.toContainText('Sign in to continue')
+  await expect(
+    page.waitForRequest(
+      (request) =>
+        request.method() === 'POST' && new URL(request.url()).pathname === '/api/readings',
+      { timeout: 1_000 },
+    ),
+    '外部链接不得延迟发出生成请求',
+  ).rejects.toBeInstanceOf(errors.TimeoutError)
   expect(posted, '外部链接不得自动生成').toBe(0)
 })
