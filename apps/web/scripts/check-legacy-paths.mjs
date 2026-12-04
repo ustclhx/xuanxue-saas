@@ -114,9 +114,11 @@ export async function hops(baseUrl, host, path) {
       result.push(String(status))
       return result
     }
-    const next = new URL(location, `http://${host}`)
-    // 先核对目标站点（协议、主机、端口）：跳到别的站时路径再对也算错，不再按本站继续请求
-    if (next.origin !== `http://${host}`) {
+    const own = new URL(`http://${host}`)
+    const next = new URL(location, own)
+    // 先核对目标站点：协议与主机（含端口）都要是本站。不用 origin 比较——blob:http://本站/… 这类地址的
+    // origin 也等于本站。跳到别的站时路径再对也算错，不再按本站继续请求
+    if (next.protocol !== own.protocol || next.host !== own.host) {
       result.push(`${status} 外站 ${next.href}`)
       return result
     }
