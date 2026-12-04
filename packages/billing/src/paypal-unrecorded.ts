@@ -9,7 +9,7 @@ import type { PaymentProvider } from './provider.ts'
  *
  * jobs 用单独的每日触发调用，与补扣款任务完全分开：不改任何订单（状态与 updated_at 都不动），
  * 不入账、不发起扣款。对 PayPal 只做订单查询；调用方传入只读扫描专用的 provider
- * （独立的令牌缓存键、带截止的 fetch），共用的请求与取令牌代码不改。
+ * （独立的令牌缓存键、带截止的 fetch）。共用请求层只为诊断记下取令牌失败（按异常对象身份）与错误名，请求与取令牌的行为不变。
  *
  * 每次运行把近 35 天本地未入账（待付款或已判失败）的 PayPal 订单逐个查一遍；PayPal 显示已扣款且过了
  * 宽限期的发告警。同一订单每个 UTC 日最多告警一次（入队成功后写审计 `billing.paypal.unrecorded_alerted`，
@@ -70,41 +70,43 @@ export interface UnrecordedScanResult {
 }
 
 /**
- * 一笔查不完的订单（或整轮准备失败，targetId 为 `scan`）。只带本站 purchase id、阶段、
- * PayPal 的 HTTP 状态码与错误名，不带订单详情、金额与付款人信息。
+ * 一笔查不完的订单（或整轮准备失败，targetId 为 `scan`）。
  * - `token`：取访问令牌失败（与查订单失败分开记录）
  * - `order`：向 PayPal 查订单失败
  * - `notify`：查到已扣款，但告警入队或记录失败
  * - `scan`：整轮准备阶段失败
+ * `token` / `order` 只带固定文案、PayPal 的 HTTP 状态码与常量格式的错误名，不带原异常消息
+ * （异常消息可能含订单号、金额、付款人信息或令牌）；`notify` / `scan` 的 `error` 只进汇总，不逐条写日志。
  */
 export interface UnrecordedScanFailure {
   targetId: string
   stage: 'token' | 'order' | 'notify' | 'scan'
   error: string
   statusCode?: number
-  issue?: string
+  errorName?: string
 }
 
-/** PayPal 返回「找不到订单」：本站已判失败或未付款的订单在 PayPal 那边也不存在，算查过、没扣款 */
+/** PayPal 订单接口返回 404：本站已判失败或未付款的订单在 PayPal 那边也不存在，算查过、没扣款 */
 function isOrderNotFound(error: unknown) {
-  return (
-    error instanceof PayPalHttpError &&
-    !isPayPalTokenFailure(error) &&
-    (error.status === 404 || error.issue === 'RESOURCE_NOT_FOUND')
-  )
+  return error instanceof PayPalHttpError && !isPayPalTokenFailure(error) && error.status === 404
 }
 
-function failureOf(
-  targetId: string,
-  stage: UnrecordedScanFailure['stage'],
-  error: unknown,
-): UnrecordedScanFailure {
+const LOOKUP_FAILURE_TEXT = {
+  token: 'PayPal access token request failed',
+  order: 'PayPal order lookup failed',
+} as const
+
+function lookupFailure(targetId: string, error: unknown): UnrecordedScanFailure {
+  const stage = isPayPalTokenFailure(error) ? 'token' : 'order'
   return {
     targetId,
-    stage: stage === 'order' && isPayPalTokenFailure(error) ? 'token' : stage,
-    error: billingErrorMessage(error),
+    stage,
+    error: LOOKUP_FAILURE_TEXT[stage],
     ...(error instanceof PayPalHttpError
-      ? { statusCode: error.status, ...(error.issue ? { issue: error.issue } : {}) }
+      ? {
+          statusCode: error.status,
+          ...(error.errorName ? { errorName: error.errorName } : {}),
+        }
       : {}),
   }
 }
@@ -260,7 +262,7 @@ export async function scanUnrecordedPayPalPayments(
   } catch (error) {
     // 准备阶段超时或出错：记为未查完，正常结束（不让触发报失败）
     result.incomplete = true
-    result.failures.push(failureOf('scan', 'scan', error))
+    result.failures.push({ targetId: 'scan', stage: 'scan', error: billingErrorMessage(error) })
     return result
   }
 
@@ -353,7 +355,11 @@ export async function scanUnrecordedPayPalPayments(
         break
       }
       // 查询失败或入队失败：不写已告警记录，下一次运行再试
-      result.failures.push(failureOf(row.id, stage, error))
+      result.failures.push(
+        stage === 'order'
+          ? lookupFailure(row.id, error)
+          : { targetId: row.id, stage, error: billingErrorMessage(error) },
+      )
     }
   }
   return result

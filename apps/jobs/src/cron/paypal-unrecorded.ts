@@ -18,7 +18,7 @@ export const PAYPAL_UNRECORDED_REQUEST_TIMEOUT_MS = 10_000
 /** 本任务的令牌缓存键前缀：与补扣款等共用路径的令牌缓存分开 */
 export const PAYPAL_UNRECORDED_CACHE_PREFIX = 'paypal-unrecorded-scan:'
 
-/** 只读扫描专用 provider：同一配置，独立的令牌缓存键与带截止的 fetch，共用的请求与取令牌代码不改 */
+/** 只读扫描专用 provider：同一配置，独立的令牌缓存键与带截止的 fetch（共用请求层只为诊断记下取令牌失败与错误名，行为不变） */
 export function createUnrecordedScanProviders(env: BillingEnv) {
   const timedFetch: typeof fetch = (input, init) =>
     fetch(input, { ...init, signal: AbortSignal.timeout(PAYPAL_UNRECORDED_REQUEST_TIMEOUT_MS) })
@@ -76,22 +76,22 @@ export async function runPayPalUnrecordedScan(env: BillingEnv, now = new Date())
       },
     },
   )
-  // 每笔失败一条：取令牌失败与查订单失败用不同事件名，带 PayPal 的状态码与错误名；只带本站 purchase id
-  for (const failure of result.failures)
+  // 查 PayPal 失败的订单每笔一条：取令牌失败与查订单失败用不同事件名，只带本站 purchase id、阶段、
+  // PayPal 的状态码与常量格式的错误名，不带异常消息。入队、记录与准备阶段出错只进下面的汇总
+  for (const failure of result.failures) {
+    if (failure.stage !== 'token' && failure.stage !== 'order') continue
     log.warn(
       failure.stage === 'token'
         ? 'paypal_unrecorded_scan.token_failed'
-        : failure.stage === 'order'
-          ? 'paypal_unrecorded_scan.order_lookup_failed'
-          : 'paypal_unrecorded_scan.failed',
+        : 'paypal_unrecorded_scan.order_lookup_failed',
       {
         purchaseId: failure.targetId,
         stage: failure.stage,
         ...(failure.statusCode === undefined ? {} : { statusCode: failure.statusCode }),
-        ...(failure.issue === undefined ? {} : { issue: failure.issue }),
-        error: failure.error,
+        ...(failure.errorName === undefined ? {} : { errorName: failure.errorName }),
       },
     )
+  }
   const incomplete = result.incomplete || result.failures.length > 0
   log[incomplete ? 'warn' : 'info'](
     incomplete ? 'paypal_unrecorded_scan.incomplete' : 'paypal_unrecorded_scan.done',

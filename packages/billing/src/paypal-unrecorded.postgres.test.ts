@@ -35,6 +35,10 @@ type Remote = {
   order: string
   capture?: { status: string; at: Date }
   status?: number
+  /** 出错时的响应体（PayPal 错误格式）；`empty` 为空响应体，`raw` 为原样文本 */
+  body?: unknown
+  empty?: boolean
+  raw?: string
   hang?: boolean
   /** 订单查询延迟返回的毫秒数 */
   delayMs?: number
@@ -45,8 +49,8 @@ let ws: string, uid: string, pid: string, pp: string
 let remote: Map<string, Remote>
 let requests: { method: string; path: string }[]
 let notices: UnrecordedPaymentNotice[]
-/** 设了就让取访问令牌返回这个状态码（模拟凭据失效等） */
-let tokenStatus: number | undefined
+/** 设了就让取访问令牌按这个状态码与响应体失败（模拟凭据失效等） */
+let tokenFailure: { status: number; body: unknown } | undefined
 let ctx: BillingServiceContext
 
 // 离线 PayPal：只模拟 OAuth 与订单 GET；其他请求（扣款等）记下来，测试断言没有发生
@@ -54,15 +58,18 @@ const fetchMock: typeof fetch = async (input, init) => {
   const path = new URL(String(input)).pathname
   requests.push({ method: init?.method ?? 'GET', path })
   if (path === '/v1/oauth2/token')
-    return tokenStatus
-      ? Response.json({ error: 'invalid_client' }, { status: tokenStatus })
+    return tokenFailure
+      ? Response.json(tokenFailure.body, { status: tokenFailure.status })
       : Response.json({ access_token: 'offline-token', expires_in: 3600 })
   const orderId = /^\/v2\/checkout\/orders\/([A-Z0-9]+)$/.exec(path)?.[1] ?? ''
   const state = remote.get(orderId)
   if (state?.hang) return new Promise<Response>(() => {})
   if (state?.delayMs) await new Promise((resolve) => setTimeout(resolve, state.delayMs))
   state?.beforeReply?.()
-  if (!state || state.status) return Response.json({}, { status: state?.status ?? 404 })
+  if (state?.raw !== undefined) return new Response(state.raw, { status: state.status ?? 200 })
+  if (state?.empty) return new Response(null, { status: state.status ?? 404 })
+  if (!state || state.status)
+    return Response.json(state?.body ?? {}, { status: state?.status ?? 404 })
   const amount = { currency_code: 'USD', value: '0.99' }
   return Response.json({
     id: orderId,
@@ -132,7 +139,7 @@ beforeEach(async () => {
   remote = new Map()
   requests = []
   notices = []
-  tokenStatus = undefined
+  tokenFailure = undefined
   await db
     .insert(user)
     .values({ site: 'west', id: uid, name: 'Owner', email: `${uid}@test.example` })
@@ -429,35 +436,109 @@ it('does nothing without a notifier or when PayPal is not enabled', async () => 
   expect(requests).toEqual([])
 })
 
-it('PayPal 找不到本站已判失败或未付款的订单：算查过、没扣款，不计入失败、不告警', async () => {
-  await seed(minutes(60), null, 'failed')
-  await seed(minutes(70), null, 'pending')
-  const notFoundIssue = await seed(minutes(80), { order: 'COMPLETED', status: 404 })
+it('订单接口 404（带顶层错误名或空响应体）：本站已判失败或未付款的订单算查过、没扣款，不计入失败、不告警', async () => {
+  const standard = await seed(
+    minutes(60),
+    {
+      order: 'COMPLETED',
+      status: 404,
+      body: {
+        name: 'RESOURCE_NOT_FOUND',
+        message: 'The specified resource does not exist.',
+        details: [
+          { issue: 'INVALID_RESOURCE_ID', description: 'Specified resource ID does not exist.' },
+        ],
+      },
+    },
+    'failed',
+  )
+  await seed(minutes(70), { order: 'COMPLETED', status: 404, empty: true }, 'pending')
   const result = await scan()
-  expect(result).toMatchObject({ checked: 3, alerted: 0, failures: [] })
+  expect(result).toMatchObject({ checked: 2, alerted: 0, failures: [] })
   expect(notices).toEqual([])
-  expect(await alertedAudits(notFoundIssue.purchaseId)).toHaveLength(0)
+  expect(await alertedAudits(standard.purchaseId)).toHaveLength(0)
 })
 
-it('查订单失败（500、401）仍算失败，记下阶段、PayPal 状态码，不带订单详情', async () => {
-  const serverError = await seed(minutes(60), { order: 'COMPLETED', status: 500 })
-  const unauthorized = await seed(minutes(70), { order: 'COMPLETED', status: 401 })
+it('订单接口 500（明细里有 RESOURCE_NOT_FOUND）、401 仍算失败，记阶段、状态码与顶层错误名', async () => {
+  const serverError = await seed(minutes(60), {
+    order: 'COMPLETED',
+    status: 500,
+    body: {
+      name: 'INTERNAL_SERVER_ERROR',
+      message: 'An internal server error occurred.',
+      details: [{ issue: 'RESOURCE_NOT_FOUND' }],
+    },
+  })
+  const unauthorized = await seed(minutes(70), {
+    order: 'COMPLETED',
+    status: 401,
+    body: {
+      name: 'AUTHENTICATION_FAILURE',
+      message: 'Authentication failed due to invalid authentication credentials.',
+    },
+  })
   const result = await scan()
   const byId = new Map(result.failures.map((failure) => [failure.targetId, failure]))
-  expect(byId.get(serverError.purchaseId)).toMatchObject({ stage: 'order', statusCode: 500 })
-  expect(byId.get(unauthorized.purchaseId)).toMatchObject({ stage: 'order', statusCode: 401 })
-  for (const failure of result.failures) {
-    expect(Object.keys(failure).sort()).toEqual(['error', 'stage', 'statusCode', 'targetId'])
-    expect(JSON.stringify(failure)).not.toMatch(/O[0-9A-F]{32}|0\.99|USD/)
-  }
+  expect(byId.get(serverError.purchaseId)).toEqual({
+    targetId: serverError.purchaseId,
+    stage: 'order',
+    error: 'PayPal order lookup failed',
+    statusCode: 500,
+    errorName: 'INTERNAL_SERVER_ERROR',
+  })
+  expect(byId.get(unauthorized.purchaseId)).toEqual({
+    targetId: unauthorized.purchaseId,
+    stage: 'order',
+    error: 'PayPal order lookup failed',
+    statusCode: 401,
+    errorName: 'AUTHENTICATION_FAILURE',
+  })
 })
 
-it('取访问令牌失败单独记成一类（stage token），带状态码，不算作找不到订单', async () => {
-  tokenStatus = 401
-  const row = await seed(minutes(60), null, 'failed')
+it.each([
+  [
+    401,
+    { error: 'invalid_client', error_description: 'Client Authentication failed' },
+    'invalid_client',
+  ],
+  [404, {}, undefined],
+])(
+  '取访问令牌 %i：记成取令牌失败一类（不当作找不到订单），带状态码与标准错误名',
+  async (status, body, name) => {
+    tokenFailure = { status, body }
+    const row = await seed(minutes(60), null, 'failed')
+    const result = await scan()
+    expect(result.failures).toEqual([
+      {
+        targetId: row.purchaseId,
+        stage: 'token',
+        error: 'PayPal access token request failed',
+        statusCode: status,
+        ...(name ? { errorName: name } : {}),
+      },
+    ])
+    expect(requests.filter((request) => request.path !== '/v1/oauth2/token')).toEqual([])
+  },
+)
+
+it('查订单的异常消息不进失败记录：含合成订单号、金额、付款人、令牌与密钥时只留固定文案', async () => {
+  const secret =
+    'sk_live_SYNTHETICSECRET123 access_token=SYNTHETICTOKEN payer@example.test 4321.99 USD'
+  const row = await seed(minutes(60), {
+    order: 'COMPLETED',
+    raw: `{"id":"OSYNTHETICORDER","x":${secret}`,
+  })
   const result = await scan()
   expect(result.failures).toEqual([
-    expect.objectContaining({ targetId: row.purchaseId, stage: 'token', statusCode: 401 }),
+    { targetId: row.purchaseId, stage: 'order', error: 'PayPal order lookup failed' },
   ])
-  expect(requests.filter((request) => request.path !== '/v1/oauth2/token')).toEqual([])
+  const serialized = JSON.stringify(result.failures)
+  for (const value of [
+    'SYNTHETIC',
+    'payer@example.test',
+    '4321.99',
+    'OSYNTHETICORDER',
+    row.orderId,
+  ])
+    expect(serialized).not.toContain(value)
 })
