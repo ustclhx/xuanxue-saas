@@ -9,7 +9,7 @@
   "share_page_not_found_body": "链接可能有误，或分享者已撤销分享。",
   "share_page_expired_title": "这个分享已过期",
   "share_page_expired_body": "分享链接已超过有效期。如需查看，请联系分享者重新分享。",
-  "share_page_rate_limited_title": "请求过于频繁",
+  "share_page_rate_limited_title": "访问太频繁",
   "share_page_rate_limited_body": "请稍等一分钟后再试。",
   "share_page_home": "返回首页"
 }

@@ -40,6 +40,6 @@
   "compat_desc_reading": "이번에 가감점이 있었던 항목만 보여 드리며, 설명은 지금 고른 관계에 맞춰 썼습니다.",
   "compat_scenarios_title": "관계별 궁합",
   "compat_scenarios_other": "다른 관계의 궁합",
-  "compat_items_title": "일곱 가지 규칙 항목별 읽기",
+  "compat_items_title": "일곱 가지 항목 풀이",
   "compat_items_desc": "참고 점수는 아래 일곱 항목으로만 정해집니다. 결과가 나오면 점수에 반영된 항목의 설명을 함께 읽어 보십시오."
 }

@@ -1,8 +1,8 @@
 {
   "$schema": "https://inlang.com/schema/inlang-message-format",
-  "bazi_form_label": "出生资料",
+  "bazi_form_label": "出生信息",
   "bazi_calendar": "历法",
-  "bazi_calendar_solar": "国历",
+  "bazi_calendar_solar": "公历",
   "bazi_calendar_lunar": "农历",
   "bazi_leap_month": "闰月",
   "bazi_gender": "性别",
@@ -15,7 +15,7 @@
   "bazi_time": "出生时间",
   "bazi_unknown_time": "不知道出生时辰",
   "bazi_place": "出生地",
-  "bazi_place_other": "其他地点（手选时区）",
+  "bazi_place_other": "其他地点（手动选择时区）",
   "bazi_utc_offset": "时区（不含夏令时）",
   "bazi_longitude": "经度（选填，真太阳时用）",
   "bazi_true_solar": "真太阳时校正",
@@ -51,7 +51,7 @@
   "bazi_issue_invalid_date": "这一天不存在，请确认日期。",
   "bazi_issue_leap_month_not_exist": "该年没有这个闰月。",
   "bazi_issue_longitude_required": "真太阳时需要经度，请改选城市或填写经度。",
-  "bazi_engine_error": "排盘程式载入失败，请重新整理页面后再试。",
+  "bazi_engine_error": "排盘程序加载失败，请刷新页面后再试。",
   "bazi_home_title": "免费八字排盘",
   "bazi_home_seo_title": "免费八字排盘｜在线生辰八字排盘、大运流年与喜用神解析",
   "bazi_home_description": "输入生辰即可免费八字排盘：四柱命盘、五行强弱、身强身弱、喜用神、大运流年、神煞与八字重量，免注册，结果在浏览器里直接算出。",
@@ -240,6 +240,6 @@
   "bazi_mingpan_faq_q2": "表里的年龄是周岁还是虚岁？",
   "bazi_mingpan_faq_a2": "大运年龄按虚岁计算，和市面上常见的万年历一致；几岁起运，按出生时刻到前后节气的时间差来折算。",
   "bazi_requires_js": "需要启用 JavaScript 才能排盘。",
-  "bazi_advanced_options": "进阶选项：真太阳时校正",
+  "bazi_advanced_options": "高级选项：真太阳时校正",
   "bazi_home_article_title": "八字命盘怎么看"
 }

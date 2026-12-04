@@ -7,6 +7,6 @@
   "refund_reason": "Motivo",
   "refund_contact_email": "Correo de contacto",
   "refund_submit": "Enviar solicitud de reembolso",
-  "refund_no_eligible_payments": "No hay pagos elegibles sin una solicitud pendiente.",
+  "refund_no_eligible_payments": "No hay pagos disponibles para una nueva solicitud de reembolso.",
   "refund_submitted": "Solicitud de reembolso enviada. Te enviaremos la decisión a tu correo de contacto."
 }

@@ -7,6 +7,6 @@
   "refund_reason": "사유",
   "refund_contact_email": "연락용 이메일",
   "refund_submit": "환불 요청 제출",
-  "refund_no_eligible_payments": "환불 요청이 대기 중이지 않은 적격 결제가 없습니다.",
+  "refund_no_eligible_payments": "환불을 요청할 수 있는 결제가 없습니다.",
   "refund_submitted": "환불 요청이 접수되었습니다. 심사 결과는 연락용 이메일로 안내합니다."
 }

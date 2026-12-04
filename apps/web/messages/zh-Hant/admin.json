@@ -306,7 +306,6 @@
   "admin_operations": "運維",
   "admin_metrics": "指標",
   "admin_settings": "設定",
-  "admin_key_numbers_from_the_latest_daily_summaries_and": "檢視最新每日彙總的關鍵指標，快速進入各管理模組。",
   "admin_daily_summaries_utc": "每日彙總 {from} 至 {to}（UTC）。",
   "admin_metrics_are_unavailable_right_now_shortcuts_still_work": "暫時無法載入指標，快捷入口仍可使用。",
   "admin_credits_consumed": "消耗積分",

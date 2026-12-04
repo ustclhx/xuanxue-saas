@@ -44,7 +44,7 @@
   "profiles_field_relation": "관계",
   "profiles_field_full_name": "출생 시 전체 이름(선택, 이름 수비학용)",
   "profiles_field_birth_date": "생년월일",
-  "profiles_field_default": "기본 정보로 설정(오늘 패널에 사용)",
+  "profiles_field_default": "기본 정보로 설정(오늘의 운세에 사용)",
   "profiles_save": "저장",
   "profiles_saving": "저장 중…",
   "profiles_issue_too_long": "너무 깁니다",

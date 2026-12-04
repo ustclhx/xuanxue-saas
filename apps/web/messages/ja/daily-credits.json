@@ -1,5 +1,5 @@
 {
-  "daily_credits_granted": "個人ワークスペースにデイリークレジットを{credits}付与しました。今月：{daysThisMonth}/{maxDaysPerMonth}日",
+  "daily_credits_granted": "デイリークレジットを{credits}付与しました。今月：{daysThisMonth}/{maxDaysPerMonth}日",
   "daily_credits_expiry": "有効期限：{expiresAt}",
   "daily_credits_dismiss": "閉じる",
   "daily_credits_verify": "メールアドレスを認証すると、デイリークレジットを受け取れます",

@@ -13,7 +13,7 @@
   "daily_duty_value": "{name}日：",
   "daily_list_separator": "、",
   "daily_gloss_title": "词条说明",
-  "daily_rules_note": "宜忌、建除按 tyme4ts 黄历规则推算（规则版本 {version}），和市面上的老黄历可能有细微出入。本页按民用时间 0:00 换日，不采用子时换日的说法。",
+  "daily_rules_note": "宜忌、建除按传统黄历规则推算（规则版本 {version}），和市面上的老黄历可能有细微出入。本页按民用时间 0:00 换日，不采用子时换日的说法。",
   "daily_mine_title": "今天对你的日主来说",
   "daily_mine_privacy": "生日只在本机浏览器里计算，不会上传",
   "daily_pick_label": "选择日主",

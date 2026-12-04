@@ -7,6 +7,6 @@
   "refund_reason": "Reason",
   "refund_contact_email": "Contact email",
   "refund_submit": "Submit refund request",
-  "refund_no_eligible_payments": "No eligible payments without a pending request.",
+  "refund_no_eligible_payments": "No payments are available for a new refund request.",
   "refund_submitted": "Refund request submitted. The decision will be sent to your contact email."
 }

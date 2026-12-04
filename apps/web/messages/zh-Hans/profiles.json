@@ -67,7 +67,7 @@
   "profiles_save_as": "另存为档案",
   "profiles_save_login": "登录后可保存",
   "profiles_save_title": "另存为出生档案",
-  "profiles_save_desc": "把当前填写的出生资料存到你的档案，下次一键带入。",
-  "profiles_save_incomplete": "请先把出生资料填完整，再存为档案。",
+  "profiles_save_desc": "把当前填写的出生信息存为档案，下次一键带入。",
+  "profiles_save_incomplete": "请先把出生信息填完整，再存为档案。",
   "profiles_saved_as": "已存为档案「{name}」。"
 }

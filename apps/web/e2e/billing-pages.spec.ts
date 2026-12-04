@@ -292,9 +292,13 @@ test('ordinary members see their own ledger without workspace credits or billing
     }
     await page.goto(`/app/${slug}/usage`)
     await expect(page.getByText('Your own credit activity is shown below.')).toBeVisible()
-    await expect(page.getByText(`ai_message · ${usageRef}`)).toBeVisible()
+    // 流水的说明列按用途显示，不显示内部引用编号
+    await expect(
+      page.getByRole('cell', { name: 'Readings and AI chat', exact: true }),
+    ).toBeVisible()
+    expect(await page.content()).not.toContain(usageRef)
     expect(await page.content()).not.toContain('workspace-private-reference')
-    await expect(page.getByRole('heading', { name: 'Credit batches' })).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: 'Credits by source' })).toHaveCount(0)
     await page.goto(`/app/${slug}/billing`)
     await expect(page.getByRole('heading', { name: 'Billing', exact: true })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Payment history' })).toHaveCount(0)
@@ -318,17 +322,15 @@ test('用量页两张表在 390px 下于盒内横向滚动，页面本身不横�
     const url = readLocalEnv('DATABASE_URL')
     if (!url) throw new Error('Missing isolated worktree database')
     const db = createDb({ connectionString: url })
-    let batchId = ''
     try {
       // 带 UUID 引用与批次 ID 的流水，自然宽度超过 390px 的内容区
-      const batch = await grant(db, {
+      await grant(db, {
         workspaceId: String(workspace.id),
         source: 'admin',
         sourceRef: `usage-overflow:${randomUUID()}`,
         amount: 100,
         expiresAt: new Date(Date.UTC(2030, 0, 1)),
       })
-      batchId = batch.id
       const reservation = await hold(db, {
         workspaceId: String(workspace.id),
         userId: String(account.user_id),
@@ -347,8 +349,8 @@ test('用量页两张表在 390px 下于盒内横向滚动，页面本身不横�
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto(`/app/${slug}/usage`)
     // 标题层级不跳级：页面 h1 之下两个分节标题是 h2
-    await expect(page.getByRole('heading', { level: 2, name: 'Credit batches' })).toBeVisible()
-    await expect(page.getByRole('heading', { level: 2, name: 'Credit ledger' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 2, name: 'Credits by source' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 2, name: 'Credit history' })).toBeVisible()
     // 项目：页面框架外层另有 main（含空间侧栏的 h2），层级只看正文区（最内层 main）
     const levels = await page
       .locator('main')
@@ -378,7 +380,7 @@ test('用量页两张表在 390px 下于盒内横向滚动，页面本身不横�
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     )
     expect(overflow).toBeLessThanOrEqual(0)
-    // 单元格有内边距（列文字不粘连），Credits 列右对齐，长引用编号不折行
+    // 单元格有内边距（列文字不粘连），Credits 列右对齐
     const ledgerTable = tables.nth(1)
     const credits = ledgerTable.getByRole('cell', { name: '-2', exact: true })
     await expect(credits).toHaveCSS('text-align', 'right')
@@ -387,12 +389,6 @@ test('用量页两张表在 390px 下于盒内横向滚动，页面本身不横�
       'text-align',
       'right',
     )
-    await expect(ledgerTable.getByRole('cell', { name: /^ai_message · / })).toHaveCSS(
-      'white-space',
-      'nowrap',
-    )
-    // 批次编号截断，完整值在 title
-    await expect(ledgerTable.locator(`td[title="${batchId}"]`)).toHaveText(batchId)
     // 1280 侧边栏布局下流水表不再盒内横向滚动；顶部布局内容区更窄，仍在盒内滚动
     if (templateConfig.ui.appLayout === 'sidebar') {
       await page.setViewportSize({ width: 1280, height: 900 })
@@ -452,8 +448,8 @@ test('用量页枚举值、日期与空间标签页标题跟随账号语言', as
       {
         locale: 'en',
         title: 'Personal · Workspace | Arcanumber',
-        batch: ['Admin grant', 'Active', 'Jan 1, 2030'],
-        ledger: ['Grant', 'Usage'],
+        batch: ['Added by support', 'Active', 'Jan 1, 2030'],
+        ledger: ['Added', 'Usage'],
         // 日期按语言、固定 UTC，到分钟
         date: /^[A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d{2}\s[AP]M$/,
       },

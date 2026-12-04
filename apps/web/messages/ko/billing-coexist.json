@@ -1,7 +1,7 @@
 {
   "billing_coexist_tasks": "동시 작업 {count}개",
   "billing_coexist_api": "공개 API: {value}",
-  "billing_coexist_priority": "우선 처리 대기열: {value}",
+  "billing_coexist_priority": "우선 처리: {value}",
   "billing_coexist_watermark": "워터마크: {value}",
   "billing_coexist_models": "모델: {value}",
   "billing_coexist_yes": "예",

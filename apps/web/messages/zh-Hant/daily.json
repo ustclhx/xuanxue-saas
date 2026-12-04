@@ -13,7 +13,7 @@
   "daily_duty_value": "{name}日：",
   "daily_list_separator": "、",
   "daily_gloss_title": "詞條說明",
-  "daily_rules_note": "本頁宜忌與建除採 tyme4ts 農民曆規則（版本 {version}），與坊間各家農民曆或有小差異。換日以民用 0:00 為準，不依子時換日一派。",
+  "daily_rules_note": "本頁宜忌與建除依傳統農民曆規則推算（版本 {version}），與坊間各家農民曆或有小差異。換日以民用 0:00 為準，不依子時換日一派。",
   "daily_mine_title": "今天對你的日主來說",
   "daily_mine_privacy": "全程於瀏覽器內運算，生日不外傳",
   "daily_pick_label": "選擇日主",

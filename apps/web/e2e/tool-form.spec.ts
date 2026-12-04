@@ -32,7 +32,7 @@ async function expectSubmitInFirstScreen(
 for (const [name, site, path, submit, article] of [
   ['八字排盤', 'east', '/zh-hant/八字排盤', '立即排盤', '八字命盤怎麼看'],
   ['八字排盘', 'east', '/zh-hans/八字排盘', '立即排盘', '八字命盘怎么看'],
-  ['만세력', 'east', '/ko/만세력', '즉시 만세력', '만세력 보는 법'],
+  ['만세력', 'east', '/ko/만세력', '만세력 보기', '만세력 보는 법'],
   ['Life Path Number', 'west', '/life-path-number', 'Calculate', 'What is a life path number?'],
 ] as const) {
   test(`${name}：手机首屏可见 H1 与提交按钮，长文与 FAQ 在表单和结果之后`, async ({ page }) => {
@@ -91,7 +91,7 @@ test('出生地选择「其他地點」后出现时区与经度字段，选回�
   const form = page.getByRole('form')
   const place = form.getByRole('combobox', { name: '出生地', exact: true })
   await expect(place).toHaveText('台北')
-  await chooseOption(place, '其他地點（手選時區）')
+  await chooseOption(place, '其他地點（自行選擇時區）')
   await expect(
     form.getByRole('combobox', { name: '時區（不含夏令時）', exact: true }),
   ).toBeVisible()

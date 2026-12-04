@@ -1,6 +1,6 @@
 {
   "$schema": "https://inlang.com/schema/inlang-message-format",
-  "share_card_save": "保存分享圖",
+  "share_card_save": "儲存分享圖",
   "share_card_generating": "正在生成…",
   "share_card_include_birth": "在圖中顯示出生日期",
   "share_card_ready": "分享圖已在你的瀏覽器中生成，未上傳任何資料。",

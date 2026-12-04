@@ -24,6 +24,6 @@
   "app_shell_sign_out_failed": "無法登出，請重試。",
   "app_shell_welcome": "歡迎回來，{name}",
   "app_shell_welcome_desc": "繼續上次的進度，或開始新的內容。",
-  "app_shell_preview_label": "工作台：內嵌面板、64px 圖示欄、升級與帳號入口",
+  "app_shell_preview_label": "工作台預覽",
   "app_shell_workspace_members": "成員：{count}"
 }

@@ -90,7 +90,7 @@ describe('定价页可解锁目录', () => {
       'east',
       'ko',
       ['saju-full', 'saju-compat', 'tarot-spread'],
-      ['사주 상세 풀이', '궁합 상세 풀이', '스프레드 상세 리딩'],
+      ['사주 상세 풀이', '궁합 상세 풀이', '타로 상세 풀이'],
     ],
   ] as const)(
     '%s / %s 只列出本站本语言可解析的详批（包含塔罗）',
@@ -345,7 +345,7 @@ describe('定价页订阅档位（enable-subscriptions-daily-credits 4.1）', ()
     expect(page).toContain('100 credits every month (about 10 full readings)')
     expect(page).toContain('250 credits every month (about 25 full readings)')
     expect(page).toContain('Cancel anytime')
-    expect(page).toContain('Renews automatically every month in US dollars (USD) through Stripe')
+    expect(page).toContain('Renews automatically every month in US dollars (USD), paid by card')
     expect(page).toContain('New accounts get 20 credits in total on first sign-in')
     expect(page).toContain('5 credits each day you sign in (up to 10 days a month)')
     expect(page).toContain('New accounts get 20 free credits on first sign-in')
@@ -374,14 +374,14 @@ describe('定价页订阅档位（enable-subscriptions-daily-credits 4.1）', ()
     [
       'zh-Hant',
       ['NT$162', 'NT$325', 'NT$0'],
-      '以新台幣（TWD）透過 Stripe',
+      '以新台幣（TWD）每月自動續費',
       '以美元結帳（US$2.99 / US$7.99）',
     ],
-    ['ko', ['₩7,000', '₩14,000', '₩0'], '원화(KRW)로 Stripe', null],
+    ['ko', ['₩7,000', '₩14,000', '₩0'], '원화(KRW)로 매월 카드 자동 결제', null],
     [
       'zh-Hans',
       ['US$4.99', 'US$9.99', 'US$0', '¥33', '¥67'],
-      '以美元（USD）通过 Stripe',
+      '以美元（USD）每月自动续费',
       '信用卡与 PayPal 均以美元结账',
     ],
   ] as const)('%s 按结算币种显示订阅价格与付款说明', (locale, prices, subNote, payNote) => {
@@ -400,7 +400,7 @@ describe('定价页订阅档位（enable-subscriptions-daily-credits 4.1）', ()
       readings,
     })
     expect(page).toContain('NT$162')
-    expect(page).toContain('以新台幣（TWD）透過 Stripe')
+    expect(page).toContain('以新台幣（TWD）每月自動續費')
   })
 
   it('详批未开放时订阅与积分包都不提供入口', () => {

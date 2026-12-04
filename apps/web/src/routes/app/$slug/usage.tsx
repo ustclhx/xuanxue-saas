@@ -26,6 +26,13 @@ const sourceLabels: Record<string, () => string> = {
   refund: m.usage_page_source_refund,
   promo: m.usage_page_source_promo,
 }
+// 流水的说明列：发放类按来源，消耗类按用途，不显示内部引用编号
+const usageLabels: Record<string, () => string> = {
+  ai_message: m.billing_usage_ref_ai_message,
+  ai_task: m.billing_usage_ref_ai_task,
+  agent_turn: m.billing_usage_ref_agent_turn,
+}
+const ledgerDetailLabels: Record<string, () => string> = { ...sourceLabels, ...usageLabels }
 const statusLabels: Record<string, () => string> = {
   active: m.billing_page_status_active,
   expired: m.usage_page_status_expired,
@@ -130,8 +137,7 @@ function UsagePage() {
                 <th>{m.billing_date()}</th>
                 <th>{m.billing_usage_type()}</th>
                 <th className="text-right">{m.billing_usage_credits()}</th>
-                <th>{m.billing_usage_reference()}</th>
-                <th>{m.billing_usage_batch()}</th>
+                <th>{m.billing_usage_ledger_detail()}</th>
               </tr>
             </thead>
             <tbody>
@@ -143,17 +149,7 @@ function UsagePage() {
                     {item.delta > 0 ? '+' : ''}
                     {item.delta}
                   </td>
-                  {/* 模板 0.13.0 表格规则：长引用用小号等宽字不折行，批次编号截断、完整值放在 title */}
-                  <td className="whitespace-nowrap font-mono text-caption">
-                    {item.refType === 'daily' ? m.daily_credits_source() : item.refType}
-                    {item.refType !== 'daily' && item.refId ? ` · ${item.refId}` : ''}
-                  </td>
-                  <td
-                    className="max-w-32 truncate font-mono text-caption"
-                    title={item.grantId ?? undefined}
-                  >
-                    {item.grantId ?? '—'}
-                  </td>
+                  <td>{(item.refType && ledgerDetailLabels[item.refType]?.()) ?? '—'}</td>
                 </tr>
               ))}
             </tbody>

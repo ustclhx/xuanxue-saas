@@ -1,7 +1,7 @@
 {
   "$schema": "https://inlang.com/schema/inlang-message-format",
   "landing_h1": "生年月日から読む、無料の四柱推命・紫微斗数・タロット",
-  "landing_subtitle": "生年月日と生まれた時間を入れるだけで、伝統的な方法に基づいて命式を算出します。タロットも登録なしで、思い立ったときにすぐ引けます。",
+  "landing_subtitle": "生年月日と生まれた時間から、伝統的な方法で命式を算出します。タロットも登録なしですぐ引けます。",
   "landing_cta": "四柱推命で命式を出す",
   "landing_sample_link": "鑑定の見本を見る ↓",
   "landing_proof": "無料・登録不要・計算はブラウザ内で完結",

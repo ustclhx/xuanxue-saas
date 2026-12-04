@@ -1,6 +1,6 @@
 {
   "$schema": "https://inlang.com/schema/inlang-message-format",
-  "growth_newsletter_title": "订阅电子报",
+  "growth_newsletter_title": "邮件订阅",
   "growth_newsletter_intro": "不定期收到命理工具更新与自我探索指南。",
   "growth_waitlist_title": "加入候补名单",
   "growth_email_label": "电子邮件地址",
