@@ -159,7 +159,7 @@ pvuv 同样由 `check-wrangler-envs` 校验映射格式和环境间 site ID 隔�
 
 - `/llms.txt`：由公开页面清单生成，只列默认语言，门禁校验其中链接属于本站。关闭营销站时不存在。
 - IndexNow：`INDEXNOW_KEY` 配置在 web 运行环境（Cloudflare 用 `wrangler secret put`，selfhost 写 `.env`）和生产部署的 GitHub secret，两处相同。协议要求密钥可公开访问，站点从 `/indexnow.txt` 返回；不要写进仓库。
-- 提交时机：生产发布成功后，`scripts/production/submit-indexnow.mjs` 提交站点地图中的本站地址（xuanxue 两站各提交一次），未配置时跳过，失败只告警。staging 不提交。重要页面单独更新后，可手动运行 `INDEXNOW_KEY=... node scripts/production/submit-indexnow.mjs <站点地址>`。selfhost 发布流程未接入，请手动运行。
+- 提交时机：生产发布流程暂不提交 IndexNow。每次发版全量提交站点地图会让必应收到远超网址总数的重复提交，必应建议避免批量提交，因此已停用；改为只提交每版新增和内容改过的网址后再接回发布流程。`scripts/production/submit-indexnow.mjs` 仍会提交站点地图中的全部本站地址，只在新站上线当天手动补交时使用（`INDEXNOW_KEY=... node scripts/production/submit-indexnow.mjs <站点地址>`，或 `pnpm growth:provision --only indexnow`），不要在日常发版后运行。staging 不提交。
 - 答案页：`features.guides` 开启后，`apps/web/content/guides/<locale>/<slug>.mdx` 自动预渲染并进入站点地图和 `llms.txt`。frontmatter 必填 `title`、`answer_summary`（置顶结论）、`faq[]`（`q`、`a`，同时生成 FAQ JSON-LD）、`kind`（`how-to` / `is-it-free` / `trends`）、`updatedAt`。示例都是占位文案，上线前替换。
 
 ## 7. Clarity（默认关闭）
