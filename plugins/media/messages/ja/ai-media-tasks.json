@@ -69,5 +69,6 @@
       }
     }
   ],
-  "media_tasks_cancel_changed": "ご確認中にプロバイダー側の状態が変わりました。上に表示されている請求内容が最終です。"
+  "media_tasks_cancel_changed": "ご確認中にプロバイダー側の状態が変わりました。上に表示されている請求内容が最終です。",
+  "media_tasks_not_found_title": "タスクが見つかりません"
 }

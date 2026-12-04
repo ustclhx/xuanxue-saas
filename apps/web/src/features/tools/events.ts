@@ -21,14 +21,26 @@ export interface ToolEventContext {
   readonly locale: string
 }
 
-/** 事件专属字段：区块 id（block_open）、目标工具 id（tool_link_click）、订阅主题（optin_submit） */
+/**
+ * 事件专属字段：区块 id（block_open）、目标工具 id（tool_link_click）、订阅主题（optin_submit）、
+ * 漏斗入口（unlock_click：未登录点击为 `unlock`，覆盖归因属性里的缺省值，见 AnalyticsProps.entry）
+ */
 export interface ToolEventDetail {
   readonly block?: string
   readonly target?: string
   readonly topic?: string
+  readonly entry?: 'unlock'
 }
 
-export const TOOL_EVENT_FIELDS = ['tool', 'site', 'locale', 'block', 'target', 'topic'] as const
+export const TOOL_EVENT_FIELDS = [
+  'tool',
+  'site',
+  'locale',
+  'block',
+  'target',
+  'topic',
+  'entry',
+] as const
 
 // 标识类字段只接受短 slug；不符合时丢弃，避免把自由文本（可能含个人信息）写入事件
 const SLUG = /^[a-z0-9][a-z0-9_-]{0,63}$/
@@ -52,5 +64,6 @@ export function toolEventPayload(
     const value = slug(detail[key])
     if (value) payload[key] = value
   }
+  if (detail.entry === 'unlock') payload.entry = 'unlock'
   return payload
 }

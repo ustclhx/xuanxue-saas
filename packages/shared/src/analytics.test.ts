@@ -80,6 +80,7 @@ describe('事件属性与路径', () => {
       locale: 'zh',
       plan: ANALYTICS_UNSET,
       device: ANALYTICS_UNSET,
+      entry: ANALYTICS_UNSET,
     })
   })
 
@@ -134,6 +135,19 @@ describe('服务端事件消息', () => {
         analytics: { event: 'sign_up', userId: 'u1', host: 'arcanumber.com' },
       }),
     ).toEqual({ analytics: { event: 'sign_up', userId: 'u1', host: 'arcanumber.com' } })
+    // 漏斗入口只接受 unlock，其他值丢弃
+    expect(
+      parseServerAnalyticsMessage({
+        v: 1,
+        analytics: { event: 'sign_up', userId: 'u1', entry: 'unlock' },
+      }),
+    ).toEqual({ analytics: { event: 'sign_up', userId: 'u1', entry: 'unlock' } })
+    expect(
+      parseServerAnalyticsMessage({
+        v: 1,
+        analytics: { event: 'sign_up', userId: 'u1', entry: 'x' },
+      }),
+    ).toEqual({ analytics: { event: 'sign_up', userId: 'u1' } })
     for (const bad of [
       null,
       { v: 1, deliveryId: 'x' },

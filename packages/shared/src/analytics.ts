@@ -30,6 +30,8 @@ export interface AnalyticsProps {
   locale: string
   plan: string
   device: string
+  /** 漏斗入口：`unlock` 为「未登录点解锁 → 注册 → 回跳生成」这条路径，其余为缺省值 */
+  entry: string
 }
 
 export function analyticsProps(
@@ -41,6 +43,7 @@ export function analyticsProps(
     locale: input.locale || ANALYTICS_UNSET,
     plan: input.plan || ANALYTICS_UNSET,
     device: input.device || ANALYTICS_UNSET,
+    entry: input.entry || ANALYTICS_UNSET,
   }
 }
 
@@ -200,6 +203,8 @@ export type ServerAnalyticsEvent =
       userAgent?: string
       /** 注册请求的访问域名（已规范化），多站部署据此选择 site；单站不需要 */
       host?: string
+      /** 注册来自详批解锁（回跳地址带有效解锁令牌），见 AnalyticsProps.entry */
+      entry?: 'unlock'
     }
   | { event: 'payment_success'; provider: string; providerPaymentId: string }
 
@@ -233,6 +238,7 @@ export function parseServerAnalyticsMessage(value: unknown): {
           ? { userAgent: input.userAgent.slice(0, 512) }
           : {}),
         ...(typeof input.host === 'string' && input.host ? { host: input.host.slice(0, 253) } : {}),
+        ...(input.entry === 'unlock' ? { entry: 'unlock' as const } : {}),
       },
       ...requestId,
     }

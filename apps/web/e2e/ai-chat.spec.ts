@@ -142,6 +142,17 @@ test('text chat pages exclude agent conversations', async ({ page }) => {
   }
 })
 
+test('missing and malformed conversation ids return 404', async ({ page }) => {
+  await register(page, `chat-missing-${randomUUID()}@example.com`)
+  const slug = slugOf(page)
+  // 不是 UUID 的地址按不存在处理，与不存在的对话一致（不当作参数错误返回 500）
+  for (const id of [newId(), 'not-a-conversation']) {
+    const response = await page.goto(`/app/${slug}/chat/${id}`)
+    expect(response?.status()).toBe(404)
+    await expect(page.getByRole('heading', { name: 'Conversation not found' })).toBeVisible()
+  }
+})
+
 test('another member of the workspace gets 404 for a conversation', async ({ page }) => {
   const ownerEmail = `chat-owner-${randomUUID()}@example.com`
   const otherEmail = `chat-other-${randomUUID()}@example.com`
@@ -526,6 +537,35 @@ test('result page “Ask AI” opens a temporary-context chat with the recompute
       await expect(page.getByRole('alert')).toContainText('invalid or belongs to another account')
     } finally {
       await removeModel(other.modelId)
+    }
+  } finally {
+    await removeModel(model.modelId)
+  }
+})
+
+// 按钮文字不换行：手机宽度下结果页「问 AI」按钮一行放得下（西语原文案曾折成两行）。
+// 按钮最小高度 44px，单行时高度就是 44px，折行会更高。
+test('result page “Ask AI” button fits on one line at phone width', async ({ page }) => {
+  test.setTimeout(180_000)
+  await register(page, `chat-button-${randomUUID()}@example.com`)
+  const slug = slugOf(page)
+  const model = await seedChatModel(slug)
+  try {
+    // 等模型出现在空间中（KV 缓存 60 秒），之后以未登录访客身份看结果页
+    await newConversation(page, slug)
+    await page.context().clearCookies()
+    await page.setViewportSize({ width: 360, height: 740 })
+    for (const { path, date, calculate } of [
+      { path: '/life-path-number', date: 'Date of birth', calculate: 'Calculate' },
+      { path: '/es/numero-de-vida', date: 'Fecha de nacimiento', calculate: 'Calcular' },
+    ]) {
+      await page.goto(path)
+      await fillDate(page, date, '1987-11-29')
+      await page.getByRole('button', { name: calculate, exact: true }).first().click()
+      const button = page.getByTestId('ask-ai-button')
+      await expect(button).toBeVisible()
+      const box = await button.boundingBox()
+      expect(box?.height, `${path}「${await button.textContent()}」折行了`).toBeLessThanOrEqual(44)
     }
   } finally {
     await removeModel(model.modelId)

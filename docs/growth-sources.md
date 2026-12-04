@@ -1,7 +1,7 @@
 <!-- 由 pnpm growth:provision --apply 生成，请勿手工修改；见 docs/runbooks/growth-provision.md。 -->
 # xuanxue-saas 增长数据源
 
-生成时间：2026-12-03T04:39:44.949Z；模板版本：0.12.0
+生成时间：2026-12-04T09:24:12.147Z；模板版本：0.14.0
 
 ## production
 
@@ -20,7 +20,7 @@
 | 步骤 | 状态 |
 |---|---|
 | admin-token | 已就绪 |
-| plausible | 已就绪 |
+| plausible | 已执行 |
 | cloudflare-dns | 已就绪 |
 | gsc | 已就绪 |
 | bing | 已就绪 |
@@ -35,8 +35,8 @@
 ```json
 {
   "project": "xuanxue-saas",
-  "generatedAt": "2026-12-03T04:39:44.949Z",
-  "template": "0.12.0",
+  "generatedAt": "2026-12-04T09:24:12.147Z",
+  "template": "0.14.0",
   "environments": {
     "production": {
       "appUrl": "https://arcanumber.com",
@@ -83,7 +83,7 @@
   },
   "steps": {
     "admin-token": "ok",
-    "plausible": "ok",
+    "plausible": "done",
     "cloudflare-dns": "ok",
     "gsc": "ok",
     "bing": "ok",

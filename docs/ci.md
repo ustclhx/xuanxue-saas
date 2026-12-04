@@ -35,7 +35,10 @@
   （[站内链接规范](seo-internal-linking.md)）：复用同一 job 的 web 生产构建产物启动 `vite preview` 抓取，
   不重复构建、不需要数据库，模板约 30 个地址实测约 5 秒。
   随后运行项目自有的多语言 SEO 验收 `pnpm --filter @xuanxue/web check:i18n-seo`（`apps/web/scripts/check-i18n-seo.mjs`，
-  多语言 SEO 规范 ML-01～ML-10 的验收项），同样复用该构建产物，有违规即失败。`e2e-smoke` 跑的是 `vite dev`，没有生产产物，不放在那里。
+  多语言 SEO 规范 ML-01～ML-10 的验收项），同样复用该构建产物，有违规即失败。
+  之后运行站外旧地址检查 `pnpm --filter @xuanxue/web check:legacy-paths`（`apps/web/scripts/check-legacy-paths.mjs`），
+  对增长官交来的 AI 与非 200 落地地址逐条请求、逐跳核对：有对应页的一次 301 后 200，没有对应页的直接 404。`e2e-smoke` 跑的是 `vite dev`，没有生产产物，不放在那里。
+  合并前冒烟的上限：Playwright `globalTimeout` 8 分钟 < 冒烟步骤 10 分钟 < job 16 分钟（CI 实测约 5 分钟，含开发服务器启动），顺序由 `scripts/check-nightly.mjs` 按实际值核对；加用例后实测接近 8 分钟时，先查慢在哪里再调整。
   Turbo 缓存命中时恢复的 `dist` 不含 `.dev.vars`（刻意不缓存），检查脚本会按 `.dev.vars.example` 临时补一份。
   `vite preview` 还读取 Cloudflare 插件写出的 `.wrangler/deploy/config.json`，因此它在 web 的 build `outputs` 中，缓存命中时一并恢复。
 - `build` 与 `test-packages` 用 Turbo 本地缓存（actions/cache，键含 OS、job、lockfile 与 sha）。
@@ -76,9 +79,57 @@
 - PR 与 main 只上传证据 JSON；镜像 tar 只在发布调用时上传。
 - `Selfhost disabled features` 在 PR 上只在模板配置、`packages/config`、生成器、该测试自身或 selfhost 材料变更时运行。
 
-## 6. 新增或修改 workflow 的检查清单
+## 6. e2e 配置一览
+
+配置文件都在 `apps/web/`。默认配置 `playwright.config.ts` 的 `testIgnore` 排除下表其他配置负责的用例；
+新增独立配置时同步本表，并写明它在 PR CI、nightly 还是按需运行。
+
+| 配置 | PR CI | nightly | 其他 |
+| --- | --- | --- | --- |
+| `playwright.config.ts`（默认，离线） | 否 | `e2e (full)` 全量；`e2e-multi-tenant` 开启多空间后跑 workspace、app-shell | `staging` project 在 `deploy-staging`，`production` project 在 `deploy-production`（`v*` tag） |
+| `playwright.smoke.config.ts` | `e2e-smoke` | 否 | — |
+| `playwright.subject-chat.config.ts` | 否 | `e2e (subject-chat)` | — |
+| `playwright.disconnect.config.ts` | 否 | `e2e (chat-disconnect)` | 改对话流式输出、断连或 hold 回收时本地先跑 |
+| `playwright.agents.config.ts` | 否 | 本项目未启用 agents 插件，不跑；启用时在 `e2e` 矩阵加一个套件 | 改 agents 插件或升级其 SDK 时本地先跑 |
+| `playwright.selfhost.config.ts` | `Selfhost disabled features`（按路径触发） | 否 | main push 全量 |
+| `playwright.pvuv.config.ts` | 否 | `e2e (pvuv)`（另有 `pvuv-fjs-check` 哈希巡检） | 按需，时机见下 |
+| `playwright.touch-targets.config.ts` | 否 | 否 | 按需截图，时机见下 |
+| `playwright.stripe.config.ts`（`e2e-live/`） | 否 | 否 | 需要真实 Stripe 测试凭据与 `stripe listen`，时机见下 |
+
+- nightly 的本地端到端每个套件一个 job（`e2e` 矩阵），各自的上限、报告与失败处理见 §8。
+
+按需配置不进 CI，下列改动在本地运行并在 PR 描述写明结果：
+
+- **pvuv**：改 pvuv 接入、CSP 或统计脚本时（命令与完整时机见 [pvuv f.js 巡检](runbooks/pvuv-fjs.md)）。
+- **touch-targets**：改触控尺寸、共享 UI 组件布局或触控规则时（[设计规范](design-system.md)「触控目标」）。
+- **stripe**：改支付 Provider、结账、Webhook 或订阅变更逻辑时；发版前必须跑（[支付联通](runbooks/p2-payment-integration.md)「Stripe 首付自动化用例」）。
+
+
+## 7. 新增或修改 workflow 的检查清单
 
 - 有 `pull_request` 触发时：需要路径过滤吗？过滤后 main 是否仍全量覆盖？
 - 设置了正确的 `concurrency`（PR 取消、main 不取消）。
 - 是否引入新的串行长步骤？超过 2 分钟的步骤先考虑并行或缓存。
 - 合并后核对 main 的 CI、staging 部署与发布流水线结论。
+
+## 8. Nightly
+
+`nightly.yml` 每天 UTC 19:00 在 main 上运行，失败或超时取消都由 `notify-failure` 开或更新 `nightly-failure` issue。
+结构由 `scripts/check-nightly.mjs`（`pnpm check` 内）守住：每个 job 都有 `timeout-minutes`；本地端到端每个套件一个
+job（`e2e` 矩阵），不在一个 job 里串跑多个套件；跑 Playwright 的步骤有自己的 `timeout-minutes`、命令带
+`--global-timeout`，逐个矩阵项（按列表项读取，不依赖键的顺序）与步骤核对 job 和步骤实际使用的上限（写死的数字或矩阵值），要求 `0 < Playwright < 测试步骤 < job`，留出收尾与上传时间；跑 Playwright 的 job 必须有上传报告与 trace 的步骤，
+且用 `failure() || cancelled()`；`notify-failure` 的 `needs` 包含全部 job。
+
+| job | 内容 | job / 测试步骤 / Playwright 上限（分钟） | 依据 |
+|---|---|---|---|
+| `e2e (full)` | 生产构建 + 默认配置全部离线端到端 | 60 / 45 / 42 | 2026-12-03 实测用例约 37 分钟，另有构建约 3 分钟 |
+| `e2e (subject-chat)` | 嵌入式对话配置 | 20 / 13 / 12 | 2026-12-03 实测用例约 3 分钟，不含安装与准备 |
+| `e2e (chat-disconnect)` | 对话断连与 hold 回收配置 | 20 / 13 / 12 | 模板 0.14 新增，本地实测约 2 分钟；首次 CI 实测后收紧 |
+| `e2e (pvuv)` | pvuv 配置（下载真实 f.js） | 30 / 22 / 20 | 还没有 CI 完整实测（拆分前一开始就撞上旧的 45 分钟上限）；首次拆分后按实测收紧 |
+| `e2e-multi-tenant` | 多空间配置（衍生项目未开启时跳过） | 30 / 22 / 20 | 沿用 |
+| `create-project-verify` | 生成器验证（衍生项目跳过） | 60 | 沿用 |
+| `pvuv-fjs-check` | f.js 巡检 | 5 | 沿用 |
+
+上限按实测的 1.5 倍左右取整。某个套件实测接近上限时，先查慢在哪里（准备步骤、单条用例），再决定拆分或调整，
+调整时同步改这张表。单条多步骤用例（注册、验证邮箱、开启后台配置等）在开发服务器上容易超过默认 30 秒，
+在用例里用 `test.setTimeout` 显式给上限并写明原因，不加 retry。

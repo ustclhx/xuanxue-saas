@@ -1,13 +1,7 @@
-import { type MouseEvent, useRef } from 'react'
+import type { MouseEvent } from 'react'
 import { m } from '../../paraglide/messages.js'
 import { getLocale } from '../../paraglide/runtime.js'
-import {
-  closeHeaderMenu,
-  GlobeIcon,
-  HeaderMenu,
-  headerMenuItem,
-  useDismissDetails,
-} from '../site/header-menu.tsx'
+import { closeHeaderMenu, GlobeIcon, HeaderMenu, headerMenuItem } from '../site/header-menu.tsx'
 import { LOCALE_AUTONYMS } from '../site/theme.ts'
 import { useLanguageLinks } from './language-links.ts'
 import { rememberPromptChoice } from './prompt-match.ts'
@@ -62,13 +56,11 @@ export function LanguageMenu() {
 export function LanguageDropdown() {
   const locale = getLocale()
   const links = useLanguageLinks()
-  const ref = useRef<HTMLDetailsElement>(null)
-  useDismissDetails(ref)
   if (links.length === 0) return null
   const label = m.i18n_language()
   const text = LOCALE_AUTONYMS[locale] ?? locale
   return (
-    <details ref={ref} className="group relative">
+    <details data-dismiss className="group relative">
       <summary
         aria-label={`${label} ${text}`}
         className="inline-flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-lg border border-field-border px-3 text-body text-foreground transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2 [&::-webkit-details-marker]:hidden"

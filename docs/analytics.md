@@ -29,13 +29,15 @@
 | `checkout_start` | 浏览器 | 发起结账 |
 | `payment_success` | **服务端** | 验签并提交后的支付事件（含后台重放） |
 
-每个事件都带 `source`、`landing_path`、`locale`、`plan`、`device`，无值时为 `(none)`。
+每个事件都带 `source`、`landing_path`、`locale`、`plan`、`device`、`entry`，无值时为 `(none)`。
+
+`entry` 是漏斗入口。xuanxue 里 `entry=unlock` 标出「未登录点解锁 → 注册 → 回跳生成」这条路径：未登录点解锁的 `unlock_click`、回跳地址带有效详批解锁令牌的 `sign_up`（Google 回调读 OAuth state 的回跳地址，邮箱验证码与密码注册读同源 Referer，令牌经服务端验签，「问 AI」签发的不算），以及登录回跳后自动生成成功的 `generate_success`。在 Plausible 按属性 `entry` 等于 `unlock` 筛选，依次看 `unlock_click`、`sign_up`、`generate_success` 三个目标的转化数。口径从本功能上线日起有效（openspec unlock-login-funnel）。
 
 浏览器统一调用 `trackEvent`（`apps/web/src/features/analytics/track.ts`），类型上不接受 `sign_up` 与 `payment_success`。
 
 xuanxue 详批解锁卡（`features/readings/unlock-card.tsx`）也上报字典事件：显示积分包时记 `paywall_view`，选积分包时记 `checkout_start`（`plan` 为 `credits-<积分数>`），拿到报告 id 时记 `generate_start`，报告完成或失败时记 `generate_success` / `generate_fail`。
 
-工具页另有项目自有事件 `tool_submit`、`result_view`、`block_open`、`tool_link_click`、`optin_submit`、`unlock_click`（`features/tools/events.ts`，载荷只含工具标识、站点、语言与白名单 slug）。它们经 `trackProductEvent` 与字典事件走同一通道和隐私边界；Plausible 下还附带上面五个归因属性。
+工具页另有项目自有事件 `tool_submit`、`result_view`、`block_open`、`tool_link_click`、`optin_submit`、`unlock_click`（`features/tools/events.ts`，载荷只含工具标识、站点、语言与白名单 slug）。它们经 `trackProductEvent` 与字典事件走同一通道和隐私边界；Plausible 下还附带上面六个属性。
 
 媒体任务的终态只在用户停留在详情页时才记录，离开页面后结束的任务不计入 `generate_success` / `generate_fail`。
 
@@ -133,7 +135,7 @@ SSH 或 RPC 不可用时，按以下步骤在 Plausible 实例后台手工开通
 
 1. 为已配置的生产和 staging site ID 分别添加站点。 [添加站点](https://plausible.io/docs/add-website)（2026-12-02 核对）
 2. 在 Goals 中添加 `sign_up`、`upload`、`generate_start`、`generate_success`、`generate_fail`、`paywall_view`、`checkout_start`、`payment_success`。添加后事件目标才会显示在仪表盘。 [目标](https://plausible.io/docs/goal-conversions)（2026-12-02 核对）
-3. 在 Site settings 启用 `source`、`landing_path`、`locale`、`plan`、`device` 五个自定义属性。 [自定义属性](https://plausible.io/docs/custom-props/introduction)（2026-12-02 核对）
+3. 在 Site settings 启用 `source`、`landing_path`、`locale`、`plan`、`device`、`entry` 六个自定义属性。 [自定义属性](https://plausible.io/docs/custom-props/introduction)（2026-12-02 核对）
 
 ### 开关
 
@@ -159,7 +161,8 @@ pvuv 同样由 `check-wrangler-envs` 校验映射格式和环境间 site ID 隔�
 
 - `/llms.txt`：由公开页面清单生成，只列默认语言，门禁校验其中链接属于本站。关闭营销站时不存在。
 - IndexNow：`INDEXNOW_KEY` 配置在 web 运行环境（Cloudflare 用 `wrangler secret put`，selfhost 写 `.env`）和生产部署的 GitHub secret，两处相同。协议要求密钥可公开访问，站点从 `/indexnow.txt` 返回；不要写进仓库。
-- 提交时机：生产发布成功后，`scripts/production/submit-indexnow.mjs` 提交站点地图中的本站地址（xuanxue 两站各提交一次），未配置时跳过，失败只告警。staging 不提交。重要页面单独更新后，可手动运行 `INDEXNOW_KEY=... node scripts/production/submit-indexnow.mjs <站点地址>`。selfhost 发布流程未接入，请手动运行。
+- 提交时机：生产发布只提交这一版新增和内容改过的网址。部署前 `scripts/production/submit-indexnow.mjs snapshot` 记下线上两站站点地图的地址与 lastmod，部署并通过冒烟后 `changed` 读取新站点地图对比，提交新增的地址和 lastmod 变了的地址。没有 lastmod 的地址只在新增时提交。lastmod 只在前后都有日期且不同时算改动，空与有日期互换不算。对比前，部署前快照和部署后读到的站点地图都经过同一个校验：根和每个本站子地图必须是结构正确的 XML，子地图必须是非空的 urlset，每条都有一个本站绝对网址的 `loc`，lastmod 是合法日期，快照文件的结构和类型都符合预期，子地图清单前后逐项一致。任何一处不符合，该站本次提交 0 个，日志写明是哪一份子地图、什么问题。新增或下线语言子地图的那一版因此整站不提交，下一版起恢复对比，不要为此手动全量补交。候选并发打开确认可索引：返回非 200、响应头或 meta robots 含 noindex 的不提交，所以不需要另列排除清单。东方站按族设为 noindex 的页面（生肖配对、塔罗感情子页，`apps/web/src/features/seo/noindex-families.ts`）上线后会移出站点地图并输出 noindex，从那一版起自动不提交；开关上线之前的发版仍可能提交这两族里新增或改过的页面。每站读图、逐页确认和发送共用 90 秒时限，逐页确认给发送留出时间；到时还没发出就记 0，发出后没等到回复记为结果未知。普通修复发版应提交零个或个位数；每站最多 50 个，超出只提交前 50 个并在日志告警，防止误判时又全量推。日志每站固定一行 `indexnow: <域名> result: submitted N URLs (a new, b updated; …)`，未提交时括号里写明哪一步（snapshot、read-after-deploy、compare、check-pages、submit）和原因，提交请求没等到回复时记为 `submission result unknown`；提交成功时另列出地址。未配置密钥时跳过，失败只告警，不挡发版。staging 不提交。
+- 全量提交：`node scripts/production/submit-indexnow.mjs full <站点地址>`（或 `pnpm growth:provision --only indexnow`）提交站点地图里的全部本站地址，只用于新站上线当天补交一次。必应建议避免批量提交，日常发版后不要运行。selfhost 发布流程未接入增量提交，发版前后可手动运行 `snapshot` 与 `changed`。
 - 答案页：`features.guides` 开启后，`apps/web/content/guides/<locale>/<slug>.mdx` 自动预渲染并进入站点地图和 `llms.txt`。frontmatter 必填 `title`、`answer_summary`（置顶结论）、`faq[]`（`q`、`a`，同时生成 FAQ JSON-LD）、`kind`（`how-to` / `is-it-free` / `trends`）、`updatedAt`。示例都是占位文案，上线前替换。
 
 ## 7. Clarity（默认关闭）

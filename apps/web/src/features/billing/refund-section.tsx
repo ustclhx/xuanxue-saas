@@ -58,7 +58,7 @@ export function RefundSection({
   }
   return (
     <section className="grid gap-3 rounded-xl border p-6">
-      <h3 className="font-semibold">{m.refund_title()}</h3>
+      <h2 className="font-semibold">{m.refund_title()}</h2>
       <p>{m.refund_window_notice({ days: page.windowDays })}</p>
       <p>{m.refund_contact_retention_notice()}</p>
       {payments.length > 0 ? (

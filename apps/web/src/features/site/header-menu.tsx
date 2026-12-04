@@ -1,36 +1,14 @@
 import { cn } from '@xuanxue/ui'
-import { type ReactNode, type RefObject, useEffect, useRef } from 'react'
+import type { ReactNode } from 'react'
 
 /** 页头菜单项的统一样式：整行可点，≥ 44px */
 export const headerMenuItem =
   'flex min-h-11 w-full items-center justify-between gap-6 rounded-field px-3 text-left text-body text-ink no-underline transition-colors hover:bg-surface-2 aria-[current=page]:font-medium aria-[current=true]:font-medium'
 
-/** `<details>` 浮层的补充行为：点击外部与 Esc 关闭，Esc 后焦点回到按钮（展开与收起本身不依赖脚本） */
-export function useDismissDetails(ref: RefObject<HTMLDetailsElement | null>) {
-  useEffect(() => {
-    const details = ref.current
-    if (!details) return
-    const onPointerDown = (event: PointerEvent) => {
-      if (details.open && !details.contains(event.target as Node)) details.open = false
-    }
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || !details.open) return
-      details.open = false
-      details.querySelector('summary')?.focus()
-    }
-    document.addEventListener('pointerdown', onPointerDown)
-    document.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown)
-      document.removeEventListener('keydown', onKeyDown)
-    }
-  }, [ref])
-}
-
 /**
  * 页头的下拉菜单与手机导航面板（openspec refresh-visual-system-warm design.md D7）。
  * 用原生 `<details>` 实现：服务端即可输出完整结构，不依赖水合（首页水合推迟到首帧之后）；
- * 点击外部与 Esc 关闭、Esc 后焦点回到按钮由下方监听补充。
+ * 点击外部与 Esc 关闭、Esc 后焦点回到按钮由 header-menu-script.ts 的 <head> 内联脚本补充，水合前同样生效。
  * - `icon`：图标按钮（手机页头的语言、账户、导航）；
  * - `text`：文字加箭头（桌面导航的「排盤工具 ▾」「繁體中文 ▾」）。两者都给时手机显示图标、桌面显示文字。
  * - `wide`：面板占满页头宽度（手机导航面板），需要页头外层是定位容器。
@@ -52,10 +30,8 @@ export function HeaderMenu({
   className?: string
   children: ReactNode
 }) {
-  const ref = useRef<HTMLDetailsElement>(null)
-  useDismissDetails(ref)
   return (
-    <details ref={ref} className={cn('group', !wide && 'relative', className)}>
+    <details data-dismiss className={cn('group', !wide && 'relative', className)}>
       <summary
         // 桌面显示文字时，可访问名称须包含可见文字（WCAG 2.5.3，axe label-content-name-mismatch）：
         // 「語言」菜单在桌面显示「繁體中文」，名称写作「語言 繁體中文」；手机只显示图标，同一名称也成立

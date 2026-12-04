@@ -1,4 +1,7 @@
 {
   "billing_page_daily_claimed_title": "오늘의 크레딧 수령 완료",
-  "billing_page_daily_claimed_desc": "오늘 일일 크레딧 {count}개를 받았습니다."
+  "billing_page_daily_claimed_desc": "오늘 일일 크레딧 {count}개를 받았습니다.",
+  "billing_page_status_active": "사용 중",
+  "billing_page_subscription": "구독",
+  "billing_page_signup": "가입 보너스"
 }

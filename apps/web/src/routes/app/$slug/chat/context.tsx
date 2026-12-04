@@ -25,6 +25,8 @@ export const Route = createFileRoute('/app/$slug/chat/context')({
   staleTime: 0,
   head: ({ matches }) => ({ meta: [{ title: siteTitle(m.app_chat(), matches) }] }),
   component: ContextChatPage,
+  // 正文页头承担页面 h1（与对话页一致，设计规范 §6），侧边栏布局的顶部条不出标题；令牌无效、已过期时正文同样渲染 h1
+  staticData: { shellTitle: false },
 })
 
 function ContextChatPage() {

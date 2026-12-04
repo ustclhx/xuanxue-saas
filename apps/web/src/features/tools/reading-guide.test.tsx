@@ -19,6 +19,7 @@ const offer = (available: boolean): ReadingOffer => ({
   comingSoon: !available,
   chatAvailable: available,
   credits: available ? 100 : 0,
+  freeBonus: 15,
   sections: [],
   sample: '',
   packs: [],

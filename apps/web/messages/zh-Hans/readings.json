@@ -16,7 +16,7 @@
   "readings_unlock_approx": "约 {price}",
   "readings_unlock_cta": "AI 详批 · {credits} 积分",
   "readings_unlock_note": "生成失败不扣积分 · 报告永久保存在你的账户",
-  "readings_unlock_signin_note": "需要先登录，登录后会回到这里并自动开始生成。",
+  "readings_unlock_signin_note": "需要先登录，登录后会回到这里；积分足够时自动开始生成。",
   "readings_unlock_balance": "目前余额：{balance} 积分",
   "readings_unlock_need_credits": "积分不足。选择积分包并完成付款后，会回到这里自动开始生成。",
   "readings_pack_credits": "{credits} 积分",
@@ -53,5 +53,17 @@
   "readings_unlock_or_subscribe": "或订阅每月方案",
   "readings_plan_option": "{name}・每月 {credits} 积分",
   "readings_plan_price": "{price}/月",
-  "readings_plan_note": "每月自动续费，可随时取消；首期积分到账后自动开始生成。"
+  "readings_plan_note": "每月自动续费，可随时取消；首期积分到账后自动开始生成。",
+  "readings_unlock_free_headline": "符合条件的首次注册送 {bonus} 积分，这份免费",
+  "readings_unlock_free_cta": "免费获取",
+  "readings_unlock_free_later": "之后的详批按积分计费",
+  "readings_unlock_free_note": "用 Google 或邮箱注册，符合条件时回到这里自动生成。赠送每个邮箱限一次，部分邮箱域名不参与。",
+  "readings_unlock_signin_title": "获取{title}",
+  "readings_unlock_signin_free": "符合条件的首次注册送 {bonus} 积分（每个邮箱限一次，部分邮箱域名除外），这份免费。",
+  "readings_unlock_signin_bonus": "符合条件的首次注册送 {bonus} 积分（每个邮箱限一次，部分邮箱域名除外）。这份需要 {credits} 积分，完成后回到结果页，积分不足可补充。",
+  "readings_unlock_signin_plain": "注册或登录后回到结果页继续解锁。",
+  "readings_unlock_signin_email": "使用邮箱继续",
+  "readings_unlock_register_hint": "符合条件的首次注册送 {bonus} 积分（每个邮箱限一次，部分邮箱域名除外）。用密码注册需先验证邮箱才会到账；用 Google 或邮箱验证码注册可立即到账。",
+  "readings_unlock_continue": "继续",
+  "readings_unlock_have_account": "已有账号？"
 }

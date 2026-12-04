@@ -25,9 +25,16 @@ import {
   STATUS_LABELS,
   selectSteps,
 } from './lib/steps.mjs'
-import { ENVIRONMENTS, loadTargets, resolveProjectName, TargetConfigError } from './lib/targets.mjs'
+import {
+  ENVIRONMENTS,
+  foreignAppUrlNotice,
+  loadTargets,
+  resolveProjectName,
+  TargetConfigError,
+} from './lib/targets.mjs'
 import { connectDatabase } from './steps/admin-token.mjs'
 import { REGISTRY } from './steps/index.mjs'
+import { dirtyConfigFiles } from './steps/manifest.mjs'
 
 const REPO_ROOT = fileURLToPath(new URL('../..', import.meta.url))
 export const DEFAULT_MANIFEST_DIR = 'test-results/growth'
@@ -232,9 +239,17 @@ export async function run(argv, deps = {}) {
     `growth:provision ${options.apply ? '执行模式' : '计划模式（加 --apply 才写入）'}；项目 ${project}（来源：${projectInfo.source}）；环境 ${options.environments.join('、')}`,
   )
   for (const warning of projectInfo.warnings ?? []) log(`警告：${warning}`)
+  for (const name of options.environments) {
+    const notice = foreignAppUrlNotice(targets.environments?.[name])
+    if (notice) log(`提示：${notice}`)
+  }
+  // 在任何步骤执行之前记下配置文件的未提交改动：pvuv 的 --write-config 会在本次运行中改写它们，
+  // manifest 只认运行前就有的改动（临时配置），不把本次运行自己的写入当成临时改动
+  const configBaseline = options.apply ? await dirtyConfigFiles(root, deps.exec) : undefined
   const ctx = {
     root,
     project,
+    configBaseline,
     targets,
     options,
     environments: options.environments,

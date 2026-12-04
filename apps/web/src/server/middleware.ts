@@ -1,4 +1,4 @@
-import { notFound, redirect } from '@tanstack/react-router'
+import { notFound } from '@tanstack/react-router'
 import { createMiddleware } from '@tanstack/react-start'
 import { getRequest } from '@tanstack/react-start/server'
 import { type FreshSession, requireFreshSession } from '@xuanxue/auth'
@@ -13,6 +13,7 @@ import { z } from 'zod'
 import { assertRealSession } from '../features/admin/impersonation.ts'
 import { readRequestSession } from '../features/i18n/session.server.ts'
 import { requireFeature } from './feature-gates.ts'
+import { buyReturnTo, isLoginRedirect, loginRedirect } from './login-redirect.server.ts'
 import { getWebRuntime } from './runtime.ts'
 import { templateConfig } from './template-config.ts'
 import { resolveDefaultWorkspace, resolveWorkspaceBySlug } from './workspace-context.ts'
@@ -25,11 +26,8 @@ import { resolveDefaultWorkspace, resolveWorkspaceBySlug } from './workspace-con
  * `{ db, user, session, workspace, member }`；`withWorkspace` 已包含 `withSession`。
  */
 
-/** 未登录时跳转的页面（`/login` 由认证页面提供） */
-export const LOGIN_PATH = '/login'
-
 /**
- * 读取会话并注入 `{ db, user, session }`；未登录重定向到 `/login`。
+ * 读取会话并注入 `{ db, user, session }`；未登录经 loginRedirect 转到本站、访客所在语言的登录页。
  * 应用页面按数据库校验有效会话与封禁，防止删号后的缓存 Cookie 触发个人空间补建。
  * Better Auth 的普通会话接口仍使用 Cookie / KV 缓存；空间成员身份由 `withWorkspace` 查库。
  */
@@ -44,11 +42,27 @@ export const withSession = createMiddleware({ type: 'function' }).server(async (
     })
   } catch (error) {
     if (error instanceof AppError && (error.status === 401 || error.status === 403))
-      throw redirect({ href: LOGIN_PATH })
+      throw loginRedirect()
     throw error
   }
   return next({ context: { db, user: result.user, session: result.session } })
 })
+
+/**
+ * `/app` 购买入口（routes/app/index.tsx）：放在 withWorkspace 之前，未登录时把会话中间件的登录跳转换成带回跳的
+ * 同一跳转，登录后回到 `/app?buy=…` 继续结账。`buy`、`returnTo` 来自服务端函数参数，由 buyReturnTo 再校验。
+ */
+export const withBuyLoginReturn = createMiddleware({ type: 'function' }).server(
+  async ({ next, data }) => {
+    try {
+      return await next()
+    } catch (error) {
+      const back = isLoginRedirect(error) ? buyReturnTo(data) : undefined
+      if (back) throw loginRedirect(back)
+      throw error
+    }
+  },
+)
 
 /** 计费等敏感操作必须是真实登录；普通页面仍可供模拟排查。 */
 export const withRealSession = createMiddleware({ type: 'function' })

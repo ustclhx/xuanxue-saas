@@ -4,7 +4,7 @@ import { getRequest } from '@tanstack/react-start/server'
 import { messageText } from '@xuanxue/ai'
 import { createPaymentRuntime } from '@xuanxue/billing'
 import { getCreditBalance } from '@xuanxue/credits'
-import { aiMessage, dbSettingStore, type Reading, reading, scoped, subscription } from '@xuanxue/db'
+import { aiMessage, type Reading, reading, scoped, subscription } from '@xuanxue/db'
 import { AppError } from '@xuanxue/shared'
 import { log } from '@xuanxue/shared/log'
 import { and, desc, eq, inArray, lt, ne, type SQL, sql } from 'drizzle-orm'
@@ -21,15 +21,13 @@ import { displayPrices } from '../marketing/pricing-data.ts'
 import { siteReadingPricing } from '../marketing/reading-pricing.server.ts'
 import { safeReturnPath } from '../site/return-path.ts'
 import { resolveSite } from '../site/site.ts'
-import {
-  loadReadingAvailability,
-  type ReadingAvailabilityDeps,
-  textChatAvailable,
-} from './availability.ts'
+import { loadReadingAvailability, textChatAvailable } from './availability.ts'
 import { readingDefinition, readingEvalPassed, resolveReadingDefinition } from './catalog.ts'
 import { deleteReadingWithContent } from './delete.ts'
 import { finalizeRecordedReading } from './generate.ts'
+import { publicAvailabilityDeps } from './public-deps.server.ts'
 import { SAMPLES_APPROVED } from './samples.ts'
+import { freeSignupBonus } from './signup-offer.ts'
 import { signUnlockToken, unlockPayloadSchema, verifyUnlockToken } from './unlock.ts'
 
 /**
@@ -65,6 +63,8 @@ export interface ReadingOffer {
   /** 「用这个结果问 AI」可用（至少一个文本模型的 Provider 已配置） */
   readonly chatAvailable: boolean
   readonly credits: number
+  /** 注册赠送够付这一份时为赠送额，否则为 0（signup-offer.ts freeSignupBonus）；未登录且大于 0 时卡片写「免费」 */
+  readonly freeBonus: number
   /** 报告章节目录（本语言） */
   readonly sections: readonly string[]
   /** 本语言的样例段落（虚构命盘，人工撰写）；不可用时为空字符串 */
@@ -86,24 +86,12 @@ const UNAVAILABLE: ReadingOffer = {
   comingSoon: false,
   chatAvailable: false,
   credits: 0,
+  freeBonus: 0,
   sections: [],
   sample: '',
   packs: [],
   plans: [],
   viewer: null,
-}
-
-/**
- * 公开页面判定详批可用性的依赖：设置经 KV 缓存，`ai_model` 走允许短暂陈旧的连接
- * （docs/01 §5「模型列表」），无访客时不额外唤醒数据库。
- */
-function publicAvailabilityDeps(): ReadingAvailabilityDeps {
-  const runtime = getWebRuntime()
-  return {
-    settings: { store: dbSettingStore(runtime.db), cache: runtime.cache },
-    db: runtime.publicDb,
-    aiEnv: runtime.ai?.available ? runtime.ai.value.config : null,
-  }
 }
 
 /** 平台管理员可在 `enabled` 关闭时实测详批；未登录或读取失败一律视为非管理员。 */
@@ -230,6 +218,7 @@ export const getReadingOffer = createServerFn({ method: 'GET' })
         comingSoon: false,
         chatAvailable,
         credits: status.config.credits,
+        freeBonus: freeSignupBonus(status.config.credits),
         // 章节目录随运行时设置选定的提示词版本变化
         sections: (
           resolveReadingDefinition(definition.kind, data.locale, status.config.promptVersion) ??
@@ -269,7 +258,7 @@ export const getReadingPricing = createServerFn({ method: 'GET' })
 
 /** 签发意图令牌；`returnTo` 只接受本站结果页路径 */
 export const createReadingUnlock = createServerFn({ method: 'POST' })
-  .validator(unlockPayloadSchema.pick({ kind: true, share: true, returnTo: true }))
+  .validator(unlockPayloadSchema.pick({ kind: true, share: true, returnTo: true, intent: true }))
   .handler(async ({ data }) => {
     const returnTo = safeReturnPath(data.returnTo, templateConfig.i18n.locales)
     if (!readingDefinition(data.kind) || !returnTo || returnTo.includes('?'))

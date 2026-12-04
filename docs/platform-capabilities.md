@@ -46,7 +46,7 @@ CF `cloudflareTransactionalEnqueue()` 返回 available:false。`requireCapabilit
 
 `createCloudflareScheduler` 接收 Wrangler 已部署的 crons，注册仅接受 UTC + missedRun:skip。任意时区、once 补跑或未部署 cron 均明确拒绝。相同 cron 可注册不同 id 的独立任务，scheduled handler 用原 controller.scheduledTime 生成 scheduledAt，allSettled 保证一项失败不阻止其他项；成功时间由既有业务心跳写库，适配器不伪造 lastCronAt。`createCloudflareTaskHealth` 组合明确传入的队列探测与 scheduler.health；CF 没有原生队列 ping，不假装验证消费者就绪。
 
-当前 jobs 的五条 UTC triggers 保持原配置和分派：
+当前 jobs 的六条 UTC triggers（项目在模板五条之外加了 `30 5 * * *`）：
 
 | Cron | 既有分派 |
 | --- | --- |
@@ -55,6 +55,7 @@ CF `cloudflareTransactionalEnqueue()` 返回 available:false。`requireCapabilit
 | `0 * * * *` | 每小时计费维护 |
 | `*/10 * * * *` | 计费补偿与文件清理，独立执行 |
 | `0 4 * * *` | 每日计费维护 |
+| `30 5 * * *` | PayPal 已扣款未入账的每日只读检查（项目扩展，单独触发，见 [05-billing](05-billing.md)） |
 
 ## 导入边界
 

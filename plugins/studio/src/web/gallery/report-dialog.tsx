@@ -3,6 +3,7 @@
 
 import { useTurnstile } from '@web/features/auth/turnstile.tsx'
 import { m } from '@web/paraglide/messages.js'
+import { getLocale, localizeHref } from '@web/paraglide/runtime.js'
 import {
   Button,
   Dialog,
@@ -42,14 +43,18 @@ function reasonLabel(reason: ReportReason) {
   }
 }
 
-export type ReportOutcome = 'ok' | 'turnstile' | 'rate-limited' | 'failed'
+export type ReportOutcome = 'ok' | 'turnstile' | 'unavailable' | 'rate-limited' | 'failed'
 
-/** 举报接口的结果分类：人机验证失败（403 TURNSTILE_FAILED）、限流（429）与其他失败 */
+/**
+ * 举报接口的结果分类：人机验证失败（403 TURNSTILE_FAILED）、验证服务暂时不可用
+ * （503 TURNSTILE_UNAVAILABLE）、限流（429）与其他失败
+ */
 export async function reportOutcome(response: Response): Promise<ReportOutcome> {
   if (response.ok) return 'ok'
   if (response.status === 429) return 'rate-limited'
   const body = (await response.json().catch(() => null)) as { error?: { code?: string } } | null
   if (body?.error?.code === 'TURNSTILE_FAILED') return 'turnstile'
+  if (response.status === 503 && body?.error?.code === 'TURNSTILE_UNAVAILABLE') return 'unavailable'
   return 'failed'
 }
 
@@ -149,7 +154,11 @@ function ReportForm({
         body: JSON.stringify({ workId, reason, ...(note.trim() && { note: note.trim() }) }),
       })
       const result = await reportOutcome(response)
-      if (result === 'turnstile' && context.signedIn) {
+      // 已登录用户不经人机验证；收到人机验证相关错误说明会话已失效。
+      // unavailable 在这里基本走不到：已登录时不渲染小组件、请求不带令牌，会话失效后服务端
+      // 按匿名处理，缺令牌在调用 siteverify 之前就判为 403 TURNSTILE_FAILED，不会得到 503。
+      // 仍一并处理，免得将来令牌来源变化时把用户留在一个无法完成验证的对话框里。
+      if ((result === 'turnstile' || result === 'unavailable') && context.signedIn) {
         onSessionLost()
         return
       }
@@ -180,11 +189,13 @@ function ReportForm({
   const error =
     outcome === 'turnstile'
       ? m.studio_report_turnstile_required()
-      : outcome === 'rate-limited'
-        ? m.studio_report_rate_limited()
-        : outcome === 'failed'
-          ? m.studio_report_failed()
-          : null
+      : outcome === 'unavailable'
+        ? m.studio_report_turnstile_unavailable()
+        : outcome === 'rate-limited'
+          ? m.studio_report_rate_limited()
+          : outcome === 'failed'
+            ? m.studio_report_failed()
+            : null
 
   return (
     <form
@@ -270,7 +281,10 @@ export function ReportDialog({
   const close = () => onOpenChange(false)
   const anonymousClosed = context && !context.signedIn && !context.turnstileSiteKey
   const loginHref = () =>
-    `/login?redirect=${encodeURIComponent(typeof window === 'undefined' ? '/gallery' : window.location.pathname)}`
+    localizeHref(
+      `/login?redirect=${encodeURIComponent(typeof window === 'undefined' ? '/gallery' : window.location.pathname)}`,
+      { locale: getLocale() },
+    )
 
   return (
     <Shell open={open} onOpenChange={onOpenChange}>

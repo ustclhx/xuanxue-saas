@@ -12,6 +12,7 @@ export {
   type PayPalProviderOptions,
   type PayPalTokenCache,
 } from './paypal/index.ts'
+export * from './paypal-unrecorded.ts'
 export * from './pipeline.ts'
 export type {
   CheckoutInput,

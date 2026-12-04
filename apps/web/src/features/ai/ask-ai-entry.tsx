@@ -68,7 +68,8 @@ export function AskAiEntry({ kind, request }: { kind: string; request: UnlockReq
       // 回跳后自动继续时仍未登录（会话已失效）：不再循环跳转，由用户重新点击
       if (link.status === 'login' && share) {
         const { token } = await createReadingUnlock({
-          data: { kind, share: { ...share }, returnTo },
+          // 标为对话意图：登录页不显示「免费获取详批」的注册说明（openspec unlock-login-funnel 决策 4）
+          data: { kind, share: { ...share }, returnTo, intent: 'chat' },
         })
         savePending({ token, kind, input })
         const redirect = unlockReturnPath(returnTo, token)

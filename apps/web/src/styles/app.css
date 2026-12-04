@@ -50,3 +50,9 @@
 @utility pb-floating-stack {
   padding-bottom: calc(var(--floating-stack-height, 0px) + 1rem);
 }
+
+/* 日文按短语断行（解锁卡免费主文案，openspec unlock-login-funnel）：避免在片假名词中间断开（如「15ク / レジット」）。
+   不支持 auto-phrase 的浏览器忽略此声明、保持默认断行；韩语用 break-keep，中文不加 */
+@utility break-phrase {
+  word-break: auto-phrase;
+}

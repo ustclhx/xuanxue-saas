@@ -53,6 +53,7 @@ vi.mock('@tanstack/react-router', () => ({
   useRouterState: () => undefined,
 }))
 
+import { AppShellBarContext } from '../app-shell/bar.tsx'
 import { ChatPage } from './chat-page.tsx'
 
 const model: PickerModel = {
@@ -128,6 +129,36 @@ describe('没有可用模型', () => {
     cleanup()
     renderPage()
     expect(input()).toBeTruthy()
+  })
+})
+
+describe('页面标题', () => {
+  it('对话标题在两种布局下都是唯一的 h1，按工具行内容标题取 subtitle 半粗、单行截断', () => {
+    renderPage()
+    const [topbar] = screen.getAllByRole('heading', { level: 1 })
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    expect(topbar?.textContent).toBe('Test')
+    expect(topbar?.className).toContain('text-subtitle')
+    expect(topbar?.className).toContain('font-semibold')
+    expect(topbar?.className).not.toContain('text-heading-lg')
+    expect(topbar?.className).toContain('truncate')
+    cleanup()
+    render(
+      <AppShellBarContext.Provider value={{ title: null, actions: null, progress: null }}>
+        <ChatPage
+          slug="personal"
+          conversation={{ id: 'c', title: 'Test' }}
+          storedMessages={[]}
+          models={[model]}
+          readOnly={false}
+        />
+      </AppShellBarContext.Provider>,
+    )
+    const [inShell] = screen.getAllByRole('heading', { level: 1 })
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    expect(inShell?.className).toContain('text-subtitle')
+    expect(inShell?.className).toContain('font-semibold')
+    expect(inShell?.className).toContain('truncate')
   })
 })
 

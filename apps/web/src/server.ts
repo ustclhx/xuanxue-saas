@@ -46,6 +46,7 @@ import { gateLocaleRequest } from './features/i18n/gate.ts'
 import { localizeRequest } from './features/i18n/request.server.ts'
 import { createPluginAiWorkflow, runPluginFetch } from './features/plugins/extensions.ts'
 import { workspaceContentDeletionStep } from './features/readings/deletion.server.ts'
+import { unlockSignupEntry } from './features/readings/unlock-entry.server.ts'
 import { responseRobotsTag } from './features/seo/robots-header.ts'
 import { gateSiteRequest } from './features/site/gate.ts'
 import { accountSiteOf, siteHosts } from './features/site/site.ts'
@@ -308,6 +309,7 @@ function createCloudflareWebRuntime(
         db,
         queue: env.EVENTS_QUEUE && createCloudflareQueue(env.EVENTS_QUEUE),
         clientIp: requestMeta.clientIp,
+        entry: (headers) => unlockSignupEntry(config.BETTER_AUTH_SECRET, headers),
       }),
       beforeUserCreate: async (user, headers) => {
         try {

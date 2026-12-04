@@ -37,6 +37,7 @@ const offer = (balance: number): ReadingOffer => ({
   comingSoon: false,
   chatAvailable: true,
   credits: 100,
+  freeBonus: 0,
   sections: ['Overview'],
   sample: 'A fictional sample paragraph.',
   packs: [{ planPriceId: 'price', provider: 'paypal', credits: 100, amount: 199, currency: 'USD' }],
@@ -213,12 +214,238 @@ describe('解锁卡埋点', () => {
       'unlock_click',
       expect.objectContaining({ tool: KIND, locale: 'en' }),
     )
+    // 已登录的点击不计入「从解锁来」的漏斗
+    expect(vi.mocked(trackProductEvent).mock.calls[0]?.[1]).not.toHaveProperty('entry')
     expect(trackEvent).toHaveBeenCalledWith('paywall_view')
     expect(trackEvent).not.toHaveBeenCalledWith('generate_start')
 
     const pack = container.querySelector('[data-testid="reading-pack"]') as HTMLButtonElement
     await act(async () => pack.click())
     expect(trackEvent).toHaveBeenCalledWith('checkout_start', { plan: 'credits-100' })
+  })
+})
+
+describe('登录回跳后生成成功的 entry（unlock-login-funnel）', () => {
+  const stream = () =>
+    fetchMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'x-reading-id': 'r1' }),
+      body: new ReadableStream({
+        start(controller) {
+          controller.enqueue(
+            new TextEncoder().encode(
+              'data: {"type":"text-delta","id":"t","delta":"Text"}\n\ndata: {"type":"finish"}\n\n',
+            ),
+          )
+          controller.close()
+        },
+      }),
+    })
+
+  beforeEach(() => {
+    vi.mocked(trackEvent).mockClear()
+    vi.mocked(getReading).mockResolvedValue({ status: 'ready', content: 'Text' } as never)
+    balance = 100
+    stream()
+  })
+
+  it('登录回跳（没有 checkout 参数）自动生成成功时带 entry=unlock', async () => {
+    window.history.replaceState(null, '', '/?unlock=tok')
+    await mount()
+    await advance(0)
+    expect(trackEvent).toHaveBeenCalledWith('generate_success', { entry: 'unlock' })
+  })
+
+  // 组件挂载时报价还是空值：回跳生成须用刚读到的报价去确认报告状态（审查 r1）
+  it('登录回跳后输出部分正文再失败：记 generate_fail，不记成功', async () => {
+    window.history.replaceState(null, '', '/?unlock=tok')
+    vi.mocked(getReading).mockResolvedValue({ status: 'failed', content: null } as never)
+    fetchMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'x-reading-id': 'r1' }),
+      body: new ReadableStream({
+        start(controller) {
+          controller.enqueue(
+            new TextEncoder().encode(
+              'data: {"type":"text-delta","id":"t","delta":"Partial"}\n\ndata: {"type":"error","errorText":"x"}\n\n',
+            ),
+          )
+          controller.close()
+        },
+      }),
+    })
+    await mount()
+    await advance(0)
+    expect(trackEvent).toHaveBeenCalledWith('generate_fail')
+    expect(trackEvent).not.toHaveBeenCalledWith('generate_success', expect.anything())
+    expect(vi.mocked(getReading).mock.calls[0]?.[0]).toEqual({ data: { slug: 'me', id: 'r1' } })
+  })
+
+  it('流中途出错且读不到保存状态：不记成功', async () => {
+    window.history.replaceState(null, '', '/?unlock=tok')
+    vi.mocked(getReading).mockRejectedValue(new Error('offline'))
+    fetchMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'x-reading-id': 'r1' }),
+      body: new ReadableStream({
+        start(controller) {
+          controller.enqueue(
+            new TextEncoder().encode(
+              'data: {"type":"text-delta","id":"t","delta":"Partial"}\n\ndata: {"type":"error","errorText":"x"}\n\n',
+            ),
+          )
+          controller.close()
+        },
+      }),
+    })
+    await mount()
+    await advance(0)
+    expect(trackEvent).toHaveBeenCalledWith('generate_fail')
+    expect(trackEvent).not.toHaveBeenCalledWith('generate_success', expect.anything())
+  })
+
+  // 审查 r2：没有错误帧、但保存状态不是 ready（读取失败、仍在生成即截断）时不算成功
+  const partialStream = () =>
+    fetchMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'x-reading-id': 'r1' }),
+      body: new ReadableStream({
+        start(controller) {
+          controller.enqueue(
+            new TextEncoder().encode('data: {"type":"text-delta","id":"t","delta":"Partial"}\n\n'),
+          )
+          controller.close()
+        },
+      }),
+    })
+
+  it('部分正文、流无错误帧但读不到保存状态：不记成功', async () => {
+    window.history.replaceState(null, '', '/?unlock=tok')
+    vi.mocked(getReading).mockRejectedValue(new Error('offline'))
+    partialStream()
+    await mount()
+    await advance(0)
+    expect(trackEvent).not.toHaveBeenCalledWith('generate_success', expect.anything())
+  })
+
+  it('输出截断、保存状态一直是 generating：不记成功', async () => {
+    window.history.replaceState(null, '', '/?unlock=tok')
+    vi.mocked(getReading).mockResolvedValue({ status: 'generating', content: null } as never)
+    partialStream()
+    await mount()
+    await advance(10_000)
+    expect(trackEvent).not.toHaveBeenCalledWith('generate_success', expect.anything())
+  })
+
+  it('支付回跳生成成功时不带 entry', async () => {
+    await mount()
+    await advance(0)
+    expect(trackEvent).toHaveBeenCalledWith('generate_success', {})
+  })
+})
+
+describe('未登录访客的注册赠送说明（unlock-login-funnel）', () => {
+  beforeEach(() => {
+    window.history.replaceState(null, '', '/')
+    window.sessionStorage.clear()
+    vi.mocked(trackProductEvent).mockClear()
+    vi.mocked(createReadingUnlock).mockResolvedValue({ token: 'tok' } as never)
+  })
+
+  const withOffer = (patch: Partial<ReadingOffer>) =>
+    vi.mocked(getReadingOffer).mockImplementation(async () => ({ ...offer(0), ...patch }))
+  // 免费主文案紧挨在价格行之前（首页脚本预算紧，不另加测试标记）
+  const headline = () => {
+    const previous = container.querySelector(
+      '[data-testid="reading-price"]',
+    )?.previousElementSibling
+    return previous?.classList.contains('text-subtitle') ? previous : null
+  }
+  const text = () => container.querySelector('[data-testid="reading-unlock"]')?.textContent ?? ''
+
+  it('赠送够付：主文案写赠送与免费，按钮「免费获取」，价格仍在按钮之前可见', async () => {
+    withOffer({ viewer: null, credits: 10, freeBonus: 15 })
+    await mount()
+    // 免费说明的文案按需加载（free-copy.ts）
+    await act(() => vi.dynamicImportSettled())
+    // 破折号前是不换行空格，折行时留在上一行行尾
+    expect(headline()?.textContent).toBe(
+      'Eligible first sign\u2011ups get 15 credits\u00a0— so this reading is free',
+    )
+    expect(container.querySelector('[data-testid="reading-price"]')?.textContent).toContain(
+      '10 credits $0.20\u00a0· Future readings use credits',
+    )
+    expect(button().textContent).toBe('Get it free')
+    const price = container.querySelector('[data-testid="reading-price"]')
+    expect(price?.textContent).toContain('10 credits')
+    expect(price?.textContent).toContain('Future readings use credits')
+    expect(
+      Boolean(price && price.compareDocumentPosition(button()) & Node.DOCUMENT_POSITION_FOLLOWING),
+    ).toBe(true)
+  })
+
+  // keep-all 只给韩语：日文、中文加了会整句不换行而溢出（第三轮截图日文主文案溢出）
+  it('主文案只在韩语加 break-keep', async () => {
+    for (const [lang, keep] of [
+      ['ko', true],
+      ['ja', false],
+      ['zh-Hans', false],
+    ] as const) {
+      locale = lang
+      withOffer({ viewer: null, credits: 10, freeBonus: 15 })
+      await mount()
+      await act(() => vi.dynamicImportSettled())
+      expect(headline()?.classList.contains('break-keep'), lang).toBe(keep)
+      // 日文按短语断行（片假名词不在中间断开）
+      expect(headline()?.classList.contains('break-phrase'), lang).toBe(lang === 'ja')
+    }
+  })
+
+  it('价格高于赠送（后台调价）：不出现免费，与原样一致', async () => {
+    withOffer({ viewer: null, credits: 16, freeBonus: 0 })
+    await mount()
+    // 免费说明的文案按需加载（free-copy.ts）
+    await act(() => vi.dynamicImportSettled())
+    expect(headline()).toBeNull()
+    expect(text()).not.toMatch(/free/i)
+    expect(button().textContent).toBe('AI reading · 16 credits')
+  })
+
+  it('没有注册赠送时不出现免费', async () => {
+    withOffer({ viewer: null, credits: 10, freeBonus: 0 })
+    await mount()
+    // 免费说明的文案按需加载（free-copy.ts）
+    await act(() => vi.dynamicImportSettled())
+    expect(headline()).toBeNull()
+    expect(text()).not.toMatch(/free/i)
+  })
+
+  it('已登录（含积分不足）看到原样', async () => {
+    withOffer({ credits: 10, freeBonus: 15 })
+    await mount()
+    // 免费说明的文案按需加载（free-copy.ts）
+    await act(() => vi.dynamicImportSettled())
+    expect(headline()).toBeNull()
+    expect(button().textContent).toBe('AI reading · 10 credits')
+    expect(text()).not.toMatch(/free/i)
+  })
+
+  it('未登录点击记录 unlock_click 带 entry=unlock', async () => {
+    withOffer({ viewer: null, credits: 10, freeBonus: 15 })
+    const assign = vi.fn()
+    vi.stubGlobal('location', { ...window.location, assign, pathname: '/', search: '' })
+    await mount()
+    // 免费说明的文案按需加载（free-copy.ts）
+    await act(() => vi.dynamicImportSettled())
+    await act(async () => button().click())
+    expect(trackProductEvent).toHaveBeenCalledWith(
+      'unlock_click',
+      expect.objectContaining({ tool: KIND, entry: 'unlock' }),
+    )
   })
 })
 

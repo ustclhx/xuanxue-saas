@@ -32,6 +32,7 @@ import { runDeletionCleanup } from './cron/deletion-cleanup.ts'
 import { runFilesCleanup } from './cron/files-cleanup.ts'
 import { HEARTBEAT_CRON, runHeartbeat } from './cron/heartbeat.ts'
 import { runMetricsDaily } from './cron/metrics-daily.ts'
+import { PAYPAL_UNRECORDED_CRON, runPayPalUnrecordedScan } from './cron/paypal-unrecorded.ts'
 import { runWorkspaceCleanup, WORKSPACE_CLEANUP_CRON } from './cron/workspace-cleanup.ts'
 import type { JobsPluginModule, PluginCronGroup } from './plugins/module.ts'
 import { pluginCronTasks, pluginQueueHandler } from './plugins/register.ts'
@@ -111,12 +112,14 @@ export const CRON_TASK_GROUPS = {
     [BILLING_HOURLY_CRON, [BILLING_HOURLY_CRON]],
     [BILLING_RETRY_CRON, [BILLING_RETRY_CRON]],
     [BILLING_DAILY_CRON, [BILLING_DAILY_CRON]],
+    [PAYPAL_UNRECORDED_CRON, [PAYPAL_UNRECORDED_CRON]],
   ]),
   reduced: new Map<string, readonly [string, ...string[]]>([
     ['*/30 * * * *', [HEARTBEAT_CRON, BILLING_RETRY_CRON]],
     [WORKSPACE_CLEANUP_CRON, [WORKSPACE_CLEANUP_CRON]],
     [BILLING_HOURLY_CRON, [BILLING_HOURLY_CRON]],
     [BILLING_DAILY_CRON, [BILLING_DAILY_CRON]],
+    [PAYPAL_UNRECORDED_CRON, [PAYPAL_UNRECORDED_CRON]],
   ]),
 }
 
@@ -131,6 +134,7 @@ export function registerJobsSchedules(
     ['jobs-billing-hourly-v1', BILLING_HOURLY_CRON],
     ['jobs-ten-minute-maintenance-v1', BILLING_RETRY_CRON],
     ['jobs-billing-daily-v1', BILLING_DAILY_CRON],
+    ['jobs-paypal-unrecorded-v1', PAYPAL_UNRECORDED_CRON],
   ] as const) {
     if (
       options.features &&
@@ -139,6 +143,7 @@ export function registerJobsSchedules(
       (cron === BILLING_HOURLY_CRON || cron === BILLING_DAILY_CRON)
     )
       continue
+    if (options.features && !options.features.billing && cron === PAYPAL_UNRECORDED_CRON) continue
     scheduler.register({ id, cron, timeZone: 'UTC', missedRun: 'skip' }, ({ scheduledAt }) =>
       withLogContext({ requestId: newRequestId(), cron }, () =>
         runJobsSchedule(cron, scheduledAt, context, options),
@@ -245,6 +250,9 @@ const CORE_RUNNERS: Record<CoreJobId, (run: CoreRun) => Promise<unknown>> = {
   'workspace-maintenance': ({ context }) => runWorkspaceCleanup(context),
   'admin-confirmations-cleanup': ({ context }) => runAdminConfirmationsCleanup(context),
   'metrics-daily': ({ context, scheduledAt }) => runMetricsDaily(context, scheduledAt.getTime()),
+  'paypal-unrecorded-scan': async ({ context, options }) => {
+    if (!options.features || options.features.billing) return runPayPalUnrecordedScan(context)
+  },
 }
 
 /** 多任务组：组内任务独立执行，任一失败仍等待其余完成，并让本次 Cron 标记为失败 */

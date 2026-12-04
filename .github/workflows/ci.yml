@@ -113,6 +113,9 @@ jobs:
       # canonical 指向自身、hreflang 完整互指且只有一条 x-default、html lang 正确、无语言 Cookie、站点地图 = 可索引页面
       - name: Check multilingual SEO rules
         run: pnpm --filter @xuanxue/web check:i18n-seo
+      # 站外引用的旧地址逐条请求（同一份构建产物）：有对应页的一次 301 后 200，没有的直接 404（features/site/legacy-paths.ts）
+      - name: Check legacy external addresses
+        run: pnpm --filter @xuanxue/web check:legacy-paths
 
   # pnpm test 拆成两个 job：web 的 vitest 最慢，且它与 jobs 共享 jobs.lastCronAt 键而在同一库中串行；
   # 各用独立的临时 Postgres 后可以并行。两个 job 合起来仍是 turbo run test 的全部任务。
@@ -206,7 +209,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.mode == 'full'
     runs-on: ubuntu-latest
-    # 正常约 2–3 分钟；留出 apt 镜像偶发缓慢的余量，单步再设上限避免挂死占满整个 job。
+    # 准备约 3 分钟、冒烟约 5 分钟；留出 apt 镜像偶发缓慢的余量。上限顺序：Playwright 8 < 冒烟步骤 10 < job 16 分钟
     timeout-minutes: 16
     services:
       postgres:
@@ -233,8 +236,9 @@ jobs:
         with:
           database: xuanxue_ci_e2e
       - name: Run local e2e smoke
+        timeout-minutes: 10
         run: pnpm --filter @xuanxue/web test:e2e:smoke
-      # 只上传 HTML report；冒烟配置禁用 trace、video 和 screenshot，不上传服务器日志。
+      # 只上传 HTML report；冒烟配置禁用 trace、video 和 screenshot（只有 smoke-theme-nav 失败时保留 trace，只含公开页），不上传服务器日志。
       - uses: actions/upload-artifact@v6
         if: failure()
         with:

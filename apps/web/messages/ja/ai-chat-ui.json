@@ -78,5 +78,15 @@
   "chat_ui_unit_second": "秒",
   "chat_ui_not_found_title": "会話が見つかりません",
   "chat_ui_not_found_body": "この会話は存在しないか、アクセス権がありません。",
-  "chat_ui_back_to_chats": "チャット一覧に戻る"
+  "chat_ui_back_to_chats": "チャット一覧に戻る",
+  "chat_ui_chats": "チャット",
+  "chat_ui_list_label": "会話",
+  "chat_ui_list_empty": "会話はまだありません。",
+  "chat_ui_archived_label": "アーカイブ済みの会話",
+  "chat_ui_archived": "アーカイブ済み",
+  "chat_ui_rename": "名前を変更",
+  "chat_ui_rename_label": "{name}の名前を変更",
+  "chat_ui_title_label": "会話のタイトル",
+  "chat_ui_save": "保存",
+  "chat_ui_unarchive": "アーカイブを解除"
 }
