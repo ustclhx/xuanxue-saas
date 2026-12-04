@@ -34,67 +34,172 @@ const reason = (error) =>
         : error.message
       : 'unknown'
 
-/**
- * 解析一份站点地图并确认完整：根元素必须是 urlset 或 sitemapindex 且正常闭合，
- * 每个 <url>/<sitemap> 条目都有 <loc>。HTTP 200 的错误页、被截断的 XML 都会被拒绝。
- */
-export function parseSitemap(xml, source) {
-  const body = xml.trim().replace(/^<\?xml[^>]*\?>\s*/i, '')
-  const root = body.match(/^<(urlset|sitemapindex)\b/i)?.[1]?.toLowerCase()
-  if (!root) throw new Error(`${source} is not a sitemap`)
-  if (!new RegExp(`</${root}>$`, 'i').test(body)) throw new Error(`${source} is incomplete`)
-  const tag = root === 'urlset' ? 'url' : 'sitemap'
-  const opened = body.match(new RegExp(`<${tag}\\b`, 'gi'))?.length ?? 0
-  const entries = [...body.matchAll(new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)</${tag}>`, 'gi'))].map(
-    ([, entry]) => ({
-      loc: entry.match(/<loc>\s*([^<\s]+)\s*<\/loc>/i)?.[1],
-      lastmod: entry.match(/<lastmod>\s*([^<\s]+)\s*<\/lastmod>/i)?.[1] ?? '',
-    }),
-  )
-  if (entries.length !== opened || entries.some((entry) => !entry.loc))
-    throw new Error(`${source} has malformed entries`)
-  return { index: root === 'sitemapindex', entries }
+const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
+const LASTMOD = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2}))?$/
+
+/** 解码字符引用（&#105; &#x69; &amp; 等）；strict 时遇到无法解码的 & 抛错（XML 不允许裸 &） */
+function decode(text, strict = false) {
+  return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);?/gi, (raw, ref) => {
+    if (ref[0] === '#') {
+      const code =
+        ref[1] === 'x' || ref[1] === 'X' ? Number.parseInt(ref.slice(2), 16) : Number(ref.slice(1))
+      return Number.isInteger(code) && code > 0 && code <= 0x10ffff
+        ? String.fromCodePoint(code)
+        : raw
+    }
+    if (ref.toLowerCase() in ENTITIES && (!strict || raw.endsWith(';')))
+      return ENTITIES[ref.toLowerCase()]
+    if (strict) throw new Error(`invalid character reference ${raw}`)
+    return raw
+  })
+}
+
+const TOKEN =
+  /<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<!\[CDATA\[([\s\S]*?)\]\]>|<(\/?)([A-Za-z_][\w:.-]*)((?:\s+[^\s=/>]+\s*=\s*(?:"[^"<]*"|'[^'<]*'))*)\s*(\/?)>|([^<]+)|</y
+
+/** 严格解析 XML 为元素树：标签必须成对且层级正确，只有一个根，根外不得有文本；任何不符抛错 */
+export function parseXml(xml) {
+  const top = { name: '#document', children: [], text: '' }
+  const stack = [top]
+  let root
+  let position = 0
+  while (position < xml.length) {
+    TOKEN.lastIndex = position
+    const match = TOKEN.exec(xml)
+    if (!match) throw new Error('malformed markup')
+    position = TOKEN.lastIndex
+    const [raw, cdata, closing, name, , selfClosing, text] = match
+    const current = stack.at(-1)
+    if (raw.startsWith('<!--') || raw.startsWith('<?')) continue
+    if (cdata !== undefined || text !== undefined) {
+      const value = cdata ?? decode(text, true)
+      if (current === top) {
+        if (value.trim()) throw new Error('text outside the root element')
+      } else current.text += value
+      continue
+    }
+    if (!name) throw new Error('malformed markup')
+    if (closing) {
+      if (current.name !== name) throw new Error(`unexpected </${name}>`)
+      stack.pop()
+      continue
+    }
+    if (current === top && root) throw new Error('more than one root element')
+    const element = { name, children: [], text: '' }
+    current.children.push(element)
+    if (current === top) root = element
+    if (!selfClosing) stack.push(element)
+  }
+  if (stack.length !== 1) throw new Error(`<${stack.at(-1).name}> is not closed`)
+  if (!root) throw new Error('no root element')
+  return root
+}
+
+const local = (name) => name.split(':').at(-1)
+const absolute = (value) => {
+  if (!URL.canParse(value)) return undefined
+  const url = new URL(value)
+  return /^https?:$/.test(url.protocol) ? url : undefined
 }
 
 /**
- * 读取本站站点地图（索引则展开本站全部子地图），返回 { children, urls }：
- * children 为本站子地图地址（排序后），urls 为 { 地址: lastmod }，没有 lastmod 的记为空串。
- * 根或任一本站子地图读取失败、不完整，整体抛错。
+ * 解析并校验一份站点地图：expect 为 'urlset'（子地图）或 'any'（根）。
+ * urlset 至少一条 <url>，每条恰好一个绝对网址的 <loc>、最多一个合法日期的 <lastmod>；
+ * sitemapindex 至少一条 <sitemap>，每条恰好一个绝对网址的 <loc>。HTTP 200 的错误页、截断、空图都会被拒绝。
+ */
+export function parseSitemap(xml, source, expect = 'any') {
+  let root
+  try {
+    root = parseXml(xml)
+  } catch (error) {
+    throw new Error(`${source} is not a complete sitemap (${error.message})`)
+  }
+  const kind = root.name
+  if (kind !== 'urlset' && (kind !== 'sitemapindex' || expect === 'urlset'))
+    throw new Error(`${source} is not a ${expect === 'urlset' ? 'urlset' : 'sitemap'} (<${kind}>)`)
+  const item = kind === 'urlset' ? 'url' : 'sitemap'
+  if (root.text.trim()) throw new Error(`${source} has stray text`)
+  if (!root.children.length) throw new Error(`${source} is empty`)
+  const entries = root.children.map((entry, index) => {
+    const where = `${source} entry ${index + 1}`
+    if (entry.name !== item) throw new Error(`${where} is <${entry.name}>, expected <${item}>`)
+    if (entry.text.trim()) throw new Error(`${where} has stray text`)
+    const locs = entry.children.filter((child) => child.name === 'loc')
+    const lastmods = entry.children.filter((child) => child.name === 'lastmod')
+    if (locs.length !== 1 || lastmods.length > 1)
+      throw new Error(`${where} needs exactly one <loc>`)
+    for (const leaf of [...locs, ...lastmods])
+      if (leaf.children.length) throw new Error(`${where} <${leaf.name}> has child elements`)
+    const loc = locs[0].text.trim()
+    if (!absolute(loc)) throw new Error(`${where} <loc> is not an absolute URL`)
+    const lastmod = lastmods[0]?.text.trim() ?? ''
+    if (lastmod && !LASTMOD.test(lastmod)) throw new Error(`${where} <lastmod> is not a date`)
+    if (entry.children.some((child) => local(child.name) === 'loc' && child.name !== 'loc'))
+      throw new Error(`${where} has an unexpected <loc>`)
+    return { loc, lastmod }
+  })
+  return { index: kind === 'sitemapindex', entries }
+}
+
+/**
+ * 读取本站站点地图（索引则展开本站全部子地图，子地图必须是 urlset），返回 { children, urls }：
+ * children 为本站子地图地址（排序去重），urls 为 { 地址: lastmod }，没有 lastmod 的记为空串。
+ * 根或任一本站子地图读取失败、不完整，整体抛错并写明是哪一份。
  */
 export async function readSitemap({ baseUrl, fetchImpl = fetch, signal }) {
   const { origin } = new URL(baseUrl)
-  const sameSite = (url) => URL.canParse(url) && new URL(url).origin === origin
-  const read = async (url) => {
-    const response = await fetchImpl(url, { signal: signal ?? AbortSignal.timeout(TIMEOUT) })
+  const sameSite = (url) => absolute(url)?.origin === origin
+  const read = async (url, expect) => {
     const path = new URL(url).pathname
+    const response = await fetchImpl(url, { signal: signal ?? AbortSignal.timeout(TIMEOUT) })
     if (!response.ok) throw new Error(`${path} status ${response.status}`)
-    return parseSitemap(await response.text(), path)
+    return parseSitemap(await response.text(), path, expect)
   }
-  const root = await read(`${origin}/sitemap.xml`)
+  const root = await read(`${origin}/sitemap.xml`, 'any')
   const children = root.index
     ? [...new Set(root.entries.map((entry) => entry.loc).filter(sameSite))].sort()
     : []
   if (root.index && !children.length)
     throw new Error('sitemap index lists no sitemaps on this site')
   const pages = root.index
-    ? (await Promise.all(children.map(read))).flatMap((child) => child.entries)
+    ? (await Promise.all(children.map((child) => read(child, 'urlset')))).flatMap(
+        (child) => child.entries,
+      )
     : root.entries
   const urls = {}
   for (const { loc, lastmod } of pages) if (sameSite(loc) && !(loc in urls)) urls[loc] = lastmod
-  if (!Object.keys(urls).length) throw new Error('sitemap has no URLs on this site')
+  const problem = snapshotProblem({ children, urls }, origin)
+  if (problem) throw new Error(problem)
   return { children, urls }
 }
 
-/** 快照结构是否完整（来自文件，可能被截断或是旧格式） */
-export const validSnapshot = (value) =>
-  value !== null &&
-  typeof value === 'object' &&
-  Array.isArray(value.children) &&
-  value.children.every((child) => typeof child === 'string') &&
-  value.urls !== null &&
-  typeof value.urls === 'object' &&
-  Object.keys(value.urls).length > 0 &&
-  Object.values(value.urls).every((lastmod) => typeof lastmod === 'string')
+const plainObject = (value) =>
+  value !== null && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype
+
+/**
+ * 站点地图快照的统一校验入口：部署前快照（读自文件）和部署后读到的站点地图都经过这里。
+ * 返回问题描述，没有问题返回空串。任何一处不符合预期（类型、同源、去重、日期、条目数为 0）都算问题。
+ */
+export function snapshotProblem(value, origin) {
+  if (!plainObject(value)) return 'not an object'
+  const { children, urls } = value
+  if (!Array.isArray(children)) return 'children is not a list'
+  if (children.some((child) => typeof child !== 'string' || absolute(child)?.origin !== origin))
+    return 'children has an entry that is not a sitemap URL on this site'
+  if (new Set(children).size !== children.length) return 'children has duplicates'
+  if (children.some((child, index) => index > 0 && children[index - 1] > child))
+    return 'children is not sorted'
+  if (!plainObject(urls)) return 'urls is not an object'
+  const entries = Object.entries(urls)
+  if (!entries.length) return 'urls is empty'
+  for (const [loc, lastmod] of entries) {
+    if (absolute(loc)?.origin !== origin)
+      return `urls has an entry that is not a URL on this site: ${loc.slice(0, 80)}`
+    if (typeof lastmod !== 'string' || (lastmod && !LASTMOD.test(lastmod)))
+      return `urls has an invalid lastmod for ${loc}`
+  }
+  return ''
+}
 
 /**
  * 部署前后站点地图对比：新增的地址在前，lastmod 变了的在后，各自保持站点地图顺序。
@@ -110,20 +215,25 @@ export function changedUrls(before, after) {
   return { added, updated }
 }
 
-/** 读取 HTML 标签属性（支持等号两侧空白、单双引号与无引号写法），属性名转小写 */
+/** 读取 HTML 标签的全部属性：引号内可含 >，值解码字符引用，属性名转小写；同名取第一个（与浏览器一致） */
 function attributes(tag) {
   const attrs = {}
-  const pattern = /([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g
-  for (const [, name, double, single, bare] of tag.replace(/^<\w+/, '').matchAll(pattern))
-    attrs[name.toLowerCase()] = double ?? single ?? bare ?? ''
+  const pattern = /([^\s"'=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g
+  for (const [, name, double, single, bare] of tag.replace(/^<meta/i, '').matchAll(pattern)) {
+    const key = name.toLowerCase()
+    if (!(key in attrs)) attrs[key] = decode(double ?? single ?? bare ?? '')
+  }
   return attrs
 }
 
-/** 页面 HTML 是否带 robots noindex（name 为 robots 或任一搜索引擎专用名） */
+/** 页面 HTML 是否带 robots noindex（name 为 robots、bingbot 或 googlebot） */
 export function hasNoindexMeta(html) {
-  return [...html.matchAll(/<meta\b[^>]*>/gi)].some(([tag]) => {
+  return [...html.matchAll(/<meta\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi)].some(([tag]) => {
     const { name = '', content = '' } = attributes(tag)
-    return /^(robots|bingbot|googlebot)$/i.test(name.trim()) && /\bnoindex\b/i.test(content)
+    return (
+      /^(robots|bingbot|googlebot)$/i.test(name.trim()) &&
+      /(^|[\s,])noindex($|[\s,])/i.test(content.trim())
+    )
   })
 }
 
@@ -135,12 +245,12 @@ async function indexable(url, fetchImpl, signal) {
   return !hasNoindexMeta(await response.text())
 }
 
-async function post({ origin, host, key, urlList, fetchImpl }) {
+async function post({ origin, host, key, urlList, fetchImpl, signal }) {
   let response
   try {
     response = await fetchImpl(ENDPOINT, {
       method: 'POST',
-      signal: AbortSignal.timeout(TIMEOUT),
+      signal: signal ?? AbortSignal.timeout(TIMEOUT),
       headers: { 'content-type': 'application/json; charset=utf-8' },
       body: JSON.stringify({ host, key, keyLocation: `${origin}/indexnow.txt`, urlList }),
     })
@@ -213,22 +323,32 @@ export async function submitChanged({
     return { status, count }
   }
   if (!key) return result('skipped', 0, 'INDEXNOW_KEY not set')
-  if (!validSnapshot(before))
+  if (before === undefined)
     return result(
       'skipped',
       0,
-      'snapshot: no complete pre-deploy sitemap snapshot, not falling back to full submission',
+      'snapshot: no pre-deploy sitemap snapshot, not falling back to full submission',
     )
+  const beforeProblem = snapshotProblem(before, origin)
+  if (beforeProblem)
+    return result('skipped', 0, `snapshot: pre-deploy snapshot is invalid (${beforeProblem})`)
 
+  // 读图、逐页确认和发送共用一个截止时间；逐页确认给发送留出 sendReserve
   const deadline = Date.now() + budgetMs
-  const signal = () => AbortSignal.timeout(Math.max(1, Math.min(TIMEOUT, deadline - Date.now())))
+  const sendReserve = Math.min(TIMEOUT, budgetMs / 3)
+  const checkDeadline = deadline - sendReserve
+  const signal = (until = deadline) =>
+    AbortSignal.timeout(Math.max(1, Math.min(TIMEOUT, until - Date.now())))
   let after
   try {
     after = await readSitemap({ baseUrl, fetchImpl, signal: signal() })
   } catch (error) {
     return result('failed', 0, `read-after-deploy: ${reason(error)}`)
   }
-  if (after.children.join('\n') !== before.children.join('\n'))
+  if (
+    after.children.length !== before.children.length ||
+    after.children.some((child, index) => child !== before.children[index])
+  )
     return result(
       'skipped',
       0,
@@ -246,14 +366,14 @@ export async function submitChanged({
   const checked = new Array(candidates.length)
   const worker = async () => {
     while (next < candidates.length) {
-      if (Date.now() >= deadline) {
+      if (Date.now() >= checkDeadline) {
         outOfTime = true
         return
       }
       if (checked.filter((state) => state === 'ok').length >= limit) return
       const index = next++
       try {
-        checked[index] = (await indexable(candidates[index], fetchImpl, signal()))
+        checked[index] = (await indexable(candidates[index], fetchImpl, signal(checkDeadline)))
           ? 'ok'
           : 'excluded'
       } catch {
@@ -279,8 +399,10 @@ export async function submitChanged({
         `submitting the first ${limit} only; check whether sitemap lastmod changed unexpectedly`,
     )
   if (!urlList.length) return result(outOfTime ? 'failed' : 'submitted', 0, notes.join('; '))
+  if (Date.now() >= deadline)
+    return result('failed', 0, [...notes, 'submit: time budget used up before sending'].join('; '))
   try {
-    await post({ origin, host, key, urlList, fetchImpl })
+    await post({ origin, host, key, urlList, fetchImpl, signal: signal() })
   } catch (error) {
     const unknown = /result unknown/.test(error.message)
     return result(unknown ? 'unknown' : 'failed', 0, [...notes, reason(error)].join('; '))

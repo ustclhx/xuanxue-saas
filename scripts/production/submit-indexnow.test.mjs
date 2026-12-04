@@ -1,9 +1,15 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import test from 'node:test'
+import { fileURLToPath } from 'node:url'
 import {
   changedUrls,
   hasNoindexMeta,
   parseSitemap,
+  snapshotProblem,
   snapshotSitemaps,
   submitChanged,
 } from './submit-indexnow.mjs'
@@ -32,7 +38,12 @@ function site({
     const { origin, pathname } = new URL(input)
     if (init?.method === 'POST') {
       posts.push(JSON.parse(init.body))
-      if (post === 'hang') throw Object.assign(new Error('aborted'), { name: 'TimeoutError' })
+      if (post === 'hang')
+        await new Promise((_, reject) => {
+          const fail = () => reject(Object.assign(new Error('aborted'), { name: 'TimeoutError' }))
+          if (init.signal?.aborted) fail()
+          init.signal?.addEventListener('abort', fail)
+        })
       return new Response('', { status: post })
     }
     if (origin !== SITE) throw new Error(`fetched other site ${input}`)
@@ -163,14 +174,17 @@ test('caps the submission at the limit and says so in the log', async () => {
 })
 
 test('sitemaps that are not complete XML are rejected', () => {
-  assert.throws(() => parseSitemap('<!doctype html><html>error</html>', '/en.xml'), /not a sitemap/)
+  assert.throws(
+    () => parseSitemap('<!doctype html><html>error</html>', '/en.xml'),
+    /not a complete sitemap/,
+  )
   assert.throws(
     () => parseSitemap(`<urlset>${url('/a')}<url><loc>${SITE}/b</loc>`, '/en.xml'),
-    /incomplete/,
+    /not a complete sitemap \(<url> is not closed\)/,
   )
   assert.throws(
     () => parseSitemap('<urlset><url><lastmod>x</lastmod></url></urlset>', '/en.xml'),
-    /malformed/,
+    /needs exactly one <loc>/,
   )
   assert.equal(parseSitemap(urlset(url('/a', '2026-11-01')), '/en.xml').entries.length, 1)
 })
@@ -223,7 +237,7 @@ test('a broken post-deploy sitemap submits nothing, even for the intact child', 
   assert.deepEqual(result, { status: 'failed', count: 0 })
   assert.match(
     log,
-    /warning: indexnow: own\.example result: submitted 0 URLs \(read-after-deploy: \/ko\.xml is not a sitemap\)/,
+    /warning: indexnow: own\.example result: submitted 0 URLs \(read-after-deploy: \/ko\.xml is not a urlset \(<html>\)\)/,
   )
   assert.equal(posts.length, 0)
 })
@@ -236,13 +250,13 @@ test('page checks stop at the time budget instead of walking every candidate', a
     delay: 20,
   })
   const { result, log } = await run({
-    before: { children: [`${SITE}/en.xml`], urls: { x: '' } },
-    budgetMs: 100,
+    before: { children: [`${SITE}/en.xml`], urls: { [`${SITE}/x`]: '' } },
+    budgetMs: 150,
     fetchImpl,
   })
   assert.equal(result.status, 'failed')
   assert.ok(pages.length < 60, `checked ${pages.length} pages`)
-  assert.match(log, /check-pages: time budget of 0\.1s used up, \d+ not checked/)
+  assert.match(log, /check-pages: time budget of 0\.15s used up, \d+ not checked/)
   assert.equal(posts.length, 0)
 })
 
@@ -255,10 +269,7 @@ test('every failure logs the site, the step and the reason', async () => {
   assert.match(noKey.log, /own\.example result: submitted 0 URLs \(INDEXNOW_KEY not set\)/)
 
   const noSnapshot = await run({ before: undefined, fetchImpl })
-  assert.match(
-    noSnapshot.log,
-    /submitted 0 URLs \(snapshot: no complete pre-deploy sitemap snapshot/,
-  )
+  assert.match(noSnapshot.log, /submitted 0 URLs \(snapshot: no pre-deploy sitemap snapshot/)
 
   const rejected = await run({
     before,
@@ -280,4 +291,101 @@ test('every failure logs the site, the step and the reason', async () => {
     hung.log,
     /own\.example result: submission result unknown \(1 new, 0 updated; submit: no response \(timed out\), result unknown\)/,
   )
+})
+
+test('every sitemap must be a non-empty, well-formed urlset of absolute URLs (round 2)', async () => {
+  const good = urlset(url('/a'), url('/b'))
+  const deployed = site({ maps: { '/en.xml': good, '/ko.xml': urlset(url('/ko/a')) } })
+  const broken = {
+    'empty child': urlset(),
+    'unclosed tag inside an entry': `<urlset><url><loc>${SITE}/ko/a</loc><priority>1</url></urlset>`,
+    'relative loc': '<urlset><url><loc>/ko/a</loc></url></urlset>',
+    'child is another index': `<sitemapindex><sitemap><loc>${SITE}/ko/a</loc></sitemap></sitemapindex>`,
+    'invalid lastmod': `<urlset><url><loc>${SITE}/ko/a</loc><lastmod>yesterday</lastmod></url></urlset>`,
+    'bare ampersand': `<urlset><url><loc>${SITE}/ko/a?x=1&y=2</loc></url></urlset>`,
+  }
+  for (const [name, ko] of Object.entries(broken)) {
+    const { before, log } = await snapshot(
+      site({ maps: { '/en.xml': good, '/ko.xml': ko } }).fetchImpl,
+    )
+    assert.equal(before, undefined, name)
+    assert.match(log, /snapshot failed \(\/ko\.xml /, name)
+    const { result } = await run({ before, fetchImpl: deployed.fetchImpl })
+    assert.deepEqual(result, { status: 'skipped', count: 0 }, name)
+    // 部署后同样的子图问题也整站不提交
+    const valid = { children: [`${SITE}/en.xml`, `${SITE}/ko.xml`], urls: { [`${SITE}/a`]: '' } }
+    const after = await run({
+      before: valid,
+      fetchImpl: site({ maps: { '/en.xml': good, '/ko.xml': ko } }).fetchImpl,
+    })
+    assert.deepEqual(after.result, { status: 'failed', count: 0 }, name)
+    assert.match(after.log, /read-after-deploy: \/ko\.xml /, name)
+  }
+  assert.equal(deployed.posts.length, 0)
+})
+
+test('one validation entry rejects any malformed snapshot, including from a file', async () => {
+  const children = [`${SITE}/en.xml`]
+  const urls = { [`${SITE}/a`]: '2026-11-01' }
+  assert.equal(snapshotProblem({ children, urls }, SITE), '')
+  const bad = {
+    'urls as array': { children, urls: [''] },
+    'urls empty': { children, urls: {} },
+    'url on another site': { children, urls: { 'https://other.example/a': '' } },
+    'url not absolute': { children, urls: { '/a': '' } },
+    'lastmod not a date': { children, urls: { [`${SITE}/a`]: 'x' } },
+    'lastmod not a string': { children, urls: { [`${SITE}/a`]: 1 } },
+    'child on another site': { children: ['https://other.example/en.xml'], urls },
+    'duplicate children': { children: [...children, ...children], urls },
+    'children not a list': { children: {}, urls },
+    'old flat format': urls,
+  }
+  const { fetchImpl, posts } = site({ maps: { '/en.xml': urlset(url('/a'), url('/b')) } })
+  for (const [name, value] of Object.entries(bad)) {
+    assert.notEqual(snapshotProblem(value, SITE), '', name)
+    const { result, log } = await run({ before: value, fetchImpl })
+    assert.deepEqual(result, { status: 'skipped', count: 0 }, name)
+    assert.match(log, /snapshot: pre-deploy snapshot is invalid/, name)
+  }
+  assert.equal(posts.length, 0)
+
+  // 从文件加载：结构错误的快照不发任何网络请求，日志写明原因
+  const dir = mkdtempSync(join(tmpdir(), 'indexnow-'))
+  const file = join(dir, 'before.json')
+  writeFileSync(file, JSON.stringify({ [SITE]: { children, urls: [''] } }))
+  // 快照无效时在读图之前就返回：日志只有快照这一行，没有读图结果
+  const child = spawnSync(
+    process.execPath,
+    [fileURLToPath(new URL('./submit-indexnow.mjs', import.meta.url)), 'changed', file, SITE],
+    { env: { ...process.env, INDEXNOW_KEY: 'secret-key' }, encoding: 'utf8' },
+  )
+  assert.equal(child.status, 0)
+  assert.match(
+    child.stderr,
+    /^warning: indexnow: own\.example result: submitted 0 URLs \(snapshot: pre-deploy snapshot is invalid \(urls is not an object\)\)\n$/,
+  )
+})
+
+test('noindex in quoted ">" attributes and character references is still detected', () => {
+  assert.equal(hasNoindexMeta('<meta data-note="x > y" name="robots" content="noindex">'), true)
+  assert.equal(hasNoindexMeta('<meta name="robots" content="no&#105;ndex, follow">'), true)
+  assert.equal(hasNoindexMeta('<meta name="robots" content="no&#x69;ndex">'), true)
+  assert.equal(hasNoindexMeta('<meta name="robots" content="notnoindex">'), false)
+})
+
+test('the time budget covers sending: no response before the deadline is reported as unknown', async () => {
+  const { fetchImpl, posts } = site({
+    maps: { '/en.xml': urlset(url('/a'), url('/new')) },
+    post: 'hang',
+  })
+  const started = Date.now()
+  const { result, log } = await run({
+    before: { children: [`${SITE}/en.xml`], urls: { [`${SITE}/a`]: '' } },
+    budgetMs: 150,
+    fetchImpl,
+  })
+  assert.ok(Date.now() - started < 400, `took ${Date.now() - started}ms`)
+  assert.equal(posts.length, 1)
+  assert.deepEqual(result, { status: 'unknown', count: 0 })
+  assert.match(log, /submission result unknown .*submit: no response \(timed out\)/)
 })
