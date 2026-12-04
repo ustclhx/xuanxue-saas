@@ -6,6 +6,7 @@ export interface OperationsEvent {
     | 'payment.succeeded'
     | 'refund.requested'
     | 'webhook.failed'
+    | 'webhook.rejected'
     | 'reconciliation.failed'
     | 'admin.step_up.rescue'
   sourceId: string
