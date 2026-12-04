@@ -40,7 +40,7 @@
   "ai_chat_back_to_chats": "返回對話列表",
   "ai_chat_all_chats": "所有對話",
   "ai_chat_messages_label": "訊息",
-  "ai_chat_go_to_billing": "前往計費頁",
+  "ai_chat_go_to_billing": "前往帳單頁",
   "ai_chat_stop_error": "無法在伺服器上停止回覆，回覆可能仍在背景繼續產生。",
   "ai_chat_readonly": "此空間為只讀。",
   "ai_chat_send_message_label": "傳送訊息",
