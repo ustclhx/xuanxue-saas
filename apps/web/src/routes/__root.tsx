@@ -16,6 +16,7 @@ import {
   getSeoOrigin,
 } from '../features/seo/origin.functions.ts'
 import { SiteContext } from '../features/site/context.tsx'
+import { headerMenuDismissHeadScript } from '../features/site/header-menu-script.ts'
 import { getCurrentSite } from '../features/site/site.functions.ts'
 import { siteServesLocale } from '../features/site/site.ts'
 import { siteFontScript, siteIconLinks, siteThemeScript } from '../features/site/theme.ts'
@@ -72,6 +73,8 @@ export const Route = createRootRoute({
     scripts: [
       { children: siteThemeScript() },
       { children: themeInitScript() },
+      // 页头与设置行的 <details> 菜单：点击外部与 Esc 关闭，水合前同样生效（features/site/header-menu-script.ts，只在服务端输出）
+      { children: headerMenuDismissHeadScript() },
       { children: siteFontScript(loaderData?.site.id ?? 'west', getLocale()) },
       // 语言切换提示只在客户端按浏览器语言出现（features/i18n/locale-prompt.tsx），不在首帧脚本与 SSR HTML 中
       ...analyticsHeadScripts(

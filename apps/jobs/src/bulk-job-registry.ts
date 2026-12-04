@@ -93,6 +93,18 @@ export const CORE_JOBS = {
       timeGuard: `截止时间 = 数据库时钟 − 30 天（最小保留期 1 天），${SKEW}；结束时间早于下限的记录不删除并告警`,
     },
   },
+  // 项目扩展（add-paypal-payment-alerts）：每日只读发现 PayPal 已扣款而本地未入账的订单并告警
+  'paypal-unrecorded-scan': {
+    id: 'paypal-unrecorded-scan',
+    safety: {
+      kind: 'send',
+      cap: 1,
+      capUnit: '条告警（每个订单每个 UTC 日）',
+      order: '订单创建时间升序，再按 ID',
+      timeGuard:
+        '应用时钟；只查近 35 天创建、满 20 分钟、本地仍待付款或已判失败的 PayPal 订单，只做订单查询；整轮 10 分钟预算，每个请求 10 秒截止；同一订单当天已告警则跳过',
+    },
+  },
   'metrics-daily': {
     id: 'metrics-daily',
     safety: { kind: 'none', reason: '只汇总前一日指标并覆盖写 metrics_daily' },
@@ -108,6 +120,7 @@ export const CORE_TASK_GROUP_JOBS: Readonly<Record<string, readonly CoreJobId[]>
   '0 3 * * *': ['workspace-maintenance', 'admin-confirmations-cleanup', 'metrics-daily'],
   '0 * * * *': ['billing'],
   '0 4 * * *': ['billing'],
+  '30 5 * * *': ['paypal-unrecorded-scan'],
 }
 
 /**

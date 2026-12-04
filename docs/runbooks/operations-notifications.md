@@ -1,7 +1,9 @@
 # 运营告警渠道配置
 
-运营告警（`payment.succeeded`、`refund.requested`、`webhook.failed`、`reconciliation.failed`、
-`queue.dead_letter`）由 jobs 的 events 队列消费者投递到后台配置的渠道。入口：后台 **设置 → 运营通知**。
+运营告警（`payment.succeeded`、`refund.requested`、`webhook.failed`、`webhook.rejected`、`payment.unrecorded`、
+`reconciliation.failed`、`queue.dead_letter`、`ops.bulk_job.guard_tripped`、`admin.step_up.rescue`）由 jobs 的 events
+队列消费者投递到后台配置的渠道。`webhook.rejected` 与 `payment.unrecorded` 的含义与处理见
+[PayPal 已扣款但未入账](paypal-unrecorded.md)。入口：后台 **设置 → 运营通知**。
 三个渠道互相独立，未配置的渠道直接跳过：
 
 | 渠道 | 需要填写 | 何时投递 |

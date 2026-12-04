@@ -14,10 +14,36 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  e2e-full:
+  # 三套本地端到端分成并行的矩阵任务（各自 runner、PG 与时长上限），一套超时或失败不再拖垮其他套件，
+  # 单个套件的结论在 Actions 里分开显示。时长预算见 docs/ci.md「Nightly」，scripts/check-nightly.mjs 守住结构。
+  e2e:
     if: github.ref == 'refs/heads/main'
+    name: e2e (${{ matrix.suite }})
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: ${{ matrix.timeout }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # 默认配置的全部离线用例（不选 Stripe/AI 联通配置，不加 retry）；2026-12-03 实测约 37 分钟
+          - suite: full
+            timeout: 60
+            # 测试步骤的上限比 job 早，留出收尾与上传报告的时间（构建与准备约 10 分钟）；
+            # Playwright 的 --global-timeout 再早一些，让它自己停下并写完报告
+            step_timeout: 45
+            build: true
+            command: pnpm --filter @xuanxue/web test:e2e --reporter=github,html --global-timeout=2520000
+          # 嵌入式 SubjectChat（add-ai-chat-components 5.2）：独立 dev 配置登记测试对象类型；实测约 3 分钟
+          - suite: subject-chat
+            timeout: 20
+            step_timeout: 13
+            command: pnpm --filter @xuanxue/web exec playwright test -c playwright.subject-chat.config.ts --reporter=github,html --global-timeout=720000
+          # pvuv（replace-pvuv-with-template D5）：开发服务器启用 pvuv，下载真实 f.js，结果随 pvuv 发版变化，
+          # 所以不进合并检查；上报在浏览器内拦截，不写入 pvuv 数据
+          - suite: pvuv
+            timeout: 30
+            step_timeout: 22
+            command: pnpm --filter @xuanxue/web exec playwright test -c playwright.pvuv.config.ts --reporter=github,html --global-timeout=1200000
     # 服务与连接配置沿用 ci.yml/e2e-smoke；全量夹具要求独立库使用 xuanxue_wt_ 前缀。
     services:
       postgres:
@@ -53,28 +79,16 @@ jobs:
           CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=postgres://app:app@localhost:5432/xuanxue_wt_nightly
           CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_CACHED=postgres://app:app@localhost:5432/xuanxue_wt_nightly
           VARS
-      - run: pnpm build
-      # 沿用默认配置的全部离线用例，不选用 Stripe/AI 联通配置，也不增加测试 retry。
-      - name: Run full local e2e
-        run: pnpm --filter @xuanxue/web test:e2e --reporter=github,html
-      # 嵌入式 SubjectChat（add-ai-chat-components 5.2）：独立 dev 配置登记测试对象类型，默认配置忽略该用例。
-      # 前一步失败时仍运行，两份报告都保留。
-      - name: Run embedded subject chat e2e
-        if: success() || failure()
-        run: pnpm --filter @xuanxue/web exec playwright test -c playwright.subject-chat.config.ts --reporter=github,html --output test-results/subject-chat
-        env:
-          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/subject-chat
-      # pvuv（replace-pvuv-with-template D5）：开发服务器启用 pvuv，两站各自的 site、敏感页不加载、每页最多一份 f.js、
-      # 上报地址脱敏。下载真实 f.js，结果随 pvuv 发版变化，所以不进合并检查；上报在浏览器内拦截，不写入 pvuv 数据。
-      - name: Run pvuv e2e
-        if: success() || failure()
-        run: pnpm --filter @xuanxue/web exec playwright test -c playwright.pvuv.config.ts --reporter=github,html --output test-results/pvuv
-        env:
-          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/pvuv
+      - if: matrix.build
+        run: pnpm build
+      - name: Run ${{ matrix.suite }} e2e
+        timeout-minutes: ${{ matrix.step_timeout }}
+        run: ${{ matrix.command }}
+      # 失败或超时取消时都上传报告与 trace（测试步骤先于 job 上限停下，这一步还有时间运行）
       - uses: actions/upload-artifact@v6
-        if: failure()
+        if: failure() || cancelled()
         with:
-          name: playwright-full-report-and-traces
+          name: playwright-${{ matrix.suite }}-report-and-traces
           path: |
             apps/web/playwright-report/
             apps/web/test-results/
@@ -86,7 +100,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # 默认模板 multiTenant=false，团队空间、邀请与侧边栏工作区菜单只在多空间配置下覆盖；
-    # 独立 runner/PG，夹具要求 xuanxue_wt_ 前缀，服务配置同 e2e-full。
+    # 独立 runner/PG，夹具要求 xuanxue_wt_ 前缀，服务配置同 e2e。
     services:
       postgres:
         image: postgres:17
@@ -141,9 +155,11 @@ jobs:
           grep -q 'multiTenant: true,' template.config.ts
       - name: Run multi-tenant e2e
         if: steps.scope.outputs.skip != 'true'
-        run: pnpm --filter @xuanxue/web exec playwright test e2e/workspace.spec.ts e2e/app-shell.spec.ts --reporter=github,html
+        # 比 job 上限（30）早停，留出收尾与上传报告的时间
+        timeout-minutes: 22
+        run: pnpm --filter @xuanxue/web exec playwright test e2e/workspace.spec.ts e2e/app-shell.spec.ts --reporter=github,html --global-timeout=1200000
       - uses: actions/upload-artifact@v6
-        if: failure()
+        if: failure() || cancelled()
         with:
           name: playwright-multi-tenant-report-and-traces
           path: |
@@ -156,7 +172,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    # 独立 runner/PG，不与 e2e-full 共享状态；服务配置来源同 ci.yml/e2e-smoke。
+    # 独立 runner/PG，不与 e2e 共享状态；服务配置来源同 ci.yml/e2e-smoke。
     services:
       postgres:
         image: postgres:17
@@ -232,11 +248,11 @@ jobs:
           exit 1
 
   notify-failure:
-    needs: [e2e-full, e2e-multi-tenant, create-project-verify, pvuv-fjs-check]
+    needs: [e2e, e2e-multi-tenant, create-project-verify, pvuv-fjs-check]
+    # 超时被取消（cancelled）与失败同样报告：超过时长上限本身就是要处理的问题
     if: >-
       always() && github.ref == 'refs/heads/main' &&
-      (needs.e2e-full.result == 'failure' || needs.e2e-multi-tenant.result == 'failure' ||
-       needs.create-project-verify.result == 'failure' || needs.pvuv-fjs-check.result == 'failure')
+      (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -250,14 +266,14 @@ jobs:
           PVUV_REASON: ${{ needs.pvuv-fjs-check.outputs.reason }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          failed_jobs=$(jq -r 'to_entries | map(select(.value.result == "failure") | .key) | join(", ")' <<< "$JOB_RESULTS")
+          failed_jobs=$(jq -r 'to_entries | map(select(.value.result == "failure" or .value.result == "cancelled") | "\(.key)（\(.value.result)）") | join(", ")' <<< "$JOB_RESULTS")
           run_date=$(date -u +%F)
           title="[Nightly] ${run_date}: ${failed_jobs}"
           body_file="$RUNNER_TEMP/nightly-failure.md"
           printf '日期（UTC）：%s\n\n失败 job：%s\n\n运行：%s\n' "$run_date" "$failed_jobs" "$RUN_URL" > "$body_file"
           # e2e 与生成器的指引不适用于 pvuv 巡检，按失败的 job 分别追加。
-          if jq -e 'to_entries | any(.value.result == "failure" and .key != "pvuv-fjs-check")' <<< "$JOB_RESULTS" > /dev/null; then
-            printf '\ne2e 与生成器验证：请检查日志与 Playwright artifact，区分过时断言与真实缺陷；不得跳过、删除用例或增加 retry 掩盖失败。\n' >> "$body_file"
+          if jq -e 'to_entries | any((.value.result == "failure" or .value.result == "cancelled") and .key != "pvuv-fjs-check")' <<< "$JOB_RESULTS" > /dev/null; then
+            printf '\ne2e 与生成器验证：请检查日志与 Playwright artifact（e2e 矩阵按套件分开：full、subject-chat、pvuv），区分过时断言与真实缺陷；不得跳过、删除用例或增加 retry 掩盖失败。cancelled 多为超过时长上限，见 docs/ci.md「Nightly」。\n' >> "$body_file"
           fi
           if jq -e '."pvuv-fjs-check".result == "failure"' <<< "$JOB_RESULTS" > /dev/null; then
             case "$PVUV_REASON" in

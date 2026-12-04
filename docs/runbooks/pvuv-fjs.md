@@ -61,7 +61,7 @@ pvuv.ai 的统计脚本 `https://www.pvuv.ai/f.js` 是远程脚本，随时可�
    - **排除与 SPA 行为**：`data-exclude` 的匹配规则、`pushState` / `replaceState` 的处理、referrer 的记法有没有变。
    - **加载位置**：是否新增需要的 `data-*` 属性或改变 `currentScript` 的读取。
 3. 有行为变化时先改代码与测试，跑 `pnpm --filter @xuanxue/web exec playwright test -c playwright.pvuv.config.ts`
-   （加载真实 f.js，断言上报正文不含假令牌、每页只有一份 f.js；nightly 的 `e2e-full` 也会跑这组）。
+   （加载真实 f.js，断言上报正文不含假令牌、每页只有一份 f.js；nightly 的 `e2e` 矩阵 `pvuv` 套件也会跑这组）。
 4. 确认无误后更新哈希：把 `scripts/check-pvuv-fjs.mjs` 的 `PVUV_FJS_SHA256` 改为新值，注释里写复核日期与字节数，
    在 PR 描述中写明核对了哪几项、结论是什么。`node scripts/check-pvuv-fjs.mjs` 通过后合并。
 

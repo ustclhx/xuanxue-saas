@@ -21,6 +21,8 @@ it('accepts the plain event types but rejects malformed envelopes and drops unre
     'payment.succeeded',
     'refund.requested',
     'webhook.failed',
+    'webhook.rejected',
+    'payment.unrecorded',
     'reconciliation.failed',
     'admin.step_up.rescue',
   ]) {
@@ -140,4 +142,73 @@ it('formats operations amounts per currency exponent instead of dividing by 100'
   expect(operationsAmount(6500, 'TWD')).toBe('65.00 TWD')
   expect(operationsAmount(2800, 'KRW')).toBe('2800 KRW')
   expect(operationsAmount(100, 'EUR')).toBe('100 EUR (minor units)')
+})
+
+it('carries the unrecorded-payment handling fields and rejects malformed ones', () => {
+  const entry = {
+    event: 'payment.unrecorded',
+    sourceId: '01890a5d-ac96-774b-bcce-b302099a8057:2026-12-03',
+    orderId: '01890a5d-ac96-774b-bcce-b302099a8057',
+    workspaceId: '01890a5d-ac96-774b-bcce-b302099a8058',
+    site: 'west',
+    reference: 'ABC123',
+    amount: 199,
+    currency: 'USD',
+    remoteStatus: 'COMPLETED',
+    detectedAt: '2026-12-03T12:00:00.000Z',
+    pack: 'reading_single',
+    credits: 50,
+    expiryDays: 365,
+  }
+  expect(parseOperationsMessage({ v: 1, operations: [entry] })?.operations).toEqual([entry])
+  for (const bad of [
+    { site: 'West Site' },
+    { orderId: 'not-a-uuid' },
+    { reference: 'has spaces' },
+    { remoteStatus: 'completed; drop' },
+    { detectedAt: 'yesterday' },
+    { pack: 'Starter Pack' },
+    { credits: -1 },
+  ])
+    expect(parseOperationsMessage({ v: 1, operations: [{ ...entry, ...bad }] })).toBeNull()
+})
+
+it('puts the handling fields into the alert text', async () => {
+  const http = vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ ok: true }))
+  await sendOperationsChannel(
+    'discord',
+    {
+      telegramBotToken: '',
+      telegramChatId: '',
+      discordWebhookUrl: 'https://discord.com/api/webhooks/1/fixture',
+      webhookUrl: '',
+      webhookSecret: '',
+    },
+    {
+      event: 'payment.unrecorded',
+      sourceId: '01890a5d-ac96-774b-bcce-b302099a8057:2026-12-03',
+      orderId: '01890a5d-ac96-774b-bcce-b302099a8057',
+      site: 'east',
+      reference: 'ABC123',
+      amount: 699,
+      currency: 'USD',
+      remoteStatus: 'COMPLETED',
+      detectedAt: '2026-12-03T12:00:00.000Z',
+      pack: 'reading_five',
+      credits: 150,
+      expiryDays: 365,
+    },
+  )
+  const body = JSON.parse(String(http.mock.calls[0]?.[1]?.body)) as { content: string }
+  expect(body.content).toContain('docs/runbooks/paypal-unrecorded.md')
+  for (const line of [
+    'Order: 01890a5d-ac96-774b-bcce-b302099a8057',
+    'Site: east',
+    'PayPal order ends with: ABC123',
+    'Amount: 6.99 USD',
+    'PayPal status: COMPLETED',
+    'Detected: 2026-12-03T12:00:00.000Z',
+    'Credit pack: reading_five, 150 credits, valid 365 days from payment',
+  ])
+    expect(body.content).toContain(line)
 })
