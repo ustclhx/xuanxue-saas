@@ -15,8 +15,9 @@ import { getLocale } from '../../paraglide/runtime.js'
 import { useAppShellBarAvailable } from '../app-shell/bar.tsx'
 import type { DailyCreditsCheck } from '../credits/daily.server.ts'
 import { BillingCard } from './billing-skeleton.tsx'
+import { formatBillingDate } from './format.ts'
 
-export { BillingCard }
+export { BillingCard, formatBillingDate }
 
 /** 账单页积分摘要，字段与 `getCreditSummary` 一致 */
 export interface BillingCreditSummary {
@@ -94,11 +95,6 @@ export function defaultProvider(
 
 export const formatCredits = (count: number) => new Intl.NumberFormat(getLocale()).format(count)
 
-export const formatBillingDate = (value: Date | string | null) =>
-  value
-    ? new Date(value).toLocaleDateString(getLocale(), { timeZone: 'UTC', dateStyle: 'medium' })
-    : m.billing_page_pending()
-
 const providerNames: Record<string, () => string> = {
   stripe: m.billing_page_provider_stripe,
   paypal: m.billing_page_provider_paypal,
@@ -139,7 +135,7 @@ export function BillingSection({
   return (
     <section id={id} aria-labelledby={`${id}-title`} className="grid scroll-mt-6 gap-3">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 id={`${id}-title`} className="font-semibold text-title">
+        <h2 id={`${id}-title`} className="font-semibold text-heading">
           {title}
         </h2>
         {aside}
@@ -476,7 +472,7 @@ export function BillingPageTitle({ children }: { children?: ReactNode }) {
   if (useAppShellBarAvailable()) return children ? <div>{children}</div> : null
   return (
     <header className="grid gap-1">
-      <h1 className="font-semibold text-display">{m.billing_page_title()}</h1>
+      <h1 className="font-semibold text-heading-lg">{m.billing_page_title()}</h1>
       {children}
     </header>
   )

@@ -1,6 +1,7 @@
-import { expect, type Page, test } from '@playwright/test'
+import { errors, expect, type Page, test } from '@playwright/test'
 import { grant } from '@xuanxue/credits'
 import { newId } from '@xuanxue/shared'
+import { readShareFragment } from '../src/features/tools/share.ts'
 import {
   actionDb,
   actor,
@@ -10,8 +11,9 @@ import {
   serializer,
 } from './billing-actions-helper.ts'
 import { fillDate } from './date-field.ts'
-import { emailCode, emailLink, fixtureDb, login, PASSWORD, register } from './fixtures.ts'
+import { emailCode, emailLink, fixtureDb, PASSWORD, register } from './fixtures.ts'
 import { chooseOption } from './select.ts'
+import { signedInVisitor } from './session-fixture.ts'
 import { stubTurnstile } from './turnstile.ts'
 
 // add-reading-monetization tasks.md 3.1：新访客在结果页点击解锁 → 登录 → 积分不足时购买积分包
@@ -41,7 +43,8 @@ test.beforeAll(async () => {
   }
 })
 
-// 用例结束时页面可能还有被拦截、正在转发的报价请求：解除拦截并忽略它们，避免报「route.fetch: Test ended」
+// offlinePayPal 拦截全部 _serverFn：用例结束时仍在途的报价请求会让 route.fetch 抛「Test ended」（同 billing-actions.spec），
+// 结束前撤掉路由并忽略在途请求的错误
 test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: 'ignoreErrors' })
 })
@@ -319,18 +322,27 @@ test('积分不足时选择订阅，首期积分到账后回到原结果页自�
   expect(new URL(page.url()).search).toBe('')
 })
 
-test('外部构造的 unlock 链接只恢复输入，不自动扣费', async ({ page }) => {
+test('外部构造的 unlock 链接只恢复输入，不自动扣费', async ({ page, baseURL }) => {
   await stubTurnstile(page)
   await enableReading(page)
-  const email = `forged-${newId()}@example.com`
-  await register(page, email, 'Forged Link')
+  // 已登录、积分充足的访客：逻辑一旦放宽就会直接生成并扣费。会话直接写库（session-fixture.ts），
+  // 不经注册页与外部人机验证（高负载下注册步骤曾超时）
+  const visitor = await signedInVisitor(
+    page.context(),
+    new URL(baseURL ?? 'http://localhost:3000').origin,
+    { credits: 100 },
+  )
   // 本地没有支付凭据：注入积分包，否则解锁卡按「支付未开通」隐藏
-  await offlinePayPal(page, email, [])
+  await offlinePayPal(page, visitor.email, [])
   let posted = 0
-  await page.route('**/api/readings', async (route) => {
-    posted++
-    await route.abort()
-  })
+  await page.route(
+    (url) => url.pathname === '/api/readings',
+    (route) => {
+      if (route.request().method() !== 'POST') return route.fallback()
+      posted++
+      return route.abort()
+    },
+  )
   const body = Buffer.from(
     JSON.stringify({
       v: 1,
@@ -343,11 +355,28 @@ test('外部构造的 unlock 链接只恢复输入，不自动扣费', async ({ 
   // 迁移前签发的令牌 returnTo 为首页：旧首页查询跳转（separate-landing-homepage design.md D4）301 到工具页并保留查询
   await page.goto(`/?unlock=${body}.forged`)
   await expect(page).toHaveURL((url) => url.pathname === TOOL)
-  // 结果按令牌中的日期复现（1990-02-03 → 生命灵数 6），解锁卡出现但不自动生成
-  await expect(page.locator('#life-path-result')).toContainText('6')
-  await expect(page.getByTestId('reading-unlock')).toBeVisible()
-  expect(posted).toBe(0)
-  await login(page, email)
+  // 样例卡也可能显示相同的生命灵数，从复现结果的分享链接核对完整日期
+  const result = page.locator('#life-path-result')
+  await expect(result.getByRole('button', { name: 'Copy share link' })).toBeVisible()
+  const shareField = result.getByLabel('Share link')
+  await expect(shareField).toHaveValue(/#r=./)
+  const shareUrl = new URL(await shareField.inputValue())
+  expect(readShareFragment(shareUrl.hash)?.date).toBe('1990-02-03')
+  await expect(result.getByRole('heading', { level: 2, name: 'Life Path 6' })).toBeVisible()
+  // 等回跳参数清除、已登录报价可用后，再观察一秒以捕捉延迟发出的生成请求
+  await expect(page).toHaveURL((url) => url.pathname === TOOL && url.search === '')
+  const card = page.getByTestId('reading-unlock')
+  await expect(card.getByRole('button', { name: /^AI reading · \d+ credits$/ })).toBeEnabled()
+  await expect(card).not.toContainText('Sign in to continue')
+  await expect(
+    page.waitForRequest(
+      (request) =>
+        request.method() === 'POST' && new URL(request.url()).pathname === '/api/readings',
+      { timeout: 1_000 },
+    ),
+    '外部链接不得延迟发出生成请求',
+  ).rejects.toBeInstanceOf(errors.TimeoutError)
+  expect(posted, '外部链接不得自动生成').toBe(0)
 })
 
 test('支付未开通（没有可购买的积分包）时不显示解锁卡，免费结果照常', async ({ page }) => {
@@ -403,12 +432,15 @@ test('新用户验证邮箱后经解锁卡登录回到结果页，首日共 20 �
   const form = page.getByRole('form', { name: 'Sign in with password' })
   await form.getByLabel('Email', { exact: true }).fill(email)
   await form.getByLabel('Password', { exact: true }).fill(PASSWORD)
+  // 登录 → 回到结果页 → 报价与余额读取 → 发起生成，要经过整页跳转和几次服务端调用：等生成请求真正发出
+  // （明确的等待条件），再看流式文本；不以固定的 5 秒等完整条链路
+  const generating = page.waitForRequest('**/api/readings')
   await form.getByRole('button', { name: 'Sign in', exact: true }).click()
 
   // 20 积分足够一份 10 积分的详批：回到结果页直接生成，不经 App 区
-  await expect(page.getByTestId('reading-stream').getByText('is a master number.')).toBeVisible({
-    timeout: 30_000,
-  })
+  await generating
+  await expect(page).toHaveURL((url) => url.pathname === TOOL)
+  await expect(page.getByTestId('reading-stream').getByText('is a master number.')).toBeVisible()
   expect(generated).toHaveLength(1)
   const sql = fixtureDb()
   try {
@@ -446,9 +478,13 @@ test('已验证邮箱的用户只停留在公开结果页时，解锁卡报价�
     const grants = await sql`select source, amount from credit_grant
       where workspace_id = ${owner.workspaceId} and source in ('signup', 'daily')`
     expect(grants).toEqual([{ source: 'daily', amount: 5 }])
-    // 刷新后再次报价不重复发放
+    // 刷新后再次报价不重复发放：等刷新后的报价真正返回（余额显示出来）再查库，否则核对的是报价之前的状态，
+    // 在途的报价请求也会在用例结束时被打断（route.fetch: Test ended）
     await page.reload()
-    await expect(page.locator('#life-path-result')).toBeVisible()
+    await fillDate(page, 'Date of birth', '1987-11-29')
+    await page.getByRole('button', { name: 'Calculate' }).first().click()
+    await card.getByRole('button', { name: /^AI reading · \d+ credits$/ }).click()
+    await expect(card.getByText('Your balance: 5 credits')).toBeVisible()
     expect(
       await sql`select id from credit_grant where workspace_id = ${owner.workspaceId} and source = 'daily'`,
     ).toHaveLength(1)

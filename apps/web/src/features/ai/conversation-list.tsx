@@ -45,7 +45,8 @@ export function ConversationList({ slug, page }: { slug: string; page: Conversat
   return (
     <HydratedControls>
       <div className="flex items-center justify-between gap-4">
-        <h2 className="text-display font-semibold">{m.ai_chat_list_title()}</h2>
+        {/* 页面唯一的 h1（应用区为顶部布局，没有顶部条标题） */}
+        <h1 className="text-display font-semibold">{m.ai_chat_list_title()}</h1>
         <Button disabled={pending || page.readOnly} onClick={() => void create()}>
           {m.ai_chat_new_chat()}
         </Button>
@@ -67,7 +68,7 @@ export function ConversationList({ slug, page }: { slug: string; page: Conversat
       </section>
       {page.archived.length > 0 ? (
         <section className="grid gap-3" aria-label={m.ai_chat_archived_conversations_label()}>
-          <h3 className="font-semibold">{m.ai_chat_archived()}</h3>
+          <h2 className="font-semibold">{m.ai_chat_archived()}</h2>
           <ul className="grid gap-2">
             {page.archived.map((item) => (
               <ConversationRow

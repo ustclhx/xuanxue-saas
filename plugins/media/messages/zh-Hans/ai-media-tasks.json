@@ -51,5 +51,6 @@
   "media_tasks_cancel_preview_error": "无法获取取消说明，请重试。",
   "media_tasks_cancel_result_refunded": "任务已取消，预扣积分已全额退回。",
   "media_tasks_cancel_result_charged": "任务已取消，已按全价扣除 {credits} 积分。",
-  "media_tasks_cancel_changed": "确认期间服务商状态已变化，本次取消的计费以上方结果为准。"
+  "media_tasks_cancel_changed": "确认期间服务商状态已变化，本次取消的计费以上方结果为准。",
+  "media_tasks_not_found_title": "任务不存在"
 }

@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url'
 import { defineConfig, devices } from '@playwright/test'
 import { loadEnv } from 'vite'
 import { paymentKeys } from '../../scripts/local-payment-env.mjs'
+import { logTo, serverLogPath } from './e2e/server-log.ts'
 
 // 项目：离线 e2e 只为 anthropic 设置占位 Gateway（E2E_AI_GATEWAY_PLACEHOLDER），夹具模型用该 Provider（chat-fixtures.ts #373）
 process.env.E2E_CHAT_PROVIDER ??= 'anthropic'
@@ -9,12 +10,12 @@ process.env.E2E_CHAT_PROVIDER ??= 'anthropic'
 // 认证页面的 e2e（tasks.md 7.2）：在本地 `vite dev`（web）上运行；默认注册无需邮件消费者，
 // 端口取自 Orca worktree 的 .env.worktree（docs/09-parallel-plan.md §2），不存在时用默认端口。
 // 离线 suite 使用独立 dev 子进程并清空支付绑定，避免读取根 dotenv 真值或复用旧 Worker。
+// dev 服务器用 e2e/local.vite.ts，在 Worker 内拦截 Turnstile siteverify（e2e/siteverify-fixture.ts），
+// 设 E2E_REAL_TURNSTILE=1 时连真实服务；输出日志默认写在本 checkout（e2e/server-log.ts）。
 // 测试结束后只停止 Playwright 自己启动的进程。
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url))
 const worktreeEnv = loadEnv('worktree', repoRoot, '')
 const webPort = Number(worktreeEnv.WEB_PORT ?? 3000)
-const authLogPath = process.env.E2E_AUTH_LOG ?? '/tmp/p1-phase-e2e-auth.log'
-const quotedAuthLogPath = `'${authLogPath.replaceAll("'", "'\\''")}'`
 const stagingURL = process.env.STAGING_URL
 // 生产只读冒烟（add-cloud-production-neon 3.2）：只访问页面与健康接口，不注册、不支付、不写库
 const productionURL = process.env.PRODUCTION_URL
@@ -26,6 +27,8 @@ export default defineConfig({
     /\/e2e\/staging-acceptance\//,
     // 只忽略 CI 本地冒烟（由 playwright.smoke.config.ts 运行），不能误伤 e2e/staging/smoke.spec.ts。
     /\/e2e\/smoke\.spec\.ts$/,
+    // 依赖冒烟准备（smoke-setup.ts 的详批模型与积分包），只随冒烟配置运行
+    /\/e2e\/smoke-reading-unlock\.spec\.ts$/,
     // 合并前冒烟专用（主题刷新保留、手机导航面板关闭），夜间完整端到端不重复跑
     /\/e2e\/smoke-theme-nav\.spec\.ts$/,
     ...(!stagingURL ? ['**/staging/**', '**/ai-chat-disconnect.spec.ts'] : []),
@@ -73,7 +76,7 @@ export default defineConfig({
     globalSetup: './e2e/catalog-setup.ts',
     webServer: [
       {
-        command: `pnpm dev > ${quotedAuthLogPath} 2>&1`,
+        command: logTo('pnpm exec vite dev --config e2e/local.vite.ts', serverLogPath()),
         url: `http://localhost:${webPort}/api/health`,
         reuseExistingServer: false,
         env: {

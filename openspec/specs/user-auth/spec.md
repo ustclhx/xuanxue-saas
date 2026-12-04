@@ -119,3 +119,64 @@
 #### Scenario: 第三方登录按站点关联
 - **WHEN** 同一个 Google 账号先在东方站登录，再在西方站登录
 - **THEN** 西方站创建或关联西方站自己的账户，东方站账户不变
+### Requirement: 人机验证服务不可用时的错误语义
+认证入口校验 Turnstile 令牌时，对 Cloudflare 校验服务的等待 MUST 有上限（8 秒）。只有校验服务明确返回通过时才 SHALL 继续执行接口；其余情况一律拒绝，不创建用户、不发送邮件、不消费验证码。服务超时、网络错误、非 2xx、响应无法解析、服务内部错误或我方密钥无效时 MUST 返回 503 `TURNSTILE_UNAVAILABLE`；令牌被拒时 MUST 返回 403 `TURNSTILE_FAILED`。前端 SHALL 按错误码显示不同提示，日志 MUST NOT 含令牌、密钥或 IP。
+
+#### Scenario: 校验服务超时
+- **WHEN** 启用 Turnstile 时用户提交注册，校验服务超过等待上限仍未响应
+- **THEN** 请求在上限后不久返回 503 `TURNSTILE_UNAVAILABLE`，不创建用户，并记录一条含耗时与原因的告警日志
+
+#### Scenario: 校验服务网络错误
+- **WHEN** 启用 Turnstile 时用户请求发送登录验证码，到校验服务的连接失败
+- **THEN** 返回 503 `TURNSTILE_UNAVAILABLE`，不发送邮件，并记录一条含原因的告警日志
+
+#### Scenario: 校验服务返回非 2xx
+- **WHEN** 启用 Turnstile 时用户请求找回密码，校验服务返回 HTTP 500
+- **THEN** 返回 503 `TURNSTILE_UNAVAILABLE`，不发送邮件，告警日志带上该 HTTP 状态
+
+#### Scenario: 令牌被拒
+- **WHEN** 启用 Turnstile 时用户提交登录，校验服务返回 `success: false` 且错误码为 `invalid-input-response` 或 `timeout-or-duplicate`
+- **THEN** 返回 403 `TURNSTILE_FAILED`，不建立会话，提示用户重新完成人机验证
+
+#### Scenario: 校验服务内部错误
+- **WHEN** 校验服务返回 `success: false` 且错误码含 `internal-error`
+- **THEN** 返回 503 `TURNSTILE_UNAVAILABLE`，接口不执行
+
+#### Scenario: 我方密钥无效
+- **WHEN** 校验服务返回的错误码含 `invalid-input-secret` 或 `missing-input-secret`
+- **THEN** 返回 503 `TURNSTILE_UNAVAILABLE`，接口不执行，并记录一条只含错误码的 error 级别日志
+
+#### Scenario: 无法判定时不放行
+- **WHEN** 校验服务返回 2xx 但响应体不是 JSON，或 `success` 不是布尔值 `true`
+- **THEN** 请求被拒绝，接口不执行
+
+#### Scenario: 服务不可用时用新令牌重试
+- **WHEN** 用户在注册页看到「验证服务暂时不可用，请稍后重试」后再次提交，此时校验服务已恢复
+- **THEN** 这次提交使用重新获取的令牌，注册成功
+
+#### Scenario: 日志不含敏感信息
+- **WHEN** 任一校验失败分支记录日志
+- **THEN** 日志不含令牌、Turnstile 密钥或客户端 IP
+
+### Requirement: 人机验证动作名核对
+每个人机验证入口 SHALL 有固定的动作名，前端渲染 Turnstile 小组件时传入，服务端核对 siteverify 返回的 `action`。返回的 `action` 与该入口的动作名不同或缺失时 MUST 按令牌被拒处理（403 `TURNSTILE_FAILED`），接口不执行。只有服务端配置的是 Cloudflare 官方始终通过的测试 secret、且响应不含 `action` 时 SHALL 不核对。该要求适用于认证入口、等候名单与订阅表单，以及 studio 匿名举报。
+
+#### Scenario: 生产环境动作名一致
+- **WHEN** 使用生产 secret，用户在注册页完成人机验证并提交注册，siteverify 返回 `success: true` 且 `action` 为 `sign-up`
+- **THEN** 注册正常执行
+
+#### Scenario: 拿别的入口的令牌
+- **WHEN** 使用生产 secret，请求注册接口带的令牌是在登录页签发的（siteverify 返回 `action` 为 `sign-in`）
+- **THEN** 返回 403 `TURNSTILE_FAILED`，不创建用户
+
+#### Scenario: 生产环境响应不含动作名
+- **WHEN** 使用生产 secret，siteverify 返回 `success: true` 但没有 `action`（即使响应自称是测试 key 结果）
+- **THEN** 返回 403 `TURNSTILE_FAILED`，接口不执行
+
+#### Scenario: 测试 secret
+- **WHEN** 本地或 staging 使用官方始终通过的测试 secret，siteverify 返回 `success: true` 且不含 `action`
+- **THEN** 放行，与核对前行为相同
+
+#### Scenario: 表单之间不能互用令牌
+- **WHEN** 使用生产 secret，等候名单提交带的令牌 `action` 为 `newsletter`
+- **THEN** 返回 403 `TURNSTILE_FAILED`，不写入等候名单

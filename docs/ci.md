@@ -79,14 +79,40 @@
 - PR 与 main 只上传证据 JSON；镜像 tar 只在发布调用时上传。
 - `Selfhost disabled features` 在 PR 上只在模板配置、`packages/config`、生成器、该测试自身或 selfhost 材料变更时运行。
 
-## 6. 新增或修改 workflow 的检查清单
+## 6. e2e 配置一览
+
+配置文件都在 `apps/web/`。默认配置 `playwright.config.ts` 的 `testIgnore` 排除下表其他配置负责的用例；
+新增独立配置时同步本表，并写明它在 PR CI、nightly 还是按需运行。
+
+| 配置 | PR CI | nightly | 其他 |
+| --- | --- | --- | --- |
+| `playwright.config.ts`（默认，离线） | 否 | `e2e (full)` 全量；`e2e-multi-tenant` 开启多空间后跑 workspace、app-shell | `staging` project 在 `deploy-staging`，`production` project 在 `deploy-production`（`v*` tag） |
+| `playwright.smoke.config.ts` | `e2e-smoke` | 否 | — |
+| `playwright.subject-chat.config.ts` | 否 | `e2e (subject-chat)` | — |
+| `playwright.disconnect.config.ts` | 否 | `e2e (chat-disconnect)` | 改对话流式输出、断连或 hold 回收时本地先跑 |
+| `playwright.agents.config.ts` | 否 | 本项目未启用 agents 插件，不跑；启用时在 `e2e` 矩阵加一个套件 | 改 agents 插件或升级其 SDK 时本地先跑 |
+| `playwright.selfhost.config.ts` | `Selfhost disabled features`（按路径触发） | 否 | main push 全量 |
+| `playwright.pvuv.config.ts` | 否 | `e2e (pvuv)`（另有 `pvuv-fjs-check` 哈希巡检） | 按需，时机见下 |
+| `playwright.touch-targets.config.ts` | 否 | 否 | 按需截图，时机见下 |
+| `playwright.stripe.config.ts`（`e2e-live/`） | 否 | 否 | 需要真实 Stripe 测试凭据与 `stripe listen`，时机见下 |
+
+- nightly 的本地端到端每个套件一个 job（`e2e` 矩阵），各自的上限、报告与失败处理见 §8。
+
+按需配置不进 CI，下列改动在本地运行并在 PR 描述写明结果：
+
+- **pvuv**：改 pvuv 接入、CSP 或统计脚本时（命令与完整时机见 [pvuv f.js 巡检](runbooks/pvuv-fjs.md)）。
+- **touch-targets**：改触控尺寸、共享 UI 组件布局或触控规则时（[设计规范](design-system.md)「触控目标」）。
+- **stripe**：改支付 Provider、结账、Webhook 或订阅变更逻辑时；发版前必须跑（[支付联通](runbooks/p2-payment-integration.md)「Stripe 首付自动化用例」）。
+
+
+## 7. 新增或修改 workflow 的检查清单
 
 - 有 `pull_request` 触发时：需要路径过滤吗？过滤后 main 是否仍全量覆盖？
 - 设置了正确的 `concurrency`（PR 取消、main 不取消）。
 - 是否引入新的串行长步骤？超过 2 分钟的步骤先考虑并行或缓存。
 - 合并后核对 main 的 CI、staging 部署与发布流水线结论。
 
-## 7. Nightly
+## 8. Nightly
 
 `nightly.yml` 每天 UTC 19:00 在 main 上运行，失败或超时取消都由 `notify-failure` 开或更新 `nightly-failure` issue。
 结构由 `scripts/check-nightly.mjs`（`pnpm check` 内）守住：每个 job 都有 `timeout-minutes`；本地端到端每个套件一个
@@ -98,6 +124,7 @@ job（`e2e` 矩阵），不在一个 job 里串跑多个套件；跑 Playwright 
 |---|---|---|---|
 | `e2e (full)` | 生产构建 + 默认配置全部离线端到端 | 60 / 45 / 42 | 2026-12-03 实测用例约 37 分钟，另有构建约 3 分钟 |
 | `e2e (subject-chat)` | 嵌入式对话配置 | 20 / 13 / 12 | 2026-12-03 实测用例约 3 分钟，不含安装与准备 |
+| `e2e (chat-disconnect)` | 对话断连与 hold 回收配置 | 20 / 13 / 12 | 模板 0.14 新增，本地实测约 2 分钟；首次 CI 实测后收紧 |
 | `e2e (pvuv)` | pvuv 配置（下载真实 f.js） | 30 / 22 / 20 | 还没有 CI 完整实测（拆分前一开始就撞上旧的 45 分钟上限）；首次拆分后按实测收紧 |
 | `e2e-multi-tenant` | 多空间配置（衍生项目未开启时跳过） | 30 / 22 / 20 | 沿用 |
 | `create-project-verify` | 生成器验证（衍生项目跳过） | 60 | 沿用 |

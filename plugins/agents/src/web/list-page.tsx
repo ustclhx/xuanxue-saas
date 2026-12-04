@@ -17,6 +17,7 @@ import {
   DropdownMenu,
   DropdownTrigger,
   MenuItem,
+  statusTone,
 } from '@xuanxue/ui'
 import { Bot, Ellipsis, Plus, Trash2 } from '@xuanxue/ui/icons'
 import { useEffect, useState } from 'react'
@@ -42,13 +43,24 @@ const COL = {
   action: 'shrink-0 md:w-8',
 } as const
 
-/** 页头（设计稿 List.dc.html）：标题、说明与「新建对话」；侧边栏布局下顶部条不显示标题，这里是 h1 */
-function ListHeader({ onNew, disabled }: { onNew: () => void; disabled: boolean }) {
-  const Heading = useAppShellBarAvailable() ? 'h1' : 'h2'
+/**
+ * 页头（设计稿 List.dc.html）：标题、说明与「新建对话」。侧边栏布局下桌面由这里承担页面 h1、顶部条不出标题；
+ * 手机宽度标题在顶部条（路由 staticData.shellTitle = 'mobile'，设计稿 ListMobile.dc.html），这一行整行隐藏。
+ * 顶部布局没有顶部条标题，两种宽度下这里都是页面 h1。
+ */
+function ListHeader({
+  onNew,
+  disabled,
+  inShell,
+}: {
+  onNew: () => void
+  disabled: boolean
+  inShell: boolean
+}) {
   return (
-    <div className="flex items-center gap-3">
+    <div className={cn('flex items-center gap-3', inShell && 'max-md:hidden')}>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <Heading className="font-semibold text-heading">{m.agents_title()}</Heading>
+        <h1 className="font-semibold text-heading-lg">{m.agents_title()}</h1>
         <p className="text-muted-foreground max-md:hidden">{m.agents_list_description()}</p>
       </div>
       <Button
@@ -132,7 +144,12 @@ function ConversationRow({
         </span>
       </div>
       <span className={cn(COL.agent, 'max-md:hidden')}>
-        <span className="inline-flex h-5 items-center rounded-full bg-chat-fill px-2 font-medium text-caption text-muted-foreground">
+        <span
+          className={cn(
+            'inline-flex h-5 items-center rounded-full px-2 font-medium text-caption',
+            statusTone.neutral,
+          )}
+        >
           {agentName}
         </span>
       </span>
@@ -241,6 +258,9 @@ export function AgentListPage({ slug, page }: { slug: string; page: AgentListPag
   const [error, setError] = useState<string | null>(null)
   const agentName = (id: string) => page.agents.find((agent) => agent.id === id)?.name ?? id
   const openNew = () => setNewOpen(true)
+  // 侧边栏布局的手机宽度：页头隐藏，列表贴着顶部条（抵掉内容区 24 的上内边距与重复的上边线，设计稿 ListMobile.dc.html）
+  const inShell = useAppShellBarAvailable()
+  const flush = inShell && !error
 
   async function confirmDelete() {
     if (!deleting) return
@@ -257,7 +277,7 @@ export function AgentListPage({ slug, page }: { slug: string; page: AgentListPag
 
   return (
     <div className="mx-auto flex w-full min-w-0 max-w-240 flex-col gap-6 max-md:min-h-chat-page">
-      <ListHeader onNew={openNew} disabled={page.readOnly} />
+      <ListHeader onNew={openNew} disabled={page.readOnly} inShell={inShell} />
       {error ? (
         <p role="alert" className="text-caption text-destructive">
           {error}
@@ -266,7 +286,12 @@ export function AgentListPage({ slug, page }: { slug: string; page: AgentListPag
       {page.conversations.length === 0 ? (
         <AgentListEmpty onNew={openNew} disabled={page.readOnly} />
       ) : (
-        <div className="flex flex-col overflow-hidden bg-card max-md:-mx-4 max-md:border-y md:rounded-xl md:inset-ring md:inset-ring-border">
+        <div
+          className={cn(
+            'flex flex-col overflow-hidden bg-card max-md:-mx-4 max-md:border-y md:rounded-xl md:inset-ring md:inset-ring-border',
+            flush && 'max-md:-mt-6 max-md:border-t-0',
+          )}
+        >
           <div
             aria-hidden
             className={cn(
