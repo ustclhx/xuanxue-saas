@@ -45,6 +45,7 @@ function balance(props: {
   freeRows?: { signup: boolean; daily: boolean }
   sections?: { subscription: boolean; packs: boolean; free: boolean }
   daily?: Parameters<typeof CreditBalance>[0]['daily']
+  dailyClaim?: Parameters<typeof CreditBalance>[0]['dailyClaim']
 }) {
   return renderToStaticMarkup(
     <CreditBalance
@@ -53,6 +54,7 @@ function balance(props: {
       subscription={props.subscription === undefined ? monthly : props.subscription}
       packExpiry={null}
       daily={props.daily ?? null}
+      dailyClaim={props.dailyClaim ?? null}
       freeRows={props.freeRows ?? { signup: true, daily: true }}
     />,
   )
@@ -162,7 +164,18 @@ describe('账单页分区（add-ui-design-system 8.7）', () => {
     expect(html).not.toContain('/ 1,000')
   })
 
-  it('免费积分明细按配置或余额显示，今日已领从 daily 余额推导', () => {
+  const granted = {
+    status: 'granted' as const,
+    grantId: 'g',
+    credits: 5,
+    daysThisMonth: 1,
+    maxDaysPerMonth: 10,
+    expiresAt: '2026-12-11T00:00:00.000Z',
+    day: '2026-12-04',
+  }
+  const today = { credits: 5, day: '2026-12-04', own: true }
+
+  it('免费积分明细按配置或余额显示，今日已领取当天的领取记录', () => {
     const signupOnly = balance({
       summary: { ...summary, free: { signup: 50, daily: 0, total: 50 } },
       freeRows: { signup: true, daily: false },
@@ -171,21 +184,45 @@ describe('账单页分区（add-ui-design-system 8.7）', () => {
     expect(signupOnly).toContain(m.billing_page_signup())
     expect(signupOnly).not.toContain(m.billing_page_daily())
     expect(signupOnly).not.toContain(m.billing_page_daily_claimed())
-    const cached = balance({ daily: { status: 'cached' } })
+    const cached = balance({ daily: { status: 'cached' }, dailyClaim: today })
     expect(cached).toContain(m.billing_page_daily_claimed())
   })
 
-  it('每日领取提示只展示状态：已领取、本月上限、待验证，其他情况不显示', () => {
-    expect(dailyNoticeState({ status: 'cached' }, 10)?.status).toBe('claimed')
-    expect(dailyNoticeState({ status: 'already_claimed' }, 0)?.status).toBe('claimed')
-    expect(dailyNoticeState({ status: 'monthly_limit' }, 0)).toMatchObject({
+  // daily 积分有效 7 天（credits.dailyExpiryDays）：往日剩余不能当成今天已领
+  it('往日剩余的 daily 积分不算今天已领', () => {
+    expect(dailyNoticeState({ status: 'cached' }, null)).toBeNull()
+    const leftover = balance({
+      summary: { ...summary, free: { signup: 50, daily: 10, total: 60 } },
+      daily: { status: 'cached' },
+    })
+    expect(leftover).not.toContain(m.billing_page_daily_claimed())
+    expect(leftover).not.toContain('data-status="claimed"')
+  })
+
+  it('每日领取提示只展示状态：已领取、被同邮箱其他账户领走、本月上限、待验证，其他情况不显示', () => {
+    expect(dailyNoticeState({ status: 'cached' }, today)).toMatchObject({
+      status: 'claimed',
+      description: m.billing_page_daily_claimed_desc({ count: '5' }),
+    })
+    expect(dailyNoticeState({ status: 'already_claimed' }, today)?.status).toBe('claimed')
+    expect(dailyNoticeState(granted, null)?.status).toBe('claimed')
+    expect(dailyNoticeState({ status: 'cached' }, { ...today, own: false })).toMatchObject({
+      status: 'available',
+      title: m.daily_credits_claimed_elsewhere(),
+    })
+    expect(dailyNoticeState({ status: 'claimed_elsewhere' }, null)?.title).toBe(
+      m.daily_credits_claimed_elsewhere(),
+    )
+    expect(dailyNoticeState({ status: 'monthly_limit' }, null)).toMatchObject({
       status: 'available',
       title: m.billing_page_daily_limit(),
     })
-    expect(dailyNoticeState({ status: 'unverified' }, 0)?.title).toBe(m.billing_page_daily_verify())
-    expect(dailyNoticeState({ status: 'cached' }, 0)).toBeNull()
-    expect(dailyNoticeState(null, 0)).toBeNull()
-    const html = balance({ daily: { status: 'cached' } })
+    expect(dailyNoticeState({ status: 'unverified' }, null)?.title).toBe(
+      m.billing_page_daily_verify(),
+    )
+    expect(dailyNoticeState({ status: 'cached' }, null)).toBeNull()
+    expect(dailyNoticeState(null, null)).toBeNull()
+    const html = balance({ daily: { status: 'cached' }, dailyClaim: today })
     expect(html).toContain('data-status="claimed"')
     // 没有领取 server function，不渲染领取按钮
     expect(html).not.toContain('Claim today&#x27;s credits')
