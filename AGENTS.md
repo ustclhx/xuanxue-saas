@@ -45,6 +45,8 @@ config/db 不反向依赖 platform。业务包之间允许依赖，检查器没�
   Webhook 按验签、去重、事务处理、异步副作用的顺序处理。
 - 后台写入使用 `apps/web/src/features/admin/action.ts` / `action.server.ts` 的 adminAction；
   列表使用 `packages/ui` 的 DataTable 与 `apps/web/src/features/admin/list.ts`。
+- 界面文字（标题、按钮、提示、报错等）合并前交 Gemini 4 Neon 复审，合并请求说明填「界面文字 Neon 复审」一栏，
+  由 `PR UI text review` 检查（`scripts/check-pr-ui-text.mjs`）。
 - 页面只用 `@xuanxue/ui`（衍生项目另有 `@xuanxue/ui/project`）的组件与设计 token，不写死颜色、任意值尺寸、原生 `<select>` 或 `confirm()`；
   新页面与较大布局改动先经 `ui-design` 技能取得已确认的设计稿（视觉方向、首页与核心流程整体改版由使用者确认，其余由设计师确认），文案、小样式与缺陷修复免。规范见 [设计规范](docs/design-system.md)。
 - 日志使用 `@xuanxue/shared/log`，业务错误使用 AppError；外部服务调用经过对应 package。
