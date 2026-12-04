@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 本文件归项目所有。站外引用的旧地址与错误地址逐条请求检查（features/site/legacy-paths.ts）：
 // 构建后启动 vite preview（或 --base-url 指定运行中的服务），按两站 previewHost 请求，不自动跟随跳转，
-// 逐跳核对状态码与跳转目标——有对应页的一次 301 后 200，没有对应页的直接 404，不出现「先跳再 404」。
+// 逐跳核对状态码与跳转目标（先核对目标是本站：协议、主机、端口）——有对应页的一次 301 后 200，没有对应页的直接 404，不出现「先跳再 404」。
 // 清单来自增长官 2026-12-03 的 AI 落地与非 200 落地地址（两份按站点、路径去重），外加两条简繁改写后没有对应页的地址。
 // 有跳转到本站页面的，另带查询参数再请求一次，核对查询串原样保留、仍是一次跳转。
 // 用法（先 pnpm --filter @xuanxue/web build）：pnpm --filter @xuanxue/web check:legacy-paths [--base-url <地址>]
@@ -115,6 +115,11 @@ export async function hops(baseUrl, host, path) {
       return result
     }
     const next = new URL(location, `http://${host}`)
+    // 先核对目标站点（协议、主机、端口）：跳到别的站时路径再对也算错，不再按本站继续请求
+    if (next.origin !== `http://${host}`) {
+      result.push(`${status} 外站 ${next.href}`)
+      return result
+    }
     result.push(`${status} ${decodeURI(next.pathname)}${next.search}`)
     current = `${next.pathname}${next.search}`
   }

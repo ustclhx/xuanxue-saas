@@ -113,7 +113,7 @@ describe('站外引用的错误地址', () => {
         new URL('./legacy-zh-pages.gen.ts', import.meta.url),
         `// 由 legacy-paths.test.ts 生成（UPDATE_ZH_PAGES=1 运行该测试即更新），不要手改。\n` +
           `// 东方站繁中 / 简中的全部公开页面路径：简繁混写的旧地址只在改写后命中这里时 301（legacy-paths.ts）。\n` +
-          `export const ZH_PAGE_PATHS: ReadonlySet<string> = new Set(${JSON.stringify(expected, null, 2)})\n`,
+          `export const ZH_PAGE_PATHS: ReadonlySet<string> = new Set([\n${expected.map((path) => `  '${path}',\n`).join('')}])\n`,
       )
       return
     }
