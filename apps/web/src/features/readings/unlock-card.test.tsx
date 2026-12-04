@@ -232,8 +232,8 @@ describe('解锁登录回跳后没拿到注册赠送的原因', () => {
   const packs = () => container.querySelectorAll('[data-testid="reading-pack"]').length
 
   it.each([
-    ['already_claimed', 'This email has already received sign\u2011up credits'],
-    ['blacklisted', "This email domain doesn't get sign\u2011up credits"],
+    ['already_claimed', 'This email has already received signup credits'],
+    ['blacklisted', "This email domain isn't eligible for signup credits"],
   ] as const)('%s：积分包上方一句原因，下一步仍是积分包，不生成', async (value, text) => {
     bonusReason = value
     window.history.replaceState(null, '', '/?unlock=tok')

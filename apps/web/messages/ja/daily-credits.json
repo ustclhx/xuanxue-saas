@@ -5,7 +5,7 @@
   "daily_credits_verify": "メールアドレスを認証すると、デイリークレジットを受け取れます",
   "daily_credits_source": "デイリークレジット",
   "daily_credits_already_claimed": "本日分のデイリークレジットは受け取り済みです。明日（UTC）またお越しください。",
-  "daily_credits_claimed_elsewhere": "同じメールアドレスの別のアカウントが、本日分のデイリークレジットをすでに受け取っています。",
+  "daily_credits_claimed_elsewhere": "同じメールアドレスの別のアカウントで、本日分のデイリークレジットは受け取り済みです。",
   "daily_credits_monthly_limit": "今月のデイリークレジットの付与日数を使い切りました。来月（UTC）から再開します。",
   "daily_credits_shared_note": "{site}と{otherSite}で同じメールアドレスのアカウントは、1日の受け取り回数と月ごとの上限を共有します。",
   "daily_credits_faq_q": "デイリークレジットの仕組みを教えてください",
