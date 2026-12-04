@@ -40,7 +40,12 @@ function site({
       posts.push(JSON.parse(init.body))
       if (post === 'hang')
         await new Promise((_, reject) => {
-          const fail = () => reject(Object.assign(new Error('aborted'), { name: 'TimeoutError' }))
+          // 真实请求挂起时连接会让进程保持运行；AbortSignal.timeout 的计时器不会，这里用计时器代替连接
+          const alive = setTimeout(() => {}, 60_000)
+          const fail = () => {
+            clearTimeout(alive)
+            reject(Object.assign(new Error('aborted'), { name: 'TimeoutError' }))
+          }
           if (init.signal?.aborted) fail()
           init.signal?.addEventListener('abort', fail)
         })
@@ -282,6 +287,7 @@ test('every failure logs the site, the step and the reason', async () => {
   )
 
   const hung = await run({
+    budgetMs: 150,
     before,
     fetchImpl: site({ maps: { '/en.xml': urlset(url('/a'), url('/new')) }, post: 'hang' })
       .fetchImpl,
