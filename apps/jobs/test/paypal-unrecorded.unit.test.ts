@@ -81,14 +81,14 @@ it('sends alerts to the operations queue and only logs failures or an exhausted 
       alerted: 1,
       deferred: 1,
       incomplete: true,
-      failures: [{ targetId: 'p2', error: 'x' }],
+      failures: [{ targetId: 'p2', stage: 'notify', error: 'x' }],
     }
   })
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
   const { env: context, send } = env()
   await expect(runPayPalUnrecordedScan(context)).resolves.toMatchObject({ alerted: 1 })
   expect(send).toHaveBeenCalledWith(expect.objectContaining({ v: 1, operations: [notice] }))
-  expect(JSON.parse(String(warn.mock.calls[0]?.[0]))).toMatchObject({
+  expect(JSON.parse(String(warn.mock.calls.at(-1)?.[0]))).toMatchObject({
     event: 'paypal_unrecorded_scan.incomplete',
     failures: 1,
     deferred: 1,
@@ -112,4 +112,65 @@ it('records a setup failure (payment configuration unavailable) as incomplete wi
     stage: 'payment-providers',
     code: 'BILLING_UNAVAILABLE',
   })
+})
+
+it('查 PayPal 失败的订单每笔一条日志，只有固定事件、purchase id、阶段（未知）与状态码；入队等出错只进汇总', async () => {
+  mocks.runtime.mockReturnValue({ providers: {} })
+  const sensitive =
+    'O9AB12345CD678901E payer@example.test 4321.99 USD access_token=SYNTHETICTOKEN sk_live_SYNTHETICKEY'
+  mocks.scan.mockResolvedValue({
+    checked: 3,
+    alerted: 0,
+    deferred: 0,
+    incomplete: false,
+    failures: [
+      { targetId: 'p1', stage: 'lookup', statusCode: 401, error: sensitive },
+      { targetId: 'p2', stage: 'lookup', error: sensitive },
+      { targetId: 'p3', stage: 'notify', error: sensitive },
+    ],
+  })
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+  const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+  const { env: context } = env()
+  await runPayPalUnrecordedScan(context)
+  const raw = [...warn.mock.calls, ...info.mock.calls, ...log.mock.calls].map((call) =>
+    String(call[0]),
+  )
+  for (const value of ['O9AB12345CD678901E', 'payer@example.test', '4321.99', 'SYNTHETIC'])
+    expect(raw.join('\n')).not.toContain(value)
+  const lines = raw.map((line) => JSON.parse(line) as Record<string, unknown>)
+  const summary = lines.find((line) => line.event === 'paypal_unrecorded_scan.incomplete')
+  expect(summary).toMatchObject({ failures: 3 })
+  // 日志公共字段（级别、时间等，汇总行里也有、且不是汇总专有的计数）之外，只允许这几项
+  const common = new Set(
+    Object.keys(summary ?? {}).filter(
+      (key) => !['event', 'checked', 'alerted', 'deferred', 'timedOut', 'failures'].includes(key),
+    ),
+  )
+  const allowed = new Set(['event', 'purchaseId', 'stage', 'statusCode'])
+  const perOrder = lines.filter((line) => line.purchaseId !== undefined)
+  for (const line of perOrder)
+    for (const key of Object.keys(line)) expect(allowed.has(key) || common.has(key), key).toBe(true)
+  expect(
+    perOrder.map(({ event, purchaseId, stage, statusCode }) => ({
+      event,
+      purchaseId,
+      stage,
+      statusCode,
+    })),
+  ).toEqual([
+    {
+      event: 'paypal_unrecorded_scan.lookup_failed',
+      purchaseId: 'p1',
+      stage: 'unknown',
+      statusCode: 401,
+    },
+    {
+      event: 'paypal_unrecorded_scan.lookup_failed',
+      purchaseId: 'p2',
+      stage: 'unknown',
+      statusCode: undefined,
+    },
+  ])
 })

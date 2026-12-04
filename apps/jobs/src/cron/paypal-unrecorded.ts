@@ -58,7 +58,7 @@ export async function runPayPalUnrecordedScan(env: BillingEnv, now = new Date())
       alerted: 0,
       deferred: 0,
       incomplete: true,
-      failures: [{ targetId: 'scan', error: stage }],
+      failures: [{ targetId: 'scan', stage: 'scan' as const, error: stage }],
     }
   }
   const result = await scanUnrecordedPayPalPayments(
@@ -76,6 +76,17 @@ export async function runPayPalUnrecordedScan(env: BillingEnv, now = new Date())
       },
     },
   )
+  // 查 PayPal 失败的订单每笔一条：只带本站 purchase id、阶段与 PayPal 的状态码，不带异常消息。
+  // 阶段记为未知：令牌在共用请求层里随请求取得，不改共用层分不出是取令牌还是查订单。
+  // 入队、记录与准备阶段出错只进下面的汇总
+  for (const failure of result.failures) {
+    if (failure.stage !== 'lookup') continue
+    log.warn('paypal_unrecorded_scan.lookup_failed', {
+      purchaseId: failure.targetId,
+      stage: 'unknown',
+      ...(failure.statusCode === undefined ? {} : { statusCode: failure.statusCode }),
+    })
+  }
   const incomplete = result.incomplete || result.failures.length > 0
   log[incomplete ? 'warn' : 'info'](
     incomplete ? 'paypal_unrecorded_scan.incomplete' : 'paypal_unrecorded_scan.done',
