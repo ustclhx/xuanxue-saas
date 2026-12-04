@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # 三套本地端到端分成并行的矩阵任务（各自 runner、PG 与时长上限），一套超时或失败不再拖垮其他套件，
+  # 四套本地端到端分成并行的矩阵任务（各自 runner、PG 与时长上限），一套超时或失败不再拖垮其他套件，
   # 单个套件的结论在 Actions 里分开显示。时长预算见 docs/ci.md「Nightly」，scripts/check-nightly.mjs 守住结构。
   e2e:
     if: github.ref == 'refs/heads/main'
@@ -44,6 +44,12 @@ jobs:
             timeout: 30
             step_timeout: 22
             command: pnpm --filter @xuanxue/web exec playwright test -c playwright.pvuv.config.ts --reporter=github,html --global-timeout=1200000
+          # 对话断连与 hold 回收（docs/06-ai.md「对话断连回归用例」）：独立 Vite 配置注入脚本化模型；本地实测约 2 分钟。
+          # 模板 0.14 另有 agents 套件，本项目未启用 agents 插件，不加
+          - suite: chat-disconnect
+            timeout: 20
+            step_timeout: 13
+            command: pnpm --filter @xuanxue/web exec playwright test -c playwright.disconnect.config.ts --reporter=github,html --global-timeout=720000
     # 服务与连接配置沿用 ci.yml/e2e-smoke；全量夹具要求独立库使用 xuanxue_wt_ 前缀。
     services:
       postgres:
@@ -273,7 +279,7 @@ jobs:
           printf '日期（UTC）：%s\n\n失败 job：%s\n\n运行：%s\n' "$run_date" "$failed_jobs" "$RUN_URL" > "$body_file"
           # e2e 与生成器的指引不适用于 pvuv 巡检，按失败的 job 分别追加。
           if jq -e 'to_entries | any((.value.result == "failure" or .value.result == "cancelled") and .key != "pvuv-fjs-check")' <<< "$JOB_RESULTS" > /dev/null; then
-            printf '\ne2e 与生成器验证：请检查日志与 Playwright artifact（e2e 矩阵按套件分开：full、subject-chat、pvuv），区分过时断言与真实缺陷；不得跳过、删除用例或增加 retry 掩盖失败。cancelled 多为超过时长上限，见 docs/ci.md「Nightly」。\n' >> "$body_file"
+            printf '\ne2e 与生成器验证：请检查日志与 Playwright artifact（e2e 矩阵按套件分开：full、subject-chat、pvuv、chat-disconnect），区分过时断言与真实缺陷；不得跳过、删除用例或增加 retry 掩盖失败。cancelled 多为超过时长上限，见 docs/ci.md「Nightly」。\n' >> "$body_file"
           fi
           if jq -e '."pvuv-fjs-check".result == "failure"' <<< "$JOB_RESULTS" > /dev/null; then
             case "$PVUV_REASON" in

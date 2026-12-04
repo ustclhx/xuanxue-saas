@@ -1,0 +1,5 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "admin_user_not_found": "ユーザーが見つかりません。",
+  "admin_workspace_not_found": "ワークスペースが見つかりません。"
+}

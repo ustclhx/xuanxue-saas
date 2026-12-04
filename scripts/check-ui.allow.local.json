@@ -2087,6 +2087,18 @@
       "check": "焦点环 / 主按钮",
       "floor": 1.0,
       "reason": "焦点环与主按钮同为墨色，但环在按钮外 2px、中间露出页面底色，环对页面底色的对比度达标，实际可见"
+    },
+    {
+      "scope": "site=east light",
+      "check": "状态配色 warning / --surface-2",
+      "floor": 4.32,
+      "reason": "不改品牌色（设计师 2026-12-03 决定）：xuanxue 应用区用顶部布局，对话页「未完成」徽标实际落在页面底色 --background（白）上，5.15:1 达标；--surface-2 上的组合只在侧边栏布局出现。失效条件：启用侧边栏布局、对话页徽标所在区域的底色不再是 --background，或某站浅色 --background 改动后徽标不达标（scripts/check-warning-exception.test.mjs 与 apps/web/e2e/chat-status-contrast.spec.ts 会失败）；失效时浅色 --warning 改用 #875700 并提交使用者确认。"
+    },
+    {
+      "scope": "site=west light",
+      "check": "状态配色 warning / --surface-2",
+      "floor": 4.32,
+      "reason": "不改品牌色（设计师 2026-12-03 决定）：xuanxue 应用区用顶部布局，对话页「未完成」徽标实际落在页面底色 --background（白）上，5.15:1 达标；--surface-2 上的组合只在侧边栏布局出现。失效条件：启用侧边栏布局、对话页徽标所在区域的底色不再是 --background，或某站浅色 --background 改动后徽标不达标（scripts/check-warning-exception.test.mjs 与 apps/web/e2e/chat-status-contrast.spec.ts 会失败）；失效时浅色 --warning 改用 #875700 并提交使用者确认。"
     }
   ]
 }

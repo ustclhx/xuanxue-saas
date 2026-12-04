@@ -28,18 +28,31 @@ export const Route = createFileRoute('/app/$slug')({
   staleTime: 0,
   head: ({ loaderData, matches }) => ({
     meta: loaderData
-      ? [{ title: siteTitle(`${loaderData.workspace.name} · Workspace`, matches) }]
+      ? [{ title: siteTitle(m.app_document_title({ name: loaderData.workspace.name }), matches) }]
       : [],
   }),
   component: WorkspaceLayout,
-  notFoundComponent: () => (
-    <main>
-      <h1>{m.app_workspace_not_found()}</h1>
-      <p>{m.app_workspace_no_access()}</p>
-      <a href="/app">{m.app_go_workspace()}</a>
-    </main>
-  ),
+  notFoundComponent: WorkspaceNotFound,
 })
+
+/** 空间不存在：渲染在布局之外，套用当前布局的应用页容器（设计规范 §6.3），唯一的 h1 为 heading-lg 半粗 */
+function WorkspaceNotFound() {
+  return (
+    <main
+      className={
+        templateConfig.ui.appLayout === 'sidebar'
+          ? 'mx-auto grid w-full max-w-6xl content-start gap-2 px-4 py-6 md:px-8'
+          : 'mx-auto grid w-full max-w-4xl content-start gap-2 p-6'
+      }
+    >
+      <h1 className="font-semibold text-heading-lg">{m.app_workspace_not_found()}</h1>
+      <p>{m.app_workspace_no_access()}</p>
+      <a href="/app" className="underline">
+        {m.app_go_workspace()}
+      </a>
+    </main>
+  )
+}
 
 // 导航项的激活态：当前分区用品牌色下划线与加粗标出，其余为弱化文字
 const navItemClass =

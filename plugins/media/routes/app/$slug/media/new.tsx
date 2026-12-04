@@ -9,6 +9,8 @@ export const Route = createFileRoute('/app/$slug/media/new')({
   staleTime: 0,
   head: ({ matches }) => ({ meta: [{ title: siteTitle(m.media_title(), matches) }] }),
   component: MediaPage,
+  // 侧边栏布局下本页没有导航项：顶部条标题由路由声明，服务端首屏即输出（设计规范 §6）
+  staticData: { shellPageTitle: () => m.media_title() },
 })
 
 function MediaPage() {

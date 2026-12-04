@@ -1,13 +1,23 @@
 /// <reference lib="dom" />
 import { expect, type Page, test } from '@playwright/test'
+import { newId } from '@xuanxue/shared'
 import templateConfig from '../../../template.config.ts'
-import { register, simulateClientIp } from './fixtures.ts'
+import { actor } from './billing-actions-helper.ts'
+import { removeModel, seedChatModel } from './chat-fixtures.ts'
+import {
+  expectHeadingsWithoutSkips,
+  fixtureDb,
+  hydrated,
+  register,
+  simulateClientIp,
+} from './fixtures.ts'
 import { stubTurnstile } from './turnstile.ts'
 
 // 工作台侧边栏（openspec add-ui-design-system tasks 8.3）：两种 App 布局、折叠持久化、移动抽屉与 390px 无横向滚动。
 // 布局取自 template.config.ts 的 ui.appLayout，构建期决定；两种布局分别在对应配置下运行本文件。
 
 const sidebar = templateConfig.ui.appLayout === 'sidebar'
+const locales: readonly string[] = templateConfig.i18n.locales
 
 async function registerUser(page: Page) {
   await simulateClientIp(page)
@@ -31,6 +41,17 @@ async function noHorizontalScroll(page: Page) {
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   )
   expect(overflow).toBeLessThanOrEqual(0)
+}
+
+/** 打开每页后断言：按角色只有一个 h1、文字正确，可见标题层级不跳级（设计规范 §3.2） */
+async function expectSingleH1(page: Page, pages: { path: string; h1: string; status?: number }[]) {
+  for (const { path, h1, status = 200 } of pages) {
+    const response = await page.goto(path)
+    expect(response?.status(), path).toBe(status)
+    await hydrated(page)
+    await expect(page.getByRole('heading', { level: 1 }), path).toHaveText(h1)
+    await expectHeadingsWithoutSkips(page)
+  }
 }
 
 test.describe('sidebar 布局', () => {
@@ -152,6 +173,122 @@ test.describe('sidebar 布局', () => {
       await noHorizontalScroll(page)
     }
   })
+
+  // shellTitle: 'mobile'（设计稿 agents/ListMobile.dc.html）：手机宽度标题在顶部条，桌面由正文页头承担；
+  // 两个 h1 都在 DOM 中，任一宽度下按角色只能查到一个
+  test('agents 列表：手机宽度唯一的 h1 在顶部条，桌面宽度唯一的 h1 在正文', async ({ page }) => {
+    test.skip(!templateConfig.plugins.agents, 'agents 插件未启用')
+    test.slow()
+    const base = await newUser(page)
+    await page.goto(`${base.replace(/\/$/, '')}/agents`)
+    const bar = page.locator('header')
+    const h1 = page.getByRole('heading', { level: 1 })
+
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(h1).toHaveCount(1)
+    await expect(bar.getByRole('heading', { level: 1 })).toHaveText('Agents')
+    await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveCount(0)
+
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await expect(h1).toHaveCount(1)
+    await expect(bar.getByRole('heading', { level: 1 })).toHaveCount(0)
+    await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText('Agents')
+  })
+
+  test('顶部条不出标题的页面（shellTitle: false）：正文的 h1 是唯一的页面标题', async ({
+    page,
+  }) => {
+    test.slow()
+    const base = (await newUser(page)).replace(/\/$/, '')
+    const missing = newId()
+    const pages = [
+      { path: `${base}/chat/${missing}`, h1: 'Conversation not found', status: 404 },
+      // 临时上下文页：没有令牌即令牌无效状态
+      { path: `${base}/chat/context`, h1: 'Chat about this result' },
+    ]
+    if (templateConfig.plugins.agents)
+      pages.push({ path: `${base}/agents/${missing}`, h1: 'Conversation not found', status: 404 })
+    await expectSingleH1(page, pages)
+    await expect(page.locator('header').getByRole('heading', { level: 1 })).toHaveCount(0)
+  })
+
+  test('没有导航项的子页面：顶部条标题由服务端输出，禁用脚本与非默认语言下也正确', async ({
+    page,
+    browser,
+    baseURL,
+  }) => {
+    test.slow()
+    await simulateClientIp(page)
+    await stubTurnstile(page)
+    const email = `shell-title-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@example.com`
+    await register(page, email, 'Shell Tester')
+    const { userId, workspaceId, slug } = await actor(email)
+    const pages: { path: string; en: string; zh?: string }[] = []
+    if (templateConfig.billing.enabled)
+      pages.push({
+        path: `/app/${slug}/billing-return?provider=stripe`,
+        en: 'Checkout return',
+        zh: '结账返回',
+      })
+    if (templateConfig.plugins.media) {
+      // 任务详情的首屏只需要一条属于本空间的任务行
+      const taskId = newId()
+      const sql = fixtureDb()
+      try {
+        await sql`insert into ai_task (id,workspace_id,user_id,kind,model_key,pricing,status,input,
+          provider,provider_request_key,deadline_at,finished_at)
+          values (${taskId},${workspaceId},${userId},'image','e2e-shell-title',
+            ${sql.json({ mode: 'per_call', credits: 2 })},'canceled',${sql.json({ params: {} })},
+            'workers-ai',${taskId},now()+interval '2 hours',now())`
+      } finally {
+        await sql.end()
+      }
+      pages.push(
+        { path: `/app/${slug}/media/new`, en: 'Generate media', zh: '生成媒体' },
+        { path: `/app/${slug}/tasks/${taskId}`, en: 'Task details', zh: '任务详情' },
+      )
+    }
+    test.skip(pages.length === 0, '计费与媒体插件都未启用')
+
+    // 禁用脚本：页面只有服务端输出，没有水合与 AppShellBar
+    const withoutScript = async (check: (noScript: Page) => Promise<void>) => {
+      const context = await browser.newContext({
+        ...(baseURL ? { baseURL } : {}),
+        javaScriptEnabled: false,
+        storageState: await page.context().storageState(),
+      })
+      try {
+        await check(await context.newPage())
+      } finally {
+        await context.close()
+      }
+    }
+    await withoutScript(async (noScript) => {
+      for (const { path, en } of pages) {
+        const response = await noScript.goto(path)
+        expect(response?.status()).toBe(200)
+        await expect(noScript.getByRole('heading', { level: 1 })).toHaveText(en)
+        // staticData.shellPageTitle 只在路由定义上，不进入服务端脱水数据
+        expect(await response?.text()).not.toContain('shellPageTitle')
+      }
+    })
+
+    // 非默认语言：在顶部条切换语言（写入账号语言），服务端按该语言输出标题
+    if (!templateConfig.i18n.enabled || !locales.includes('zh')) return
+    const language = page.getByRole('button', { name: 'Language', exact: true }).first()
+    await expect(language).toBeEnabled({ timeout: 30_000 })
+    await language.click()
+    await page.getByRole('menuitem', { name: '中文', exact: true }).click()
+    await expect(page.locator('html')).toHaveAttribute('lang', 'zh')
+    await withoutScript(async (noScript) => {
+      for (const { path, zh } of pages) {
+        if (!zh) continue
+        await noScript.goto(path)
+        await expect(noScript.locator('html')).toHaveAttribute('lang', 'zh')
+        await expect(noScript.getByRole('heading', { level: 1 })).toHaveText(zh)
+      }
+    })
+  })
 })
 
 test.describe('topbar 布局', () => {
@@ -171,5 +308,88 @@ test.describe('topbar 布局', () => {
     await expect(page.getByTestId('workspace-name')).toHaveText('Personal')
     await page.setViewportSize({ width: 390, height: 844 })
     await noHorizontalScroll(page)
+  })
+
+  // 顶部布局没有顶部条标题：每页由正文渲染唯一的 h1（设计规范 §3.2、§6）
+  test('每页只有一个 h1，标题层级不跳级', async ({ page }) => {
+    test.setTimeout(240_000)
+    await simulateClientIp(page)
+    await stubTurnstile(page)
+    const email = `shell-h1-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@example.com`
+    await register(page, email, 'Shell Tester')
+    const { userId, workspaceId, slug } = await actor(email)
+    const base = `/app/${slug}`
+    const missing = newId()
+    const pages: { path: string; h1: string; status?: number }[] = [
+      // 项目：空间概览的页面标题是空间名（SpacePage）
+      { path: base, h1: 'Personal' },
+      { path: `/app/no-such-space-${missing}`, h1: 'Workspace not found', status: 404 },
+    ]
+    let chatModelId: string | undefined
+    if (templateConfig.ai.text.enabled) {
+      // 项目：没有可用模型时对话列表换成空态，先给本空间准备一个夹具模型，用完停用
+      chatModelId = (await seedChatModel(slug)).modelId
+      // 模型列表经 KV 缓存（TTL 60 秒），刷新到列表出现（与 chat-fixtures.ts newConversation 相同）
+      await expect
+        .poll(
+          async () => {
+            await page.goto(`${base}/chat`)
+            return page.getByRole('button', { name: 'New chat' }).count()
+          },
+          { timeout: 90_000, intervals: [2_000, 5_000] },
+        )
+        .toBe(1)
+      pages.push(
+        { path: `${base}/chat`, h1: 'Chats' },
+        { path: `${base}/chat/${missing}`, h1: 'Conversation not found', status: 404 },
+        { path: `${base}/chat/context`, h1: 'Chat about this result' },
+      )
+    }
+    // 项目：结账返回页是项目自己的 PayPal 确认页，标题为「Payment」；取消时回到账单页
+    if (templateConfig.billing.enabled)
+      pages.push(
+        { path: `${base}/billing-return?provider=stripe`, h1: 'Payment' },
+        // 项目：从账单页发起的取消直接回到账单页（billing-return.tsx beforeLoad）
+        { path: `${base}/billing-return?provider=stripe&canceled=true`, h1: 'Billing' },
+      )
+    const sql = fixtureDb()
+    try {
+      if (templateConfig.plugins.media) {
+        const taskId = newId()
+        await sql`insert into ai_task (id,workspace_id,user_id,kind,model_key,pricing,status,input,
+          provider,provider_request_key,deadline_at,finished_at)
+          values (${taskId},${workspaceId},${userId},'image','e2e-shell-h1',
+            ${sql.json({ mode: 'per_call', credits: 2 })},'canceled',${sql.json({ params: {} })},
+            'workers-ai',${taskId},now()+interval '2 hours',now())`
+        pages.push(
+          { path: `${base}/media/new`, h1: 'Generate media' },
+          { path: `${base}/tasks`, h1: 'Media tasks' },
+          { path: `${base}/tasks/${taskId}`, h1: 'Task details' },
+          { path: `${base}/tasks/${missing}`, h1: 'Task not found', status: 404 },
+        )
+      }
+      if (templateConfig.plugins.agents) {
+        const conversationId = newId()
+        await sql`insert into ai_conversation (id, workspace_id, user_id, title, model_key, kind, agent_id)
+          values (${conversationId}, ${workspaceId}, ${userId}, 'Research assistant run',
+            'e2e-shell-h1', 'agent', 'assistant')`
+        pages.push(
+          { path: `${base}/agents/${conversationId}`, h1: 'Research assistant run' },
+          { path: `${base}/agents/${missing}`, h1: 'Conversation not found', status: 404 },
+        )
+      }
+    } finally {
+      await sql.end()
+    }
+    if (templateConfig.plugins.studio)
+      pages.push(
+        { path: `${base}/studio`, h1: 'Create' },
+        { path: `${base}/studio/works`, h1: 'My works' },
+      )
+    try {
+      await expectSingleH1(page, pages)
+    } finally {
+      if (chatModelId) await removeModel(chatModelId)
+    }
   })
 })

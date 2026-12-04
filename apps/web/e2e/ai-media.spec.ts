@@ -7,7 +7,14 @@ import { DEFAULT_FREE_FEATURES } from '@xuanxue/entitlements'
 import { newId } from '@xuanxue/shared'
 import type { MediaTask } from '../../../plugins/media/src/web/ai-media/tasks-client.ts'
 import templateConfig from '../../../template.config.ts'
-import { fixtureDb, hydrated, register, simulateClientIp } from './fixtures.ts'
+import {
+  expectHeadingsWithoutSkips,
+  expectPageTitle,
+  fixtureDb,
+  hydrated,
+  register,
+  simulateClientIp,
+} from './fixtures.ts'
 import { chooseOption } from './select.ts'
 import { stubTurnstile } from './turnstile.ts'
 import { workersAiSkipReason } from './workers-ai.ts'
@@ -70,6 +77,24 @@ function taskFixture(
     files: [],
     canCancel: true,
     ...values,
+  }
+}
+
+/**
+ * 详情页首屏会在服务端确认任务存在（不存在返回 404），任务接口仍由浏览器 mock；
+ * 这里只写入同 id 的终态任务行，状态与内容以 mock 为准。
+ */
+async function persistTasks(...tasks: MediaTask[]) {
+  const sql = fixtureDb()
+  try {
+    for (const task of tasks)
+      await sql`insert into ai_task (id,workspace_id,user_id,kind,model_key,pricing,status,input,
+        provider,provider_request_key,deadline_at,finished_at)
+        values (${task.id},${task.workspaceId},${task.userId},${task.kind},${task.modelKey},
+          ${sql.json({ mode: 'per_call', credits: 2 })},'canceled',${sql.json({ params: {} })},
+          'workers-ai',${task.id},now()+interval '2 hours',now())`
+  } finally {
+    await sql.end()
   }
 }
 
@@ -162,10 +187,12 @@ test('submits, follows progress, previews and downloads a result, and manages it
       await expect(page.getByRole('listbox')).toHaveCount(0)
       await chooseOption(trigger, { value: model.key })
     }).toPass({ timeout: 90_000, intervals: [2_000, 5_000] })
+    await expectPageTitle(page, 'Generate media')
     await page.getByLabel('Prompt').fill('A forest')
     await expect(page.getByTestId('media-credit-estimate')).toHaveText('Estimated cost: 2 credits')
 
     const task = taskFixture(workspace, { modelKey: model.key })
+    await persistTasks(task)
     const submitted: unknown[] = []
     await page.route('**/api/ai/tasks', async (route) => {
       expect(route.request().method()).toBe('POST')
@@ -225,6 +252,8 @@ test('submits, follows progress, previews and downloads a result, and manages it
     const preview = results.getByRole('img', { name: 'Generated result 1' })
     await expect(preview).toBeVisible()
     await expect.poll(() => preview.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1)
+    await expectPageTitle(page, 'Task details')
+    await expectHeadingsWithoutSkips(page)
     await page.screenshot({
       path: test.info().outputPath('media-task-completed.png'),
       fullPage: true,
@@ -274,6 +303,7 @@ test('pages through task cursors and opens details', async ({ page }) => {
   const workspace = await workspaceFixture(page)
   const recent = taskFixture(workspace, { status: 'running' })
   const older = taskFixture(workspace, { status: 'succeeded', creditsCharged: 2, canCancel: false })
+  await persistTasks(older)
   const cursors: (string | null)[] = []
   await page.route('**/api/ai/tasks?*', async (route) => {
     const query = new URL(route.request().url()).searchParams
@@ -294,6 +324,7 @@ test('pages through task cursors and opens details', async ({ page }) => {
   await hydrated(page)
   const table = page.getByRole('table', { name: 'Media tasks' })
   await expect(table.getByRole('row').filter({ hasText: recent.id })).toContainText('Running')
+  await expectPageTitle(page, 'Media tasks')
   await page.screenshot({ path: test.info().outputPath('media-task-list.png'), fullPage: true })
   await expect(page.getByRole('button', { name: 'Newer tasks' })).toBeDisabled()
   cursors.length = 0
@@ -307,6 +338,8 @@ test('pages through task cursors and opens details', async ({ page }) => {
   await table.getByRole('link', { name: older.id }).click()
   await expect(page).toHaveURL(new RegExp(`/app/${workspace.slug}/tasks/${older.id}$`))
   await expect(page.getByTestId('media-task-status')).toHaveText('Completed')
+  await expectPageTitle(page, 'Task details')
+  await expectHeadingsWithoutSkips(page)
 })
 
 test('restores pending external cancellation after reload and explains uncertain failures', async ({
@@ -314,6 +347,7 @@ test('restores pending external cancellation after reload and explains uncertain
 }) => {
   const workspace = await workspaceFixture(page)
   let task = taskFixture(workspace)
+  await persistTasks(task)
   await page.route(`**/api/ai/tasks/${task.id}?*`, (route) => route.fulfill({ json: { task } }))
   const cancelBodies: unknown[] = []
   await page.route(`**/api/ai/tasks/${task.id}/cancel?*`, (route) =>
@@ -378,6 +412,7 @@ test('restores pending external cancellation after reload and explains uncertain
     errorCode: 'MEDIA_SUBMISSION_UNCERTAIN',
     errorMessage: 'Submission response was lost.',
   })
+  await persistTasks(failed)
   await page.route(`**/api/ai/tasks/${failed.id}?*`, (route) =>
     route.fulfill({ json: { task: failed } }),
   )
@@ -390,4 +425,31 @@ test('restores pending external cancellation after reload and explains uncertain
   )
   await expect(page.getByRole('alert')).toContainText('Submission response was lost.')
   await expect(page.getByRole('button', { name: 'Cancel task' })).toHaveCount(0)
+})
+
+test('missing, other-workspace and malformed task ids return 404', async ({ page }) => {
+  const workspace = await workspaceFixture(page)
+  await page.context().clearCookies()
+  // 另一个空间的任务与不存在的任务对外不可区分
+  const other = await workspaceFixture(page)
+  const foreign = taskFixture(workspace)
+  await persistTasks(foreign)
+  for (const id of [newId(), foreign.id, 'not-a-task']) {
+    const response = await page.goto(`/app/${other.slug}/tasks/${id}`)
+    expect(response?.status()).toBe(404)
+    await expect(page.getByRole('heading', { name: 'Task not found' })).toBeVisible()
+    // 侧边栏布局：不存在状态下顶部条不取路由的 shellPageTitle，仍是导航项名称；正文标题为 h2，字号 text-title（16）
+    if (templateConfig.ui.appLayout === 'sidebar') {
+      await expect(page.locator('header').getByRole('heading', { level: 1 })).toHaveText(
+        'Media tasks',
+      )
+      const title = page.getByRole('heading', { level: 2, name: 'Task not found' })
+      await expect(title).toHaveCSS('font-size', '16px')
+      await expect(title).toHaveCSS('font-weight', '600')
+    } else await expect(page.getByRole('heading', { level: 1 })).toHaveText('Task not found')
+    await expect(page.getByRole('link', { name: 'Back to tasks' })).toHaveAttribute(
+      'href',
+      `/app/${other.slug}/tasks`,
+    )
+  }
 })

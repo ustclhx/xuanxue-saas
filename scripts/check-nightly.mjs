@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Nightly 结构与合并前冒烟上限检查（docs/ci.md §7）：一个套件超时曾拖垮同 job 的其他套件，且超时取消时报告与 trace 都没上传。
+// Nightly 结构与合并前冒烟上限检查（docs/ci.md §8）：一个套件超时曾拖垮同 job 的其他套件，且超时取消时报告与 trace 都没上传。
 // 规则：每个 job 有 timeout-minutes；一个 job 里最多一条 Playwright 命令（多个套件用矩阵各开一个 job）；
 // 跑 Playwright 的步骤有自己的 timeout-minutes，命令（或矩阵 command）带 --global-timeout，比 job 上限早停、
 // 留出上传时间；跑 Playwright 的 job 必须有上传报告的步骤，且用 `failure() || cancelled()`；
@@ -114,7 +114,7 @@ export function nightlyProblems(text) {
   const jobs = jobsOf(text)
   for (const [name, body] of Object.entries(jobs)) {
     if (!/^ {4}timeout-minutes:/m.test(body))
-      problems.push(`${name}: 缺少 timeout-minutes（时长上限写进 docs/ci.md §7 的表）`)
+      problems.push(`${name}: 缺少 timeout-minutes（时长上限写进 docs/ci.md §8 的表）`)
     const runs = (body.match(PLAYWRIGHT) ?? []).length
     if (runs > 1)
       problems.push(
@@ -185,7 +185,7 @@ if (isMain(import.meta.url)) {
   ]
   if (problems.length) {
     console.error(
-      `Nightly 结构检查失败（docs/ci.md §7）：\n${problems.map((p) => `  - ${p}`).join('\n')}`,
+      `Nightly 结构检查失败（docs/ci.md §8）：\n${problems.map((p) => `  - ${p}`).join('\n')}`,
     )
     process.exit(1)
   }
