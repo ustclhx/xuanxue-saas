@@ -11,6 +11,7 @@
     "check:links": "node scripts/check-links.mjs",
     "audit:seo": "node scripts/audit-seo.mjs",
     "check:i18n-seo": "node scripts/check-i18n-seo.mjs",
+    "check:legacy-paths": "node scripts/check-legacy-paths.mjs",
     "typecheck": "node ../../scripts/plugins/generate.mjs && node scripts/generate-route-tree.mjs && node scripts/compile-messages.mjs && node scripts/build-content.mjs && tsc -p tsconfig.json && tsc -p tsconfig.test.json && tsc -p tsconfig.node.json && tsc -p tsconfig.neutral.json",
     "test": "node ../../scripts/plugins/generate.mjs && vitest run",
     "test:e2e": "playwright test",
