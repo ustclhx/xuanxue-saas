@@ -7,11 +7,13 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import {
   changedUrls,
+  decodeHtml,
   hasNoindexMeta,
   parseSitemap,
   snapshotProblem,
   snapshotSitemaps,
   submitChanged,
+  validLastmod,
 } from './submit-indexnow.mjs'
 
 const SITE = 'https://own.example'
@@ -394,4 +396,91 @@ test('the time budget covers sending: no response before the deadline is reporte
   assert.equal(posts.length, 1)
   assert.deepEqual(result, { status: 'unknown', count: 0 })
   assert.match(log, /submission result unknown .*submit: no response \(timed out\)/)
+})
+
+test('round 3: XML syntax errors in either sitemap make the whole site submit 0', async () => {
+  const good = urlset(url('/a'), url('/b'))
+  const ko = urlset(url('/ko/a'))
+  const broken = {
+    'closing tag with attributes': `<urlset><url><loc>${SITE}/ko/a</loc stray="x"></url></urlset>`,
+    'bare ampersand in a URL': `<urlset><url><loc>${SITE}/ko/a?1=1&2=3</loc></url></urlset>`,
+  }
+  for (const [name, bad] of Object.entries(broken)) {
+    assert.throws(() => parseSitemap(bad, '/ko.xml', 'urlset'), /not a complete sitemap/, name)
+    // 部署前：快照失败，部署后完整也不提交
+    const deployed = site({ maps: { '/en.xml': good, '/ko.xml': ko } })
+    const { before } = await snapshot(site({ maps: { '/en.xml': good, '/ko.xml': bad } }).fetchImpl)
+    assert.equal(before, undefined, name)
+    assert.deepEqual(
+      (await run({ before, fetchImpl: deployed.fetchImpl })).result,
+      { status: 'skipped', count: 0 },
+      name,
+    )
+    // 部署后：子图出错，整站不提交
+    const valid = { children: [`${SITE}/en.xml`, `${SITE}/ko.xml`], urls: { [`${SITE}/a`]: '' } }
+    const after = site({ maps: { '/en.xml': good, '/ko.xml': bad } })
+    const { result, log } = await run({ before: valid, fetchImpl: after.fetchImpl })
+    assert.deepEqual(result, { status: 'failed', count: 0 }, name)
+    assert.match(log, /read-after-deploy: \/ko\.xml is not a complete sitemap/, name)
+    assert.equal(deployed.posts.length + after.posts.length, 0, name)
+  }
+  // 合法的转义仍然接受
+  assert.equal(
+    parseSitemap(`<urlset><url><loc>${SITE}/a?1=1&amp;2=3&#38;4=5</loc></url></urlset>`, '/en.xml')
+      .entries[0].loc,
+    `${SITE}/a?1=1&2=3&4=5`,
+  )
+})
+
+test('round 3: lastmod must be a real calendar date on both sides', async () => {
+  for (const value of [
+    '2026-12-04',
+    '2024-02-29',
+    '2026-12-04T08:30:00Z',
+    '2026-12-04T08:30+08:00',
+    '2026-12-04T08:30:15.5-05:00',
+  ])
+    assert.equal(validLastmod(value), true, value)
+  for (const value of [
+    '2026-13-40',
+    '2026-02-29',
+    '2026-04-31',
+    '2026-00-10',
+    '2026-12-04T24:00Z',
+    '2026-12-04T08:60Z',
+  ])
+    assert.equal(validLastmod(value), false, value)
+  const { fetchImpl, posts } = site({
+    maps: { '/en.xml': urlset(url('/a', '2026-11-01'), url('/b')) },
+  })
+  // 部署前快照里的越界日期：整站 0
+  const before = {
+    children: [`${SITE}/en.xml`],
+    urls: { [`${SITE}/a`]: '2026-13-40', [`${SITE}/b`]: '' },
+  }
+  const { result, log } = await run({ before, fetchImpl })
+  assert.deepEqual(result, { status: 'skipped', count: 0 })
+  assert.match(log, /pre-deploy snapshot is invalid \(urls has an invalid lastmod/)
+  // 部署后站点地图里的越界日期：整站 0
+  const after = site({ maps: { '/en.xml': urlset(url('/a', '2026-13-40'), url('/b')) } })
+  const valid = {
+    children: [`${SITE}/en.xml`],
+    urls: { [`${SITE}/a`]: '2026-11-01', [`${SITE}/b`]: '' },
+  }
+  const second = await run({ before: valid, fetchImpl: after.fetchImpl })
+  assert.deepEqual(second.result, { status: 'failed', count: 0 })
+  assert.match(second.log, /read-after-deploy: \/en\.xml entry 1 <lastmod> is not a date/)
+  assert.equal(posts.length + after.posts.length, 0)
+})
+
+test('round 3: meta attributes decode named references by HTML rules', () => {
+  assert.equal(hasNoindexMeta('<meta name="robots" content="noindex&Tab;follow">'), true)
+  assert.equal(hasNoindexMeta('<meta name="robots" content="follow&NewLine;noindex">'), true)
+  assert.equal(hasNoindexMeta('<meta name="robots" content="follow&comma;noindex">'), true)
+  assert.equal(hasNoindexMeta('<meta name="&#114;obots" content="noindex">'), true)
+  assert.equal(
+    decodeHtml('a&Tab;b&amp;c&lt&gt;&nbsp;&notit;&amp=1&unknown;'),
+    'a\tb&c<> &notit;&amp=1&unknown;',
+  )
+  assert.equal(decodeHtml('&#0;&#x110000;'), '��')
 })
