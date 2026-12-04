@@ -114,7 +114,7 @@ it('records a setup failure (payment configuration unavailable) as incomplete wi
   })
 })
 
-it('查 PayPal 失败的订单每笔一条日志，只有固定字段；入队等出错只进汇总，日志里没有异常消息', async () => {
+it('查 PayPal 失败的订单每笔一条日志，只有固定事件、purchase id、阶段（未知）与状态码；入队等出错只进汇总', async () => {
   mocks.runtime.mockReturnValue({ providers: {} })
   const sensitive =
     'O9AB12345CD678901E payer@example.test 4321.99 USD access_token=SYNTHETICTOKEN sk_live_SYNTHETICKEY'
@@ -124,20 +124,8 @@ it('查 PayPal 失败的订单每笔一条日志，只有固定字段；入队�
     deferred: 0,
     incomplete: false,
     failures: [
-      {
-        targetId: 'p1',
-        stage: 'token',
-        statusCode: 401,
-        errorName: 'invalid_client',
-        error: sensitive,
-      },
-      {
-        targetId: 'p2',
-        stage: 'order',
-        statusCode: 500,
-        errorName: 'INTERNAL_SERVER_ERROR',
-        error: sensitive,
-      },
+      { targetId: 'p1', stage: 'lookup', statusCode: 401, error: sensitive },
+      { targetId: 'p2', stage: 'lookup', error: sensitive },
       { targetId: 'p3', stage: 'notify', error: sensitive },
     ],
   })
@@ -152,45 +140,37 @@ it('查 PayPal 失败的订单每笔一条日志，只有固定字段；入队�
   for (const value of ['O9AB12345CD678901E', 'payer@example.test', '4321.99', 'SYNTHETIC'])
     expect(raw.join('\n')).not.toContain(value)
   const lines = raw.map((line) => JSON.parse(line) as Record<string, unknown>)
-  const perOrder = lines.filter((line) => line.purchaseId !== undefined)
-  // 日志公共字段（级别、时间等）之外，只允许这几项
+  const summary = lines.find((line) => line.event === 'paypal_unrecorded_scan.incomplete')
+  expect(summary).toMatchObject({ failures: 3 })
+  // 日志公共字段（级别、时间等，汇总行里也有、且不是汇总专有的计数）之外，只允许这几项
   const common = new Set(
-    Object.keys(lines.find((line) => line.event === 'paypal_unrecorded_scan.incomplete') ?? {}),
+    Object.keys(summary ?? {}).filter(
+      (key) => !['event', 'checked', 'alerted', 'deferred', 'timedOut', 'failures'].includes(key),
+    ),
   )
-  const allowed = new Set(['event', 'purchaseId', 'stage', 'statusCode', 'errorName'])
+  const allowed = new Set(['event', 'purchaseId', 'stage', 'statusCode'])
+  const perOrder = lines.filter((line) => line.purchaseId !== undefined)
   for (const line of perOrder)
-    for (const key of Object.keys(line))
-      expect(
-        allowed.has(key) ||
-          (common.has(key) &&
-            !['checked', 'alerted', 'deferred', 'timedOut', 'failures'].includes(key)),
-        key,
-      ).toBe(true)
+    for (const key of Object.keys(line)) expect(allowed.has(key) || common.has(key), key).toBe(true)
   expect(
-    perOrder.map(({ event, purchaseId, stage, statusCode, errorName }) => ({
+    perOrder.map(({ event, purchaseId, stage, statusCode }) => ({
       event,
       purchaseId,
       stage,
       statusCode,
-      errorName,
     })),
   ).toEqual([
     {
-      event: 'paypal_unrecorded_scan.token_failed',
+      event: 'paypal_unrecorded_scan.lookup_failed',
       purchaseId: 'p1',
-      stage: 'token',
+      stage: 'unknown',
       statusCode: 401,
-      errorName: 'invalid_client',
     },
     {
-      event: 'paypal_unrecorded_scan.order_lookup_failed',
+      event: 'paypal_unrecorded_scan.lookup_failed',
       purchaseId: 'p2',
-      stage: 'order',
-      statusCode: 500,
-      errorName: 'INTERNAL_SERVER_ERROR',
+      stage: 'unknown',
+      statusCode: undefined,
     },
   ])
-  expect(lines.find((line) => line.event === 'paypal_unrecorded_scan.incomplete')).toMatchObject({
-    failures: 3,
-  })
 })

@@ -436,7 +436,7 @@ it('does nothing without a notifier or when PayPal is not enabled', async () => 
   expect(requests).toEqual([])
 })
 
-it('订单接口 404（带顶层错误名或空响应体）：本站已判失败或未付款的订单算查过、没扣款，不计入失败、不告警', async () => {
+it('PayPal 返回 404（带顶层错误名或空响应体）：本站已判失败或未付款的订单算查过、没扣款，不计入失败、不告警', async () => {
   const standard = await seed(
     minutes(60),
     {
@@ -459,7 +459,7 @@ it('订单接口 404（带顶层错误名或空响应体）：本站已判失败
   expect(await alertedAudits(standard.purchaseId)).toHaveLength(0)
 })
 
-it('订单接口 500（明细里有 RESOURCE_NOT_FOUND）、401 仍算失败，记阶段、状态码与顶层错误名', async () => {
+it('订单接口 500（明细里有 RESOURCE_NOT_FOUND）、401 仍算失败，只记阶段与状态码', async () => {
   const serverError = await seed(minutes(60), {
     order: 'COMPLETED',
     status: 500,
@@ -472,54 +472,36 @@ it('订单接口 500（明细里有 RESOURCE_NOT_FOUND）、401 仍算失败，�
   const unauthorized = await seed(minutes(70), {
     order: 'COMPLETED',
     status: 401,
-    body: {
-      name: 'AUTHENTICATION_FAILURE',
-      message: 'Authentication failed due to invalid authentication credentials.',
-    },
+    body: { name: 'AUTHENTICATION_FAILURE', message: 'Authentication failed.' },
   })
   const result = await scan()
   const byId = new Map(result.failures.map((failure) => [failure.targetId, failure]))
   expect(byId.get(serverError.purchaseId)).toEqual({
     targetId: serverError.purchaseId,
-    stage: 'order',
-    error: 'PayPal order lookup failed',
+    stage: 'lookup',
+    error: 'PayPal lookup failed',
     statusCode: 500,
-    errorName: 'INTERNAL_SERVER_ERROR',
   })
   expect(byId.get(unauthorized.purchaseId)).toEqual({
     targetId: unauthorized.purchaseId,
-    stage: 'order',
-    error: 'PayPal order lookup failed',
+    stage: 'lookup',
+    error: 'PayPal lookup failed',
     statusCode: 401,
-    errorName: 'AUTHENTICATION_FAILURE',
   })
 })
 
-it.each([
-  [
-    401,
-    { error: 'invalid_client', error_description: 'Client Authentication failed' },
-    'invalid_client',
-  ],
-  [404, {}, undefined],
-])(
-  '取访问令牌 %i：记成取令牌失败一类（不当作找不到订单），带状态码与标准错误名',
-  async (status, body, name) => {
-    tokenFailure = { status, body }
-    const row = await seed(minutes(60), null, 'failed')
-    const result = await scan()
-    expect(result.failures).toEqual([
-      {
-        targetId: row.purchaseId,
-        stage: 'token',
-        error: 'PayPal access token request failed',
-        statusCode: status,
-        ...(name ? { errorName: name } : {}),
-      },
-    ])
-    expect(requests.filter((request) => request.path !== '/v1/oauth2/token')).toEqual([])
-  },
-)
+it('取访问令牌 401：同样记为查询失败（阶段分不开）并带状态码，不发订单请求', async () => {
+  tokenFailure = {
+    status: 401,
+    body: { error: 'invalid_client', error_description: 'Client Authentication failed' },
+  }
+  const row = await seed(minutes(60), null, 'failed')
+  const result = await scan()
+  expect(result.failures).toEqual([
+    { targetId: row.purchaseId, stage: 'lookup', error: 'PayPal lookup failed', statusCode: 401 },
+  ])
+  expect(requests.filter((request) => request.path !== '/v1/oauth2/token')).toEqual([])
+})
 
 it('查订单的异常消息不进失败记录：含合成订单号、金额、付款人、令牌与密钥时只留固定文案', async () => {
   const secret =
@@ -530,7 +512,7 @@ it('查订单的异常消息不进失败记录：含合成订单号、金额、�
   })
   const result = await scan()
   expect(result.failures).toEqual([
-    { targetId: row.purchaseId, stage: 'order', error: 'PayPal order lookup failed' },
+    { targetId: row.purchaseId, stage: 'lookup', error: 'PayPal lookup failed' },
   ])
   const serialized = JSON.stringify(result.failures)
   for (const value of [

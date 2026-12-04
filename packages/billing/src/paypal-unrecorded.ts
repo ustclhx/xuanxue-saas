@@ -1,7 +1,7 @@
 import { auditLog, type Database, organization, plan, purchase } from '@xuanxue/db'
 import { and, asc, eq, gte, inArray, lte, sql } from 'drizzle-orm'
 import { billingErrorMessage } from './errors.ts'
-import { isPayPalTokenFailure, PayPalHttpError } from './paypal/transport.ts'
+import { PayPalHttpError } from './paypal/transport.ts'
 import type { PaymentProvider } from './provider.ts'
 
 /**
@@ -9,7 +9,7 @@ import type { PaymentProvider } from './provider.ts'
  *
  * jobs 用单独的每日触发调用，与补扣款任务完全分开：不改任何订单（状态与 updated_at 都不动），
  * 不入账、不发起扣款。对 PayPal 只做订单查询；调用方传入只读扫描专用的 provider
- * （独立的令牌缓存键、带截止的 fetch）。共用请求层只为诊断记下取令牌失败（按异常对象身份）与错误名，请求与取令牌的行为不变。
+ * （独立的令牌缓存键、带截止的 fetch），共用的请求与取令牌代码不改。
  *
  * 每次运行把近 35 天本地未入账（待付款或已判失败）的 PayPal 订单逐个查一遍；PayPal 显示已扣款且过了
  * 宽限期的发告警。同一订单每个 UTC 日最多告警一次（入队成功后写审计 `billing.paypal.unrecorded_alerted`，
@@ -71,43 +71,34 @@ export interface UnrecordedScanResult {
 
 /**
  * 一笔查不完的订单（或整轮准备失败，targetId 为 `scan`）。
- * - `token`：取访问令牌失败（与查订单失败分开记录）
- * - `order`：向 PayPal 查订单失败
+ * - `lookup`：向 PayPal 查订单失败（含取访问令牌失败：令牌在共用请求层里随请求自动取得，
+ *   不改共用层就分不出是取令牌还是查订单，日志里阶段记为未知）
  * - `notify`：查到已扣款，但告警入队或记录失败
  * - `scan`：整轮准备阶段失败
- * `token` / `order` 只带固定文案、PayPal 的 HTTP 状态码与常量格式的错误名，不带原异常消息
- * （异常消息可能含订单号、金额、付款人信息或令牌）；`notify` / `scan` 的 `error` 只进汇总，不逐条写日志。
+ * `lookup` 只带固定文案与 PayPal 的 HTTP 状态码，不带原异常消息（可能含订单号、金额、付款人信息或令牌）；
+ * `notify` / `scan` 的 `error` 只进汇总，不逐条写日志。
  */
 export interface UnrecordedScanFailure {
   targetId: string
-  stage: 'token' | 'order' | 'notify' | 'scan'
+  stage: 'lookup' | 'notify' | 'scan'
   error: string
   statusCode?: number
-  errorName?: string
 }
 
-/** PayPal 订单接口返回 404：本站已判失败或未付款的订单在 PayPal 那边也不存在，算查过、没扣款 */
+/**
+ * PayPal 返回 404：本站已判失败或未付款的订单在 PayPal 那边也不存在，算查过、没扣款。
+ * 已知局限：取令牌与查订单分不开，取令牌接口若返回 404 也会走到这里（PayPal 取令牌接口按 OAuth 规范返回 400 / 401）
+ */
 function isOrderNotFound(error: unknown) {
-  return error instanceof PayPalHttpError && !isPayPalTokenFailure(error) && error.status === 404
+  return error instanceof PayPalHttpError && error.status === 404
 }
-
-const LOOKUP_FAILURE_TEXT = {
-  token: 'PayPal access token request failed',
-  order: 'PayPal order lookup failed',
-} as const
 
 function lookupFailure(targetId: string, error: unknown): UnrecordedScanFailure {
-  const stage = isPayPalTokenFailure(error) ? 'token' : 'order'
   return {
     targetId,
-    stage,
-    error: LOOKUP_FAILURE_TEXT[stage],
-    ...(error instanceof PayPalHttpError
-      ? {
-          statusCode: error.status,
-          ...(error.errorName ? { errorName: error.errorName } : {}),
-        }
-      : {}),
+    stage: 'lookup',
+    error: 'PayPal lookup failed',
+    ...(error instanceof PayPalHttpError ? { statusCode: error.status } : {}),
   }
 }
 
@@ -274,7 +265,7 @@ export async function scanUnrecordedPayPalPayments(
       break
     }
     result.checked++
-    let stage: 'order' | 'notify' = 'order'
+    let stage: 'lookup' | 'notify' = 'lookup'
     try {
       let order: Awaited<ReturnType<typeof provider.getOrder>>
       try {
@@ -356,7 +347,7 @@ export async function scanUnrecordedPayPalPayments(
       }
       // 查询失败或入队失败：不写已告警记录，下一次运行再试
       result.failures.push(
-        stage === 'order'
+        stage === 'lookup'
           ? lookupFailure(row.id, error)
           : { targetId: row.id, stage, error: billingErrorMessage(error) },
       )

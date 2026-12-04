@@ -33,55 +33,31 @@ export class PayPalHttpError extends Error {
   readonly status: number
   /** 仅 PayPal 的 issue 名称（如 INSTRUMENT_DECLINED），供调用方分类；不携带响应正文 */
   readonly issue: string | undefined
-  /**
-   * 仅供只读检查的诊断：订单等业务接口错误体顶层的 `name`（如 INTERNAL_SERVER_ERROR），
-   * 或取令牌错误体的标准 `error`（如 invalid_client）。与 `issue` 分开，不参与任何业务分类
-   */
-  readonly errorName: string | undefined
 
-  constructor(status: number, issue?: string, errorName?: string) {
+  constructor(status: number, issue?: string) {
     super(`PayPal HTTP request failed (${status})`)
     this.status = status
     this.issue = issue
-    this.errorName = errorName
     this.name = 'PayPalHttpError'
   }
 }
 
-/** 取访问令牌时抛出的异常（按对象身份记录，原对象照样抛出，不改它的任何属性） */
-const tokenFailures = new WeakSet<object>()
-
-/** 是否为取访问令牌失败：只读的检查任务据此把「取令牌失败」与「业务接口失败」分开记录 */
-export function isPayPalTokenFailure(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && tokenFailures.has(error)
-}
-
-// issue 与业务错误名是 PayPal 定义的大写常量；OAuth 的 error 是小写常量（如 invalid_client）。
-// 其余内容（description、debug_id、链接）一律丢弃
+// issue 名称是 PayPal 定义的大写常量；其余内容（description、debug_id、链接）一律丢弃
 const ISSUE_NAME = /^[A-Z][A-Z0-9_]{0,63}$/
-const OAUTH_ERROR = /^[a-z][a-z0-9_]{0,63}$/
 
-async function errorBody(response: Response): Promise<Record<string, unknown> | undefined> {
+/** 只解析业务接口错误体中第一项 `details[].issue`；正文无法解析或格式不符时返回 undefined。 */
+async function responseIssue(response: Response): Promise<string | undefined> {
   try {
     const body: unknown = await response.json()
-    return typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : undefined
+    if (typeof body !== 'object' || body === null || !('details' in body)) return undefined
+    const { details } = body
+    if (!Array.isArray(details)) return undefined
+    const first: unknown = details[0]
+    if (typeof first !== 'object' || first === null || !('issue' in first)) return undefined
+    return typeof first.issue === 'string' && ISSUE_NAME.test(first.issue) ? first.issue : undefined
   } catch {
     return undefined
   }
-}
-
-/** 业务接口错误体中第一项 `details[].issue`；格式不符时返回 undefined。 */
-function responseIssue(body: Record<string, unknown> | undefined): string | undefined {
-  const details = body?.details
-  if (!Array.isArray(details)) return undefined
-  const first: unknown = details[0]
-  if (typeof first !== 'object' || first === null || !('issue' in first)) return undefined
-  return typeof first.issue === 'string' && ISSUE_NAME.test(first.issue) ? first.issue : undefined
-}
-
-/** 只取符合常量格式的错误名（业务接口顶层 `name`、取令牌的 `error`），不取说明文字 */
-function knownName(value: unknown, pattern: RegExp): string | undefined {
-  return typeof value === 'string' && pattern.test(value) ? value : undefined
 }
 
 /** Operation-scoped deterministic ID fits PayPal request-ID limits. */
@@ -138,12 +114,7 @@ export function createPayPalTransport(options: PayPalTransportOptions): PayPalTr
       },
       body: 'grant_type=client_credentials',
     })
-    if (!response.ok)
-      throw new PayPalHttpError(
-        response.status,
-        undefined,
-        knownName((await errorBody(response))?.error, OAUTH_ERROR),
-      )
+    if (!response.ok) throw new PayPalHttpError(response.status)
     let decoded: unknown
     try {
       decoded = await response.json()
@@ -177,14 +148,9 @@ export function createPayPalTransport(options: PayPalTransportOptions): PayPalTr
 
   async function accessToken() {
     if (!pendingToken)
-      pendingToken = loadToken()
-        .catch((error: unknown) => {
-          if (typeof error === 'object' && error !== null) tokenFailures.add(error)
-          throw error
-        })
-        .finally(() => {
-          pendingToken = undefined
-        })
+      pendingToken = loadToken().finally(() => {
+        pendingToken = undefined
+      })
     return pendingToken
   }
 
@@ -212,14 +178,7 @@ export function createPayPalTransport(options: PayPalTransportOptions): PayPalTr
         headers,
         ...(request.body === undefined ? {} : { body: JSON.stringify(request.body) }),
       })
-      if (!response.ok) {
-        const body = await errorBody(response)
-        throw new PayPalHttpError(
-          response.status,
-          responseIssue(body),
-          knownName(body?.name, ISSUE_NAME),
-        )
-      }
+      if (!response.ok) throw new PayPalHttpError(response.status, await responseIssue(response))
       if (response.status === 204) return undefined as T
       return (await response.json()) as T
     },

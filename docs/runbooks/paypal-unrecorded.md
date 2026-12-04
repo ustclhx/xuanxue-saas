@@ -4,7 +4,7 @@
 
 | 告警 | 意思 |
 |---|---|
-| `payment.unrecorded` | 每天 05:30（UTC）尝试检查一遍**订单创建后 35 天内**、本站仍是待付款或已判失败的 PayPal 订单；PayPal 显示已扣款（`COMPLETED` 或 `PARTIALLY_REFUNDED`）满 10 分钟的发这条告警。PayPal 显示已全额退款的不告警。正文：`Order`（**本站订单 ID**）、`Reference`（投递标识，本站订单 ID 加日期）、`Workspace`（空间 ID）、`Site`（`west` = arcanumber.com，`east` = ganjiday.com）、PayPal 订单号末 6 位、金额币种、PayPal 状态、发现时间（UTC），以及 `Credit pack`（积分包、应发积分数、有效天数）。同一订单每天最多一条，没处理完第二天会再提醒；极少数情况下同一天可能多一条，内容相同。检查每天有时间上限，订单很多或 PayPal 很慢时可能当天没查完，会记日志 `paypal_unrecorded_scan.incomplete`，没查到的第二天再查。查询失败的订单每笔另有一条日志：`paypal_unrecorded_scan.token_failed`（取 PayPal 访问令牌失败，多为凭据或账户问题）或 `paypal_unrecorded_scan.order_lookup_failed`（查订单失败），带 PayPal 返回的状态码与错误名（如 `invalid_client`、`INTERNAL_SERVER_ERROR`），不带订单详情。PayPal 订单接口返回 404（本站本来就是待付款或已判失败）的算查过、没扣款，不记失败。 |
+| `payment.unrecorded` | 每天 05:30（UTC）尝试检查一遍**订单创建后 35 天内**、本站仍是待付款或已判失败的 PayPal 订单；PayPal 显示已扣款（`COMPLETED` 或 `PARTIALLY_REFUNDED`）满 10 分钟的发这条告警。PayPal 显示已全额退款的不告警。正文：`Order`（**本站订单 ID**）、`Reference`（投递标识，本站订单 ID 加日期）、`Workspace`（空间 ID）、`Site`（`west` = arcanumber.com，`east` = ganjiday.com）、PayPal 订单号末 6 位、金额币种、PayPal 状态、发现时间（UTC），以及 `Credit pack`（积分包、应发积分数、有效天数）。同一订单每天最多一条，没处理完第二天会再提醒；极少数情况下同一天可能多一条，内容相同。检查每天有时间上限，订单很多或 PayPal 很慢时可能当天没查完，会记日志 `paypal_unrecorded_scan.incomplete`，没查到的第二天再查。查询失败的订单每笔另有一条日志 `paypal_unrecorded_scan.lookup_failed`，带 PayPal 返回的状态码，不带订单详情；阶段记为 `unknown`（取访问令牌和查订单分不开，401 多为凭据或账户问题）。PayPal 返回 404（本站本来就是待付款或已判失败）的算查过、没扣款，不记失败。 |
 | `webhook.rejected` | 收到一条带签名头的付款回调，但在入库前被拒（验签不通过、验签或入库出错、或服务商未配置）。**签名头可以伪造，这只说明「收到未经核实的被拒回调」**，不代表 PayPal 一定发过。同一服务商、同一类（`verify` / `intake` / `unconfigured`）每天通常一条，偶尔多一条。PayPal 的回调被拒时，已扣款的订单不会自动发积分，通常随后会出现 `payment.unrecorded`。 |
 
 ## 1. 核对这笔订单（在告警所写的站点后台操作）
