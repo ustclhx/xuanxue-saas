@@ -169,6 +169,7 @@ jobs:
       # 部署后对比提交。脚本取自 main 的发布工具，失败只告警；未配置 INDEXNOW_KEY 时跳过。
       - name: Snapshot sitemaps for IndexNow
         continue-on-error: true
+        timeout-minutes: 5
         env:
           INDEXNOW_KEY: ${{ secrets.INDEXNOW_KEY }}
         run: node "$RELEASE_TOOLS/submit-indexnow.mjs" snapshot "$RUNNER_TEMP/indexnow-before.json" "$EAST_URL" "$WEST_URL"
@@ -230,6 +231,7 @@ jobs:
 
       - name: Submit new and updated URLs to IndexNow
         continue-on-error: true
+        timeout-minutes: 5
         env:
           INDEXNOW_KEY: ${{ secrets.INDEXNOW_KEY }}
         run: node "$RELEASE_TOOLS/submit-indexnow.mjs" changed "$RUNNER_TEMP/indexnow-before.json" "$EAST_URL" "$WEST_URL"
