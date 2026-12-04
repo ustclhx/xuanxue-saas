@@ -4,8 +4,8 @@
   "deletion_team_title": "删除团队空间",
   "deletion_account_title": "删除账号",
   "deletion_team_description": "所有成员将立即失去访问权限。空间内容会保留 30 天后清除。",
-  "deletion_account_description": "你的账号和个人资料将被删除，之后无法再登录。为了安全，请先退出再重新登录，并在十分钟内完成删除。",
-  "deletion_refund_notice": "删除会立即取消订阅，但不会退款。请先查看可退款的付款；已提交的退款申请会照常审核，结果发到你留下的联系邮箱。如需付款方面的帮助，请在删除前",
+  "deletion_account_description": "你在本站的账号将被删除，详批、出生档案和对话都会消失，之后无法再登录。为了安全，请先退出再重新登录，并在十分钟内完成删除。",
+  "deletion_refund_notice": "删除会立即取消订阅，但不会自动退款。请先查看可退款的付款；仍在处理的退款申请会照常审核，结果发到你留下的联系邮箱。如需付款方面的帮助，请在删除前",
   "deletion_contact_support": "联系客服",
   "deletion_support_suffix": "。",
   "deletion_refund_reminder": "{eligibleCount} 笔付款仍在退款期限内；{pendingCount} 笔申请待处理。",
@@ -16,7 +16,7 @@
   "deletion_blocked_team_suffix": "：请先转移所有权或删除此团队。",
   "deletion_submitting": "删除中…",
   "deletion_workspace_submit": "删除空间",
-  "deletion_completed_cleanup_pending": "删除已完成，你已无法再访问。剩余的登录信息会在稍后自动清除。",
+  "deletion_completed_cleanup_pending": "删除已完成，你已无法再访问。",
   "deletion_error_unknown": "无法完成删除，请重试。",
   "deletion_signout_error": "无法退出登录，请先重试，再重新登录。"
 }

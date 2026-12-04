@@ -31,7 +31,7 @@
   "chat_ui_read_only": "Este espacio es de solo lectura.",
   "chat_ui_jump_latest": "Ir a lo más reciente",
   "chat_ui_go_billing": "Ir a facturación",
-  "chat_ui_stop_failed": "No se pudo detener la respuesta. Puede que siga unos segundos más.",
+  "chat_ui_stop_failed": "No se pudo detener la respuesta. Puede que siga generándose.",
   "chat_ui_copy_reply": "Copiar respuesta",
   "chat_ui_copied": "Copiado",
   "chat_ui_copy_failed": "No se pudo copiar",

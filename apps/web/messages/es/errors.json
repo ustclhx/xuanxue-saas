@@ -17,7 +17,7 @@
   "workspace_error_use_owner_transfer": "Usa «Transferir propiedad» para asignar un nuevo propietario.",
   "workspace_error_unknown": "No se pudo completar la acción en el espacio. Inténtalo de nuevo.",
   "chat_error_insufficient_credits": "No tienes créditos suficientes para este mensaje. Recarga créditos para continuar.",
-  "chat_error_credit_debt": "Tu saldo de créditos está en negativo. Recarga créditos en la página de Facturación para continuar.",
+  "chat_error_credit_debt": "Tienes créditos pendientes de pago. Ve a la página de Facturación para saldarlos y continuar.",
   "chat_error_rate_limited": "Demasiados mensajes. Espera un momento y vuelve a intentarlo.",
   "chat_error_upgrade_required": "Este modelo no está incluido en tu plan. Mejora tu plan para usarlo.",
   "chat_error_model_unavailable": "Este modelo no está disponible. Elige otro.",

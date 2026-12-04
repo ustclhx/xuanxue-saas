@@ -17,7 +17,7 @@
   "workspace_error_use_owner_transfer": "请使用转移所有权操作指定新所有者。",
   "workspace_error_unknown": "空间操作失败，请重试。",
   "chat_error_insufficient_credits": "积分不足，请购买积分后继续。",
-  "chat_error_credit_debt": "空间存在未结清的积分欠款，请前往计费页处理。",
+  "chat_error_credit_debt": "你有未结清的积分欠款，请前往计费页补足后继续。",
   "chat_error_rate_limited": "消息过多，请稍等后重试。",
   "chat_error_upgrade_required": "此模型不包含在目前套餐中，请升级后使用。",
   "chat_error_model_unavailable": "此模型不可用，请选择其他模型。",

@@ -10,7 +10,7 @@
   "ai_chat_unit_second": "{value} / 秒",
   "ai_chat_per_message": "每則 {estimate}",
   "ai_chat_unavailable_title": "AI 對話尚未開放",
-  "ai_chat_unavailable_body": "這個空間目前沒有可用的對話模型。你可以先到計費頁購買積分；有可用模型後，對話會出現在這裡。",
+  "ai_chat_unavailable_body": "請稍後再來。",
   "ai_chat_unavailable_cta": "購買積分",
   "ai_chat_ask": "用這個結果問 AI",
   "ai_chat_ask_note": "以這份結果為上下文開啟新對話，每則訊息按積分計費。",

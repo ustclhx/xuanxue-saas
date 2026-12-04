@@ -1,12 +1,12 @@
 {
   "refund_title": "申请退款",
-  "refund_window_notice": "{days} 天内的付款可以申请退款，需审核通过后才会退款；取消订阅或删除账号不会自动退款。",
+  "refund_window_notice": "{days} 天内符合条件的付款可以申请退款，需审核通过后才会退款；取消订阅或删除账号不会自动退款。",
   "refund_contact_retention_notice": "我们会保留你的联系邮箱，以便你删除账号后仍能收到审核结果；处理完成 30 天后删除。",
   "refund_payment": "付款",
   "refund_choose_payment": "选择付款",
   "refund_reason": "原因",
   "refund_contact_email": "联系电子邮件",
   "refund_submit": "提交退款申请",
-  "refund_no_eligible_payments": "目前没有可申请退款的付款（已在审核中的付款不能重复申请）。",
+  "refund_no_eligible_payments": "目前没有可申请退款的付款。已经提交、仍待审核的付款不能重复申请。",
   "refund_submitted": "退款申请已提交，审核结果将发送至你的联系电子邮件。"
 }

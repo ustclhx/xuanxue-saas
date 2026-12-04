@@ -31,7 +31,7 @@
   "chat_ui_read_only": "This workspace is read-only.",
   "chat_ui_jump_latest": "Jump to latest",
   "chat_ui_go_billing": "Go to billing",
-  "chat_ui_stop_failed": "Couldn’t stop the reply. It may keep going for a moment.",
+  "chat_ui_stop_failed": "Couldn’t stop the reply. It may keep generating.",
   "chat_ui_copy_reply": "Copy reply",
   "chat_ui_copied": "Copied",
   "chat_ui_copy_failed": "Copy failed",

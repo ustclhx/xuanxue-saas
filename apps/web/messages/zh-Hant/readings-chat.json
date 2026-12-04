@@ -1,6 +1,6 @@
 {
   "readings_chat_title": "追問這份報告",
-  "readings_chat_note": "AI 會參考報告內容與命盤，不包含你的姓名與出生地",
+  "readings_chat_note": "追問會參考你的報告和命盤，不會自動附上你的姓名和出生地",
   "readings_chat_unavailable_title": "追問暫時無法使用",
-  "readings_chat_unavailable_body": "報告仍可閱讀；追問暫時無法使用。你可以先購買積分，有可用模型後即可在這裡追問。"
+  "readings_chat_unavailable_body": "報告仍可閱讀，追問請稍後再來。"
 }

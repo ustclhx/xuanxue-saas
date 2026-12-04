@@ -7,6 +7,6 @@
   "refund_reason": "理由",
   "refund_contact_email": "連絡先のメールアドレス",
   "refund_submit": "返金リクエストを送信",
-  "refund_no_eligible_payments": "返金をリクエストできるお支払いはありません。",
+  "refund_no_eligible_payments": "現在、返金をリクエストできるお支払いはありません。すでに返金審査中のお支払いは、再度リクエストできません。",
   "refund_submitted": "返金リクエストを送信しました。結果は連絡先のメールアドレスにお送りします。"
 }

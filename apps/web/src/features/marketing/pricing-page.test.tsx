@@ -345,7 +345,9 @@ describe('定价页订阅档位（enable-subscriptions-daily-credits 4.1）', ()
     expect(page).toContain('100 credits every month (about 10 full readings)')
     expect(page).toContain('250 credits every month (about 25 full readings)')
     expect(page).toContain('Cancel anytime')
-    expect(page).toContain('Renews automatically every month in US dollars (USD), paid by card')
+    expect(page).toContain(
+      'Renews automatically every month in US dollars (USD); cancel anytime. Subscription credits expire 24 hours after the billing period ends',
+    )
     expect(page).toContain('New accounts get 20 credits in total on first sign-in')
     expect(page).toContain('5 credits each day you sign in (up to 10 days a month)')
     expect(page).toContain('New accounts get 20 free credits on first sign-in')
@@ -377,7 +379,7 @@ describe('定价页订阅档位（enable-subscriptions-daily-credits 4.1）', ()
       '以新台幣（TWD）每月自動續費',
       '以美元結帳（US$2.99 / US$7.99）',
     ],
-    ['ko', ['₩7,000', '₩14,000', '₩0'], '원화(KRW)로 매월 카드 자동 결제', null],
+    ['ko', ['₩7,000', '₩14,000', '₩0'], '원화(KRW)로 매월 자동 결제', null],
     [
       'zh-Hans',
       ['US$4.99', 'US$9.99', 'US$0', '¥33', '¥67'],

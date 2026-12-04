@@ -130,8 +130,16 @@ const en: CopyBuilders = {
   }),
 
   'refund-update': ({ status, amount, note, supportEmail }, { appName, recipientName }) => ({
-    subject: `Your ${appName} refund request was ${{ approved: 'approved', rejected: 'declined', refunded: 'refunded' }[status]}`,
-    preview: `${{ approved: 'Your refund request was approved and is waiting for the payment provider.', rejected: 'Your refund request was declined.', refunded: 'Your refund has been confirmed by the payment provider.' }[status]}`,
+    subject: {
+      approved: `Your ${appName} refund request was approved`,
+      rejected: `Your ${appName} refund request was declined`,
+      refunded: `Your ${appName} refund is complete`,
+    }[status],
+    preview: {
+      approved: 'Your request was approved. Your refund has yet to be confirmed.',
+      rejected: 'Your refund request was declined.',
+      refunded: 'Your refund has been confirmed.',
+    }[status],
     heading: 'Refund request update',
     greeting: greetingEn(recipientName),
     paragraphs: [

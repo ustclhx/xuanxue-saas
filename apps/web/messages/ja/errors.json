@@ -17,7 +17,7 @@
   "workspace_error_use_owner_transfer": "新しいオーナーを指定するには、「オーナー権限を譲渡」を使ってください。",
   "workspace_error_unknown": "ワークスペースの操作に失敗しました。もう一度お試しください。",
   "chat_error_insufficient_credits": "このメッセージを送るにはクレジットが足りません。クレジットを追加してください。",
-  "chat_error_credit_debt": "クレジットの不足分があります。お支払いのページで精算してから、続けてください。",
+  "chat_error_credit_debt": "未払いのクレジットがあります。お支払いのページで精算してから続けてください。",
   "chat_error_rate_limited": "メッセージの送信が多すぎます。少し待ってから、もう一度お試しください。",
   "chat_error_upgrade_required": "このモデルは、現在のプランに含まれていません。ご利用にはアップグレードが必要です。",
   "chat_error_model_unavailable": "このモデルは利用できません。ほかのモデルを選んでください。",

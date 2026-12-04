@@ -1,6 +1,6 @@
 {
   "readings_chat_title": "この鑑定について質問する",
-  "readings_chat_note": "AIは、鑑定の内容とあなたのチャートを手がかりに回答します。お名前や出生地は使いません",
+  "readings_chat_note": "追加の質問には、鑑定の内容と命式をもとに回答します。お名前や出生地が自動で送られることはありません",
   "readings_chat_unavailable_title": "追加の質問は、現在ご利用いただけません",
-  "readings_chat_unavailable_body": "鑑定の内容は、引き続きお読みいただけます。クレジットは先に購入でき、追加の質問が再開しだい、こちらから質問できます。"
+  "readings_chat_unavailable_body": "鑑定の内容は引き続きお読みいただけます。追加の質問は、しばらくしてからご利用ください。"
 }

@@ -4,8 +4,8 @@
   "deletion_team_title": "팀 워크스페이스 삭제",
   "deletion_account_title": "계정 삭제",
   "deletion_team_description": "모든 멤버의 접근 권한이 즉시 사라집니다. 워크스페이스 콘텐츠는 30일 동안 보관된 후 정리됩니다.",
-  "deletion_account_description": "계정과 개인정보가 삭제되며 이후에는 로그인할 수 없습니다. 보안을 위해 로그아웃 후 다시 로그인한 다음 10분 안에 삭제해 주세요.",
-  "deletion_refund_notice": "삭제 시 구독은 즉시 취소되며 환불은 이루어지지 않습니다. 삭제하기 전에 환불 가능한 결제를 확인하시기 바랍니다. 대기 중인 요청은 저장된 연락 이메일을 통해 계속 검토할 수 있습니다. 결제 관련 도움이 필요하면 삭제하기 전에",
+  "deletion_account_description": "이 사이트의 계정이 삭제되며 상세 풀이, 출생 정보, 대화가 모두 사라지고 다시 로그인할 수 없습니다. 보안을 위해 로그아웃 후 다시 로그인한 다음 10분 안에 삭제해 주세요.",
+  "deletion_refund_notice": "삭제 시 구독은 즉시 취소되며 자동으로 환불되지 않습니다. 삭제하기 전에 환불 가능한 결제를 확인하시기 바랍니다. 대기 중인 요청은 저장된 연락 이메일을 통해 계속 검토할 수 있습니다. 결제 관련 도움이 필요하면 삭제하기 전에",
   "deletion_contact_support": "고객 지원팀에 문의",
   "deletion_support_suffix": "하시기 바랍니다.",
   "deletion_refund_reminder": "환불 가능 기간 내 결제 {eligibleCount}건, 대기 중인 요청 {pendingCount}건이 있습니다.",
@@ -16,7 +16,7 @@
   "deletion_blocked_team_suffix": ": 먼저 소유권을 이전하거나 이 팀을 삭제하시기 바랍니다.",
   "deletion_submitting": "삭제 중…",
   "deletion_workspace_submit": "워크스페이스 삭제",
-  "deletion_completed_cleanup_pending": "삭제가 완료되었습니다. 더 이상 접근할 수 없으며, 남은 로그인 정보는 곧 자동으로 정리됩니다.",
+  "deletion_completed_cleanup_pending": "삭제가 완료되었습니다. 더 이상 접근할 수 없습니다.",
   "deletion_error_unknown": "삭제를 완료하지 못했습니다. 다시 시도해 주시기 바랍니다.",
   "deletion_signout_error": "로그아웃하지 못했습니다. 로그인하기 전에 다시 시도해 주시기 바랍니다."
 }

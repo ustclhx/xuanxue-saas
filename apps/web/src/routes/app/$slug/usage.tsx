@@ -4,6 +4,11 @@ import { useEffect, useState } from 'react'
 import { SpacePage, SpacePanel } from '../../../features/app-shell/space-frame.tsx'
 import { getCustomerUsage } from '../../../features/billing/customer.functions.ts'
 import { formatBillingDate, formatBillingDateTime } from '../../../features/billing/format.ts'
+import {
+  type CreditSource,
+  type LedgerDetail,
+  usageLabel,
+} from '../../../features/billing/ledger-detail.ts'
 import { m } from '../../../paraglide/messages.js'
 import { templateConfig } from '../../../server/template-config.ts'
 
@@ -16,8 +21,9 @@ export const Route = createFileRoute('/app/$slug/usage')({
   component: UsagePage,
 })
 
-// 批次来源、状态与流水类型是数据库枚举（packages/db/src/schema/credits.ts）；未知值原样显示
-const sourceLabels: Record<string, () => string> = {
+// 批次来源、流水说明只接收接口收窄后的已知值（features/billing/ledger-detail.ts）；
+// 状态与流水类型是数据库枚举。任何未登记、空值或与对象内建属性同名的值都显示「—」，不把内部值露给用户
+const sourceLabels: Record<CreditSource, () => string> = {
   subscription: m.billing_page_subscription,
   purchase: m.usage_page_source_purchase,
   signup: m.billing_page_signup,
@@ -26,13 +32,12 @@ const sourceLabels: Record<string, () => string> = {
   refund: m.usage_page_source_refund,
   promo: m.usage_page_source_promo,
 }
-// 流水的说明列：发放类按来源，消耗类按用途，不显示内部引用编号
-const usageLabels: Record<string, () => string> = {
+const detailLabels: Record<LedgerDetail, () => string> = {
+  ...sourceLabels,
   ai_message: m.billing_usage_ref_ai_message,
   ai_task: m.billing_usage_ref_ai_task,
   agent_turn: m.billing_usage_ref_agent_turn,
 }
-const ledgerDetailLabels: Record<string, () => string> = { ...sourceLabels, ...usageLabels }
 const statusLabels: Record<string, () => string> = {
   active: m.billing_page_status_active,
   expired: m.usage_page_status_expired,
@@ -48,7 +53,6 @@ const typeLabels: Record<string, () => string> = {
   debt: m.usage_page_type_debt,
   debt_repay: m.usage_page_type_debt_repay,
 }
-const label = (labels: Record<string, () => string>, value: string) => labels[value]?.() ?? value
 
 function UsagePage() {
   const initial = Route.useLoaderData()
@@ -104,12 +108,14 @@ function UsagePage() {
                 </tr>
               </thead>
               <tbody>
-                {page.batches.items.map((batch) => (
-                  <tr key={batch.id}>
-                    <td>{label(sourceLabels, batch.source)}</td>
+                {page.batches.items.map((batch, index) => (
+                  // 接口不返回批次编号；列表只在翻页时整体追加，序号即可作为 key
+                  // biome-ignore lint/suspicious/noArrayIndexKey: 行没有稳定的对外标识
+                  <tr key={index}>
+                    <td>{usageLabel(sourceLabels, batch.source)}</td>
                     <td>{batch.amount}</td>
                     <td>{batch.remaining}</td>
-                    <td>{label(statusLabels, batch.status)}</td>
+                    <td>{usageLabel(statusLabels, batch.status)}</td>
                     <td>
                       {batch.expiresAt
                         ? formatBillingDate(batch.expiresAt)
@@ -144,12 +150,12 @@ function UsagePage() {
               {page.ledger.items.map((item) => (
                 <tr key={item.id}>
                   <td className="whitespace-nowrap">{formatBillingDateTime(item.createdAt)}</td>
-                  <td>{label(typeLabels, item.type)}</td>
+                  <td>{usageLabel(typeLabels, item.type)}</td>
                   <td className="text-right tabular-nums">
                     {item.delta > 0 ? '+' : ''}
                     {item.delta}
                   </td>
-                  <td>{(item.refType && ledgerDetailLabels[item.refType]?.()) ?? '—'}</td>
+                  <td>{usageLabel(detailLabels, item.detail)}</td>
                 </tr>
               ))}
             </tbody>

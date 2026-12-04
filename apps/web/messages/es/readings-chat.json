@@ -1,6 +1,6 @@
 {
   "readings_chat_title": "Pregunta sobre este informe",
-  "readings_chat_note": "Las respuestas usan este informe y tu carta, nunca tu nombre ni tu lugar de nacimiento",
+  "readings_chat_note": "Las respuestas usan tu informe y tu carta. Tu nombre y tu lugar de nacimiento no se añaden automáticamente.",
   "readings_chat_unavailable_title": "Por ahora no puedes hacer preguntas sobre el informe",
   "readings_chat_unavailable_body": "Puedes seguir leyendo el informe. Vuelve más tarde para hacer tus preguntas."
 }

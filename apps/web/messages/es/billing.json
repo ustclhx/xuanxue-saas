@@ -69,7 +69,7 @@
   "billing_sub_upgrade_notice": "Las mejoras de plan se aplican de inmediato y se prorratean. Los créditos del nuevo plan comienzan en tu próximo periodo de facturación.",
   "billing_sub_period_credits": "Los créditos de suscripción de este periodo vencen el {date} (más un periodo de gracia de 24 horas) y no se acumulan.",
   "billing_sub_cancel_keeps": "Si cancelas, se aplica al final de este periodo: tus beneficios y los créditos de este periodo se mantienen hasta el {date}.",
-  "billing_sub_stripe_only": "Las suscripciones solo se pueden pagar con tarjeta. PayPal está disponible para los paquetes de créditos y se cobra en dólares estadounidenses.",
+  "billing_sub_stripe_only": "Las suscripciones no se pueden pagar con PayPal. Usa uno de los métodos disponibles en la página de pago; PayPal solo se puede usar para paquetes de créditos y se cobra en dólares estadounidenses.",
   "billing_error_currency_conflict": "Tu suscripción usa otra moneda. Recarga la página de facturación para usar esa moneda o contacta a soporte si el pago sigue fallando.",
   "billing_usage_ledger_detail": "Detalle",
   "billing_usage_ref_ai_message": "Lecturas y chat con IA",

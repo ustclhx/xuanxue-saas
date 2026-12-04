@@ -17,7 +17,7 @@
   "workspace_error_use_owner_transfer": "請使用轉移所有權操作指定新所有者。",
   "workspace_error_unknown": "空間操作失敗，請重試。",
   "chat_error_insufficient_credits": "積分不足，請儲值後繼續。",
-  "chat_error_credit_debt": "空間存在未結清的積分欠款，請前往計費頁處理。",
+  "chat_error_credit_debt": "你有未結清的積分欠款，請前往計費頁補足後繼續。",
   "chat_error_rate_limited": "訊息過多，請稍等後重試。",
   "chat_error_upgrade_required": "目前方案不包含此功能，請升級後使用。",
   "chat_error_model_unavailable": "此模型不可用，請選擇其他模型。",

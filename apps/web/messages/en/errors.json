@@ -17,7 +17,7 @@
   "workspace_error_use_owner_transfer": "Use Transfer ownership to assign a new owner.",
   "workspace_error_unknown": "The workspace action failed. Please try again.",
   "chat_error_insufficient_credits": "Not enough credits for this message. Top up your credits to continue.",
-  "chat_error_credit_debt": "Your credit balance is below zero. Add credits on the Billing page to continue.",
+  "chat_error_credit_debt": "You have unpaid credits. Go to the Billing page to settle them and continue.",
   "chat_error_rate_limited": "Too many messages. Please wait a moment and try again.",
   "chat_error_upgrade_required": "This model is not included in your plan. Upgrade to use it.",
   "chat_error_model_unavailable": "This model is not available. Choose another model.",
