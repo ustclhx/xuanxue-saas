@@ -1,4 +1,4 @@
-import { createFileRoute, Link, Outlet } from '@tanstack/react-router'
+import { createFileRoute, Link, Outlet, useRouterState } from '@tanstack/react-router'
 import { PageWidth } from '@xuanxue/ui/project'
 import { getChatAvailable } from '../../../features/ai/model-picker.functions.ts'
 import { resolveAppNav, TEMPLATE_NAV_IDS } from '../../../features/app-shell/registry.ts'
@@ -67,6 +67,7 @@ function WorkspaceLayout() {
   useSignedInHint()
   const page = Route.useLoaderData()
   const { slug } = Route.useParams()
+  const pathname = useRouterState({ select: (state) => state.location.pathname })
   const canManageKeys = page.role === 'owner' || page.role === 'admin'
   const sections = spaceSections({
     billing: templateConfig.billing.enabled,
@@ -123,7 +124,7 @@ function WorkspaceLayout() {
                   {m.app_readonly()}
                 </p>
               ) : null}
-              <DailyCreditsNotice result={page.dailyCredits} />
+              <DailyCreditsNotice result={page.dailyCredits} pathname={pathname} />
             </section>
             <nav aria-label={m.app_nav_label()} className="grid gap-1">
               <Link

@@ -209,7 +209,7 @@ export function SidebarLayout({
           </header>
           <main className="mx-auto flex w-full min-w-0 max-w-6xl flex-col gap-6 px-4 py-6 md:px-8 md:pb-12">
             {page.readOnly ? <p role="status">{m.app_readonly()}</p> : null}
-            <DailyCreditsNotice result={page.dailyCredits} />
+            <DailyCreditsNotice result={page.dailyCredits} pathname={pathname} />
             <div className="min-w-0">
               <Outlet />
             </div>

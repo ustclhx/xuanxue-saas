@@ -1,3 +1,4 @@
+import type { DailyCreditsClaim } from '@xuanxue/credits'
 import {
   Alert,
   AlertDescription,
@@ -205,21 +206,25 @@ export function FreePlanCard({ action }: { action?: ReactNode }) {
 
 /**
  * 每日领取提示的状态。每日积分在进入工作台时自动发放，没有手动领取的 server function，
- * 所以只展示状态、不显示领取按钮。布局 loader 只在当天首次检查时返回 granted / already_claimed，
- * 之后是 cached，因此「今日已领」也从仍有剩余的 daily 积分推导（daily 积分当天到期）。
+ * 所以只展示状态、不显示领取按钮。布局 loader 只在当天首次检查时返回 granted，之后是 cached，
+ * 因此「今日已领」取当天的领取记录（getDailyCreditsClaim），不从剩余的 daily 积分推导：
+ * daily 积分有效期为 credits.dailyExpiryDays（默认 7 天），往日剩余不代表今天已领。
+ * 同一邮箱的其他账户（另一站或别名）领走了今天的积分时，本账户是 0，说明原因。
  */
 export function dailyNoticeState(
   result: DailyCreditsCheck | null | undefined,
-  dailyRemaining: number,
+  todayClaim: DailyCreditsClaim | null | undefined,
 ): Pick<DailyClaimNoticeProps, 'status' | 'title' | 'description'> | null {
-  if (result?.status === 'granted' || result?.status === 'already_claimed' || dailyRemaining > 0)
+  const claimed =
+    result?.status === 'granted' ? result.credits : todayClaim?.own ? todayClaim.credits : null
+  if (claimed !== null)
     return {
       status: 'claimed',
       title: m.billing_page_daily_claimed_title(),
-      description: m.billing_page_daily_claimed_desc({
-        count: formatCredits(result?.status === 'granted' ? result.credits : dailyRemaining),
-      }),
+      description: m.billing_page_daily_claimed_desc({ count: formatCredits(claimed) }),
     }
+  if (result?.status === 'claimed_elsewhere' || (todayClaim && !todayClaim.own))
+    return { status: 'available', title: m.daily_credits_claimed_elsewhere(), description: '' }
   if (result?.status === 'monthly_limit')
     return {
       status: 'available',
@@ -262,6 +267,7 @@ export function CreditBalance({
   subscription,
   packExpiry,
   daily,
+  dailyClaim,
   freeRows,
   packAction,
   footer,
@@ -272,6 +278,8 @@ export function CreditBalance({
   /** 积分包有效天数；全部长期有效时为 null */
   packExpiry: number | null
   daily: DailyCreditsCheck | null | undefined
+  /** 当天的每日领取记录（getDailyCreditsClaim）；没有领取时为 null */
+  dailyClaim: DailyCreditsClaim | null | undefined
   /** 免费积分明细行：对应来源已配置或已有余额时才显示 */
   freeRows: { readonly signup: boolean; readonly daily: boolean }
   packAction?: ReactNode
@@ -285,7 +293,7 @@ export function CreditBalance({
   const note = subscriptionCreditsNote(subscription)
   const showSignup = freeRows.signup || summary.free.signup > 0
   const showDaily = freeRows.daily || summary.free.daily > 0
-  const dailyNotice = dailyNoticeState(daily, summary.free.daily)
+  const dailyNotice = dailyNoticeState(daily, dailyClaim)
   return (
     <BillingSection
       id="balance"

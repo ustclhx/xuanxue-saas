@@ -1,4 +1,4 @@
-import { Link, Outlet } from '@tanstack/react-router'
+import { Link, Outlet, useRouterState } from '@tanstack/react-router'
 import { m } from '../../paraglide/messages.js'
 import { templateConfig } from '../../server/template-config.ts'
 import { DailyCreditsNotice } from '../credits/daily-notice.tsx'
@@ -24,6 +24,7 @@ function navLink(item: AppNavItem, slug: string) {
 /** 原有顶部布局（ui.appLayout: 'topbar'），结构与文案保持不变；另渲染项目注册的导航条目。
  * 通知入口改为与侧边栏布局相同的铃铛，完整列表在首页 #notifications */
 export function TopbarLayout({ page }: { page: WorkspacePage }) {
+  const pathname = useRouterState({ select: (state) => state.location.pathname })
   const extraItems = resolveAppNav({
     role: page.role,
     readOnly: page.readOnly,
@@ -50,7 +51,7 @@ export function TopbarLayout({ page }: { page: WorkspacePage }) {
           {page.user.name} ({page.user.email})
         </p>
         {page.readOnly ? <p role="status">{m.app_readonly()}</p> : null}
-        <DailyCreditsNotice result={page.dailyCredits} />
+        <DailyCreditsNotice result={page.dailyCredits} pathname={pathname} />
         <WorkspaceSwitcher page={page} />
         <nav className="flex flex-wrap gap-4">
           {templateConfig.billing.enabled &&

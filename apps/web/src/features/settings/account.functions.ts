@@ -3,11 +3,12 @@ import { getRequest } from '@tanstack/react-start/server'
 import { listDeletionRefundReminders } from '@xuanxue/billing'
 import { supportEmail } from '@xuanxue/config'
 import { AppError } from '@xuanxue/shared'
+import { log } from '@xuanxue/shared/log'
 import { getLocale } from '../../paraglide/runtime.js'
 import { loginRedirect } from '../../server/login-redirect.server.ts'
 import { getWebRuntime } from '../../server/runtime.ts'
 import { templateConfig } from '../../server/template-config.ts'
-import { signupBonusConfig } from '../billing/signup-eligibility.ts'
+import { signupBonusConfig, signupBonusState } from '../billing/signup-eligibility.ts'
 import { readRequestSession } from '../i18n/session.server.ts'
 import { loadAccount } from './account.ts'
 
@@ -37,8 +38,18 @@ export const getAccount = createServerFn({ method: 'GET' }).handler(async () => 
       },
       ...(await loadAccount(db, user, templateConfig)),
       supportEmail: supportEmail(templateConfig, getLocale()),
-      // 「版本 B」只送新用户：决策日前注册的账户不显示领取入口
-      signupBonusCredits: (await signupBonusConfig(db, user.id)).signupBonusCredits,
+      // 「版本 B」只送新用户：决策日前注册的账户不显示领取入口；新账户拿不到时直接写原因、不给领取按钮
+      ...(await signupBonusState(db, user.id).then(
+        ({ credits, reason }) => ({ signupBonusCredits: credits, signupBonusReason: reason }),
+        async (error: unknown) => {
+          // 原因读取失败按原样显示领取入口
+          log.warn('account.signup_bonus_reason_failed', { error })
+          return {
+            signupBonusCredits: (await signupBonusConfig(db, user.id)).signupBonusCredits,
+            signupBonusReason: null,
+          }
+        },
+      )),
     }
   } catch (error) {
     if (error instanceof AppError) throw loginRedirect('/account')

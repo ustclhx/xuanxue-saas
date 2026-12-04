@@ -41,6 +41,7 @@ function AccountPage() {
         email={user.email}
         verified={user.emailVerified}
         credits={account.signupBonusCredits}
+        reason={account.signupBonusReason}
       />
       <PasswordSection hasPassword={account.hasPassword} />
       {account.twoFactorAvailable && (

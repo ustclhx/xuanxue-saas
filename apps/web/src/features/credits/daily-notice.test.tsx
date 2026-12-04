@@ -130,6 +130,45 @@ describe('daily credit presentation', () => {
     expect(limit).toContain(note)
   })
 
+  it("says another account with this email got today's credits, without naming the other site", () => {
+    const html = renderToStaticMarkup(
+      <DailyCreditsNotice result={{ status: 'claimed_elsewhere' }} />,
+    ).replaceAll('&#x27;', "'")
+    expect(html).toContain(m.daily_credits_claimed_elsewhere())
+    expect(html).not.toContain(m.daily_credits_already_claimed())
+    expect(html).not.toMatch(/Arcanumber|Ganjiday/)
+    // 账单页余额旁已有同一句，布局不重复；其他页面照常显示
+    expect(
+      renderToStaticMarkup(
+        <DailyCreditsNotice
+          result={{ status: 'claimed_elsewhere' }}
+          pathname="/app/personal/billing"
+        />,
+      ),
+    ).toBe('')
+    expect(
+      renderToStaticMarkup(
+        <DailyCreditsNotice result={{ status: 'claimed_elsewhere' }} pathname="/app/personal" />,
+      ),
+    ).not.toBe('')
+  })
+
+  it('shows why a new account got no signup credits instead of a claim button', () => {
+    const render = (reason: 'already_claimed' | 'blacklisted' | null) =>
+      renderToStaticMarkup(
+        <SignupBonusSection email="a@example.com" verified credits={15} reason={reason} />,
+      ).replaceAll('&#x27;', "'")
+    const used = render('already_claimed')
+    expect(used).toContain(m.billing_signup_already_claimed())
+    expect(used).not.toContain(m.billing_signup_claim())
+    const excluded = render('blacklisted')
+    expect(excluded).toContain(m.billing_signup_blacklisted())
+    expect(excluded).not.toContain('<button')
+    const eligible = render(null)
+    expect(eligible).toContain(m.billing_signup_claim())
+    expect(eligible).not.toContain(m.billing_signup_already_claimed())
+  })
+
   it('keeps email verification available when signup credits are zero', () => {
     const user = {
       id: 'user',

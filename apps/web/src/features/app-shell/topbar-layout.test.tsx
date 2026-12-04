@@ -6,6 +6,7 @@ vi.mock('@tanstack/react-router', () => ({
   Link: ({ children }: { children: React.ReactNode }) => <a href="/">{children}</a>,
   // 子路由：顶部布局下页面自己渲染页面标题 h1
   Outlet: () => <h1 className="text-heading-lg font-semibold">Billing</h1>,
+  useRouterState: () => '/app/personal',
 }))
 vi.mock('../../server/template-config.ts', () => ({
   templateConfig: {

@@ -19,6 +19,8 @@
   "readings_unlock_signin_note": "続けるにはログインしてください。ログイン後はこのページに戻り、クレジットが足りていれば鑑定が自動で始まります。",
   "readings_unlock_balance": "現在の残高：{balance}クレジット",
   "readings_unlock_need_credits": "クレジットが足りません。パックを選ぶと、このページに戻って鑑定を始められます。",
+  "readings_unlock_bonus_used": "このメールアドレスは新規登録クレジットを受け取り済みのため、この鑑定は無料になりません。",
+  "readings_unlock_bonus_excluded": "このメールアドレスのドメインは新規登録クレジットの対象外のため、この鑑定は無料になりません。",
   "readings_pack_credits": "{credits}クレジット",
   "readings_pack_price_note": "表示されている通貨で請求されます。参考価格は、目安としてご覧ください。",
   "readings_pay_method": "お支払い方法",

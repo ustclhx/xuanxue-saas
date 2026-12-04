@@ -35,6 +35,8 @@ export type DailyCreditsResult =
 export interface DailyCreditsClaim {
   credits: number
   day: string
+  /** 由本账户领取；false 表示同一规范化邮箱的其他账户（另一站或别名）领走了今天的积分 */
+  own: boolean
 }
 
 function dailyDay(now: Date): string {
@@ -60,7 +62,11 @@ export async function getDailyCreditsClaim(input: {
   if (!account) return null
   const emailHash = await dailyEmailHash(account.email)
   const [claimed] = await db
-    .select({ credits: creditGrant.amount, day: creditDailyClaim.day })
+    .select({
+      credits: creditGrant.amount,
+      day: creditDailyClaim.day,
+      claimedBy: creditDailyClaim.userId,
+    })
     .from(creditDailyClaim)
     .innerJoin(creditGrant, eq(creditGrant.id, creditDailyClaim.grantId))
     .where(
@@ -70,7 +76,8 @@ export async function getDailyCreditsClaim(input: {
       ),
     )
     .limit(1)
-  return claimed ?? null
+  if (!claimed) return null
+  return { credits: claimed.credits, day: claimed.day, own: claimed.claimedBy === userId }
 }
 
 const dailyKeys = [

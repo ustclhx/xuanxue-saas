@@ -5,6 +5,7 @@
   "daily_credits_verify": "이메일을 인증하고 일일 크레딧 받기",
   "daily_credits_source": "일일 크레딧",
   "daily_credits_already_claimed": "오늘의 일일 크레딧은 이미 받았습니다. 내일(UTC) 다시 방문해 주세요.",
+  "daily_credits_claimed_elsewhere": "같은 이메일을 사용하는 다른 계정에서 오늘의 일일 크레딧을 이미 받았습니다.",
   "daily_credits_monthly_limit": "이번 달 일일 크레딧을 받을 수 있는 일수를 모두 사용했습니다. 다음 달(UTC)부터 다시 받을 수 있습니다.",
   "daily_credits_shared_note": "{site}와 {otherSite}에서 같은 이메일을 사용하는 계정은 하루 한 번의 수령 기회와 월간 일수 한도를 함께 사용합니다.",
   "daily_credits_faq_q": "일일 크레딧은 어떻게 받나요?",

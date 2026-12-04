@@ -102,7 +102,7 @@ function ReadingsDemoPage() {
         currency: 'USD',
       },
     ],
-    viewer: signed ? { slug: 'demo', balance, subscribed: false } : null,
+    viewer: signed ? { slug: 'demo', balance, subscribed: false, signupBonusReason: null } : null,
   }))
   return (
     <MarketingShell>

@@ -281,8 +281,14 @@ function BillingPage() {
           </p>
           {dailyClaim && (
             <p role="status" data-status={dailyClaim.status} className="text-muted-foreground">
-              <Badge variant="dot">{m.billing_page_daily_claimed_title()}</Badge>{' '}
-              {m.billing_page_daily_claimed_desc({ count: formatCredits(dailyClaim.credits) })}
+              {dailyClaim.status === 'elsewhere' ? (
+                m.daily_credits_claimed_elsewhere()
+              ) : (
+                <>
+                  <Badge variant="dot">{m.billing_page_daily_claimed_title()}</Badge>{' '}
+                  {m.billing_page_daily_claimed_desc({ count: formatCredits(dailyClaim.credits) })}
+                </>
+              )}
             </p>
           )}
         </>

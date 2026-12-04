@@ -19,6 +19,8 @@
   "readings_unlock_signin_note": "需要先登录，登录后会回到这里；积分足够时自动开始生成。",
   "readings_unlock_balance": "目前余额：{balance} 积分",
   "readings_unlock_need_credits": "积分不足。选择积分包并完成付款后，会回到这里自动开始生成。",
+  "readings_unlock_bonus_used": "这个邮箱已领过注册积分，所以这份不能免费。",
+  "readings_unlock_bonus_excluded": "这个邮箱域名不参与注册积分赠送，所以这份不能免费。",
   "readings_pack_credits": "{credits} 积分",
   "readings_pack_price_note": "按页面显示的币种和金额扣款；参考价不作为扣款金额。",
   "readings_pay_method": "付款方式",

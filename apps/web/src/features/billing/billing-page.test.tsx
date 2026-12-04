@@ -7,6 +7,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { m } from '../../paraglide/messages.js'
 import { baseLocale, locales, overwriteGetLocale } from '../../paraglide/runtime.js'
 import { Route } from '../../routes/app/$slug/billing.tsx'
+import { DailyCreditsNotice } from '../credits/daily-notice.tsx'
 import { checkoutCustomer, manageCustomerSubscription } from './customer.functions.ts'
 
 const price = (
@@ -47,7 +48,7 @@ const page = {
   entitlements: { key: 'pro' },
   readOnly: false,
   credits: null as { available: number; held: number; debt: number } | null,
-  dailyClaim: null as { credits: number; day: string } | null,
+  dailyClaim: null as { credits: number; day: string; own: boolean } | null,
   subscriptions: [subscriptionFixture],
   payments: [],
   refunds: [],
@@ -353,13 +354,43 @@ it.each(locales)('币种冲突提示已本地化（%s）', (locale) => {
 it.each(locales)('每日积分耗尽后仍显示今日已领及领取数量（%s）', (locale) => {
   overwriteGetLocale(() => locale)
   page.credits = { available: 0, held: 0, debt: 0 }
-  page.dailyClaim = { credits: 10, day: '2026-11-16' }
+  page.dailyClaim = { credits: 10, day: '2026-11-16', own: true }
   const Component = Route.options.component as ComponentType
   const html = renderToStaticMarkup(<Component />)
   expect(html).toContain('data-status="claimed"')
   expect(html).toContain(renderToStaticMarkup(m.billing_page_daily_claimed_title()))
   expect(html).toContain(m.billing_page_daily_claimed_desc({ count: '10' }))
   expect(html).not.toContain(m.billing_page_daily_claimed_desc({ count: '0' }))
+})
+
+// 同一邮箱的其他账户（另一站或别名）领走了今天的积分：本账户是 0，说明原因而不是写「今日已领 N」
+it.each(locales)('今天的每日积分被同一邮箱的其他账户领走时说明原因（%s）', (locale) => {
+  overwriteGetLocale(() => locale)
+  page.credits = { available: 0, held: 0, debt: 0 }
+  page.dailyClaim = { credits: 5, day: '2026-12-04', own: false }
+  const Component = Route.options.component as ComponentType
+  const html = renderToStaticMarkup(<Component />)
+  expect(html).toContain('data-status="elsewhere"')
+  expect(html).toContain(renderToStaticMarkup(m.daily_credits_claimed_elsewhere()))
+  expect(html).not.toContain(m.billing_page_daily_claimed_desc({ count: '5' }))
+})
+
+// 布局的每日积分提示在账单页让位给余额旁的说明：整页只出现一次（审查 r1）
+it('账单页的每日积分原因只出现一次（布局提示不重复）', () => {
+  page.credits = { available: 0, held: 0, debt: 0 }
+  page.dailyClaim = { credits: 5, day: '2026-12-04', own: false }
+  const Component = Route.options.component as ComponentType
+  const html = renderToStaticMarkup(
+    <>
+      <DailyCreditsNotice
+        result={{ status: 'claimed_elsewhere' }}
+        pathname="/ko/app/personal/billing"
+      />
+      <Component />
+    </>,
+  )
+  const text = renderToStaticMarkup(m.daily_credits_claimed_elsewhere())
+  expect(html.split(text).length - 1).toBe(1)
 })
 
 it('当天没有领取记录时不显示今日已领', () => {

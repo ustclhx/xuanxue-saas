@@ -188,6 +188,8 @@ function ReadingUnlockCard({
   const site = readingSite(kind, locale) ?? hostSite
   const [offer, setOffer] = useState<ReadingOffer | null>(previewOffer ?? null)
   const [phase, setPhase] = useState<Phase>({ name: 'idle' })
+  // 解锁登录回跳后余额不够、且新账户没拿到注册赠送：在积分包上方说明原因（只在这一次回跳显示）
+  const [bonusReason, setBonusReason] = useState<string | null>(null)
   const resumeToken = useRef<string | null>(null)
   // 父组件每次渲染传入新函数；经 ref 调用，避免报价重复读取
   const notifyOffer = useRef(onOffer)
@@ -214,13 +216,19 @@ function ReadingUnlockCard({
       )
   }, [kind])
 
-  const refresh = useCallback(async () => {
-    if (previewOffer) return previewOffer
-    const next = await getReadingOffer({ data: { kind, locale } })
-    setOffer(next)
-    notifyOffer.current?.(next)
-    return next
-  }, [kind, locale, previewOffer])
+  /** `bonusReason`：解锁登录回跳时一并读取注册赠送没到账的原因（其余报价请求不读，见 readings.functions.ts） */
+  const refresh = useCallback(
+    async (bonusReason = false) => {
+      if (previewOffer) return previewOffer
+      const next = await getReadingOffer({
+        data: { kind, locale, ...(bonusReason && { bonusReason: true }) },
+      })
+      setOffer(next)
+      notifyOffer.current?.(next)
+      return next
+    },
+    [kind, locale, previewOffer],
+  )
 
   useEffect(() => {
     void refresh().catch(() => setOffer(null))
@@ -360,9 +368,10 @@ function ReadingUnlockCard({
       setPhase({ name: 'busy', label: m.readings_generating() })
       const payload = await openReadingUnlock({ data: { token } })
       if (!payload || payload.kind !== kind) return setPhase({ name: 'idle' })
-      let current = await refresh()
-      if (!current.available || !current.viewer) return setPhase({ name: 'idle' })
       const checkout = params.get('checkout')
+      // 没有 checkout 参数即登录回跳（支付回跳由 billing-return 追加 checkout）
+      let current = await refresh(checkout === null)
+      if (!current.available || !current.viewer) return setPhase({ name: 'idle' })
       if (checkout === 'canceled') return setPhase({ name: 'packs' })
       // 积分由支付 webhook 异步入账：付款成功回跳后按 PAYMENT_POLL_DELAYS 轮询余额，
       // 单次读取失败沿用上一次结果继续等待
@@ -374,8 +383,20 @@ function ReadingUnlockCard({
         current = await refresh().catch(() => previous)
       }
       if (!current.viewer) return setPhase({ name: 'idle' })
-      if (current.viewer.balance < current.credits)
+      if (current.viewer.balance < current.credits) {
+        // 登录回跳、且注册赠送本可让这一份免费（freeBonus > 0，与登录前卡片的「免费」同一判定）却没到账：
+        // 讲清原因，下一步仍是积分包 / 订阅。价格高于赠送时登录前本就写了需要积分，只显示常规积分不足
+        const reason =
+          checkout === null && current.freeBonus > 0 ? current.viewer.signupBonusReason : null
+        if (reason)
+          setBonusReason(
+            await import('./bonus-reason-copy.ts').then(
+              (module) => module.bonusReasonText(reason),
+              () => null,
+            ),
+          )
         return setPhase(checkout === 'success' ? { name: 'payment-pending' } : { name: 'packs' })
+      }
       // 没有 checkout 参数即登录回跳（支付回跳由 billing-return 追加 checkout）
       return generate(pending.input, current.viewer.slug, checkout === null)
     })
@@ -491,6 +512,15 @@ function ReadingUnlockCard({
         )}
         {copy && `\u00a0· ${copy.later()}`}
       </p>
+      {phase.name === 'packs' && bonusReason && (
+        <p
+          role="status"
+          data-testid="reading-bonus-reason"
+          className={cn('m-0 text-body text-ink', keep)}
+        >
+          {bonusReason}
+        </p>
+      )}
       {phase.name === 'packs' ? (
         <PackChooser
           packs={offer.packs}

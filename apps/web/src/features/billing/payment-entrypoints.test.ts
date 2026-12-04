@@ -146,9 +146,9 @@ it('KV 已缓存且余额为零时，账单仍按当前用户的领取记录显�
   expect(await checkDailyCredits({ db, cache, user, session: {}, enabled: true })).toEqual({
     status: 'cached',
   })
-  mocks.dailyClaim.mockResolvedValue({ credits: 10, day: '2026-11-16' })
+  mocks.dailyClaim.mockResolvedValue({ credits: 10, day: '2026-11-16', own: true })
   const read = getCustomerBilling as unknown as (input: unknown) => Promise<{
-    dailyClaim: { credits: number; day: string } | null
+    dailyClaim: { credits: number; day: string; own: boolean } | null
   }>
   const context = {
     db,

@@ -19,6 +19,8 @@
   "readings_unlock_signin_note": "Sign in to continue. You'll come straight back here, and the reading starts automatically if you have enough credits.",
   "readings_unlock_balance": "Your balance: {balance} credits",
   "readings_unlock_need_credits": "Not enough credits. Pick a pack and you'll come back here to start the reading.",
+  "readings_unlock_bonus_used": "This email has already received signup credits, so this reading isn't free.",
+  "readings_unlock_bonus_excluded": "This email domain isn't eligible for signup credits, so this reading isn't free.",
   "readings_pack_credits": "{credits} credits",
   "readings_pack_price_note": "Charged in the currency shown. Reference prices are for information only.",
   "readings_pay_method": "Payment method",

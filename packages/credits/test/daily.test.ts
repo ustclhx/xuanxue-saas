@@ -74,7 +74,7 @@ describe('daily credits on PostgreSQL', () => {
 
     expect(
       await getDailyCreditsClaim({ db, userId: id, now: new Date('2026-11-01T23:59:59Z') }),
-    ).toEqual({ credits: 5, day: '2026-11-01' })
+    ).toEqual({ credits: 5, day: '2026-11-01', own: true })
   })
 
   it('returns no claim before claiming or after the next UTC day starts', async () => {
@@ -82,7 +82,7 @@ describe('daily credits on PostgreSQL', () => {
     const today = { db, userId: id, now: new Date('2026-11-01T23:59:59Z') }
     expect(await getDailyCreditsClaim(today)).toBeNull()
     expect((await claim(id)).status).toBe('granted')
-    expect(await getDailyCreditsClaim(today)).toEqual({ credits: 5, day: '2026-11-01' })
+    expect(await getDailyCreditsClaim(today)).toEqual({ credits: 5, day: '2026-11-01', own: true })
     expect(
       await getDailyCreditsClaim({ db, userId: id, now: new Date('2026-11-02T00:00:00Z') }),
     ).toBeNull()
@@ -99,10 +99,13 @@ describe('daily credits on PostgreSQL', () => {
     const unrelated = await account()
     expect((await claim(east)).status).toBe('granted')
     const now = new Date('2026-11-01T12:34:56Z')
+    // 别名账户今天没有拿到：领取属于另一站的同邮箱账户
     expect(await getDailyCreditsClaim({ db, userId: west, now })).toEqual({
       credits: 5,
       day: '2026-11-01',
+      own: false,
     })
+    expect(await getDailyCreditsClaim({ db, userId: east, now })).toMatchObject({ own: true })
     expect(await getDailyCreditsClaim({ db, userId: unrelated, now })).toBeNull()
   })
 

@@ -19,6 +19,8 @@
   "readings_unlock_signin_note": "需要先登入，登入後會回到這裡；積分足夠時自動開始生成。",
   "readings_unlock_balance": "目前餘額：{balance} 積分",
   "readings_unlock_need_credits": "積分不足。選擇積分包並完成付款後，會回到這裡自動開始生成。",
+  "readings_unlock_bonus_used": "這個信箱已領過註冊積分，所以這份無法免費。",
+  "readings_unlock_bonus_excluded": "這個信箱網域不參與註冊積分贈送，所以這份無法免費。",
   "readings_pack_credits": "{credits} 積分",
   "readings_pack_price_note": "依頁面顯示的幣別與金額扣款；參考價不作為扣款金額。",
   "readings_pay_method": "付款方式",

@@ -42,8 +42,9 @@ const offer = (balance: number): ReadingOffer => ({
   sample: 'A fictional sample paragraph.',
   packs: [{ planPriceId: 'price', provider: 'paypal', credits: 100, amount: 199, currency: 'USD' }],
   plans: [],
-  viewer: { slug: 'me', balance, subscribed: false },
+  viewer: { slug: 'me', balance, subscribed: false, signupBonusReason: bonusReason },
 })
+let bonusReason: 'already_claimed' | 'blacklisted' | null = null
 
 let balance = 0
 let container: HTMLDivElement
@@ -56,6 +57,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock)
   fetchMock.mockReset().mockResolvedValue({ ok: false, status: 500, body: null })
   balance = 0
+  bonusReason = null
   locale = 'en'
   vi.mocked(getReadingOffer).mockImplementation(async () => offer(balance))
   vi.mocked(openReadingUnlock).mockResolvedValue({ kind: KIND } as never)
@@ -222,6 +224,78 @@ describe('解锁卡埋点', () => {
     const pack = container.querySelector('[data-testid="reading-pack"]') as HTMLButtonElement
     await act(async () => pack.click())
     expect(trackEvent).toHaveBeenCalledWith('checkout_start', { plan: 'credits-100' })
+  })
+})
+
+describe('解锁登录回跳后没拿到注册赠送的原因', () => {
+  const reason = () => container.querySelector('[data-testid="reading-bonus-reason"]')
+  const packs = () => container.querySelectorAll('[data-testid="reading-pack"]').length
+  // 触发条件：注册赠送本可让这一份免费（价格 10 ≤ 赠送 15，报价 freeBonus > 0），但新账户余额为 0
+  const freeOffer = (patch: Partial<ReadingOffer> = {}) =>
+    vi.mocked(getReadingOffer).mockImplementation(async () => ({
+      ...offer(balance),
+      credits: 10,
+      freeBonus: 15,
+      packs: [
+        { planPriceId: 'price', provider: 'paypal', credits: 100, amount: 199, currency: 'USD' },
+      ],
+      ...patch,
+    }))
+  beforeEach(() => {
+    vi.mocked(getReadingOffer).mockClear()
+    freeOffer()
+  })
+
+  it.each([
+    ['already_claimed', 'This email has already received signup credits'],
+    ['blacklisted', "This email domain isn't eligible for signup credits"],
+  ] as const)('%s：积分包上方一句原因，下一步仍是积分包，不生成', async (value, text) => {
+    bonusReason = value
+    window.history.replaceState(null, '', '/?unlock=tok')
+    await mount()
+    // 原因文案按需加载（bonus-reason-copy.ts），等动态导入完成
+    await vi.waitFor(async () => {
+      await advance(0)
+      expect(reason()?.textContent).toContain(text)
+    })
+    expect(packs()).toBeGreaterThan(0)
+    expect(generated()).toBe(0)
+    // 只有登录回跳的报价请求读取原因
+    expect(getReadingOffer).toHaveBeenCalledWith({
+      data: { kind: KIND, locale: 'en', bonusReason: true },
+    })
+  })
+
+  it('价格高于注册赠送（freeBonus 为 0）时只显示常规积分不足，不说原因', async () => {
+    bonusReason = 'already_claimed'
+    freeOffer({ credits: 16, freeBonus: 0 })
+    window.history.replaceState(null, '', '/?unlock=tok')
+    await mount()
+    await advance(0)
+    await advance(0)
+    expect(packs()).toBeGreaterThan(0)
+    expect(container.textContent).toContain('Not enough credits')
+    expect(reason()).toBeNull()
+  })
+
+  it('没有原因（仍可领取或已领取）时只显示积分包', async () => {
+    window.history.replaceState(null, '', '/?unlock=tok')
+    await mount()
+    await advance(0)
+    expect(packs()).toBeGreaterThan(0)
+    expect(reason()).toBeNull()
+  })
+
+  it('支付取消回跳不读取、不显示注册赠送原因', async () => {
+    bonusReason = 'already_claimed'
+    window.history.replaceState(null, '', '/?unlock=tok&checkout=canceled')
+    await mount()
+    await advance(0)
+    expect(packs()).toBeGreaterThan(0)
+    expect(reason()).toBeNull()
+    expect(getReadingOffer).not.toHaveBeenCalledWith({
+      data: expect.objectContaining({ bonusReason: true }),
+    })
   })
 })
 
