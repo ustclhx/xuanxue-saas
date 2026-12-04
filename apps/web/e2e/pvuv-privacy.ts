@@ -333,8 +333,12 @@ export async function silencePvuv(page: Page) {
     .catch(() => {})
 }
 
-/** 等 f.js 插入并就绪；同时确认只有一份，且 data-site 是当前站点自己的 site（两站不串） */
+/**
+ * 等 f.js 插入并就绪；同时确认只有一份，且 data-site 是当前站点自己的 site（两站不串）。
+ * f.js 在水合后才插入：先等根元素的水合标记（开发服务器冷启动或整套连跑时水合可能超过 20 秒），再等 f.js
+ */
 export async function waitForPvuv(page: Page) {
+  await expect(page.locator('html[data-hydrated]')).toBeAttached({ timeout: 60_000 })
   await page.waitForFunction(
     (id) => {
       const script = document.querySelector(id)
