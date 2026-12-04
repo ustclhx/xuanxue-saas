@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { templateConfig } from '../../../server/template-config.ts'
 import { EAST_EN_CONTENT_ROUTES } from '../../east-en/paths.ts'
 import { pageHead, type SeoPage } from '../../seo/metadata.ts'
+import { indexableBodyLinks } from '../../seo/noindex-families.ts'
 import { getPageLinks } from '../../seo/pages.server.ts'
 import { breadcrumbData } from '../../seo/structured-data.ts'
 import { faqPageData } from '../../tools/numerology/seo.ts'
@@ -64,7 +65,11 @@ export const getZodiacPage = createServerFn({ method: 'GET' })
       title: entry.title,
       heading: entry.heading,
       lede: entry.lede,
-      sections: entry.sections,
+      // 正文里指向已设为 noindex 子页（生肖配对）的链接改指该族枢纽页（seo/noindex-families.ts）
+      sections: entry.sections.map((section) => ({
+        ...section,
+        html: indexableBodyLinks(section.html, 'east', hubLocale),
+      })),
       faq: entry.faq,
       breadcrumb: links.breadcrumb,
     }

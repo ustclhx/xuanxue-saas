@@ -11,6 +11,7 @@ import { numerologySeoPages } from '../tools/numerology/routes.ts'
 import { tarotLocalizedSeoPages, tarotMeaningSeoPages } from '../tools/tarot/meaning-routes.ts'
 import { sitemap } from './crawlers.ts'
 import { absoluteUrl, localizedPath, pageHead, pageSite } from './metadata.ts'
+import { withoutNoindexAlternates } from './noindex-families.ts'
 import { localeOrigin } from './origins.ts'
 import { publicPages } from './pages.ts'
 
@@ -39,7 +40,10 @@ const allPages = publicPages(
     guides: generated('allGuides'),
     toolPages: [
       ...numerologySeoPages(generated('allNumerologies')),
-      ...tarotMeaningSeoPages(generated('allTarots')),
+      // 与 pages.server.ts 相同：hreflang 不指向已设为 noindex 的语言版本
+      ...tarotMeaningSeoPages(generated('allTarots')).map((page) =>
+        withoutNoindexAlternates(page, pageSite(page)),
+      ),
       ...tarotLocalizedSeoPages(),
       ...tarotFeelingsSeoPages(generated('allTarotFeelings')),
       ...zodiacSeoPages(generated('allZodiacs')),
@@ -100,6 +104,12 @@ describe('全部公开页的 hreflang 与站点地图（fix-seo-canonical-indexi
       if (!isLocaleReleased(page.locale, templateConfig)) continue
       const { canonical, alternates } = headAlternates(page)
       const entry = entries.get(canonical)
+      // 按族设为 noindex 的页面（seo/noindex-families.ts）：不在站点地图里，head 也不输出 hreflang
+      if (page.indexable === false) {
+        expect(entry, canonical).toBeUndefined()
+        expect(alternates, canonical).toEqual({})
+        continue
+      }
       expect(entry, canonical).toBeDefined()
       // 东方站首页额外与 /en 入口页互指；/en 有自己的 en 子图
       expect(alternates, canonical).toEqual(entry)

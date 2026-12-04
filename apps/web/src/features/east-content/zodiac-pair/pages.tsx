@@ -13,6 +13,7 @@ import { type ReactNode, useId, useMemo, useState } from 'react'
 import { m } from '../../../paraglide/messages.js'
 import { MarketingShell } from '../../marketing/marketing-shell.tsx'
 import { RichContent } from '../../marketing/rich-content.tsx'
+import { isNoindexFamily } from '../../seo/noindex-families.ts'
 import type { PageLink } from '../../seo/page-links.ts'
 import { ELEMENT_LABEL } from '../../tools/bazi/labels.ts'
 import { Breadcrumb } from '../../tools/breadcrumb.tsx'
@@ -401,13 +402,14 @@ export function ZodiacPairPage({ page }: { page: ZodiacPairChildData }) {
 
       <Disclaimer />
 
-      {/* 相关配对是模板区块：用 nav 地标，不属于正文 */}
+      {/* 相关配对是模板区块：用 nav 地标，不属于正文。配对子页设为 noindex 时（seo/noindex-families.ts）
+          只保留回到枢纽页的入口，不再互相链接 */}
       <nav data-link-zone="related" aria-labelledby={relatedId} className="flex flex-col gap-3">
         <h2 id={relatedId} className={h2}>
           {m.zodiac_pair_related_title()}
         </h2>
         <ul className="m-0 grid list-none grid-cols-1 gap-2.5 p-0 sm:grid-cols-2 md:gap-3 lg:grid-cols-4">
-          {page.related.map((item) => (
+          {(isNoindexFamily('eastZodiacPair') ? [] : page.related).map((item) => (
             <li key={item.key} className="flex min-w-0">
               <LinkCard
                 href={pairHref(locale, item.key)}
@@ -428,27 +430,29 @@ export function ZodiacPairPage({ page }: { page: ZodiacPairChildData }) {
         </ul>
       </nav>
 
-      <SeriesNav
-        label={m.zodiac_pair_series_label()}
-        previous={
-          page.previous
-            ? {
-                href: pairHref(locale, page.previous),
-                title: nameOf(page.previous),
-                label: m.zodiac_pair_previous(),
-              }
-            : null
-        }
-        next={
-          page.next
-            ? {
-                href: pairHref(locale, page.next),
-                title: nameOf(page.next),
-                label: m.zodiac_pair_next(),
-              }
-            : null
-        }
-      />
+      {!isNoindexFamily('eastZodiacPair') && (
+        <SeriesNav
+          label={m.zodiac_pair_series_label()}
+          previous={
+            page.previous
+              ? {
+                  href: pairHref(locale, page.previous),
+                  title: nameOf(page.previous),
+                  label: m.zodiac_pair_previous(),
+                }
+              : null
+          }
+          next={
+            page.next
+              ? {
+                  href: pairHref(locale, page.next),
+                  title: nameOf(page.next),
+                  label: m.zodiac_pair_next(),
+                }
+              : null
+          }
+        />
+      )}
     </Shell>
   )
 }
@@ -629,8 +633,12 @@ export function ZodiacPairHubPage({ page }: { page: ZodiacPairHubData }) {
             {m.zodiac_pair_legend_other()}
           </span>
         </p>
-        {/* 网格与手机列表都是模板区块（锚文本是关系名或固定格式），正文内链另由下方正文提供 */}
-        <div data-link-zone="related" className="flex flex-col gap-4">
+        {/* 网格与手机列表都是模板区块（锚文本是关系名或固定格式），正文内链另由下方正文提供。
+            配对子页设为 noindex 时（seo/noindex-families.ts）这是枢纽保留的入口，标为导航区 */}
+        <div
+          data-link-zone={isNoindexFamily('eastZodiacPair') ? 'nav' : 'related'}
+          className="flex flex-col gap-4"
+        >
           <PairGrid page={page} />
           <PairPicker page={page} />
         </div>

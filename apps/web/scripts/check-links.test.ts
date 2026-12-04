@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { checkLinks, hostRequest } from './check-links.mjs'
+import { checkLinks, hostRequest, projectEnforcedFailures } from './check-links.mjs'
 import { exitCode } from './check-links-graph.mjs'
 
 // 多站点链接图检查（docs/seo-internal-linking.md「多站点」）：同一服务按 Host 返回两个站点，
@@ -206,5 +206,21 @@ describe('check-links 多语言请求规则', () => {
     // 按浏览器语言跳转与默认语言前缀未 301 均为失败级，enforce 下退出码非零
     expect(exitCode(result, mode)).toBe(1)
     expect(result.failures.map((item) => item.rule)).toContain('default-locale-prefix')
+  })
+})
+
+describe('项目扩展：link-to-noindex 任何模式下都不允许', () => {
+  it('只挑出 link-to-noindex，其余失败级问题仍按 mode 处理', () => {
+    const failures = [
+      {
+        rule: 'link-to-noindex',
+        page: '/zh-hans/生肖配对',
+        target: '/zh-hans/生肖配对/属鼠和属牛',
+        message: '',
+      },
+      { rule: 'orphan', page: '/x', target: null, message: '' },
+    ]
+    expect(projectEnforcedFailures({ failures } as never)).toEqual([failures[0]])
+    expect(projectEnforcedFailures({ failures: [failures[1]] } as never)).toEqual([])
   })
 })

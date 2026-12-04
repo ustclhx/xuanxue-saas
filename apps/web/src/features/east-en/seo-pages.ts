@@ -1,3 +1,4 @@
+import { isNoindexPage } from '../seo/noindex-families.ts'
 import {
   EAST_EN_FEELINGS_ROOT,
   meaningAlternates,
@@ -21,6 +22,10 @@ export function tarotFeelingsSeoPages(
     locale: 'en' as const,
     site: 'east' as const,
     alternates: meaningAlternates(page.slug, 'east'),
+    // 按族设为 noindex（seo/noindex-families.ts）；牌义索引页 /tarot-feelings 仍可索引
+    ...(isNoindexPage('east', 'en', tarotMeaningPath(page.slug, 'en', 'east')) && {
+      indexable: false as const,
+    }),
   }))
 }
 

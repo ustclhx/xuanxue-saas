@@ -4,6 +4,7 @@ import { allZodiacPairs } from 'content-collections'
 import { z } from 'zod'
 import { templateConfig } from '../../../server/template-config.ts'
 import { pageHead, type SeoPage } from '../../seo/metadata.ts'
+import { indexableBodyLinks } from '../../seo/noindex-families.ts'
 import { getPageLinks } from '../../seo/pages.server.ts'
 import { breadcrumbData } from '../../seo/structured-data.ts'
 import { EASTERN_PAGES } from '../../tools/bazi/eastern-routes.ts'
@@ -77,7 +78,11 @@ export const getZodiacPairPage = createServerFn({ method: 'GET' })
       path,
       heading: entry.heading,
       lede: entry.lede,
-      sections: entry.sections,
+      // 正文里指向其他配对子页的链接：配对子页设为 noindex 时改指枢纽页（seo/noindex-families.ts）
+      sections: entry.sections.map((section) => ({
+        ...section,
+        html: indexableBodyLinks(section.html, 'east', locale),
+      })),
       faq: entry.faq,
       breadcrumb: links.breadcrumb,
       action: actionOf(locale),

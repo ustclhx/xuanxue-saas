@@ -1,4 +1,5 @@
 import type { SeoPage } from '../../seo/metadata.ts'
+import { isNoindexPage } from '../../seo/noindex-families.ts'
 import {
   isZodiacPairKey,
   isZodiacPairLocale,
@@ -60,6 +61,10 @@ export function zodiacPairSeoPages(
           path: zodiacPairPath(locale, key),
           titleMain: zodiacPairName(locale, key),
           parent: hub,
+          // 子页按族设为 noindex（seo/noindex-families.ts）；枢纽页仍可索引
+          ...(isNoindexPage('east', locale, zodiacPairPath(locale, key)) && {
+            indexable: false as const,
+          }),
         }
   })
 }

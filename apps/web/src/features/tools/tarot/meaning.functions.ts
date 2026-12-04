@@ -3,7 +3,9 @@ import { createServerFn } from '@tanstack/react-start'
 import { allTarots } from 'content-collections'
 import { z } from 'zod'
 import { templateConfig } from '../../../server/template-config.ts'
-import { TAROT_LOCALES } from './routes.ts'
+import { withoutNoindexAlternates } from '../../seo/noindex-families.ts'
+import { meaningAlternates } from './meaning-routes.ts'
+import { TAROT_LOCALES, tarotSite } from './routes.ts'
 
 /** 只读取构建期可信正文；不存在的牌或语言不回退到另一语言。 */
 export const getTarotMeaning = createServerFn({ method: 'GET' })
@@ -17,7 +19,14 @@ export const getTarotMeaning = createServerFn({ method: 'GET' })
     if (!templateConfig.marketing.enabled) throw notFound()
     const page = allTarots.find((entry) => entry.slug === data.slug && entry.locale === data.locale)
     if (!page) throw notFound()
-    return page
+    // 页面 head 的 hreflang：去掉已设为 noindex 的语言版本（seo/noindex-families.ts），在服务端算好随数据下发，
+    // 不让 noindex 配置进入首页脚本（牌义路由的 head 随路由表加载）
+    const site = tarotSite(page.locale)
+    const { alternates } = withoutNoindexAlternates(
+      { locale: page.locale, alternates: meaningAlternates(page.slug, site) },
+      site,
+    )
+    return { ...page, alternates: alternates ?? {} }
   })
 
 export type TarotMeaningPage = Awaited<ReturnType<typeof getTarotMeaning>>

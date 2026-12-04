@@ -6,7 +6,8 @@ import { setLocale } from '../../../paraglide/runtime.js'
 import { templateConfig } from '../../../server/template-config.ts'
 import { prerenderEntryPages } from '../../marketing/prerender.ts'
 import { sitemap } from '../../seo/crawlers.ts'
-import { pageHead } from '../../seo/metadata.ts'
+import { pageHead, pageSite } from '../../seo/metadata.ts'
+import { NOINDEX_FAMILIES, withoutNoindexAlternates } from '../../seo/noindex-families.ts'
 import { publicPages } from '../../seo/pages.ts'
 import { CardFace } from './card.tsx'
 import { TarotIndexContent } from './index-page.tsx'
@@ -107,7 +108,10 @@ describe('三语牌义内容与 SEO', () => {
   })
 
   it('每张牌的 hreflang 只在同站内互指（D5），站点地图与预渲染收录全部牌义页', () => {
-    const toolPages = tarotMeaningSeoPages(content)
+    // 与 pages.server.ts 相同：hreflang 不指向已设为 noindex 的语言版本
+    const toolPages = tarotMeaningSeoPages(content).map((page) =>
+      withoutNoindexAlternates(page, pageSite(page)),
+    )
     const entries = new Set(prerenderEntryPages(templateConfig).map((entry) => entry.path))
     const pages = publicPages({ posts: [], legal: [], docs: [], toolPages })
     const xml = sitemap(pages, '')
@@ -120,8 +124,14 @@ describe('三语牌义内容与 SEO', () => {
       const en = `https://arcanumber.com${tarotMeaningPath(slug, 'en')}`
       // es 属于西方站（2026-11-21 发布）：西方站 en 与 es 互指，x-default 为英文版本
       const es = new URL(`https://arcanumber.com/es${tarotMeaningPath(slug, 'es')}`).href
-      // 东方站页面另与 ja 和东方站英文 as feelings 牌页互指（2026-11-21 发布），x-default 为东方站英文版本
+      // 东方站页面另与 ja 和东方站英文 as feelings 牌页互指（2026-11-21 发布），x-default 为东方站英文版本；
+      // as feelings 牌页按族设为 noindex 时（seo/noindex-families.ts）不再列入，x-default 回到繁中
       const eastEn = new URL(`https://ganjiday.com${tarotMeaningPath(slug, 'en', 'east')}`).href
+      const zhHant = new URL(`https://ganjiday.com/zh-hant${tarotMeaningPath(slug, 'zh-Hant')}`)
+        .href
+      const feelings = NOINDEX_FAMILIES.eastTarotFeelings.enabled
+        ? { 'x-default': zhHant }
+        : { en: eastEn, 'x-default': eastEn }
       expect(alternate).toEqual(
         page.locale === 'en' || page.locale === 'es'
           ? { en, es, 'x-default': en }
@@ -132,9 +142,8 @@ describe('三语牌义内容与 SEO', () => {
                 .href,
               ko: new URL(`https://ganjiday.com/ko${tarotMeaningPath(slug, 'ko')}`).href,
               ja: new URL(`https://ganjiday.com/ja${tarotMeaningPath(slug, 'ja')}`).href,
-              en: eastEn,
-              // x-default 为同一牌义的东方站英文版本，不是会跳转的根路径
-              'x-default': eastEn,
+              // x-default 为同一牌义的东方站英文版本（或繁中），不是会跳转的根路径
+              ...feelings,
             },
       )
       expect(xml).toContain(`<loc>${alternate[page.locale]}</loc>`)

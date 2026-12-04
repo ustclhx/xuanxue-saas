@@ -30,3 +30,6 @@ export function checkLinks(input: {
 
 /** 项目扩展：去掉未发布语言（features/i18n/rollout.ts）后的配置，链接图只按已发布语言取种子 */
 export function withoutPendingLocales<T>(config: T): T
+export function projectEnforcedFailures(
+  result: Pick<LinkGraphResult, 'failures'>,
+): LinkGraphResult['failures']
