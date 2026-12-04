@@ -1,5 +1,6 @@
 /// <reference lib="dom" />
 import { expect, type Page, test } from '@playwright/test'
+import { hydrated } from './fixtures.ts'
 
 // 版式规则的度量测试（openspec refresh-visual-system-warm design.md D5，specs/site-visual-system）：
 // 把「每屏一个任务、六个字号角色、区块节奏、单行页头」写成可测的数字。
@@ -244,8 +245,8 @@ for (const target of PAGES) {
       await summary.click()
       await expect(details.locator('[data-slot="theme-toggle"]')).toBeVisible()
       await expect(details.locator('nav a').first()).toBeVisible()
-      // 展开不依赖水合；Esc 关闭与焦点返回由水合后的监听提供，主题按钮可用即表示已水合
-      await expect(details.locator('[data-theme-option="system"]')).toBeEnabled()
+      // 展开不依赖水合；Esc 关闭与焦点返回由水合后的监听提供，等根元素的水合标记（主题按钮在水合前已可用，不能当信号）
+      await hydrated(page)
       await page.keyboard.press('Escape')
       await expect(details.locator('nav a').first()).toBeHidden()
       await expect(summary).toBeFocused()

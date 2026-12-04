@@ -35,7 +35,10 @@
   （[站内链接规范](seo-internal-linking.md)）：复用同一 job 的 web 生产构建产物启动 `vite preview` 抓取，
   不重复构建、不需要数据库，模板约 30 个地址实测约 5 秒。
   随后运行项目自有的多语言 SEO 验收 `pnpm --filter @xuanxue/web check:i18n-seo`（`apps/web/scripts/check-i18n-seo.mjs`，
-  多语言 SEO 规范 ML-01～ML-10 的验收项），同样复用该构建产物，有违规即失败。`e2e-smoke` 跑的是 `vite dev`，没有生产产物，不放在那里。
+  多语言 SEO 规范 ML-01～ML-10 的验收项），同样复用该构建产物，有违规即失败。
+  之后运行站外旧地址检查 `pnpm --filter @xuanxue/web check:legacy-paths`（`apps/web/scripts/check-legacy-paths.mjs`），
+  对增长官交来的 AI 与非 200 落地地址逐条请求、逐跳核对：有对应页的一次 301 后 200，没有对应页的直接 404。`e2e-smoke` 跑的是 `vite dev`，没有生产产物，不放在那里。
+  合并前冒烟的上限：Playwright `globalTimeout` 8 分钟 < 冒烟步骤 10 分钟 < job 16 分钟（CI 实测约 5 分钟，含开发服务器启动），顺序由 `scripts/check-nightly.mjs` 按实际值核对；加用例后实测接近 8 分钟时，先查慢在哪里再调整。
   Turbo 缓存命中时恢复的 `dist` 不含 `.dev.vars`（刻意不缓存），检查脚本会按 `.dev.vars.example` 临时补一份。
   `vite preview` 还读取 Cloudflare 插件写出的 `.wrangler/deploy/config.json`，因此它在 web 的 build `outputs` 中，缓存命中时一并恢复。
 - `build` 与 `test-packages` 用 Turbo 本地缓存（actions/cache，键含 OS、job、lockfile 与 sha）。
@@ -82,3 +85,24 @@
 - 设置了正确的 `concurrency`（PR 取消、main 不取消）。
 - 是否引入新的串行长步骤？超过 2 分钟的步骤先考虑并行或缓存。
 - 合并后核对 main 的 CI、staging 部署与发布流水线结论。
+
+## 7. Nightly
+
+`nightly.yml` 每天 UTC 19:00 在 main 上运行，失败或超时取消都由 `notify-failure` 开或更新 `nightly-failure` issue。
+结构由 `scripts/check-nightly.mjs`（`pnpm check` 内）守住：每个 job 都有 `timeout-minutes`；本地端到端每个套件一个
+job（`e2e` 矩阵），不在一个 job 里串跑多个套件；跑 Playwright 的步骤有自己的 `timeout-minutes`、命令带
+`--global-timeout`，逐个矩阵项（按列表项读取，不依赖键的顺序）与步骤核对 job 和步骤实际使用的上限（写死的数字或矩阵值），要求 `0 < Playwright < 测试步骤 < job`，留出收尾与上传时间；跑 Playwright 的 job 必须有上传报告与 trace 的步骤，
+且用 `failure() || cancelled()`；`notify-failure` 的 `needs` 包含全部 job。
+
+| job | 内容 | job / 测试步骤 / Playwright 上限（分钟） | 依据 |
+|---|---|---|---|
+| `e2e (full)` | 生产构建 + 默认配置全部离线端到端 | 60 / 45 / 42 | 2026-12-03 实测用例约 37 分钟，另有构建约 3 分钟 |
+| `e2e (subject-chat)` | 嵌入式对话配置 | 20 / 13 / 12 | 2026-12-03 实测用例约 3 分钟，不含安装与准备 |
+| `e2e (pvuv)` | pvuv 配置（下载真实 f.js） | 30 / 22 / 20 | 还没有 CI 完整实测（拆分前一开始就撞上旧的 45 分钟上限）；首次拆分后按实测收紧 |
+| `e2e-multi-tenant` | 多空间配置（衍生项目未开启时跳过） | 30 / 22 / 20 | 沿用 |
+| `create-project-verify` | 生成器验证（衍生项目跳过） | 60 | 沿用 |
+| `pvuv-fjs-check` | f.js 巡检 | 5 | 沿用 |
+
+上限按实测的 1.5 倍左右取整。某个套件实测接近上限时，先查慢在哪里（准备步骤、单条用例），再决定拆分或调整，
+调整时同步改这张表。单条多步骤用例（注册、验证邮箱、开启后台配置等）在开发服务器上容易超过默认 30 秒，
+在用例里用 `test.setTimeout` 显式给上限并写明原因，不加 retry。

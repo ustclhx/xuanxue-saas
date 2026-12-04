@@ -16,7 +16,7 @@
 - Google OAuth 同意屏幕按协调者最新决定使用 `https://arcanumber.com/privacy`、`https://arcanumber.com/terms`，不使用旧 `/legal/...` 路径。
 - 协调者随后确认：Google OAuth 支持邮箱与开发者联系邮箱暂用用户确认的当前 Google 账号 Gmail（地址不入文档）。
 - 密钥只进入 Wrangler secrets 或主 checkout 的 gitignored、600 文件；本文不含密钥。
-- 成本基线（2026-11-02 用户决定，规则见 [production-neon §4](production-neon.md#4-项目设置与预算)）：生产算力改为 0.25–1 CU；无真实用户期间 production 曾使用 `CRON_PROFILE=reduced`（triggers `*/30 * * * *`、`0 * * * *`、`0 3 * * *`、`0 4 * * *`，PayPal 补 capture 等补偿任务最长延迟约 30 分钟）。**已改回默认档**：PayPal 与 Stripe 开通后，主人 2026-12-02 批准，同日 `apps/jobs/wrangler.jsonc` 的 production 改为 `CRON_PROFILE=default` 与默认 triggers `*/5 * * * *`、`*/10 * * * *`、`0 * * * *`、`0 3 * * *`、`0 4 * * *`（与顶层一致），随下一次 production 发版生效；改前生产回读为部署版本 `b2ca2f72`（commit `3742bbb4`）的 reduced。算力 0.25–1 CU 不变；默认档的五分钟心跳会让生产库基本不再缩容到零，Neon 用量按 §4 第 5 条在发布后一周内复核。两个 zone 配扫描路径 WAF 规则。实际生效状态以 Neon、Cloudflare 回读为准。
+- 成本基线（2026-11-02 用户决定，规则见 [production-neon §4](production-neon.md#4-项目设置与预算)）：生产算力改为 0.25–1 CU；无真实用户期间 production 曾使用 `CRON_PROFILE=reduced`（triggers `*/30 * * * *`、`0 * * * *`、`0 3 * * *`、`0 4 * * *`，PayPal 补 capture 等补偿任务最长延迟约 30 分钟）。**已改回默认档**：PayPal 与 Stripe 开通后，主人 2026-12-02 批准，同日 `apps/jobs/wrangler.jsonc` 的 production 改为 `CRON_PROFILE=default` 与默认 triggers `*/5 * * * *`、`*/10 * * * *`、`0 * * * *`、`0 3 * * *`、`0 4 * * *`（与顶层一致），随下一次 production 发版生效；改前生产回读为部署版本 `b2ca2f72`（commit `3742bbb4`）的 reduced。算力 0.25–1 CU 不变；默认档的五分钟心跳会让生产库基本不再缩容到零，Neon 用量按 §4 第 5 条在发布后一周内复核。两个 zone 配扫描路径 WAF 规则。实际生效状态以 Neon、Cloudflare 回读为准。另有项目自有的每日触发 `30 5 * * *`（PayPal 已扣款未入账检查，change `add-paypal-payment-alerts`），production 与 staging 都加在各自档位之后；账号为 Workers Paid（Cron 触发器上限每账号 1000 个）。
 
 ## 资源
 

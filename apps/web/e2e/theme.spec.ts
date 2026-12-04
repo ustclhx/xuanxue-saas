@@ -32,35 +32,7 @@ async function screenshotLuminance(page: Page) {
   }, png.toString('base64'))
 }
 
-test('三种模式可切换并在刷新后保留', async ({ page }) => {
-  await page.emulateMedia({ colorScheme: 'light' })
-  await page.goto(east('/'))
-  await expect(option(page, 'system')).toHaveAttribute('aria-pressed', 'true')
-  await expect(html(page)).not.toHaveClass(/\bdark\b/)
-
-  await option(page, 'dark').click()
-  await expect(html(page)).toHaveClass(/\bdark\b/)
-  await page.reload()
-  await expect(html(page)).toHaveClass(/\bdark\b/)
-  await expect(option(page, 'dark')).toHaveAttribute('aria-pressed', 'true')
-
-  // 浅色偏好优先于系统深色
-  await page.emulateMedia({ colorScheme: 'dark' })
-  await option(page, 'light').click()
-  await expect(html(page)).not.toHaveClass(/\bdark\b/)
-  await page.reload()
-  await expect(html(page)).not.toHaveClass(/\bdark\b/)
-  await expect(option(page, 'light')).toHaveAttribute('aria-pressed', 'true')
-
-  // 跟随系统：随系统设置变化
-  await option(page, 'system').click()
-  await expect(html(page)).toHaveClass(/\bdark\b/)
-  await page.emulateMedia({ colorScheme: 'light' })
-  await expect(html(page)).not.toHaveClass(/\bdark\b/)
-  await page.reload()
-  await expect(option(page, 'system')).toHaveAttribute('aria-pressed', 'true')
-  expect(await page.evaluate(() => localStorage.getItem('theme'))).toBeNull()
-})
+// 「三种模式可切换并在刷新后保留」在合并前冒烟里（smoke-theme-nav.spec.ts）
 
 // 首帧：拦截全部外部脚本（应用打包产物不执行、不水合），页面只剩 SSR 输出与 <head> 中的内联脚本，
 // 截图即刷新后浏览器最先绘制的画面。

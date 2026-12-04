@@ -12,7 +12,7 @@
   "ai_chat_unavailable_title": "El chat con IA aún no está disponible",
   "ai_chat_unavailable_body": "Por ahora no hay modelos de chat disponibles en este espacio. Puedes comprar créditos en la página de facturación; el chat aparecerá aquí en cuanto haya un modelo disponible.",
   "ai_chat_unavailable_cta": "Comprar créditos",
-  "ai_chat_ask": "Pregúntale a la IA sobre este resultado",
+  "ai_chat_ask": "Pregúntale a la IA",
   "ai_chat_ask_note": "Abre un chat nuevo con este resultado como contexto. Cada mensaje se cobra en créditos.",
   "ai_chat_ask_busy": "Abriendo el chat…",
   "ai_chat_ask_error": "No se pudo abrir el chat. Vuelve a intentarlo.",
