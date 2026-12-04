@@ -3,7 +3,7 @@ import { encodeShareInput } from '../tools/share.ts'
 import { parseMarkdown } from './markdown.tsx'
 import { displayPrice, paypalUsdNotice, priceForCredits } from './price.ts'
 import { applyChunk, readReadingStream } from './stream.ts'
-import { peekUnlockToken, unlockReturnPath, unlockShareOf } from './unlock.ts'
+import { peekUnlockToken, unlockReturnPath, unlockShareOf, unlockTokenFromUrl } from './unlock.ts'
 
 // add-reading-monetization tasks.md 3.1–3.2：估价、意图令牌、流式解析与白名单 Markdown。
 
@@ -72,6 +72,22 @@ describe('意图令牌', () => {
     const path = unlockReturnPath('/zh-hant', `${body(payload)}.abc_-`)
     expect(path).toMatch(/^\/zh-hant\?unlock=[\w\-.]+$/)
     expect(encodeShareInput(payload.share)).toMatch(/^[\w-]+$/)
+  })
+})
+
+describe('从地址取解锁令牌（unlock-login-funnel）', () => {
+  it('结果页回跳地址、登录页 redirect 与完整 Referer 都能取到', () => {
+    const back = unlockReturnPath('/ko/%EB%A7%8C%EC%84%B8%EB%A0%A5', 'abc.def')
+    expect(unlockTokenFromUrl(back)).toBe('abc.def')
+    const login = `/ko/login?redirect=${encodeURIComponent(back)}`
+    expect(unlockTokenFromUrl(login)).toBe('abc.def')
+    expect(unlockTokenFromUrl(`https://ganjiday.com${login}`)).toBe('abc.def')
+  })
+
+  it('没有令牌时返回 null', () => {
+    expect(unlockTokenFromUrl('/login')).toBeNull()
+    expect(unlockTokenFromUrl('/login?redirect=%2Faccount')).toBeNull()
+    expect(unlockTokenFromUrl(null)).toBeNull()
   })
 })
 

@@ -23,7 +23,7 @@ const GOALS = [
   'checkout_start',
   'payment_success',
 ]
-const PROPS = ['source', 'landing_path', 'locale', 'plan', 'device']
+const PROPS = ['source', 'landing_path', 'locale', 'plan', 'device', 'entry']
 const OWNER = 'owner.secret@example.org'
 
 function targetsWith(vars = {}, analytics = {}) {
@@ -299,8 +299,8 @@ describe('plausible 步骤', () => {
     assert.equal(planned.status, STATUS.planned)
     assert.equal(plan.calls.length, 1)
     assert.deepEqual(planned.actions, [
-      'a.com：添加目标 upload、paywall_view；启用属性 plan、device',
-      'b.com：添加目标 upload、paywall_view；启用属性 plan、device',
+      'a.com：添加目标 upload、paywall_view；启用属性 plan、device、entry',
+      'b.com：添加目标 upload、paywall_view；启用属性 plan、device、entry',
     ])
 
     const apply = fakeExec(handlers)
@@ -316,8 +316,8 @@ describe('plausible 步骤', () => {
     assert.deepEqual(payload.goals, GOALS)
     assert.deepEqual(payload.props, PROPS)
     assert.deepEqual(done.actions, [
-      'a.com：已添加目标 upload、paywall_view；已启用属性 plan、device',
-      'b.com：已添加目标 upload、paywall_view；已启用属性 plan、device',
+      'a.com：已添加目标 upload、paywall_view；已启用属性 plan、device、entry',
+      'b.com：已添加目标 upload、paywall_view；已启用属性 plan、device、entry',
     ])
     assert.deepEqual(done.manifest.plausible.sites, { 'a.com': 'a.com', 'b.com': 'b.com' })
     assertNoLeak(done, apply.calls)

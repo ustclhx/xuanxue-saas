@@ -11,6 +11,7 @@ import { AiDisclaimer, Disclaimer } from '../tools/disclaimer.tsx'
 import { encodeShareInput, SHARE_PARAM, type ShareInput } from '../tools/share.ts'
 import { useToolEvents } from '../tools/use-tool-events.ts'
 import { primaryButton, secondaryButton } from './buttons.ts'
+import type { FreeCopy } from './free-copy.ts'
 import { toTraditional } from './hant.ts'
 import { Markdown } from './markdown.tsx'
 import { displayPrice, paypalUsdNotice, priceForCredits } from './price.ts'
@@ -225,6 +226,17 @@ function ReadingUnlockCard({
     void refresh().catch(() => setOffer(null))
   }, [refresh])
 
+  // 未登录且注册赠送够付：免费说明的文案按需加载（free-copy.ts）；加载完成前卡片先不显示，失败时按原样显示
+  const freeCandidate = !!offer && !offer.viewer && offer.freeBonus > 0
+  const [freeCopy, setFreeCopy] = useState<FreeCopy | null | false>(null)
+  useEffect(() => {
+    if (freeCandidate && freeCopy === null)
+      import('./free-copy.ts').then(
+        (module) => setFreeCopy(module.freeCopy),
+        () => setFreeCopy(false),
+      )
+  }, [freeCandidate, freeCopy])
+
   const returnPath = () => window.location.pathname
 
   const issueToken = async (input: unknown, share: ShareInput) => {
@@ -243,7 +255,11 @@ function ReadingUnlockCard({
     )
   }
 
-  const generate = async (input: unknown) => {
+  /**
+   * `slug` 取调用方刚读到的报价（回跳时组件里的报价可能还是挂载时的空值），用于读取报告的保存状态；
+   * `fromLogin`：未登录点解锁、登录后回到本页自动继续，成功事件带 `entry=unlock`（AnalyticsProps.entry）
+   */
+  const generate = async (input: unknown, slug: string, fromLogin = false) => {
     setPhase({ name: 'busy', label: m.readings_generating() })
     const response = await fetch('/api/readings', {
       method: 'POST',
@@ -262,8 +278,7 @@ function ReadingUnlockCard({
       const existing = (await response.json().catch(() => null)) as {
         reading?: { id: string }
       } | null
-      const slug = offer?.viewer?.slug ?? (await refresh()).viewer?.slug
-      if (existing?.reading && slug)
+      if (existing?.reading)
         return window.location.assign(`/app/${slug}/readings/${existing.reading.id}`)
       return setPhase({ name: 'error' })
     }
@@ -274,15 +289,17 @@ function ReadingUnlockCard({
     const result = await readReadingStream(response.body, (progress) =>
       setPhase({ name: 'streaming', id, text: progress.text }),
     )
-    // 章节不全等未完整完成的报告由服务端标记失败并退回积分：流结束后以保存的状态为准
-    const slug = offer?.viewer?.slug
-    const settled = slug ? await settledReading(slug, id) : null
-    if (settled?.status === 'failed' || (result.failed && !result.text.trim())) {
+    // 章节不全等未完整完成的报告由服务端标记失败并退回积分：流结束后以保存的状态为准；
+    // 流中途出错时，只有保存状态确认完成才算成功（已输出部分正文也不算）
+    const settled = await settledReading(slug, id)
+    if (settled?.status === 'failed' || (result.failed && settled?.status !== 'ready')) {
       void refresh()
       trackEvent('generate_fail')
       return setPhase({ name: 'failed' })
     }
-    trackEvent('generate_success')
+    // 只有保存状态明确为 ready 才算成功；读不到状态或仍在生成（截断）时不记成功，页面照常显示已输出的正文
+    if (settled?.status === 'ready')
+      trackEvent('generate_success', fromLogin ? { entry: 'unlock' } : {})
     const saved = settled?.status === 'ready' ? settled.content?.trim() : ''
     setPhase({ name: 'done', id, text: saved || result.text, emailed })
     void refresh()
@@ -299,14 +316,15 @@ function ReadingUnlockCard({
   const unlock = () =>
     run(async () => {
       if (!request) return
-      track('unlock_click')
+      // 未登录的点击会去登录页，是「点解锁 → 注册 → 生成」漏斗的第一步
+      track('unlock_click', offer?.viewer ? {} : { entry: 'unlock' })
       setPhase({ name: 'busy', label: m.readings_generating() })
       const current = await refresh()
       if (!current.viewer) return goLogin(request.input, request.share)
       // 付款确认超时后点击：仍未到账时留在当前提示，不回到积分包选择，避免重复付款
       if (current.viewer.balance < current.credits)
         return setPhase(phase.name === 'payment-pending' ? phase : { name: 'packs' })
-      return generate(request.input)
+      return generate(request.input, current.viewer.slug)
     })
 
   const buy = (pack: ReadingPack | ReadingPlan) =>
@@ -358,7 +376,8 @@ function ReadingUnlockCard({
       if (!current.viewer) return setPhase({ name: 'idle' })
       if (current.viewer.balance < current.credits)
         return setPhase(checkout === 'success' ? { name: 'payment-pending' } : { name: 'packs' })
-      return generate(pending.input)
+      // 没有 checkout 参数即登录回跳（支付回跳由 billing-return 追加 checkout）
+      return generate(pending.input, current.viewer.slug, checkout === null)
     })
   }, [])
 
@@ -411,8 +430,18 @@ function ReadingUnlockCard({
     offer.credits,
     offer.packs.filter((pack) => pack.provider === offer.packs[0]?.provider),
   )
+  if (freeCandidate && freeCopy === null) return null
   const price = headline === null ? null : displayPrice(headline, locale)
   const busy = phase.name === 'busy'
+  // 「免费获取」只给未登录访客，且赠送不少于当前价格（服务端按 signup-offer.ts 算好）；已登录与积分不足的人看到原样
+  const copy = freeCandidate && freeCopy ? freeCopy : null
+  const free = copy !== null
+  // 韩语新文案不在词中间断行（设计稿 SPEC 一）。只用于韩语：中文、日文词间没有空格，keep-all 会整句不换行而溢出
+  const keep =
+    locale === 'ko'
+      ? 'break-keep'
+      : // 日文按短语断行，避免在片假名词中间断开（不支持 auto-phrase 的浏览器保持默认）
+        locale === 'ja' && 'break-phrase'
   return (
     <section
       aria-labelledby="reading-unlock-title"
@@ -438,14 +467,29 @@ function ReadingUnlockCard({
           </blockquote>
         </figure>
       )}
-      <p className="m-0 flex flex-wrap items-baseline gap-x-2.5" data-testid="reading-price">
-        <span className="font-heading text-ink text-title">
+      {copy && (
+        // 未登录且注册赠送够付（openspec unlock-login-funnel；设计稿 SPEC 一）：主文案说这份免费，原价紧跟其后、在按钮上方
+        <p className={cn('m-0 text-balance font-bold font-heading text-ink text-subtitle', keep)}>
+          {copy.headline(offer.freeBonus)}
+        </p>
+      )}
+      {/* 免费时原价降为紧跟主文案的一行小字（间距 4 = gap-4 − 3）；空格只加在小字行里，原样时输出不变 */}
+      <p
+        className={free ? cn(label, '-mt-3') : 'm-0 flex flex-wrap items-baseline gap-x-2.5'}
+        data-testid="reading-price"
+      >
+        <span className={free ? undefined : 'font-heading text-ink text-title'}>
           {m.readings_unlock_credits({ credits: String(offer.credits) })}
         </span>
-        {price && <span className={label}>{price.text}</span>}
+        {free && ' '}
+        {price && <span className={free ? undefined : label}>{price.text}</span>}
+        {free && price?.reference && ' '}
         {price?.reference && (
-          <span className={label}>{m.billing_cny_reference({ price: price.reference })}</span>
+          <span className={free ? undefined : label}>
+            {m.billing_cny_reference({ price: price.reference })}
+          </span>
         )}
+        {copy && `\u00a0· ${copy.later()}`}
       </p>
       {phase.name === 'packs' ? (
         <PackChooser
@@ -467,12 +511,20 @@ function ReadingUnlockCard({
             ? phase.label
             : phase.name === 'payment-pending'
               ? m.readings_unlock_payment_pending()
-              : // 付费只标在详批按钮上并写明积分数（specs/tool-directory「免费与付费标注」）；
-                // 积分数取本次报价（运行时价格），不写死
-                m.readings_unlock_cta({ credits: String(offer.credits) })}
+              : copy
+                ? copy.cta()
+                : // 付费只标在详批按钮上并写明积分数（specs/tool-directory「免费与付费标注」）；
+                  // 积分数取本次报价（运行时价格），不写死
+                  m.readings_unlock_cta({ credits: String(offer.credits) })}
         </button>
       )}
-      <PhaseMessage phase={phase} signedIn={Boolean(offer.viewer)} onRetry={unlock} />
+      <PhaseMessage
+        phase={phase}
+        signedIn={Boolean(offer.viewer)}
+        note={copy?.note()}
+        keep={keep}
+        onRetry={unlock}
+      />
       {note && (
         <p role="note" data-testid="reading-unlock-extra-note" className={cn(label, 'max-w-180')}>
           {note}
@@ -518,10 +570,15 @@ export function ReadingComingSoon({ kind }: { kind: string }) {
 function PhaseMessage({
   phase,
   signedIn,
+  note,
+  keep,
   onRetry,
 }: {
   phase: Phase
   signedIn: boolean
+  /** 免费说明（free-copy.ts）；没有时用原来的「需要登录」 */
+  note: string | undefined
+  keep: string | false
   onRetry: () => void
 }) {
   const text =
@@ -540,7 +597,7 @@ function PhaseMessage({
       </div>
     )
   if (!signedIn && phase.name === 'idle')
-    return <p className={label}>{m.readings_unlock_signin_note()}</p>
+    return <p className={cn(label, keep)}>{note ?? m.readings_unlock_signin_note()}</p>
   return null
 }
 

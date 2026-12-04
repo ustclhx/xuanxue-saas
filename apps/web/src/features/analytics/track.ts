@@ -130,7 +130,13 @@ export function startPvuv(pathname: string): Promise<boolean> {
   return loadPvuv(pathname)
 }
 
-function baseProps(input: { plan?: string } = {}) {
+/** 客户端可带的事件属性：套餐与漏斗入口（入口只接受 `unlock`，见 AnalyticsProps.entry） */
+interface EventInput {
+  plan?: string
+  entry?: 'unlock'
+}
+
+function baseProps(input: EventInput = {}) {
   const touch = parseFirstTouch(firstTouchCookie())
   return analyticsProps({
     source: touch?.source,
@@ -138,6 +144,7 @@ function baseProps(input: { plan?: string } = {}) {
     locale: getLocale(),
     plan: input.plan,
     device: analyticsDevice(navigator.userAgent),
+    entry: input.entry,
   })
 }
 
@@ -172,7 +179,7 @@ function sendPlausible(name: string, props: Record<string, string>) {
  * 统一埋点入口。注册与付款事件由服务端上报，类型上不接受；
  * 脚本未注入（未配置或本环境关闭）时静默跳过。
  */
-export function trackEvent(event: ClientAnalyticsEvent, input: { plan?: string } = {}) {
+export function trackEvent(event: ClientAnalyticsEvent, input: EventInput = {}) {
   if (!trackingAllowed() || !providerAllowed()) return
   const props = baseProps(input)
   // 页面浏览由 f.js 自行统计；其余事件只在公开页面、已开始加载 f.js 时转发（规则见 pvuv.ts）

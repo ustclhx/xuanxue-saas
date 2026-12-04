@@ -16,7 +16,7 @@
   "readings_unlock_approx": "≈ {price}",
   "readings_unlock_cta": "AI reading · {credits} credits",
   "readings_unlock_note": "No charge if generation fails · Saved to your account",
-  "readings_unlock_signin_note": "Sign in to continue. You'll come straight back here and the reading starts automatically.",
+  "readings_unlock_signin_note": "Sign in to continue. You'll come straight back here, and the reading starts automatically if you have enough credits.",
   "readings_unlock_balance": "Your balance: {balance} credits",
   "readings_unlock_need_credits": "Not enough credits. Pick a pack and you'll come back here to start the reading.",
   "readings_pack_credits": "{credits} credits",
@@ -53,5 +53,17 @@
   "readings_unlock_or_subscribe": "Or subscribe to a monthly plan",
   "readings_plan_option": "{name} · {credits} credits a month",
   "readings_plan_price": "{price}/month",
-  "readings_plan_note": "Renews automatically every month; cancel anytime. Your reading starts once the first month's credits arrive."
+  "readings_plan_note": "Renews automatically every month; cancel anytime. Your reading starts once the first month's credits arrive.",
+  "readings_unlock_free_headline": "Eligible first sign\u2011ups get {bonus} credits\u00a0— so this reading is free",
+  "readings_unlock_free_cta": "Get it free",
+  "readings_unlock_free_later": "Future readings use credits",
+  "readings_unlock_free_note": "Sign up with Google or email; if eligible, the reading starts here automatically. Signup credits are once per email, and some domains are excluded.",
+  "readings_unlock_signin_title": "{title}",
+  "readings_unlock_signin_free": "Eligible first sign\u2011ups get {bonus} credits (once per email; some email domains excluded), so this reading is free.",
+  "readings_unlock_signin_bonus": "Eligible first sign\u2011ups get {bonus} credits (once per email; some email domains excluded). This reading needs {credits} credits; after signing up you'll return to your results page and can top up if needed.",
+  "readings_unlock_signin_plain": "Sign up or sign in to return to your results page and continue.",
+  "readings_unlock_signin_email": "Continue with email",
+  "readings_unlock_register_hint": "Eligible first sign\u2011ups get {bonus} credits (once per email; some email domains excluded). If you sign up with a password, they arrive after you verify your email; sign up with Google or an email code to get them right away.",
+  "readings_unlock_continue": "Continue",
+  "readings_unlock_have_account": "Already have an account?"
 }

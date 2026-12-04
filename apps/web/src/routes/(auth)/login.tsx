@@ -22,6 +22,7 @@ import type { AuthUiOptions, LastLoginMethod } from '../../features/auth/options
 import { SignInFailure } from '../../features/auth/site-accounts.tsx'
 import { useTurnstile } from '../../features/auth/turnstile.tsx'
 import { useAuthRequest } from '../../features/auth/use-auth-request.ts'
+import { UnlockSignInPage } from '../../features/readings/unlock-sign-in.tsx'
 import { compactSearch, optionalString } from '../../features/routing/search.ts'
 import { authPageHead } from '../../features/seo/metadata.ts'
 import { m } from '../../paraglide/messages.js'
@@ -122,7 +123,22 @@ export const Route = createFileRoute('/(auth)/login')({
       error: optionalString(search.error),
       redirect: optionalString(search.redirect),
     }),
-  loader: () => getAuthUiOptions(),
+  // 项目改动：redirect 带详批解锁令牌时一并取解锁上下文（openspec unlock-login-funnel），失败按普通登录页
+  loaderDeps: ({ search }) => ({ redirect: search.redirect }),
+  loader: async ({ deps }) => {
+    const [options, unlock] = await Promise.all([
+      getAuthUiOptions(),
+      // 按需加载：路由定义在首页入口的静态闭包里，不把这个接口带进首页脚本
+      deps.redirect
+        ? import('../../features/readings/unlock-auth.functions.ts')
+            .then((api) =>
+              api.getUnlockSignIn({ data: { redirect: deps.redirect ?? '', locale: getLocale() } }),
+            )
+            .catch(() => null)
+        : null,
+    ])
+    return { ...options, unlock }
+  },
   head: () => authPageHead('/login', getLocale(), COPY.metaTitle),
   component: LoginPage,
 })
@@ -137,7 +153,7 @@ function enabledModes(options: AuthUiOptions): Mode[] {
 
 function LoginPage() {
   const options = Route.useLoaderData()
-  const { error: callbackError } = Route.useSearch()
+  const { error: callbackError, redirect } = Route.useSearch()
   const modes = enabledModes(options)
   // 上次用邮箱类方式登录时默认展开该方式；OAuth 在按钮上标出
   const lastMode = options.lastMethod ? LAST_METHOD_MODE[options.lastMethod] : undefined
@@ -146,6 +162,23 @@ function LoginPage() {
   )
   const otherModes = modes.filter((m) => m !== mode)
   const hasAny = modes.length > 0 || options.oauth.length > 0
+  // 从解锁进入：先显示针对这份详批的注册界面，「已有账号？登录」后回到下面的原登录界面
+  const [signIn, setSignIn] = useState(false)
+  if (options.unlock && options.emailOtp && !signIn)
+    return (
+      <UnlockSignInPage
+        unlock={options.unlock}
+        options={options}
+        callbackError={callbackError}
+        emailForm={
+          <OtpSignIn
+            siteKey={options.turnstileSiteKey}
+            submitLabel={m.readings_unlock_continue()}
+          />
+        }
+        onSignIn={() => setSignIn(true)}
+      />
+    )
 
   return (
     <AuthLayout
@@ -155,7 +188,8 @@ function LoginPage() {
         options.emailPassword ? (
           <p>
             {COPY.noAccount}{' '}
-            <Link to="/register" className={authLinkClassName}>
+            {/* 项目改动：保留回跳地址，从解锁来的访客注册后回到原结果页（openspec unlock-login-funnel） */}
+            <Link to="/register" search={{ redirect } as never} className={authLinkClassName}>
               {COPY.register}
             </Link>
           </p>
@@ -267,12 +301,18 @@ function PasswordSignIn({ siteKey }: { siteKey: string | null }) {
   )
 }
 
-function OtpSignIn({ siteKey }: { siteKey: string | null }) {
+/** `submitLabel`：项目改动，从解锁进入时验证码提交写「继续」（新注册的人也走这一步，openspec unlock-login-funnel） */
+function OtpSignIn({ siteKey, submitLabel }: { siteKey: string | null; submitLabel?: string }) {
   const [email, setEmail] = useState<string | null>(null)
   return email === null ? (
     <OtpRequest siteKey={siteKey} onSent={setEmail} />
   ) : (
-    <OtpVerify siteKey={siteKey} email={email} onBack={() => setEmail(null)} />
+    <OtpVerify
+      siteKey={siteKey}
+      email={email}
+      submitLabel={submitLabel}
+      onBack={() => setEmail(null)}
+    />
   )
 }
 
@@ -318,10 +358,12 @@ function OtpRequest({
 function OtpVerify({
   siteKey,
   email,
+  submitLabel,
   onBack,
 }: {
   siteKey: string | null
   email: string
+  submitLabel?: string | undefined
   onBack: () => void
 }) {
   const turnstile = useTurnstile(siteKey, 'sign-in-otp')
@@ -353,7 +395,7 @@ function OtpVerify({
         </form.AppField>
         {turnstile.widget}
         <form.SubmitButton pendingLabel={COPY.signingIn} disabled={!turnstile.ready}>
-          {COPY.signIn}
+          {submitLabel ?? COPY.signIn}
         </form.SubmitButton>
         <Button type="button" variant="link" onClick={onBack}>
           {COPY.useAnotherEmail}

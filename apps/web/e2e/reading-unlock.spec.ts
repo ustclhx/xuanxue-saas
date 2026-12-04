@@ -11,7 +11,7 @@ import {
   serializer,
 } from './billing-actions-helper.ts'
 import { fillDate } from './date-field.ts'
-import { emailLink, fixtureDb, PASSWORD, register } from './fixtures.ts'
+import { emailCode, emailLink, fixtureDb, PASSWORD, register } from './fixtures.ts'
 import { chooseOption } from './select.ts'
 import { signedInVisitor } from './session-fixture.ts'
 import { stubTurnstile } from './turnstile.ts'
@@ -52,7 +52,7 @@ test.afterEach(async ({ page }) => {
 test.afterAll(async () => {
   const sql = fixtureDb()
   try {
-    await sql`delete from setting where key = 'readings.numerology-full.modelKey'`
+    await sql`delete from setting where key in ('readings.numerology-full.modelKey', 'readings.bazi-full.modelKey', 'readings.saju-full.modelKey')`
     await sql`delete from plan_price where id = ${PACK_PRICE}`
     await sql`delete from plan where id = ${PACK_PLAN}`
     await sql`delete from ai_model where key = ${MODEL_KEY}`
@@ -178,13 +178,21 @@ test('新访客登录并购买积分包后回到原结果页，自动开始生�
   await page.getByRole('button', { name: 'Calculate' }).first().click()
   const card = page.getByTestId('reading-unlock')
   // 每份详批 10 积分（2026-11-17「版本 A」），按 50 积分 $2.99 的积分包（2026-11-18「版本 B」）折算为 $0.60
-  await expect(card.getByText('10 credits', { exact: true })).toBeVisible()
+  await expect(card.getByTestId('reading-price')).toContainText('10 credits')
   await expect(card.getByTestId('reading-price')).toContainText('$0.60')
   await expect(card.getByRole('listitem').first()).toHaveText('Overview')
-  await card.getByRole('button', { name: /^AI reading · \d+ credits$/ }).click()
+  // 未登录且注册赠送够付（unlock-login-funnel）：按钮为「免费获取」，价格仍显示
+  await expect(
+    card.getByText('Eligible first sign\u2011ups get 15 credits\u00a0— so this reading is free'),
+  ).toBeVisible()
+  await card.getByRole('button', { name: 'Get it free' }).click()
 
-  // 未登录：本语言登录页，redirect 带签名的 unlock 参数
+  // 未登录：本语言登录页，redirect 带签名的 unlock 参数；已有账号的人切回原登录界面
   await expect(page).toHaveURL(/\/login\?redirect=%2Flife-path-number%3Funlock%3D/)
+  await expect(page.getByRole('heading', { name: 'Your full numerology reading' })).toBeVisible()
+  // 水合后页脚按钮才可用（邮箱入口按钮在水合前保持禁用）
+  await expect(page.getByRole('button', { name: 'Continue with email' })).toBeEnabled()
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   const form = page.getByRole('form', { name: 'Sign in with password' })
   await form.getByLabel('Email', { exact: true }).fill(email)
   await form.getByLabel('Password', { exact: true }).fill(PASSWORD)
@@ -416,11 +424,11 @@ test('新用户验证邮箱后经解锁卡登录回到结果页，首日共 20 �
   await page.goto(TOOL)
   await fillDate(page, 'Date of birth', '1987-11-29')
   await page.getByRole('button', { name: 'Calculate' }).first().click()
-  await page
-    .getByTestId('reading-unlock')
-    .getByRole('button', { name: /^AI reading · \d+ credits$/ })
-    .click()
+  await page.getByTestId('reading-unlock').getByRole('button', { name: 'Get it free' }).click()
   await expect(page).toHaveURL(/\/login\?redirect=/)
+  // 水合后页脚按钮才可用（邮箱入口按钮在水合前保持禁用）
+  await expect(page.getByRole('button', { name: 'Continue with email' })).toBeEnabled()
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   const form = page.getByRole('form', { name: 'Sign in with password' })
   await form.getByLabel('Email', { exact: true }).fill(email)
   await form.getByLabel('Password', { exact: true }).fill(PASSWORD)
@@ -481,6 +489,301 @@ test('已验证邮箱的用户只停留在公开结果页时，解锁卡报价�
       await sql`select id from credit_grant where workspace_id = ${owner.workspaceId} and source = 'daily'`,
     ).toHaveLength(1)
   } finally {
+    await sql.end()
+  }
+})
+
+// unlock-login-funnel：未登录访客点「免费获取」→ 解锁登录页（Google 主按钮，邮箱收起）→ 邮箱验证码新注册
+// → 注册赠送与当天每日积分当场到账 → 回到结果页自动生成。直接打开的登录页不受影响。
+test('新访客从解锁登录页用邮箱验证码注册，回到结果页免费生成', async ({ page }) => {
+  await stubTurnstile(page)
+  await enableReading(page)
+  await offlinePayPal(page, 'unused@example.com', [])
+  const generated: unknown[] = []
+  await page.route('**/api/readings', async (route) => {
+    generated.push(route.request().postDataJSON())
+    await route.fulfill({
+      status: 200,
+      headers: {
+        'content-type': 'text/event-stream',
+        'x-reading-id': '01900000-0000-7000-8000-000000000004',
+      },
+      body: REPORT_STREAM,
+    })
+  })
+  const email = `unlock-otp-${newId()}@example.com`
+
+  await page.goto(TOOL)
+  await fillDate(page, 'Date of birth', '1987-11-29')
+  await page.getByRole('button', { name: 'Calculate' }).first().click()
+  const card = page.getByTestId('reading-unlock')
+  await expect(
+    card.getByText('Eligible first sign\u2011ups get 15 credits\u00a0— so this reading is free'),
+  ).toBeVisible()
+  await expect(card.getByTestId('reading-price')).toContainText('10 credits')
+  await card.getByRole('button', { name: 'Get it free' }).click()
+
+  await expect(page).toHaveURL(/\/login\?redirect=/)
+  const unlockLogin = page.url()
+  await expect(page.getByTestId('unlock-sign-in')).toBeAttached()
+  await expect(
+    page.getByText(
+      'Eligible first sign\u2011ups get 15 credits (once per email; some email domains excluded), so this reading is free.',
+    ),
+  ).toBeVisible()
+  await page.getByRole('button', { name: 'Continue with email' }).click()
+  await expect(page.getByLabel('Email', { exact: true })).toBeFocused()
+  await page.getByLabel('Email', { exact: true }).fill(email)
+  await page.getByRole('button', { name: 'Send code' }).click()
+  // 发信完成、表单切到填验证码后再取验证码（同 fixtures.loginOtp）
+  await expect(page.getByLabel('Verification code')).toBeVisible({ timeout: 30_000 })
+  await page.getByLabel('Verification code').fill(await emailCode(email))
+  await page
+    .getByTestId('unlock-sign-in')
+    .getByRole('button', { name: 'Continue', exact: true })
+    .click()
+
+  await expect(page.getByTestId('reading-stream').getByText('is a master number.')).toBeVisible({
+    timeout: 30_000,
+  })
+  expect(generated).toHaveLength(1)
+  const sql = fixtureDb()
+  try {
+    const grants = await sql`select g.source, g.amount from credit_grant g
+      join "user" u on u.id = g.workspace_id
+      where u.email = ${email} and g.source in ('signup', 'daily') order by g.source`
+    expect(grants).toEqual([
+      { source: 'daily', amount: 5 },
+      { source: 'signup', amount: 15 },
+    ])
+  } finally {
+    await sql.end()
+  }
+
+  // 已登录后重开这条解锁登录链接：免费说明只给未登录访客，显示普通登录页
+  await page.goto(unlockLogin)
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
+  await expect(page.getByTestId('unlock-sign-in')).toHaveCount(0)
+
+  // 直接打开的登录页仍是原样
+  await page.context().clearCookies()
+  await page.goto('/login')
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
+  await expect(page.getByTestId('unlock-sign-in')).toHaveCount(0)
+})
+
+// 审查 r1：价格是运行时设置。后台把详批调到超过注册赠送后，卡片、解锁登录页与注册页提示都不写免费（走真实报价，不注入价格）
+test('详批价格调到超过注册赠送时，卡片、登录页与注册页都不写免费', async ({ page }) => {
+  test.setTimeout(180_000)
+  await stubTurnstile(page)
+  await enableReading(page)
+  await offlinePayPal(page, 'unused@example.com', [])
+  const sql = fixtureDb()
+  try {
+    await sql`insert into setting (id, key, value) values (${newId()}, 'readings.numerology-full.credits', ${sql.json(16)})
+      on conflict (key) do update set value = excluded.value`
+    // 设置经 KV 缓存最多 60 秒：轮询到报价变成 16 积分
+    await expect
+      .poll(
+        async () => {
+          await page.goto(TOOL)
+          await fillDate(page, 'Date of birth', '1987-11-29')
+          await page.getByRole('button', { name: 'Calculate' }).first().click()
+          return page.getByTestId('reading-price').textContent({ timeout: 15_000 })
+        },
+        { timeout: 120_000, intervals: [5_000] },
+      )
+      .toContain('16 credits')
+    const card = page.getByTestId('reading-unlock')
+    await expect(card).not.toContainText(/free/i)
+    await card.getByRole('button', { name: 'AI reading · 16 credits' }).click()
+    await expect(page).toHaveURL(/\/login\?redirect=/)
+    await expect(page.getByTestId('unlock-sign-in')).toBeAttached()
+    await expect(page.locator('main')).toContainText('This reading needs 16 credits')
+    await expect(page.locator('main')).not.toContainText(/free/i)
+    await page.goto(page.url().replace('/login?', '/register?'))
+    await expect(page.getByTestId('unlock-register-hint')).toBeVisible()
+    await expect(page.locator('main')).not.toContainText(/free/i)
+  } finally {
+    await sql`delete from setting where key = 'readings.numerology-full.credits'`
+    await sql.end()
+  }
+})
+
+/**
+ * 从解锁卡进入的登录页保持本站语言前缀与品牌（两站各语言，手机与桌面）：解锁卡整页跳到本语言登录页；
+ * 切到「已有账号？登录」后注册链接仍带同一前缀。东方站各语言的工具页经 east.localhost 访问（features/site/site.ts）。
+ */
+const UNLOCK_ENTRIES = [
+  {
+    site: 'east',
+    path: '/zh-hant/八字排盤',
+    login: '/zh-hant/login',
+    brand: '干支日',
+    signIn: '登入',
+  },
+  {
+    site: 'east',
+    path: '/zh-hans/八字排盘',
+    login: '/zh-hans/login',
+    brand: '干支日',
+    signIn: '登录',
+  },
+  { site: 'east', path: '/ko/만세력', login: '/ko/login', brand: '간지데이', signIn: '로그인' },
+  { site: 'east', path: '/ja/四柱推命', login: '/ja/login', brand: '干支日', signIn: 'ログイン' },
+  // 东方站没有英文认证页：无前缀 /login 由服务端 302 到繁体中文（features/i18n/auth-locale.ts）；
+  // 解锁卡整页跳转，经过这次 302，仍是东方站与本站品牌
+  {
+    site: 'east',
+    path: '/bazi-calculator',
+    login: '/zh-hant/login',
+    brand: '干支日',
+    signIn: '登入',
+  },
+  { site: 'west', path: TOOL, login: '/login', brand: 'Arcanumber', signIn: 'Sign in' },
+  {
+    site: 'west',
+    path: '/es/numero-de-vida',
+    login: '/es/login',
+    brand: 'Arcanumber',
+    signIn: 'Iniciar sesión',
+  },
+] as const
+
+test('从解锁卡进入的登录页保持两站各语言的前缀与品牌', async ({ page, baseURL }) => {
+  test.setTimeout(300_000)
+  await stubTurnstile(page)
+  // 东西两站详批都选夹具模型
+  const admin = `unlock-entry-admin-${newId()}@example.com`
+  await register(page, admin, 'Unlock Entry Admin')
+  {
+    const sql = fixtureDb()
+    await sql`update "user" set role = 'admin' where email = ${admin}`
+    await sql.end()
+  }
+  await page.goto('/admin/settings')
+  const form = page.getByRole('form', { name: 'Paid readings' })
+  for (const kind of ['numerology-full', 'bazi-full', 'saju-full'])
+    await chooseOption(form.locator(`#reading-model-${kind}`), MODEL_KEY)
+  await form.getByRole('button', { name: 'Save paid readings' }).click()
+  await expect(form.getByRole('status')).toHaveText(/^Saved\./)
+  await page.context().clearCookies()
+  await offlinePayPal(page, 'unused@example.com', [])
+  // 拦截后的转发由 Node 发出、不解析 *.localhost：改发 localhost 并保留原 Host（站点按 Host 识别）
+  await page.route('**/_serverFn/**', async (route) => {
+    const url = new URL(route.request().url())
+    if (!url.hostname.endsWith('.localhost')) return route.fallback()
+    const host = url.host
+    url.hostname = 'localhost'
+    const override = { url: url.toString(), headers: { ...route.request().headers(), host } }
+    if (route.request().method() !== 'POST') return route.fallback(override)
+    return route.fulfill({ response: await route.fetch(override) })
+  })
+  const origin = (site: string) => {
+    const url = new URL(baseURL ?? 'http://localhost:3000')
+    url.hostname = `${site}.localhost`
+    return url.origin
+  }
+
+  for (const [index, entry] of UNLOCK_ENTRIES.entries()) {
+    // 手机宽度为主，东方站韩语与英文另看桌面
+    const sizes =
+      entry.path === '/ko/만세력' || entry.path === '/bazi-calculator'
+        ? [
+            { width: 390, height: 844 },
+            { width: 1440, height: 900 },
+          ]
+        : [{ width: 390, height: 844 }]
+    for (const size of sizes) {
+      await page.setViewportSize(size)
+      await page.goto(`${origin(entry.site)}${encodeURI(entry.path)}`)
+      const submit = page.locator('form button[type="submit"]').first()
+      await expect(submit).toBeEnabled({ timeout: 60_000 })
+      const segmented = (await page.locator('[data-part="year"]').count()) > 0
+      const part = (name: string) =>
+        page.locator(segmented ? `[data-part="${name}"]` : `input[name="${name}"]`).first()
+      await part('year').fill('1990')
+      await part('month').fill('5')
+      await part('day').fill('15')
+      const hour = segmented ? part('hour') : page.locator('input[placeholder="10"]').first()
+      if (await hour.count()) {
+        await hour.fill('10')
+        await (segmented ? part('minute') : page.locator('input[placeholder="30"]').first()).fill(
+          '30',
+        )
+      }
+      await submit.click()
+      const button = page.getByTestId('reading-unlock').getByTestId('reading-unlock-button')
+      await expect(button).toBeEnabled({ timeout: 60_000 })
+      await button.click()
+
+      // 整页跳到本站、本语言的登录页，品牌是本站
+      await expect(page).toHaveURL((url) => url.pathname === entry.login, { timeout: 30_000 })
+      expect(new URL(page.url()).host, `${index} 站点`).toBe(new URL(origin(entry.site)).host)
+      // 第一跳的回跳地址就是发起解锁的工具页，带解锁令牌
+      const redirect = new URL(page.url()).searchParams.get('redirect') ?? ''
+      const back = new URL(redirect, origin(entry.site))
+      expect(decodeURI(back.pathname), `${entry.path} 回跳页`).toBe(entry.path)
+      expect(back.searchParams.get('unlock'), `${entry.path} 解锁令牌`).toBeTruthy()
+      await expect(page.getByTestId('unlock-sign-in')).toBeAttached()
+      await expect(page.locator('main > a').first(), `${entry.path} 品牌`).toHaveText(entry.brand)
+      // 「已有账号？登录」后的注册链接保留同一语言前缀与回跳
+      const signIn = page.getByRole('button', { name: entry.signIn, exact: true })
+      await expect(signIn).toBeEnabled()
+      await signIn.click()
+      const registerHref = await page.locator(`a[href*="register"]`).last().getAttribute('href')
+      const register = new URL(registerHref ?? '', origin(entry.site))
+      expect(register.pathname, `${entry.path} 注册链接`).toBe(
+        entry.login.replace('/login', '/register'),
+      )
+      // 注册链接带的回跳地址与登录页的完全一致（解析后比对，空值或改写都不通过）
+      expect(register.searchParams.get('redirect'), `${entry.path} 注册回跳`).toBe(redirect)
+    }
+  }
+})
+
+// 审查 r2：赠送黑名单里的邮箱首次注册拿不到赠送（规则不变）。从解锁登录页注册后回到结果页，
+// 不自动生成、进入积分包；登录页文案已写明「符合条件」与「部分邮箱域名不参与」，没有对这类邮箱承诺
+test('赠送黑名单邮箱从解锁登录页注册：不到账、不自动生成，文案不对其承诺', async ({ page }) => {
+  test.setTimeout(120_000)
+  await stubTurnstile(page)
+  await enableReading(page)
+  await offlinePayPal(page, 'unused@example.com', [])
+  const generated: unknown[] = []
+  await page.route('**/api/readings', async (route) => {
+    generated.push(route.request().postDataJSON())
+    await route.abort()
+  })
+  const sql = fixtureDb()
+  try {
+    await sql`insert into setting (id, key, value) values (${newId()}, 'billing.signupBonusDomainBlacklist', ${sql.json(['blocked.example'])})
+      on conflict (key) do update set value = excluded.value`
+    const email = `unlock-blocked-${newId()}@blocked.example`
+    await page.goto(TOOL)
+    await fillDate(page, 'Date of birth', '1987-11-29')
+    await page.getByRole('button', { name: 'Calculate' }).first().click()
+    await page.getByTestId('reading-unlock').getByRole('button', { name: 'Get it free' }).click()
+    await expect(page).toHaveURL(/\/login\?redirect=/)
+    await expect(page.locator('main')).toContainText('some email domains excluded')
+    await page.getByRole('button', { name: 'Continue with email' }).click()
+    await page.getByLabel('Email', { exact: true }).fill(email)
+    await page.getByRole('button', { name: 'Send code' }).click()
+    await expect(page.getByLabel('Verification code')).toBeVisible({ timeout: 30_000 })
+    await page.getByLabel('Verification code').fill(await emailCode(email))
+    await page
+      .getByTestId('unlock-sign-in')
+      .getByRole('button', { name: 'Continue', exact: true })
+      .click()
+
+    // 回到结果页：没有注册赠送，余额不够，显示积分包，不自动生成
+    await expect(page.getByTestId('reading-pack').first()).toBeVisible({ timeout: 30_000 })
+    expect(generated).toEqual([])
+    const grants =
+      await sql`select g.source from credit_grant g join "user" u on u.id = g.workspace_id
+      where u.email = ${email} and g.source = 'signup'`
+    expect(grants).toEqual([])
+  } finally {
+    await sql`delete from setting where key = 'billing.signupBonusDomainBlacklist'`
     await sql.end()
   }
 })

@@ -18,9 +18,12 @@ export function LastUsedBadge() {
 export function OAuthButton({
   provider,
   lastUsed = false,
+  variant = 'outline',
 }: {
   provider: AuthUiOptions['oauth'][number]
   lastUsed?: boolean
+  /** 从解锁进入的登录页默认状态用实心主按钮（openspec unlock-login-funnel）；其余入口保持描边 */
+  variant?: 'default' | 'outline'
 }) {
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
@@ -42,7 +45,7 @@ export function OAuthButton({
   }
   return (
     <>
-      <Button type="button" variant="outline" disabled={pending} onClick={onClick}>
+      <Button type="button" variant={variant} disabled={pending} onClick={onClick}>
         {OAUTH_ICONS[provider]}
         {provider === 'google' ? m.auth_continue_with_google() : m.auth_continue_with_github()}
         {lastUsed ? <LastUsedBadge /> : null}

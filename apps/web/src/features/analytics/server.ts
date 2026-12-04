@@ -42,6 +42,8 @@ export function createSignUpRecorder(options: {
   db: Database
   queue: EventsQueue | undefined
   clientIp?: string | null | undefined
+  /** 项目改动：判断本次注册是否来自详批解锁（features/readings/unlock-entry.server.ts），失败按否 */
+  entry?: ((headers: Headers | undefined) => Promise<'unlock' | undefined>) | undefined
 }) {
   return async (user: { readonly id: string }, headers?: Headers) => {
     if (templateConfig.features.analytics === false) return
@@ -73,6 +75,7 @@ export function createSignUpRecorder(options: {
       }
     }
     const userAgent = headers?.get('user-agent')
+    const entry = await options.entry?.(headers).catch(() => undefined)
     await enqueueServerAnalytics(options.queue, {
       event: 'sign_up',
       userId: user.id,
@@ -80,6 +83,7 @@ export function createSignUpRecorder(options: {
       ...(userAgent ? { userAgent } : {}),
       // 没有首触 Cookie 时不写归因行，sign_up 仍带上访问域名。
       ...(host ? { host } : {}),
+      ...(entry ? { entry } : {}),
     })
   }
 }

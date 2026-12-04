@@ -16,6 +16,7 @@ import { getAuthUiOptions } from '../../features/auth/options.functions.ts'
 import { SiteAccountsHint } from '../../features/auth/site-accounts.tsx'
 import { useTurnstile } from '../../features/auth/turnstile.tsx'
 import { useAuthRequest } from '../../features/auth/use-auth-request.ts'
+import { UnlockRegisterHint } from '../../features/readings/unlock-sign-in.tsx'
 import { compactSearch, optionalString } from '../../features/routing/search.ts'
 import { authPageHead } from '../../features/seo/metadata.ts'
 import { m } from '../../paraglide/messages.js'
@@ -96,20 +97,22 @@ export const Route = createFileRoute('/(auth)/register')({
 
 function RegisterPage() {
   const options = Route.useLoaderData()
-  const { error: callbackError } = Route.useSearch()
+  const { error: callbackError, redirect } = Route.useSearch()
   return (
     <AuthLayout
       title={COPY.title}
       description={COPY.description}
       footer={
         <p>
-          {COPY.haveAccount}{' '}
-          <Link to="/login" className={authLinkClassName}>
+          {COPY.haveAccount} {/* 项目改动：保留回跳地址（openspec unlock-login-funnel） */}
+          <Link to="/login" search={{ redirect } as never} className={authLinkClassName}>
             {COPY.signIn}
           </Link>
         </p>
       }
     >
+      {/* 项目改动：从解锁来时提示注册赠送的到账方式（openspec unlock-login-funnel） */}
+      {redirect ? <UnlockRegisterHint redirect={redirect} /> : null}
       {/* 两站账户分开（split-site-accounts D3）：另一站的用户在这里需要另外注册 */}
       <SiteAccountsHint kind="signup" />
       {callbackError ? <FormAlert message={authErrorMessage(callbackError)} /> : null}
