@@ -1,27 +1,23 @@
+import { redirect } from '@tanstack/react-router'
 import { describe, expect, it } from 'vitest'
-import { buyReturnTo } from './login-redirect.server.ts'
-
-const ORIGIN = 'https://arcanumber.com'
-const serverFn = (referer: string | null) =>
-  new Request(`${ORIGIN}/_serverFn/abc`, {
-    headers: { 'x-tsr-serverFn': 'true', ...(referer ? { referer } : {}) },
-  })
+import { buyReturnTo, isLoginRedirect } from './login-redirect.server.ts'
 
 describe('buyReturnTo：定价页购买入口登录后回到 /app 继续结账', () => {
-  it('客户端跳转（服务端函数请求）按 Referer：保留 buy 与 returnTo，丢掉其他参数', () => {
-    expect(buyReturnTo(serverFn(`${ORIGIN}/app?buy=pack-50&returnTo=%2Ftarot&x=1`))).toBe(
+  it('按服务端函数参数构造回跳，只保留 buy 与 returnTo', () => {
+    expect(buyReturnTo({ buy: 'pack-50', returnTo: '/tarot', x: 1 })).toBe(
       '/app?buy=pack-50&returnTo=%2Ftarot',
     )
-    expect(buyReturnTo(serverFn(`${ORIGIN}/app?buy=pack-50`))).toBe('/app?buy=pack-50')
+    expect(buyReturnTo({ buy: 'pack-50' })).toBe('/app?buy=pack-50')
   })
-  it('整页打开按本次请求的地址', () => {
-    expect(buyReturnTo(new Request(`${ORIGIN}/app?buy=pack-50`))).toBe('/app?buy=pack-50')
+  it('套餐 key 格式不符、没有 buy 或参数不是对象时不加回跳（与路由校验同一规则）', () => {
+    expect(buyReturnTo({ buy: 'Bad Key!', returnTo: '/tarot' })).toBeUndefined()
+    expect(buyReturnTo({ returnTo: '/tarot' })).toBeUndefined()
+    expect(buyReturnTo(undefined)).toBeUndefined()
+    expect(buyReturnTo('buy=pack-50')).toBeUndefined()
   })
-  it('不是购买入口、跨站或没有来源时不加回跳', () => {
-    expect(buyReturnTo(serverFn(`${ORIGIN}/app?returnTo=%2Ftarot`))).toBeUndefined()
-    expect(buyReturnTo(serverFn(`${ORIGIN}/app/personal?buy=pack-50`))).toBeUndefined()
-    expect(buyReturnTo(serverFn('https://ganjiday.com/app?buy=pack-50'))).toBeUndefined()
-    expect(buyReturnTo(serverFn(null))).toBeUndefined()
-    expect(buyReturnTo(new Request(`${ORIGIN}/_serverFn/abc`))).toBeUndefined()
+  it('只认登录页的跳转', () => {
+    expect(isLoginRedirect(redirect({ href: '/zh-hant/login', reloadDocument: true }))).toBe(true)
+    expect(isLoginRedirect(redirect({ href: '/app/u-1/billing' }))).toBe(false)
+    expect(isLoginRedirect(new Error('x'))).toBe(false)
   })
 })

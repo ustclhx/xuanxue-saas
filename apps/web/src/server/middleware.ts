@@ -13,7 +13,7 @@ import { z } from 'zod'
 import { assertRealSession } from '../features/admin/impersonation.ts'
 import { readRequestSession } from '../features/i18n/session.server.ts'
 import { requireFeature } from './feature-gates.ts'
-import { loginRedirect } from './login-redirect.server.ts'
+import { buyReturnTo, isLoginRedirect, loginRedirect } from './login-redirect.server.ts'
 import { getWebRuntime } from './runtime.ts'
 import { templateConfig } from './template-config.ts'
 import { resolveDefaultWorkspace, resolveWorkspaceBySlug } from './workspace-context.ts'
@@ -47,6 +47,22 @@ export const withSession = createMiddleware({ type: 'function' }).server(async (
   }
   return next({ context: { db, user: result.user, session: result.session } })
 })
+
+/**
+ * `/app` 购买入口（routes/app/index.tsx）：放在 withWorkspace 之前，未登录时把会话中间件的登录跳转换成带回跳的
+ * 同一跳转，登录后回到 `/app?buy=…` 继续结账。`buy`、`returnTo` 来自服务端函数参数，由 buyReturnTo 再校验。
+ */
+export const withBuyLoginReturn = createMiddleware({ type: 'function' }).server(
+  async ({ next, data }) => {
+    try {
+      return await next()
+    } catch (error) {
+      const back = isLoginRedirect(error) ? buyReturnTo(data) : undefined
+      if (back) throw loginRedirect(back)
+      throw error
+    }
+  },
+)
 
 /** 计费等敏感操作必须是真实登录；普通页面仍可供模拟排查。 */
 export const withRealSession = createMiddleware({ type: 'function' })

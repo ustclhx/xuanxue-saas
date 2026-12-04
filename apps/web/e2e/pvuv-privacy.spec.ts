@@ -27,6 +27,22 @@ const LOCAL_SITE: Record<string, string> = { 'arcanumber.com': 'west', 'ganjiday
  * 所以页面导航的跳转改由一段本地 HTML 执行 `location.replace`，资源请求在服务端跟随；
  * 每个响应带标记头，未经代理的站点响应直接判失败，防止误连生产。
  */
+/**
+ * 转给本地时的请求头：Host 换成本地站点；服务端函数的同源保护按本地地址核对来源（Origin，没有时看 Referer），
+ * 两者里的正式域名换成本地地址。只在测试代理里换，线上校验不变。
+ */
+function localHeaders(headers: Record<string, string>, host: string, localOrigin: string) {
+  const production = `https://${host}`
+  const swap = (value: string | undefined) =>
+    value?.startsWith(production) ? `${localOrigin}${value.slice(production.length)}` : value
+  const result: Record<string, string> = { ...headers, host: new URL(localOrigin).host }
+  for (const name of ['origin', 'referer']) {
+    const value = swap(headers[name])
+    if (value !== undefined) result[name] = value
+  }
+  return result
+}
+
 async function proxySite(page: Page, host: string, local: URL) {
   const localHost = `${LOCAL_SITE[host]}.localhost${local.port ? `:${local.port}` : ''}`
   await page.route(`https://${host}/**`, async (route) => {
@@ -36,7 +52,7 @@ async function proxySite(page: Page, host: string, local: URL) {
     const fetchLocal = () =>
       route.fetch({
         url: `${local.origin}${url.pathname}${url.search}`,
-        headers: { ...request.headers(), host: localHost },
+        headers: localHeaders(request.headers(), host, `${local.protocol}//${localHost}`),
         maxRedirects: document ? 0 : 5,
       })
     // 本地开发服务器在整页换页（应用区守卫转去登录页）的大批模块请求中偶尔重置连接（2026-12-03 本地 6 次里 2 次

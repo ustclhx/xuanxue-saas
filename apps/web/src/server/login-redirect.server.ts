@@ -1,6 +1,8 @@
-import { redirect } from '@tanstack/react-router'
+import { isRedirect, redirect } from '@tanstack/react-router'
 import { getRequest } from '@tanstack/react-start/server'
+import { planKey } from '../features/billing/plan-key.ts'
 import { loginLocation, PAGE_LOCALE_HEADER } from '../features/i18n/auth-locale.ts'
+import { optionalString } from '../features/routing/search.ts'
 import { getLocale } from '../paraglide/runtime.js'
 import { templateConfig } from './template-config.ts'
 
@@ -13,7 +15,6 @@ import { templateConfig } from './template-config.ts'
  */
 export function loginRedirect(returnTo?: string) {
   const request = getRequest()
-  returnTo ??= buyReturnTo(request)
   return redirect({
     reloadDocument: true,
     href: loginLocation({
@@ -29,24 +30,21 @@ export function loginRedirect(returnTo?: string) {
 
 /**
  * 定价页的购买入口 `/app?buy=<积分包>[&returnTo=…]` 未登录时，登录后回到这里继续结账（routes/app/index.tsx）。
- * 访客要打开的地址：客户端跳转时服务端函数请求（带 `x-tsr-serverFn`）的 Referer——地址栏已切到目标地址；
- * 整页打开时就是本次请求的地址。只保留 `buy` 与 `returnTo` 两个参数；回跳地址由登录页按同站规则再校验。
- * 放在服务端算，客户端不必为此带一段逻辑（首页脚本按字节计预算）。
+ * `buy`、`returnTo` 由路由校验后作为服务端函数的参数传来，这里按同一规则再校验一次（不信任客户端），
+ * 格式不符的丢弃；没有有效的 `buy` 时不加回跳。不依赖 Referer（浏览器或隐私设置可能不发送）。
  */
-export function buyReturnTo(request: Request): string | undefined {
-  const own = new URL(request.url)
-  const page = request.headers.get('x-tsr-serverFn') ? request.headers.get('referer') : request.url
-  if (!page) return undefined
-  let url: URL
-  try {
-    url = new URL(page)
-  } catch {
-    return undefined
-  }
-  const buy = url.searchParams.get('buy')
-  if (url.origin !== own.origin || url.pathname !== '/app' || !buy) return undefined
+export function buyReturnTo(data: unknown): string | undefined {
+  const input = (data ?? {}) as { buy?: unknown; returnTo?: unknown }
+  const buy = planKey(input.buy)
+  if (!buy) return undefined
   const search = new URLSearchParams({ buy })
-  const back = url.searchParams.get('returnTo')
+  const back = optionalString(input.returnTo, 1024)
   if (back) search.set('returnTo', back)
   return `/app?${search}`
+}
+
+/** 会话中间件转登录页的跳转（loginRedirect 生成）：整页加载、目标是登录页 */
+export function isLoginRedirect(error: unknown): boolean {
+  if (!isRedirect(error) || !error.options.href) return false
+  return new URL(error.options.href, 'http://x').pathname.endsWith('/login')
 }

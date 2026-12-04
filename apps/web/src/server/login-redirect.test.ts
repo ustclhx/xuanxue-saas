@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { dirname, join, relative, resolve } from 'node:path'
 import { parse } from '@babel/parser'
 import { describe, expect, it } from 'vitest'
 import { PAGE_LOCALE_HEADER } from '../features/i18n/auth-locale.ts'
@@ -53,9 +53,7 @@ function walk(node: Node, visit: (node: Node, parents: Node[]) => void, parents:
   for (const child of children(node)) walk(child, visit, [...parents, node])
 }
 
-/**
- * 本文件的变量与函数定义：名字 → 初始值 / 函数体。`exportedOnly` 时只收导出的（供别的文件按导入名追溯）。
- */
+/** 本文件的变量与函数定义：名字 → 初始值 / 函数体 */
 function collectDefinitions(ast: Node, into: Map<string, Node[]>, exportedOnly = false) {
   const add = (name: unknown, node: unknown) => {
     if (typeof name !== 'string' || !node) return
@@ -74,13 +72,46 @@ function collectDefinitions(ast: Node, into: Map<string, Node[]>, exportedOnly =
   })
 }
 
-/** 本文件导入的名字（只有这些才按其他文件的导出追溯） */
-function importedNames(ast: Node): Set<string> {
-  const names = new Set<string>()
+/** 全部文件的导出：`<绝对路径>#<导出名>` → 定义（按导入模块与原导出名追溯，导入时改名也能找到） */
+type Exports = Map<string, Node[]>
+
+function collectExports(path: string, ast: Node, into: Exports) {
+  const own = new Map<string, Node[]>()
+  collectDefinitions(ast, own, true)
+  for (const [name, defs] of own) into.set(`${path}#${name}`, defs)
+}
+
+/** 导入说明符对应的文件（相对路径与 `@web/` 别名；不带扩展名时补 .ts / .tsx） */
+function resolveModule(from: string, specifier: string): string | undefined {
+  const base = specifier.startsWith('.')
+    ? resolve(dirname(from), specifier)
+    : specifier.startsWith('@web/')
+      ? join(SRC, specifier.slice('@web/'.length))
+      : undefined
+  if (!base) return undefined
+  return /\.(ts|tsx)$/.test(base) ? base : `${base}.ts`
+}
+
+/**
+ * 本文件的导入：本地名 → 其他文件的导出定义；以及 `@tanstack/react-router` 的 redirect 的本地名（含改名导入）
+ */
+function imports(file: string, ast: Node, exports: Exports) {
+  const defs = new Map<string, Node[]>()
+  const redirects = new Set(['redirect'])
   walk(ast, (node) => {
-    if (node.type === 'ImportSpecifier') names.add((node.local as Node).name as string)
+    if (node.type !== 'ImportDeclaration') return
+    const specifier = (node.source as Node).value as string
+    const module = resolveModule(file, specifier)
+    for (const item of node.specifiers as Node[]) {
+      if (item.type !== 'ImportSpecifier') continue
+      const local = (item.local as Node).name as string
+      const imported = ((item.imported as Node).name ?? (item.imported as Node).value) as string
+      if (specifier === '@tanstack/react-router' && imported === 'redirect') redirects.add(local)
+      const found = module && exports.get(`${module}#${imported}`)
+      if (found) defs.set(local, found)
+    }
   })
-  return names
+  return { defs, redirects }
 }
 
 const isLoginText = (text: unknown) => typeof text === 'string' && /^\/login(?:[?#/]|$)/.test(text)
@@ -137,13 +168,13 @@ function isLocation(node: Node): boolean {
 }
 
 /** 一个文件里未本地化转登录页的位置（行号 + 说明） */
-function loginRedirectProblems(source: string, shared?: Map<string, Node[]>): string[] {
+function loginRedirectProblems(
+  source: string,
+  file = join(SRC, 'fixture.ts'),
+  exports: Exports = new Map(),
+): string[] {
   const ast = parseSource(source)
-  const defs = new Map<string, Node[]>()
-  for (const name of importedNames(ast)) {
-    const exported = shared?.get(name)
-    if (exported) defs.set(name, exported)
-  }
+  const { defs, redirects } = imports(file, ast, exports)
   collectDefinitions(ast, defs)
   const problems: string[] = []
   const report = (node: Node, message: string) =>
@@ -153,7 +184,7 @@ function loginRedirectProblems(source: string, shared?: Map<string, Node[]>): st
       const name = calleeName(node)
       const args = node.arguments as Node[]
       // 客户端 navigate / <Link> 按当前页面语言加前缀，不在此列；redirect 可能在访客已进入应用区后执行
-      if (name === 'redirect' && args.some((arg) => mentionsLogin(arg, defs)))
+      if (name && redirects.has(name) && args.some((arg) => mentionsLogin(arg, defs)))
         report(
           node,
           `redirect 到 /login：服务端用 server/login-redirect.server.ts 的 loginRedirect(回跳地址)，客户端整页跳转用 localizeHref('/login', { locale: getLocale() })`,
@@ -198,9 +229,10 @@ describe('转登录页的写法', () => {
     // 只有写着 '/login' 的文件、或导入了这些文件所导出名字的文件才可能违规：先按文本筛，再解析语法树
     // （全部解析在 CI 上要 5 秒以上）
     const declaring = [...sources].filter(([, source]) => source.includes('/login'))
-    const shared = new Map<string, Node[]>()
-    for (const [, source] of declaring) collectDefinitions(parseSource(source), shared, true)
-    const names = [...shared.keys()]
+    const exports: Exports = new Map()
+    for (const [path, source] of declaring) collectExports(path, parseSource(source), exports)
+    // 导入语句里写的是原导出名（改名导入也是 `原名 as 别名`），按原名筛候选文件
+    const names = [...new Set([...exports.keys()].map((key) => key.split('#')[1] ?? ''))]
     const candidates = [...sources].filter(
       ([, source]) => source.includes('/login') || names.some((name) => source.includes(name)),
     )
@@ -208,7 +240,7 @@ describe('转登录页的写法', () => {
     for (const [path, source] of candidates) {
       const file = relative(join(SRC, '..'), path)
       if (ALLOWED.has(file)) continue
-      for (const problem of loginRedirectProblems(source, shared))
+      for (const problem of loginRedirectProblems(source, path, exports))
         problems.push(`${file} ${problem}`)
     }
     expect(problems).toEqual([])
@@ -231,6 +263,35 @@ describe('转登录页的写法', () => {
     [`const href = () => \`/login?redirect=\${path}\`\nconst el = <a href={href()}>x</a>`],
   ])('能拦住：%s', (source) => {
     expect(loginRedirectProblems(source)).not.toEqual([])
+  })
+
+  it('按导入模块和原导出名追溯：改名导入的常量和 redirect 也能拦住', () => {
+    const constants = join(SRC, 'server/paths.ts')
+    const exports: Exports = new Map()
+    collectExports(constants, parseSource(`export const LOGIN_PATH = '/login'`), exports)
+    const file = join(SRC, 'server/user.ts')
+    expect(
+      loginRedirectProblems(
+        `import { LOGIN_PATH as signIn } from './paths.ts'\nthrow redirect({ href: signIn })`,
+        file,
+        exports,
+      ),
+    ).not.toEqual([])
+    expect(
+      loginRedirectProblems(
+        `import { redirect as go } from '@tanstack/react-router'\nthrow go({ to: '/login' })`,
+        file,
+        exports,
+      ),
+    ).not.toEqual([])
+    // 同名但来自别的模块的常量不追溯到这里
+    expect(
+      loginRedirectProblems(
+        `import { LOGIN_PATH } from './other.ts'\nthrow redirect({ href: LOGIN_PATH })`,
+        file,
+        exports,
+      ),
+    ).toEqual([])
   })
 
   it.each([

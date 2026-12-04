@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { expect, type Page, test } from '@playwright/test'
+import { expect, type Page, type Request, test } from '@playwright/test'
 
 /**
  * pvuv 上报地址脱敏的端到端场景（本地 e2e/pvuv-privacy.spec.ts 与生产只读 e2e/production/pvuv-privacy.spec.ts 共用）：
@@ -383,26 +383,39 @@ export async function clientNavigateTo(
     : `${target.origin}${decodeURI(target.pathname)}`
   const at = (url: URL) => `${url.origin}${decodeURI(url.pathname)}`
   const reached = page.waitForURL((url) => at(url) === expected)
+  // 进应用区这一跳要是真正的客户端跳转：应用区不发文档请求，由服务端函数返回登录跳转（整页去登录页）
+  const appDocuments: string[] = []
+  const serverFns: string[] = []
+  const onRequest = (request: Request) => {
+    const url = new URL(request.url())
+    if (request.resourceType() === 'document' && /^\/app(\/|$)/.test(url.pathname))
+      appDocuments.push(url.pathname)
+    if (url.pathname.startsWith('/_serverFn/')) serverFns.push(url.pathname)
+  }
+  if (options.toLogin) page.on('request', onRequest)
   await page.evaluate(
     ({ href, viaRouter }) => {
       const existing = [...document.querySelectorAll<HTMLAnchorElement>('a[href]')].find(
-        (anchor) => anchor.href === href,
+        (anchor) => anchor.href === new URL(href, location.href).href,
       )
       if (existing) return existing.click()
-      // 直接 pushState 只改地址栏、路由不加载：要经过守卫时走路由器
+      // 直接 pushState 只改地址栏、路由不加载：要经过守卫时走路由器（传站内路径与查询串，绝对网址会让路由器整页加载）
       if (viaRouter)
         void (
           window as unknown as { __TSR_ROUTER__: { navigate(o: { href: string }): Promise<void> } }
         ).__TSR_ROUTER__.navigate({ href })
       else window.history.pushState(window.history.state, '', href)
     },
-    { href: target.href, viaRouter: options.toLogin === true },
+    { href: `${target.pathname}${target.search}`, viaRouter: options.toLogin === true },
   )
   await reached
   if (!options.toLogin) return
-  // 守卫转去登录页是整页加载：等新文档的路由完成，再核对仍停在预期的登录页
+  page.off('request', onRequest)
+  // 守卫转去登录页是整页加载：等新文档的路由完成，再核对完整地址（不带查询串与片段）
   await waitForRouterAt(page, expected)
-  expect(at(new URL(page.url())), '路由完成后的地址').toBe(expected)
+  expect(page.url(), '路由完成后的完整地址').toBe(encodeURI(expected))
+  expect(appDocuments, '进应用区不应发起文档请求（应是客户端跳转）').toEqual([])
+  expect(serverFns.length, '应由服务端函数返回登录跳转').toBeGreaterThan(0)
 }
 
 /** 等新文档的路由完成首次导航、停在预期地址（resolvedLocation 是最近一次完成的导航，对外地址） */
