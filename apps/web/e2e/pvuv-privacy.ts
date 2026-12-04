@@ -389,13 +389,26 @@ export async function clientNavigateTo(
   const reached = page.waitForURL((url) => at(url) === expected)
   // 进应用区这一跳要是真正的客户端跳转：应用区不发文档请求，由服务端函数返回登录跳转（整页去登录页）
   const appDocuments: string[] = []
-  const serverFns: string[] = []
   const onRequest = (request: Request) => {
     const url = new URL(request.url())
     if (request.resourceType() === 'document' && /^\/app(\/|$)/.test(url.pathname))
       appDocuments.push(url.pathname)
-    if (url.pathname.startsWith('/_serverFn/')) serverFns.push(url.pathname)
   }
+  // 触发前就开始等：同源服务端函数返回的登录跳转（响应带 location，客户端据此整页去登录页）。
+  // 请求失败、返回别的内容时等不到，这一跳失败
+  const loginResponse = options.toLogin
+    ? page.waitForResponse(
+        (response) => {
+          const url = new URL(response.url())
+          return (
+            url.origin === target.origin &&
+            url.pathname.startsWith('/_serverFn/') &&
+            response.headers().location !== undefined
+          )
+        },
+        { timeout: 30_000 },
+      )
+    : undefined
   if (options.toLogin) page.on('request', onRequest)
   await page.evaluate(
     ({ href, viaRouter }) => {
@@ -419,7 +432,12 @@ export async function clientNavigateTo(
   await waitForRouterAt(page, expected)
   expect(page.url(), '路由完成后的完整地址').toBe(encodeURI(expected))
   expect(appDocuments, '进应用区不应发起文档请求（应是客户端跳转）').toEqual([])
-  expect(serverFns.length, '应由服务端函数返回登录跳转').toBeGreaterThan(0)
+  const response = await loginResponse
+  expect(response?.ok(), '服务端函数的登录跳转响应').toBe(true)
+  expect(
+    new URL(response?.headers().location ?? '', target.origin).href,
+    '服务端函数返回的登录地址（完整地址）',
+  ).toBe(encodeURI(expected))
 }
 
 /** 等新文档的路由完成首次导航、停在预期地址（resolvedLocation 是最近一次完成的导航，对外地址） */
