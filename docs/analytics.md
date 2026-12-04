@@ -159,7 +159,8 @@ pvuv 同样由 `check-wrangler-envs` 校验映射格式和环境间 site ID 隔�
 
 - `/llms.txt`：由公开页面清单生成，只列默认语言，门禁校验其中链接属于本站。关闭营销站时不存在。
 - IndexNow：`INDEXNOW_KEY` 配置在 web 运行环境（Cloudflare 用 `wrangler secret put`，selfhost 写 `.env`）和生产部署的 GitHub secret，两处相同。协议要求密钥可公开访问，站点从 `/indexnow.txt` 返回；不要写进仓库。
-- 提交时机：生产发布流程暂不提交 IndexNow。每次发版全量提交站点地图会让必应收到远超网址总数的重复提交，必应建议避免批量提交，因此已停用；改为只提交每版新增和内容改过的网址后再接回发布流程。`scripts/production/submit-indexnow.mjs` 仍会提交站点地图中的全部本站地址，只在新站上线当天手动补交时使用（`INDEXNOW_KEY=... node scripts/production/submit-indexnow.mjs <站点地址>`，或 `pnpm growth:provision --only indexnow`），不要在日常发版后运行。staging 不提交。
+- 提交时机：生产发布只提交这一版新增和内容改过的网址。部署前 `scripts/production/submit-indexnow.mjs snapshot` 记下线上两站站点地图的地址与 lastmod，部署并通过冒烟后 `changed` 读取新站点地图对比，提交新增的地址和 lastmod 变了的地址。没有 lastmod 的地址只在新增时提交。候选逐个打开确认可索引：返回非 200、响应头或 meta robots 含 noindex 的不提交（东方站按族设为 noindex 的页面已移出站点地图，也由这一步兜底），所以不需要另列排除清单。普通修复发版应提交零个或个位数；每站最多 50 个，超出只提交前 50 个并在日志告警，防止误判时又全量推。日志按站写明 `indexnow: <域名> submitted N URLs (a new, b updated)` 和提交的地址。部署前快照读取失败的站点本次不提交，不退回全量。未配置密钥时跳过，失败只告警，不挡发版。staging 不提交。
+- 全量提交：`node scripts/production/submit-indexnow.mjs full <站点地址>`（或 `pnpm growth:provision --only indexnow`）提交站点地图里的全部本站地址，只用于新站上线当天补交一次。必应建议避免批量提交，日常发版后不要运行。selfhost 发布流程未接入增量提交，发版前后可手动运行 `snapshot` 与 `changed`。
 - 答案页：`features.guides` 开启后，`apps/web/content/guides/<locale>/<slug>.mdx` 自动预渲染并进入站点地图和 `llms.txt`。frontmatter 必填 `title`、`answer_summary`（置顶结论）、`faq[]`（`q`、`a`，同时生成 FAQ JSON-LD）、`kind`（`how-to` / `is-it-free` / `trends`）、`updatedAt`。示例都是占位文案，上线前替换。
 
 ## 7. Clarity（默认关闭）
