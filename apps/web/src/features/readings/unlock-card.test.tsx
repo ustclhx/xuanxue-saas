@@ -557,7 +557,7 @@ describe('积分不足时提供订阅（enable-subscriptions-daily-credits 4.3�
     expect(container.querySelectorAll('[data-testid="reading-pack"]')).toHaveLength(1)
     const plans = [...container.querySelectorAll('[data-testid="reading-plan"]')]
     expect(plans).toHaveLength(1)
-    expect(plans[0]?.textContent).toContain('Plus・每月 400 積分')
+    expect(plans[0]?.textContent).toContain('Plus · 每月 400 積分')
     expect(plans[0]?.textContent).toContain('NT$162/月')
     expect(container.textContent).toContain('每月自動續費，可隨時取消')
     await act(async () => (plans[0] as HTMLButtonElement).click())

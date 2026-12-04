@@ -15,7 +15,7 @@
   "bazi_time": "出生時間",
   "bazi_unknown_time": "不知道出生時辰",
   "bazi_place": "出生地",
-  "bazi_place_other": "其他地點（手選時區）",
+  "bazi_place_other": "其他地點（自行選擇時區）",
   "bazi_utc_offset": "時區（不含夏令時）",
   "bazi_longitude": "經度（選填，真太陽時用）",
   "bazi_true_solar": "真太陽時校正",

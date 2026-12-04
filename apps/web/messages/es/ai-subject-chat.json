@@ -30,7 +30,7 @@
   "subject_chat_context_back_app": "Volver a los chats",
   "admin_feedback_nav": "Comentarios sobre respuestas",
   "admin_feedback_title": "Comentarios sobre respuestas de IA",
-  "admin_feedback_description": "Calificaciones y comentarios sobre las respuestas de IA. Las estadísticas abarcan del {from} al {to} (UTC). El contenido de la conversación solo se muestra cuando el usuario eligió compartirlo.",
+  "admin_feedback_description": "Las estadísticas abarcan del {from} al {to} (UTC). Las conversaciones solo aparecen si el usuario decidió compartirlas.",
   "admin_feedback_by_model": "Por modelo",
   "admin_feedback_by_subject": "Por tipo de contenido",
   "admin_feedback_no_ratings": "No hay calificaciones en este periodo.",

@@ -14,7 +14,7 @@
   "account_preferences_locale": "言語",
   "account_preferences_localedefault": "既定",
   "account_preferences_timezone": "タイムゾーン",
-  "account_preferences_timezonehint": "Asia/Tokyo のようなIANA名で入力してください。空欄の場合は、ブラウザーのタイムゾーンを使います。",
+  "account_preferences_timezonehint": "例：Asia/Tokyo。空欄の場合は、ブラウザーのタイムゾーンを使います。",
   "account_preferences_usebrowsertimezone": "ブラウザーのタイムゾーンを使う",
   "account_preferences_submit": "設定を保存",
   "account_preferences_saved": "設定を保存しました。",
@@ -52,7 +52,7 @@
   "account_errors_validation_error": "入力内容に正しくない項目があります。",
   "account_errors_invalid_code": "コードが正しくありません。",
   "account_errors_invalid_two_factor_authentication": "コードが正しくありません。",
-  "account_errors_session_required": "セッションの有効期限が切れました。もう一度ログインしてください。",
+  "account_errors_session_required": "ログインの有効期限が切れました。もう一度ログインしてください。",
   "account_errors_user_banned": "アカウントは利用停止中です。",
   "account_errors_rate_limited": "試行回数が多すぎます。1分ほど待ってから、もう一度お試しください。",
   "account_errors_unknown": "問題が発生しました。もう一度お試しください。"

@@ -2,7 +2,7 @@
   "$schema": "https://inlang.com/schema/inlang-message-format",
   "tools_hub_title": "전체 도구",
   "tools_hub_groups_label": "도구 분류",
-  "tools_hub_intro_east": "만세력, 사주궁합, 타로 등 간지데이의 도구를 용도별로 모았습니다. 기본 결과는 모두 무료이며, 일부 도구는 결과 화면에서 상세 풀이를 선택할 수 있습니다.",
+  "tools_hub_intro_east": "기본 결과는 모두 무료입니다. 일부 도구는 결과 화면에서 상세 풀이를 선택할 수 있습니다.",
   "tools_hub_intro_west": "이 사이트의 무료 도구를 쓰임새별로 한 페이지에 모았습니다. 모든 도구는 무료로 결과를 보실 수 있으며, 일부 도구는 결과 화면에서 더 자세한 풀이를 따로 선택하실 수 있습니다.",
   "tools_hub_start_east": "내 명식이 궁금하다면 {main}부터 시작할 수 있습니다. 마음에 걸리는 일이 있다면 {tarot}에서 카드 세 장을 뽑고 뜻을 살펴볼 수 있습니다.",
   "tools_hub_start_west": "어디서부터 시작할지 고민되신다면, 생년월일만 있을 때는 {main}를, 한 가지 질문이 있을 때는 {tarot}를 이용하시면 됩니다.",

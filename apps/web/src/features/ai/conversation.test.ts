@@ -156,8 +156,8 @@ describe('chat errors', () => {
     expect(chatErrorCode(error)).toBe('AI_PROVIDER_NOT_CONFIGURED')
     expect(chatErrorMessage('AI_PROVIDER_NOT_CONFIGURED')).toBe(
       String(locale) === 'zh-Hant'
-        ? '伺服器尚未設定 AI 回覆，請稍後重試。'
-        : 'AI replies are not set up on this server yet. Please try later.',
+        ? 'AI 回覆暫時無法使用，請稍後重試。'
+        : 'AI replies aren’t available yet. Please try again later.',
     )
     for (const code of [
       'INSUFFICIENT_CREDITS',

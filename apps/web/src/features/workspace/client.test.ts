@@ -38,7 +38,7 @@ describe('workspace actions', () => {
     await expect(activateWorkspace({ id: 'team-id', slug: 'team' })).rejects.toThrow(
       String(locale) === 'zh-Hant'
         ? '登入已過期，請重新登入。'
-        : 'Your session has expired. Sign in again.',
+        : 'You’ve been signed out. Please sign in again.',
     )
     expect(assign).not.toHaveBeenCalled()
   })

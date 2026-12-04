@@ -1,5 +1,5 @@
 {
-  "daily_credits_granted": "Se agregaron {credits} créditos diarios a tu espacio de trabajo personal. Este mes: {daysThisMonth}/{maxDaysPerMonth} días.",
+  "daily_credits_granted": "Se sumaron {credits} créditos diarios a tu cuenta. Este mes: {daysThisMonth}/{maxDaysPerMonth} días.",
   "daily_credits_expiry": "Vencen el {expiresAt}.",
   "daily_credits_dismiss": "Cerrar",
   "daily_credits_verify": "Verifica tu correo para recibir créditos diarios",

@@ -1,6 +1,6 @@
 {
   "readings_chat_title": "この鑑定について質問する",
-  "readings_chat_note": "AIは、鑑定の内容とあなたのチャートを手がかりに回答します。お名前や出生地は使いません",
-  "readings_chat_unavailable_title": "現在、利用できるAIモデルがありません",
-  "readings_chat_unavailable_body": "鑑定の内容は、引き続きお読みいただけます。追加の質問は、いまはご利用いただけません。クレジットは購入でき、モデルが利用できるようになったら、こちらから質問できます。"
+  "readings_chat_note": "追加の質問には、鑑定と関連する結果をもとに回答し、以前に入力した質問を使うこともあります。生年月日プロフィールのお名前や出生地を自動で読み込むことはありません。",
+  "readings_chat_unavailable_title": "追加の質問は、現在ご利用いただけません",
+  "readings_chat_unavailable_body": "鑑定の内容は引き続きお読みいただけます。追加の質問は、しばらくしてからご利用ください。"
 }

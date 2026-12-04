@@ -45,7 +45,7 @@
   "billing_page_buy_pack_link": "Buy credit packs",
   "billing_page_free_credits": "Free credits",
   "billing_page_signup": "Signup bonus",
-  "billing_page_daily": "Daily credits · valid today",
+  "billing_page_daily": "Daily credits",
   "billing_page_daily_claimed": "Claimed today",
   "billing_page_daily_limit": "Monthly limit reached",
   "billing_page_daily_verify": "Verify email to claim",

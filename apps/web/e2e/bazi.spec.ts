@@ -173,7 +173,7 @@ test('韩语만세력：6 个区块顺序、진태양시提示与韩国夏令时
   // 1987-07-01 10:30 서울：关闭진태양시后只按서머타임换算为표준시 09:30
   await trueSolar.uncheck()
   await fillBirth(page, koLabels, { year: '1987', month: '7', day: '1', time: '10:30' })
-  await page.getByRole('button', { name: '즉시 만세력' }).click()
+  await page.getByRole('button', { name: '만세력 보기' }).click()
   await expect(page.locator('#shensha')).toBeVisible()
   expect(await blockIds(page)).toEqual([
     'pillars',

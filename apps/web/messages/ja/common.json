@@ -1,6 +1,6 @@
 {
   "$schema": "https://inlang.com/schema/inlang-message-format",
-  "common_site_tagline": "四柱推命・紫微斗数・タロットを、伝統的な方法に基づく鑑定とガイドで。自分を見つめ直すための参考にどうぞ。",
+  "common_site_tagline": "四柱推命・紫微斗数・タロットのツールと解説",
   "common_not_found_title": "ページが見つかりません",
   "common_not_found_eyebrow": "エラー404",
   "common_not_found_body": "アドレスが間違っているか、ページが移動した可能性があります。ツールはそのままご利用いただけます。[四柱推命](main)と[スリーカードのタロット](tarot)をお試しください。",

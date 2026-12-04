@@ -24,6 +24,6 @@
   "app_shell_sign_out_failed": "No se pudo cerrar sesión. Inténtalo de nuevo.",
   "app_shell_welcome": "Hola de nuevo, {name}",
   "app_shell_welcome_desc": "Retoma donde lo dejaste o empieza algo nuevo.",
-  "app_shell_preview_label": "Área de trabajo: panel interior, barra de iconos de 64px, accesos a mejora de plan y cuenta",
+  "app_shell_preview_label": "Barra lateral",
   "app_shell_workspace_members": "Miembros: {count}"
 }

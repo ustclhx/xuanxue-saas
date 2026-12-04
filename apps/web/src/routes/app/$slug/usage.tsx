@@ -4,6 +4,11 @@ import { useEffect, useState } from 'react'
 import { SpacePage, SpacePanel } from '../../../features/app-shell/space-frame.tsx'
 import { getCustomerUsage } from '../../../features/billing/customer.functions.ts'
 import { formatBillingDate, formatBillingDateTime } from '../../../features/billing/format.ts'
+import {
+  type CreditSource,
+  type LedgerDetail,
+  usageLabel,
+} from '../../../features/billing/ledger-detail.ts'
 import { m } from '../../../paraglide/messages.js'
 import { templateConfig } from '../../../server/template-config.ts'
 
@@ -16,8 +21,9 @@ export const Route = createFileRoute('/app/$slug/usage')({
   component: UsagePage,
 })
 
-// 批次来源、状态与流水类型是数据库枚举（packages/db/src/schema/credits.ts）；未知值原样显示
-const sourceLabels: Record<string, () => string> = {
+// 批次来源、流水说明只接收接口收窄后的已知值（features/billing/ledger-detail.ts）；
+// 状态与流水类型是数据库枚举。任何未登记、空值或与对象内建属性同名的值都显示「—」，不把内部值露给用户
+const sourceLabels: Record<CreditSource, () => string> = {
   subscription: m.billing_page_subscription,
   purchase: m.usage_page_source_purchase,
   signup: m.billing_page_signup,
@@ -25,6 +31,12 @@ const sourceLabels: Record<string, () => string> = {
   admin: m.usage_page_source_admin,
   refund: m.usage_page_source_refund,
   promo: m.usage_page_source_promo,
+}
+const detailLabels: Record<LedgerDetail, () => string> = {
+  ...sourceLabels,
+  ai_message: m.billing_usage_ref_ai_message,
+  ai_task: m.billing_usage_ref_ai_task,
+  agent_turn: m.billing_usage_ref_agent_turn,
 }
 const statusLabels: Record<string, () => string> = {
   active: m.billing_page_status_active,
@@ -41,7 +53,6 @@ const typeLabels: Record<string, () => string> = {
   debt: m.usage_page_type_debt,
   debt_repay: m.usage_page_type_debt_repay,
 }
-const label = (labels: Record<string, () => string>, value: string) => labels[value]?.() ?? value
 
 function UsagePage() {
   const initial = Route.useLoaderData()
@@ -53,12 +64,12 @@ function UsagePage() {
   useEffect(() => setReady(true), [])
   useEffect(() => setPage(initial), [initial])
   async function next(kind: 'ledger' | 'batches') {
-    const cursor = kind === 'ledger' ? page.ledger.nextCursor : page.batches?.nextCursor
-    if (!cursor) return
+    const offset = kind === 'ledger' ? page.ledger.next : page.batches?.next
+    if (offset == null) return
     setBusy(true)
     setMessage('')
     try {
-      const result = await getCustomerUsage({ data: { slug, kind, cursor, limit: 25 } })
+      const result = await getCustomerUsage({ data: { slug, kind, offset, limit: 25 } })
       setPage((old) =>
         kind === 'ledger'
           ? { ...old, ledger: result.ledger }
@@ -97,12 +108,14 @@ function UsagePage() {
                 </tr>
               </thead>
               <tbody>
-                {page.batches.items.map((batch) => (
-                  <tr key={batch.id}>
-                    <td>{label(sourceLabels, batch.source)}</td>
+                {page.batches.items.map((batch, index) => (
+                  // 接口不返回批次编号；列表只在翻页时整体追加，序号即可作为 key
+                  // biome-ignore lint/suspicious/noArrayIndexKey: 行没有稳定的对外标识
+                  <tr key={index}>
+                    <td>{usageLabel(sourceLabels, batch.source)}</td>
                     <td>{batch.amount}</td>
                     <td>{batch.remaining}</td>
-                    <td>{label(statusLabels, batch.status)}</td>
+                    <td>{usageLabel(statusLabels, batch.status)}</td>
                     <td>
                       {batch.expiresAt
                         ? formatBillingDate(batch.expiresAt)
@@ -115,7 +128,7 @@ function UsagePage() {
           </div>
           {page.batches.items.length === 0 && <p>{m.billing_usage_no_batches()}</p>}
           <Button
-            disabled={!ready || busy || !page.batches.nextCursor}
+            disabled={!ready || busy || page.batches.next == null}
             onClick={() => void next('batches')}
           >
             {m.billing_usage_older_batches()}
@@ -130,30 +143,21 @@ function UsagePage() {
                 <th>{m.billing_date()}</th>
                 <th>{m.billing_usage_type()}</th>
                 <th className="text-right">{m.billing_usage_credits()}</th>
-                <th>{m.billing_usage_reference()}</th>
-                <th>{m.billing_usage_batch()}</th>
+                <th>{m.billing_usage_ledger_detail()}</th>
               </tr>
             </thead>
             <tbody>
-              {page.ledger.items.map((item) => (
-                <tr key={item.id}>
+              {page.ledger.items.map((item, index) => (
+                // 接口不返回流水编号；每页整体替换，序号即可作为 key
+                // biome-ignore lint/suspicious/noArrayIndexKey: 行没有对外的稳定标识
+                <tr key={index}>
                   <td className="whitespace-nowrap">{formatBillingDateTime(item.createdAt)}</td>
-                  <td>{label(typeLabels, item.type)}</td>
+                  <td>{usageLabel(typeLabels, item.type)}</td>
                   <td className="text-right tabular-nums">
                     {item.delta > 0 ? '+' : ''}
                     {item.delta}
                   </td>
-                  {/* 模板 0.13.0 表格规则：长引用用小号等宽字不折行，批次编号截断、完整值放在 title */}
-                  <td className="whitespace-nowrap font-mono text-caption">
-                    {item.refType === 'daily' ? m.daily_credits_source() : item.refType}
-                    {item.refType !== 'daily' && item.refId ? ` · ${item.refId}` : ''}
-                  </td>
-                  <td
-                    className="max-w-32 truncate font-mono text-caption"
-                    title={item.grantId ?? undefined}
-                  >
-                    {item.grantId ?? '—'}
-                  </td>
+                  <td>{usageLabel(detailLabels, item.detail)}</td>
                 </tr>
               ))}
             </tbody>
@@ -161,7 +165,7 @@ function UsagePage() {
         </div>
         {page.ledger.items.length === 0 && <p>{m.billing_usage_no_activity()}</p>}
         <Button
-          disabled={!ready || busy || !page.ledger.nextCursor}
+          disabled={!ready || busy || page.ledger.next == null}
           onClick={() => void next('ledger')}
         >
           {m.billing_usage_older_activity()}

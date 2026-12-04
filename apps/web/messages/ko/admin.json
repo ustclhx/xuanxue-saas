@@ -306,7 +306,6 @@
   "admin_operations": "운영",
   "admin_metrics": "지표",
   "admin_settings": "설정",
-  "admin_key_numbers_from_the_latest_daily_summaries_and": "최신 일별 집계의 주요 지표와 각 관리 메뉴의 바로가기를 제공합니다.",
   "admin_daily_summaries_utc": "일별 집계 {from} – {to} (UTC).",
   "admin_metrics_are_unavailable_right_now_shortcuts_still_work": "현재 지표를 불러올 수 없습니다. 바로가기는 계속 사용할 수 있습니다.",
   "admin_credits_consumed": "크레딧 사용량",
