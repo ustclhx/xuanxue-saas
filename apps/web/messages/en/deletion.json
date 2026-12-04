@@ -4,8 +4,8 @@
   "deletion_team_title": "Delete team workspace",
   "deletion_account_title": "Delete account",
   "deletion_team_description": "All members will lose access immediately. Workspace content is retained for 30 days before cleanup.",
-  "deletion_account_description": "Your personal workspace will be deleted and your identity and sign-in credentials removed. Sign out and sign in again within ten minutes before deleting.",
-  "deletion_refund_notice": "Deletion cancels subscriptions immediately without issuing a refund. Review refundable payments before deleting; pending requests remain reviewable using their saved contact email.",
+  "deletion_account_description": "Your account on this site will be deleted. You’ll lose your readings, birth profiles and chats, and won’t be able to sign in again. For security, sign out and sign back in, then delete within ten minutes.",
+  "deletion_refund_notice": "Subscriptions are canceled right away upon deletion, with no automatic refund. Check for refundable payments first; refund requests still in progress will be reviewed as usual, and the result will be sent to the contact email you gave.",
   "deletion_contact_support": "contact support",
   "deletion_support_suffix": " before deleting if you need help with a payment.",
   "deletion_refund_reminder": "{eligibleCount} payments in the refund window; {pendingCount} pending requests.",
@@ -16,7 +16,7 @@
   "deletion_blocked_team_suffix": ": transfer ownership or delete this team first.",
   "deletion_submitting": "Deleting…",
   "deletion_workspace_submit": "Delete workspace",
-  "deletion_completed_cleanup_pending": "Deletion completed. Access has been removed; cached credentials are awaiting automatic cleanup.",
+  "deletion_completed_cleanup_pending": "Deleted. You no longer have access.",
   "deletion_error_unknown": "Deletion could not be completed. Please try again.",
   "deletion_signout_error": "Could not sign out. Please try again before signing in."
 }

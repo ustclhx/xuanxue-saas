@@ -49,7 +49,8 @@ export const templateSettings = {
   'credits.dailyExpiryDays': defineSetting({
     schema: z.number().int().min(1).max(365),
     default: 7,
-    description: '每日赠送积分的有效天数',
+    description:
+      '每日赠送积分的有效天数。改这里要同步改定价页「每日积分 N 天有效」文案（pricing_free_daily_expiry，测试按默认值核对）',
   }),
   'credits.dailyRequireVerifiedEmail': defineSetting({
     schema: z.boolean(),

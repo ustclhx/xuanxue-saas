@@ -94,7 +94,7 @@
   "billing_page_per_month": "/月",
   "billing_page_per_year": "/年",
   "billing_page_daily_claimed_title": "今日已领取",
-  "billing_page_daily_claimed_desc": "今日已领取 {count} 每日积分。",
+  "billing_page_daily_claimed_desc": "今天已领取 {count} 积分。",
   "billing_page_daily_limit_desc": "下个月可继续领取每日积分。",
   "billing_page_daily_verify_desc": "验证后，登录时会自动发放每日积分。",
   "billing_page_daily_claim": "领取今日积分"

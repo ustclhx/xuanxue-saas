@@ -1,6 +1,6 @@
 {
   "$schema": "https://inlang.com/schema/inlang-message-format",
-  "ui_preview_link_desc": "Internal-link blocks for public pages: breadcrumb, pagination, series previous / next, related articles and sibling list. All are real <a href> with a data-link-zone wrapper; compare with the seo-internal-linking/*.dc.html design copies.",
+  "ui_preview_link_desc": "Internal-link blocks for public pages.",
   "ui_preview_link_breadcrumb": "Breadcrumb",
   "ui_preview_link_pagination": "Pagination",
   "ui_preview_link_previous_page": "Previous",

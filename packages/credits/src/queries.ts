@@ -115,11 +115,17 @@ export async function getCreditSummary(
 export async function getCreditBatches(
   db: CreditsExecutor,
   workspaceId: string,
-  input: CreditPageInput = {},
+  input: CreditPageInput & { offset?: number } = {},
   tx?: CreditsTransaction,
 ) {
   const limit = validatePage(input)
-  const cursor = input.cursor
+  // offset 供不把批次编号交给浏览器的调用方翻页（apps/web 用量页）；与 cursor 二选一，排序相同
+  const { cursor, offset = 0 } = input
+  if (!Number.isSafeInteger(offset) || offset < 0 || (cursor && offset !== 0)) {
+    throw new RangeError(
+      'Credit batch offset must be a non-negative integer and cannot be combined with a cursor',
+    )
+  }
   const rows = await (tx ?? db)
     .select({
       item: creditGrant,
@@ -142,6 +148,7 @@ export async function getCreditBatches(
     )
     .orderBy(desc(creditGrant.createdAt), desc(creditGrant.id))
     .limit(limit + 1)
+    .offset(offset)
   const page = rows.slice(0, limit)
   const last = page.at(-1)
   return {

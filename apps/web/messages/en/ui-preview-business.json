@@ -1,7 +1,7 @@
 {
   "$schema": "https://inlang.com/schema/inlang-message-format",
   "ui_preview_biz_title": "Business components",
-  "ui_preview_biz_desc": "Display-only building blocks for AI and credits flows: data and callbacks come from the page.",
+  "ui_preview_biz_desc": "AI and credits building blocks (display only).",
   "ui_preview_biz_suggestions": "Suggested questions",
   "ui_preview_biz_follow_ups": "Follow-up questions",
   "ui_preview_biz_q1": "What are the key findings?",
@@ -45,7 +45,7 @@
   "ui_preview_biz_estimated": "Estimated cost",
   "ui_preview_biz_available": "Current balance",
   "ui_preview_biz_credits": "{count} credits",
-  "ui_preview_biz_shortfall": "{count} more credits needed. Credit packs never expire; subscriptions add credits every month.",
+  "ui_preview_biz_shortfall": "{count} more credits needed. Buy a credit pack, or subscribe for credits every month.",
   "ui_preview_biz_buy_packs": "Buy credit packs",
   "ui_preview_biz_subscribe": "Subscribe",
   "ui_preview_biz_last_action": "Last action: {action}",

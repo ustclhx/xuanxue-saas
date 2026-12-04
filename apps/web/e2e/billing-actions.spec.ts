@@ -144,7 +144,7 @@ for (const realSubmission of [true, false])
           expect(submitted.postData()).toContain(paymentId)
           await expect(page.getByText('Refund request submitted.', { exact: false })).toBeVisible()
           await expect(
-            page.getByText('No eligible payments without a pending request.'),
+            page.getByText('No payments are eligible for a refund request right now.'),
           ).toBeVisible()
           const requests = await db
             .select()

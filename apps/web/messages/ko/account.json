@@ -14,7 +14,7 @@
   "account_preferences_locale": "언어",
   "account_preferences_localedefault": "기본값",
   "account_preferences_timezone": "시간대",
-  "account_preferences_timezonehint": "Asia/Seoul과 같은 IANA 시간대 이름을 입력하세요. 비워 두면 브라우저 시간대를 사용합니다.",
+  "account_preferences_timezonehint": "예: Asia/Seoul. 비워 두면 브라우저 시간대를 사용합니다.",
   "account_preferences_usebrowsertimezone": "브라우저 시간대 사용",
   "account_preferences_submit": "설정 저장",
   "account_preferences_saved": "설정을 저장했습니다.",
@@ -52,7 +52,7 @@
   "account_errors_validation_error": "일부 입력값이 올바르지 않습니다.",
   "account_errors_invalid_code": "코드가 올바르지 않습니다.",
   "account_errors_invalid_two_factor_authentication": "코드가 올바르지 않습니다.",
-  "account_errors_session_required": "세션이 만료되었습니다. 다시 로그인해 주세요.",
+  "account_errors_session_required": "로그인이 만료되었습니다. 다시 로그인해 주세요.",
   "account_errors_user_banned": "계정이 정지되었습니다.",
   "account_errors_rate_limited": "시도 횟수가 너무 많습니다. 1분 후에 다시 시도해 주세요.",
   "account_errors_unknown": "문제가 발생했습니다. 다시 시도해 주세요."

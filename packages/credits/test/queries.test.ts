@@ -361,6 +361,33 @@ describe('credit queries on PostgreSQL', () => {
     }
   })
 
+  it('pages batches by offset in the same order as the cursor, with tied timestamps and no workspace leak', async () => {
+    for (let n = 0; n < 26; n++) await grant(db, grantInput(n + 1))
+    await grant(db, { ...grantInput(99), workspaceId: otherWs })
+    await db
+      .update(creditGrant)
+      .set({ createdAt: sql`'2026-01-01T00:00:00.123456Z'::timestamptz` })
+      .where(eq(creditGrant.workspaceId, ws))
+    const byCursor = await getCreditBatches(db, ws, { limit: 25 })
+    const first = await getCreditBatches(db, ws, { limit: 25, offset: 0 })
+    const second = await getCreditBatches(db, ws, { limit: 25, offset: 25 })
+    expect(first.items.map((i) => i.id)).toEqual(byCursor.items.map((i) => i.id))
+    expect(first.nextCursor).not.toBeNull()
+    expect(second.items).toHaveLength(1)
+    expect(second.nextCursor).toBeNull()
+    const ids = [...first.items, ...second.items].map((i) => i.id)
+    expect(new Set(ids).size).toBe(26)
+    expect(ids).toEqual([...ids].sort().reverse())
+    expect([...first.items, ...second.items].every((i) => i.workspaceId === ws)).toBe(true)
+    await expect(getCreditBatches(db, ws, { offset: -1 })).rejects.toThrow(RangeError)
+    await expect(
+      getCreditBatches(db, ws, {
+        offset: 1,
+        ...(byCursor.nextCursor ? { cursor: byCursor.nextCursor } : {}),
+      }),
+    ).rejects.toThrow(RangeError)
+  })
+
   it('member filter returns only own consumption across every page', async () => {
     await grant(db, grantInput(20))
     for (let n = 0; n < 3; n++) {

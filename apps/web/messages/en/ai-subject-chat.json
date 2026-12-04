@@ -30,7 +30,7 @@
   "subject_chat_context_back_app": "Back to chats",
   "admin_feedback_nav": "Reply feedback",
   "admin_feedback_title": "AI reply feedback",
-  "admin_feedback_description": "Ratings and comments on AI replies. Statistics cover {from} to {to} (UTC). Conversation content is shown only when the user chose to share it.",
+  "admin_feedback_description": "Statistics cover {from} to {to} (UTC). Conversations appear only if the user chose to share them.",
   "admin_feedback_by_model": "By model",
   "admin_feedback_by_subject": "By subject type",
   "admin_feedback_no_ratings": "No ratings in this period.",

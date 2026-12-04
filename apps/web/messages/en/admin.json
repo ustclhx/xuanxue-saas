@@ -310,7 +310,6 @@
   "admin_operations": "Operations",
   "admin_metrics": "Metrics",
   "admin_settings": "Settings",
-  "admin_key_numbers_from_the_latest_daily_summaries_and": "Key numbers from the latest daily summaries and shortcuts to each section.",
   "admin_daily_summaries_utc": "Daily summaries {from} – {to} (UTC).",
   "admin_metrics_are_unavailable_right_now_shortcuts_still_work": "Metrics are unavailable right now. Shortcuts still work.",
   "admin_credits_consumed": "Credits consumed",

@@ -45,7 +45,7 @@
   "billing_page_buy_pack_link": "クレジットパックを購入",
   "billing_page_free_credits": "無料クレジット",
   "billing_page_signup": "新規登録ボーナス",
-  "billing_page_daily": "デイリークレジット・本日限り有効",
+  "billing_page_daily": "デイリークレジット",
   "billing_page_daily_claimed": "本日受け取り済み",
   "billing_page_daily_limit": "今月の上限に達しました",
   "billing_page_daily_verify": "メール認証後に受け取れます",

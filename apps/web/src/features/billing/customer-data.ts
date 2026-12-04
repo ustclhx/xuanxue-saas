@@ -1,6 +1,5 @@
 import { enabledCurrency } from '@xuanxue/billing/currency'
 import {
-  type CreditPageInput,
   getCreditBalance,
   getCreditBatches,
   getCreditLedger,
@@ -18,20 +17,15 @@ import {
 import { getEntitlements } from '@xuanxue/entitlements'
 import { asc, desc, eq, sql } from 'drizzle-orm'
 import { z } from 'zod'
+import { batchStatus, creditSource, ledgerDetail, ledgerType } from './ledger-detail.ts'
 import { billingSubscriptionSummary } from './summary.ts'
 
+// 翻页只用「从第几条开始」：不把批次编号、流水编号等内部值交给浏览器（排序与 getCreditBatches / getCreditLedger 相同）
 export const creditPageSchema = z.object({
   limit: z.number().int().min(1).max(100).default(25),
-  cursor: z
-    .object({
-      createdAt: z
-        .string()
-        .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$/)
-        .refine((value) => Number.isFinite(Date.parse(value))),
-      id: z.uuid(),
-    })
-    .optional(),
+  offset: z.number().int().min(0).max(100_000).default(0),
 })
+export type UsagePageInput = { limit?: number; offset?: number }
 
 export async function customerCatalog(
   db: Database,
@@ -177,50 +171,47 @@ export async function customerUsage(
   workspaceId: string,
   userId: string,
   role: string,
-  input: CreditPageInput,
+  input: UsagePageInput,
   kind: 'ledger' | 'batches',
 ) {
   const manager = role === 'owner' || role === 'admin'
+  const limit = input.limit ?? 25
+  const first: { limit: number; offset?: number } = { limit }
+  const requested = { limit, offset: input.offset ?? 0 }
+  const ledgerPage = kind === 'ledger' ? requested : first
   const ledger = await getCreditLedger(db, workspaceId, {
-    ...(kind === 'ledger' ? input : { limit: input.limit ?? 25 }),
+    ...ledgerPage,
     ...(manager ? {} : { userId }),
   })
-  const safeLedger = {
-    ...ledger,
-    items: ledger.items.map(({ id, type, delta, grantId, refType, refId, createdAt }) => ({
-      id,
-      type,
-      delta,
-      grantId,
-      refType,
-      refId,
-      createdAt,
-    })),
-  }
+  const batchPage = kind === 'batches' ? requested : first
   const [balance, batches] = manager
     ? await Promise.all([
         getCreditBalance(db, workspaceId),
-        getCreditBatches(
-          db,
-          workspaceId,
-          kind === 'batches' ? input : { limit: input.limit ?? 25 },
-        ),
+        getCreditBatches(db, workspaceId, batchPage),
       ])
     : [null, null]
+  // 只返回页面需要的已知值（ledger-detail.ts）：不返回流水与批次编号、内部引用、未登记的类型与状态
   return {
-    ledger: safeLedger,
+    ledger: {
+      items: ledger.items.map(({ type, delta, refType, createdAt }) => ({
+        type: ledgerType(type),
+        delta,
+        detail: ledgerDetail(refType),
+        createdAt,
+      })),
+      next: ledger.nextCursor ? (ledgerPage.offset ?? 0) + ledger.items.length : null,
+    },
     balance,
     batches: batches
       ? {
-          ...batches,
-          items: batches.items.map(({ id, source, amount, remaining, status, expiresAt }) => ({
-            id,
-            source,
+          items: batches.items.map(({ source, amount, remaining, status, expiresAt }) => ({
+            source: creditSource(source),
             amount,
             remaining,
-            status,
+            status: batchStatus(status),
             expiresAt,
           })),
+          next: batches.nextCursor ? (batchPage.offset ?? 0) + batches.items.length : null,
         }
       : null,
   }
