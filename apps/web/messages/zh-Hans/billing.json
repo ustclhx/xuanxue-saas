@@ -26,7 +26,7 @@
   "billing_next_billing": "下次计费：{date}",
   "billing_resume_subscription": "恢复订阅",
   "billing_cancel_at_period_end": "于本期结束时取消",
-  "billing_open_portal": "打开计费管理入口",
+  "billing_open_portal": "打开账单管理入口",
   "billing_choose_plan_or_pack": "选择套餐或积分包",
   "billing_payment_method": "付款方式",
   "billing_buy_pack": "购买 {name} · {amount}",

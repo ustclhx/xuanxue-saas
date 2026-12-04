@@ -31,10 +31,10 @@
   "conversation_error_not_found": "此對話已不可用。",
   "conversation_error_unknown": "無法更新對話，請重試。",
   "billing_error_readonly": "此空間為只讀。",
-  "billing_error_owner": "僅空間所有者可以管理計費。",
+  "billing_error_owner": "僅空間所有者可以管理帳單。",
   "billing_error_unavailable": "此付款選項不可用。",
   "billing_error_changed": "訂閱已變更，請重新整理頁面並確認選擇。",
-  "billing_error_unknown": "無法更新計費資訊，請重試。",
+  "billing_error_unknown": "無法更新帳單資訊，請重試。",
   "refund_error_pending": "此付款已有待處理的退款申請。",
   "refund_error_reload": "無法申請退款，請重新整理頁面後重試。",
   "refund_error_unknown": "無法申請退款，請重試。"
