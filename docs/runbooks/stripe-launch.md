@@ -34,7 +34,7 @@ PayPal 保留，步骤见 [paypal-launch](paypal-launch.md)。
 | 成功 / 取消回跳 | ganjiday.com | arcanumber.com |
 
 - 订单与积分归属只认 Checkout 元数据中的 `workspaceId` / `userId` / `planPriceId`（UUID，服务端生成）；`site` 只用于 Stripe 后台对账，不参与归属。回调列表的站点列由空间推出（`webhook-attribution.ts`）。
-- 本地化商品：`plan_price.providerPriceId` 只记录规范（英文）价格，西方站与订阅照旧使用。积分包另为 zh-Hant / zh-Hans / ko 各建一个 Product（ID `xuanxue_plan_<planId 去横线>_<zh_hant|zh_hans|ko>`，名称与说明如 `入門包`、`50 積分`）和同金额 Price（`lookup_key` 为 `xuanxue_<planPriceId>_<语言>`，元数据含 `planPriceId`、`canonicalPriceId`、`locale`）。译名表在 `packages/billing/src/stripe/localized.ts`，对应 `apps/web/messages/*/marketing.json` 的积分包文案，改文案需两处同步。
+- 本地化商品：`plan_price.providerPriceId` 只记录规范（英文）价格，西方站与订阅照旧使用。积分包另为 zh-Hant / zh-Hans / ko / ja 各建一个 Product（ID `xuanxue_plan_<planId 去横线>_<zh_hant|zh_hans|ko|ja>`，名称与说明如 `入門包`、`50 積分`）和同金额 Price（`lookup_key` 为 `xuanxue_<planPriceId>_<语言>`，元数据含 `planPriceId`、`canonicalPriceId`、`locale`）。译名表在 `packages/billing/src/stripe/localized.ts`，对应 `apps/web/messages/*/marketing.json` 的积分包文案，改文案需两处同步。
 - 东方站 Checkout 按语言用 `lookup_key` 查本地化价格，核对 `planPriceId`、`canonicalPriceId`、金额与币种后作为商品行；查不到或不一致时回退到规范价格（英文商品名），不阻断付款，因此先部署代码、后跑映射也安全。订单快照把本地化价格还原为规范价格 ID，入账与对账只看到规范价格。
 - 页头名称之外，Stripe 收据、条款与卡账单前缀仍显示账户的公开商家名（第 4 节）。
 
@@ -84,10 +84,10 @@ charge.dispute.created
    BILLING_SYNC_DATABASE_CONFIRM=<库名> BILLING_SYNC_CONFIRM=stripe-live pnpm billing:sync-stripe-live
    ```
 
-   生产库需已跑过 `billing:seed`（Stripe 占位行）。只有写入时才要求 `sk_live_` / `rk_live_` 密钥。重跑幂等：已映射的规范价格与已存在的本地化价格只核对金额、币种与元数据，不一致即报错、不改指向；在已映射的库上重跑会补建缺少的本地化商品与价格（不写库）。本地还是占位的价格先按查找键 `xuanxue_plan_price_<plan_price.id>`、再按商品与本地标识找回 Stripe 上已建的价格，不会多建；找到多条时命令停下并打印处理步骤。Stripe 上已归档的价格不会被重新标为可售，命令会提示。细节见[计费文档「本站订阅 plus / premium」一节的同步重跑与查找键](../05-billing.md)。
+   生产库需已跑过 `billing:seed`（Stripe 占位行）。只有写入时才要求 `sk_live_` / `rk_live_` 密钥。重跑幂等：已映射的规范价格与已存在的本地化价格只核对金额、币种与元数据，不一致即报错、不改指向；在已映射的库上重跑会补建缺少的本地化商品与价格（不写库）。本地还是占位的价格按查找键 `xuanxue_plan_price_<plan_price.id>` 与「商品 + 本地标识」两种查法合并找回 Stripe 上已建的价格（在售与已归档都查），不会多建；合并后多于一条时命令停下并打印处理步骤。本地化变体（四种语言含日文）同样两种查法合并：没有查找键的旧变体保留原编号、不建副本，命令提示在 Stripe 后台核对后补键 `xuanxue_<plan_price.id>_<语言>`。Stripe 上已归档的价格不会被重新标为可售：先完成本地停用与提示，再处理并报告变体异常。演练只打印 `price_` 格式的编号，输出另经连接信息遮挡（含口令里的单引号）。细节见[计费文档「本站订阅 plus / premium」一节的同步重跑与查找键](../05-billing.md)。
    **多币种价格（change `localize-checkout-currency`）**：价目表 `packages/billing/src/price-table.ts` 为每个积分包另有
-   TWD / KRW 金额。`billing:seed` 为它们各建一行 Stripe 占位价格（`unsynced:stripe:…`、停用），PayPal 只有 USD 行。
-   上述同一条命令负责创建：TWD Price 挂在 `zh-Hant` 本地化商品上、KRW Price 挂在 `ko` 本地化商品上，元数据含
+   TWD / KRW / JPY 金额。`billing:seed` 为它们各建一行 Stripe 占位价格（`unsynced:stripe:…`、停用），PayPal 只有 USD 行。
+   上述同一条命令负责创建：TWD Price 挂在 `zh-Hant` 本地化商品上、KRW Price 挂在 `ko` 本地化商品上、JPY Price 挂在 `ja` 本地化商品上（套餐没有译名时挂规范商品），元数据含
    `planPriceId` 与 `currency`，Price ID 直接写回对应的 `plan_price` 行并启用（结账不经 `lookup_key` 还原；它的查找键 `xuanxue_plan_price_<plan_price.id>` 只用于同步找回）。
 
    - 部署顺序：先部署币种感知的 web 与 jobs，再 `billing:seed`（新行停用，页面与结账仍为 USD），最后演练并写入。

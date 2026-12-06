@@ -388,23 +388,23 @@ export async function syncCatalog(
           warn(
             `${provider.id} price ${remote.providerPriceId} for ${example.key} ${intended.currency} ${intended.amount} is archived on the provider; local price stays inactive. Reactivate it in the provider dashboard (or replace the catalog price) before selling.`,
           )
-        if (price.providerPriceId === remote.providerPriceId && price.active === sellable) {
-          synced++
-          continue
-        }
-        const updated = await db
-          .update(planPrice)
-          .set({ providerPriceId: remote.providerPriceId, active: sellable })
-          .where(
-            and(eq(planPrice.id, price.id), eq(planPrice.providerPriceId, price.providerPriceId)),
-          )
-          .returning()
-        if (!updated.length) {
-          const [current] = await db.select().from(planPrice).where(eq(planPrice.id, price.id))
-          if (current?.providerPriceId !== remote.providerPriceId)
-            throw new Error('Concurrent catalog mapping changed')
+        if (price.providerPriceId !== remote.providerPriceId || price.active !== sellable) {
+          const updated = await db
+            .update(planPrice)
+            .set({ providerPriceId: remote.providerPriceId, active: sellable })
+            .where(
+              and(eq(planPrice.id, price.id), eq(planPrice.providerPriceId, price.providerPriceId)),
+            )
+            .returning()
+          if (!updated.length) {
+            const [current] = await db.select().from(planPrice).where(eq(planPrice.id, price.id))
+            if (current?.providerPriceId !== remote.providerPriceId)
+              throw new Error('Concurrent catalog mapping changed')
+          }
         }
         synced++
+        // 本地写回、停用与提示完成后才处理附属变体：变体异常照常抛出，但不挡住上面的状态
+        if (remote.completeVariants) for (const line of await remote.completeVariants()) warn(line)
       }
       // 同一套餐、同一平台下不在当前目录中的启用价格（旧金额）停止售卖，避免新旧价格同时在售
       const stale = await db

@@ -123,16 +123,20 @@ function walkEntries(
 export function redactConnectionText(text: string): string {
   // 与本机只读查库脚本的 redact 一致：一律不区分大小写，参数名的等号两边可有空格；
   // 「用户名:口令@主机」不限口令长度（必须带 @ 和主机，12:30、时间戳、URL 端口不会被误遮）
-  return text
-    .replace(/postgres(?:ql)?:\/\/[^\s"']*/gi, REDACTED)
-    .replace(/(password\s*=\s*)[^\s&"']*/gi, `$1${REDACTED}`)
-    .replace(/(pgpassword\s*=\s*)\S*/gi, `$1${REDACTED}`)
-    .replace(/[A-Za-z0-9_.-]+:[^@\s/]+@[A-Za-z0-9.-]+/g, REDACTED)
-    .replace(
-      /connection to server at "[^"]*" \([^)]*\), port \d+ failed: /gi,
-      'connection failed: ',
-    )
-    .replace(/(host(?:addr)?\s*=\s*)\S*/gi, `$1${REDACTED}`)
+  return (
+    text
+      // 连接串一直遮到空白或双引号：单引号是合法的口令字符，不能截断（URL 解析器也接受）
+      .replace(/postgres(?:ql)?:\/\/[^\s"]*/gi, REDACTED)
+      // 值可带单 / 双引号（libpq 关键字格式 password='…'），引号内整体遮挡
+      .replace(/(password\s*=\s*)(?:'[^']*'?|"[^"]*"?|[^\s&"']*)/gi, `$1${REDACTED}`)
+      .replace(/(pgpassword\s*=\s*)\S*/gi, `$1${REDACTED}`)
+      .replace(/[A-Za-z0-9_.-]+:[^@\s/]+@[A-Za-z0-9.-]+/g, REDACTED)
+      .replace(
+        /connection to server at "[^"]*" \([^)]*\), port \d+ failed: /gi,
+        'connection failed: ',
+      )
+      .replace(/(host(?:addr)?\s*=\s*)\S*/gi, `$1${REDACTED}`)
+  )
 }
 
 type ConsoleMethod = 'log' | 'info' | 'warn' | 'error' | 'debug'

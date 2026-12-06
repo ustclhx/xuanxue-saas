@@ -8,6 +8,7 @@ import {
   type CheckoutInput,
   type PaymentProvider,
   type PlanSyncInput,
+  type PlanSyncResult,
   type RefundInput,
 } from '../provider.ts'
 import {
@@ -512,15 +513,15 @@ function assertSamePrice(
 }
 
 /**
- * 在售与已归档的价格都要查（两种状态分别查，与模板 #635 一致），逐页查完；
- * 收集到两条匹配就停，交给调用方判定冲突。
+ * 在售与已归档的价格都要查（两种状态分别显式查，与模板 #635 一致），逐页查完；
+ * 匹配项按远端编号并入 found（去重），收集到两条不同价格就停，交给调用方判定冲突。
  */
-async function matchingPrices(
+async function collectPrices(
   stripe: Stripe,
   params: Stripe.PriceListParams,
   match: (price: Stripe.Price) => boolean,
-): Promise<Stripe.Price[]> {
-  const found: Stripe.Price[] = []
+  found: Map<string, Stripe.Price>,
+): Promise<void> {
   for (const active of [true, false]) {
     let startingAfter: string | undefined
     for (;;) {
@@ -532,50 +533,58 @@ async function matchingPrices(
       })
       for (const price of page.data) {
         if (!match(price)) continue
-        found.push(price)
-        if (found.length > 1) return found
+        found.set(price.id, price)
+        if (found.size > 1) return
       }
       const last = page.data.at(-1)
       if (!page.has_more || !last) break
       startingAfter = last.id
     }
   }
-  return found
+}
+
+/**
+ * 找回远端已建的价格：按查找键与按确定商品 + 本地标识元数据两种查法都查，结果按远端编号合并去重；
+ * 在售与已归档都算。合并后多于一条时停下让人核对（不静默选一条）。
+ */
+async function findExistingPrice(
+  stripe: Stripe,
+  input: PlanSyncInput,
+  query: { lookupKey: string; product: string; match: (price: Stripe.Price) => boolean },
+): Promise<Stripe.Price | null> {
+  const found = new Map<string, Stripe.Price>()
+  await collectPrices(stripe, { lookup_keys: [query.lookupKey] }, () => true, found)
+  if (found.size <= 1)
+    await collectPrices(
+      stripe,
+      { product: query.product },
+      (price) => price.metadata.planId === input.plan.id && query.match(price),
+      found,
+    )
+  if (found.size > 1)
+    throw new CatalogMappingConflictError({
+      provider: 'stripe',
+      planPriceId: input.price.id,
+      container: query.product,
+      candidates: [...found.keys()],
+    })
+  return found.values().next().value ?? null
 }
 
 /**
  * 本地还是占位时找回远端已建的价格（Stripe 已建好、本地回写没提交，且幂等记录可能已过期）：
- * 先按查找键找；没有查找键的旧价格按确定的商品和本地标识元数据找。在售与已归档都算，
- * 找到已归档的保留原编号（调用方据 active=false 让本地保持停用）；多个候选时停下让人核对。
+ * 查找键与商品元数据两种查法合并；找到已归档的保留原编号（调用方据 active=false 让本地保持停用）。
  */
 async function findCreatedPrice(
   stripe: Stripe,
   input: PlanSyncInput,
   expected: { product: string; currencyMetadata?: string },
 ): Promise<SyncedPrice | null> {
-  const conflict = (candidates: Stripe.Price[]) =>
-    new CatalogMappingConflictError({
-      provider: 'stripe',
-      planPriceId: input.price.id,
-      container: expected.product,
-      candidates: candidates.map((price) => price.id),
-    })
-  const keyed = await matchingPrices(
-    stripe,
-    { lookup_keys: [stripeLookupKey(input.price.id)] },
-    () => true,
-  )
-  if (keyed.length > 1) throw conflict(keyed)
-  const candidates = keyed.length
-    ? keyed
-    : await matchingPrices(
-        stripe,
-        { product: expected.product },
-        (price) =>
-          price.metadata.planPriceId === input.price.id && price.metadata.planId === input.plan.id,
-      )
-  if (candidates.length > 1) throw conflict(candidates)
-  const [candidate] = candidates
+  const candidate = await findExistingPrice(stripe, input, {
+    lookupKey: stripeLookupKey(input.price.id),
+    product: expected.product,
+    match: (price) => price.metadata.planPriceId === input.price.id,
+  })
   if (!candidate) return null
   assertSamePrice(candidate, input, expected)
   return { id: candidate.id, active: candidate.active }
@@ -610,17 +619,18 @@ async function syncCanonicalPrice(stripe: Stripe, input: PlanSyncInput): Promise
 }
 
 /**
- * 为积分包补齐各非英文语言的本地化 Product + Price（金额与规范价格相同）。
- * 按确定的商品 ID 与 lookup_key 幂等：已存在的价格（在售或已归档）只核对，不一致即报错，绝不改指向；
- * 规范价格在 Stripe 上已归档时不补建缺少的变体（本地规范价格保持停用，结账用不到）。
- * 本地仍只记录规范价格，订阅价格不受影响。
+ * 为积分包补齐各非英文语言的本地化 Product + Price（金额与规范价格相同），返回给执行人的提示。
+ * 已有变体按查找键与本地化商品 + 元数据（planId、planPriceId、locale）两种查法合并找回，在售与已归档都查：
+ * 只核对（含 canonicalPriceId），不一致即报错，绝不改指向；没有查找键的旧变体保留原编号并提示人工补键，
+ * 不建副本、不转走查找键；多个候选时停下让人核对。规范价格已归档时不补建缺少的变体。
+ * 本地仍只记录规范价格，订阅价格不受影响。由同步在写回规范价格之后调用。
  */
 async function syncLocalizedPackPrices(
   stripe: Stripe,
   input: PlanSyncInput,
   canonical: SyncedPrice,
-): Promise<void> {
-  if (input.plan.type !== 'credit_pack' || input.price.interval !== null) return
+): Promise<string[]> {
+  const warnings: string[] = []
   const canonicalPriceId = canonical.id
   const currency = input.price.currency.toLowerCase()
   for (const locale of LOCALIZED_PACK_LOCALES) {
@@ -631,12 +641,15 @@ async function syncLocalizedPackPrices(
       ? await ensureLocalizedProduct(stripe, input, locale, name)
       : localizedProductId(input.plan.id, locale)
     const lookupKey = localizedLookupKey(input.price.id, locale)
-    // 不按 active 过滤：停用的同 key 价格也必须被发现，避免重复创建或静默改指向
-    const found = await stripe.prices.list({ lookup_keys: [lookupKey], limit: 1 })
-    const existing = found.data[0]
+    const existing = await findExistingPrice(stripe, input, {
+      lookupKey,
+      product: productId,
+      match: (price) =>
+        price.metadata.planPriceId === input.price.id && price.metadata.locale === locale,
+    })
     if (existing) {
       if (
-        existing.product !== productId ||
+        objectId(existing.product) !== productId ||
         existing.type !== 'one_time' ||
         existing.unit_amount !== input.price.amount ||
         existing.currency !== currency ||
@@ -647,6 +660,14 @@ async function syncLocalizedPackPrices(
       ) {
         throw new Error('Localized Stripe price does not match the canonical price')
       }
+      if (existing.lookup_key !== lookupKey)
+        warnings.push(
+          `stripe localized price ${existing.id} (${locale}) has no lookup key; kept as is and Checkout falls back to the English product. Verify it in the Stripe dashboard, then set its lookup key to ${lookupKey}.`,
+        )
+      else if (!existing.active)
+        warnings.push(
+          `stripe localized price ${existing.id} (${locale}) is archived; Checkout falls back to the English product until it is reactivated.`,
+        )
       continue
     }
     if (!canonical.active) continue
@@ -667,12 +688,14 @@ async function syncLocalizedPackPrices(
       requestOptions(`${input.idempotencyKey}:${locale}`),
     )
   }
+  return warnings
 }
 
 /**
  * TWD / KRW / JPY 价格行（localize-checkout-currency D1）：每行对应 Stripe 上一个独立 Price，挂在该币种所服务语言的
  * 本地化商品上（套餐有译名时，含订阅 plus / premium；没有译名的套餐挂规范商品）。本地 plan_price 直接记录该 Price，
  * 结账不经 lookup_key 还原；查找键只用于同步找回已建的价格。已映射的 Price 只核对，不一致即报错，绝不改价或改指向。
+ * 每行是独立的 plan_price，由同步逐行写回，不依赖规范价格的结果。
  */
 async function syncLocalCurrencyPrice(stripe: Stripe, input: PlanSyncInput): Promise<SyncedPrice> {
   const currency = enabledCurrency(input.price.currency)
@@ -710,7 +733,10 @@ async function syncLocalCurrencyPrice(stripe: Stripe, input: PlanSyncInput): Pro
   return { id: price.id, active: price.active }
 }
 
-export async function syncStripePlan(stripe: Stripe, input: PlanSyncInput) {
+export async function syncStripePlan(
+  stripe: Stripe,
+  input: PlanSyncInput,
+): Promise<PlanSyncResult> {
   requestOptions(input.idempotencyKey)
   if ((input.plan.type === 'subscription') !== (input.price.interval !== null)) {
     throw new Error('Plan type must match the price interval')
@@ -720,8 +746,10 @@ export async function syncStripePlan(stripe: Stripe, input: PlanSyncInput) {
     return { providerPriceId: local.id, active: local.active }
   }
   const canonical = await syncCanonicalPrice(stripe, input)
-  await syncLocalizedPackPrices(stripe, input, canonical)
-  return { providerPriceId: canonical.id, active: canonical.active }
+  const result = { providerPriceId: canonical.id, active: canonical.active }
+  // 本地化变体在同步写回规范价格（含停用与提示）之后再处理，变体异常不挡住规范价格的状态
+  if (input.plan.type !== 'credit_pack' || input.price.interval !== null) return result
+  return { ...result, completeVariants: () => syncLocalizedPackPrices(stripe, input, canonical) }
 }
 
 /** Compose these operations with retrieval and verification in the next adapter slice. */

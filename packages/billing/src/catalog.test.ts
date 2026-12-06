@@ -251,6 +251,55 @@ describe('offline catalog', () => {
     expect(warnings).toHaveLength(2)
   })
 
+  it('规范价格已归档且变体异常：先完成本地停用与提示，再抛出变体异常', async () => {
+    const state = memoryDb()
+    await seedCatalog(state.db)
+    await syncCatalog(state.db, [provider('stripe')], () => {})
+    const pack = state.prices.find(
+      (p) => p.provider === 'stripe' && p.currency === 'USD' && p.interval === null,
+    )
+    if (!pack?.active) throw new Error('missing active stripe USD pack price')
+    const mapped = pack.providerPriceId
+    const events: string[] = []
+    const stripe = {
+      id: 'stripe',
+      syncPlan: vi.fn(async (input: PlanSyncInput) => ({
+        providerPriceId: input.providerPriceId ?? `stripe:${input.price.id}`,
+        active: input.price.id !== pack.id,
+        ...(input.price.id === pack.id
+          ? {
+              completeVariants: async () => {
+                events.push(`variants:${pack.active}`)
+                throw new Error('Localized Stripe price does not match the canonical price')
+              },
+            }
+          : {}),
+      })),
+    } as unknown as PaymentProvider
+    await expect(
+      syncCatalog(state.db, [stripe], (message) => events.push(`warn:${message}`)),
+    ).rejects.toThrow('Localized Stripe price')
+    expect(pack).toMatchObject({ providerPriceId: mapped, active: false })
+    expect(events).toEqual([expect.stringMatching(/^warn:.*archived/), 'variants:false'])
+  })
+
+  it('变体同步的提示交给执行人', async () => {
+    const state = memoryDb()
+    await seedCatalog(state.db)
+    const stripe = {
+      id: 'stripe',
+      syncPlan: vi.fn(async (input: PlanSyncInput) => ({
+        providerPriceId: input.providerPriceId ?? `stripe:${input.price.id}`,
+        active: true,
+        completeVariants: async () => [`variant note ${input.price.id}`],
+      })),
+    } as unknown as PaymentProvider
+    const warnings: string[] = []
+    await syncCatalog(state.db, [stripe], (message) => warnings.push(message))
+    expect(warnings).toHaveLength(16)
+    expect(state.prices.filter((p) => p.provider === 'stripe' && p.active)).toHaveLength(16)
+  })
+
   it('候选冲突：补上目录项后原样抛出，这一项不回写、保持停用', async () => {
     const state = memoryDb()
     await seedCatalog(state.db)

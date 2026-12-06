@@ -6,6 +6,7 @@ import {
   CatalogMappingConflictError,
   type CheckoutInput,
   type PlanSyncInput,
+  type PlanSyncResult,
   type RefundInput,
 } from '../provider.ts'
 import { createStripeClient, STRIPE_API_VERSION } from './client.ts'
@@ -814,6 +815,7 @@ describe('Stripe refunds and immutable plan prices', () => {
       price: { ...price, interval: null, amount: 199 },
       idempotencyKey: 'catalog:stripe:pack',
     }
+    const mapped = { ...packSync, providerPriceId: 'price_current' }
     const canonical = {
       id: 'price_current',
       active: true,
@@ -829,16 +831,42 @@ describe('Stripe refunds and immutable plan prices', () => {
         error: { type: 'invalid_request_error', code: 'resource_missing', message: 'Missing' },
       },
     }
-    const list = (data: unknown[]) => ({ object: 'list', data, has_more: false, url: '/v1/prices' })
     const remoteLocalized = (locale: string, slug: string) => ({
       id: `price_${slug}`,
       object: 'price',
       type: 'one_time',
+      active: true,
+      lookup_key: `xuanxue_${planPriceId}_${slug}`,
       product: `xuanxue_plan_${hex}_${slug}`,
       unit_amount: 199,
       currency: 'usd',
       metadata: { planId, planPriceId, canonicalPriceId: 'price_current', locale },
     })
+    const productExists = (locale: string, slug: string): MockReply => ({
+      method: 'GET',
+      path: `/v1/products/xuanxue_plan_${hex}_${slug}`,
+      body: { id: `xuanxue_plan_${hex}_${slug}`, metadata: { planId, locale } },
+    })
+    /** 查找键（在售、已归档）与本地化商品扫描（在售、已归档）各一页；variant 出现在对应状态的页里 */
+    const variantPages = (variant?: {
+      active: boolean
+      lookup_key: string | null
+      [field: string]: unknown
+    }) => {
+      const where = (active: boolean): unknown[] =>
+        variant && variant.active === active ? [variant] : []
+      const keyed = (active: boolean) => (variant?.lookup_key ? where(active) : [])
+      return [page(keyed(true)), page(keyed(false)), page(where(true)), page(where(false))]
+    }
+    /** 一次完整同步：规范价格写回后再处理变体（与 syncCatalog 的顺序相同） */
+    async function syncAll(
+      operations: { syncPlan: (input: PlanSyncInput) => Promise<PlanSyncResult> },
+      input: PlanSyncInput,
+    ) {
+      const result = await operations.syncPlan(input)
+      const warnings = (await result.completeVariants?.()) ?? []
+      return { providerPriceId: result.providerPriceId, active: result.active, warnings }
+    }
 
     it('creates one localized product and price per east locale beside a new canonical price', async () => {
       const mock = mockStripe([
@@ -848,16 +876,20 @@ describe('Stripe refunds and immutable plan prices', () => {
         ...locales.flatMap(([, slug]) => [
           { method: 'GET', path: `/v1/products/xuanxue_plan_${hex}_${slug}`, ...missing },
           { method: 'POST', path: '/v1/products', body: { id: `xuanxue_plan_${hex}_${slug}` } },
-          { method: 'GET', path: '/v1/prices', body: list([]) },
+          ...variantPages(),
           { method: 'POST', path: '/v1/prices', body: { id: `price_${slug}` } },
         ]),
       ])
-      expect(await mock.operations.syncPlan(packSync)).toEqual({
+      expect(await syncAll(mock.operations, packSync)).toEqual({
         providerPriceId: 'price_current',
         active: true,
+        warnings: [],
       })
       locales.forEach(([locale, slug, name, description], index) => {
-        const [, product, , created] = mock.requests.slice(6 + index * 4, 10 + index * 4)
+        const group = mock.requests.slice(6 + index * 7, 13 + index * 7)
+        const [, product, keyed, , scanned, , created] = group
+        expect(keyed?.query.get('lookup_keys[0]')).toBe(`xuanxue_${planPriceId}_${slug}`)
+        expect(scanned?.query.get('product')).toBe(`xuanxue_plan_${hex}_${slug}`)
         expect(product?.body.get('id')).toBe(`xuanxue_plan_${hex}_${slug}`)
         expect(product?.body.get('name')).toBe(name)
         expect(product?.body.get('description')).toBe(description)
@@ -867,6 +899,7 @@ describe('Stripe refunds and immutable plan prices', () => {
         expect(created?.body.get('unit_amount')).toBe('199')
         expect(created?.body.get('currency')).toBe('usd')
         expect(created?.body.get('lookup_key')).toBe(`xuanxue_${planPriceId}_${slug}`)
+        expect(created?.body.has('transfer_lookup_key')).toBe(false)
         expect(created?.body.get('metadata[planPriceId]')).toBe(planPriceId)
         expect(created?.body.get('metadata[canonicalPriceId]')).toBe('price_current')
         expect(created?.body.get('metadata[locale]')).toBe(locale)
@@ -876,22 +909,36 @@ describe('Stripe refunds and immutable plan prices', () => {
       mock.complete()
     })
 
+    it('variants are synced only when the caller completes them after recording the canonical price', async () => {
+      const mock = mockStripe([
+        { method: 'GET', path: '/v1/prices/price_current', body: canonical },
+      ])
+      const result = await mock.operations.syncPlan(mapped)
+      expect(result).toMatchObject({ providerPriceId: 'price_current', active: true })
+      expect(typeof result.completeVariants).toBe('function')
+      mock.complete()
+    })
+
     it('verifies existing localized prices on rerun without creating anything', async () => {
       const mock = mockStripe([
         { method: 'GET', path: '/v1/prices/price_current', body: canonical },
         ...locales.flatMap(([locale, slug]) => [
-          {
-            method: 'GET',
-            path: `/v1/products/xuanxue_plan_${hex}_${slug}`,
-            body: { id: `xuanxue_plan_${hex}_${slug}`, metadata: { planId, locale } },
-          },
-          { method: 'GET', path: '/v1/prices', body: list([remoteLocalized(locale, slug)]) },
+          productExists(locale, slug),
+          ...variantPages(remoteLocalized(locale, slug)),
         ]),
       ])
-      expect(
-        await mock.operations.syncPlan({ ...packSync, providerPriceId: 'price_current' }),
-      ).toEqual({ providerPriceId: 'price_current', active: true })
+      expect(await syncAll(mock.operations, mapped)).toEqual({
+        providerPriceId: 'price_current',
+        active: true,
+        warnings: [],
+      })
       expect(mock.requests.every((request) => request.method === 'GET')).toBe(true)
+      expect(mock.requests.slice(2, 6).map((r) => r.query.get('active'))).toEqual([
+        'true',
+        'false',
+        'true',
+        'false',
+      ])
       mock.complete()
     })
 
@@ -900,60 +947,122 @@ describe('Stripe refunds and immutable plan prices', () => {
         { method: 'GET', path: '/v1/prices/price_current', body: canonical },
         { method: 'GET', path: `/v1/products/xuanxue_plan_${hex}_zh_hant`, ...missing },
         { method: 'POST', path: '/v1/products', body: { id: `xuanxue_plan_${hex}_zh_hant` } },
-        { method: 'GET', path: '/v1/prices', body: list([]) },
+        ...variantPages(),
         { method: 'POST', path: '/v1/prices', body: { id: 'price_zh_hant' } },
-        ...locales.slice(1).flatMap(([locale, slug]) => [
-          {
-            method: 'GET',
-            path: `/v1/products/xuanxue_plan_${hex}_${slug}`,
-            body: { id: `xuanxue_plan_${hex}_${slug}`, metadata: { planId, locale } },
-          },
-          { method: 'GET', path: '/v1/prices', body: list([remoteLocalized(locale, slug)]) },
-        ]),
+        ...locales
+          .slice(1)
+          .flatMap(([locale, slug]) => [
+            productExists(locale, slug),
+            ...variantPages(remoteLocalized(locale, slug)),
+          ]),
       ])
-      await mock.operations.syncPlan({ ...packSync, providerPriceId: 'price_current' })
-      expect(mock.requests[4]?.body.get('metadata[canonicalPriceId]')).toBe('price_current')
+      await syncAll(mock.operations, mapped)
+      expect(mock.requests[7]?.body.get('metadata[canonicalPriceId]')).toBe('price_current')
+      mock.complete()
+    })
+
+    it('已归档且带查找键的变体：视为已有，不新建，提示结账回退英文商品', async () => {
+      const archived = { ...remoteLocalized('zh-Hant', 'zh_hant'), active: false }
+      const mock = mockStripe([
+        { method: 'GET', path: '/v1/prices/price_current', body: canonical },
+        productExists('zh-Hant', 'zh_hant'),
+        ...variantPages(archived),
+        ...locales
+          .slice(1)
+          .flatMap(([locale, slug]) => [
+            productExists(locale, slug),
+            ...variantPages(remoteLocalized(locale, slug)),
+          ]),
+      ])
+      const result = await syncAll(mock.operations, mapped)
+      expect(mock.requests.every((request) => request.method === 'GET')).toBe(true)
+      expect(result.warnings).toEqual([
+        expect.stringContaining('price_zh_hant (zh-Hant) is archived'),
+      ])
+      mock.complete()
+    })
+
+    it('没有查找键的旧变体：按本地化商品与元数据认出，保留原编号并提示补键，不建副本、不转走查找键', async () => {
+      const unkeyed = { ...remoteLocalized('zh-Hant', 'zh_hant'), lookup_key: null }
+      const mock = mockStripe([
+        { method: 'GET', path: '/v1/prices/price_current', body: canonical },
+        productExists('zh-Hant', 'zh_hant'),
+        ...variantPages(unkeyed),
+        ...locales
+          .slice(1)
+          .flatMap(([locale, slug]) => [
+            productExists(locale, slug),
+            ...variantPages(remoteLocalized(locale, slug)),
+          ]),
+      ])
+      const result = await syncAll(mock.operations, mapped)
+      expect(mock.requests.every((request) => request.method === 'GET')).toBe(true)
+      expect(result.warnings).toHaveLength(1)
+      expect(result.warnings[0]).toContain('price_zh_hant (zh-Hant) has no lookup key')
+      expect(result.warnings[0]).toContain(`xuanxue_${planPriceId}_zh_hant`)
+      mock.complete()
+    })
+
+    it('有键变体与无键旧变体同时存在：停下给冲突提示，不静默选一条', async () => {
+      const keyed = remoteLocalized('zh-Hant', 'zh_hant')
+      const unkeyed = { ...keyed, id: 'price_zh_hant_old', lookup_key: null, active: false }
+      const mock = mockStripe([
+        { method: 'GET', path: '/v1/prices/price_current', body: canonical },
+        productExists('zh-Hant', 'zh_hant'),
+        page([keyed]),
+        page([]),
+        page([keyed]),
+        page([unkeyed]),
+      ])
+      const result = await mock.operations.syncPlan(mapped)
+      await expect(result.completeVariants?.()).rejects.toMatchObject({
+        container: `xuanxue_plan_${hex}_zh_hant`,
+        candidates: ['price_zh_hant', 'price_zh_hant_old'],
+      })
       mock.complete()
     })
 
     it('rejects a localized price that points elsewhere instead of re-pointing it', async () => {
       const mock = mockStripe([
         { method: 'GET', path: '/v1/prices/price_current', body: canonical },
-        {
-          method: 'GET',
-          path: `/v1/products/xuanxue_plan_${hex}_zh_hant`,
-          body: { id: `xuanxue_plan_${hex}_zh_hant`, metadata: { planId, locale: 'zh-Hant' } },
-        },
-        {
-          method: 'GET',
-          path: '/v1/prices',
-          body: list([{ ...remoteLocalized('zh-Hant', 'zh_hant'), unit_amount: 99 }]),
-        },
+        productExists('zh-Hant', 'zh_hant'),
+        ...variantPages({ ...remoteLocalized('zh-Hant', 'zh_hant'), unit_amount: 99 }),
       ])
-      await expect(
-        mock.operations.syncPlan({ ...packSync, providerPriceId: 'price_current' }),
-      ).rejects.toThrow('Localized Stripe price')
+      await expect(syncAll(mock.operations, mapped)).rejects.toThrow('Localized Stripe price')
       mock.complete()
     })
 
     it('规范价格在 Stripe 已归档：只核对已有变体，不补建缺少的本地化商品与价格', async () => {
       const mock = mockStripe([
-        {
-          method: 'GET',
-          path: '/v1/prices/price_current',
-          body: { ...canonical, active: false },
-        },
-        { method: 'GET', path: '/v1/prices', body: list([]) },
-        ...locales.slice(1).map(([locale, slug]) => ({
-          method: 'GET',
-          path: '/v1/prices',
-          body: list([remoteLocalized(locale, slug)]),
-        })),
+        { method: 'GET', path: '/v1/prices/price_current', body: { ...canonical, active: false } },
+        ...variantPages(),
+        ...locales
+          .slice(1)
+          .flatMap(([locale, slug]) => variantPages(remoteLocalized(locale, slug))),
       ])
-      expect(
-        await mock.operations.syncPlan({ ...packSync, providerPriceId: 'price_current' }),
-      ).toEqual({ providerPriceId: 'price_current', active: false })
+      expect(await syncAll(mock.operations, mapped)).toEqual({
+        providerPriceId: 'price_current',
+        active: false,
+        warnings: [],
+      })
       expect(mock.requests.every((request) => request.method === 'GET')).toBe(true)
+      mock.complete()
+    })
+
+    it('规范价格已归档且变体不一致：先回报规范价格不可售，变体异常在之后单独报出', async () => {
+      const mock = mockStripe([
+        { method: 'GET', path: '/v1/prices/price_current', body: { ...canonical, active: false } },
+        ...variantPages({
+          ...remoteLocalized('zh-Hant', 'zh_hant'),
+          metadata: {
+            ...remoteLocalized('zh-Hant', 'zh_hant').metadata,
+            canonicalPriceId: 'price_x',
+          },
+        }),
+      ])
+      const result = await mock.operations.syncPlan(mapped)
+      expect(result).toMatchObject({ providerPriceId: 'price_current', active: false })
+      await expect(result.completeVariants?.()).rejects.toThrow('Localized Stripe price')
       mock.complete()
     })
   })
@@ -1099,20 +1208,30 @@ describe('Stripe refunds and immutable plan prices', () => {
     )
 
     it('TWD 价格已建、本地回写没提交：按查找键找回，不新建；已归档的回报不可售', async () => {
-      const mock = mockStripe([page([{ ...remoteTwd, active: true }]), page([])])
+      // 按商品扫描也会扫到同一条：按远端编号去重，不算冲突
+      const mock = mockStripe([
+        page([{ ...remoteTwd, active: true }]),
+        page([]),
+        page([{ ...remoteTwd, active: true }]),
+        page([]),
+      ])
       expect(await mock.operations.syncPlan(twdSync)).toEqual({
         providerPriceId: 'price_twd',
         active: true,
       })
-      expect(mock.requests.map((r) => `${r.method} ${r.path}`)).toEqual([
-        'GET /v1/prices',
-        'GET /v1/prices',
-      ])
+      expect(mock.requests.map((r) => `${r.method} ${r.path}`)).toEqual(
+        Array(4).fill('GET /v1/prices'),
+      )
       expect(mock.requests[0]?.query.get('lookup_keys[0]')).toBe(
         `xuanxue_plan_price_${planPriceId}`,
       )
       mock.complete()
-      const archived = mockStripe([page([]), page([{ ...remoteTwd, active: false }])])
+      const archived = mockStripe([
+        page([]),
+        page([{ ...remoteTwd, active: false }]),
+        page([]),
+        page([{ ...remoteTwd, active: false }]),
+      ])
       expect(await archived.operations.syncPlan(twdSync)).toEqual({
         providerPriceId: 'price_twd',
         active: false,
@@ -1136,11 +1255,15 @@ describe('Stripe refunds and immutable plan prices', () => {
       const wrongProduct = mockStripe([
         page([{ ...remoteTwd, product: `xuanxue_plan_${hex}` }]),
         page([]),
+        page([]),
+        page([]),
       ])
       await expect(wrongProduct.operations.syncPlan(twdSync)).rejects.toThrow('Immutable')
       wrongProduct.complete()
       const wrongCurrency = mockStripe([
         page([{ ...remoteTwd, metadata: { ...remoteTwd.metadata, currency: 'KRW' } }]),
+        page([]),
+        page([]),
         page([]),
       ])
       await expect(wrongCurrency.operations.syncPlan(twdSync)).rejects.toThrow('Immutable')
@@ -1194,14 +1317,18 @@ describe('Stripe refunds and immutable plan prices', () => {
   })
 
   it('Stripe 已建、本地回写没提交且幂等记录已过期：按查找键找回原价格，不再新建', async () => {
-    const mock = mockStripe([page([remoteCreated]), page([])])
+    const mock = mockStripe([page([remoteCreated]), page([]), page([remoteCreated]), page([])])
     const result = await mock.operations.syncPlan(sync).catch((error: unknown) => error)
     // 先断言只查不建：找回失效时这里直接报出跳过查找、转去建商品和价格的请求
-    expect(mock.requests.map((r) => `${r.method} ${r.path}`)).toEqual([
-      'GET /v1/prices',
-      'GET /v1/prices',
+    expect(mock.requests.map((r) => `${r.method} ${r.path}`)).toEqual(
+      Array(4).fill('GET /v1/prices'),
+    )
+    expect(mock.requests.map((r) => r.query.get('active'))).toEqual([
+      'true',
+      'false',
+      'true',
+      'false',
     ])
-    expect(mock.requests.map((r) => r.query.get('active'))).toEqual(['true', 'false'])
     expect(mock.requests[0]?.query.get('lookup_keys[0]')).toBe(`xuanxue_plan_price_${planPriceId}`)
     expect(result).toEqual({ providerPriceId: 'price_created', active: true })
     expect(mock.requests[0]?.headers.get('idempotency-key')).toBeNull()
@@ -1229,11 +1356,18 @@ describe('Stripe refunds and immutable plan prices', () => {
       candidates: ['price_created', 'price_dup'],
     })
     twice.complete()
-    const drifted = mockStripe([page([{ ...remoteCreated, unit_amount: 999 }]), page([])])
+    const drifted = mockStripe([
+      page([{ ...remoteCreated, unit_amount: 999 }]),
+      page([]),
+      page([]),
+      page([]),
+    ])
     await expect(drifted.operations.syncPlan(sync)).rejects.toThrow('Immutable')
     drifted.complete()
     const otherProduct = mockStripe([
       page([{ ...remoteCreated, product: `${productId}_ko` }]),
+      page([]),
+      page([]),
       page([]),
     ])
     await expect(otherProduct.operations.syncPlan(sync)).rejects.toThrow('Immutable')
@@ -1254,12 +1388,28 @@ describe('Stripe refunds and immutable plan prices', () => {
       'false',
     ])
     noKey.complete()
-    const keyed = mockStripe([page([]), page([archived])])
+    const keyed = mockStripe([page([]), page([archived]), page([]), page([archived])])
     expect(await keyed.operations.syncPlan(sync)).toEqual({
       providerPriceId: 'price_archived',
       active: false,
     })
     keyed.complete()
+  })
+
+  it('有键价与无键旧价同时存在（分在第一页与第二页）：合并两种查法，停下给冲突提示', async () => {
+    const unkeyed = { ...remoteCreated, id: 'price_legacy', lookup_key: null }
+    const mock = mockStripe([
+      page([remoteCreated]),
+      page([]),
+      page([remoteCreated], true),
+      page([unkeyed]),
+    ])
+    const error = await mock.operations.syncPlan(sync).catch((caught: unknown) => caught)
+    expect(error).toBeInstanceOf(CatalogMappingConflictError)
+    expect(error).toMatchObject({ candidates: ['price_created', 'price_legacy'] })
+    expect(mock.requests[3]?.query.get('starting_after')).toBe('price_created')
+    expect(mock.requests.every((request) => request.method === 'GET')).toBe(true)
+    mock.complete()
   })
 
   it('旧价格在后续页：逐页查完再决定，不新建', async () => {

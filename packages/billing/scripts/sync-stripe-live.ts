@@ -88,6 +88,11 @@ export function catalogTuples(): Set<string> {
   )
 }
 
+/** 只原样打印 Stripe Price ID 格式的编号；误填的其他内容（例如连接串）换成占位，不经过遮挡也不外露 */
+export function printableMapping(mapping: string): string {
+  return /^price_[A-Za-z0-9]{1,100}$/.test(mapping) ? mapping : '(unrecognized id)'
+}
+
 /**
  * 现状清单与演练要创建的价格；只用数据库数据，不调用 Stripe。
  * 传入 catalog 时，目录外的未映射占位（历史 seed 留下的旧金额）单独标注且不计入新增，
@@ -102,7 +107,7 @@ export function describeLiveSync(
   const pending = rows.filter((row) => unsynced(row) && inCatalog(row))
   const status = (row: LiveSyncRow) =>
     !unsynced(row)
-      ? row.mapping
+      ? printableMapping(row.mapping)
       : inCatalog(row)
         ? 'unsynced'
         : 'unsynced (not in catalog, ignored)'

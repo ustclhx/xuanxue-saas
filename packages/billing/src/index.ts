@@ -26,6 +26,7 @@ export type {
   PaymentReference,
   PaymentSnapshot,
   PlanSyncInput,
+  PlanSyncResult,
   ProviderCapabilities,
   RefundInput,
   SubscriptionSnapshot,

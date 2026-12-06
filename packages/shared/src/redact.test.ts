@@ -115,6 +115,10 @@ describe('redactConnectionText', () => {
     [`pgpassword=${secret}`],
     [`HOST=${host} HostAddr=${host}`],
     [`Connection to server at "${host}" (10.0.0.8), port 5432 failed: refused`],
+    // 口令里含单引号（URL 解析器可识别）：不能在引号处截断匹配
+    [`postgres://app:ab'${secret}@${host}:5432/app`],
+    [`'postgres://app:${secret}'x@${host}/app'`],
+    [`password='${secret} with space' host=${host}`],
   ])('遮挡连接信息：%s', (input) => {
     const output = redactConnectionText(input)
     expect(output).not.toContain(secret)

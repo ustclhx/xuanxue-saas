@@ -169,3 +169,14 @@ test('live Stripe sync prints conflict instructions with validated ids and hides
     'Live Stripe sync failed',
   ])
 })
+
+test('live Stripe dry run prints only Stripe Price ID shaped mappings', async () => {
+  const { describeLiveSync, printableMapping } = await import('./sync-stripe-live.ts')
+  assert.equal(printableMapping('price_1AbC'), 'price_1AbC')
+  for (const bad of ["postgres://app:ab'cd@db.example/x", 'price_ab cd', 'price_', 'x'])
+    assert.equal(printableMapping(bad), '(unrecognized id)')
+  const lines = describeLiveSync([
+    { key: 'reading_single', currency: 'USD', amount: 1, mapping: "postgres://a:b'c@h/x" },
+  ])
+  assert.ok(lines.every((line) => !line.includes('postgres')))
+})

@@ -266,6 +266,17 @@ export interface PlanSyncInput {
   idempotencyKey: string
 }
 
+export interface PlanSyncResult {
+  providerPriceId: string
+  /** 远端价格是否仍可售（Stripe 归档的价格为 false）；不提供时按可售处理 */
+  active?: boolean
+  /**
+   * 本地价格写回、启停与提示完成之后再执行的附属对象同步（Stripe 本地化积分包变体），返回给执行人的提示。
+   * 放在写回之后：变体异常不会挡住规范价格的停用与提示。
+   */
+  completeVariants?: () => Promise<string[]>
+}
+
 /** All platform access, including missing-association repair and reconciliation, stays here. */
 export interface PaymentProvider {
   readonly id: PaymentProviderId
@@ -282,9 +293,6 @@ export interface PaymentProvider {
   getSubscription(subId: string): Promise<SubscriptionSnapshot>
   getOrder(orderId: string): Promise<OrderSnapshot>
   getPayment(payment: PaymentReference): Promise<PaymentSnapshot>
-  /**
-   * active：远端价格是否仍可售（Stripe 归档的价格为 false）；不提供时按可售处理。
-   * 同步只在远端可售且套餐启用时启用本地价格。
-   */
-  syncPlan(input: PlanSyncInput): Promise<{ providerPriceId: string; active?: boolean }>
+  /** 同步只在远端可售且套餐启用时启用本地价格，见 PlanSyncResult */
+  syncPlan(input: PlanSyncInput): Promise<PlanSyncResult>
 }

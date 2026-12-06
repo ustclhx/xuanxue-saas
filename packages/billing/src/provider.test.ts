@@ -4,6 +4,7 @@ import type {
   NormalizedEvent,
   PaymentProvider,
   PaymentSnapshot,
+  PlanSyncResult,
   RefundInput,
   SubscriptionSnapshot,
   VerifiedWebhook,
@@ -91,9 +92,7 @@ describe('payment provider contract types', () => {
       Promise<SubscriptionSnapshot>
     >()
     expectTypeOf<PaymentProvider['getPayment']>().returns.toEqualTypeOf<Promise<PaymentSnapshot>>()
-    expectTypeOf<PaymentProvider['syncPlan']>().returns.toEqualTypeOf<
-      Promise<{ providerPriceId: string; active?: boolean }>
-    >()
+    expectTypeOf<PaymentProvider['syncPlan']>().returns.toEqualTypeOf<Promise<PlanSyncResult>>()
     expectTypeOf<NonNullable<PaymentProvider['refund']>>().parameter(0).toEqualTypeOf<RefundInput>()
   })
 })
