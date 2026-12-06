@@ -7,8 +7,9 @@ import { isMain } from '../lib/is-main.mjs'
 /**
  * 恢复演练校验（add-cloud-production-neon 4.2）：对恢复出的临时目标只读执行检查，
  * 积分不变量与 reconcileWorkspaceCredits 一致。
- * 连接串只经环境变量 RESTORE_DATABASE_URL 传入，拆成 PG* 环境变量交给 psql，不进命令参数。
- * 用法：RESTORE_DATABASE_URL=... node scripts/production/verify-restore.mjs [--roles]
+ * 连接串只经环境变量 RESTORE_DATABASE_URL（恢复出的目标）与 SOURCE_DATABASE_URL（生产只读）传入，
+ * 拆成 PG* 环境变量交给 psql，不进命令参数。版本按生产实际读取：恢复目标的大版本不得低于生产。
+ * 用法：RESTORE_DATABASE_URL=... SOURCE_DATABASE_URL=... node scripts/production/verify-restore.mjs [--roles]
  */
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url))
 
@@ -20,11 +21,19 @@ export function migrationCount(journal) {
   return entries.length
 }
 
-export function buildChecks({ expectedMigrations, roles = false }) {
+/** server_version_num（如 180007）的大版本号 */
+export function majorVersion(versionNum) {
+  const value = Number(versionNum)
+  if (!Number.isInteger(value) || value < 100000) throw new Error('invalid server_version_num')
+  return Math.floor(value / 10000)
+}
+
+export function buildChecks({ expectedMigrations, sourceMajor, roles = false }) {
   const checks = [
     {
-      name: 'pg17',
-      sql: "SELECT current_setting('server_version_num')::int BETWEEN 170000 AND 179999",
+      // 逻辑备份只能恢复到同版本或更新的 PostgreSQL；时间点分支与生产同版本
+      name: 'server_version',
+      sql: `SELECT current_setting('server_version_num')::int / 10000 >= ${majorVersion(Number(sourceMajor) * 10000)}`,
     },
     {
       name: 'migrations',
@@ -94,13 +103,20 @@ function query(sql, env) {
   return { ok: true, value: result.stdout.trim() }
 }
 
-export function verifyRestore({ url, roles, write = console.log, run = query }) {
+export function verifyRestore({ url, sourceUrl, roles, write = console.log, run = query }) {
   const env = pgEnv(url)
+  const source = run("SELECT current_setting('server_version_num')", pgEnv(sourceUrl))
+  if (!source.ok) {
+    write(JSON.stringify({ check: 'source_version', ok: false }))
+    return 1
+  }
+  const sourceMajor = majorVersion(source.value)
+  write(JSON.stringify({ check: 'source_version', ok: true, major: sourceMajor }))
   const journal = readFileSync(
     resolve(repoRoot, 'packages/db/migrations/meta/_journal.json'),
     'utf8',
   )
-  const checks = buildChecks({ expectedMigrations: migrationCount(journal), roles })
+  const checks = buildChecks({ expectedMigrations: migrationCount(journal), sourceMajor, roles })
   let failed = 0
   for (const check of checks) {
     const { ok, value } = run(check.sql, env)
@@ -117,10 +133,11 @@ export function verifyRestore({ url, roles, write = console.log, run = query }) 
 
 if (isMain(import.meta.url)) {
   const url = process.env.RESTORE_DATABASE_URL
-  if (!url) {
-    console.error('RESTORE_DATABASE_URL is required')
+  const sourceUrl = process.env.SOURCE_DATABASE_URL
+  if (!url || !sourceUrl) {
+    console.error('RESTORE_DATABASE_URL and SOURCE_DATABASE_URL (production readonly) are required')
     process.exitCode = 1
   } else {
-    process.exitCode = verifyRestore({ url, roles: process.argv.includes('--roles') })
+    process.exitCode = verifyRestore({ url, sourceUrl, roles: process.argv.includes('--roles') })
   }
 }

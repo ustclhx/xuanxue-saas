@@ -4,12 +4,14 @@
 
 **铁律**：演练与恢复只创建临时目标（Neon 临时分支或本地临时库），**不覆盖、不重置生产 `main` 分支**；校验只读执行；不在命令参数、日志或证据中写连接串与密钥。
 
-## 1. 两条恢复路径
+## 1. 现在能用的恢复来源（2026-12-06 核对）
 
-| 路径 | 来源 | 覆盖的故障 | 预期 RPO |
+| 来源 | 现状 | 能恢复到 | 用法 |
 |---|---|---|---|
-| A. Neon 时间点分支 | Neon PITR（保留 7 天） | 误删 / 错误迁移 / 应用写坏数据 | 秒级（任意时间点） |
-| B. 逻辑备份 | R2 `xuanxue-production-backups` 中每日 age 加密 `pg_dump`（Bucket Lock 30 天、35 天过期） | Neon 项目或账号不可用、超过 7 天的回溯 | ≤ 24 小时（每日一次） |
+| A. Neon 时间点分支 | 生产项目历史保留 **24 小时**（`history_retention_seconds = 86400`，Launch 档默认值；使用者 2026-12-06 决定不调长） | 最近 24 小时内任意时间点 | 下方 §2 |
+| B. 每日逻辑备份 | **没有在跑**：`backup-production.yml` 工作流在仓库里，但 `production-backup` environment、其中的 secrets、R2 桶 `xuanxue-production-backups` 与仓库变量 `PRODUCTION_BACKUP_SCHEDULE` 都没有建（使用者 2026-12-06 决定暂不补），定时运行全部跳过，R2 里没有任何备份 | — | 补齐后按 §3 |
+
+超过 24 小时的回溯目前没有办法；Neon 项目或账号不可用时也没有站外副本。2026-10-30 发布 v0.1.9 前手动留下的 Neon 分支 `backup-pre-v0.1.9-20261030` 与本机导出文件已按使用者决定于 2026-12-06 删除，现在除 A 之外没有其他副本。
 
 ## 2. 路径 A：Neon 时间点分支
 
@@ -23,7 +25,8 @@ neonctl branches create --project-id <project-id> \
 取临时分支的 readonly 非 pooled 连接串（`neonctl connection-string restore-drill-<YYYYMMDD> --project-id <project-id> --database-name xuanxue_production --role-name readonly`），只放进环境变量，运行校验：
 
 ```sh
-RESTORE_DATABASE_URL=<只在环境变量中> node scripts/production/verify-restore.mjs --roles
+RESTORE_DATABASE_URL=<只在环境变量中> SOURCE_DATABASE_URL=<生产 readonly，只在环境变量中> \
+  node scripts/production/verify-restore.mjs --roles
 ```
 
 `--roles` 额外核对三角色仍受限（时间点分支保留集群角色）。演练结束：`neonctl branches delete restore-drill-<YYYYMMDD> --project-id <project-id>`。
@@ -32,10 +35,12 @@ RESTORE_DATABASE_URL=<只在环境变量中> node scripts/production/verify-rest
 
 ## 3. 路径 B：逻辑备份恢复
 
+> 现在没有逻辑备份可用（见 §1）。以下为补齐 `production-backup` 环境、R2 桶与定时开关之后的做法。
+
 前提：age 私钥（开发机 `~/.config/xuanxue/production-backup.agekey` 或离线副本）、R2 读取凭据。
 
 1. 列出并下载目标备份（对象键 `neon/xuanxue_production/YYYY/MM/DD/xuanxue_production-<UTC>.dump.age`），核对对象元数据 `sha256` 与本地 `shasum -a 256` 一致。
-2. 恢复到临时目标：本地 Docker PG 17（`xuanxue-pg`）中新建临时库，或新建一个空的 Neon 临时分支 / 数据库。不要恢复到 `xuanxue_dev` 或生产 `main`。
+2. 恢复到临时目标：与生产同大版本或更新的本地临时 PG 容器（生产大版本以 `SHOW server_version_num` 为准；本地开发用的 `xuanxue-pg` 是 PG 17，生产更新时不能直接用），或新建一个空的 Neon 临时分支 / 数据库。不要恢复到 `xuanxue_dev` 或生产 `main`。
 
    ```sh
    docker exec xuanxue-pg psql -U postgres -qAt -c "CREATE DATABASE restore_drill"
@@ -49,6 +54,7 @@ RESTORE_DATABASE_URL=<只在环境变量中> node scripts/production/verify-rest
 
    ```sh
    RESTORE_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/restore_drill \
+     SOURCE_DATABASE_URL=<生产 readonly，只在环境变量中> \
      PSQL=/opt/homebrew/opt/libpq/bin/psql node scripts/production/verify-restore.mjs
    ```
 
@@ -58,7 +64,7 @@ RESTORE_DATABASE_URL=<只在环境变量中> node scripts/production/verify-rest
 
 `scripts/production/verify-restore.mjs` 在只读事务中逐项输出 `{"check","ok"}`，任一失败退出码为 1：
 
-- `pg17`：服务端为 PostgreSQL 17。
+- `source_version`、`server_version`：从生产只读读取实际大版本，恢复目标不得低于它（不写死版本号）。
 - `migrations`：`drizzle.__drizzle_migrations` 行数等于 `packages/db/migrations/meta/_journal.json` 条目数。
 - `business_tables`、`constraints`：public 表存在，所有约束已验证。
 - `credits_balance`：每个空间 ledger 合计 = active 剩余 + held − debt（与 `reconcileWorkspaceCredits` 相同）。
