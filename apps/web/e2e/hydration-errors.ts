@@ -24,13 +24,13 @@ const DEV_MESSAGES = [
   'react.dev/link/hydration-mismatch',
 ]
 
-const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const codes = HYDRATION_ERROR_CODES.join('|')
 const HYDRATION_ERROR = new RegExp(
   [
     `Minified React error #(${codes})\\b`,
     `react\\.dev/errors/(${codes})\\b`,
-    ...DEV_MESSAGES.map(escape),
+    ...DEV_MESSAGES.map(escapeRegExp),
   ].join('|'),
   'i',
 )
