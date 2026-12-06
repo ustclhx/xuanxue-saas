@@ -26,13 +26,8 @@ import {
 } from './metadata.ts'
 import { localeOrigin, seoSiteOrigin } from './origins.ts'
 import { publicPages } from './pages.ts'
-import {
-  articleData,
-  faqData,
-  organizationData,
-  pricingData,
-  websiteData,
-} from './structured-data.ts'
+import { pricingData } from './pricing-structured-data.ts'
+import { articleData, faqData, organizationData, websiteData } from './structured-data.ts'
 
 const origin = 'https://seo.example'
 const content = {
