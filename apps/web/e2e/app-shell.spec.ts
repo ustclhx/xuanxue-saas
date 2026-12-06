@@ -369,6 +369,27 @@ test.describe('topbar 布局', () => {
     }
   })
 
+  // 布局带来的登录状态只用于首屏：水合后照常核对一次，已退出或会话失效时换成「登录」
+  test('页面打开期间已退出：水合后的会话核对把账户菜单换成登录入口', async ({ page, baseURL }) => {
+    test.slow()
+    const app = new URL(await newUser(page)).pathname
+    // 页面请求访客信息时，先在服务端退出，再放行这次请求
+    await page.route('**/_serverFn/**', async (route) => {
+      const id = new URL(route.request().url()).pathname.split('/_serverFn/')[1] ?? ''
+      if (Buffer.from(id, 'base64url').toString().includes('getViewerSpaces')) {
+        const out = await page.request.post('/api/auth/sign-out', {
+          headers: { origin: baseURL ?? '' },
+          data: {},
+        })
+        expect(out.ok()).toBe(true)
+      }
+      await route.fallback()
+    })
+    await page.goto(app)
+    await expect(page.locator('header a[href$="/login"]').first()).toBeVisible()
+    await expect(page.locator('header summary[aria-label="Account"]')).toHaveCount(0)
+  })
+
   // 顶部布局没有顶部条标题：每页由正文渲染唯一的 h1（设计规范 §3.2、§6）
   test('每页只有一个 h1，标题层级不跳级', async ({ page }) => {
     test.setTimeout(240_000)

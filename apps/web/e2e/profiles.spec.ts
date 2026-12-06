@@ -39,11 +39,14 @@ async function snap(page: Page, name: string) {
 // 写入后列表须立刻更新，不等重新读取：生产环境每次服务端调用要 1～3 秒，这里把列表读取拖慢 10 秒
 const QUICK = { timeout: 5_000 }
 const SLOW_LIST = '**/_serverFn/**'
+/** 开发服务器的函数 ID 是 base64url 编码的 { file, export } */
+function isProfileList(url: string) {
+  const id = new URL(url).pathname.split('/_serverFn/')[1] ?? ''
+  return Buffer.from(id, 'base64url').toString().includes('listBirthProfiles')
+}
 async function slowProfileList(page: Page) {
   await page.route(SLOW_LIST, async (route) => {
-    const id = new URL(route.request().url()).pathname.split('/_serverFn/')[1] ?? ''
-    // 开发服务器的函数 ID 是 base64url 编码的 { file, export }
-    if (Buffer.from(id, 'base64url').toString().includes('listBirthProfiles'))
+    if (isProfileList(route.request().url()))
       await new Promise((resolve) => setTimeout(resolve, 10_000))
     await route.fallback().catch(() => {})
   })
@@ -178,6 +181,87 @@ test('东方站：档案增改、设为默认、删除，工具页从档案填�
     await expect(page.getByLabel('年', { exact: true })).toHaveValue('1962')
     await page.goto(`/app/${slug}/profiles`, HYDRATED)
     await expect(row(page, '媽媽另存')).toContainText('家人')
+  } finally {
+    await context.close()
+  }
+})
+
+test('两个标签页：删除后按服务端的列表显示，早于删除、晚到的旧读取不把已删的档案带回来', async ({
+  browser,
+  baseURL,
+}) => {
+  test.setTimeout(150_000)
+  const { context, page } = await siteContext(browser, baseURL, 'east')
+  try {
+    await register(
+      page,
+      `profiles-tabs-${randomUUID()}@example.com`,
+      'East',
+      AUTH_FORM_COPY['zh-Hant'],
+    )
+    const slug = new URL(page.url()).pathname.split('/')[2] ?? ''
+    const create = async (tab: Page, button: string, name: string, relation?: string) => {
+      await clickUntil(tab, button, '新增出生檔案')
+      const form = tab.getByRole('form', { name: '新增出生檔案' })
+      await form.getByLabel('名稱（只給你自己看）').fill(name)
+      if (relation) await chooseRelation(tab, '新增出生檔案', '關係', relation)
+      await form.getByLabel('年', { exact: true }).fill('1990')
+      await form.getByLabel('月', { exact: true }).fill('5')
+      await form.getByLabel('日', { exact: true }).fill('15')
+      await fillTime(form, '出生時間', '10:30')
+      await form.getByRole('button', { name: '儲存' }).click()
+      await expect(row(tab, name)).toBeVisible(QUICK)
+    }
+    await page.goto(`/app/${slug}/profiles`, HYDRATED)
+    await create(page, '新增第一份檔案', '甲')
+    await expect(row(page, '甲')).toContainText('預設')
+
+    // 另一标签页新建「乙」，本页不知道
+    const other = await context.newPage()
+    await other.goto(`/app/${slug}/profiles`, HYDRATED)
+    await create(other, '新增檔案', '乙', '家人')
+    await other.close()
+
+    // 本页发起一次列表读取（只有甲乙两份），服务器返回后先压住，删除完成后再交给页面
+    let release: () => void = () => {}
+    const released = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let held: () => void = () => {}
+    const holding = new Promise<void>((resolve) => {
+      held = resolve
+    })
+    await page.route(SLOW_LIST, async (route) => {
+      if (!isProfileList(route.request().url())) return route.fallback()
+      // Playwright 的请求客户端解析不了 east.localhost：连 localhost，用 Host 头保留站点
+      const target = new URL(route.request().url())
+      const host = target.host
+      target.hostname = 'localhost'
+      const response = await route.fetch({
+        url: target.toString(),
+        headers: { ...(await route.request().allHeaders()), host },
+      })
+      held()
+      await released
+      await route.fulfill({ response }).catch(() => {})
+    })
+    await page.getByRole('link', { name: '出生檔案', exact: true }).click()
+    await holding
+
+    await row(page, '甲').getByRole('button', { name: '更多操作：甲' }).click()
+    await page.getByRole('menuitem', { name: '刪除' }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: '刪除' }).click()
+    await expect(page.getByText('已刪除檔案。')).toBeVisible()
+    await expect(row(page, '甲')).toHaveCount(0)
+    await expect(row(page, '乙')).toContainText('預設', QUICK)
+
+    const late = page.waitForResponse((response) => isProfileList(response.url()))
+    release()
+    await late
+    await page.waitForTimeout(500)
+    await expect(row(page, '甲')).toHaveCount(0)
+    await expect(row(page, '乙')).toContainText('預設')
+    await page.unroute(SLOW_LIST)
   } finally {
     await context.close()
   }

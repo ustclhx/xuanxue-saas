@@ -185,6 +185,24 @@ describe('出生档案服务', () => {
     expect(await sql`select id from birth_profile where id = ${third.id}`).toHaveLength(0)
   })
 
+  it('修改时设为默认在同一事务里完成；修改被拒时默认档案不变', async () => {
+    const ctx = await account()
+    const self = await createProfile(ctx, 'east', fields('self', '我'))
+    const other = await createProfile(ctx, 'east', fields('family', '媽'))
+    // 修改被拒（第二份「本人」）：默认标记也不动
+    await expect(
+      updateProfile(ctx, 'east', other.id, fields('self', '媽'), { makeDefault: true }),
+    ).rejects.toMatchObject({ code: 'PROFILE_SELF_EXISTS' })
+    expect((await listProfiles(ctx)).find((p) => p.isDefault)?.id).toBe(self.id)
+    const updated = await updateProfile(ctx, 'east', other.id, fields('family', '母'), {
+      makeDefault: true,
+    })
+    expect(updated).toMatchObject({ label: '母', isDefault: true })
+    const listed = await listProfiles(ctx)
+    expect(listed.filter((p) => p.isDefault).map((p) => p.id)).toEqual([other.id])
+    expect(listed.map((p) => p.id)).toEqual([other.id, self.id])
+  })
+
   it('西方站档案只填日期即可保存；东方站规则拒绝同样的资料', async () => {
     const ctx = await account('west')
     const birth = { ...BIRTH, time: null, gender: null, location: null }

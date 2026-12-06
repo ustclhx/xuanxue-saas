@@ -19,7 +19,7 @@ import {
   MenuItem,
 } from '@xuanxue/ui'
 import { Ellipsis } from '@xuanxue/ui/icons'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { m } from '../../paraglide/messages.js'
 import { toShareInput } from '../tools/bazi/birth-form-state.ts'
 import { pageHref } from '../tools/bazi/common.tsx'
@@ -36,12 +36,12 @@ import {
   profileName,
   RELATION_LABEL,
 } from './labels.ts'
-import { applyDefault, applyDeleted, applySaved } from './list-state.ts'
 import { formValuesOf, profileFor } from './prefill.ts'
 import { FormAlert, ProfileEditor } from './profile-editor.tsx'
 import {
   deleteBirthProfile,
   type ProfileFailureCode,
+  type ProfileWrite,
   setDefaultBirthProfile,
 } from './profiles.functions.ts'
 import type { BirthProfile } from './schema.ts'
@@ -51,6 +51,8 @@ import type { BirthProfile } from './schema.ts'
  * 列表（名称与默认标记、关系、出生摘要、日主或生命灵数）、新建 / 编辑抽屉、设为默认与删除确认。
  * 日主在浏览器按需加载排盘引擎计算，不进入服务端查询；「排盘」链接用 `#r=` 片段，不含姓名。
  */
+
+export type ProfilesSnapshot = { profiles: readonly BirthProfile[]; at: number }
 
 type Editing = { open: boolean; profile?: BirthProfile | undefined }
 type Notice =
@@ -124,9 +126,10 @@ export function ProfilesPage({
   slug: string
   site: SiteId
   locale: string
-  initial: readonly BirthProfile[]
+  /** 路由读取的列表；`at` 为这次读取在浏览器发出的时刻（服务端渲染为 -1） */
+  initial: ProfilesSnapshot
 }) {
-  const [profiles, setProfiles] = useState<readonly BirthProfile[]>(initial)
+  const [profiles, setProfiles] = useState<readonly BirthProfile[]>(initial.profiles)
   const [editing, setEditing] = useState<Editing>({ open: false })
   const [deleting, setDeleting] = useState<BirthProfile | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
@@ -134,21 +137,31 @@ export function ProfilesPage({
   const full = profiles.length >= MAX_PROFILES
   const hasSelf = profiles.some((profile) => profile.relation === 'self')
 
-  useEffect(() => setProfiles(initial), [initial])
+  /**
+   * 列表按请求先后更新：写入按发出顺序，晚到的旧写入结果不覆盖新的；
+   * 路由读取只在最近一次写入完成之后发出的才采用，早于写入发出、晚到的旧读取不会把已删的档案带回来。
+   */
+  const order = useRef({ started: 0, applied: 0, writtenAt: Number.NEGATIVE_INFINITY })
+  const applyWrite = (seq: number, list: readonly BirthProfile[]) => {
+    if (seq < order.current.applied) return
+    order.current.applied = seq
+    order.current.writtenAt = performance.now()
+    setProfiles(list)
+  }
+  useEffect(() => {
+    if (initial.at > order.current.writtenAt) setProfiles(initial.profiles)
+  }, [initial])
 
-  /** 写入成功后直接在列表上应用结果（list-state.ts），不再等一次重新读取 */
-  const act = async (
-    run: () => Promise<{ ok: boolean; code?: ProfileFailureCode }>,
-    apply: (list: readonly BirthProfile[]) => BirthProfile[],
-    text: string,
-  ) => {
+  /** 写入成功后用服务端返回的写入后列表更新，不再另等一次读取 */
+  const act = async (run: () => Promise<ProfileWrite<unknown>>, text: string) => {
+    const seq = ++order.current.started
     try {
       const result = await run()
       if (!result.ok) {
-        setNotice({ kind: 'error', code: result.code ?? 'UNKNOWN' })
+        setNotice({ kind: 'error', code: result.code })
         return
       }
-      setProfiles(apply)
+      applyWrite(seq, result.profiles)
       setNotice({ kind: 'status', text })
     } catch {
       setNotice({ kind: 'error', code: 'UNKNOWN' })
@@ -225,7 +238,6 @@ export function ProfilesPage({
                   onSetDefault={() =>
                     void act(
                       () => setDefaultBirthProfile({ data: { slug, id: profile.id } }),
-                      (list) => applyDefault(list, profile.id),
                       m.profiles_status_default(),
                     )
                   }
@@ -247,9 +259,10 @@ export function ProfilesPage({
         locale={locale}
         profile={editing.profile}
         defaultRelation={hasSelf ? 'other' : 'self'}
-        onSaved={(saved) => {
+        onSaved={(list) => {
           setEditing((current) => ({ ...current, open: false }))
-          setProfiles((list) => applySaved(list, saved))
+          // 抽屉是模态的，保存期间页面上不会再发起写入：按完成时排序即可
+          applyWrite(++order.current.started, list)
           setNotice({ kind: 'status', text: m.profiles_status_saved() })
         }}
       />
@@ -272,7 +285,6 @@ export function ProfilesPage({
                 if (target)
                   void act(
                     () => deleteBirthProfile({ data: { slug, id: target.id } }),
-                    (list) => applyDeleted(list, target.id),
                     m.profiles_status_deleted(),
                   )
               }}

@@ -25,7 +25,6 @@ import { formValuesOf } from './prefill.ts'
 import {
   createBirthProfile,
   type ProfileFailureCode,
-  setDefaultBirthProfile,
   updateBirthProfile,
 } from './profiles.functions.ts'
 import type { BirthProfile, ProfileIssue } from './schema.ts'
@@ -145,7 +144,8 @@ export function ProfileEditor({
   /** 省略时新建 */
   profile?: BirthProfile | undefined
   defaultRelation?: BirthProfileRelation
-  onSaved: (profile: BirthProfile) => void
+  /** 写入之后服务端读到的完整列表 */
+  onSaved: (profiles: BirthProfile[]) => void
 }) {
   const wide = useWide()
   return (
@@ -194,7 +194,8 @@ export function ProfileForm({
   profile?: BirthProfile | undefined
   /** 新建时的关系：已有「本人」档案时页面传入 other */
   defaultRelation?: BirthProfileRelation
-  onSaved: (profile: BirthProfile) => void
+  /** 写入之后服务端读到的完整列表 */
+  onSaved: (profiles: BirthProfile[]) => void
 }) {
   const east = site === 'east'
   const [values, setValues] = useState(() => formValuesOf(profile, locale))
@@ -249,21 +250,22 @@ export function ProfileForm({
     setBusy(true)
     setFailure(null)
     try {
+      // 修改时「设为默认」与修改在同一事务里完成（service.ts updateProfile）
       const result = profile
-        ? await updateBirthProfile({ data: { slug, id: profile.id, profile: fields } })
+        ? await updateBirthProfile({
+            data: {
+              slug,
+              id: profile.id,
+              profile: fields,
+              makeDefault: makeDefault && !profile.isDefault,
+            },
+          })
         : await createBirthProfile({ data: { slug, profile: fields, makeDefault } })
       if (!result.ok) {
         setFailure({ code: result.code, issues: result.issues })
         return
       }
-      let saved = result.value
-      if (profile && makeDefault && !profile.isDefault) {
-        // 默认标记单独切换：修改已保存，切换失败只提示，不回滚
-        const switched = await setDefaultBirthProfile({ data: { slug, id: profile.id } })
-        if (switched.ok) saved = { ...saved, isDefault: true }
-        else setFailure({ code: switched.code, issues: [] })
-      }
-      onSaved(saved)
+      onSaved(result.profiles)
     } catch {
       setFailure({ code: 'UNKNOWN', issues: [] })
     } finally {

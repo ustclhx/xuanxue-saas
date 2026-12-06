@@ -193,12 +193,16 @@ export async function createProfile(
   })
 }
 
-/** 修改档案：字段整体替换；默认标记不在这里修改。 */
+/**
+ * 修改档案：字段整体替换。`makeDefault` 时在同一事务里改为默认档案，
+ * 不会出现「修改已保存、设为默认失败」的半完成状态。
+ */
 export async function updateProfile(
   ctx: ProfileContext,
   site: SiteId,
   id: string,
   raw: unknown,
+  options: { makeDefault?: boolean | undefined } = {},
 ): Promise<BirthProfile> {
   return logged('update', id, async () => {
     const input = parseProfileInput(site, raw)
@@ -207,8 +211,20 @@ export async function updateProfile(
         await lockUser(tx, ctx.userId)
         await ownRow(tx, ctx, id)
         if (input.relation === 'self') await assertSelfAvailable(tx, ctx, id)
-        const [updated] = await scoped(tx, ctx.workspaceId)
-          .update(birthProfile, { ...input, updatedAt: new Date() }, own(ctx.userId, id))
+        const s = scoped(tx, ctx.workspaceId)
+        if (options.makeDefault) {
+          await s.update(
+            birthProfile,
+            keepUpdatedAt({ isDefault: false }),
+            and(own(ctx.userId), ne(birthProfile.id, id)) as SQL,
+          )
+        }
+        const [updated] = await s
+          .update(
+            birthProfile,
+            { ...input, ...(options.makeDefault && { isDefault: true }), updatedAt: new Date() },
+            own(ctx.userId, id),
+          )
           .returning()
         return updated as BirthProfileRow
       })

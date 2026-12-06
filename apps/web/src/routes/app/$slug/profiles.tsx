@@ -8,7 +8,11 @@ import { getLocale } from '../../../paraglide/runtime.js'
 
 // 出生档案管理（add-birth-profiles-daily-horoscope tasks 5.1）：只在个人空间可用，团队空间按不存在处理
 export const Route = createFileRoute('/app/$slug/profiles')({
-  loader: ({ params }) => listBirthProfiles({ data: { slug: params.slug } }),
+  // `at`：读取在浏览器发出的时刻，页面据此丢弃早于最近一次写入、晚到的旧列表（profiles-page.tsx）
+  loader: async ({ params }) => {
+    const at = typeof window === 'undefined' ? -1 : performance.now()
+    return { profiles: await listBirthProfiles({ data: { slug: params.slug } }), at }
+  },
   staleTime: 0,
   head: ({ matches }) => ({
     meta: [
@@ -20,8 +24,8 @@ export const Route = createFileRoute('/app/$slug/profiles')({
 })
 
 function ProfilesRoute() {
-  const profiles = Route.useLoaderData()
+  const snapshot = Route.useLoaderData()
   const { slug } = Route.useParams()
   const site = useSiteId()
-  return <ProfilesPage key={slug} slug={slug} site={site} locale={getLocale()} initial={profiles} />
+  return <ProfilesPage key={slug} slug={slug} site={site} locale={getLocale()} initial={snapshot} />
 }

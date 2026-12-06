@@ -18,7 +18,8 @@ export function loginWithReturn(loginHref: string, here: string): string {
  * 页头右上角的账户控件。未登录：进入登录页，点击时带上当前页面；已登录：列出可进入的空间。
  * 服务端只输出未登录结构，水合后再查询空间，不让会话读取阻塞营销页预渲染。
  * 会话 Cookie 是 HttpOnly，客户端读不到，因此不做前置判断：未登录时服务端直接返回，代价只是一次轻量请求。
- * 应用区布局传入 `viewer`（来自布局 loader 的登录用户与空间），服务端直接输出账户菜单，已登录用户不会先看到「登录」。
+ * 应用区布局传入 `viewer`（来自布局 loader 的登录用户与空间），服务端直接输出账户菜单，已登录用户不会先看到「登录」；
+ * 水合后仍核对一次会话，已退出或失效时换成登录入口。
  * 登录链接的 href 固定为不带参数的登录页并加 nofollow：曾在水合后改写为 `/login?redirect=<当前页>`，
  * 爬虫渲染后每个公开页都会多出一个登录地址变体（openspec fix-seo-canonical-indexing design.md 决策 7）。
  */

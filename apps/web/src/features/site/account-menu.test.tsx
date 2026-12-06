@@ -1,3 +1,5 @@
+// @vitest-environment happy-dom
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
@@ -17,6 +19,7 @@ vi.mock('../workspace/viewer.functions.ts', () => viewer)
 
 const { AccountMenu, loginWithReturn } = await import('./account-menu.tsx')
 const { pageViewer } = await import('../workspace/page-viewer.ts')
+const { resetViewer } = await import('../workspace/viewer-store.ts')
 
 describe('页头登录入口', () => {
   it.each([
@@ -73,5 +76,33 @@ describe('应用区页头的账户菜单', () => {
         spaces: [team, personal],
       }).spaces,
     ).toEqual([personal, team])
+  })
+
+  it('水合后照常核对一次会话：已退出或失效时换成登录入口，仍登录时保持账户菜单', async () => {
+    state.locale = 'en'
+    const seed = pageViewer({
+      user: { name: 'East' },
+      workspace: personal,
+      multiTenant: false,
+      spaces: [],
+    })
+    for (const [answer, signedIn] of [
+      [{ signedIn: false, name: '', spaces: [] }, false],
+      [seed, true],
+    ] as const) {
+      resetViewer()
+      viewer.getViewerSpaces.mockResolvedValueOnce(answer)
+      const { container } = render(<AccountMenu viewer={seed} />)
+      await waitFor(() => expect(viewer.getViewerSpaces).toHaveBeenCalled())
+      if (signedIn) {
+        await Promise.resolve()
+        expect(container.querySelector('details')).not.toBeNull()
+      } else {
+        await waitFor(() => expect(screen.getByRole('link', { name: 'Sign in' })).toBeTruthy())
+        expect(container.querySelector('details')).toBeNull()
+      }
+      cleanup()
+      viewer.getViewerSpaces.mockClear()
+    }
   })
 })

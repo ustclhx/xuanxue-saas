@@ -4,7 +4,7 @@ import { AppError } from '@xuanxue/shared'
 import { z } from 'zod'
 import { withWorkspace } from '../../server/middleware.ts'
 import { getWebRuntime } from '../../server/runtime.ts'
-import { type ProfileIssue, profileFieldsInput } from './schema.ts'
+import { type BirthProfile, type ProfileIssue, profileFieldsInput } from './schema.ts'
 import {
   createProfile,
   deleteProfile,
@@ -42,6 +42,10 @@ export type ProfileFailureCode =
 export type ProfileOutcome<T> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly code: ProfileFailureCode; readonly issues: ProfileIssue[] }
+/** 写入成功时附带写入之后的完整列表，页面据此更新，不自行推算（另一标签页的改动也一并反映） */
+export type ProfileWrite<T> =
+  | { readonly ok: true; readonly value: T; readonly profiles: BirthProfile[] }
+  | Extract<ProfileOutcome<T>, { ok: false }>
 
 const FAILURE_CODES = new Set<string>([
   'INVALID_PROFILE',
@@ -65,6 +69,20 @@ async function outcome<T>(run: () => Promise<T>): Promise<ProfileOutcome<T>> {
   }
 }
 
+/** 写入提交之后再读一次列表（同一请求内），结果不早于这次写入；团队空间照旧按不存在返回 */
+async function written<T>(
+  context: Parameters<typeof personal>[0],
+  run: (ctx: ProfileContext) => Promise<T>,
+): Promise<ProfileWrite<T>> {
+  const result = await outcome(async () => {
+    const ctx = personal(context)
+    return { ctx, value: await run(ctx) }
+  })
+  if (!result.ok) return result
+  const { ctx, value } = result.value
+  return { ok: true, value, profiles: await listProfiles(ctx) }
+}
+
 export const listBirthProfiles = createServerFn({ method: 'GET' })
   .middleware([withWorkspace])
   .inputValidator(slugInput)
@@ -81,26 +99,30 @@ export const createBirthProfile = createServerFn({ method: 'POST' })
     slugInput.extend({ profile: profileFieldsInput, makeDefault: z.boolean().optional() }),
   )
   .handler(({ context, data }) =>
-    outcome(() =>
-      createProfile(personal(context), getWebRuntime().site, data.profile, {
-        makeDefault: data.makeDefault,
-      }),
+    written(context, (ctx) =>
+      createProfile(ctx, getWebRuntime().site, data.profile, { makeDefault: data.makeDefault }),
     ),
   )
 
 export const updateBirthProfile = createServerFn({ method: 'POST' })
   .middleware([withWorkspace])
-  .inputValidator(idInput.extend({ profile: profileFieldsInput }))
+  .inputValidator(
+    idInput.extend({ profile: profileFieldsInput, makeDefault: z.boolean().optional() }),
+  )
   .handler(({ context, data }) =>
-    outcome(() => updateProfile(personal(context), getWebRuntime().site, data.id, data.profile)),
+    written(context, (ctx) =>
+      updateProfile(ctx, getWebRuntime().site, data.id, data.profile, {
+        makeDefault: data.makeDefault,
+      }),
+    ),
   )
 
 export const deleteBirthProfile = createServerFn({ method: 'POST' })
   .middleware([withWorkspace])
   .inputValidator(idInput)
-  .handler(({ context, data }) => outcome(() => deleteProfile(personal(context), data.id)))
+  .handler(({ context, data }) => written(context, (ctx) => deleteProfile(ctx, data.id)))
 
 export const setDefaultBirthProfile = createServerFn({ method: 'POST' })
   .middleware([withWorkspace])
   .inputValidator(idInput)
-  .handler(({ context, data }) => outcome(() => setDefaultProfile(personal(context), data.id)))
+  .handler(({ context, data }) => written(context, (ctx) => setDefaultProfile(ctx, data.id)))
