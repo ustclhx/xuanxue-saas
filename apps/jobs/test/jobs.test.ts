@@ -213,8 +213,9 @@ it('心跳里的删号清理遇到缓存连续删除失败：任务照常报错�
       throw new Error('kv unavailable')
     },
   }
-  await db.$client`insert into verification (id,identifier,value,expires_at,created_at,updated_at)
-    values (${id},${`deletion-cleanup:${id}`},${JSON.stringify(keys)},now()+interval '1 hour',now(),now())`
+  // 项目：验证值按站点隔离（split-site-accounts），site 必填
+  await db.$client`insert into verification (id,identifier,value,expires_at,created_at,updated_at,site)
+    values (${id},${`deletion-cleanup:${id}`},${JSON.stringify(keys)},now()+interval '1 hour',now(),now(),'west')`
   try {
     const broken = {
       ...env,

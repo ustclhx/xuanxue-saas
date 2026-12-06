@@ -83,7 +83,7 @@
   "billing_page_provider_creem": "Creem",
   "billing_page_provider_paddle": "Paddle",
   "billing_page_provider_polar": "Polar",
-  "billing_page_payment_succeeded": "Completado",
+  "billing_page_payment_succeeded": "Pagado",
   "billing_page_payment_refunded": "Reembolsado",
   "billing_page_payment_partially_refunded": "Reembolsado parcialmente",
   "billing_page_payment_disputed": "En disputa",

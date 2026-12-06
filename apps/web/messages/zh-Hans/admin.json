@@ -128,7 +128,7 @@
   "admin_disable": "停用",
   "admin_enable": "启用",
   "admin_copy_saved_model": "复制已保存的模型",
-  "admin_copy_key": "副本标识",
+  "admin_copy_key": "新模型标识",
   "admin_copy_parameters_schema_json": "副本参数结构（JSON）",
   "admin_copy_model": "复制模型",
   "admin_the_copy_is_disabled_until_you_enable_it": "副本默认停用，需手动启用后才能使用。",

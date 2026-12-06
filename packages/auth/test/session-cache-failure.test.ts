@@ -166,7 +166,9 @@ describe('缓存故障时撤销会话：数据库会话照常删除', () => {
     ).toBe(200)
   })
 
-  it('找回密码（缓存全部删不掉）：仍如实失败，密码与会话都不变（验证值键不在放宽范围）', async () => {
+  // 项目：验证值（verification: 键）不进 KV、只以数据库为准（session.ts kvSecondaryStorage），
+  // 所以缓存全部故障时找回密码照常成功，并照常吊销旧会话（会话副本删不掉只记日志，由数据库确认拒绝）
+  it('找回密码（缓存全部删不掉）：照常改密码并吊销旧会话（验证值只在数据库）', async () => {
     logged()
     const user = await signUp('reset')
     const before = await signIn(user.email)
@@ -177,10 +179,10 @@ describe('缓存故障时撤销会话：数据库会话照常删除', () => {
       .split('/')
       .pop()
     const reset = await a.post('/reset-password', { token, newPassword: 'another-long-password-9' })
-    expect(reset.status).toBe(500)
+    expect(reset.status).toBe(200)
     expect(
       (await app().post('/sign-in/email', { email: user.email, password: PASSWORD })).status,
-    ).toBe(200)
+    ).toBe(401)
     expect(
       (
         await app().post('/sign-in/email', {
@@ -188,8 +190,8 @@ describe('缓存故障时撤销会话：数据库会话照常删除', () => {
           password: 'another-long-password-9',
         })
       ).status,
-    ).toBe(401)
-    expect(await dbRows(before.token)).toBe(1)
+    ).toBe(200)
+    expect(await dbRows(before.token)).toBe(0)
   })
 })
 
@@ -216,9 +218,11 @@ describe('只放宽会话副本与设备列表两类键', () => {
     logged()
     const failing = broken({ del: () => true, put: () => true })
     const guarded = kvSecondaryStorage(failing, 'west', { exists: async () => true })
-    await expect(guarded.delete('verification:reset-password:x')).rejects.toThrow('kv down')
     await expect(guarded.delete('api-key:abc')).rejects.toThrow('kv down')
-    await expect(guarded.set('verification:x', 'v', 60)).rejects.toThrow('kv down')
+    await expect(guarded.set('api-key:abc', 'v', 60)).rejects.toThrow('kv down')
+    // 项目：验证值不读写 KV（只以数据库为准），故障时也不会碰到 KV
+    await expect(guarded.delete('verification:reset-password:x')).resolves.toBeUndefined()
+    await expect(guarded.set('verification:x', 'v', 60)).resolves.toBeUndefined()
     // 会话副本自身的写入（登录时）不放宽
     await expect(guarded.set('a'.repeat(32), '{}', 60)).rejects.toThrow('kv down')
     // 放宽的两类

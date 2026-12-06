@@ -83,7 +83,7 @@
   "billing_page_provider_creem": "Creem",
   "billing_page_provider_paddle": "Paddle",
   "billing_page_provider_polar": "Polar",
-  "billing_page_payment_succeeded": "完了",
+  "billing_page_payment_succeeded": "支払い済み",
   "billing_page_payment_refunded": "返金済み",
   "billing_page_payment_partially_refunded": "一部返金済み",
   "billing_page_payment_disputed": "異議申し立て中",

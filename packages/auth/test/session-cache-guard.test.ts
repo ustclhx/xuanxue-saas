@@ -164,7 +164,13 @@ describe('KV 会话副本以数据库为准', () => {
     queries.length = 0
     expect(await sessionAt(a, withoutCookieCache(user.cookie), Date.now())).not.toBeNull()
     expect(
-      queries.filter((q) => q.query.includes('from "session" where "session"."token" = $1')),
+      // 项目：确认时连 user 表核对本站用户（两站账户独立）
+      queries.filter(
+        (q) =>
+          q.query.includes('from "session" inner join "user"') &&
+          q.query.includes('"session"."token" = $1') &&
+          q.query.includes('"user"."site" = $2'),
+      ),
     ).toHaveLength(1)
     queries.length = 0
     const visitor = await a.get('/get-session')
