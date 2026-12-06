@@ -22,7 +22,7 @@ test.beforeEach(async ({ page }) => {
 test('logged-in users get 404 for chat pages and chat APIs', async ({ page }) => {
   await register(page, `chat-off-${randomUUID()}@example.com`)
   const slug = slugOf(page)
-  await expect(page.getByRole('link', { name: 'Chat', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: message('app_chat'), exact: true })).toHaveCount(0)
 
   for (const path of [
     `/app/${slug}/chat`,

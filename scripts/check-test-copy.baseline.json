@@ -253,9 +253,6 @@
       "Task not found": 3,
       "The public share link has been revoked.": 1
     },
-    "apps/web/e2e/ai-text-disabled.spec.ts": {
-      "Chat": 1
-    },
     "apps/web/e2e/analytics.spec.ts": {
       "Subscribe to ": 1
     },
@@ -981,7 +978,6 @@
       "Workspace settings": 1
     },
     "apps/web/e2e/ui-preview.spec.ts": {
-      "Component preview": 3,
       "Preset": 1,
       "Sidebar": 1
     },
@@ -999,11 +995,7 @@
       "Shuffle the deck": 1,
       "洗牌": 1
     },
-    "apps/web/e2e/workspace-switch.ts": {
-      "{name}": 1
-    },
     "apps/web/e2e/workspace.spec.ts": {
-      "{name}": 2,
       "Accept invitation": 1,
       "Admin": 1,
       "Cancel": 3,
@@ -1760,9 +1752,6 @@
     },
     "packages/auth/test/protection.test.ts": {
       "Human verification failed": 1
-    },
-    "packages/auth/test/session-cache-guard.test.ts": {
-      "Date": 1
     },
     "packages/auth/test/session.test.ts": {
       "Date": 3

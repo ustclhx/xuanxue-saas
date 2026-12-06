@@ -1,4 +1,20 @@
 {
   "description": "与界面文案碰巧相同的测试数据（不是在断言界面文字）。每条写明文件、原文与原因；只为真正的测试数据登记，断言界面文字一律改用文案键。",
-  "entries": []
+  "entries": [
+    {
+      "file": "apps/web/e2e/workspace-switch.ts",
+      "text": "{name}",
+      "reason": "文案里的插值占位符，用来截出文案前缀，不是界面文字（项目有文案值恰好只是 {name}）"
+    },
+    {
+      "file": "apps/web/e2e/workspace.spec.ts",
+      "text": "{name}",
+      "reason": "把文案键取回的文案中的插值占位符替换成测试人名，不是界面文字"
+    },
+    {
+      "file": "packages/auth/test/session-cache-guard.test.ts",
+      "text": "Date",
+      "reason": "vi.useFakeTimers 要伪造的全局对象名，不是界面文字（项目某语言有文案值恰好是 Date）"
+    }
+  ]
 }

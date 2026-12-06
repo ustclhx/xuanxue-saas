@@ -4,7 +4,7 @@ import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, type Page, test } from '@playwright/test'
-import { simulateClientIp } from './fixtures.ts'
+import { message, simulateClientIp } from './fixtures.ts'
 import { chooseOption } from './select.ts'
 import { expectNoTouchHitOverlap } from './touch-hit.ts'
 
@@ -18,7 +18,9 @@ test.beforeEach(async ({ page }) => {
 test('component preview renders every section in development', async ({ page }) => {
   const response = await page.goto('/dev/ui')
   expect(response?.status()).toBe(200)
-  await expect(page.getByRole('heading', { level: 1, name: 'Component preview' })).toBeVisible()
+  await expect(
+    page.getByRole('heading', { level: 1, name: message('ui_preview_title') }),
+  ).toBeVisible()
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex, nofollow')
   for (const name of [
     'Button',
@@ -253,7 +255,9 @@ test.describe('touch hit areas', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
   test('small buttons do not cover neighbouring controls on /dev/ui', async ({ page }) => {
     await page.goto('/dev/ui')
-    await expect(page.getByRole('heading', { level: 1, name: 'Component preview' })).toBeVisible()
+    await expect(
+      page.getByRole('heading', { level: 1, name: message('ui_preview_title') }),
+    ).toBeVisible()
     // 视口拉高到整页：懒加载的分节全部进入视口；不用 fullPage 截图，它会关掉触屏模拟
     const height = await page.evaluate(() => document.documentElement.scrollHeight)
     await page.setViewportSize({ width: 390, height })
@@ -269,7 +273,9 @@ test('button radius follows the --button-radius brand token, including link butt
   page,
 }) => {
   await page.goto('/dev/ui')
-  await expect(page.getByRole('heading', { level: 1, name: 'Component preview' })).toBeVisible()
+  await expect(
+    page.getByRole('heading', { level: 1, name: message('ui_preview_title') }),
+  ).toBeVisible()
   // 懒加载分节（业务组件、长文阅读器）全部进入视口
   const height = await page.evaluate(() => document.documentElement.scrollHeight)
   await page.setViewportSize({ width: 1280, height })
