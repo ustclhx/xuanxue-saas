@@ -31,8 +31,19 @@ async function signUp(page: Page) {
   return email
 }
 
-/** 页内跳转进应用区，逐帧与每次变动记录顶栏文字与 <html lang>，直到落在空间页且网络空闲 */
-async function navigateRecording(page: Page) {
+const ACCOUNT_MENU: Record<string, string> = {
+  ja: 'アカウント',
+  ko: '계정',
+  'zh-Hans': '账户',
+  'zh-Hant': '帳戶',
+  es: 'Cuenta',
+  en: 'Account',
+}
+
+/** 在页头账户菜单点个人空间（真实的客户端跳转），逐帧与每次变动记录顶栏文字与 <html lang>，直到落在空间页 */
+async function navigateRecording(page: Page, locale: string) {
+  const menu = page.locator(`summary[aria-label="${ACCOUNT_MENU[locale]}"]`).first()
+  await expect(menu).toBeVisible({ timeout: 30_000 })
   await page.evaluate(() => {
     const w = window as unknown as { __frames: { lang: string; header: string }[] }
     w.__frames = []
@@ -52,11 +63,9 @@ async function navigateRecording(page: Page) {
       requestAnimationFrame(tick)
     }
     tick()
-    const router = (
-      window as unknown as { __TSR_ROUTER__: { navigate(o: { href: string }): Promise<void> } }
-    ).__TSR_ROUTER__
-    void router.navigate({ href: '/app' })
   })
+  await menu.click()
+  await page.locator('details[open] a[href^="/app/u-"]').first().click()
   await page.waitForURL(/\/app\/u-[a-z0-9]+\/?$/, { timeout: 30_000 })
   await page.waitForLoadState('networkidle')
   await page.waitForTimeout(500)
@@ -85,8 +94,7 @@ for (const item of ENTRIES)
     await signUp(page)
     // 登录后重新打开入口页：页头读到登录状态（与用户从首页账户菜单点进空间相同）
     await page.goto(`${origin}${item.home}`, { waitUntil: 'networkidle' })
-    await page.waitForFunction(() => '__TSR_ROUTER__' in window)
-    const frames = await navigateRecording(page)
+    const frames = await navigateRecording(page, item.locale)
     expect(frames.length).toBeGreaterThan(5)
     const english = frames.filter((frame) => ENGLISH_HEADER.test(frame.header))
     expect(english, JSON.stringify(english.slice(0, 2))).toEqual([])
@@ -108,8 +116,7 @@ test('账号设了韩语，从 /ja 点进应用区：顶栏只出现日语或韩
     await sql.end()
   }
   await page.goto(`${origin}/ja`, { waitUntil: 'networkidle' })
-  await page.waitForFunction(() => '__TSR_ROUTER__' in window)
-  const frames = await navigateRecording(page)
+  const frames = await navigateRecording(page, 'ja')
   expect(frames.filter((frame) => ENGLISH_HEADER.test(frame.header))).toEqual([])
   for (const frame of frames) expect(['ja', 'ko']).toContain(frame.lang)
   await expect(page.locator('html')).toHaveAttribute('lang', 'ko')
@@ -123,8 +130,63 @@ test('东方站英文入口 /en 点进应用区不受影响', async ({ page, bas
   await page.goto(`${origin}/en`, { waitUntil: 'networkidle' })
   await signUp(page)
   await page.goto(`${origin}/en`, { waitUntil: 'networkidle' })
-  await page.waitForFunction(() => '__TSR_ROUTER__' in window)
-  const frames = await navigateRecording(page)
+  const frames = await navigateRecording(page, 'en')
   const final = await page.locator('html').getAttribute('lang')
   for (const frame of frames) expect(['en', final]).toContain(frame.lang)
+})
+
+// 第 1 轮审查：同站两个标签页一日一英，语言 Cookie 共用。英文标签页先进应用区（Cookie 变成 en），
+// 再回日语标签页从账户菜单进应用区，全程不出现英文
+test('两个标签页一日一英：从日语页进应用区全程不出现英文', async ({ context, baseURL }) => {
+  test.setTimeout(150_000)
+  const origin = siteOrigin(baseURL, 'east')
+  const ja = await context.newPage()
+  await simulateClientIp(ja)
+  await ja.goto(`${origin}/ja`, { waitUntil: 'networkidle' })
+  await signUp(ja)
+  await ja.goto(`${origin}/ja`, { waitUntil: 'networkidle' })
+  await expect(ja.locator('summary[aria-label="アカウント"]').first()).toBeVisible()
+  const en = await context.newPage()
+  await en.goto(`${origin}/en`, { waitUntil: 'networkidle' })
+  await navigateRecording(en, 'en')
+  const shared = (await context.cookies(origin)).find((c) => c.name === 'PARAGLIDE_LOCALE')
+  expect(shared?.value).toBe('en')
+  await ja.bringToFront()
+  const frames = await navigateRecording(ja, 'ja')
+  const english = frames.filter((frame) => ENGLISH_HEADER.test(frame.header))
+  expect(english, JSON.stringify(english.slice(0, 1))).toEqual([])
+  await expect(ja.locator('html')).toHaveAttribute('lang', 'ja')
+})
+
+// 第 1 轮审查：页头读取登录状态的接口带登录信息，所有结果都不进共享缓存
+test('登录状态接口的响应一律 private, no-store（已登录与未登录）', async ({ page, baseURL }) => {
+  test.setTimeout(120_000)
+  await simulateClientIp(page)
+  const origin = siteOrigin(baseURL, 'east')
+  const viewerResponses = () => {
+    const seen: { cacheControl: string; body: Promise<string> }[] = []
+    page.on('response', (response) => {
+      if (!new URL(response.url()).pathname.startsWith('/_serverFn/')) return
+      seen.push({ cacheControl: response.headers()['cache-control'] ?? '', body: response.text() })
+    })
+    return async () => {
+      const out: string[] = []
+      for (const item of seen)
+        if ((await item.body).includes('signedIn')) out.push(item.cacheControl)
+      return out
+    }
+  }
+  const signedOut = viewerResponses()
+  await page.goto(`${origin}/ja`, { waitUntil: 'networkidle' })
+  const before = await signedOut()
+  expect(before.length).toBeGreaterThan(0)
+  for (const value of before) expect(value).toBe('private, no-store')
+  await signUp(page)
+  page.removeAllListeners('response')
+  const signedIn = viewerResponses()
+  await page.goto(`${origin}/ja`, { waitUntil: 'networkidle' })
+  await expect(page.locator('summary[aria-label="アカウント"]').first()).toBeVisible()
+  const after = await signedIn()
+  expect(after.length).toBeGreaterThan(0)
+  for (const value of after) expect(value).toBe('private, no-store')
 })

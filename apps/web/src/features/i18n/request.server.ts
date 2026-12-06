@@ -87,22 +87,6 @@ function accountLocale(saved: string | null | undefined, request: Request): Loca
   return entryLocale(request) ?? siteLocale(request)
 }
 
-/**
- * 已登录访客在公开页时，提前把语言 Cookie 设成他进入应用区后会看到的语言（与上面已登录分支同一规则）。
- * 从公开页点进应用区是客户端跳转：新地址按应用区规则取语言（Cookie，没有时为 baseLocale 英文），
- * 应用区的请求返回前顶栏会先按英文渲染一帧。页头读取登录状态（viewer.functions.ts）时写好 Cookie，
- * 跳转全程就保持这一语言。已是该语言或未启用多语言时返回 null。
- */
-export function appAreaLocaleCookie(
-  saved: string | null | undefined,
-  request: Request,
-): string | null {
-  if (!templateConfig.i18n.enabled) return null
-  const locale = accountLocale(saved, request)
-  if (readCookie(request.headers.get('cookie') ?? '', cookieName) === locale) return null
-  return localeCookie(locale, new URL(request.url).protocol === 'https:')
-}
-
 /** 本站回退语言：东方站第一个已发布语言，西方站默认语言（未登录时更正外站语言 Cookie 也用它） */
 function siteLocale(request: Request): Locale {
   const site = resolveSite(new URL(request.url).host, templateConfig)

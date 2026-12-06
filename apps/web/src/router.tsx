@@ -1,7 +1,9 @@
 import { createRouter } from '@tanstack/react-router'
 import { createIsomorphicFn } from '@tanstack/react-start'
 import { RootError } from './features/app-shell/root-fallbacks.project.tsx'
+import { isAppAreaPath } from './features/i18n/app-area.ts'
 import { localeRewrite } from './features/i18n/routing.ts'
+import { cookieName, isLocale } from './paraglide/runtime.js'
 import { routeTree } from './routeTree.gen'
 import { securityNonce } from './security-context.server.ts'
 import { templateConfig } from './server/template-config.ts'
@@ -23,7 +25,7 @@ export function getRouter() {
     )
   }
   const nonce = getNonce()
-  return createRouter({
+  const router = createRouter({
     routeTree,
     ...(nonce ? { ssr: { nonce } } : {}),
     scrollRestoration: true,
@@ -33,6 +35,22 @@ export function getRouter() {
     defaultErrorComponent: RootError,
     rewrite: localeRewrite,
   })
+  // 从公开页客户端跳转进应用区：浏览器端的应用区按语言 Cookie 取语言，而 Cookie 是同站各标签页共用的
+  // （另一个标签页可能刚写成别的语言，公开页本身也不写）。跳转开始时先写成本标签页当前页面的语言，
+  // 应用区首帧就不会按别的语言渲染；最终语言仍由服务端按账号语言与入口规则决定并回写 Cookie。
+  if (typeof document !== 'undefined')
+    router.subscribe('onBeforeNavigate', ({ fromLocation, toLocation }) => {
+      const lang = document.documentElement.lang
+      if (
+        fromLocation &&
+        !isAppAreaPath(fromLocation.pathname) &&
+        isAppAreaPath(toLocation.pathname) &&
+        isLocale(lang)
+      )
+        // biome-ignore lint/suspicious/noDocumentCookie: 与 preference.ts 的 rememberLocale 写同一 Cookie；这里内联，免得把该模块带进首页脚本
+        document.cookie = `${cookieName}=${lang}; Path=/; Max-Age=31536000; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`
+    })
+  return router
 }
 
 declare module '@tanstack/react-router' {
