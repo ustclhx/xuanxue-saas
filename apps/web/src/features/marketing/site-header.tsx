@@ -21,6 +21,7 @@ import { badgeText } from '../tools/hub/badge.ts'
 import { toolsHubPath } from '../tools/hub/routes.ts'
 import { type ToolBadge, toolsForSite } from '../tools/registry.ts'
 import { toolHref } from '../tools/tool-href.ts'
+import type { Viewer } from '../workspace/viewer-store.ts'
 import { featuredNavTools, selectFeatured } from './home-hub/featured.ts'
 import { SiteLink } from './site-link.tsx'
 
@@ -39,14 +40,14 @@ const DAILY_TOOL_IDS = new Set(['daily', 'daily-numerology'])
  *   其他页头项之前（openspec content-growth-v2-tools 决策 5，设计稿 content-growth-v2-tools/Nav.dc.html）。
  * - 手机为单行页头（标志、语言、账户、导航按钮），导航收进 `<details>` 面板，面板内含主题切换与语言；
  *   面板不依赖水合即可展开。
- * 公共页面与空间页面共用。
+ * 公共页面与空间页面共用；空间页面传入布局已读到的 `viewer`，账户菜单不经过未登录状态（account-menu.tsx）。
  *
  * 两站分开经营（openspec product-improve-ai-content-20261030 D5，specs/multi-site「应用区导航按站点生成」）：
  * 导航只列当前站点的工具；应用区按账号语言渲染，语言不属于本站时改用本站默认语言的工具与链接，
  * 不生成跨站或本站不存在的地址。
  * data-link-zone="nav"：链接图检查（scripts/check-links.mjs）据此把页头当作导航层，登录等入口不算正文链接。
  */
-export function SiteHeader() {
+export function SiteHeader({ viewer }: { viewer?: Viewer | undefined } = {}) {
   const siteId = useSiteId()
   const locale = getLocale()
   const pathname = useLocation({ select: (location) => location.pathname })
@@ -164,7 +165,7 @@ export function SiteHeader() {
           </nav>
           <div className="-mr-3 flex items-center md:mr-0 md:gap-9">
             <LanguageMenu />
-            <AccountMenu />
+            <AccountMenu viewer={viewer} />
             {!englishEntry && (
               <HeaderMenu label={m.site_nav_menu()} icon={<MenuIcon />} wide className="md:hidden">
                 <nav aria-label={m.site_nav_menu()} className="grid gap-1">

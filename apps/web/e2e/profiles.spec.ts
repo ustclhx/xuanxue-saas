@@ -36,6 +36,19 @@ async function snap(page: Page, name: string) {
   await page.screenshot({ path: join(EVIDENCE, `${name}.png`), fullPage: true })
 }
 
+// 写入后列表须立刻更新，不等重新读取：生产环境每次服务端调用要 1～3 秒，这里把列表读取拖慢 10 秒
+const QUICK = { timeout: 5_000 }
+const SLOW_LIST = '**/_serverFn/**'
+async function slowProfileList(page: Page) {
+  await page.route(SLOW_LIST, async (route) => {
+    const id = new URL(route.request().url()).pathname.split('/_serverFn/')[1] ?? ''
+    // 开发服务器的函数 ID 是 base64url 编码的 { file, export }
+    if (Buffer.from(id, 'base64url').toString().includes('listBirthProfiles'))
+      await new Promise((resolve) => setTimeout(resolve, 10_000))
+    await route.fallback().catch(() => {})
+  })
+}
+
 const row = (page: Page, name: string) =>
   page.locator('tr[data-profile-id]').filter({ has: page.getByText(name, { exact: true }) })
 
@@ -77,6 +90,7 @@ test('东方站：档案增改、设为默认、删除，工具页从档案填�
     )
     await expect(page.getByText('還沒有出生檔案')).toBeVisible()
     await snap(page, 'east-empty')
+    await slowProfileList(page)
 
     // 新建「我」：第一份自动成为默认
     await clickUntil(page, '新增第一份檔案', '新增出生檔案')
@@ -88,7 +102,8 @@ test('东方站：档案增改、设为默认、删除，工具页从档案填�
     await fillTime(create, '出生時間', '10:30')
     await snap(page, 'east-editor')
     await create.getByRole('button', { name: '儲存' }).click()
-    await expect(row(page, '我')).toContainText('預設')
+    await expect(row(page, '我')).toContainText('預設', QUICK)
+    await expect(page.getByText('還沒有出生檔案')).toHaveCount(0)
     await expect(row(page, '我')).toContainText('本人')
     await expect(row(page, '我')).toContainText('1990-05-15 10:30')
     await expect(row(page, '我')).toContainText('庚金')
@@ -103,7 +118,7 @@ test('东方站：档案增改、设为默认、删除，工具页从档案填�
     await second.getByLabel('日', { exact: true }).fill('3')
     await fillTime(second, '出生時間', '06:15')
     await second.getByRole('button', { name: '儲存' }).click()
-    await expect(row(page, '媽媽')).toContainText('家人')
+    await expect(row(page, '媽媽')).toContainText('家人', QUICK)
     await expect(row(page, '媽媽')).not.toContainText('預設')
 
     // 第二份「本人」被拒，并在关系字段提示
@@ -116,12 +131,12 @@ test('东方站：档案增改、设为默认、删除，工具页从档案填�
     await chooseRelation(page, '編輯出生檔案', '關係', '家人')
     await edit.getByLabel('名稱（只給你自己看）').fill('母親')
     await edit.getByRole('button', { name: '儲存' }).click()
-    await expect(row(page, '母親')).toContainText('1962-09-03 06:15')
+    await expect(row(page, '母親')).toContainText('1962-09-03 06:15', QUICK)
 
     // 设为默认：默认标记移到「母親」
     await row(page, '母親').getByRole('button', { name: '更多操作：母親' }).click()
     await page.getByRole('menuitem', { name: '設為預設' }).click()
-    await expect(row(page, '母親')).toContainText('預設')
+    await expect(row(page, '母親')).toContainText('預設', QUICK)
     await expect(row(page, '我')).not.toContainText('預設')
     await snap(page, 'east-list')
 
@@ -129,8 +144,9 @@ test('东方站：档案增改、设为默认、删除，工具页从档案填�
     await row(page, '我').getByRole('button', { name: '更多操作：我' }).click()
     await page.getByRole('menuitem', { name: '刪除' }).click()
     await page.getByRole('alertdialog').getByRole('button', { name: '刪除' }).click()
-    await expect(row(page, '我')).toHaveCount(0)
+    await expect(row(page, '我')).toHaveCount(0, QUICK)
     await expect(page.getByText('已刪除檔案。')).toBeVisible()
+    await page.unroute(SLOW_LIST)
 
     // 工具页：从档案填入后提交，结果与手动填写一致
     await page.goto(BAZI, HYDRATED)

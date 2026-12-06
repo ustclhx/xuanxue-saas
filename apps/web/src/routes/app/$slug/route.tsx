@@ -10,6 +10,7 @@ import { NotificationBell } from '../../../features/notifications/bell.tsx'
 import { NotificationsProvider } from '../../../features/notifications/store.tsx'
 import { siteTitle } from '../../../features/seo/site-title.ts'
 import { workspaceDisplayName, workspaceRoleLabel } from '../../../features/workspace/display.ts'
+import { pageViewer } from '../../../features/workspace/page-viewer.ts'
 import { getWorkspacePage } from '../../../features/workspace/workspace.functions.ts'
 import { m } from '../../../paraglide/messages.js'
 import { templateConfig } from '../../../server/template-config.ts'
@@ -101,7 +102,7 @@ function WorkspaceLayout() {
         {/* 打印只输出页面正文：站点页头（含帐户菜单）与左侧空间摘要、导航不进入打印，
             避免报告 PDF 带出空间名、帐户名与邮箱。contents 让屏幕上的布局与粘性页头保持原样 */}
         <div className="contents print:hidden">
-          <SiteHeader />
+          <SiteHeader viewer={pageViewer(page)} />
         </div>
         <PageWidth className="flex flex-1 flex-col gap-8 py-8 lg:flex-row lg:items-start">
           <aside className="grid content-start gap-6 lg:w-58 lg:shrink-0 print:hidden">

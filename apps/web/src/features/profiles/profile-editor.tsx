@@ -256,12 +256,14 @@ export function ProfileForm({
         setFailure({ code: result.code, issues: result.issues })
         return
       }
+      let saved = result.value
       if (profile && makeDefault && !profile.isDefault) {
         // 默认标记单独切换：修改已保存，切换失败只提示，不回滚
         const switched = await setDefaultBirthProfile({ data: { slug, id: profile.id } })
-        if (!switched.ok) setFailure({ code: switched.code, issues: [] })
+        if (switched.ok) saved = { ...saved, isDefault: true }
+        else setFailure({ code: switched.code, issues: [] })
       }
-      onSaved(result.value)
+      onSaved(saved)
     } catch {
       setFailure({ code: 'UNKNOWN', issues: [] })
     } finally {

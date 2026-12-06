@@ -16,6 +16,8 @@ const fns = vi.hoisted(() => ({
   listBirthProfiles: vi.fn(),
 }))
 vi.mock('./profiles.functions.ts', () => fns)
+// happy-dom 的 Web Animations 在取消时让 finished 拒绝（未处理）；去掉 animate，抽屉动画改用脚本动画
+Object.defineProperty(Element.prototype, 'animate', { value: undefined, configurable: true })
 // 日主列按需加载引擎；单测不加载，列留空
 vi.mock('../tools/bazi/engine.ts', () => ({ loadBazi: () => new Promise(() => {}) }))
 vi.mock('@tanstack/react-router', () => ({
@@ -127,6 +129,29 @@ describe('档案管理页', () => {
     expect(screen.getByRole('alert').textContent).toContain(
       m.profiles_limit_body({ max: MAX_PROFILES }),
     )
+  })
+
+  it('新建保存后列表立即出现新档案，空态消失，不等重新读取', async () => {
+    // 生产环境每次服务端调用要 1～3 秒：重新读取一直不返回时，列表也要显示保存结果
+    fns.listBirthProfiles.mockReturnValue(new Promise(() => {}))
+    const created = profile({ label: 'Me' })
+    fns.createBirthProfile.mockResolvedValue({ ok: true, value: created })
+    render(<ProfilesPage slug="ws" site="east" locale="zh-Hant" initial={[]} />)
+    fireEvent.click(screen.getByRole('button', { name: m.profiles_empty_cta() }))
+    const form = await screen.findByRole('form', { name: m.profiles_editor_new_title() })
+    for (const [name, value] of [
+      ['year', '1990'],
+      ['month', '5'],
+      ['day', '15'],
+      ['time', '10:30'],
+    ])
+      fireEvent.change(form.querySelector(`input[name="${name}"]`) as Element, {
+        target: { value },
+      })
+    fireEvent.click(screen.getByRole('button', { name: m.profiles_save() }))
+    await waitFor(() => expect(screen.getAllByRole('row').slice(1)[0]?.textContent).toContain('Me'))
+    expect(screen.queryByRole('heading', { name: m.profiles_empty_title() })).toBeNull()
+    expect(screen.getByRole('status').textContent).toBe(m.profiles_status_saved())
   })
 
   it('页面上限常量与服务端一致', () => {

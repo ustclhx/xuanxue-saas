@@ -310,6 +310,65 @@ test.describe('topbar 布局', () => {
     await noHorizontalScroll(page)
   })
 
+  // 页头账户菜单由布局 loader 的登录信息直接输出：已登录用户进入空间时，脚本运行前、水合中与水合后都不出现「登录」
+  test('已登录进入空间：页头直接是账户菜单，桌面与手机宽度都不闪现登录入口', async ({
+    page,
+    browser,
+    baseURL,
+  }) => {
+    test.slow()
+    const app = new URL(await newUser(page)).pathname
+    const signIn = 'header a[href$="/login"]'
+    const account = 'header summary[aria-label="Account"]'
+    const storageState = await page.context().storageState()
+
+    // 禁用脚本：服务端输出就是账户菜单
+    const noScript = await browser.newContext({
+      ...(baseURL ? { baseURL } : {}),
+      javaScriptEnabled: false,
+      storageState,
+    })
+    try {
+      const html = await noScript.newPage()
+      await html.goto(app)
+      await expect(html.locator(account)).toHaveCount(1)
+      await expect(html.locator(signIn)).toHaveCount(0)
+    } finally {
+      await noScript.close()
+    }
+
+    for (const viewport of [
+      { width: 1280, height: 800 },
+      { width: 390, height: 844 },
+    ]) {
+      const context = await browser.newContext({
+        ...(baseURL ? { baseURL } : {}),
+        viewport,
+        storageState,
+      })
+      try {
+        const tab = await context.newPage()
+        // 页面解析起就记录：页头任何时刻出现过登录链接都算闪现
+        await tab.addInitScript((selector) => {
+          const flags = window as unknown as { sawSignIn?: boolean }
+          const check = () => {
+            if (document.querySelector(selector)) flags.sawSignIn = true
+          }
+          new MutationObserver(check).observe(document, { childList: true, subtree: true })
+        }, signIn)
+        await tab.goto(app)
+        await tab.waitForLoadState('networkidle')
+        await expect(tab.locator(account)).toBeVisible()
+        expect(
+          await tab.evaluate(() => (window as unknown as { sawSignIn?: boolean }).sawSignIn),
+          `${viewport.width}px`,
+        ).toBeUndefined()
+      } finally {
+        await context.close()
+      }
+    }
+  })
+
   // 顶部布局没有顶部条标题：每页由正文渲染唯一的 h1（设计规范 §3.2、§6）
   test('每页只有一个 h1，标题层级不跳级', async ({ page }) => {
     test.setTimeout(240_000)

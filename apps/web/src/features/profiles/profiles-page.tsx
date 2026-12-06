@@ -36,11 +36,11 @@ import {
   profileName,
   RELATION_LABEL,
 } from './labels.ts'
+import { applyDefault, applyDeleted, applySaved } from './list-state.ts'
 import { formValuesOf, profileFor } from './prefill.ts'
 import { FormAlert, ProfileEditor } from './profile-editor.tsx'
 import {
   deleteBirthProfile,
-  listBirthProfiles,
   type ProfileFailureCode,
   setDefaultBirthProfile,
 } from './profiles.functions.ts'
@@ -136,17 +136,10 @@ export function ProfilesPage({
 
   useEffect(() => setProfiles(initial), [initial])
 
-  /** 写操作后重新读取：默认档案可能已转移，排序按更新时间变化 */
-  const reload = async (text: string) => {
-    try {
-      setProfiles(await listBirthProfiles({ data: { slug } }))
-      setNotice({ kind: 'status', text })
-    } catch {
-      setNotice({ kind: 'error', code: 'UNKNOWN' })
-    }
-  }
+  /** 写入成功后直接在列表上应用结果（list-state.ts），不再等一次重新读取 */
   const act = async (
     run: () => Promise<{ ok: boolean; code?: ProfileFailureCode }>,
+    apply: (list: readonly BirthProfile[]) => BirthProfile[],
     text: string,
   ) => {
     try {
@@ -155,7 +148,8 @@ export function ProfilesPage({
         setNotice({ kind: 'error', code: result.code ?? 'UNKNOWN' })
         return
       }
-      await reload(text)
+      setProfiles(apply)
+      setNotice({ kind: 'status', text })
     } catch {
       setNotice({ kind: 'error', code: 'UNKNOWN' })
     }
@@ -231,6 +225,7 @@ export function ProfilesPage({
                   onSetDefault={() =>
                     void act(
                       () => setDefaultBirthProfile({ data: { slug, id: profile.id } }),
+                      (list) => applyDefault(list, profile.id),
                       m.profiles_status_default(),
                     )
                   }
@@ -252,9 +247,10 @@ export function ProfilesPage({
         locale={locale}
         profile={editing.profile}
         defaultRelation={hasSelf ? 'other' : 'self'}
-        onSaved={() => {
+        onSaved={(saved) => {
           setEditing((current) => ({ ...current, open: false }))
-          void reload(m.profiles_status_saved())
+          setProfiles((list) => applySaved(list, saved))
+          setNotice({ kind: 'status', text: m.profiles_status_saved() })
         }}
       />
 
@@ -276,6 +272,7 @@ export function ProfilesPage({
                 if (target)
                   void act(
                     () => deleteBirthProfile({ data: { slug, id: target.id } }),
+                    (list) => applyDeleted(list, target.id),
                     m.profiles_status_deleted(),
                   )
               }}
