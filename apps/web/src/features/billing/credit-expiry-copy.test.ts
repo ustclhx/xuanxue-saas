@@ -12,7 +12,13 @@ const PERMANENCE =
 /** 顾客能看到的「不过期」文案键：只在 expiry-copy.ts 按有效期为空取用 */
 const CUSTOMER_KEYS = ['billing_page_pack_permanent', 'usage_page_no_expiry']
 /** 后台表格里到期时间为空时显示的「不过期」（只给管理员看，按 expiresAt 为空显示） */
-const ALLOWED = new Set([...CUSTOMER_KEYS, 'admin_never', 'admin_confirm_row_never'])
+// 项目改动：API 密钥没有到期时间时显示的「永不过期」说的是密钥，不是积分（api-keys.tsx 按 expiresAt 为空显示）
+const ALLOWED = new Set([
+  ...CUSTOMER_KEYS,
+  'admin_never',
+  'admin_confirm_row_never',
+  'api_keys_never_expires',
+])
 
 function messageFiles(): string[] {
   const dirs = [join(root, 'apps/web/messages')]

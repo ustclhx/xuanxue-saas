@@ -55,7 +55,6 @@
   "billing_usage_granted": "已发放",
   "billing_usage_remaining": "剩余",
   "billing_usage_expiry": "到期日",
-  "billing_usage_no_expiry": "不过期",
   "billing_usage_no_batches": "尚无积分批次。",
   "billing_usage_older_batches": "较早的批次",
   "billing_usage_ledger": "积分明细",

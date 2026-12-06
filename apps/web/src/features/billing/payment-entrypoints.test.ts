@@ -67,11 +67,6 @@ vi.mock('./admin-data.ts', () => ({
   listAdminSubscriptions: vi.fn(),
   listAdminWebhooks: async () => ({ rows: [{ id: 'event', provider: 'stripe' }] }),
 }))
-vi.mock('./customer-data.ts', async (original) => ({
-  ...(await original<typeof import('./customer-data.ts')>()),
-  customerBilling: async () => ({ summary: 'fixture' }),
-  customerCatalog: async (_db: unknown, providers: unknown) => ({ providers }),
-}))
 vi.mock('@xuanxue/db', async (original) => ({
   ...(await original<typeof import('@xuanxue/db')>()),
   createDb: () => mocks.db,
@@ -93,7 +88,11 @@ vi.mock('@xuanxue/credits', async (original) => ({
 vi.mock('./customer-data.ts', async (original) => ({
   ...(await original<typeof import('./customer-data.ts')>()),
   customerBilling: vi.fn(async () => ({ credits: { available: 0, held: 0, debt: 0 } })),
-  customerCatalog: vi.fn(async () => mocks.catalog),
+  // 目录读取按传入的支付就绪状态带出 providers（支付未配置时账单页照常显示的用例核对它）
+  customerCatalog: vi.fn(async (_db: unknown, providers: unknown) => ({
+    ...mocks.catalog,
+    providers,
+  })),
 }))
 vi.mock('../../server/template-config.ts', () => ({
   templateConfig: {

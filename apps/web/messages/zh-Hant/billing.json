@@ -55,7 +55,6 @@
   "billing_usage_granted": "已發放",
   "billing_usage_remaining": "剩餘",
   "billing_usage_expiry": "到期日",
-  "billing_usage_no_expiry": "不過期",
   "billing_usage_no_batches": "尚無積分批次。",
   "billing_usage_older_batches": "較早的批次",
   "billing_usage_ledger": "積分明細",

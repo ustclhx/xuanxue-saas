@@ -55,7 +55,6 @@
   "billing_usage_granted": "Granted",
   "billing_usage_remaining": "Remaining",
   "billing_usage_expiry": "Expiry",
-  "billing_usage_no_expiry": "No expiry",
   "billing_usage_no_batches": "No credit batches yet.",
   "billing_usage_older_batches": "Older batches",
   "billing_usage_ledger": "Credit history",

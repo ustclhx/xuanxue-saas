@@ -55,7 +55,6 @@
   "billing_usage_granted": "Otorgados",
   "billing_usage_remaining": "Restantes",
   "billing_usage_expiry": "Vencimiento",
-  "billing_usage_no_expiry": "Sin vencimiento",
   "billing_usage_no_batches": "Todavía no hay lotes de créditos.",
   "billing_usage_older_batches": "Lotes anteriores",
   "billing_usage_ledger": "Historial de créditos",
