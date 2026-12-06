@@ -46,6 +46,16 @@ export function siteFontScript(site: SiteId, locale: string): string {
   return `(function(){var d=0;function a(){if(d)return;d=1;var l=document.createElement('link');l.rel='stylesheet';l.href=${href};document.head.appendChild(l)}try{new PerformanceObserver(function(s){if(s.getEntriesByName('first-contentful-paint').length)setTimeout(a,0)}).observe({type:'paint',buffered:true})}catch(e){addEventListener('load',a)}setTimeout(a,3000)})()`
 }
 
+/**
+ * 根布局 head 用的字体脚本条目：没有站点字体的语言（日语）不输出条目，而不是输出空脚本。
+ * 路由按内容去重 head 脚本：客户端的页头菜单脚本也是空串（header-menu-script.ts），两个空脚本在客户端合并成一个，
+ * 服务端却输出两个，后面的统计配置脚本错位，水合报 #418、正文重新渲染（生产日语页，统计配置只在正式域名输出）。
+ */
+export function siteFontHeadScripts(site: SiteId, locale: string): { children: string }[] {
+  const script = siteFontScript(site, locale)
+  return script ? [{ children: script }] : []
+}
+
 /** 记录「已写入过站点默认主题」的存储键：访客之后改选「跟随系统」（模板会删掉主题键）时不再写回默认值 */
 export const SITE_THEME_DEFAULT_MARK = 'theme-site-default'
 

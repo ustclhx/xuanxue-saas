@@ -17,6 +17,8 @@ export default defineConfig({
     'smoke-theme-nav.spec.ts',
     'split-site-accounts.spec.ts',
     'i18n-preference.spec.ts',
+    // 两站各语言首页与主工具页水合无报错：正式域名代理到本地，头部统计配置按生产值输出（hydration.spec.ts）
+    'hydration.spec.ts',
   ],
   testIgnore: '**/staging/**',
   globalSetup: './e2e/smoke-setup.ts',
@@ -37,6 +39,11 @@ export default defineConfig({
       WRANGLER_SEND_METRICS: 'false',
       // 与 production 一致：不开启组件预览页，smoke.spec 断言 /dev/ui 返回 404
       UI_PREVIEW: 'false',
+      // 与 production 一致的统计多站映射（wrangler.jsonc env.production）：只在正式域名输出头部配置，
+      // localhost 未登记、不加载统计；hydration.spec.ts 经正式域名代理时与生产的头部脚本顺序相同
+      PLAUSIBLE_HOST: 'https://stats.ganjiday.com',
+      PLAUSIBLE_SITES: 'ganjiday.com=ganjiday.com,arcanumber.com=arcanumber.com',
+      PVUV_SITES: 'arcanumber.com=9WXDSwET,ganjiday.com=jphDLWjj',
     },
     reuseExistingServer: false,
   },

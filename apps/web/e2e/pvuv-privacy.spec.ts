@@ -1,4 +1,5 @@
-import { expect, type Page, test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
+import { proxySite } from './proxy-site.ts'
 import {
   capturePvuv,
   countFjs,
@@ -20,67 +21,6 @@ import {
  * 所以浏览器访问 `https://<正式域名>`，由 Playwright 把这两个域名的请求转给本地 dev 服务器上对应的 `<站点>.localhost`。
  * 加载真实 f.js（需要访问 www.pvuv.ai），发往 in.pvuv.ai 的请求全部在浏览器内拦截应答，不向真实服务上报。
  */
-const LOCAL_SITE: Record<string, string> = { 'arcanumber.com': 'west', 'ganjiday.com': 'east' }
-
-/**
- * 把正式域名的请求转给本地 `<站点>.localhost`。浏览器跟随被 fulfill 的 3xx 时，后续请求不会再进入路由（会直连线上站点），
- * 所以页面导航的跳转改由一段本地 HTML 执行 `location.replace`，资源请求在服务端跟随；
- * 每个响应带标记头，未经代理的站点响应直接判失败，防止误连生产。
- */
-/**
- * 转给本地时的请求头：Host 换成本地站点；服务端函数的同源保护按本地地址核对来源（Origin，没有时看 Referer），
- * 两者里的正式域名换成本地地址。只在测试代理里换，线上校验不变。
- */
-function localHeaders(headers: Record<string, string>, host: string, localOrigin: string) {
-  const production = `https://${host}`
-  const swap = (value: string | undefined) =>
-    value?.startsWith(production) ? `${localOrigin}${value.slice(production.length)}` : value
-  const result: Record<string, string> = { ...headers, host: new URL(localOrigin).host }
-  for (const name of ['origin', 'referer']) {
-    const value = swap(headers[name])
-    if (value !== undefined) result[name] = value
-  }
-  return result
-}
-
-async function proxySite(page: Page, host: string, local: URL) {
-  const localHost = `${LOCAL_SITE[host]}.localhost${local.port ? `:${local.port}` : ''}`
-  await page.route(`https://${host}/**`, async (route) => {
-    const request = route.request()
-    const url = new URL(request.url())
-    const document = request.resourceType() === 'document'
-    const fetchLocal = () =>
-      route.fetch({
-        url: `${local.origin}${url.pathname}${url.search}`,
-        headers: localHeaders(request.headers(), host, `${local.protocol}//${localHost}`),
-        maxRedirects: document ? 0 : 5,
-      })
-    // 本地开发服务器在整页换页（应用区守卫转去登录页）的大批模块请求中偶尔重置连接（2026-12-03 本地 6 次里 2 次
-    // read ECONNRESET）：只对这一种代理连接错误再取一次，其余错误照常失败
-    const response = await fetchLocal().catch((error: unknown) => {
-      if (error instanceof Error && error.message.includes('ECONNRESET')) return fetchLocal()
-      throw error
-    })
-    const headers: Record<string, string> = { ...response.headers(), [PROXIED]: '1' }
-    const location = headers.location
-    if (document && location && response.status() >= 300 && response.status() < 400) {
-      const target = new URL(location.replace(/^https?:\/\/[^/]+/, ''), `https://${host}`).href
-      await route.fulfill({
-        status: 200,
-        headers: { 'content-type': 'text/html', [PROXIED]: '1' },
-        body: `<!doctype html><script>location.replace(${JSON.stringify(target)})</script>`,
-      })
-      return
-    }
-    await route.fulfill({ response, headers })
-  })
-  page.on('response', (response) => {
-    if (new URL(response.url()).host === host && !response.headers()[PROXIED])
-      unproxied.push(response.url())
-  })
-}
-
-const PROXIED = 'x-e2e-proxied'
 let unproxied: string[] = []
 test.beforeEach(() => {
   unproxied = []
@@ -90,7 +30,7 @@ for (const host of ['arcanumber.com', 'ganjiday.com'])
   for (const scenario of PVUV_SCENARIOS)
     test(`pvuv 上报不含令牌与出生数据（${host}）：${scenario.name}`, async ({ page, baseURL }) => {
       const origin = `https://${host}`
-      await proxySite(page, host, new URL(baseURL ?? 'http://localhost:3000'))
+      await proxySite(page, host, new URL(baseURL ?? 'http://localhost:3000'), unproxied)
       const fake = fakeValues()
       const captured = await capturePvuv(page)
       const fjsRequests = await countFjs(page)
@@ -119,7 +59,7 @@ for (const host of ['arcanumber.com', 'ganjiday.com'])
  */
 test('f.js 计数按实际文档归集：204 导航后同一文档的第二份不会漏报', async ({ page, baseURL }) => {
   const host = 'arcanumber.com'
-  await proxySite(page, host, new URL(baseURL ?? 'http://localhost:3000'))
+  await proxySite(page, host, new URL(baseURL ?? 'http://localhost:3000'), unproxied)
   await capturePvuv(page)
   const counter = await countFjs(page)
   try {
