@@ -103,10 +103,13 @@ export default defineTemplateConfig({
     // 模板 0.14 给首页闭包带来：/app/$slug 标签页标题改走文案（app_document_title 六种语言）、后台用户 / 空间详情与 MCP 确认页
     // 不存在时 404、结账返回与临时对话路由的顶部条声明；本地构建每页 +173 B（351608 → 351781），CI 实测 353567 B。
     // 试过删掉项目用不到的两处顶部条声明，分包随之变化反而 +85 B，未采用。
+    // 2026-12-07 由 354000 收紧到 272800：空间首页路由 loader 所在的 features/daily/mount.tsx 曾静态再导出今日面板组件，
+    // 面板连同下拉框、动画库、八字标签进了全站入口包；改为路由直接从 today-panel.tsx 导入组件后，
+    // CI 实测 353.7K → 271961 B（本地 352055 → 270063 B）。实测 × 1.003 向上取整到百位；之后只许收紧。
     performance: {
       hydration: 'after-paint',
       criticalCss: 'used',
-      homeScriptGzipBudget: 354000,
+      homeScriptGzipBudget: 272800,
     },
   },
   // 站内链接规范（docs/seo-internal-linking.md）：未配置 seo.linking 时构建后链接图检查为 report（只报告）；

@@ -2,10 +2,11 @@ import { getTodayPanel } from './today.functions.ts'
 import type { TodayPanelData } from './today.ts'
 
 /**
- * 模板文件 `routes/app/$slug/index.tsx` 的挂载点（design D10）：那里只引入这三个导出，
- * 面板主体与数据都在项目文件，降低 template-sync 的冲突面。
+ * 模板文件 `routes/app/$slug/index.tsx` 的挂载点（design D10）：那里引入这里的 search / loader 与
+ * today-panel.tsx 的面板组件，面板主体与数据都在项目文件，降低 template-sync 的冲突面。
+ * 本文件不再导出面板组件：loader 随路由树进入全站入口包，从这里静态导出组件会把面板、八字标签和
+ * 数字命理计算一并带进所有页面（含首页）；组件只由路由的 component 分包引用。
  */
-export { TodayPanel } from './today-panel.tsx'
 
 /** `?profile=<id>`：只接受短字符串，其余丢弃 */
 export function todayPanelSearch(search: Record<string, unknown>): { profile?: string } {
