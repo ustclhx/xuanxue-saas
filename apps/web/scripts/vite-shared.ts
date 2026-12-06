@@ -15,9 +15,8 @@ import {
 } from '../../../scripts/plugins/plugins.mjs'
 import templateConfig from '../../../template.config.ts'
 import { APP_AREA_PREFIXES } from '../src/features/i18n/app-area.ts'
+import { isMessageOutOfScope } from '../src/features/i18n/message-scope.ts'
 import {
-  LENIENT_MESSAGE_FEATURES,
-  LOCALE_LENIENT_MESSAGE_FEATURES,
   parseReleasePreview,
   type ReleasePreview,
   STRICT_MESSAGE_LOCALES,
@@ -94,12 +93,8 @@ export function sitePlugins(serverEntry?: string, target: PluginTarget = 'cloudf
       i18n,
       appAreaPrefixes: APP_AREA_PREFIXES,
       messageDirs: pluginMessageDirs(enabledPlugins, target),
-      // 新语言（add-locales-eu-ja）缺键时构建失败；后台与 UI 预览文件允许回退
-      strict: {
-        locales: STRICT_MESSAGE_LOCALES,
-        lenientFeatures: LENIENT_MESSAGE_FEATURES,
-        lenientByLocale: LOCALE_LENIENT_MESSAGE_FEATURES,
-      },
+      // 新语言（add-locales-eu-ja）缺键时构建失败；按设计回退的范围见 features/i18n/message-scope.ts
+      strict: { locales: STRICT_MESSAGE_LOCALES, isOutOfScope: isMessageOutOfScope },
     }),
     // 新语言文案在客户端按语言拆分为按需字典（项目插件，add-locales-eu-ja 1.6）
     localeSplit({

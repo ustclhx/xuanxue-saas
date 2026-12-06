@@ -1,0 +1,10 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "admin_media_providers": "媒体服务商",
+  "admin_media_providers_description": "新任务可以使用的图片与视频服务商（设置项 ai.mediaProviders）。服务商需在这里启用并配置好密钥才会被使用。停用某个服务商不影响已提交给它的任务：这些任务仍会继续查询进度、接收结果通知并完成结算。",
+  "admin_media_providers_use_default": "使用模板默认值（{providers}）",
+  "admin_media_providers_fallback": "已保存的值与设置定义不再一致，当前使用模板默认值。保存即可替换。",
+  "admin_media_providers_save": "保存媒体服务商",
+  "admin_media_providers_save_failed": "保存失败。只能启用已登记的服务商，请刷新后重试。",
+  "admin_media_providers_mcp_hint": "管理员 MCP：settings.set，设置项为 ai.mediaProviders"
+}

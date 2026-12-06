@@ -76,5 +76,11 @@
   "billing_usage_ref_ai_task": "画像・動画",
   "billing_usage_ref_agent_turn": "AIアシスタント",
   "billing_plan_name_plus": "プラス",
-  "billing_plan_name_premium": "プレミアム"
+  "billing_plan_name_premium": "プレミアム",
+  "billing_sub_record_status_trialing": "お試し期間中",
+  "billing_sub_record_status_active": "有効",
+  "billing_sub_record_status_past_due": "お支払い遅延",
+  "billing_sub_record_status_canceled": "解約済み",
+  "billing_sub_record_status_expired": "期限切れ",
+  "billing_sub_record_status_paused": "一時停止中"
 }

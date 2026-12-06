@@ -152,28 +152,23 @@ export function findMissingMessages(
 
 /**
  * 严格语言（项目扩展，openspec add-locales-eu-ja 决策 5；模板需求 TR-3）：`locales` 中的语言缺少文案时构建失败，
- * 不回退到默认语言；功能文件名匹配 `lenientFeatures`（后台、UI 预览）的缺失仍只告警。
- * 只检查已配置（参与编译）的语言。
+ * 不回退到默认语言；`isOutOfScope` 判为按设计回退的缺失（后台、组件预览、该语言没有的工具，
+ * 见 src/features/i18n/message-scope.ts）仍只告警。只检查已配置（参与编译）的语言。
  */
 export interface StrictMessages {
   readonly locales: readonly string[]
-  readonly lenientFeatures?: readonly RegExp[]
-  /** 项目扩展：按语言额外允许回退的功能文件（该语言不提供的工具） */
-  readonly lenientByLocale?: Readonly<Record<string, readonly RegExp[]>>
+  /** 项目扩展：按设计回退到默认语言、不算缺翻译的缺失 */
+  readonly isOutOfScope?: (missing: MissingMessage) => boolean
 }
 
-/** 缺失项中属于严格语言、且不在宽松功能文件中的项 */
+/** 缺失项中属于严格语言、且不在设计回退范围内的项 */
 export function strictMissingMessages(
   missing: readonly MissingMessage[],
   strict: StrictMessages | undefined,
 ): MissingMessage[] {
   if (!strict) return []
   return missing.filter(
-    ({ locale, feature }) =>
-      strict.locales.includes(locale) &&
-      ![...(strict.lenientFeatures ?? []), ...(strict.lenientByLocale?.[locale] ?? [])].some(
-        (pattern) => pattern.test(feature),
-      ),
+    (item) => strict.locales.includes(item.locale) && !strict.isOutOfScope?.(item),
   )
 }
 

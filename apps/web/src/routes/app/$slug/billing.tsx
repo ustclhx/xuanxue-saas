@@ -22,8 +22,7 @@ import {
   entitlementPlanName,
   formatCredits,
   intervalSuffix,
-  subscriptionStatus,
-  subscriptionStatusLabel,
+  subscriptionRecordStatusLabel,
 } from '../../../features/billing/billing-sections.tsx'
 import {
   checkoutCustomer,
@@ -317,7 +316,7 @@ function BillingPage() {
         <section key={sub.id} className="grid gap-3 rounded-xl border border-line bg-surface p-6">
           <h2 className="font-semibold">{planDisplayName({ key: sub.planKey, name: sub.name })}</h2>
           <p>
-            {sub.provider} · {subscriptionStatusLabel(subscriptionStatus(sub))}
+            {sub.provider} · {subscriptionRecordStatusLabel(sub.status)}
           </p>
           <p>
             {money(sub.amount, sub.currency)}

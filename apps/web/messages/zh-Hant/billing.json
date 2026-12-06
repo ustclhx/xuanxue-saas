@@ -76,5 +76,11 @@
   "billing_usage_ref_ai_task": "圖片與影片",
   "billing_usage_ref_agent_turn": "AI 助手",
   "billing_plan_name_plus": "進階版",
-  "billing_plan_name_premium": "高階版"
+  "billing_plan_name_premium": "高階版",
+  "billing_sub_record_status_trialing": "試用中",
+  "billing_sub_record_status_active": "生效中",
+  "billing_sub_record_status_past_due": "逾期未付",
+  "billing_sub_record_status_canceled": "已取消",
+  "billing_sub_record_status_expired": "已過期",
+  "billing_sub_record_status_paused": "已暫停"
 }

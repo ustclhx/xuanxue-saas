@@ -169,9 +169,23 @@ const statusBadge: Record<SubscriptionStatus, { color: BadgeColor; label: () => 
   ended: { color: 'gray', label: m.billing_page_status_ended },
 }
 
-/** 订阅状态给用户看的文字（与状态徽章同一组文案） */
-export function subscriptionStatusLabel(status: SubscriptionStatus): string {
-  return statusBadge[status].label()
+const recordStatusLabels: Readonly<Record<string, () => string>> = {
+  trialing: m.billing_sub_record_status_trialing,
+  active: m.billing_sub_record_status_active,
+  past_due: m.billing_sub_record_status_past_due,
+  canceled: m.billing_sub_record_status_canceled,
+  expired: m.billing_sub_record_status_expired,
+  paused: m.billing_sub_record_status_paused,
+}
+
+/**
+ * 订阅记录卡上的原始状态（已取消、已过期分开显示）；英文沿用原值（active、canceled…），其他语言显示译名。
+ * 不认识的状态原样显示。
+ */
+export function subscriptionRecordStatusLabel(status: string): string {
+  return Object.hasOwn(recordStatusLabels, status)
+    ? (recordStatusLabels[status]?.() ?? status)
+    : status
 }
 
 /** 计费周期后缀「/ 月」「/ 年」，按当前语言；没有周期（一次性）时为空 */

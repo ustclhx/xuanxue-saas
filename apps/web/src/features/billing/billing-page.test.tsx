@@ -143,6 +143,36 @@ it.each(locales)(
   },
 )
 
+it('英文订阅记录卡保持原样：「stripe · active」「/ month」，已取消与已过期分开显示', () => {
+  overwriteGetLocale(() => 'en')
+  page.subscriptions = [
+    subscriptionFixture,
+    { ...subscriptionFixture, id: 'yearly', interval: 'year', status: 'canceled' },
+    { ...subscriptionFixture, id: 'old', status: 'expired' },
+  ]
+  const Component = Route.options.component as ComponentType
+  const html = renderToStaticMarkup(<Component />).replace(/\u00a0/g, ' ')
+  expect(html).toContain('stripe · active')
+  expect(html).toContain('stripe · canceled')
+  expect(html).toContain('stripe · expired')
+  expect(html).toContain(`${formatMoney(399, 'USD', 'en')} / month`)
+  expect(html).toContain(`${formatMoney(399, 'USD', 'en')} / year`)
+})
+
+it('其他语言的订阅记录卡状态与周期用本语言，已取消与已过期仍分开', () => {
+  overwriteGetLocale(() => 'zh-Hans')
+  page.subscriptions = [
+    { ...subscriptionFixture, interval: 'year', status: 'canceled' },
+    { ...subscriptionFixture, id: 'old', status: 'expired' },
+  ]
+  const Component = Route.options.component as ComponentType
+  const html = renderToStaticMarkup(<Component />)
+  expect(html).toContain('stripe · 已取消')
+  expect(html).toContain('stripe · 已过期')
+  expect(html).toContain('/ 年')
+  expect(html).not.toContain('/ year')
+})
+
 it.each(locales)('详批未开放时不出售积分包并说明原因（%s）', (locale) => {
   overwriteGetLocale(() => locale)
   readingsOpen = false

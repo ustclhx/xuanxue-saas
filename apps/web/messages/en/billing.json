@@ -76,5 +76,11 @@
   "billing_usage_ref_ai_task": "Images and video",
   "billing_usage_ref_agent_turn": "AI assistant",
   "billing_plan_name_plus": "Plus",
-  "billing_plan_name_premium": "Premium"
+  "billing_plan_name_premium": "Premium",
+  "billing_sub_record_status_trialing": "trialing",
+  "billing_sub_record_status_active": "active",
+  "billing_sub_record_status_past_due": "past_due",
+  "billing_sub_record_status_canceled": "canceled",
+  "billing_sub_record_status_expired": "expired",
+  "billing_sub_record_status_paused": "paused"
 }
