@@ -234,6 +234,34 @@ describe('billing jobs', () => {
     expect(billingJobOutcome({ failed: 1 })).toBe('failed')
     expect(billingJobOutcome(undefined)).toBe('failed')
   })
+  it('logs PayPal pending captures as stopped when a round hits its cap, failed when it has failures', async () => {
+    const lines: Record<string, unknown>[] = []
+    vi.spyOn(console, 'log').mockImplementation((line: string) => {
+      lines.push(JSON.parse(line))
+    })
+    const outcome = () =>
+      lines.find((line) => line.event === 'billing.job_finished' && line.job === 'pending_captures')
+        ?.outcome
+    mocks.captures.mockResolvedValueOnce({
+      processed: 50,
+      failures: [],
+      captured: 0,
+      failedPurchases: 0,
+      guard: { processed: 50, capReached: true, tripped: [] },
+    })
+    await runBillingSchedule(BILLING_RETRY_CRON, env).catch(() => undefined)
+    expect(outcome()).toBe('stopped')
+    lines.length = 0
+    mocks.captures.mockResolvedValueOnce({
+      processed: 50,
+      failures: [{ workspaceId: id }],
+      captured: 0,
+      failedPurchases: 0,
+      guard: { processed: 50, capReached: true, tripped: [] },
+    })
+    await runBillingSchedule(BILLING_RETRY_CRON, env).catch(() => undefined)
+    expect(outcome()).toBe('failed')
+  })
   it('logs each scheduled job outcome without identifiers, including recovery stopped at its cap', async () => {
     const lines: Record<string, unknown>[] = []
     vi.spyOn(console, 'log').mockImplementation((line: string) => {

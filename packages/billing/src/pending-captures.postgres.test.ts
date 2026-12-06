@@ -269,12 +269,18 @@ describe('pending PayPal captures on PostgreSQL', () => {
       await seedPurchase(minutes(30), 'COMPLETED'),
       await seedPurchase(minutes(20), 'COMPLETED'),
     ]
-    await runPendingCaptures(ctx, now, { limit: 2 })
+    const first = await runPendingCaptures(ctx, now, { limit: 2 })
     expect(gets).toEqual([rows[0]?.orderId, rows[1]?.orderId])
-    await runPendingCaptures(ctx, new Date(now.getTime() + 600_000), { limit: 2 })
+    // 取满一轮上限：结果标出还有剩余，交给下一轮
+    expect(first.guard).toMatchObject({ processed: 2, capReached: true })
+    const second = await runPendingCaptures(ctx, new Date(now.getTime() + 600_000), { limit: 2 })
     // 上一轮已检查的订单刷新了 updated_at，未检查的订单排在下一轮最前
     expect(gets[2]).toBe(rows[2]?.orderId)
     expect(gets).toHaveLength(4)
+    expect(second.guard).toMatchObject({ capReached: true })
+    // 上限够用时不算提前结束
+    const roomy = await runPendingCaptures(ctx, new Date(now.getTime() + 1_200_000), { limit: 5 })
+    expect(roomy.guard).toMatchObject({ processed: 3, capReached: false })
   })
 
   it('returns a retry link for declined return-page captures and leaves the scan quiet', async () => {
