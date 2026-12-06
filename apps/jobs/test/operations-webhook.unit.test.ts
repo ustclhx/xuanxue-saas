@@ -1,6 +1,11 @@
 import { auditLog, type Database } from '@xuanxue/db'
 import { afterEach, expect, it, vi } from 'vitest'
-import { deliverOperations, sendOperationsChannel } from '../src/notifications/operations.ts'
+import { heartbeatEvent } from '../src/cron/operations-heartbeat.ts'
+import {
+  deliverOperations,
+  parseOperationsMessage,
+  sendOperationsChannel,
+} from '../src/notifications/operations.ts'
 
 const settings = vi.hoisted(() => new Map<string, string>())
 vi.mock('@xuanxue/db', async (original) => ({
@@ -13,7 +18,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-const secret = 'grok-sender-key-private'
+const secret = 'sender-key-private'
 const url = 'https://hooks.example.com/routines/private-routine?key=private-query'
 const channels = {
   telegramBotToken: '',
@@ -30,13 +35,15 @@ const event = {
   currency: 'USD',
 }
 
-// 审计查询返回空（尚未发送），插入记录到 inserted，便于断言审计内容。
+// 审计查询返回之前写入的记录（同一条通知），插入记录到 inserted，便于断言审计内容。
 function fakeDb() {
-  const inserted: unknown[] = []
+  const inserted: { action: string }[] = []
   const db = {
-    select: () => ({ from: () => ({ where: () => ({ limit: async () => [] }) }) }),
+    select: () => ({
+      from: () => ({ where: async () => inserted.map(({ action }) => ({ action })) }),
+    }),
     insert: (table: unknown) => ({
-      values: async (value: unknown) => {
+      values: async (value: { action: string }) => {
         expect(table).toBe(auditLog)
         inserted.push(value)
       },
@@ -65,8 +72,8 @@ it('通用 webhook 以 Bearer 认证 POST 结构化 JSON', async () => {
   })
 })
 
-it('密钥留空时不带 Authorization 头（接收端地址已含凭据，如 Orca）', async () => {
-  // 两份凭据会被 Orca 以 400 ambiguous_credential 拒收：留空必须完全不发该头，不能发空的 Bearer
+it('密钥留空时不带 Authorization 头（接收端地址已含凭据）', async () => {
+  // 两份凭据会被部分接收端以 400 拒收：留空必须完全不发该头，不能发空的 Bearer
   const http = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 204 }))
   await sendOperationsChannel('webhook', { ...channels, webhookSecret: '' }, event)
   const headers = (http.mock.calls[0]?.[1]?.headers ?? {}) as Record<string, string>
@@ -132,6 +139,39 @@ it('投递成功后按渠道审计 operations.sent.webhook，审计与日志不�
   expect(visible).not.toContain('private-routine')
 })
 
+it('混合失败：拒收的渠道记下后不再请求，重试只试暂时失败的渠道，最后按拒收终止', async () => {
+  const discordUrl = 'https://discord.com/api/webhooks/1/fixture'
+  settings.set('operations.discordWebhookUrl', discordUrl)
+  settings.set('operations.webhookUrl', url)
+  let webhookCalls = 0
+  const http = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    if (String(input).startsWith(discordUrl)) return new Response(null, { status: 401 })
+    return new Response(null, { status: ++webhookCalls === 1 ? 503 : 204 })
+  })
+  const discordCalls = () =>
+    http.mock.calls.filter(([input]) => String(input).startsWith(discordUrl)).length
+  const { db, inserted } = fakeDb()
+  // 第一次：Discord 拒收、Webhook 暂时失败 → 整条按暂时失败重试
+  await expect(deliverOperations(db, event)).rejects.toMatchObject({
+    code: 'OPERATIONS_WEBHOOK_DELIVERY_FAILED',
+  })
+  // 第二次：Discord 不再请求，Webhook 成功 → 只剩拒收，按永久失败终止
+  await expect(deliverOperations(db, event)).rejects.toMatchObject({
+    code: 'OPERATIONS_DISCORD_REJECTED',
+    status: 422,
+  })
+  // 第三次（如被再次投递）：不发任何请求
+  await expect(deliverOperations(db, event)).rejects.toMatchObject({
+    code: 'OPERATIONS_DISCORD_REJECTED',
+  })
+  expect(discordCalls()).toBe(1)
+  expect(webhookCalls).toBe(2)
+  expect(inserted.map(({ action }) => action)).toEqual([
+    'operations.rejected.discord',
+    'operations.sent.webhook',
+  ])
+})
+
 it('只配置地址（密钥留空）即算已配置并投递', async () => {
   settings.set('operations.webhookUrl', url)
   const http = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 204 }))
@@ -139,4 +179,86 @@ it('只配置地址（密钥留空）即算已配置并投递', async () => {
   await deliverOperations(db, event)
   expect(http).toHaveBeenCalledTimes(1)
   expect(inserted).toMatchObject([{ action: 'operations.sent.webhook' }])
+})
+
+it('每日心跳的事件格式：只有计数与时间，webhook 载荷与文案都带四项统计', async () => {
+  const stats = {
+    delivered24h: 12,
+    failed24h: 1,
+    deadLetters: 3,
+    lastDeliveredAt: '2026-12-03T10:15:02.123Z',
+  }
+  const heartbeat = heartbeatEvent(stats, new Date('2026-12-04T03:00:05Z'))
+  expect(heartbeat).toEqual({ event: 'ops.heartbeat', sourceId: 'heartbeat:2026-12-04', ...stats })
+  // 经事件队列投递：解析后字段原样保留
+  expect(parseOperationsMessage({ v: 1, operations: [heartbeat] })?.operations).toEqual([heartbeat])
+  const http = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 204 }))
+  await sendOperationsChannel('webhook', { ...channels, webhookSecret: '' }, heartbeat)
+  const body = JSON.parse(String(http.mock.calls[0]?.[1]?.body))
+  expect(body).toEqual({
+    v: 1,
+    id: 'ops.heartbeat:heartbeat:2026-12-04',
+    event: 'ops.heartbeat',
+    sourceId: 'heartbeat:2026-12-04',
+    delivered24h: 12,
+    failed24h: 1,
+    deadLetters: 3,
+    lastDeliveredAt: '2026-12-03T10:15:02.123Z',
+    text: [
+      'Daily alert channel heartbeat (not an alert)',
+      'Reference: heartbeat:2026-12-04',
+      'Delivered (24h): 12',
+      'Failed (24h): 1',
+      'Dead letters: 3',
+      'Last delivered: 2026-12-03T10:15:02.123Z',
+    ].join('\n'),
+  })
+  // 从未送达时 lastDeliveredAt 为 null，文案写 never
+  await sendOperationsChannel(
+    'webhook',
+    channels,
+    heartbeatEvent({ ...stats, lastDeliveredAt: null }, new Date('2026-12-04T03:00:05Z')),
+  )
+  expect(JSON.parse(String(http.mock.calls[1]?.[1]?.body)).text).toContain('Last delivered: never')
+})
+
+it('心跳字段不合法时整条消息被拒', () => {
+  for (const bad of [
+    { delivered24h: -1 },
+    { failed24h: 1.5 },
+    { deadLetters: '3' },
+    { lastDeliveredAt: 'yesterday' },
+    { lastDeliveredAt: '2026-12-03' },
+  ])
+    expect(
+      parseOperationsMessage({
+        v: 1,
+        operations: [{ event: 'ops.heartbeat', sourceId: 'heartbeat:2026-12-04', ...bad }],
+      }),
+    ).toBeNull()
+})
+
+it('缓存连续失败告警：解析通过，正文只有类型、次数和时间窗，不带键名或令牌', async () => {
+  const message = parseOperationsMessage({
+    v: 1,
+    operations: [
+      { event: 'cache.failing', sourceId: 'write:2026-12-06', count: 5, windowMinutes: 3 },
+    ],
+  })
+  const cacheEvent = message?.operations[0]
+  expect(cacheEvent).toEqual({
+    event: 'cache.failing',
+    sourceId: 'write:2026-12-06',
+    count: 5,
+    windowMinutes: 3,
+  })
+  const http = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 204 }))
+  if (!cacheEvent) throw new Error('expected a cache event')
+  await sendOperationsChannel('webhook', channels, cacheEvent)
+  const body = JSON.parse(String(http.mock.calls[0]?.[1]?.body)) as { text: string }
+  expect(body.text).toContain('Cache operations failing repeatedly (KV / Valkey)')
+  expect(body.text).toContain('Reference: write:2026-12-06')
+  expect(body.text).toContain('Count: 5')
+  expect(body.text).toContain('Within: 3 min')
+  expect(body.text).not.toMatch(/auth:|active-sessions-|[A-Za-z0-9]{32}/)
 })

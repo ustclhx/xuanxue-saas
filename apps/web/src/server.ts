@@ -16,7 +16,12 @@ import { createStartHandler, defaultStreamHandler } from '@tanstack/react-start/
 import { type AuthEmail, parseAuthEnv, type SendAuthEmail } from '@xuanxue/auth'
 import { loadEnv, plausibleSite, pvuvSite, type SiteId, siteBrandName } from '@xuanxue/config'
 import type { Database } from '@xuanxue/db'
-import type { KeyValueStore, RequestMetadata } from '@xuanxue/platform'
+import {
+  createCacheFailureMonitor,
+  type KeyValueStore,
+  monitorKeyValueStore,
+  type RequestMetadata,
+} from '@xuanxue/platform'
 import {
   createCloudflareBackgroundTasks,
   createCloudflareDatabase,
@@ -44,6 +49,10 @@ import { assertSignupAdmission } from './features/growth/service.ts'
 import { authLocaleRedirect } from './features/i18n/auth-locale.ts'
 import { gateLocaleRequest } from './features/i18n/gate.ts'
 import { localizeRequest } from './features/i18n/request.server.ts'
+import {
+  cacheAlertSender,
+  type OperationsQueueMessage,
+} from './features/notifications/operations.ts'
 import { createPluginAiWorkflow, runPluginFetch } from './features/plugins/extensions.ts'
 import { workspaceContentDeletionStep } from './features/readings/deletion.server.ts'
 import { unlockSignupEntry } from './features/readings/unlock-entry.server.ts'
@@ -116,6 +125,9 @@ const worker = instrumentWeb({
     )
   },
 } satisfies ExportedHandler<Cloudflare.Env>)
+
+/** 本隔离环境的缓存失败计数（跨请求累计） */
+const cacheMonitor = createCacheFailureMonitor()
 
 export default {
   fetch(request, env, ctx) {
@@ -271,7 +283,18 @@ function createCloudflareWebRuntime(
   }
   const databases = createCloudflareDatabase(env)
   const files = createCloudflareStorage(env)
-  const cache = createCloudflareKv(env.CACHE)
+  // 缓存读写连续失败时发运营通知（每类每天一条，不带键名）；计数跨请求在本隔离环境里累计
+  const alertQueue = env.EVENTS_QUEUE && createCloudflareQueue(env.EVENTS_QUEUE)
+  const cache = monitorKeyValueStore(
+    createCloudflareKv(env.CACHE),
+    cacheMonitor,
+    cacheAlertSender(
+      alertQueue && {
+        send: (message, options) => alertQueue.send(message as OperationsQueueMessage, options),
+      },
+    ),
+    (pending) => ctx.waitUntil(pending),
+  )
   const rateLimiter = createCloudflareRateLimiter(env)
   const queue = createCloudflareQueue(env.EMAIL_QUEUE)
   const workersAi = env.AI

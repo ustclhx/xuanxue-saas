@@ -240,9 +240,15 @@ function run(overrides = {}) {
   const lines = []
   const deps = {
     isOnMain: async () => true,
-    stagingRuns: async () => [{ head_sha: sha, conclusion: 'success' }],
+    stagingRuns: async () => [{ head_sha: sha, status: 'completed', conclusion: 'success' }],
     ciRuns: async () => [
-      { head_sha: sha, head_branch: 'main', event: 'push', conclusion: 'success' },
+      {
+        head_sha: sha,
+        head_branch: 'main',
+        event: 'push',
+        status: 'completed',
+        conclusion: 'success',
+      },
     ],
     write: (line) => lines.push(line),
     ...overrides,
@@ -275,8 +281,9 @@ test('rejects a commit without a successful staging deployment of the same SHA',
   const other = 'b'.repeat(40)
   for (const runs of [
     [],
-    [{ head_sha: sha, conclusion: 'failure' }],
-    [{ head_sha: other, conclusion: 'success' }],
+    [{ head_sha: sha, status: 'completed', conclusion: 'failure' }],
+    [{ head_sha: other, status: 'completed', conclusion: 'success' }],
+    [{ head_sha: sha, status: 'in_progress', conclusion: null }],
   ]) {
     const { code, lines } = await run({ stagingRuns: async () => runs })
     assert.equal(code, 1)
@@ -289,6 +296,16 @@ test('rejects abbreviated or malformed SHAs', async () => {
     const { code } = await run({ sha: value })
     assert.equal(code, 1)
   }
+})
+
+test('backup probe client is new enough to read the production server version', () => {
+  // backup.sh 先用探测镜像读服务器版本：探测客户端不得低于生产主版本（xuanxue 生产为 Postgres 18），否则连版本都读不出。
+  // 恢复校验不写死主版本：verify-restore.mjs 从 SOURCE_DATABASE_URL 读生产实际版本（#371）。
+  const backup = readFileSync(new URL('./backup.sh', import.meta.url), 'utf8')
+  const probe = /PROBE_IMAGE=\$\{BACKUP_PG_PROBE_IMAGE:-postgres:(\d+)\}/.exec(backup)
+  assert.ok(probe, 'backup.sh must declare the probe image')
+  assert.ok(Number(probe[1]) >= 18, 'raise the backup probe image to the production major')
+  assert.match(buildChecks({ expectedMigrations: 1, sourceMajor: 18 })[0].sql, />= 18$/)
 })
 
 test('restore checks compare migrations with the journal and add role checks only on request', () => {

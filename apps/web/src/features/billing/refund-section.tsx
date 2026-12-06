@@ -4,6 +4,9 @@ import { Button, Select, SelectContent, SelectItem, SelectTrigger, Textarea } fr
 import { useEffect, useId, useState } from 'react'
 import { m } from '../../paraglide/messages.js'
 import { getLocale } from '../../paraglide/runtime.js'
+import { holdReloadDuring } from '../routing/chunk-reload.ts'
+import { providerName } from './billing-sections.tsx'
+import { formatBillingDate } from './format.ts'
 import { type getCustomerRefunds, requestCustomerRefund } from './refund.functions.ts'
 
 export function RefundSection({
@@ -35,9 +38,10 @@ export function RefundSection({
     setBusy(true)
     setMessage('')
     try {
-      const result = await requestCustomerRefund({
-        data: { slug, paymentId, reason, contactEmail },
-      })
+      // 请求挂起期间不让脚本分块失效触发的自动刷新打断（即使已离开本页）
+      const result = await holdReloadDuring(() =>
+        requestCustomerRefund({ data: { slug, paymentId, reason, contactEmail } }),
+      )
       setMessage(
         result.ok
           ? m.refund_submitted()
@@ -79,8 +83,7 @@ export function RefundSection({
               <SelectContent>
                 {payments.map((p, index) => (
                   <SelectItem key={p.id} index={index} value={p.id}>
-                    {p.provider} ·{' '}
-                    {new Date(p.paidAt).toLocaleDateString('en-US', { timeZone: 'UTC' })} ·{' '}
+                    {providerName(p.provider)} · {formatBillingDate(p.paidAt)} ·{' '}
                     {formatMoney(p.remainingRefundable, p.currency, getLocale())}
                   </SelectItem>
                 ))}

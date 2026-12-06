@@ -28,6 +28,7 @@ export type StripeOperations = Required<
     | 'changePlan'
     | 'refund'
     | 'syncPlan'
+    | 'archivePrice'
   >
 >
 
@@ -38,8 +39,9 @@ function priceId(price: PlanPrice): string {
   return price.providerPriceId
 }
 
-function requestOptions(idempotencyKey: string): Stripe.RequestOptions {
-  if (!idempotencyKey.trim() || idempotencyKey.length > 255) {
+function requestOptions(key: string, prefix = ''): Stripe.RequestOptions {
+  const idempotencyKey = `${prefix}${key}`
+  if (!key.trim() || idempotencyKey.length > 255) {
     throw new Error('A nonempty stable idempotency key of at most 255 characters is required')
   }
   return { idempotencyKey }
@@ -110,14 +112,21 @@ async function checkoutPrice(stripe: Stripe, input: CheckoutInput): Promise<stri
   return canonical
 }
 
-export async function createStripeCheckout(stripe: Stripe, input: CheckoutInput) {
-  const options = requestOptions(input.idempotencyKey)
-  const metadata = parseStripeMetadata({
+export async function createStripeCheckout(
+  stripe: Stripe,
+  input: CheckoutInput,
+  appId?: string | null,
+) {
+  // 新旧创建参数使用不同键，避免发布或回滚时因同键异参被 Stripe 拒绝。
+  const options = requestOptions(input.idempotencyKey, 'v2:')
+  const association = parseStripeMetadata({
     workspaceId: input.workspaceId,
     planPriceId: input.price.id,
     userId: input.userId,
   })
-  if (!metadata) throw new Error('Checkout source metadata must contain UUIDs')
+  if (!association) throw new Error('Checkout source metadata must contain UUIDs')
+  // 项目标记 app 与站点元数据 site 写进同一份元数据（site 只在一次性付款上，见 stripePresentation）
+  const metadata = { ...association, ...(appId ? { app: appId } : {}) }
   if ((input.mode === 'subscription') !== (input.price.interval !== null)) {
     throw new Error('Checkout mode must match the price interval')
   }
@@ -412,13 +421,79 @@ export async function refundStripePayment(stripe: Stripe, input: RefundInput) {
   return { providerRefundId: refund.id }
 }
 
+/**
+ * 订阅商品的卡账单描述（完整描述，5–22 个字符，不能含 `<>\\'"*`）：账户缩短前缀加站名后缀，
+ * 如「LUCINUM GANJIDAY」。只用于之后新建的订阅商品，已有商品不改。
+ */
+export function subscriptionStatementDescriptor(prefix: string, suffix: string): string {
+  const descriptor = `${prefix.trim()} ${suffix}`
+  if (descriptor.length < 5 || descriptor.length > 22 || /[<>\\'"*]/.test(descriptor))
+    throw new Error(
+      `Stripe statement descriptor "${descriptor}" must be 5–22 characters without <>\\'"*; shorten billing.statementSuffix`,
+    )
+  return descriptor
+}
+
+/**
+ * 账户的有效缩短前缀：显式设了 statement_descriptor_prefix 就用它；没设时 Stripe 取静态描述的前 10 个字符
+ * （https://docs.stripe.com/get-started/account/statement-descriptors#set-the-static-statement-descriptor-or-prefix）。
+ */
+export function effectiveStatementPrefix(settings: {
+  prefix?: string | null
+  descriptor?: string | null
+}): string | null {
+  const explicit = settings.prefix?.trim()
+  if (explicit) return explicit
+  const shortened = settings.descriptor?.slice(0, 10).trim()
+  return shortened || null
+}
+
+/** 读 Stripe 账户的有效缩短前缀（只读请求）；正式价格同步写入前也用它核对演练时给的前缀 */
+export async function readStripeStatementPrefix(stripe: Stripe): Promise<string | null> {
+  const account = await stripe.accounts.retrieveCurrent()
+  return effectiveStatementPrefix({
+    prefix: account.settings?.card_payments?.statement_descriptor_prefix ?? null,
+    descriptor: account.settings?.payments?.statement_descriptor ?? null,
+  })
+}
+
+async function accountStatementPrefix(stripe: Stripe): Promise<string> {
+  const prefix = await readStripeStatementPrefix(stripe)
+  if (!prefix)
+    throw new Error(
+      'Stripe account has no statement descriptor or shortened prefix; set them in the Stripe Dashboard, or set billing.statementSuffix to null',
+    )
+  return prefix
+}
+
 function isMissing(error: unknown): boolean {
   return (
     error instanceof Stripe.errors.StripeInvalidRequestError && error.code === 'resource_missing'
   )
 }
 
-async function ensureCanonicalProduct(stripe: Stripe, input: PlanSyncInput): Promise<string> {
+/** 同步选项：订阅商品的卡账单站名后缀与已确认的账户缩短前缀（只用于新建的订阅商品） */
+interface StatementOptions {
+  statementSuffix?: string | null | undefined
+  statementPrefix?: string | null | undefined
+}
+
+/** 卡账单站名：之后新建的订阅商品带「账户缩短前缀 后缀」；已有商品不改，积分包不带 */
+async function productStatement(stripe: Stripe, input: PlanSyncInput, options: StatementOptions) {
+  if (input.plan.type !== 'subscription' || !options.statementSuffix) return {}
+  return {
+    statement_descriptor: subscriptionStatementDescriptor(
+      options.statementPrefix ?? (await accountStatementPrefix(stripe)),
+      options.statementSuffix,
+    ),
+  }
+}
+
+async function ensureCanonicalProduct(
+  stripe: Stripe,
+  input: PlanSyncInput,
+  statement: StatementOptions = {},
+): Promise<string> {
   const productId = canonicalProductId(input.plan.id)
   try {
     await stripe.products.retrieve(productId)
@@ -429,6 +504,7 @@ async function ensureCanonicalProduct(stripe: Stripe, input: PlanSyncInput): Pro
         id: productId,
         name: input.plan.name,
         metadata: { planId: input.plan.id },
+        ...(await productStatement(stripe, input, statement)),
       },
       { idempotencyKey: `saas:product:${input.plan.id}` },
     )
@@ -442,6 +518,7 @@ async function ensureLocalizedProduct(
   input: PlanSyncInput,
   locale: LocalizedPackLocale,
   name: string,
+  statement: StatementOptions = {},
 ): Promise<string> {
   const productId = localizedProductId(input.plan.id, locale)
   const description =
@@ -460,6 +537,7 @@ async function ensureLocalizedProduct(
         name,
         ...(description ? { description } : {}),
         metadata: { planId: input.plan.id, locale },
+        ...(await productStatement(stripe, input, statement)),
       },
       { idempotencyKey: `saas:product:${input.plan.id}:${locale}` },
     )
@@ -467,7 +545,17 @@ async function ensureLocalizedProduct(
   return productId
 }
 
-async function syncCanonicalPrice(stripe: Stripe, input: PlanSyncInput): Promise<string> {
+/** 已映射或新建的价格编号与远端是否仍可售（Stripe 已归档的价格保留编号，调用方据 active=false 让本地保持停用） */
+interface SyncedPrice {
+  id: string
+  active: boolean
+}
+
+async function syncCanonicalPrice(
+  stripe: Stripe,
+  input: PlanSyncInput,
+  statement: StatementOptions,
+): Promise<SyncedPrice> {
   const options = requestOptions(input.idempotencyKey)
   if (input.providerPriceId) {
     const existing = await stripe.prices.retrieve(input.providerPriceId)
@@ -481,9 +569,9 @@ async function syncCanonicalPrice(stripe: Stripe, input: PlanSyncInput): Promise
     ) {
       throw new Error('Immutable Stripe price mapping does not match the local price')
     }
-    return existing.id
+    return { id: existing.id, active: existing.active }
   }
-  const productId = await ensureCanonicalProduct(stripe, input)
+  const productId = await ensureCanonicalProduct(stripe, input, statement)
   const price = await stripe.prices.create(
     {
       product: productId,
@@ -495,7 +583,7 @@ async function syncCanonicalPrice(stripe: Stripe, input: PlanSyncInput): Promise
     },
     options,
   )
-  return price.id
+  return { id: price.id, active: price.active }
 }
 
 /**
@@ -557,7 +645,11 @@ async function syncLocalizedPackPrices(
  * 本地化商品上（套餐有译名时，含订阅 plus / premium；没有译名的套餐挂规范商品）。本地 plan_price 直接记录该 Price，
  * 结账不经 lookup_key 还原。已映射的 Price 只核对，不一致即报错，绝不改价或改指向。
  */
-async function syncLocalCurrencyPrice(stripe: Stripe, input: PlanSyncInput): Promise<string> {
+async function syncLocalCurrencyPrice(
+  stripe: Stripe,
+  input: PlanSyncInput,
+  statement: StatementOptions,
+): Promise<SyncedPrice> {
   const currency = enabledCurrency(input.price.currency)
   if (!currency || currency === 'USD') throw new Error('Expected a local-currency price')
   assertMinorAmount(input.price.amount, currency)
@@ -581,11 +673,11 @@ async function syncLocalCurrencyPrice(stripe: Stripe, input: PlanSyncInput): Pro
     ) {
       throw new Error('Immutable Stripe price mapping does not match the local price')
     }
-    return existing.id
+    return { id: existing.id, active: existing.active }
   }
   const productId = name
-    ? await ensureLocalizedProduct(stripe, input, locale, name)
-    : await ensureCanonicalProduct(stripe, input)
+    ? await ensureLocalizedProduct(stripe, input, locale, name, statement)
+    : await ensureCanonicalProduct(stripe, input, statement)
   const price = await stripe.prices.create(
     {
       product: productId,
@@ -597,25 +689,59 @@ async function syncLocalCurrencyPrice(stripe: Stripe, input: PlanSyncInput): Pro
     },
     requestOptions(input.idempotencyKey),
   )
-  return price.id
+  return { id: price.id, active: price.active }
 }
 
-export async function syncStripePlan(stripe: Stripe, input: PlanSyncInput) {
+export async function syncStripePlan(
+  stripe: Stripe,
+  input: PlanSyncInput,
+  statementSuffix?: string | null,
+  /** 已确认的账户缩短前缀：整次执行用它生成所有描述，不再读账户 */
+  statementPrefix?: string | null,
+) {
   requestOptions(input.idempotencyKey)
   if ((input.plan.type === 'subscription') !== (input.price.interval !== null)) {
     throw new Error('Plan type must match the price interval')
   }
-  if (input.price.currency.toUpperCase() !== 'USD')
-    return { providerPriceId: await syncLocalCurrencyPrice(stripe, input) }
-  const providerPriceId = await syncCanonicalPrice(stripe, input)
-  await syncLocalizedPackPrices(stripe, input, providerPriceId)
-  return { providerPriceId }
+  const statement = { statementSuffix, statementPrefix }
+  if (input.price.currency.toUpperCase() !== 'USD') {
+    const local = await syncLocalCurrencyPrice(stripe, input, statement)
+    return { providerPriceId: local.id, active: local.active }
+  }
+  const canonical = await syncCanonicalPrice(stripe, input, statement)
+  await syncLocalizedPackPrices(stripe, input, canonical.id)
+  return { providerPriceId: canonical.id, active: canonical.active }
+}
+
+/**
+ * 调价后归档被替换的旧价格：只停用（active=false），保留编号，已有订阅不受影响。
+ * 先读远端真实状态，已归档就不再写（回滚后再次调价、上次请求被缓存成失败时都按实际状态处理）。
+ */
+async function archiveStripePrice(
+  stripe: Stripe,
+  input: { providerPriceId: string; idempotencyKey: string },
+) {
+  if (!/^price_[A-Za-z0-9_]+$/.test(input.providerPriceId))
+    throw new Error('Expected a Stripe Price ID to archive')
+  const current = await stripe.prices.retrieve(input.providerPriceId)
+  if (!current.active) return
+  await stripe.prices.update(
+    input.providerPriceId,
+    { active: false },
+    requestOptions(input.idempotencyKey),
+  )
 }
 
 /** Compose these operations with retrieval and verification in the next adapter slice. */
-export function createStripeOperations(stripe: Stripe): StripeOperations {
+/** statementSuffix / statementPrefix 只用于价格同步新建的订阅商品描述，结账不用 */
+export function createStripeOperations(
+  stripe: Stripe,
+  appId?: string | null,
+  statementSuffix?: string | null,
+  statementPrefix?: string | null,
+): StripeOperations {
   return {
-    createCheckout: (input) => createStripeCheckout(stripe, input),
+    createCheckout: (input) => createStripeCheckout(stripe, input, appId),
     getPortalUrl: async (customerId, returnUrl) =>
       (await stripe.billingPortal.sessions.create({ customer: customerId, return_url: returnUrl }))
         .url,
@@ -623,6 +749,7 @@ export function createStripeOperations(stripe: Stripe): StripeOperations {
     resumeSubscription: (subId) => resumeStripeSubscription(stripe, subId),
     changePlan: (subId, newPrice, opts) => changeStripePlan(stripe, subId, newPrice, opts),
     refund: (input) => refundStripePayment(stripe, input),
-    syncPlan: (input) => syncStripePlan(stripe, input),
+    syncPlan: (input) => syncStripePlan(stripe, input, statementSuffix, statementPrefix),
+    archivePrice: (input) => archiveStripePrice(stripe, input),
   }
 }

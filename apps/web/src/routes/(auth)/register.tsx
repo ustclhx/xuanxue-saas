@@ -30,9 +30,6 @@ const COPY = {
   get title() {
     return m.auth_create_an_account()
   },
-  get description() {
-    return m.auth_choose_how_to_create_your_account()
-  },
   get name() {
     return m.auth_name()
   },
@@ -101,7 +98,6 @@ function RegisterPage() {
   return (
     <AuthLayout
       title={COPY.title}
-      description={COPY.description}
       footer={
         <p>
           {COPY.haveAccount} {/* 项目改动：保留回跳地址（openspec unlock-login-funnel） */}

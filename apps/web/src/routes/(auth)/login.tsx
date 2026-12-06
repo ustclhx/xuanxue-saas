@@ -36,9 +36,6 @@ const COPY = {
   get title() {
     return m.auth_sign_in()
   },
-  get description() {
-    return m.auth_welcome_back_choose_how_you_want_to_sign()
-  },
   get email() {
     return m.auth_email()
   },
@@ -183,7 +180,6 @@ function LoginPage() {
   return (
     <AuthLayout
       title={COPY.title}
-      description={COPY.description}
       footer={
         options.emailPassword ? (
           <p>

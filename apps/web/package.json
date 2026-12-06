@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite dev",
-    "build": "node scripts/check-locale-content.mjs && vite build && node scripts/inline-critical-css.mjs && node scripts/check-home-bundle.mjs",
+    "build": "node scripts/check-locale-content.mjs && vite build && node scripts/inline-critical-css.mjs && node scripts/check-home-bundle.mjs && node scripts/check-client-server-only.mjs",
     "deploy:staging": "CLOUDFLARE_ENV=staging vite build && wrangler deploy",
     "preview": "vite preview",
     "check:links": "node scripts/check-links.mjs",
@@ -80,6 +80,7 @@
     "mdast-util-gfm-table": "^2.0.1",
     "micromark-extension-gfm-table": "^2.1.2",
     "openai": "^7.28.0",
+    "oxc-parser": "0.152.0",
     "postgres": "^3.4.9",
     "remark-gfm": "^4.0.1",
     "tailwindcss": "^4.3.3",

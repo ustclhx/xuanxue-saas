@@ -2,7 +2,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   getSetting,
-  getSettingDefinition,
   type SettingCache,
   type SettingStore,
   settingDefaults,
@@ -26,15 +25,6 @@ function memoryCache(): SettingCache {
     async put(key, value) {
       data.set(key, value)
     },
-  }
-}
-
-function accepts(key: 'operations.webhookUrl' | 'operations.webhookSecret', value: string) {
-  try {
-    validateSettingValue(key, value)
-    return true
-  } catch {
-    return false
   }
 }
 
@@ -63,34 +53,5 @@ describe('详批运行时设置', () => {
     expect(await getSetting({ store }, 'readings.bazi-full.modelKey')).toBe('deepseek-flash')
     expect(() => validateSettingValue('readings.bazi-full.credits', -1)).toThrow()
     expect(() => validateSettingValue('readings.bazi-full.credits', 1.5)).toThrow()
-  })
-})
-
-describe('通用运营 webhook', () => {
-  it('地址与密钥标记为密钥项，默认未配置', () => {
-    expect(getSettingDefinition('operations.webhookUrl')?.secret).toBe(true)
-    expect(getSettingDefinition('operations.webhookSecret')?.secret).toBe(true)
-    expect(settingDefaults['operations.webhookUrl']).toBe('')
-  })
-
-  it('只接受公网 HTTPS 域名的默认端口，空字符串表示清除', () => {
-    expect(accepts('operations.webhookUrl', '')).toBe(true)
-    expect(accepts('operations.webhookUrl', 'https://hooks.example.com/routine?x=1')).toBe(true)
-    for (const value of [
-      'http://hooks.example.com/routine',
-      'https://hooks.example.com:8443/routine',
-      'https://user:pass@hooks.example.com/routine',
-      'https://hooks.example.com/routine#frag',
-      'https://127.0.0.1/routine',
-      'https://router.lan/routine',
-      'https://localhost/routine',
-    ])
-      expect(accepts('operations.webhookUrl', value), value).toBe(false)
-  })
-
-  it('密钥只接受 8–512 个可见 ASCII', () => {
-    expect(accepts('operations.webhookSecret', 'abcdefgh')).toBe(true)
-    expect(accepts('operations.webhookSecret', 'short')).toBe(false)
-    expect(accepts('operations.webhookSecret', 'has space inside')).toBe(false)
   })
 })

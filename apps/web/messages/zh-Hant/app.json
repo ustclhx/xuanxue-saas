@@ -5,7 +5,7 @@
   "app_personal_workspace": "個人空間",
   "app_team_workspace": "團隊空間",
   "app_role": "你的角色：{role}",
-  "app_readonly": "團隊功能已關閉，此空間為唯讀。",
+  "app_readonly": "團隊功能已關閉，此空間目前只能檢視。",
   "app_chat": "對話",
   "app_workspace_settings": "空間設定",
   "app_billing": "帳單",

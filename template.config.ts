@@ -69,6 +69,11 @@ export default defineTemplateConfig({
   },
   billing: {
     enabled: true, // 计费依赖积分；关闭计费时同时关闭 AI
+    // 只写入 Stripe 结账元数据。同一 Stripe 账户下各项目使用不同标识，上线后保持固定；按项目不按站点
+    appId: 'xuanxue',
+    // 订阅付款卡账单上的站名只作单站默认；两站共用一个 Stripe 账户，积分包按站点品牌名生成后缀
+    // （features/billing/checkout-presentation.ts），这里保持 null
+    statementSuffix: null,
     providers: ['stripe', 'paypal'], // 结账页展示顺序；Stripe 未配置密钥时显示为不可用，PayPal 照常
     currency: 'usd',
     // 2026-11-18「版本 B」：新用户首次登录共送 20 积分 = 注册赠送 15（邮箱验证后，每个规范化邮箱一次，两站共享）

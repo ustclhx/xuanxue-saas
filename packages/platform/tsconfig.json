@@ -1,4 +1,7 @@
 {
   "extends": "../../tsconfig.base.json",
+  // 项目改动：本项目删掉了 src/node（自托管），模板靠它把 Node 类型带进来；
+  // cache-monitor.ts 的计时器在 Workers 与 Node 都有，这里显式引入 Node 类型以识别 setTimeout
+  "compilerOptions": { "types": ["node"] },
   "include": ["src/index.ts", "test/contracts.ts"]
 }

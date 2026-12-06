@@ -30,10 +30,12 @@ import {
   listAdminWebhooks,
 } from './admin-data.ts'
 import {
+  createAdminPaymentRuntime,
   adminRefundOptions as refundOptions,
   adminPaymentRuntime as runtime,
 } from './admin-refunds.server.ts'
 import { requestRefundNotificationRetry, requestWebhookReplay } from './admin-writes.ts'
+import { paymentRuntimeOrNull, readinessOrClosed } from './payment-readiness.server.ts'
 
 const page = z.object({
   offset: z.number().int().min(0).max(100_000).default(0),
@@ -63,11 +65,12 @@ export const getAdminBilling = createServerFn({ method: 'GET' })
   .middleware([withBilling, adminMiddleware])
   .inputValidator(page)
   .handler(async ({ context, data }) => {
-    const current = runtime(context.db)
+    // 只读页面：支付未配置时照常列出付款记录，收款模式显示为未配置、渠道全部不可用
+    const current = paymentRuntimeOrNull(() => createAdminPaymentRuntime(context.db))
     return {
       ...(await listAdminPayments(context.db, data, context.site)),
-      mode: current.mode,
-      readiness: current.readiness,
+      mode: current?.mode ?? null,
+      readiness: readinessOrClosed(() => createAdminPaymentRuntime(context.db)),
     }
   })
 
@@ -86,12 +89,13 @@ export const getAdminWebhooks = createServerFn({ method: 'GET' })
   .inputValidator(page)
   .handler(async ({ context, data }) => {
     const result = await listAdminWebhooks(context.db, data, context.site)
-    const current = runtime(context.db)
+    // 只读列表：支付未配置时照常列出，重放按钮不可用；重放本身仍按 503 拒绝
+    const current = paymentRuntimeOrNull(() => createAdminPaymentRuntime(context.db))
     return {
       ...result,
       rows: result.rows.map((row) => ({
         ...row,
-        replayAvailable: Boolean(current.normalizers[row.provider]),
+        replayAvailable: Boolean(current?.normalizers[row.provider]),
       })),
     }
   })
@@ -101,7 +105,9 @@ export const getAdminRefunds = createServerFn({ method: 'GET' })
   .inputValidator(page)
   .handler(async ({ context, data }) => {
     const result = await listAdminRefunds(context.db, data, context.site)
-    const providers = runtime(context.db).providers
+    // 只读列表：支付未配置时照常列出，执行退款入口不可用；审核执行仍按 503 拒绝
+    const providers =
+      paymentRuntimeOrNull(() => createAdminPaymentRuntime(context.db))?.providers ?? {}
     return {
       ...result,
       rows: result.rows.map((row) => ({

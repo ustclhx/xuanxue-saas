@@ -29,15 +29,20 @@ import {
   customerCatalog,
   customerUsage,
 } from './customer-data.ts'
+import { readinessOrClosed } from './payment-readiness.server.ts'
 
 const workspace = z.object({ slug: z.string().min(1).max(64) })
 const provider = z.enum(['stripe', 'paypal', 'creem', 'paddle', 'polar'])
+function paymentRuntime(db: Database) {
+  return createPaymentRuntime(getWebRuntime().config, templateConfig.billing.providers, {
+    appId: templateConfig.billing.appId,
+    cache: getWebRuntime().cache,
+    db,
+  })
+}
 function runtime(db: Database) {
   try {
-    return createPaymentRuntime(getWebRuntime().config, templateConfig.billing.providers, {
-      cache: getWebRuntime().cache,
-      db,
-    })
+    return paymentRuntime(db)
   } catch (error) {
     if (error instanceof AppError && error.status === 503) setResponseStatus(503)
     throw error
@@ -88,7 +93,10 @@ export const getPublicPricing = createServerFn({ method: 'GET' })
   .middleware([withBilling])
   .handler(() => {
     const db = getWebRuntime().db
-    return customerCatalog(db, runtime(db).readiness)
+    return customerCatalog(
+      db,
+      readinessOrClosed(() => paymentRuntime(db)),
+    )
   })
 export const getCustomerBilling = createServerFn({ method: 'GET' })
   .middleware([withBilling, withWorkspace])
@@ -100,7 +108,11 @@ export const getCustomerBilling = createServerFn({ method: 'GET' })
       context.member.role,
       templateConfig.billing.pastDueGraceDays,
     )),
-    catalog: await customerCatalog(context.db, runtime(context.db).readiness),
+    // 只读页面：支付未配置或配置无效时账单页照常显示，购买入口关闭
+    catalog: await customerCatalog(
+      context.db,
+      readinessOrClosed(() => paymentRuntime(context.db)),
+    ),
     dailyClaim:
       templateConfig.credits.enabled &&
       templateConfig.credits.dailyEnabled &&

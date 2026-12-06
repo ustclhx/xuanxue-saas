@@ -1,9 +1,12 @@
 // biome-ignore-all lint/plugin: 运营通知在后台跨空间消费，只访问系统审计标记与设置。
-import { enabledCurrency, toMajor } from '@xuanxue/billing/currency'
+import { createHash } from 'node:crypto'
 import { auditLog, type Database, dbSettingStore, getSetting } from '@xuanxue/db'
 import { AppError, isAppError } from '@xuanxue/shared'
 import { log } from '@xuanxue/shared/log'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, gte, inArray, like, lt, ne } from 'drizzle-orm'
+import { operationsText } from './operations-copy.ts'
+
+export { operationsAmount } from './operations-copy.ts'
 
 export interface OperationsEvent {
   event:
@@ -16,12 +19,24 @@ export interface OperationsEvent {
     | 'queue.dead_letter'
     | 'ops.bulk_job.guard_tripped'
     | 'admin.step_up.rescue'
+    | 'ops.heartbeat'
+    | 'cache.failing'
   sourceId: string
   workspaceId?: string
   amount?: number
   currency?: string
-  /** 批量任务防护告警的计数（区间外行数等）；不含用户数据 */
+  /** 批量任务防护告警的计数（区间外行数等）；缓存告警触发判定的失败次数（阈值）；不含用户数据 */
   count?: number
+  /** 缓存告警：触发判定的几次失败从第一次到最后一次的分钟数 */
+  windowMinutes?: number
+  /** 每日心跳（ops.heartbeat）：过去 24 小时成功送达次数（按渠道计） */
+  delivered24h?: number
+  /** 每日心跳：过去 24 小时最终投递失败（进入死信）的运营通知条数 */
+  failed24h?: number
+  /** 每日心跳：当前保存的死信条数（全部队列） */
+  deadLetters?: number
+  /** 每日心跳：最近一次成功送达的时间（ISO 8601 UTC）；从未送达时为 null */
+  lastDeliveredAt?: string | null
   /** 以下为 payment.unrecorded 的处理信息，不含个人信息：本站订单 ID、站点、订单号末 6 位、PayPal 状态、发现时间 */
   orderId?: string
   site?: string
@@ -49,7 +64,34 @@ const events = new Set([
   'queue.dead_letter',
   'ops.bulk_job.guard_tripped',
   'admin.step_up.rescue',
+  'ops.heartbeat',
+  'cache.failing',
 ])
+const COUNT_FIELDS = [
+  'count',
+  'windowMinutes',
+  'delivered24h',
+  'failed24h',
+  'deadLetters',
+  'credits',
+  'expiryDays',
+] as const
+/** payment.unrecorded 的文字字段：各自的格式约束，不允许带个人信息 */
+const TEXT_FIELDS = {
+  orderId: (value: string) => uuid.test(value),
+  site: (value: string) => /^[a-z]{1,16}$/.test(value),
+  reference: (value: string) => /^[A-Za-z0-9]{1,16}$/.test(value),
+  remoteStatus: (value: string) => /^[A-Z_]{1,32}$/.test(value),
+  detectedAt: (value: string) => Number.isFinite(Date.parse(value)),
+  pack: (value: string) => /^[a-z0-9_-]{1,64}$/.test(value),
+} as const
+const TEXT_FIELD_KEYS = Object.keys(TEXT_FIELDS) as (keyof typeof TEXT_FIELDS)[]
+const isCount = (value: unknown) => Number.isSafeInteger(value) && (value as number) >= 0
+const isTimestamp = (value: unknown) =>
+  value === null ||
+  (typeof value === 'string' &&
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/.test(value) &&
+    Number.isFinite(Date.parse(value)))
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /** 附加字段是可选的，旧版 billing 消息仍由原消费者处理。 */
@@ -77,21 +119,12 @@ export function parseOperationsMessage(value: unknown) {
       (e.amount !== undefined && (!Number.isSafeInteger(e.amount) || (e.amount as number) < 0)) ||
       (e.currency !== undefined &&
         (typeof e.currency !== 'string' || !/^[A-Za-z]{3}$/.test(e.currency))) ||
-      (e.count !== undefined && (!Number.isSafeInteger(e.count) || (e.count as number) < 0)) ||
-      (e.orderId !== undefined && (typeof e.orderId !== 'string' || !uuid.test(e.orderId))) ||
-      (e.site !== undefined && (typeof e.site !== 'string' || !/^[a-z]{1,16}$/.test(e.site))) ||
-      (e.reference !== undefined &&
-        (typeof e.reference !== 'string' || !/^[A-Za-z0-9]{1,16}$/.test(e.reference))) ||
-      (e.remoteStatus !== undefined &&
-        (typeof e.remoteStatus !== 'string' || !/^[A-Z_]{1,32}$/.test(e.remoteStatus))) ||
-      (e.detectedAt !== undefined &&
-        (typeof e.detectedAt !== 'string' || !Number.isFinite(Date.parse(e.detectedAt)))) ||
-      (e.pack !== undefined &&
-        (typeof e.pack !== 'string' || !/^[a-z0-9_-]{1,64}$/.test(e.pack))) ||
-      (e.credits !== undefined &&
-        (!Number.isSafeInteger(e.credits) || (e.credits as number) < 0)) ||
-      (e.expiryDays !== undefined &&
-        (!Number.isSafeInteger(e.expiryDays) || (e.expiryDays as number) < 0))
+      COUNT_FIELDS.some((key) => e[key] !== undefined && !isCount(e[key])) ||
+      (e.lastDeliveredAt !== undefined && !isTimestamp(e.lastDeliveredAt)) ||
+      TEXT_FIELD_KEYS.some((key) => {
+        const value = e[key]
+        return value !== undefined && (typeof value !== 'string' || !TEXT_FIELDS[key](value))
+      })
     )
       return null
     operations.push({
@@ -100,15 +133,15 @@ export function parseOperationsMessage(value: unknown) {
       ...(e.workspaceId === undefined ? {} : { workspaceId: e.workspaceId as string }),
       ...(e.amount === undefined ? {} : { amount: e.amount as number }),
       ...(e.currency === undefined ? {} : { currency: e.currency as string }),
-      ...(e.count === undefined ? {} : { count: e.count as number }),
-      ...(e.orderId === undefined ? {} : { orderId: e.orderId as string }),
-      ...(e.site === undefined ? {} : { site: e.site as string }),
-      ...(e.reference === undefined ? {} : { reference: e.reference as string }),
-      ...(e.remoteStatus === undefined ? {} : { remoteStatus: e.remoteStatus as string }),
-      ...(e.detectedAt === undefined ? {} : { detectedAt: e.detectedAt as string }),
-      ...(e.pack === undefined ? {} : { pack: e.pack as string }),
-      ...(e.credits === undefined ? {} : { credits: e.credits as number }),
-      ...(e.expiryDays === undefined ? {} : { expiryDays: e.expiryDays as number }),
+      ...Object.fromEntries(
+        COUNT_FIELDS.filter((key) => e[key] !== undefined).map((key) => [key, e[key] as number]),
+      ),
+      ...(e.lastDeliveredAt === undefined
+        ? {}
+        : { lastDeliveredAt: e.lastDeliveredAt as string | null }),
+      ...Object.fromEntries(
+        TEXT_FIELD_KEYS.filter((key) => e[key] !== undefined).map((key) => [key, e[key] as string]),
+      ),
     })
   }
   const requestId =
@@ -145,25 +178,23 @@ export async function readOperationsChannels(db: Database): Promise<OperationsCh
     webhookSecret,
   }
 }
-const labels = {
-  'payment.succeeded': 'New payment',
-  'refund.requested': 'New refund request',
-  'webhook.failed': 'Webhook processing failed',
-  // 回调进不了库时，PayPal 已扣款的订单不会自动发积分；先检查回调配置
-  'webhook.rejected':
-    'Unverified payment webhook rejected before processing (signature check, intake or provider configuration failed); check the webhook configuration',
-  'payment.unrecorded':
-    'PayPal has captured this payment but it is not recorded here and no credits were granted; follow docs/runbooks/paypal-unrecorded.md',
-  'reconciliation.failed': 'Reconciliation failed',
-  'queue.dead_letter': 'Events queue dead letter',
-  'ops.bulk_job.guard_tripped': 'Bulk job guard tripped; nothing unsafe was deleted or sent',
-  // 救援开关开启期间每次救援验证都通知：确认是本人操作，并提醒问题解决后删除 ADMIN_STEP_UP_RESCUE
-  'admin.step_up.rescue':
-    'Admin re-verified via rescue email code (ADMIN_STEP_UP_RESCUE is on); confirm it was expected and remove the switch when done',
-}
 
 export type OperationsChannel = 'telegram' | 'discord' | 'webhook'
 
+type OperationsFetch = (
+  url: string,
+  init: { method: string; headers: Record<string, string>; body: string; signal: AbortSignal },
+) => Promise<Response>
+/**
+ * 通用 webhook 的出站请求。Cloudflare 上用平台 fetch（出站经 Cloudflare 网络，不在部署主机的内网）；
+ * 自托管启动时换成只连公网地址的实现（apps/jobs/src/node/public-fetch.ts）。Telegram 与 Discord 地址固定，不受影响。
+ */
+let webhookFetch: OperationsFetch = (url, init) => fetch(url, { ...init, redirect: 'manual' })
+export function useWebhookFetch(fetchImpl: OperationsFetch) {
+  webhookFetch = fetchImpl
+}
+
+/** 通用 webhook 有地址即投递，密钥可选 */
 const configured = (channel: OperationsChannel, channels: OperationsChannels) =>
   channel === 'telegram'
     ? Boolean(channels.telegramBotToken && channels.telegramChatId)
@@ -173,8 +204,7 @@ const configured = (channel: OperationsChannel, channels: OperationsChannels) =>
 
 /**
  * 通用 webhook 的 JSON 契约：结构化字段供接收端解析，text 与聊天渠道文案一致；id 供接收端去重。
- * 密钥可选：接收端地址已含凭据（如 Orca 的 /hooks/<id>/<钥匙>）时留空，不带 Authorization 头——
- * 同时带两份凭据会被 Orca 以 400 ambiguous_credential 拒收。
+ * 密钥可选：接收端地址已含凭据时留空，不带 Authorization 头——同时带两份凭据会被部分接收端拒收。
  */
 function webhookRequest(channels: OperationsChannels, event: OperationsEvent, text: string) {
   const id = `${event.event}:${event.sourceId}`
@@ -189,14 +219,6 @@ function webhookRequest(channels: OperationsChannels, event: OperationsEvent, te
   }
 }
 
-/** 运营通知的金额按币种指数换算为主单位（KRW 无小数）；不认识的币种保留最小单位并注明 */
-export function operationsAmount(amount: number, currency: string | undefined): string {
-  const code = enabledCurrency(currency)
-  return code
-    ? `${toMajor(amount, code)} ${code}`
-    : `${amount} ${currency ?? ''} (minor units)`.trim()
-}
-
 /** 网络异常只暴露渠道和状态；异常文本可能带含 token 的请求 URL，不能透传。 */
 export async function sendOperationsChannel(
   channel: OperationsChannel,
@@ -204,29 +226,7 @@ export async function sendOperationsChannel(
   event: OperationsEvent,
   timeoutMs = 5000,
 ) {
-  const text = [
-    labels[event.event],
-    `Reference: ${event.sourceId}`,
-    ...(event.workspaceId ? [`Workspace: ${event.workspaceId}`] : []),
-    ...(event.amount !== undefined
-      ? [`Amount: ${operationsAmount(event.amount, event.currency)}`]
-      : []),
-    ...(event.count !== undefined ? [`Count: ${event.count}`] : []),
-    ...(event.orderId ? [`Order: ${event.orderId}`] : []),
-    ...(event.site ? [`Site: ${event.site}`] : []),
-    ...(event.reference ? [`PayPal order ends with: ${event.reference}`] : []),
-    ...(event.remoteStatus ? [`PayPal status: ${event.remoteStatus}`] : []),
-    ...(event.detectedAt ? [`Detected: ${event.detectedAt}`] : []),
-    ...(event.pack
-      ? [
-          `Credit pack: ${event.pack}, ${event.credits ?? '?'} credits, ${
-            event.expiryDays === undefined
-              ? 'no expiry'
-              : `valid ${event.expiryDays} days from payment`
-          }`,
-        ]
-      : []),
-  ].join('\n')
+  const text = operationsText(event)
   const request =
     channel === 'webhook'
       ? webhookRequest(channels, event, text)
@@ -244,35 +244,45 @@ export async function sendOperationsChannel(
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   let rejected: number | undefined
+  let confirmedUnsent = false
   try {
-    const response = await fetch(request.url, {
+    const init = {
       method: 'POST',
-      // workerd 不支持 redirect: 'error'；manual 下 3xx 由 !response.ok 视为失败。
-      redirect: 'manual',
       signal: controller.signal,
       headers: request.headers,
       body: JSON.stringify(request.body),
-    })
+    }
+    // workerd 不支持 redirect: 'error'；manual 下 3xx 由 !response.ok 视为失败。
+    const response =
+      channel === 'webhook'
+        ? await webhookFetch(request.url, init)
+        : await fetch(request.url, { ...init, redirect: 'manual' })
     // 4xx（408、429 除外）是渠道配置错误（凭据、地址），重试不会变好：标记为不可重试，
     // 事件队列直接进死信，死信消费者也不再对同一坏渠道反复重投（events-dead-letter.ts）。
     if (response.status >= 400 && response.status < 500 && ![408, 429].includes(response.status))
       rejected = response.status
-    if (!response.ok) throw new Error('HTTP failure')
-    if (channel === 'telegram' && !((await response.json()) as { ok?: boolean }).ok)
-      throw new Error('API failure')
-  } catch {
+    if (!response.ok) {
+      confirmedUnsent = response.status === 429
+      throw new Error('HTTP failure')
+    }
+    if (channel === 'telegram') {
+      const result = (await response.json()) as { ok?: boolean }
+      if (!result.ok) {
+        confirmedUnsent = result.ok === false
+        throw new Error('API failure')
+      }
+    }
+  } catch (error) {
+    // 自托管上地址解析到本机、内网等非公网地址：同样是配置错误，不重试
+    if (error instanceof Error && error.name === 'NonPublicAddressError') rejected = 0
     if (rejected !== undefined) {
       log.error('operations.channel_rejected', { channel, status: rejected })
-      throw new AppError(
-        `OPERATIONS_${channel.toUpperCase()}_REJECTED`,
-        `Operations ${channel} rejected the request; check the channel configuration`,
-        { status: 422 },
-      )
+      throw rejectedError(channel)
     }
     throw new AppError(
       `OPERATIONS_${channel.toUpperCase()}_DELIVERY_FAILED`,
       `Operations ${channel} delivery failed`,
-      { status: 503 },
+      { status: 503, details: { confirmedUnsent } },
     )
   } finally {
     clearTimeout(timer)
@@ -284,25 +294,177 @@ export function isOperationsChannelRejected(error: unknown): boolean {
   return isAppError(error) && /^OPERATIONS_[A-Z]+_REJECTED$/.test(error.code)
 }
 
-/** 各渠道分别记录成功，重试只重发尚未成功的渠道；终态失败进入持久死信；告警本身的失败由死信消费者独立重试。 */
-export async function deliverOperations(db: Database, event: OperationsEvent) {
+/**
+ * 多个失败合成一个：只要有暂时失败就按暂时失败抛出（消息重试，已成功的渠道凭审计标记不再重发）；
+ * 全部是渠道拒收（配置错误）时抛出拒收，按终态处理。
+ */
+export function combinedOperationsFailure(errors: readonly unknown[]): unknown {
+  return errors.find((error) => !isOperationsChannelRejected(error)) ?? errors[0]
+}
+
+const CHANNELS = ['telegram', 'discord', 'webhook'] as const
+const sentAction = (channel: OperationsChannel) => `operations.sent.${channel}`
+/** 渠道拒收（配置错误）也按通知、按渠道记下：重试时不再打扰这个坏渠道 */
+const rejectedAction = (channel: OperationsChannel) => `operations.rejected.${channel}`
+
+const releasedAction = (channel: OperationsChannel) => `operations.released.${channel}`
+/** 发送结果无法确认（超时、断线、5xx）：保留认领，同日不再发；与送达（sent）分开记 */
+const uncertainAction = (channel: OperationsChannel) => `operations.uncertain.${channel}`
+
+const UTC_DAY = /^\d{4}-\d{2}-\d{2}$/
+
+/**
+ * 旧版 Web 的付款失败告警来源键是「投递 ID:尝试次数」。发布过渡期（先发 jobs、Web 还是旧版，或旧消息积压）
+ * 在队列入口统一换成「投递 ID:消息入队的 UTC 日期」，让新旧格式同日共用一个去重键。
+ */
+export function normalizeOperationsEvent(
+  event: OperationsEvent,
+  enqueuedAt: Date,
+): OperationsEvent {
+  if (event.event !== 'webhook.failed') return event
+  const match = /^(.+):(\d+)$/.exec(event.sourceId)
+  if (!match?.[1]) return event
+  return { ...event, sourceId: `${match[1]}:${enqueuedAt.toISOString().slice(0, 10)}` }
+}
+
+/** 单条通知的投递结果：无法确认的渠道不算送达，由队列单独记日志 */
+export interface OperationsDelivery {
+  unconfirmed: OperationsChannel[]
+}
+
+function claimId(targetId: string, channel: OperationsChannel, attempt: number): string {
+  const hash = createHash('sha256')
+    .update(JSON.stringify(['operations.claim', targetId, channel, attempt]))
+    .digest('hex')
+  const day = Date.parse(targetId.slice(-10))
+  const time = (Number.isFinite(day) ? day : 0).toString(16).padStart(12, '0')
+  return `${time.slice(0, 8)}-${time.slice(8)}-7${hash.slice(0, 3)}-8${hash.slice(3, 6)}-${hash.slice(6, 18)}`
+}
+
+function rejectedError(channel: OperationsChannel) {
+  return new AppError(
+    `OPERATIONS_${channel.toUpperCase()}_REJECTED`,
+    `Operations ${channel} rejected the request; check the channel configuration`,
+    { status: 422 },
+  )
+}
+
+/**
+ * 各渠道分别投递、分别记录结果：一个渠道失败不影响其他渠道收到这条通知。成功和拒收（4xx，408、429 除外）
+ * 都按通知、按渠道写审计；各渠道按自己的发送结果决定是否重试。全部渠道都试过之后，
+ * 有暂时失败就整条重试；只剩拒收（含之前记下的）就按终态处理，进入持久死信。
+ * 告警本身的失败由死信消费者独立重试，同样只重试暂时失败的渠道。
+ */
+export async function deliverOperations(
+  db: Database,
+  event: OperationsEvent,
+): Promise<OperationsDelivery> {
   const channels = await readOperationsChannels(db)
-  for (const channel of ['telegram', 'discord', 'webhook'] as const) {
-    if (!configured(channel, channels)) continue
-    const action = `operations.sent.${channel}`
-    const targetId = `${event.event}:${event.sourceId}`
-    const [sent] = await db
-      .select({ id: auditLog.id })
+  const targetId = `${event.event}:${event.sourceId}`
+  // 按日去重的告警：同一来源每个渠道每个 UTC 日一条（来源编号末尾是日期）
+  const daily = event.event === 'webhook.failed' || event.event === 'cache.failing'
+  const recorded = await db
+    .select({ action: auditLog.action })
+    .from(auditLog)
+    .where(
+      and(
+        eq(auditLog.targetId, targetId),
+        inArray(auditLog.action, [
+          ...CHANNELS.map(sentAction),
+          ...CHANNELS.map(rejectedAction),
+          ...(daily ? [...CHANNELS.map(releasedAction), ...CHANNELS.map(uncertainAction)] : []),
+        ]),
+      ),
+    )
+  const actions = new Set(recorded.map(({ action }) => action))
+  const separator = event.sourceId.lastIndexOf(':')
+  const day = event.sourceId.slice(separator + 1)
+  if (event.event === 'webhook.failed' && separator > 0 && UTC_DAY.test(day)) {
+    // 升级当天旧版已按「投递 ID:尝试次数」送达过的渠道，同日也算已送达
+    const start = new Date(`${day}T00:00:00.000Z`)
+    const legacy = await db
+      .select({ action: auditLog.action, targetId: auditLog.targetId })
       .from(auditLog)
-      .where(and(eq(auditLog.action, action), eq(auditLog.targetId, targetId)))
-      .limit(1)
-    if (sent) continue
-    await sendOperationsChannel(channel, channels, event)
-    await db.insert(auditLog).values({
-      action,
-      targetType: 'operations_event',
-      targetId,
-      ...(event.workspaceId ? { workspaceId: event.workspaceId } : {}),
-    })
+      .where(
+        and(
+          like(auditLog.targetId, `${event.event}:${event.sourceId.slice(0, separator)}:%`),
+          ne(auditLog.targetId, targetId),
+          inArray(auditLog.action, CHANNELS.map(sentAction)),
+          gte(auditLog.createdAt, start),
+          lt(auditLog.createdAt, new Date(start.getTime() + 86_400_000)),
+        ),
+      )
+    // 只认旧格式「投递 ID:尝试次数」（后缀为纯数字）；前一天的新格式键不能压掉当天的告警
+    const prefix = `${event.event}:${event.sourceId.slice(0, separator)}:`
+    for (const row of legacy)
+      if (row.targetId?.startsWith(prefix) && /^\d+$/.test(row.targetId.slice(prefix.length)))
+        actions.add(row.action)
   }
+  const unconfirmed: OperationsChannel[] = []
+  const uncertain: OperationsChannel[] = []
+  const record = (action: string) => ({
+    action,
+    targetType: 'operations_event',
+    targetId,
+    ...(event.workspaceId ? { workspaceId: event.workspaceId } : {}),
+  })
+  const transient: unknown[] = []
+  const rejected: unknown[] = []
+  for (const channel of CHANNELS) {
+    if (!configured(channel, channels)) continue
+    if (actions.has(sentAction(channel))) continue
+    if (actions.has(rejectedAction(channel))) {
+      rejected.push(rejectedError(channel))
+      continue
+    }
+    if (daily) {
+      // 已登记的投递 ID 和 UTC 日来自 sourceId，渠道与事件一起决定认领主键。
+      // 审计只追加。明确未发送时用释放记录推进认领序号，次日则自然换键。
+      const attempt = recorded.filter(({ action }) => action === releasedAction(channel)).length
+      const [claim] = await db
+        .insert(auditLog)
+        .values({
+          ...record(`operations.claimed.${channel}`),
+          id: claimId(targetId, channel, attempt),
+        })
+        .onConflictDoNothing({ target: auditLog.id })
+        .returning({ id: auditLog.id })
+      // 当天已有认领：之前发送结果无法确认，或另一个消费者正在发。都不再发，也不算送达
+      if (!claim) {
+        unconfirmed.push(channel)
+        continue
+      }
+    }
+    try {
+      await sendOperationsChannel(channel, channels, event)
+    } catch (error) {
+      if (isOperationsChannelRejected(error)) {
+        await db.insert(auditLog).values(record(rejectedAction(channel)))
+        rejected.push(error)
+      } else {
+        if (daily) {
+          // 超时、断线、服务端异常或进程退出时无法知道接收端是否已收下，保留认领避免重复。
+          const action =
+            isAppError(error) && error.details?.confirmedUnsent
+              ? releasedAction(channel)
+              : uncertainAction(channel)
+          await db.insert(auditLog).values(record(action))
+          if (action === uncertainAction(channel)) uncertain.push(channel)
+        }
+        transient.push(error)
+      }
+      continue
+    }
+    await db.insert(auditLog).values(record(sentAction(channel)))
+  }
+  // 暂时失败全是「结果无法确认」时单独标出：队列到了重试上限按无法确认结束，不进死信
+  // 有渠道明确拒收时照原策略（拒收进死信），不能被别的渠道的「无法确认」一起确认掉
+  if (transient.length && uncertain.length === transient.length && rejected.length === 0)
+    throw new AppError('OPERATIONS_DELIVERY_UNCONFIRMED', 'Operations delivery is unconfirmed', {
+      status: 503,
+      details: { unconfirmed: uncertain },
+    })
+  if (transient.length) throw transient[0]
+  if (rejected.length) throw rejected[0]
+  return { unconfirmed }
 }

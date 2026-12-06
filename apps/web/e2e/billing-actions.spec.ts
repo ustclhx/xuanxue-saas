@@ -25,7 +25,7 @@ import {
 } from '@xuanxue/db'
 import { eq } from 'drizzle-orm'
 import { actionDb, actor, offlineProviderTransport } from './billing-actions-helper.ts'
-import { register, simulateClientIp } from './fixtures.ts'
+import { message, register, simulateClientIp } from './fixtures.ts'
 import { chooseOption } from './select.ts'
 import { stubTurnstile } from './turnstile.ts'
 
@@ -128,7 +128,7 @@ for (const realSubmission of [true, false])
         })
         if (realSubmission) {
           await page.locator('aside').getByRole('link', { name: 'Billing', exact: true }).click()
-          const form = page.getByRole('form', { name: 'Request a refund' })
+          const form = page.getByRole('form', { name: message('refund_title') })
           await chooseOption(form.getByRole('combobox', { name: 'Payment', exact: true }), {
             value: paymentId,
           })
@@ -139,13 +139,11 @@ for (const realSubmission of [true, false])
           const submission = page.waitForRequest(
             (request) => request.method() === 'POST' && request.url().includes('/_serverFn/'),
           )
-          await form.getByRole('button', { name: 'Submit refund request' }).click()
+          await form.getByRole('button', { name: message('refund_submit') }).click()
           const submitted = await submission
           expect(submitted.postData()).toContain(paymentId)
-          await expect(page.getByText('Refund request submitted.', { exact: false })).toBeVisible()
-          await expect(
-            page.getByText('No payments are eligible for a refund request right now.'),
-          ).toBeVisible()
+          await expect(page.getByText(message('refund_submitted'))).toBeVisible()
+          await expect(page.getByText(message('refund_no_eligible_payments'))).toBeVisible()
           const requests = await db
             .select()
             .from(refundRequest)
@@ -358,7 +356,7 @@ test('offline browser cancel and resume call real services without minting credi
       return { ok: true, result: { status: 'updated' } }
     })
     await page.locator('aside').getByRole('link', { name: 'Billing', exact: true }).click()
-    await page.getByRole('button', { name: 'Cancel at period end' }).click()
+    await page.getByRole('button', { name: message('billing_cancel_at_period_end') }).click()
     await expect(page.getByRole('button', { name: 'Resume subscription' })).toBeEnabled()
     expect((await db.select().from(subscription).where(eq(subscription.id, id)))[0]).toMatchObject({
       status: 'canceled',
@@ -366,7 +364,9 @@ test('offline browser cancel and resume call real services without minting credi
       currentPeriodEnd: end,
     })
     await page.getByRole('button', { name: 'Resume subscription' }).click()
-    await expect(page.getByRole('button', { name: 'Cancel at period end' })).toBeEnabled()
+    await expect(
+      page.getByRole('button', { name: message('billing_cancel_at_period_end') }),
+    ).toBeEnabled()
     expect((await db.select().from(subscription).where(eq(subscription.id, id)))[0]).toMatchObject({
       status: 'active',
       cancelAtPeriodEnd: false,

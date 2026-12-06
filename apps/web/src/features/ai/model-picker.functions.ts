@@ -9,7 +9,7 @@ import {
 import type { Database } from '@xuanxue/db'
 import { getEntitlements } from '@xuanxue/entitlements'
 import { z } from 'zod'
-import { withBilling } from '../../server/feature-gates.ts'
+import { rejectWithoutAiText, withBilling } from '../../server/feature-gates.ts'
 import { withWorkspace } from '../../server/middleware.ts'
 import { getWebRuntime } from '../../server/runtime.ts'
 import { templateConfig } from '../../server/template-config.ts'
@@ -59,7 +59,10 @@ export const getPickerModels = createServerFn({ method: 'GET' })
       kind: z.enum(['text', 'image', 'video']).default('text'),
     }),
   )
-  .handler(({ context, data }) => pickerModels(context, data.kind))
+  .handler(async ({ context, data }) => {
+    if (data.kind === 'text') await rejectWithoutAiText()
+    return pickerModels(context, data.kind)
+  })
 
 /**
  * 空间导航是否显示对话入口（specs/ai-chat「无可用模型时隐藏对话入口」）：

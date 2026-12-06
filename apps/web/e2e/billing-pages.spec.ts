@@ -6,9 +6,9 @@ import { readLocalEnv } from '@xuanxue/db/worktree-env'
 import templateConfig from '../../../template.config.ts'
 import { reply, requestData, serializer } from './billing-actions-helper.ts'
 import {
-  expectPageTitle,
   fixtureDb,
   hydrated,
+  message,
   register,
   seedBillingCatalog,
   simulateClientIp,
@@ -299,14 +299,16 @@ test('ordinary members see their own ledger without workspace credits or billing
       await db.$client.end()
     }
     await page.goto(`/app/${slug}/usage`)
-    await expect(page.getByText('Your own credit activity is shown below.')).toBeVisible()
+    await expect(page.getByText(message('billing_usage_own_activity'))).toBeVisible()
     // 流水的说明列按用途显示，不显示内部引用编号
     await expect(
-      page.getByRole('cell', { name: 'Readings and AI chat', exact: true }),
+      page.getByRole('cell', { name: message('billing_usage_ref_ai_message'), exact: true }),
     ).toBeVisible()
     expect(await page.content()).not.toContain(usageRef)
     expect(await page.content()).not.toContain('workspace-private-reference')
-    await expect(page.getByRole('heading', { name: 'Credits by source' })).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: message('billing_usage_batches') })).toHaveCount(
+      0,
+    )
     await page.goto(`/app/${slug}/billing`)
     await expect(page.getByRole('heading', { name: 'Billing', exact: true })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Payment history' })).toHaveCount(0)
@@ -357,8 +359,12 @@ test('用量页两张表在 390px 下于盒内横向滚动，页面本身不横�
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto(`/app/${slug}/usage`)
     // 标题层级不跳级：页面 h1 之下两个分节标题是 h2
-    await expect(page.getByRole('heading', { level: 2, name: 'Credits by source' })).toBeVisible()
-    await expect(page.getByRole('heading', { level: 2, name: 'Credit history' })).toBeVisible()
+    await expect(
+      page.getByRole('heading', { level: 2, name: message('billing_usage_batches') }),
+    ).toBeVisible()
+    await expect(
+      page.getByRole('heading', { level: 2, name: message('billing_usage_ledger') }),
+    ).toBeVisible()
     // 项目：页面框架外层另有 main（含空间侧栏的 h2），层级只看正文区（最内层 main）
     const levels = await page
       .locator('main')
@@ -457,8 +463,8 @@ test('用量页枚举值、日期与空间标签页标题跟随账号语言', as
         locale: 'en',
         title: 'Personal · Workspace | Arcanumber',
         plan: 'Current plan: Free',
-        batch: ['Added by support', 'Active', 'Jan 1, 2030'],
-        ledger: ['Added', 'Usage'],
+        batch: [message('usage_page_source_admin', 'en'), 'Active', 'Jan 1, 2030'],
+        ledger: [message('usage_page_type_grant', 'en'), 'Usage'],
         // 日期按语言、固定 UTC，到分钟
         date: /^[A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d{2}\s[AP]M$/,
       },

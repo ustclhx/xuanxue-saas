@@ -3,7 +3,11 @@ import { createHash } from 'node:crypto'
 import { type Database, jobDeadLetter, jobMessage, jobQueue } from '@xuanxue/db'
 import type { DeadLetterSink, QueueBatch, QueueFailure, QueueProducer } from '@xuanxue/platform'
 import { log } from '@xuanxue/shared/log'
-import { deliverOperations, isOperationsChannelRejected } from '../notifications/operations.ts'
+import {
+  deliverOperations,
+  isOperationsChannelRejected,
+  parseOperationsMessage,
+} from '../notifications/operations.ts'
 
 export type EventsDeadLetter = {
   kind: 'events.dead-letter'
@@ -121,9 +125,15 @@ export async function handleEventsDeadLetterBatch(
           .onConflictDoNothing()
       })
       // 直接告警，避免运营渠道故障再次进入 events 队列形成循环；渠道成功标记支持重投去重。
-      // 渠道拒收（配置错误）时死信行已落库，确认消息而不是每分钟重投到同一个坏渠道（最多 100 次）。
+      // 心跳本身投递失败只记死信，不再发「死信」告警：渠道坏了时这条告警同样发不出去，
+      // 第二天收不到心跳就是信号。
+      const heartbeatOnly =
+        parseOperationsMessage(dead.body)?.operations.every(
+          (event) => event.event === 'ops.heartbeat',
+        ) ?? false
+      // 渠道拒收（配置错误）时死信行已落库，确认消息而不是每分钟重投到同一个坏渠道。
       try {
-        await alert(db, { event: 'queue.dead_letter', sourceId: id })
+        if (!heartbeatOnly) await alert(db, { event: 'queue.dead_letter', sourceId: id })
       } catch (error) {
         if (!isOperationsChannelRejected(error)) throw error
         log.error('events.dead_letter_alert_rejected', { messageId: dead.messageId })

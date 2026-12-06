@@ -9,13 +9,16 @@ import type { SubjectChatData } from './subject-chat.server.ts'
 
 const state = vi.hoisted(() => ({
   text: {
+    enabled: true,
     thinking: { default: 'off', userToggle: false },
     reasoning: { display: false },
     followUps: { enabled: false },
   },
 }))
 
-vi.mock('../../server/template-config.ts', () => ({ templateConfig: { ai: { text: state.text } } }))
+vi.mock('../../server/template-config.ts', () => ({
+  templateConfig: { billing: { enabled: true }, ai: { text: state.text } },
+}))
 vi.mock('../analytics/track.ts', () => ({ trackEvent: vi.fn() }))
 // 项目：返回链接经 legacyToolPath 读取语言配置，本测试的 templateConfig 只模拟了 ai
 vi.mock('../tools/tool-href.ts', () => ({ legacyToolPath: (path: string) => path }))

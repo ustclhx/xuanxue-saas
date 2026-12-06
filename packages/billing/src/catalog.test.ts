@@ -2,8 +2,19 @@ import { type Database, plan, planPrice } from '@xuanxue/db'
 import { DEFAULT_FREE_FEATURES } from '@xuanxue/entitlements'
 import { SQL } from 'drizzle-orm'
 import { describe, expect, it, vi } from 'vitest'
-import { seedCatalog, subscriptionModelGaps, syncCatalog } from './catalog.ts'
-import type { PaymentProvider, PlanSyncInput } from './provider.ts'
+import {
+  CatalogTermsChangedError,
+  catalogTermsProblems,
+  EXAMPLE_CATALOG,
+  seedCatalog,
+  subscriptionModelGaps,
+  syncCatalog,
+} from './catalog.ts'
+import {
+  CatalogMappingConflictError,
+  type PaymentProvider,
+  type PlanSyncInput,
+} from './provider.ts'
 
 vi.mock('drizzle-orm', async (original) => ({
   ...(await original<typeof import('drizzle-orm')>()),
@@ -106,7 +117,7 @@ function provider(id: 'stripe' | 'paypal', callback?: (input: PlanSyncInput) => 
 }
 
 describe('offline catalog', () => {
-  it('reuses immutable tuples across repeated seed and sync, excluding free and historical prices', async () => {
+  it('reuses immutable tuples across repeated seed and sync, excluding free; an off-catalog price in the same slot is retired', async () => {
     const state = memoryDb()
     await seedCatalog(state.db)
     const free = state.plans.find((p) => p.key === 'free')
@@ -155,13 +166,16 @@ describe('offline catalog', () => {
     expect(state.plans).toHaveLength(8)
     expect(state.prices.slice(0, 18)).toEqual(before)
     expect(state.prices).toHaveLength(19)
-    // 调价后的旧金额行保留平台映射，只停止售卖
+    // 同槽位里不在目录的旧价（金额 123）被当作被替换的旧价：本地停用、编号不变，并按停用状态同步到提供方
     expect(state.prices[18]).toMatchObject({ providerPriceId: 'old-immutable', active: false })
     for (const [adapter, perRun] of [
       [stripe, 16],
       [paypal, 2],
     ] as const) {
-      const calls = vi.mocked(adapter.syncPlan).mock.calls
+      const all = vi.mocked(adapter.syncPlan).mock.calls
+      const retire = all.filter(([i]) => !i.price.active)
+      expect(retire.every(([i]) => i.providerPriceId === 'old-immutable')).toBe(true)
+      const calls = all.filter(([i]) => i.price.active)
       expect(calls).toHaveLength(perRun * 2)
       expect(calls.every(([i]) => i.plan.key !== 'free' && i.price.active)).toBe(true)
       // Stripe 本地化积分包按 plan.key 选译名、按 credits 写说明，同步必须带上两者
@@ -195,6 +209,51 @@ describe('offline catalog', () => {
     await seedCatalog(state.db)
     await syncCatalog(state.db, [stripe])
     expect(state.prices.filter((p) => p.active)).toHaveLength(16)
+  })
+
+  it('Stripe 已归档的价格：重跑保留原 Price ID、本地保持停用并提示（本地与远端都已停用后重跑）', async () => {
+    const state = memoryDb()
+    await seedCatalog(state.db)
+    await syncCatalog(state.db, [provider('stripe')], () => {})
+    const pack = state.prices.find((p) => p.provider === 'stripe' && p.interval === null)
+    if (!pack) throw new Error('missing stripe pack price')
+    const mapped = pack.providerPriceId
+    pack.active = false
+    const archived = {
+      id: 'stripe',
+      syncPlan: vi.fn(async (input: PlanSyncInput) => ({
+        providerPriceId: input.providerPriceId ?? `stripe:${input.price.id}`,
+        active: input.price.id !== pack.id,
+      })),
+    } as unknown as PaymentProvider
+    const warnings: string[] = []
+    await syncCatalog(state.db, [archived], (message) => warnings.push(message))
+    expect(pack.providerPriceId).toBe(mapped)
+    expect(pack.active).toBe(false)
+    // 编号按格式规则显示：替身编号 stripe:<id> 不是 Stripe 格式，只打固定标记
+    expect(warnings).toEqual([expect.stringContaining('is archived on the provider')])
+    expect(warnings[0]).toContain('[unrecognized price id]')
+  })
+
+  it('候选冲突：补上目录项后原样抛出，这一项不回写、保持停用', async () => {
+    const state = memoryDb()
+    await seedCatalog(state.db)
+    const stripe = provider('stripe')
+    vi.mocked(stripe.syncPlan).mockRejectedValueOnce(
+      new CatalogMappingConflictError({
+        provider: 'stripe',
+        planPriceId: 'local-price',
+        container: 'xuanxue_plan_x',
+        candidates: ['price_a', 'price_b'],
+      }),
+    )
+    const error = await syncCatalog(state.db, [stripe]).catch((caught: unknown) => caught)
+    expect(error).toBeInstanceOf(CatalogMappingConflictError)
+    expect((error as CatalogMappingConflictError).catalogItem).toMatch(
+      /^\w+ (month|year|one-time) \d+$/,
+    )
+    expect((error as CatalogMappingConflictError).instructions()[0]).toContain('price_a, price_b')
+    expect(state.prices.every((p) => !p.active)).toBe(true)
   })
 
   it('propagates immutable remote mismatch without recreating or rewriting the mapping', async () => {
@@ -240,5 +299,44 @@ describe('offline catalog', () => {
     )
     await syncCatalog(state.db, [stripe])
     expect(state.prices.filter((p) => p.interval === 'month').every((p) => p.active)).toBe(true)
+  })
+})
+
+describe('套餐条款保护', () => {
+  it('套餐已有同步过的价格时，改积分、有效期、续存或类型：seed 与同步都拒绝并写明只许改金额', async () => {
+    const state = memoryDb()
+    await seedCatalog(state.db)
+    await syncCatalog(state.db, [provider('stripe')], () => {})
+    const pack = EXAMPLE_CATALOG.find((entry) => entry.key === 'reading_five')
+    if (!pack) throw new Error('missing reading_five')
+    const original = pack.credits
+    try {
+      pack.credits = original + 1500
+      await expect(seedCatalog(state.db)).rejects.toThrow(
+        /Plan reading_five: credits .* already has synced prices\. Repricing may only change amounts/,
+      )
+      await expect(syncCatalog(state.db, [provider('stripe')], () => {})).rejects.toBeInstanceOf(
+        CatalogTermsChangedError,
+      )
+      expect(state.plans.find((p) => p.key === 'reading_five')?.credits).toBe(original)
+    } finally {
+      pack.credits = original
+    }
+  })
+
+  it('套餐还没有同步过的价格（只有占位）时，允许改积分', async () => {
+    const state = memoryDb()
+    await seedCatalog(state.db)
+    const pack = EXAMPLE_CATALOG.find((entry) => entry.key === 'reading_five')
+    if (!pack) throw new Error('missing reading_five')
+    const original = pack.credits
+    try {
+      pack.credits = original + 1500
+      await seedCatalog(state.db)
+      expect(state.plans.find((p) => p.key === 'reading_five')?.credits).toBe(original + 1500)
+      expect(await catalogTermsProblems(state.db)).toEqual([])
+    } finally {
+      pack.credits = original
+    }
   })
 })

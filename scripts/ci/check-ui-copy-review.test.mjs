@@ -249,15 +249,17 @@ test('中文文件名的文案文件也能识别', () => {
   assert.deepEqual(flagged(changes), ['apps/web/messages/zh-Hans/开始使用.json'])
 })
 
-test('本仓库写在 TS 里的文案文件算界面文字，类型声明与长篇内容不算', () => {
+test('本仓库写在 TS 里的文案文件与运营通知正文算界面文字，类型声明与长篇内容不算', () => {
   const changes = realChanges(() => ({
     'apps/web/src/features/tools/tarot/copy.ts': "export const title = 'Tarot'\n",
     'apps/web/src/features/readings/free-copy.ts': "export const free = 'Free'\n",
     'apps/web/src/features/east-en/copy/landing.ts': "export const h1 = 'Saju'\n",
     'apps/web/src/features/east-en/copy/types.ts': 'export type Copy = string\n',
     'apps/web/content/numerology/en/life-path-1.mdx': '# Life path 1\n',
+    'apps/jobs/src/notifications/operations-copy.ts': "const label = 'New payment'\n",
   }))
   assert.deepEqual(flagged(changes), [
+    'apps/jobs/src/notifications/operations-copy.ts',
     'apps/web/src/features/east-en/copy/landing.ts',
     'apps/web/src/features/readings/free-copy.ts',
     'apps/web/src/features/tools/tarot/copy.ts',

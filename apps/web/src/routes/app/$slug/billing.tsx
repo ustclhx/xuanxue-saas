@@ -37,6 +37,7 @@ import { RefundSection } from '../../../features/billing/refund-section.tsx'
 import { displayPrices } from '../../../features/marketing/pricing-data.ts'
 import { paypalUsdNotice } from '../../../features/readings/price.ts'
 import { getReadingPricing } from '../../../features/readings/readings.functions.ts'
+import { holdReloadDuring } from '../../../features/routing/chunk-reload.ts'
 import { compactSearch, optionalEnum, optionalString } from '../../../features/routing/search.ts'
 import { m } from '../../../paraglide/messages.js'
 import { getLocale } from '../../../paraglide/runtime.js'
@@ -188,14 +189,17 @@ function BillingPage() {
     setBusy(true)
     setMessage('')
     try {
-      const result = await manageCustomerSubscription({
-        data: {
-          slug,
-          subscriptionId,
-          action,
-          ...(action === 'change' ? { planPriceId: priceId } : {}),
-        },
-      })
+      // 请求挂起期间不让脚本分块失效触发的自动刷新打断（即使已离开本页）
+      const result = await holdReloadDuring(() =>
+        manageCustomerSubscription({
+          data: {
+            slug,
+            subscriptionId,
+            action,
+            ...(action === 'change' ? { planPriceId: priceId } : {}),
+          },
+        }),
+      )
       if (!result.ok) {
         setMessage(errorMessage(result.error))
         return
@@ -231,18 +235,22 @@ function BillingPage() {
       plan: page.catalog.plans.find((plan) => plan.id === target.planId)?.key ?? '',
     })
     try {
-      const result = await checkoutCustomer({
-        data: {
-          slug,
-          provider: target.provider,
-          planPriceId: target.id,
-          idempotencyKey: intent.current.uuid,
-          ...(switching && 'id' in switching && switching.id
-            ? { confirmSwitch: confirmed, expectedOldSubscriptionId: switching.id }
-            : {}),
-          ...(returnTo ? { returnTo } : {}),
-        },
-      })
+      const idempotencyKey = intent.current.uuid
+      // 请求挂起期间不让脚本分块失效触发的自动刷新打断（刷新会丢掉结账标识，重按会另建支付会话）
+      const result = await holdReloadDuring(() =>
+        checkoutCustomer({
+          data: {
+            slug,
+            provider: target.provider,
+            planPriceId: target.id,
+            idempotencyKey,
+            ...(switching && 'id' in switching && switching.id
+              ? { confirmSwitch: confirmed, expectedOldSubscriptionId: switching.id }
+              : {}),
+            ...(returnTo ? { returnTo } : {}),
+          },
+        }),
+      )
       if (result.ok) {
         setMessage(m.billing_checkout_redirecting())
         window.location.assign(result.result.url)
