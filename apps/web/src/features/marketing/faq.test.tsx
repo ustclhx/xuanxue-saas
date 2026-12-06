@@ -9,6 +9,7 @@ vi.mock('../../paraglide/runtime.js', async (original) => {
 
 import { Route } from '../../routes/faq.tsx'
 import { ToolFaq } from '../tools/faq.tsx'
+import { m } from '../../paraglide/messages.js'
 import { faqSections } from './faq.ts'
 
 const matches = [{ routeId: '__root__', loaderData: { appUrl: 'https://seo.example' } }]
@@ -88,5 +89,16 @@ describe('FAQ 汇总页（4.7）', () => {
     expect(text('zh-Hant')).toContain('如何取消訂閱')
     expect(text('zh-Hans')).toContain('订阅积分没用完，能留到下一期吗')
     expect(text('ko')).toContain('구독은 어떻게 해지')
+  })
+
+  it('日语订阅积分问答按每个计费周期说明，不只讲月付', () => {
+    const ja = faqSections('ja')
+      .flatMap((section) => section.items)
+      .find((item) => item.question === m.pricing_faq_sub_rollover_q({}, { locale: 'ja' }))
+    expect(ja?.question).toContain('定期購入')
+    expect(ja?.answer).toContain('各期間の定期購入クレジット')
+    expect(ja?.answer).toContain('24時間後に失効')
+    expect(ja?.answer).toContain('期限の近いクレジットから先に')
+    expect(ja?.answer).not.toContain('月額')
   })
 })
