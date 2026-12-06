@@ -17,7 +17,7 @@
 ## ML-02 不按语言跳转
 
 - 公开页不按 Accept-Language、IP、User-Agent 或 Cookie 返回 30x，也不改变内容语言。
-  应用区（`/app` 等）按账号语言决定语言，不受此限；已登录且账号没设语言时按访客进来的站点语言（访客所在页面的语言或同源来源页的语言前缀，其次 Paraglide Cookie；某一级不属于本站就跳过看下一级），都没有时按本站规则回退；未登录时不用入口语言，外站语言 Cookie 照旧更正为本站默认语言（`apps/web/src/features/i18n/request.server.ts`）。
+  应用区（`/app` 等）按账号语言决定语言，不受此限；已登录且账号没设语言时按访客进来的站点语言（访客所在页面的语言，或同源来源页路径第一段恰好是本站语言前缀时的该语言；其次 Paraglide Cookie；某一级没有或不属于本站就跳过看下一级），都没有时按本站规则回退；未登录时不用入口语言，外站语言 Cookie 照旧更正为本站默认语言（`apps/web/src/features/i18n/request.server.ts`）。
 - `<html lang>` 等于页面实际语言；`dir` 由 `Intl.Locale` 的文本方向推出，运行时不支持时用内置 RTL 表兜底。
   项目的 `html-attributes.ts` 可以覆盖 `dir`，但不能覆盖 `lang`。
 

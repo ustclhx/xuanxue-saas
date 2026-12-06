@@ -101,7 +101,7 @@ function siteLocale(request: Request): Locale {
 /**
  * 访客进来的站点语言，依次取（都须属于本站）：
  * 1. 地址里的语言：客户端跳转时访客所在页面的语言（PAGE_LOCALE_HEADER），整页打开时同源来源页的语言前缀
- *    （无前缀取本站默认语言，东方站没有，跳过；应用区页面没有语言前缀，跳过）；
+ *    （只认路径第一段恰好是本站语言前缀的；没有前缀或前缀不认识就跳过）；
  * 2. 已有的语言记录：Paraglide 语言 Cookie（手动切换语言时写入，应用区响应也会同步）。
  * 都没有时返回 undefined，由调用方按本站规则回退。不读浏览器语言。
  */
@@ -116,24 +116,18 @@ function entryLocale(request: Request): Locale | undefined {
   return own(cookie) ? cookie : undefined
 }
 
-/** 形如语言标签的首段（`fr`、`pt-br`、`ES`）：不是本站语言前缀时说明来源页本身不存在，不能当作无前缀页面 */
-const LANGUAGE_SEGMENT = /^[a-z]{2}(?:-[a-z0-9]{2,8})?$/i
-
 /**
- * 同源、非应用区来源页的语言：语言前缀；没有语言前缀时为本站默认语言（东方站没有，返回 undefined）。
- * 首段像语言标签却不是已配置的前缀（如 `/fr/pricing`）时返回 undefined，交给下一级（Cookie）。
+ * 同源、非应用区来源页的语言：只认路径第一段恰好是语言前缀的（是否属于本站由调用方判断）；
+ * 没有前缀（含无前缀英文页）或前缀不认识时返回 undefined，交给下一级（Cookie）。
  */
 function refererLocale(request: Request): string | undefined {
   const referer = request.headers.get('referer')
   if (!referer) return undefined
   try {
-    const url = new URL(request.url)
     const source = new URL(referer)
-    if (source.origin !== url.origin || isAppAreaPath(source.pathname)) return undefined
-    const prefixed = prefixLocale(source.pathname, templateConfig.i18n.locales)
-    if (prefixed) return prefixed
-    if (LANGUAGE_SEGMENT.test(source.pathname.split('/')[1] ?? '')) return undefined
-    return templateConfig.sites[resolveSite(url.host, templateConfig).id].defaultLocale ?? undefined
+    if (source.origin !== new URL(request.url).origin || isAppAreaPath(source.pathname))
+      return undefined
+    return prefixLocale(source.pathname, templateConfig.i18n.locales)
   } catch {
     return undefined
   }

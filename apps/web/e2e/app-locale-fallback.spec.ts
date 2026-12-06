@@ -84,9 +84,9 @@ for (const item of ENTRIES)
           ? '/ja'
           : '/ko'
         : item.locale === 'es'
-          ? '/'
+          ? '/en/pricing'
           : '/es'
-    const otherLocale = { '/ja': 'ja', '/ko': 'ko', '/': 'en', '/es': 'es' }[other]
+    const otherLocale = { '/ja': 'ja', '/ko': 'ko', '/en/pricing': 'en', '/es': 'es' }[other]
     await page.goto(`${origin}/app`, { referer: `${origin}${other}` })
     await expect(page.locator('html')).toHaveAttribute('lang', otherLocale ?? '')
   })
@@ -111,7 +111,7 @@ test('账号设了语言：从别的语言入口进应用区仍按账号语言',
 })
 
 // 第 1 轮审查：来源页的语言前缀本站不支持时跳过，继续用有效的语言 Cookie
-test('西方站账号没设语言：来源页为不支持的 /fr/ 地址时仍按西语 Cookie 显示', async ({
+test('西方站账号没设语言：来源页没有本站语言前缀时仍按西语 Cookie 显示', async ({
   page,
   baseURL,
 }) => {
@@ -122,8 +122,17 @@ test('西方站账号没设语言：来源页为不支持的 /fr/ 地址时仍�
   await signUp(page)
   await page.goto(`${origin}/app`, { referer: `${origin}/es` })
   await expect(page.locator('html')).toHaveAttribute('lang', 'es')
-  await page.goto(`${origin}/account`, { referer: `${origin}/fr/pricing` })
-  await expect(page.locator('html')).toHaveAttribute('lang', 'es')
+  // 来源页没有本站语言前缀（不认识的前缀、无前缀英文页）时跳过，按西语 Cookie
+  for (const path of [
+    '/fr/pricing',
+    '/fil/pricing',
+    '/zh-hant-hk/pricing',
+    '/f%72/pricing',
+    '/pricing',
+  ]) {
+    await page.goto(`${origin}/account`, { referer: `${origin}${path}` })
+    await expect(page.locator('html'), path).toHaveAttribute('lang', 'es')
+  }
   const cookies = await page.context().cookies(origin)
   expect(cookies.find((cookie) => cookie.name === 'PARAGLIDE_LOCALE')?.value).toBe('es')
 })

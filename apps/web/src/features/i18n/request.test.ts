@@ -197,9 +197,18 @@ describe.runIf(templateConfig.i18n.enabled)('应用区按本站语言回退', ()
     expect(await localeOf(`${origin}/app`, { 'x-page-lang': 'ja' })).toBe('en')
   })
 
-  // 来源页首段像语言标签却不是本站语言前缀（页面本身不存在）时跳过这一级，继续看 Cookie，不当作无前缀英文页
-  it('来源页的语言前缀本站不支持时跳过，继续用有效的 Cookie', async () => {
-    for (const path of ['/fr/pricing', '/pt-br', '/ES/pricing', '/ja/pricing'])
+  // 来源页这一级只认路径第一段恰好是本站已开放的语言前缀；没有前缀（含无前缀英文页）或前缀不认识都跳过，交给 Cookie
+  it('来源页没有本站语言前缀时跳过，继续用有效的 Cookie', async () => {
+    for (const path of [
+      '/fil/pricing',
+      '/zh-hant-hk/pricing',
+      '/f%72/pricing',
+      '/fr/pricing',
+      '/ES/pricing',
+      '/ja/pricing',
+      '/pricing',
+      '/',
+    ])
       expect(
         await localeOf(`${origin}/account`, {
           referer: `${origin}${path}`,
@@ -207,21 +216,22 @@ describe.runIf(templateConfig.i18n.enabled)('应用区按本站语言回退', ()
         }),
         path,
       ).toBe('es')
-    for (const path of ['/fr/pricing', '/es/pricing'])
+    for (const path of ['/fr/pricing', '/es/pricing', '/'])
       expect(
         await localeOf(`${east}/app`, { referer: `${east}${path}`, cookie: 'PARAGLIDE_LOCALE=ko' }),
         path,
       ).toBe('ko')
-    // 不支持的前缀、没有 Cookie：回退本站规则
-    expect(await localeOf(`${origin}/account`, { referer: `${origin}/fr/pricing` })).toBe('en')
-    // 正常的无前缀英文页仍算英文入口，优先于 Cookie
+    // 没有可用前缀、也没有 Cookie：本站默认
+    expect(await localeOf(`${origin}/account`, { referer: `${origin}/fil/pricing` })).toBe('en')
+    expect(await localeOf(`${origin}/account`, { referer: `${origin}/pricing` })).toBe('en')
+    // 本站开放的前缀照旧优先于 Cookie
     expect(
       await localeOf(`${origin}/account`, {
-        referer: `${origin}/pricing`,
-        cookie: 'PARAGLIDE_LOCALE=es',
+        referer: `${origin}/es/pricing`,
+        cookie: 'PARAGLIDE_LOCALE=en',
       }),
-    ).toBe('en')
-    // 页面语言不属于本站时同样跳过，继续看来源页与 Cookie
+    ).toBe('es')
+    // 页面语言不属于本站时同样跳过
     expect(
       await localeOf(`${origin}/_serverFn/x`, {
         'x-page-lang': 'fr',
