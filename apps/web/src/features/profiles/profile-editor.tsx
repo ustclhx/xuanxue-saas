@@ -144,8 +144,8 @@ export function ProfileEditor({
   /** 省略时新建 */
   profile?: BirthProfile | undefined
   defaultRelation?: BirthProfileRelation
-  /** 写入之后服务端读到的完整列表 */
-  onSaved: (profiles: BirthProfile[]) => void
+  /** 写入之后服务端读到的完整列表；写入已提交但列表没读到时为 null */
+  onSaved: (profiles: BirthProfile[] | null) => void
 }) {
   const wide = useWide()
   return (
@@ -194,8 +194,8 @@ export function ProfileForm({
   profile?: BirthProfile | undefined
   /** 新建时的关系：已有「本人」档案时页面传入 other */
   defaultRelation?: BirthProfileRelation
-  /** 写入之后服务端读到的完整列表 */
-  onSaved: (profiles: BirthProfile[]) => void
+  /** 写入之后服务端读到的完整列表；写入已提交但列表没读到时为 null */
+  onSaved: (profiles: BirthProfile[] | null) => void
 }) {
   const east = site === 'east'
   const [values, setValues] = useState(() => formValuesOf(profile, locale))

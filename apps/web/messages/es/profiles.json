@@ -51,6 +51,7 @@
   "profiles_issue_invalid": "Vuelve a elegir",
   "profiles_status_saved": "Perfil guardado.",
   "profiles_status_deleted": "Perfil eliminado.",
+  "profiles_status_saved_stale": "Se guardaron los cambios, pero la lista no se actualizó. Recarga la página.",
   "profiles_status_default": "Perfil predeterminado actualizado.",
   "profiles_computing": "Calculando",
   "profiles_pick": "Completar desde un perfil",

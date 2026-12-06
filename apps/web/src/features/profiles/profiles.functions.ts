@@ -1,6 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { notFound } from '@xuanxue/db'
 import { AppError } from '@xuanxue/shared'
+import { log } from '@xuanxue/shared/log'
 import { z } from 'zod'
 import { withWorkspace } from '../../server/middleware.ts'
 import { getWebRuntime } from '../../server/runtime.ts'
@@ -11,6 +12,7 @@ import {
   getProfile,
   listProfiles,
   type ProfileContext,
+  profileFailureFields,
   setDefaultProfile,
   updateProfile,
 } from './service.ts'
@@ -42,9 +44,12 @@ export type ProfileFailureCode =
 export type ProfileOutcome<T> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly code: ProfileFailureCode; readonly issues: ProfileIssue[] }
-/** 写入成功时附带写入之后的完整列表，页面据此更新，不自行推算（另一标签页的改动也一并反映） */
+/**
+ * 写入成功时附带写入之后的完整列表，页面据此更新，不自行推算（另一标签页的改动也一并反映）。
+ * 写入已提交、随后读列表失败时 `profiles` 为 null：页面按已保存处理，提示重新加载。
+ */
 export type ProfileWrite<T> =
-  | { readonly ok: true; readonly value: T; readonly profiles: BirthProfile[] }
+  | { readonly ok: true; readonly value: T; readonly profiles: BirthProfile[] | null }
   | Extract<ProfileOutcome<T>, { ok: false }>
 
 const FAILURE_CODES = new Set<string>([
@@ -80,7 +85,11 @@ async function written<T>(
   })
   if (!result.ok) return result
   const { ctx, value } = result.value
-  return { ok: true, value, profiles: await listProfiles(ctx) }
+  const profiles = await listProfiles(ctx).catch((error: unknown) => {
+    log.error('profiles.list_after_write_failed', profileFailureFields('list', error))
+    return null
+  })
+  return { ok: true, value, profiles }
 }
 
 export const listBirthProfiles = createServerFn({ method: 'GET' })

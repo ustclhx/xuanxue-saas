@@ -164,6 +164,33 @@ describe('档案管理页', () => {
     expect(fns.listBirthProfiles).not.toHaveBeenCalled()
   })
 
+  it('写入已提交但列表没读到：关闭抽屉、按已保存处理，提示重新加载，不报保存失败', async () => {
+    fns.createBirthProfile.mockResolvedValue({ ok: true, value: profile(), profiles: null })
+    render(
+      <ProfilesPage slug="ws" site="east" locale="zh-Hant" initial={{ profiles: [], at: -1 }} />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: m.profiles_empty_cta() }))
+    const form = await screen.findByRole('form', { name: m.profiles_editor_new_title() })
+    for (const [name, value] of [
+      ['year', '1990'],
+      ['month', '5'],
+      ['day', '15'],
+      ['time', '10:30'],
+    ])
+      fireEvent.change(form.querySelector(`input[name="${name}"]`) as Element, {
+        target: { value },
+      })
+    fireEvent.click(screen.getByRole('button', { name: m.profiles_save() }))
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toBe(m.profiles_status_saved_stale()),
+    )
+    expect(screen.queryByText(m.profiles_failed_title())).toBeNull()
+    expect(screen.queryByText(m.profiles_error_generic())).toBeNull()
+    await waitFor(() =>
+      expect(screen.queryByRole('form', { name: m.profiles_editor_new_title() })).toBeNull(),
+    )
+  })
+
   it('删除后按服务端返回的列表显示：另一标签页新建的档案留下并成为默认；早于删除、晚到的旧读取不覆盖', async () => {
     const a = profile({ label: 'A' })
     const b = profile({ id: '01890000-0000-7000-8000-000000000002', label: 'B', isDefault: false })

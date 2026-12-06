@@ -161,8 +161,9 @@ export function ProfilesPage({
         setNotice({ kind: 'error', code: result.code })
         return
       }
-      applyWrite(seq, result.profiles)
-      setNotice({ kind: 'status', text })
+      // 写入已提交但列表没读到：按已保存处理，提示重新加载
+      if (result.profiles) applyWrite(seq, result.profiles)
+      setNotice({ kind: 'status', text: result.profiles ? text : m.profiles_status_saved_stale() })
     } catch {
       setNotice({ kind: 'error', code: 'UNKNOWN' })
     }
@@ -262,8 +263,11 @@ export function ProfilesPage({
         onSaved={(list) => {
           setEditing((current) => ({ ...current, open: false }))
           // 抽屉是模态的，保存期间页面上不会再发起写入：按完成时排序即可
-          applyWrite(++order.current.started, list)
-          setNotice({ kind: 'status', text: m.profiles_status_saved() })
+          if (list) applyWrite(++order.current.started, list)
+          setNotice({
+            kind: 'status',
+            text: list ? m.profiles_status_saved() : m.profiles_status_saved_stale(),
+          })
         }}
       />
 

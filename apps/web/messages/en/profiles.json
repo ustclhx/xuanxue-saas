@@ -51,6 +51,7 @@
   "profiles_issue_invalid": "Please choose again",
   "profiles_status_saved": "Profile saved.",
   "profiles_status_deleted": "Profile deleted.",
+  "profiles_status_saved_stale": "Your changes were saved, but the list didn’t refresh. Please reload the page.",
   "profiles_status_default": "Default profile updated.",
   "profiles_computing": "Calculating",
   "profiles_pick": "Fill from profile",

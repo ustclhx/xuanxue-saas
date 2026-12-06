@@ -51,6 +51,7 @@
   "profiles_issue_invalid": "请重新选择",
   "profiles_status_saved": "已保存档案。",
   "profiles_status_deleted": "已删除档案。",
+  "profiles_status_saved_stale": "已保存更改，但列表没有更新，请刷新页面。",
   "profiles_status_default": "已设为默认档案。",
   "profiles_computing": "计算中",
   "profiles_pick": "从档案带入",
