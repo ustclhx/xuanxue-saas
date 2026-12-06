@@ -1,5 +1,6 @@
-// 文案键一致检查：各语言（含启用插件的文案目录，与构建读取范围相同）相对英文缺的键，扣除 message-scope.ts 里
-// 按设计回退英文的范围后必须为 0。新缺的键补译文；某语言按设计不提供某部分时，改 message-scope.ts 并写明原因。
+// 文案键一致检查（根目录 pnpm check 运行）：各语言（含启用插件的文案目录，与构建读取范围相同）相对英文缺的键，
+// 扣除 message-scope.ts 的范围（后台与组件预览按设计回退；工具与内容页按实际开放的路由与发布配置计算）后必须为 0。
+// 某语言开放新工具时，该工具缺的键在这里立即报出。
 import { describe, expect, it } from 'vitest'
 import {
   loadPluginManifests,

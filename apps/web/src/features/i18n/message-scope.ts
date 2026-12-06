@@ -1,28 +1,45 @@
 /**
  * 文案范围：哪些「语言 × 功能文件（× 键）」按设计不翻译、运行时回退到英文。
  * 构建（scripts/vite-shared.ts：严格语言缺键时放行）与文案键一致检查（scripts/message-keys.test.ts）共用这一份。
- * 不在范围规则里的缺键都算真缺翻译：要么补译文，要么（仅限已有的）记在 i18n/message-keys.debt.json，欠账只许减少。
  *
- * 只被构建脚本与测试引用，不进客户端包。某语言开放这些工具或页面时，从这里删掉对应规则并补齐译文。
+ * - 后台与组件预览：明文规则（按设计回退，见下方 DESIGN_FALLBACKS）。
+ * - 工具与内容页：按实际开放的来源计算（东方站排盘路由 EASTERN_PAGES、数字命理语言、生肖 / 年度生肖 / 生肖配对的
+ *   发布路径、营销悬浮入口开关）。某语言开放了某工具，该工具的文件与键立即要求该语言齐全，检查随之报出缺键。
+ *
+ * 只被构建脚本与测试引用，不进客户端包。
  */
 import type { MissingMessage } from '../../../scripts/i18n-project.ts'
+import { templateConfig } from '../../server/template-config.ts'
+import { YEARLY_LOCALES } from '../east-content/yearly/paths.ts'
+import { ZODIAC_HUB_PATHS } from '../east-content/zodiac/paths.ts'
+import { ZODIAC_PAIR_PUBLISHED } from '../east-content/zodiac-pair/paths.ts'
+import { EASTERN_PAGES, type EasternPageId } from '../tools/bazi/eastern-routes.ts'
+import { NUMEROLOGY_LOCALES } from '../tools/numerology/routes.ts'
 
-interface MessageScopeRule {
+const BASE_LOCALE = 'en'
+
+interface DesignFallback {
   /** 适用的语言；'*' 为除英文外的全部语言（含以后新增的），可用 except 排除 */
-  readonly locales: readonly string[] | '*'
+  readonly locales: '*'
   readonly except?: readonly string[]
-  /** 功能文件名（messages/<语言>/<功能>.json，不含扩展名） */
   readonly feature: RegExp
-  /** 只排除这些键；省略时整个功能文件都在范围外 */
   readonly keys?: RegExp
   readonly reason: string
 }
 
-export const MESSAGE_SCOPE_RULES: readonly MessageScopeRule[] = [
+/** 按设计回退英文的明文规则 */
+const DESIGN_FALLBACKS: readonly DesignFallback[] = [
   {
     locales: '*',
     feature: /^ui-preview(-|$)/,
     reason: '组件预览页只在开发环境开放（routes/dev/ui.tsx 在生产返回 404）',
+  },
+  {
+    locales: '*',
+    feature: /^marketing-blocks$/,
+    keys: /^(marketing_(products|stats|steps)_|ui_preview_marketing_)/,
+    reason:
+      '统计、步骤、产品矩阵区块只在组件预览里渲染（features/ui-preview/section-marketing.tsx），项目首页不用',
   },
   {
     locales: '*',
@@ -31,55 +48,76 @@ export const MESSAGE_SCOPE_RULES: readonly MessageScopeRule[] = [
     reason:
       '后台按设计回退英文（add-locales-eu-ja design「后台回退」）；管理员使用简中，简中后台文案必须完整',
   },
+]
+
+/** 东方站八字工具页：韩语用만세력页面（routes/$slug.tsx），其余语言用 BaziHome，只有 BaziHome 有称骨与这几条链接 */
+const BAZI_HOME_ONLY_KEYS =
+  /^bazi_(weight_.*|block_weight|desc_weight|link_(mingpan|weight|ziwei))$/
+
+function easternLocales(id: EasternPageId): ReadonlySet<string> {
+  return new Set(EASTERN_PAGES.filter((page) => page.id === id).map((page) => page.locale))
+}
+
+interface ToolScope {
+  readonly tool: string
+  /** 开放这部分页面的语言（从实际路由 / 发布配置计算） */
+  readonly open: () => ReadonlySet<string>
+  readonly feature: RegExp
+  readonly keys?: RegExp
+}
+
+/**
+ * 工具与内容页的文案归属：先匹配到的规则决定一条键属于哪部分页面（键级规则写在文件级规则前面）。
+ * 文案开放的语言不在 open() 里时，这部分缺键按设计回退英文。
+ */
+const TOOL_SCOPES: readonly ToolScope[] = [
+  { tool: 'ziwei', open: () => easternLocales('ziwei'), feature: /^bazi$/, keys: /^bazi_ziwei_/ },
+  { tool: 'ziwei', open: () => easternLocales('ziwei'), feature: /^chart-ziwei$/ },
   {
-    locales: ['ko', 'zh-Hans', 'zh-Hant'],
-    feature: /^marketing-blocks$/,
-    keys: /^(marketing_ai_entry|marketing_products_|marketing_stats_|marketing_steps_|ui_preview_marketing_)/,
-    reason:
-      '营销区块中未启用的统计、步骤、产品矩阵、悬浮 AI 入口（features/marketing/site.ts）与预览文本',
-  },
-  {
-    locales: ['ja'],
-    feature: /^(numerology(-.*)?|chart-numerology|zodiac|yearly|zodiac-pair)$/,
-    reason: '东方站日语没有西方数字命理，也未开放生肖、年度生肖与生肖配对页',
-  },
-  {
-    locales: ['es'],
-    feature: /^(bazi|chart-bazi|chart-ziwei|compat|zodiac|yearly|zodiac-pair)$/,
-    reason: '西方站没有八字、紫微、八字合盘、生肖、年度生肖与生肖配对',
-  },
-  {
-    locales: ['ko', 'zh-Hans', 'zh-Hant'],
-    feature: /^numerology-guides$/,
-    reason: '数字命理指南只在西方站',
-  },
-  {
-    locales: ['zh-Hant'],
-    feature: /^(zodiac|zodiac-pair)$/,
-    reason: '生肖与生肖配对页只开放简中、韩语与东方站英文',
-  },
-  {
-    locales: ['ko'],
+    tool: 'bazi-home',
+    // 八字工具页用 BaziHome 的语言：开放八字工具、且不是韩语만세력（routes/$slug.tsx 的分发）
+    open: () => new Set([...easternLocales('bazi')].filter((locale) => locale !== 'ko')),
     feature: /^bazi$/,
-    keys: /^bazi_(ziwei_.*|weight_.*|block_weight|desc_weight|link_(mingpan|weight|ziwei))$/,
-    reason: '韩语万年历是另一套页面，没有紫微、称骨与命盘链接',
+    keys: BAZI_HOME_ONLY_KEYS,
+  },
+  { tool: 'bazi', open: () => easternLocales('bazi'), feature: /^(bazi|chart-bazi)$/ },
+  { tool: 'gunghap', open: () => easternLocales('gunghap'), feature: /^compat$/ },
+  {
+    tool: 'numerology',
+    open: () => new Set(NUMEROLOGY_LOCALES),
+    feature: /^(numerology(-.*)?|chart-numerology)$/,
+  },
+  { tool: 'zodiac', open: () => new Set(Object.keys(ZODIAC_HUB_PATHS)), feature: /^zodiac$/ },
+  { tool: 'zodiac-pair', open: () => new Set(ZODIAC_PAIR_PUBLISHED), feature: /^zodiac-pair$/ },
+  { tool: 'yearly', open: () => new Set(YEARLY_LOCALES), feature: /^yearly$/ },
+  {
+    tool: 'ai-entry',
+    // 营销页悬浮 AI 入口（features/marketing/site.ts）：模板配置关闭时各语言都不显示
+    open: () =>
+      templateConfig.marketing.enabled &&
+      templateConfig.marketing.aiEntry.enabled &&
+      templateConfig.ai.text.enabled
+        ? new Set(['*'])
+        : new Set(),
+    feature: /^marketing-blocks$/,
+    keys: /^marketing_ai_entry/,
   },
 ]
 
-const BASE_LOCALE = 'en'
-
-function ruleLocales(rule: MessageScopeRule, locale: string): boolean {
-  if (locale === BASE_LOCALE) return false
-  if (rule.except?.includes(locale)) return false
-  return rule.locales === '*' || rule.locales.includes(locale)
-}
-
 /** 这条缺失是否按设计回退英文（不算缺翻译） */
 export function isMessageOutOfScope({ locale, feature, key }: MissingMessage): boolean {
-  return MESSAGE_SCOPE_RULES.some(
+  if (locale === BASE_LOCALE) return false
+  const designed = DESIGN_FALLBACKS.some(
     (rule) =>
-      ruleLocales(rule, locale) &&
+      !rule.except?.includes(locale) &&
       rule.feature.test(feature) &&
       (!rule.keys || rule.keys.test(key)),
   )
+  if (designed) return true
+  const scope = TOOL_SCOPES.find(
+    (rule) => rule.feature.test(feature) && (!rule.keys || rule.keys.test(key)),
+  )
+  if (!scope) return false
+  const open = scope.open()
+  return !open.has('*') && !open.has(locale)
 }
