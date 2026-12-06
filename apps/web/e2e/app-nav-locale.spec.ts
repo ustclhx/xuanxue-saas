@@ -190,3 +190,27 @@ test('登录状态接口的响应一律 private, no-store（已登录与未登�
   expect(after.length).toBeGreaterThan(0)
   for (const value of after) expect(value).toBe('private, no-store')
 })
+
+// 第 2 轮审查：未登录访客从公开页客户端跳向应用区（会被转到登录页）时不写语言 Cookie，保持原行为
+for (const { site, home, login } of [
+  { site: 'east', home: '/ja', login: '/ja/login' },
+  { site: 'west', home: '/es', login: '/es/login' },
+] as const)
+  test(`未登录从 ${site} ${home} 客户端跳向应用区：转到 ${login}，不写语言 Cookie`, async ({
+    page,
+    baseURL,
+  }) => {
+    test.setTimeout(90_000)
+    const origin = siteOrigin(baseURL, site)
+    await page.goto(`${origin}${home}`, { waitUntil: 'networkidle' })
+    await page.waitForFunction(() => '__TSR_ROUTER__' in window)
+    await page.evaluate(() => {
+      const router = (
+        window as unknown as { __TSR_ROUTER__: { navigate(o: { href: string }): Promise<void> } }
+      ).__TSR_ROUTER__
+      void router.navigate({ href: '/app/personal' })
+    })
+    await page.waitForURL((url) => url.pathname === login, { timeout: 30_000 })
+    const cookies = await page.context().cookies(origin)
+    expect(cookies.find((cookie) => cookie.name === 'PARAGLIDE_LOCALE')).toBeUndefined()
+  })
