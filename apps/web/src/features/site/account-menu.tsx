@@ -3,7 +3,7 @@ import type { MouseEvent } from 'react'
 import { m } from '../../paraglide/messages.js'
 import { getLocale, localizeHref } from '../../paraglide/runtime.js'
 import { hasDefaultPersonalName } from '../workspace/personal-name.ts'
-import { useViewer } from '../workspace/viewer-store.ts'
+import { useViewer, type Viewer } from '../workspace/viewer-store.ts'
 import { closeHeaderMenu, HeaderMenu, headerMenuItem, UserIcon } from './header-menu.tsx'
 
 /**
@@ -18,12 +18,13 @@ export function loginWithReturn(loginHref: string, here: string): string {
  * 页头右上角的账户控件。未登录：进入登录页，点击时带上当前页面；已登录：列出可进入的空间。
  * 服务端只输出未登录结构，水合后再查询空间，不让会话读取阻塞营销页预渲染。
  * 会话 Cookie 是 HttpOnly，客户端读不到，因此不做前置判断：未登录时服务端直接返回，代价只是一次轻量请求。
+ * 应用区布局传入 `viewer`（来自布局 loader 的登录用户与空间），服务端直接输出账户菜单，已登录用户不会先看到「登录」。
  * 登录链接的 href 固定为不带参数的登录页并加 nofollow：曾在水合后改写为 `/login?redirect=<当前页>`，
  * 爬虫渲染后每个公开页都会多出一个登录地址变体（openspec fix-seo-canonical-indexing design.md 决策 7）。
  */
-export function AccountMenu() {
-  // 与工具页的档案入口共用一次读取（viewer-store.ts）
-  const viewer = useViewer()
+export function AccountMenu({ viewer: seed }: { viewer?: Viewer | undefined }) {
+  // 与工具页的档案入口共用一次读取（viewer-store.ts）；有布局访客信息时水合后仍核对，已退出就换成登录入口
+  const viewer = useViewer(seed)
   const loginHref = localizeHref('/login', { locale: getLocale() })
 
   // 普通左键点击时带上当前页面；修饰键 / 中键打开新标签时进入不带参数的登录页

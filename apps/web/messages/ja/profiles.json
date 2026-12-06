@@ -51,6 +51,7 @@
   "profiles_issue_invalid": "もう一度選んでください",
   "profiles_status_saved": "プロフィールを保存しました。",
   "profiles_status_deleted": "プロフィールを削除しました。",
+  "profiles_status_saved_stale": "変更は保存しましたが、一覧を更新できませんでした。ページを再読み込みしてください。",
   "profiles_status_default": "既定のプロフィールを更新しました。",
   "profiles_computing": "算出中",
   "profiles_pick": "プロフィールから入力",

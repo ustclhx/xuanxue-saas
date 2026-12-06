@@ -26,6 +26,7 @@ import { ResultBlock } from '../result-block.tsx'
 import { toolHref } from '../tool-href.ts'
 import { type ToolLink, ToolLinks } from '../tool-links.tsx'
 import { ToolPage } from '../tool-page.tsx'
+import { useShareFragment } from '../use-share-fragment.ts'
 import { BirthFields } from './birth-fields.tsx'
 import {
   BIRTH_STORAGE_KEY,
@@ -58,13 +59,7 @@ import {
 import { loadBazi } from './engine.ts'
 import { BRANCH_HANZI, ganzhi, STEM_HANZI } from './glyphs.ts'
 import { ELEMENT_LABEL } from './labels.ts'
-import {
-  inputIssuesOf,
-  scrollToResult,
-  type ToolState,
-  useBirthValues,
-  useShareFragment,
-} from './use-birth-tool.ts'
+import { inputIssuesOf, scrollToResult, type ToolState, useBirthValues } from './use-birth-tool.ts'
 
 /** 合盘工具的语言：东方站各语言与东方站根路径英文（content-growth-v2-tools 决策 2） */
 export type CompatLocale = EastLocale | 'en'
@@ -148,7 +143,10 @@ export function GunghapPage({
   // 旧版把对方资料写在 sessionStorage：首次加载新版时清除残留（决策 7 迁移）
   useEffect(() => clearLegacyPartner(sessionStore()), [])
 
+  // 每次计算或打开摘要链接递增：较早发起的计算晚到时不再覆盖后来的结果（以最新的有效链接为准）
+  const generation = useRef(0)
   const run = useCallback(async (va: BirthFormValues, vb: BirthFormValues) => {
+    const id = ++generation.current
     const pa = toBirthInput(va)
     const pb = toBirthInput(vb)
     setShared(null)
@@ -160,6 +158,7 @@ export function GunghapPage({
     setState({ status: 'loading' })
     try {
       const engine = await loadBazi()
+      if (id !== generation.current) return
       // 分别校验，错误显示在对应的人名下
       const ia = engine.validateInput(pa.input)
       const ib = engine.validateInput(pb.input)
@@ -175,6 +174,7 @@ export function GunghapPage({
       pendingScroll.current = true
       setState({ status: 'done', result })
     } catch (error) {
+      if (id !== generation.current) return
       setState(inputIssuesOf(error) ? { status: 'idle' } : { status: 'error' })
     }
   }, [])
@@ -191,16 +191,29 @@ export function GunghapPage({
       // 新版分享片段只有分数与关系：直接展示，不填表单、不重新计算
       const summary = fromCompatShare(fragment)
       if (summary) {
+        // 之前算出的结果（或进行中的计算）让位给这条链接的摘要
+        generation.current++
+        setState({ status: 'idle' })
         setShared(summary)
         return
       }
       // 旧版分享链接与详批登录 / 支付回跳（unlock-card 把令牌中的输入写成 `#r=`）带两人资料：兼容读取并重算
+      // 先完整校验两人资料（含 2 月 30 日这类不存在的日期），通过后才替换表单、取代当前结果
       const va = fromShareInput(fragment, a.defaults, A)
       const vb = fromShareInput(fragment, b.defaults, B)
       if (!va || !vb) return
-      a.restore(va)
-      b.restore(vb)
-      void run(va, vb)
+      const pa = toBirthInput(va)
+      const pb = toBirthInput(vb)
+      if (!pa.ok || !pb.ok) return
+      const id = ++generation.current
+      void loadBazi().then((engine) => {
+        if (id !== generation.current) return
+        if (engine.validateInput(pa.input).length > 0 || engine.validateInput(pb.input).length > 0)
+          return
+        a.restore(va)
+        b.restore(vb)
+        void run(va, vb)
+      })
     },
     () => {
       const sa = a.loadStored()

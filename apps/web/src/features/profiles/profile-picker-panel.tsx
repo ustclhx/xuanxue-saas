@@ -14,6 +14,7 @@ import { type FormEvent, useEffect, useState } from 'react'
 import { m } from '../../paraglide/messages.js'
 import { readBirthForm, toBirthInput } from '../tools/bazi/birth-form-state.ts'
 import { CheckboxField, TextField } from '../tools/form.tsx'
+import { setControl } from '../tools/form-control.ts'
 import {
   birthDateText,
   profileFailureMessage,
@@ -59,17 +60,6 @@ const MISSING_TEXT: Record<BirthPrefillField | NumerologyPrefillField, () => str
   location: m.profiles_missing_location,
   time: m.profiles_missing_time,
   birthDate: m.profiles_missing_birth_date,
-}
-
-/**
- * 给非受控控件写值（数字命理表单）。派发 change：日期字段经隐藏字段提交，
- * 由该事件把新值同步到年 / 月 / 日分段（date-field.tsx）。
- */
-function setControl(form: HTMLFormElement | null, name: string, value: string) {
-  const control = form?.elements.namedItem(name)
-  if (!(control instanceof HTMLInputElement)) return
-  control.value = value
-  control.dispatchEvent(new Event('change'))
 }
 
 /**

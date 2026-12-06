@@ -96,10 +96,10 @@ export function LifePathCalculator({
     setCalculated(next)
     track('result_view')
   }
-  useSharedInput((shared) => shared.date && show(shared.date))
+  const area = useSharedInput((shared) => shared.date && show(shared.date), { date: 'birthDate' })
 
   return (
-    <div className="flex flex-col gap-8 sm:gap-10">
+    <div ref={area} className="flex flex-col gap-8 sm:gap-10">
       <ToolForm label={m.numerology_form_label()} onSubmit={(data) => show(data.get('birthDate'))}>
         <ProfileBar
           target={{ kind: 'numerology', date: true, name: false }}

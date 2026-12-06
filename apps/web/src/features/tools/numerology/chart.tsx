@@ -87,10 +87,10 @@ export function ChartCalculator() {
     setState({ date, lifePath: result, birth: digitCounts(birthDigits(date)), name: nameCounts })
     track('result_view')
   }
-  useSharedInput((shared) => shared.date && show(shared.date))
+  const area = useSharedInput((shared) => shared.date && show(shared.date), { date: 'birthDate' })
 
   return (
-    <div className="flex flex-col gap-5">
+    <div ref={area} className="flex flex-col gap-5">
       <ToolForm
         label={m.numerology_chart_form_label()}
         onSubmit={(data) => show(data.get('birthDate'), String(data.get('name') ?? ''))}
