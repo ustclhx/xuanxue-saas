@@ -629,5 +629,7 @@ export async function runPendingCaptures(
       await failed(ctx.db, result, options, 'pending_capture', row.workspaceId, row.id, error)
     }
   }
+  // 取满一轮上限说明可能还有积压：结果记为提前结束，剩下的下一轮接着处理（docs/bulk-jobs.md 的日志约定）
+  result.guard = bulkJobOutcome({ processed: rows.length, cap: limit })
   return result
 }
