@@ -50,7 +50,7 @@ export const FAQ_PAGE: FaqPageCopy = {
         },
         {
           q: 'What happens to my credits if a reading goes wrong?',
-          a: 'A reading that stops part-way or fails to finish is marked as failed, and the credits it used go straight back to your balance, so you can run it again at no cost.',
+          a: 'A reading that stops part-way or fails to finish is marked as failed and no credits are deducted, so you can run it again at no extra cost.',
           origin: 'adapted',
         },
         {

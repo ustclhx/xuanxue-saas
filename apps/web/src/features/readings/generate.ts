@@ -224,7 +224,13 @@ async function startReading(request: Request, deps: ReadingDeps): Promise<Respon
           missingSections(toTraditional(text, body.locale), definition.prompt.sections).length ===
           0,
       },
-      { ...deps, entitlements: readingEntitlements(model.key) },
+      {
+        ...deps,
+        entitlements: readingEntitlements(model.key),
+        // 详批失败一律不扣积分（同上「全额释放」的决定）：通用的「免费失败次数」用完后，聊天的零输出失败
+        // 会收费，详批不适用。存进消息的结算检查点，兜底结算同样按此释放预扣
+        textConfig: { ...templateConfig.ai.text, failedReplyRefund: 'all' },
+      },
     )
   } catch (error) {
     // 未开始预扣（余额不足、限流等）：撤销占位，购买积分后可以立即重试

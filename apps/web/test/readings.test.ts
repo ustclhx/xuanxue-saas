@@ -409,6 +409,28 @@ describe('POST /api/readings', () => {
     expect((await getCreditBalance(db, who.workspaceId)).available).toBe(50)
   })
 
+  it('一小时内第 4 次零输出失败也不扣积分：详批不适用通用的「免费失败次数」', async () => {
+    // ai.freeFailures 默认一小时 3 次；聊天的零输出失败超过次数后会收费，详批失败一律释放预扣
+    const who = await member(150)
+    const modelKey = await textModel()
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const failed = deps(failingModel(), modelKey)
+      const response = await post(who, unlock(), failed.deps)
+      await response.text()
+      await failed.settled()
+    }
+    expect((await getCreditBalance(db, who.workspaceId)).available).toBe(150)
+    expect(await holds(who.workspaceId)).toEqual(
+      Array.from({ length: 4 }, () => ({ status: 'released', amount: 100, captured_amount: 0 })),
+    )
+    expect((await readings(who.workspaceId)).map((r) => r.status)).toEqual([
+      'failed',
+      'failed',
+      'failed',
+      'failed',
+    ])
+  })
+
   it('模型正常结束但章节不全（如输出截断）：预扣全额退回，报告标记失败、不保存残缺正文', async () => {
     const who = await member(150)
     const modelKey = await textModel()

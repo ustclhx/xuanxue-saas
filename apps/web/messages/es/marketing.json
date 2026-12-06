@@ -110,7 +110,7 @@
   "pricing_faq_free_q": "¿Qué cosas son gratis?",
   "pricing_faq_free_a": "Todas las cartas, calculadoras, significados de cartas y tiradas de tarot, con su resultado estándar. Puedes usarlas sin crear una cuenta: por ejemplo, calcular tu número de vida o hacer una tirada de tres cartas no cuesta nada.",
   "pricing_faq_fail_q": "¿Qué pasa si mi lectura no se genera?",
-  "pricing_faq_fail_a": "Si una lectura completa falla o queda incompleta, se marca como fallida y los créditos regresan solos a tu saldo, así que puedes volver a intentarlo sin pagar de nuevo.",
+  "pricing_faq_fail_a": "Si una lectura completa falla o queda incompleta, se marca como fallida y no se usa ningún crédito, así que puedes volver a intentarlo.",
   "pricing_faq_refund_q": "¿Me pueden devolver el dinero?",
   "pricing_faq_refund_a": "Sí, en el caso de los créditos que no hayas usado: puedes pedir el reembolso dentro de los {days} días posteriores a la compra. Los detalles están en la Política de reembolsos.",
   "pricing_faq_accuracy_q": "¿Las lecturas aciertan siempre?",
