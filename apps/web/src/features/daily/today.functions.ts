@@ -7,9 +7,9 @@ import { withWorkspace } from '../../server/middleware.ts'
 import { getWebRuntime } from '../../server/runtime.ts'
 import { templateConfig } from '../../server/template-config.ts'
 import {
-  type DailyLocale,
   daysBetween,
-  isDailyLocale,
+  isPanelLocale,
+  type PanelLocale,
   parseDateKey,
   referenceDate,
 } from './date.ts'
@@ -21,10 +21,10 @@ import {
 
 const profileParam = z.string().max(64).optional()
 
-/** 面板语言：东方站的应用区不会是 en；异常时回到站点默认语言 */
-export function panelLocale(site: 'east' | 'west', locale: string): DailyLocale {
+/** 面板语言：东方站的应用区不会是 en；异常时回到站点默认语言。日语面板用日语规则与日本时间 */
+export function panelLocale(site: 'east' | 'west', locale: string): PanelLocale {
   if (site === 'west') return 'en'
-  return isDailyLocale(locale) && locale !== 'en' ? locale : 'zh-Hant'
+  return isPanelLocale(locale) && locale !== 'en' ? locale : 'zh-Hant'
 }
 
 export const getTodayPanel = createServerFn({ method: 'GET' })
