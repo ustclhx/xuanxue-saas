@@ -4,12 +4,15 @@
 
 **铁律**：演练与恢复只创建临时目标（Neon 临时分支或本地临时库），**不覆盖、不重置生产 `main` 分支**；校验只读执行；不在命令参数、日志或证据中写连接串与密钥。
 
-## 1. 两条恢复路径
+## 1. 现在能用的恢复来源（2026-12-06 核对）
 
-| 路径 | 来源 | 覆盖的故障 | 预期 RPO |
+| 来源 | 现状 | 能恢复到 | 用法 |
 |---|---|---|---|
-| A. Neon 时间点分支 | Neon PITR（保留 7 天） | 误删 / 错误迁移 / 应用写坏数据 | 秒级（任意时间点） |
-| B. 逻辑备份 | R2 `xuanxue-production-backups` 中每日 age 加密 `pg_dump`（Bucket Lock 30 天、35 天过期） | Neon 项目或账号不可用、超过 7 天的回溯 | ≤ 24 小时（每日一次） |
+| A. Neon 时间点分支 | 生产项目历史保留 **24 小时**（`history_retention_seconds = 86400`，Launch 档默认值；使用者 2026-12-06 决定不调长） | 最近 24 小时内任意时间点 | 下方 §2 |
+| B. 每日逻辑备份 | **没有在跑**：`backup-production.yml` 工作流在仓库里，但 `production-backup` environment、其中的 secrets、R2 桶 `xuanxue-production-backups` 与仓库变量 `PRODUCTION_BACKUP_SCHEDULE` 都没有建（使用者 2026-12-06 决定暂不补），定时运行全部跳过，R2 里没有任何备份 | — | 补齐后按 §3 |
+| C. 手动保留的分支 | Neon 分支 `backup-pre-v0.1.9-20261030`：2026-10-30 发布 v0.1.9 前从 `main` 留下的完整副本，没有计算端点，不会自动过期 | 2026-10-30 发布前那一刻 | 下方 §2.1 |
+
+超过 24 小时的回溯只能回到 C 那一刻；Neon 项目或账号不可用时目前没有站外副本。
 
 ## 2. 路径 A：Neon 时间点分支
 
@@ -28,9 +31,23 @@ RESTORE_DATABASE_URL=<只在环境变量中> node scripts/production/verify-rest
 
 `--roles` 额外核对三角色仍受限（时间点分支保留集群角色）。演练结束：`neonctl branches delete restore-drill-<YYYYMMDD> --project-id <project-id>`。
 
+### 2.1 从手动保留的分支恢复（路径 C）
+
+`backup-pre-v0.1.9-20261030` 本身没有计算端点，不直接连它。以它为父分支建一个临时分支再连：
+
+```sh
+neonctl branches create --project-id <project-id> \
+  --name restore-from-20261030-<YYYYMMDD> --parent backup-pre-v0.1.9-20261030 \
+  --expires-at <创建时间 + 24h> --no-secrets --output json
+```
+
+之后取连接串、运行 `verify-restore.mjs`、演练结束删除临时分支，都与上面相同（把分支名换成新建的临时分支）。不要删除或改动 `backup-pre-v0.1.9-20261030` 本身。
+
 真正需要用历史数据恢复生产时，先停写（暂停 jobs 发布或开启维护）、评估差异，再由用户决定：把应用切到恢复分支，或从恢复分支导出少量数据回写。不要直接 reset `main`。
 
 ## 3. 路径 B：逻辑备份恢复
+
+> 现在没有逻辑备份可用（见 §1）。以下为补齐 `production-backup` 环境、R2 桶与定时开关之后的做法。
 
 前提：age 私钥（开发机 `~/.config/xuanxue/production-backup.agekey` 或离线副本）、R2 读取凭据。
 
