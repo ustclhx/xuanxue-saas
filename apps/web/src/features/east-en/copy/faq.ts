@@ -55,7 +55,7 @@ export const FAQ_PAGE: FaqPageCopy = {
         },
         {
           q: 'How long do purchased credits last, and can I get my money back?',
-          a: 'Credits from a one-time pack stay usable for 365 days. You can ask for a refund of unused credits within 30 days of paying; the [Refund Policy](refund) explains the steps. Subscription credits are tied to their billing month and expire 24 hours after it ends, while a renewal adds a new month’s worth.',
+          a: 'Credits from a one-time pack stay usable for 365 days. You can ask for a refund of unused credits within 30 days of paying; the [Refund Policy](refund) explains the steps. Subscription credits are tied to their billing period and expire 24 hours after it ends, while a renewal adds credits for the new period.',
           origin: 'local',
         },
         {

@@ -163,7 +163,7 @@
   "pricing_order_title": "Qué créditos se usan primero",
   "pricing_order_desc": "Primero se gastan los que vencen antes: créditos gratis diarios → créditos de suscripción → créditos comprados.",
   "pricing_order_desc_no_daily": "Primero se gastan los que vencen antes: créditos de suscripción → créditos comprados.",
-  "pricing_faq_sub_rollover_q": "Si no uso los créditos de mi suscripción, ¿se pasan al mes siguiente?",
+  "pricing_faq_sub_rollover_q": "Si no uso los créditos de mi suscripción, ¿se pasan al siguiente periodo?",
   "pricing_faq_sub_rollover_a": "No. Los créditos de cada periodo vencen 24 horas después de que termina ese periodo de facturación, y cada renovación exitosa te da un lote nuevo. Los créditos de los paquetes van por separado y siguen siendo válidos durante 365 días desde la compra.",
   "pricing_faq_sub_cancel_q": "¿Cómo cancelo la suscripción y qué pasa después?",
   "pricing_faq_sub_cancel_a": "Puedes cancelar cuando quieras desde la página de Facturación de tu cuenta. La cancelación se aplica al final del periodo en curso: hasta entonces conservas los beneficios y los créditos (con 24 horas extra de margen para los créditos) y no se te vuelve a cobrar. Los paquetes de créditos comprados no se ven afectados. Cancelar no reembolsa el periodo actual, pero puedes pedir el reembolso de un pago hecho en los últimos {days} días."

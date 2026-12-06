@@ -86,7 +86,7 @@ describe('FAQ 汇总页（4.7）', () => {
     expect(text('en')).toMatch(/takes effect at the end of the current period/)
     expect(text('zh-Hant')).toContain('訂閱積分沒用完，可以滾存到下期嗎')
     expect(text('zh-Hant')).toContain('如何取消訂閱')
-    expect(text('zh-Hans')).toContain('订阅的积分没用完，能留到下个月吗')
+    expect(text('zh-Hans')).toContain('订阅积分没用完，能留到下一期吗')
     expect(text('ko')).toContain('구독은 어떻게 해지')
   })
 })

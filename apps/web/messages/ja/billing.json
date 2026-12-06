@@ -67,7 +67,7 @@
   "billing_cny_reference": "約 {price}（参考表示です。実際の請求は米ドルです）",
   "billing_sub_autorenew": "毎月自動で更新されます。いつでも解約できます。",
   "billing_sub_upgrade_notice": "アップグレードはただちに反映され、日割りで計算されます。新しいプランのクレジットは、次回の請求期間から付与されます。",
-  "billing_sub_period_credits": "今期の定期購入クレジットは {date}（猶予24時間を含む）に失効し、翌期には繰り越されません。",
+  "billing_sub_period_credits": "今期の定期購入クレジットは {date} の期間終了から24時間後に失効し、翌期には繰り越されません。",
   "billing_sub_cancel_keeps": "解約は今期の終了時に反映されます。特典と今期のクレジットは {date} まで利用できます。",
   "billing_sub_stripe_only": "定期購入はPayPalではお支払いいただけません。お支払い画面に表示される方法をご利用ください。PayPalはクレジットパック専用で、米ドルで請求されます。",
   "billing_error_currency_conflict": "ご契約中の定期購入は別の通貨です。お支払いのページを再読み込みして、その通貨でお試しください。それでも手続きできない場合は、サポートまでご連絡ください。",
