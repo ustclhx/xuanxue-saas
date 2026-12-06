@@ -7,9 +7,9 @@ vi.mock('../../paraglide/runtime.js', async (original) => {
   return { ...actual, getLocale: () => runtime.locale }
 })
 
+import { m } from '../../paraglide/messages.js'
 import { Route } from '../../routes/faq.tsx'
 import { ToolFaq } from '../tools/faq.tsx'
-import { m } from '../../paraglide/messages.js'
 import { faqSections } from './faq.ts'
 
 const matches = [{ routeId: '__root__', loaderData: { appUrl: 'https://seo.example' } }]
