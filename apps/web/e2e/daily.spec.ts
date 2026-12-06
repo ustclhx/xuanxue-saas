@@ -62,11 +62,23 @@ for (const item of PAGES) {
 const eastHost = (baseURL: string | undefined) => new URL(localSite(baseURL, 'east')).host
 
 test('其他语言前缀下的每日页返回 404', async ({ request, baseURL }) => {
-  const response = await request.get(`${baseURL}${encodeURI('/zh-hans/每日運勢')}`, {
+  const response = await request.get(`${baseURL}${encodeURI('/ko/每日運勢')}`, {
     maxRedirects: 0,
     headers: { host: eastHost(baseURL) },
   })
   expect(response.status()).toBe(404)
+})
+
+// 简繁混写是站外引用的旧写法，301 到该语言自己的每日页（site/legacy-paths.ts）
+test('简中前缀下的繁体每日页地址 301 到简中每日页', async ({ request, baseURL }) => {
+  const response = await request.get(`${baseURL}${encodeURI('/zh-hans/每日運勢')}`, {
+    maxRedirects: 0,
+    headers: { host: eastHost(baseURL) },
+  })
+  expect(response.status()).toBe(301)
+  expect(new URL(response.headers().location ?? '', baseURL).pathname).toBe(
+    encodeURI('/zh-hans/每日运势'),
+  )
 })
 
 test('带会话 Cookie 的请求不进共享缓存', async ({ request, baseURL }) => {

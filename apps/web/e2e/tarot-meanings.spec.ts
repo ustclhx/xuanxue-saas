@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { isNoindexFamily } from '../src/features/seo/noindex-families.ts'
 
 test.use({ reducedMotion: 'reduce', viewport: { width: 390, height: 844 } })
 
@@ -60,18 +61,27 @@ for (const [locale, host, path, title, orientation, draw, anchors, disclaimer] o
     await expect(page.locator('main figure img').first()).toHaveAttribute('srcset', /240w, .*480w$/)
     await expect(page.locator('main details')).toHaveCount(3)
     await expect(page.locator('main p').filter({ hasText: disclaimer })).toHaveCount(1)
-    // 两站分开经营（D5）：hreflang 只在同站内互指（2026-11-21 起西方站含 es，东方站含 ja 与东方站英文牌页）
+    // 两站分开经营（D5）：hreflang 只在同站内互指（2026-11-21 起西方站含 es，东方站含 ja 与东方站英文牌页）。
+    // 东方站英文塔罗感情子页按族设为 noindex 时（seo/noindex-families.ts）不被列为 hreflang，x-default 回到繁中
+    const eastEnglish = !isNoindexFamily('eastTarotFeelings')
     for (const lang of host === 'west'
       ? ['en', 'es', 'x-default']
-      : ['zh-Hant', 'ko', 'ja', 'en', 'x-default'])
+      : ['zh-Hant', 'ko', 'ja', ...(eastEnglish ? ['en'] : []), 'x-default'])
       await expect(page.locator(`link[rel="alternate"][hreflang="${lang}"]`)).toHaveCount(1)
     if (host === 'west')
       await expect(page.locator('link[rel="alternate"][hreflang="ko"]')).toHaveCount(0)
-    else
+    else if (eastEnglish)
       await expect(page.locator('link[rel="alternate"][hreflang="en"]')).toHaveAttribute(
         'href',
         `https://ganjiday.com/tarot-feelings/${path.split('/').at(-1)}`,
       )
+    else {
+      await expect(page.locator('link[rel="alternate"][hreflang="en"]')).toHaveCount(0)
+      await expect(page.locator('link[rel="alternate"][hreflang="x-default"]')).toHaveAttribute(
+        'href',
+        `https://ganjiday.com${encodeURI(`/zh-hant/塔羅/牌義/${path.split('/').at(-1)}`)}`,
+      )
+    }
     for (const href of await page
       .locator('link[rel="alternate"][hreflang]')
       .evaluateAll((links) => links.map((link) => link.getAttribute('href') ?? '')))

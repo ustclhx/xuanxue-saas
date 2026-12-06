@@ -11,7 +11,14 @@ import {
   uiStream,
 } from './chat-fixtures.ts'
 import { fillDate } from './date-field.ts'
-import { fixtureDb, login, PASSWORD, register, simulateClientIp } from './fixtures.ts'
+import {
+  message as copy,
+  fixtureDb,
+  login,
+  PASSWORD,
+  register,
+  simulateClientIp,
+} from './fixtures.ts'
 import { chooseOption } from './select.ts'
 import { stubTurnstile } from './turnstile.ts'
 
@@ -270,17 +277,18 @@ test('chat page picks a model, streams replies, stops and explains errors', asyn
     await page.unroute('**/api/ai/chat')
 
     // 2. 错误码显示为可读提示
-    for (const [status, code, text, billing] of [
-      [503, 'AI_PROVIDER_NOT_CONFIGURED', 'AI replies are not set up on this server yet.', 0],
-      [402, 'INSUFFICIENT_CREDITS', 'Not enough credits for this message.', 1],
-      [429, 'RATE_LIMITED', 'Too many messages.', 0],
+    // 提示原文按文案键取（与页面同一个键），文案改写后用例不必跟着改
+    for (const [status, code, key, billing] of [
+      [503, 'AI_PROVIDER_NOT_CONFIGURED', 'chat_error_ai_provider_not_configured', 0],
+      [402, 'INSUFFICIENT_CREDITS', 'chat_error_insufficient_credits', 1],
+      [429, 'RATE_LIMITED', 'chat_error_rate_limited', 0],
     ] as const) {
       await page.route('**/api/ai/chat', (route) =>
         route.fulfill({ status, json: { error: { code, message: code } } }),
       )
       await message.fill(`Trigger ${code}`)
       await page.getByRole('button', { name: 'Send' }).click()
-      await expect(page.getByRole('alert')).toContainText(text)
+      await expect(page.getByRole('alert')).toContainText(copy(key))
       await expect(page.getByRole('link', { name: 'Go to billing' })).toHaveCount(billing)
       await page.unroute('**/api/ai/chat')
     }

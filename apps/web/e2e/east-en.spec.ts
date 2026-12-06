@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
+import { isNoindexFamily, isNoindexPage } from '../src/features/seo/noindex-families.ts'
 import { fillTime } from './date-field.ts'
 
 /**
@@ -53,23 +54,45 @@ test('东方站英文页面：英文、东方站品牌，canonical 与 hreflang 
     for (const link of links)
       expect(link.href, `${path} ${link.hreflang}`).toMatch(/^https:\/\/ganjiday\.com\//)
     const xDefault = links.filter((link) => link.hreflang === 'x-default')
+    // 按族设为 noindex 的子页（seo/noindex-families.ts）输出 noindex、自指 canonical，不输出任何 hreflang
+    if (isNoindexPage('east', 'en', path)) {
+      await expect(page.locator('meta[name="robots"]'), path).toHaveAttribute(
+        'content',
+        'noindex, follow',
+      )
+      expect(
+        links.filter((link) => link.rel === 'alternate'),
+        path,
+      ).toEqual([])
+      continue
+    }
     expect(xDefault, path).toHaveLength(1)
     expect(xDefault[0]?.href, path).toBe(`https://ganjiday.com${path}`)
   }
-  // 有中文对应页的英文页面与之互为 hreflang；东方站英文已发布，中文页的 en 与 x-default 指向英文版本
+  // 有中文对应页的英文页面与之互为 hreflang；东方站英文已发布，中文页的 en 与 x-default 指向英文版本。
+  // 英文塔罗感情子页按族设为 noindex 时互指取消，中文页的 x-default 回到繁中自身
+  const zhPath = `/zh-hant/${encodeURI('塔羅/牌義')}/the-sun`
   await page.goto(`${east}/tarot-feelings/the-sun`)
   const card = await headLinks(page)
-  expect(card.find((link) => link.hreflang === 'zh-Hant')?.href).toBe(
-    'https://ganjiday.com/zh-hant/%E5%A1%94%E7%BE%85/%E7%89%8C%E7%BE%A9/the-sun',
-  )
-  await page.goto(`${east}/zh-hant/${encodeURI('塔羅/牌義')}/the-sun`)
+  await page.goto(`${east}${zhPath}`)
   const zh = await headLinks(page)
-  expect(zh.find((link) => link.hreflang === 'en')?.href).toBe(
-    'https://ganjiday.com/tarot-feelings/the-sun',
-  )
-  expect(zh.find((link) => link.hreflang === 'x-default')?.href).toBe(
-    'https://ganjiday.com/tarot-feelings/the-sun',
-  )
+  if (isNoindexFamily('eastTarotFeelings')) {
+    expect(card.find((link) => link.hreflang === 'zh-Hant')).toBeUndefined()
+    expect(zh.find((link) => link.hreflang === 'en')).toBeUndefined()
+    expect(zh.find((link) => link.hreflang === 'x-default')?.href).toBe(
+      `https://ganjiday.com${zhPath}`,
+    )
+  } else {
+    expect(card.find((link) => link.hreflang === 'zh-Hant')?.href).toBe(
+      `https://ganjiday.com${zhPath}`,
+    )
+    expect(zh.find((link) => link.hreflang === 'en')?.href).toBe(
+      'https://ganjiday.com/tarot-feelings/the-sun',
+    )
+    expect(zh.find((link) => link.hreflang === 'x-default')?.href).toBe(
+      'https://ganjiday.com/tarot-feelings/the-sun',
+    )
+  }
 })
 
 test('两站英文页面互不链接：东方站英文页面没有指向西方站或西方站英文路径的链接，反之亦然', async ({

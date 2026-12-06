@@ -157,6 +157,9 @@ test('PayPal return captures once automatically and routes each result', async (
     captures.length = 0
     results.push({ ok: true, result: { status: 'awaiting_payment' } })
     await page.goto(`${workspacePath}/billing-return?provider=paypal&token=ORDER-TOKEN`)
+    // 自动确认在水合后才发出（design D1），CI 开发服务器上水合可能超过断言默认的 5 秒：
+    // 先等确认请求发出，再断言跳转
+    await expect.poll(() => captures.length, { timeout: 30_000 }).toBe(1)
     await expect(page).toHaveURL(new RegExp(`${workspacePath}/billing$`))
     expect(captures).toHaveLength(1)
   })
@@ -165,6 +168,7 @@ test('PayPal return captures once automatically and routes each result', async (
     captures.length = 0
     results.push({ ok: false, error: 'BILLING_PAYMENT_DECLINED', retryUrl: RETRY_URL })
     await page.goto(`${workspacePath}/billing-return?provider=paypal&token=ORDER-TOKEN`)
+    await expect.poll(() => captures.length, { timeout: 30_000 }).toBe(1)
     await expect(page).toHaveURL(RETRY_URL)
     expect(captures).toHaveLength(1)
   })
