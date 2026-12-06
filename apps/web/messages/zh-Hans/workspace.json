@@ -39,5 +39,7 @@
   "workspace_transfer_confirm_title": "转移所有权？",
   "workspace_transfer_confirm_description": "要将所有权转移给 {name} 吗？你将成为管理员。",
   "workspace_remove_confirm_title": "移除成员？",
-  "workspace_remove_confirm_description": "要将 {name} 从此空间移除吗？对方将无法再访问此空间。"
+  "workspace_remove_confirm_description": "要将 {name} 从此空间移除吗？对方将无法再访问此空间。",
+  "workspace_personal_name": "个人",
+  "workspace_switch_label": "切换空间"
 }

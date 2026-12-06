@@ -62,8 +62,9 @@ export function DeletionSection({
         {workspace ? m.deletion_team_title() : m.deletion_account_title()}
       </h2>
       <p>{workspace ? m.deletion_team_description() : m.deletion_account_description()}</p>
+      {/* 句间空格写在各语言文案里：中文、日文句号后不留空格 */}
       <p>
-        {m.deletion_refund_notice()}{' '}
+        {m.deletion_refund_notice()}
         <a className="underline" href={`mailto:${supportEmail}`}>
           {m.deletion_contact_support()}
         </a>
@@ -74,7 +75,7 @@ export function DeletionSection({
           {m.deletion_refund_reminder({
             eligibleCount: refundReminder.eligibleCount,
             pendingCount: refundReminder.pendingCount,
-          })}{' '}
+          })}
           <a className="underline" href={refundReminder.billingHref}>
             {m.deletion_review_billing()}
           </a>

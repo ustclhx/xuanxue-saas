@@ -26,21 +26,14 @@ import { m } from '../../paraglide/messages.js'
 import { useAppShellBarAvailable } from '../app-shell/bar.tsx'
 import { FormAlert } from '../auth/auth-layout.tsx'
 import { actionResult, activateWorkspace, workspaceAction } from './client.ts'
+import { workspaceDisplayName, workspaceRoleLabel } from './display.ts'
 import type { getWorkspacePage } from './workspace.functions.ts'
 
-const roleLabels: Record<string, () => string> = {
-  owner: () => m.workspace_role_owner(),
-  admin: () => m.workspace_role_admin(),
-  member: () => m.workspace_role_member(),
-}
 const invitationStatusLabels: Record<string, () => string> = {
   pending: () => m.workspace_invitation_pending(),
   accepted: () => m.workspace_invitation_accepted(),
   rejected: () => m.workspace_invitation_rejected(),
   canceled: () => m.workspace_invitation_canceled(),
-}
-function roleLabel(role: string) {
-  return roleLabels[role]?.() ?? role
 }
 function invitationStatusLabel(status: string) {
   return invitationStatusLabels[status]?.() ?? status
@@ -63,13 +56,15 @@ export function WorkspaceSwitcher({ page }: { page: WorkspacePage }) {
   const [pending, setPending] = useState(false)
   const spaces = page.spaces.map((space) => ({
     ...space,
-    label: `${space.name}${space.isPersonal ? ' (personal)' : ''}`,
+    label: space.isPersonal
+      ? `${workspaceDisplayName(space)} · ${m.app_personal_workspace()}`
+      : space.name,
   }))
   const currentSpace = spaces.find((space) => space.id === page.workspace.id)
   if (!page.multiTenant) return null
   return (
     <HydratedControls>
-      <Label htmlFor="workspace-switcher">Switch workspace</Label>
+      <Label htmlFor="workspace-switcher">{m.workspace_switch_label()}</Label>
       <Select
         value={currentSpace?.id ?? ''}
         disabled={pending}
@@ -81,7 +76,7 @@ export function WorkspaceSwitcher({ page }: { page: WorkspacePage }) {
           try {
             await activateWorkspace(space)
           } catch (e) {
-            setError(e instanceof Error ? e.message : 'Could not switch workspace.')
+            setError(e instanceof Error ? e.message : m.app_shell_switch_failed())
             setPending(false)
           }
         }}
@@ -89,7 +84,7 @@ export function WorkspaceSwitcher({ page }: { page: WorkspacePage }) {
         <SelectTrigger
           id="workspace-switcher"
           className="w-full"
-          placeholder="Switch workspace"
+          placeholder={m.workspace_switch_label()}
           valueLabel={currentSpace?.label}
         />
         <SelectContent>
@@ -300,7 +295,7 @@ export function WorkspaceSettings({ page }: { page: WorkspacePage }) {
                 return (
                   <li key={member.id} className="flex flex-wrap items-center gap-3">
                     <span>
-                      {member.name} ({member.email}) · {roleLabel(member.role)}
+                      {member.name} ({member.email}) · {workspaceRoleLabel(member.role)}
                     </span>
                     {page.canManage && member.role !== 'owner' ? (
                       <>
@@ -360,7 +355,8 @@ export function WorkspaceSettings({ page }: { page: WorkspacePage }) {
                 <ul className="grid gap-3">
                   {page.invitations.map((i) => (
                     <li key={i.id}>
-                      {i.email} · {roleLabel(i.role ?? '')} · {invitationStatusLabel(i.status)} ·{' '}
+                      {i.email} · {workspaceRoleLabel(i.role ?? '')} ·{' '}
+                      {invitationStatusLabel(i.status)} ·{' '}
                       {m.workspace_invitation_expires({
                         date: new Date(i.expiresAt).toISOString().slice(0, 10),
                       })}{' '}

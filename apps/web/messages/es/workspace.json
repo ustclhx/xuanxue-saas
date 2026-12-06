@@ -39,5 +39,7 @@
   "workspace_transfer_confirm_title": "¿Transferir la propiedad?",
   "workspace_transfer_confirm_description": "¿Transferir la propiedad a {name}? Pasarás a ser administrador.",
   "workspace_remove_confirm_title": "¿Quitar miembro?",
-  "workspace_remove_confirm_description": "¿Quitar a {name} de este espacio de trabajo? Perderá el acceso a este espacio de trabajo."
+  "workspace_remove_confirm_description": "¿Quitar a {name} de este espacio de trabajo? Perderá el acceso a este espacio de trabajo.",
+  "workspace_personal_name": "Personal",
+  "workspace_switch_label": "Cambiar de espacio de trabajo"
 }

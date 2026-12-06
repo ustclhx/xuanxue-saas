@@ -164,7 +164,7 @@
   "pricing_order_title": "积分使用顺序",
   "pricing_order_desc": "先用快到期的：每日免费积分 → 订阅积分 → 购买的积分。",
   "pricing_order_desc_no_daily": "先用快到期的：订阅积分 → 购买的积分。",
-  "pricing_faq_sub_rollover_q": "这个月订阅的积分没用完，能留到下个月吗？",
+  "pricing_faq_sub_rollover_q": "订阅积分没用完，能留到下一期吗？",
   "pricing_faq_sub_rollover_a": "不能。每一期的订阅积分在本计费周期结束后还能再用 24 小时，之后过期；续费成功后会发放新一期积分。单独购买的积分包另算，购买后 365 天内有效。",
   "pricing_faq_sub_cancel_q": "怎么取消自动续费？取消后还能用吗？",
   "pricing_faq_sub_cancel_a": "在账户的账单页随时都能取消，取消在本期结束时生效：这一期的权益和积分可以用到周期结束（积分另外多留 24 小时），之后不再扣费；已经买的积分包不受影响。取消本身不会退还本期费用，不过最近 {days} 天内的付款可以申请退款。"

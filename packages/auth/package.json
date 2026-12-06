@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./personal-workspace-name": "./src/personal-workspace-name.ts",
     "./settings-schema": "./src/settings-schema.ts",
     "./turnstile-actions": "./src/turnstile-actions.ts"
   },

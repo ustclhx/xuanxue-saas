@@ -6,6 +6,7 @@ import { templateConfig } from '../../server/template-config.ts'
 import { AskAiEntry } from '../ai/ask-ai-entry.tsx'
 import { trackEvent } from '../analytics/track.ts'
 import { checkoutCustomer } from '../billing/customer.functions.ts'
+import { planDisplayName } from '../billing/plan-name.ts'
 import { useSiteId } from '../site/context.tsx'
 import { AiDisclaimer, Disclaimer } from '../tools/disclaimer.tsx'
 import { encodeShareInput, SHARE_PARAM, type ShareInput } from '../tools/share.ts'
@@ -726,7 +727,10 @@ function PackChooser({
                 )}
               >
                 <span>
-                  {m.readings_plan_option({ name: plan.name, credits: String(plan.credits) })}
+                  {m.readings_plan_option({
+                    name: planDisplayName(plan),
+                    credits: String(plan.credits),
+                  })}
                 </span>
                 <span className="font-normal text-caption">
                   {m.readings_plan_price({ price: price.text })}

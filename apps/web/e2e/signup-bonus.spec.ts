@@ -43,13 +43,11 @@ test('signup credits require email verification and repeat claims grant only onc
     ).toBeVisible()
     await page.goto(await emailLink(email))
     await expect(page).toHaveURL(/\/account\/?$/)
+    // 验证时已经发放：账户页显示「已到账」，不再给领取按钮
+    await expect(page.getByText('You’ve received your signup credits.')).toBeVisible()
     await expect(
       page.getByRole('button', { name: 'Claim signup credits', exact: true }),
-    ).toBeVisible()
-    await page.getByRole('button', { name: 'Claim signup credits', exact: true }).click()
-    await expect(
-      page.getByText('This email has already received its signup credits.'),
-    ).toBeVisible()
+    ).toHaveCount(0)
     const grants =
       await sql`select amount from credit_grant where workspace_id=${account.id} and source='signup'`
     expect(grants).toEqual([{ amount: templateConfig.billing.signupBonusCredits }])
@@ -67,6 +65,45 @@ test('signup credits require email verification and repeat claims grant only onc
         )
         .toBe(20)
     }
+  } finally {
+    await sql.end()
+  }
+})
+
+test('manual claim switches the account page to received without a reload', async ({ page }) => {
+  test.skip(
+    templateConfig.auth.requireEmailVerification,
+    'This flow begins with an unverified session',
+  )
+  test.skip(
+    templateConfig.billing.signupBonusCredits === 0,
+    'billing.signupBonusCredits 为 0，无注册赠送',
+  )
+  const email = `signup-manual-${randomUUID()}@example.com`
+  const sql = fixtureDb()
+  try {
+    await simulateClientIp(page)
+    await stubTurnstile(page)
+    await register(page, email)
+    // 邮箱已验证但验证时没有发放（如当时发放失败）：账户页给出手动领取按钮
+    await sql`update "user" set email_verified = true where email = ${email}`
+    await page.goto('/account')
+    const claim = page.getByRole('button', { name: 'Claim signup credits', exact: true })
+    await expect(claim).toBeEnabled()
+    await claim.click()
+    await expect(
+      page.getByText(`Added ${templateConfig.billing.signupBonusCredits} credits to your account.`),
+    ).toBeVisible()
+    await expect(claim).toHaveCount(0)
+    const [account] = await sql`select id from "user" where email=${email}`
+    if (!account) throw new Error('Missing registered fixture')
+    const grants =
+      await sql`select amount from credit_grant where workspace_id=${account.id} and source='signup'`
+    expect(grants).toEqual([{ amount: templateConfig.billing.signupBonusCredits }])
+    // 刷新后仍是已到账
+    await page.reload()
+    await expect(page.getByText('You’ve received your signup credits.')).toBeVisible()
+    await expect(claim).toHaveCount(0)
   } finally {
     await sql.end()
   }

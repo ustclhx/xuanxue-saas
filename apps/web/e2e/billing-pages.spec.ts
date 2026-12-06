@@ -28,7 +28,7 @@ test('public pricing describes unavailable payments without a checkout success',
   )
   const packs = page.getByTestId('pricing-pack')
   await expect(packs).toHaveCount(2)
-  // 积分多的在前（设计稿 warm-refresh/PricingWestMobile.dc.html）；按本地化名称与积分数展示（pricing-page.tsx PACK_NAMES）
+  // 积分多的在前（设计稿 warm-refresh/PricingWestMobile.dc.html）；按本地化名称与积分数展示（billing/plan-name.ts）
   await expect(packs.first()).toContainText('Value Pack')
   await expect(packs.first()).toContainText('150 credits')
   await expect(packs.last()).toContainText('Starter Pack')
@@ -456,6 +456,7 @@ test('用量页枚举值、日期与空间标签页标题跟随账号语言', as
       {
         locale: 'en',
         title: 'Personal · Workspace | Arcanumber',
+        plan: 'Current plan: Free',
         batch: ['Added by support', 'Active', 'Jan 1, 2030'],
         ledger: ['Added', 'Usage'],
         // 日期按语言、固定 UTC，到分钟
@@ -464,13 +465,15 @@ test('用量页枚举值、日期与空间标签页标题跟随账号语言', as
       {
         locale: 'zh-Hans',
         // 本地 localhost 不是登记的站点，按语言取站名
-        title: 'Personal · 空间｜干支日',
+        title: '个人 · 空间｜干支日',
+        // 套餐名与默认个人空间名按语言显示，数据库里仍是英文
+        plan: '当前套餐：免费',
         batch: ['管理员发放', '生效中', '2030年1月1日'],
         ledger: ['发放', '消耗'],
         date: /^\d{4}年\d{1,2}月\d{1,2}日 \d{2}:\d{2}$/,
       },
     ]
-    for (const { locale, title, batch, ledger, date } of cases) {
+    for (const { locale, title, plan, batch, ledger, date } of cases) {
       await test.step(locale, async () => {
         // 应用区按账号语言渲染（每次请求读会话中的 user.locale）
         await sql`update "user" set locale=${locale} where id=${account.user_id}`
@@ -488,6 +491,8 @@ test('用量页枚举值、日期与空间标签页标题跟随账号语言', as
         const dates = await ledgerTable.locator('tbody tr td:first-child').allTextContents()
         expect(dates.length).toBeGreaterThan(0)
         for (const text of dates) expect(text).toMatch(date)
+        await page.goto(`/app/${slug}/billing`)
+        await expect(page.getByRole('main').getByText(plan, { exact: true })).toBeVisible()
       })
     }
   } finally {

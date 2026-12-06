@@ -126,7 +126,11 @@ export async function customerBilling(
           credits: await getCreditSummary(db, workspaceId),
         }
       : null
-  const subscriptions = history.map(({ plan: _plan, pastDueSince: _pastDueSince, ...sub }) => sub)
+  // 套餐只带 key（页面按 key 显示本地化名称），权益字段不交给浏览器
+  const subscriptions = history.map(({ plan, pastDueSince: _pastDueSince, ...sub }) => ({
+    ...sub,
+    planKey: plan.key,
+  }))
   if (role !== 'owner')
     return {
       entitlements,

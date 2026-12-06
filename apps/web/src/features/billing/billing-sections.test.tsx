@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { m } from '../../paraglide/messages.js'
-import { baseLocale, overwriteGetLocale } from '../../paraglide/runtime.js'
+import { baseLocale, type Locale, overwriteGetLocale } from '../../paraglide/runtime.js'
 import { AppShellBarContext } from '../app-shell/bar.tsx'
 import {
   type BalanceSubscription,
@@ -15,6 +15,7 @@ import {
   formatBillingDate,
   subscriptionCreditsNote,
 } from './billing-sections.tsx'
+import { planDisplayName } from './plan-name.ts'
 
 beforeEach(() => overwriteGetLocale(() => baseLocale))
 afterEach(() => overwriteGetLocale(() => baseLocale))
@@ -240,11 +241,29 @@ describe('账单页分区（add-ui-design-system 8.7）', () => {
     expect(inShell).not.toContain('<h1')
   })
 
-  it('当前套餐显示套餐名而不是权益 key：含已下架套餐与未落库的免费兜底', () => {
-    const catalog = [{ key: 'plus', name: 'Plus 会员' }]
-    expect(entitlementPlanName({ key: 'plus', name: 'Plus 会员' }, [])).toBe('Plus 会员')
-    expect(entitlementPlanName({ key: 'plus' }, catalog)).toBe('Plus 会员')
-    expect(entitlementPlanName({ key: 'free' }, catalog)).toBe(m.billing_page_free_plan())
-    expect(entitlementPlanName({ key: 'legacy' }, catalog)).toBe('legacy')
+  it('当前套餐显示套餐名而不是权益 key：登记过的 key 按语言显示，其余用数据库名称', () => {
+    const catalog = [{ key: 'legacy', name: 'Legacy Plan' }]
+    // 数据库名称是内部名称：登记过的 key 不论库里叫什么都显示本地化名称
+    expect(entitlementPlanName({ key: 'plus', name: 'Plus 会员' }, [])).toBe(
+      m.billing_plan_name_plus(),
+    )
+    expect(entitlementPlanName({ key: 'free' }, catalog)).toBe(m.pricing_free_name())
+    // 未登记（含已下架）的套餐：权益自带名称、目录名称、key 依次回退
+    expect(entitlementPlanName({ key: 'legacy', name: 'Old Name' }, catalog)).toBe('Old Name')
+    expect(entitlementPlanName({ key: 'legacy' }, catalog)).toBe('Legacy Plan')
+    expect(entitlementPlanName({ key: 'gone' }, catalog)).toBe('gone')
+  })
+
+  it('套餐与积分包名称按界面语言显示（账单页、定价页、解锁卡共用 plan-name.ts）', () => {
+    const names = (locale: Locale) => {
+      overwriteGetLocale(() => locale)
+      return ['free', 'reading_single', 'reading_five', 'plus', 'premium'].map((key) =>
+        planDisplayName({ key, name: 'DB name' }),
+      )
+    }
+    expect(names('zh-Hans')).toEqual(['免费', '入门包', '超值包', '进阶版', '高级版'])
+    expect(names('ko')).toEqual(['무료', '스타터 팩', '실속 팩', '플러스', '프리미엄'])
+    expect(names('es')).toEqual(['Gratis', 'Paquete inicial', 'Paquete ahorro', 'Plus', 'Premium'])
+    overwriteGetLocale(() => baseLocale)
   })
 })

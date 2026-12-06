@@ -74,5 +74,7 @@
   "billing_usage_ledger_detail": "Detalle",
   "billing_usage_ref_ai_message": "Lecturas y chat con IA",
   "billing_usage_ref_ai_task": "Imágenes y video",
-  "billing_usage_ref_agent_turn": "Asistente de IA"
+  "billing_usage_ref_agent_turn": "Asistente de IA",
+  "billing_plan_name_plus": "Plus",
+  "billing_plan_name_premium": "Premium"
 }

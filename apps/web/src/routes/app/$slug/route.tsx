@@ -9,6 +9,7 @@ import { SiteHeader } from '../../../features/marketing/site-header.tsx'
 import { NotificationBell } from '../../../features/notifications/bell.tsx'
 import { NotificationsProvider } from '../../../features/notifications/store.tsx'
 import { siteTitle } from '../../../features/seo/site-title.ts'
+import { workspaceDisplayName, workspaceRoleLabel } from '../../../features/workspace/display.ts'
 import { getWorkspacePage } from '../../../features/workspace/workspace.functions.ts'
 import { m } from '../../../paraglide/messages.js'
 import { templateConfig } from '../../../server/template-config.ts'
@@ -28,7 +29,14 @@ export const Route = createFileRoute('/app/$slug')({
   staleTime: 0,
   head: ({ loaderData, matches }) => ({
     meta: loaderData
-      ? [{ title: siteTitle(m.app_document_title({ name: loaderData.workspace.name }), matches) }]
+      ? [
+          {
+            title: siteTitle(
+              m.app_document_title({ name: workspaceDisplayName(loaderData.workspace) }),
+              matches,
+            ),
+          },
+        ]
       : [],
   }),
   component: WorkspaceLayout,
@@ -107,14 +115,14 @@ function WorkspaceLayout() {
                   data-testid="workspace-name"
                   className="m-0 min-w-0 break-words font-semibold text-ink text-title"
                 >
-                  {page.workspace.name}
+                  {workspaceDisplayName(page.workspace)}
                 </h2>
                 <NotificationBell />
               </div>
               <p className="m-0 text-ink-subtle text-body">
                 {page.workspace.isPersonal ? m.app_personal_workspace() : m.app_team_workspace()}
                 {' · '}
-                {m.app_role({ role: page.role })}
+                {m.app_role({ role: workspaceRoleLabel(page.role) })}
               </p>
               <p data-testid="current-user" className="m-0 break-all text-ink-muted text-body">
                 {page.user.name} ({page.user.email})

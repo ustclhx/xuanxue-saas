@@ -13,6 +13,7 @@ import {
 import { useEffect, useState } from 'react'
 import { m } from '../../../paraglide/messages.js'
 import { getLocale } from '../../../paraglide/runtime.js'
+import { planDisplayName } from '../../billing/plan-name.ts'
 import { getMarketingPricing } from '../pricing.functions.ts'
 import {
   type BillingInterval,
@@ -127,7 +128,7 @@ function PlanCard({ plan, interval }: { plan: PricingPlan; interval: BillingInte
     <Card className={cn(plan.highlighted && 'border-primary ring-1 ring-primary')}>
       <CardHeader>
         <CardTitle>
-          <h3>{plan.name}</h3>
+          <h3>{planDisplayName(plan)}</h3>
         </CardTitle>
         {plan.highlighted && <CardDescription>{m.marketing_pricing_popular()}</CardDescription>}
       </CardHeader>

@@ -11,5 +11,6 @@
   "billing_signup_blacklisted": "このメールアドレスのドメインは、新規登録クレジットの対象外です。",
   "billing_signup_unverified": "新規登録クレジットを受け取るには、メールアドレスの認証が必要です。",
   "billing_signup_unavailable": "新規登録クレジットは、現在ご利用いただけません。",
-  "billing_signup_error": "新規登録クレジットを受け取れませんでした。もう一度お試しください。"
+  "billing_signup_error": "新規登録クレジットを受け取れませんでした。もう一度お試しください。",
+  "billing_signup_received": "新規登録クレジットは受け取り済みです。"
 }

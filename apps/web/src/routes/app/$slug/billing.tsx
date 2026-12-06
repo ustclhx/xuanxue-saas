@@ -26,6 +26,7 @@ import {
 } from '../../../features/billing/customer.functions.ts'
 import { billingDailyClaimState } from '../../../features/billing/daily-claim.ts'
 import { planKey } from '../../../features/billing/plan-key.ts'
+import { planDisplayName } from '../../../features/billing/plan-name.ts'
 import { getCustomerRefunds } from '../../../features/billing/refund.functions.ts'
 import { RefundSection } from '../../../features/billing/refund-section.tsx'
 import { displayPrices } from '../../../features/marketing/pricing-data.ts'
@@ -82,6 +83,10 @@ function BillingPage() {
     checkoutResult === 'canceled' ? m.billing_checkout_canceled() : '',
   )
   const planType = (planId: string) => page.catalog.plans.find((plan) => plan.id === planId)?.type
+  const planName = (planId: string) => {
+    const plan = page.catalog.plans.find((item) => item.id === planId)
+    return plan ? planDisplayName(plan) : ''
+  }
   type CatalogPrice = (typeof page.catalog.prices)[number]
   const isPack = (price: CatalogPrice) =>
     page.readingsOpen &&
@@ -151,7 +156,7 @@ function BillingPage() {
   const providerLabel = (p: (typeof page.catalog.providers)[number]) =>
     selectable.includes(p) ? p.id : `${p.id} — ${m.billing_unavailable()}`
   const priceLabel = (price: (typeof planPrices)[number]) =>
-    `${page.catalog.plans.find((plan) => plan.id === price.planId)?.name} · ${money(price.amount, price.currency)}${price.interval ? ` / ${price.interval}` : ''}`
+    `${planName(price.planId)} · ${money(price.amount, price.currency)}${price.interval ? ` / ${price.interval}` : ''}`
   const isSubscription =
     page.catalog.plans.find((plan) => plan.id === selected?.planId)?.type === 'subscription'
   const change = isSubscription && renewing?.provider === 'stripe' && provider === 'stripe'
@@ -304,7 +309,7 @@ function BillingPage() {
       ).length > 1 && <p>{m.billing_overlap_notice()}</p>}
       {page.subscriptions.map((sub) => (
         <section key={sub.id} className="grid gap-3 rounded-xl border border-line bg-surface p-6">
-          <h2 className="font-semibold">{sub.name}</h2>
+          <h2 className="font-semibold">{planDisplayName({ key: sub.planKey, name: sub.name })}</h2>
           <p>
             {sub.provider} · {sub.status}
           </p>
@@ -418,7 +423,7 @@ function BillingPage() {
                   onClick={() => void checkout(price)}
                 >
                   {m.billing_buy_pack({
-                    name: page.catalog.plans.find((plan) => plan.id === price.planId)?.name ?? '',
+                    name: planName(price.planId),
                     amount: money(price.amount, price.currency),
                   })}
                 </Button>

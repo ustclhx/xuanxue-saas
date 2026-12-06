@@ -115,3 +115,7 @@ Cloudflare account：`170a06d37ad50396b19943eb6b77a21d`。目标地址：`https:
 - PR 全量 CI 约 6 min（lint / build / test-packages / test-web / e2e-smoke 并行）；只改文档的 PR 只跑 lint。
 - 合并到 main 后 CI 复用 PR 已测过的同一棵树（只跑 changes），staging 部署约 4 min；部署冒烟经 `.github/actions/install-chromium` 复用浏览器缓存。
 - 规则与模式判定见 [docs/ci.md](../ci.md)。
+
+## 已知限制：预发只有一个域名
+
+预发用单一 workers.dev 域名，按「未登记的站点」处理：外观和页头固定是西方站（如页头的「Number of the Day」），但各语言路径都能访问。在预发上核对东方站语言（ko、ja、zh-Hans、zh-Hant）时，页面文字与功能以该语言为准，页头和站名的差异不算问题；需要核对东方站页头时以生产为准。

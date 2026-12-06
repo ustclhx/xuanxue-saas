@@ -7,6 +7,7 @@ vi.mock('../../paraglide/runtime.js', async (original) => {
   return { ...actual, getLocale: () => runtime.locale }
 })
 
+import { m } from '../../paraglide/messages.js'
 import { Route } from '../../routes/faq.tsx'
 import { ToolFaq } from '../tools/faq.tsx'
 import { faqSections } from './faq.ts'
@@ -86,7 +87,18 @@ describe('FAQ 汇总页（4.7）', () => {
     expect(text('en')).toMatch(/takes effect at the end of the current period/)
     expect(text('zh-Hant')).toContain('訂閱積分沒用完，可以滾存到下期嗎')
     expect(text('zh-Hant')).toContain('如何取消訂閱')
-    expect(text('zh-Hans')).toContain('订阅的积分没用完，能留到下个月吗')
+    expect(text('zh-Hans')).toContain('订阅积分没用完，能留到下一期吗')
     expect(text('ko')).toContain('구독은 어떻게 해지')
+  })
+
+  it('日语订阅积分问答按每个计费周期说明，不只讲月付', () => {
+    const ja = faqSections('ja')
+      .flatMap((section) => section.items)
+      .find((item) => item.question === m.pricing_faq_sub_rollover_q({}, { locale: 'ja' }))
+    expect(ja?.question).toContain('定期購入')
+    expect(ja?.answer).toContain('各期間の定期購入クレジット')
+    expect(ja?.answer).toContain('24時間後に失効')
+    expect(ja?.answer).toContain('期限の近いクレジットから先に')
+    expect(ja?.answer).not.toContain('月額')
   })
 })

@@ -74,5 +74,7 @@
   "billing_usage_ledger_detail": "说明",
   "billing_usage_ref_ai_message": "详批与 AI 对话",
   "billing_usage_ref_ai_task": "图片与视频",
-  "billing_usage_ref_agent_turn": "AI 助手"
+  "billing_usage_ref_agent_turn": "AI 助手",
+  "billing_plan_name_plus": "进阶版",
+  "billing_plan_name_premium": "高级版"
 }

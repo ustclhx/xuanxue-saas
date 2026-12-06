@@ -1,3 +1,4 @@
+import { useRouter } from '@tanstack/react-router'
 import { Button } from '@xuanxue/ui'
 import { useEffect, useState } from 'react'
 import { m } from '../../paraglide/messages.js'
@@ -9,27 +10,36 @@ export function SignupBonusSection({
   verified,
   email,
   credits,
+  granted = false,
   reason = null,
 }: {
   email: string
   verified: boolean
   credits: number
+  /** 本账户已经领到注册赠送：显示「已到账」，不显示领取按钮 */
+  granted?: boolean
   /** 新账户拿不到注册赠送的原因：直接说明，不显示领取按钮 */
   reason?: SignupBonusReason | null
 }) {
+  const router = useRouter()
   const [ready, setReady] = useState(false)
   useEffect(() => setReady(true), [])
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
+  // 本次点击领取后的结局：领到或查明拿不到时立即换成结局说明、去掉按钮，不等整页刷新
+  const [settled, setSettled] = useState<'granted' | SignupBonusReason | null>(null)
   if (credits <= 0) return null
-  if (reason)
+  const outcome = settled ?? (granted ? 'granted' : reason)
+  if (outcome)
     return (
       <section className="rounded-xl border p-6">
         <h2 className="font-semibold">{m.billing_signup_title()}</h2>
         <p role="status">
-          {reason === 'blacklisted'
-            ? m.billing_signup_blacklisted()
-            : m.billing_signup_already_claimed()}
+          {outcome === 'granted'
+            ? message || m.billing_signup_received()
+            : outcome === 'blacklisted'
+              ? m.billing_signup_blacklisted()
+              : m.billing_signup_already_claimed()}
         </p>
       </section>
     )
@@ -44,6 +54,15 @@ export function SignupBonusSection({
         setMessage(m.billing_signup_verification_sent())
       } else {
         const result = await claimSignupBonus()
+        if (
+          result.status === 'granted' ||
+          result.status === 'already_claimed' ||
+          result.status === 'blacklisted'
+        ) {
+          setSettled(result.status)
+          // 账户页其他数据（余额等）随之刷新
+          void router.invalidate()
+        }
         setMessage(
           result.status === 'granted'
             ? m.billing_signup_granted({ credits: result.credits })

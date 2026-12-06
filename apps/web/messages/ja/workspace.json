@@ -39,5 +39,7 @@
   "workspace_transfer_confirm_title": "オーナー権限を譲渡しますか？",
   "workspace_transfer_confirm_description": "オーナー権限を{name}さんに譲渡しますか？あなたは管理者になります。",
   "workspace_remove_confirm_title": "メンバーを削除しますか？",
-  "workspace_remove_confirm_description": "{name}さんをこのワークスペースから削除しますか？このワークスペースにアクセスできなくなります。"
+  "workspace_remove_confirm_description": "{name}さんをこのワークスペースから削除しますか？このワークスペースにアクセスできなくなります。",
+  "workspace_personal_name": "個人",
+  "workspace_switch_label": "ワークスペースを切り替える"
 }

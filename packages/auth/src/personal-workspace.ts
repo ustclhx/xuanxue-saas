@@ -1,6 +1,7 @@
 import type { Database, Organization } from '@xuanxue/db'
 import { AppError, newId } from '@xuanxue/shared'
 import type { BetterAuthOptions } from 'better-auth'
+import { PERSONAL_WORKSPACE_NAME } from './personal-workspace-name.ts'
 
 /**
  * 个人空间（design.md 决策 4、5，specs/workspace-tenancy「注册即创建个人空间」）。
@@ -18,8 +19,6 @@ import type { BetterAuthOptions } from 'better-auth'
 export const PERSONAL_SLUG_PREFIX = 'u-'
 const SLUG_RANDOM_LENGTH = 8
 const SLUG_ATTEMPTS = 5
-/** 个人空间的默认名称（用户可修改）；P6 接入 i18n 前先用英文 */
-export const PERSONAL_WORKSPACE_NAME = 'Personal'
 
 const BASE36 = '0123456789abcdefghijklmnopqrstuvwxyz'
 

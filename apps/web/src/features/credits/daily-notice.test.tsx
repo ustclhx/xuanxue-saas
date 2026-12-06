@@ -169,6 +169,15 @@ describe('daily credit presentation', () => {
     expect(eligible).not.toContain(m.billing_signup_already_claimed())
   })
 
+  it('shows received instead of a claim button once this account got its signup credits', () => {
+    const html = renderToStaticMarkup(
+      <SignupBonusSection email="a@example.com" verified credits={15} granted />,
+    )
+    expect(html).toContain(m.billing_signup_received())
+    expect(html).not.toContain('<button')
+    expect(html).not.toContain(m.billing_signup_verified_notice())
+  })
+
   it('keeps email verification available when signup credits are zero', () => {
     const user = {
       id: 'user',

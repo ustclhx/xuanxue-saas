@@ -74,5 +74,7 @@
   "billing_usage_ledger_detail": "내용",
   "billing_usage_ref_ai_message": "상세 풀이·AI 상담",
   "billing_usage_ref_ai_task": "이미지·영상",
-  "billing_usage_ref_agent_turn": "AI 도우미"
+  "billing_usage_ref_agent_turn": "AI 도우미",
+  "billing_plan_name_plus": "플러스",
+  "billing_plan_name_premium": "프리미엄"
 }

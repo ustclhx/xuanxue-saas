@@ -3,6 +3,7 @@ import { SpacePage, SpacePanel, spaceSections } from '../../../features/app-shel
 import { TodayPanel, todayPanelLoader, todayPanelSearch } from '../../../features/daily/mount.tsx'
 import { NotificationCenter } from '../../../features/notifications/center.tsx'
 import { CreateTeam, HydratedControls } from '../../../features/workspace/components.tsx'
+import { workspaceDisplayName } from '../../../features/workspace/display.ts'
 import { m } from '../../../paraglide/messages.js'
 import { templateConfig } from '../../../server/template-config.ts'
 
@@ -37,7 +38,7 @@ function SpaceOverviewPage() {
   const shortcuts = candidates.filter((item) => item.show)
   return (
     <SpacePage
-      title={page.workspace.name}
+      title={workspaceDisplayName(page.workspace)}
       description={page.workspace.isPersonal ? m.app_personal_workspace() : m.app_team_workspace()}
     >
       {/* 铃铛「查看全部通知」的落点（#notifications）；还没有通知时不渲染 */}
