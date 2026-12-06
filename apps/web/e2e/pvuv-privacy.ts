@@ -668,6 +668,8 @@ export const PVUV_SCENARIOS: readonly PvuvScenario[] = [
     name: '先开公开页，客户端跳进重置密码页（带查询串）再跳出，最后跳进应用区',
     expectReports: true,
     async run(page, origin, fake, captured) {
+      // 两次整页加载加五次客户端跳转，开发服务器上每步 4–6 秒，超过默认的单条 30 秒
+      test.setTimeout(90_000)
       await page.goto(`${origin}/`)
       await waitForPvuv(page)
       await waitForPageview(captured, '/')
