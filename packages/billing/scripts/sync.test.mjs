@@ -65,18 +65,18 @@ test('live Stripe sync requires live credentials only to apply, a confirmed targ
     BILLING_SYNC_DATABASE_CONFIRM: 'xuanxue',
   }
   assert.equal(liveSyncConfig(base).apply, false)
-  assert.equal(liveSyncConfig({ ...base, BILLING_SYNC_CONFIRM: 'stripe-live' }).apply, true)
   // 演练不调用 Stripe，不需要也不校验密钥
   assert.deepEqual(liveSyncConfig({ ...base, STRIPE_SECRET_KEY: undefined }), {
     apply: false,
     connectionString: base.CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE,
   })
-  for (const key of [undefined, 'sk_test_offline'])
-    assert.throws(
-      () =>
-        liveSyncConfig({ ...base, STRIPE_SECRET_KEY: key, BILLING_SYNC_CONFIRM: 'stripe-live' }),
-      /Stripe live credentials are required/,
-    )
+  // 写入闸：只要设了 BILLING_SYNC_CONFIRM（无论取值、密钥是否齐全）都拒绝
+  for (const confirm of ['stripe-live', 'yes'])
+    for (const key of ['rk_live_offline', undefined, 'sk_test_offline'])
+      assert.throws(
+        () => liveSyncConfig({ ...base, STRIPE_SECRET_KEY: key, BILLING_SYNC_CONFIRM: confirm }),
+        /已停用写入/,
+      )
   assert.throws(
     () => liveSyncConfig({ ...base, BILLING_SYNC_DATABASE_CONFIRM: 'other' }),
     /must match the target database name/,
@@ -149,4 +149,42 @@ test('catalog tuples cover every current catalog price', async () => {
   assert.ok(tuples.has('reading_single|USD|299|'))
   assert.ok(tuples.has('plus|USD|499|month'))
   assert.ok(!tuples.has('reading_single|USD|99|'))
+})
+
+test('live Stripe sync in write mode exits before touching the database or Stripe', async () => {
+  const { execFileSync } = await import('node:child_process')
+  let failure
+  try {
+    execFileSync(
+      process.execPath,
+      [
+        // 任何网络请求都会抛错：闸门必须在连库和调用 Stripe 之前生效
+        '--import',
+        'data:text/javascript,globalThis.fetch%20%3D%20()%20%3D%3E%20%7Bthrow%20new%20Error(%22HTTP%20forbidden%22)%7D',
+        '--experimental-strip-types',
+        'scripts/sync-stripe-live.ts',
+      ],
+      {
+        cwd: new URL('../', import.meta.url),
+        env: {
+          ...process.env,
+          // 不可达的库：闸门之后若尝试连接会超时或报连接错误，而不是闸门提示
+          CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE:
+            'postgres://app:pw@127.0.0.1:1/xuanxue',
+          BILLING_SYNC_DATABASE_CONFIRM: 'xuanxue',
+          BILLING_SYNC_CONFIRM: 'stripe-live',
+          STRIPE_SECRET_KEY: 'rk_live_offline',
+        },
+        encoding: 'utf8',
+        stdio: 'pipe',
+        timeout: 30_000,
+      },
+    )
+  } catch (error) {
+    failure = error
+  }
+  assert.ok(failure, 'write mode must exit non-zero')
+  assert.equal(failure.status, 1)
+  assert.match(failure.stderr, /已停用写入/)
+  assert.doesNotMatch(failure.stderr, /Live Stripe sync failed|127\.0\.0\.1/)
 })
