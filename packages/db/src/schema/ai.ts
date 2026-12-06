@@ -71,6 +71,11 @@ export interface AiTextUsage {
 export interface AiUsageCheckpoint extends AiTextUsage {
   /** 发起回复时的模板策略快照，避免在途配置改变结算口径。 */
   failedReplyRefund?: 'no-visible-output' | 'all'
+  /**
+   * 免费失败次数已用完、按「失败全退」免扣的无正文失败。按旧规则它会收费、不占免费次数，
+   * 统计免费失败时排除它，同一空间其他回复的免费次数与不免扣时一致。
+   */
+  freeFailureWaived?: true
   /** ISO 时间 */
   at: string
   /**

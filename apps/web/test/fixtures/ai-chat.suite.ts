@@ -1359,6 +1359,32 @@ export function registerAiChatSuite(
         expect(await consumeLedger(me.workspaceId)).toEqual([])
       })
 
+      it('失败全退的回复超出次数后免扣也不占用免费次数：同空间之后的回复与不免扣时一致', async () => {
+        const me = await member('free-failures-waived', 100)
+        const modelId = await resilientModel(callPricing)
+        await pastFailures(me, 3, 0)
+        const mock = attempts(Array.from({ length: 3 }, () => ({ reasoning: 'hidden thought' })))
+        const { response } = await send(
+          me,
+          { modelId, text: 'hi' },
+          { factory: () => mock, textConfig: policy({ failedReplyRefund: 'all' }) },
+        )
+        const waived = await assistantMessage(response.headers.get('x-conversation-id') as string)
+        expect(waived).toMatchObject({ message: { credits: 0 }, hold: { status: 'released' } })
+        expect(waived.message.usage_checkpoint).toMatchObject({ freeFailureWaived: true })
+        // 最早一次免费失败滑出窗口：不免扣时那次会收费、不占次数，窗口内只剩 2 次，下一次失败仍免费
+        await sql`delete from ai_message where id = (select id from ai_message
+          where workspace_id = ${me.workspaceId} and status = 'failed' and credits = 0
+            and usage_checkpoint is null order by id limit 1)`
+        expect(await fail(me, modelId)).toMatchObject({
+          message: { status: 'failed', credits: 0 },
+          hold: { status: 'released' },
+        })
+        expect(await consumeLedger(me.workspaceId)).toEqual([])
+        // 这次免费失败占满次数后，再失败照常收费
+        expect((await fail(me, modelId)).message.credits).toBe(3)
+      })
+
       it.each([
         ['lastAttempt', 20],
         ['minimum', 5],
