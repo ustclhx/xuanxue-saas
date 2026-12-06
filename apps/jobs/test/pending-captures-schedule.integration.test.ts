@@ -97,7 +97,7 @@ it('passes the real PayPal backlog result through the retry schedule without ope
         userId: fixture,
         planId: fixture,
         planPriceId: fixture,
-        provider: 'paypal',
+        provider: 'paypal' as const,
         providerOrderId,
         amount: 1000,
         currency: 'USD',
