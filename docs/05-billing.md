@@ -163,7 +163,7 @@ type NormalizedEvent =
 - **只经 Stripe**：`catalog.ts` 的 `SUBSCRIPTION_PROVIDERS = ['stripe']`，`billing:seed` 不为 PayPal 生成订阅价格行，PayPal 直接发起订阅结账因找不到该平台的价格返回 `BILLING_PRICE_UNAVAILABLE`；定价页、账单页与解锁卡只在有可购买订阅价格的平台上显示订阅选项。
 - **模型授权检查**：权益取最高生效套餐，seed 给新套餐的 `features.models` 为空。`syncCatalog` 在为某个订阅套餐调用平台前断言其模型授权覆盖免费档（`subscriptionModelGaps`；`*` 视为全部），不满足即报错，此前排在目录前面的积分包已正常同步。`billing:sync-stripe-live` 的演练逐档输出 `Model grants: plus OK (covers free tier)` 或 `Model grants: plus MISSING free models: …`。上线前在 `/admin/billing/plans` 给两档授予不少于免费档的模型。
 - **Stripe 价格对象**：USD 月付价格只建在规范（英文）商品上，不建 `lookup_key` 本地化变体（续费与换档按 `plan_price` 记录的平台价格 ID 对账）；TWD / KRW 月付价格挂在 zh-Hant / ko 本地化商品上（`Plus 每月方案`、`Premium 월간 플랜` 等，说明为「每月 400 積分」，译名表 `stripe/localized.ts`）。
-- **上线与停用**：沙盒用 `BILLING_SYNC_MODE=test pnpm billing:sync`，live 用 `pnpm billing:sync-stripe-live`（先演练，获批后写入），步骤见 [Stripe 上线 runbook](./runbooks/stripe-launch.md) §0 与 §3。停用订阅：把这两档的 `plan_price` 行设为 `active=false`（经使用者批准），定价页回到「即将开放」；已存在的订阅照常续费，用户可在账单页取消。
+- **上线与停用**：沙盒用 `BILLING_SYNC_MODE=test pnpm billing:sync`，live 用 `pnpm billing:sync-stripe-live`（只能演练：2026-12-06 起写入模式直接拒绝执行，调价前先评估改用模板版，见 Stripe 上线 runbook §3），步骤见 [Stripe 上线 runbook](./runbooks/stripe-launch.md) §0 与 §3。停用订阅：把这两档的 `plan_price` 行设为 `active=false`（经使用者批准），定价页回到「即将开放」；已存在的订阅照常续费，用户可在账单页取消。
 - **客户门户**：保留修改付款方式、查看发票与周期末取消，关闭「切换方案」，换档只走账单页（保持续费币种与模板换档逻辑，design D5/D8）。门户配置属于外部动作。
 
 ### PayPal Sandbox 实测与录制（2026-10-15，Asia/Taipei）
