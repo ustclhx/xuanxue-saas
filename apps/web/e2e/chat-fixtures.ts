@@ -29,6 +29,9 @@ export async function newConversation(page: Page, slug: string) {
   await expectPageTitle(page, 'Chat', 'Chats')
   await create.click()
   await expect(page).toHaveURL(new RegExp(`/app/${slug}/chat/${UUID}$`))
+  // 地址先变、对话区布局与对话页的 loader 后完成（期间显示骨架）；等对话页渲染出来再返回，
+  // 否则调用方紧接着清 Cookie 时，仍在进行的 loader 会因未登录跳到 /login，打断调用方的下一次 goto
+  await expect(page.getByTestId('conversation-title')).toBeVisible()
   return new URL(page.url()).pathname.split('/').at(-1) ?? ''
 }
 

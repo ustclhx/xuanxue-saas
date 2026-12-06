@@ -84,7 +84,10 @@ export default defineConfig({
           // 夹具模型需要「Provider 已配置」才会开放详批与问 AI 入口（vite.config.ts）
           E2E_AI_GATEWAY_PLACEHOLDER: '1',
         },
-        timeout: 120_000,
+        // 冷启动的开发服务器要扫描依赖、构建内容集合、编译文案，首个请求再编译服务端模块图（中途发现新依赖会整体重载）。
+        // 2026-12-05/06 Nightly 未先构建的套件实测：subject-chat 约 76 秒、pvuv 约 107 秒，chat-disconnect 两次都超过
+        // 120 秒；取约 2 倍（同 playwright.agents.config.ts）。继承本项的夜间套件配置一并生效
+        timeout: 240_000,
       },
     ],
   }),

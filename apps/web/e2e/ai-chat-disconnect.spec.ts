@@ -135,8 +135,12 @@ async function assertAccounting(page: Page, f: Fixture, messageId: string, charg
     debt: 0,
   })
   await page.goto(`/app/${f.slug}/usage`)
-  const row = page.getByRole('row').filter({ hasText: messageId })
+  // 用量页不显示内部引用编号（#358），说明列按用途显示；每条用例新注册空间，对话扣费只有这一行
+  const row = page.getByRole('row').filter({
+    has: page.getByRole('cell', { name: message('billing_usage_ref_ai_message'), exact: true }),
+  })
   await expect(row).toHaveCount(1)
+  expect(await page.content()).not.toContain(messageId)
   // 流水类型按文案显示（usage.tsx 的 consume → usage_page_type_consume）
   await expect(row.getByRole('cell').nth(1)).toHaveText(message('usage_page_type_consume'))
   await expect(row.getByRole('cell').nth(2)).toHaveText(String(-charge))

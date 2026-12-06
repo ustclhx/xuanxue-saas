@@ -84,6 +84,9 @@ function serverFnId(url: string): string {
 const RETRY_URL = 'https://www.sandbox.paypal.com/checkoutnow?token=ORDER-TOKEN'
 
 test('PayPal return captures once automatically and routes each result', async ({ page }) => {
+  // 注册加五次回跳（订阅、两次取消、韩语失败与重试、成功、拒付），每次回跳都要等整页水合后才自动确认。
+  // CI 开发服务器上 2026-12-05 跑到拒付一步已用 29.4 秒，本地复跑整条约 45 秒，超过默认 30 秒；按约 2 倍给 90 秒
+  test.setTimeout(90_000)
   await simulateClientIp(page)
   await stubTurnstile(page)
   await register(page, `billing-return-${randomUUID()}@example.com`)
@@ -140,7 +143,8 @@ test('PayPal return captures once automatically and routes each result', async (
     await page.goto(
       `${workspacePath}/billing-return?provider=paypal&token=ORDER-TOKEN&returnTo=${encodeURIComponent('/ko/pricing')}`,
     )
-    // 「다시 시도」在水合后才可用（模板 0.12.0 同款：等水合后再断言与点击）
+    // 自动确认在水合后才发出：先等确认请求到达，再断言失败提示；「다시 시도」也在水合后才可用
+    await expect.poll(() => captures.length, { timeout: 30_000 }).toBe(1)
     await hydrated(page)
     await expect(page.getByRole('heading', { name: '결제', exact: true })).toBeVisible()
     await expect(notice).toContainText('결제를 확인하지 못했습니다')
@@ -157,6 +161,9 @@ test('PayPal return captures once automatically and routes each result', async (
     captures.length = 0
     results.push({ ok: true, result: { status: 'awaiting_payment' } })
     await page.goto(`${workspacePath}/billing-return?provider=paypal&token=ORDER-TOKEN`)
+    // 自动确认在水合后才发出（design D1），CI 开发服务器上水合可能超过断言默认的 5 秒：
+    // 先等确认请求发出，再断言跳转
+    await expect.poll(() => captures.length, { timeout: 30_000 }).toBe(1)
     await expect(page).toHaveURL(new RegExp(`${workspacePath}/billing$`))
     expect(captures).toHaveLength(1)
   })
@@ -165,6 +172,7 @@ test('PayPal return captures once automatically and routes each result', async (
     captures.length = 0
     results.push({ ok: false, error: 'BILLING_PAYMENT_DECLINED', retryUrl: RETRY_URL })
     await page.goto(`${workspacePath}/billing-return?provider=paypal&token=ORDER-TOKEN`)
+    await expect.poll(() => captures.length, { timeout: 30_000 }).toBe(1)
     await expect(page).toHaveURL(RETRY_URL)
     expect(captures).toHaveLength(1)
   })

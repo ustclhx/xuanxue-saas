@@ -58,7 +58,7 @@ test('摘掉上传步骤、去掉步骤上限或 --global-timeout 都会被拦�
 
 test('矩阵单项缺上限、超时顺序颠倒都会被拦下（逐项核对实际值）', () => {
   // full 删掉 step_timeout
-  const noStep = current.replace(/\n {12}step_timeout: 45/, '')
+  const noStep = current.replace(/\n {12}step_timeout: 75/, '')
   assert.ok(
     nightlyProblems(noStep).some((p) => p.includes('e2e (full): 缺少 测试步骤的 timeout-minutes')),
   )
