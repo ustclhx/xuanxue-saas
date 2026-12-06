@@ -157,6 +157,43 @@ describe('注册时记下入口语言', () => {
     expect(seen).toEqual(['en', 'ko'])
   })
 
+  it('语言随建号一次写入：账号建好后用户选「默认」（null），不会被迟到的补写改回', async () => {
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let resolving = () => {}
+    const called = new Promise<void>((resolve) => {
+      resolving = resolve
+    })
+    const s = setup({
+      signupLocale: async () => {
+        resolving()
+        await gate
+        return 'ko'
+      },
+    })
+    const address = users.email('signup-locale-default')
+    const signUp = s.post('/sign-up/email', signUpBody(address))
+    await called
+    // 语言还在解析时账号若已提交（建号后补写的做法），用户先登录并在设置里选「默认」
+    const early = await s.db.query.user.findFirst({ where: (u, { eq }) => eq(u.email, address) })
+    if (early) {
+      const { cookie } = await signIn(s, address)
+      expect((await s.post('/update-user', { locale: null }, { cookie })).status).toBe(200)
+      release()
+      expect((await signUp).status).toBe(200)
+      expect(await localeOf(s, address)).toBeNull()
+      return
+    }
+    release()
+    expect((await signUp).status).toBe(200)
+    expect(await localeOf(s, address)).toBe('ko')
+    const { cookie } = await signIn(s, address)
+    expect((await s.post('/update-user', { locale: null }, { cookie })).status).toBe(200)
+    expect(await localeOf(s, address)).toBeNull()
+  })
+
   it('邮箱注册：语言处理出错时照常建号并登录，语言保持空', async () => {
     const s = setup({ signupLocale: fail })
     const address = users.email('signup-locale-fail')

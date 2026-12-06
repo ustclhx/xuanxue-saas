@@ -110,8 +110,11 @@ export function useBirthTool<R>({
   const [submitted, setSubmitted] = useState<BirthFormValues | null>(null)
   const pendingScroll = useRef(false)
 
+  // 分享链接的计算晚于之后的提交或另一条链接返回时作废
+  const generation = useRef(0)
   const run = useCallback(
     async (values: BirthFormValues) => {
+      generation.current++
       const parsed = toBirthInput(values)
       if (!parsed.ok) {
         setState({ status: 'invalid', issues: parsed.issues })
@@ -149,10 +152,26 @@ export function useBirthTool<R>({
   const { restore, update, defaults, loadStored } = person
   useShareFragment(
     (shared) => {
+      // 先校验并计算（含 2 月 30 日这类不存在的日期）：无效链接不改表单也不动已有结果
       const values = fromShareInput(shared, defaults)
       if (!values) return
-      restore(values)
-      void run(values)
+      const parsed = toBirthInput(values)
+      if (!parsed.ok) return
+      const id = ++generation.current
+      compute(parsed.input).then(
+        (result) => {
+          if (id !== generation.current) return
+          restore(values)
+          setSubmitted(values)
+          pendingScroll.current = true
+          setState({ status: 'done', result })
+        },
+        (error) => {
+          if (id !== generation.current || inputIssuesOf(error)) return
+          restore(values)
+          setState({ status: 'error' })
+        },
+      )
     },
     () => {
       const stored = loadStored()

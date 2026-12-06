@@ -331,6 +331,10 @@ export function NatalPage({ payload }: { payload: NatalPayload }) {
   // 打开分享链接（`#r=`）时恢复输入并直接出结果（useShareFragment：挂载时与只改片段时）。
   // 先校验整条输入：无效链接（如缺出生地）不改表单也不动现有结果，避免新日期配旧星盘
   useShareFragment((shared) => {
+    // 可选字段省略时按旧链接兼容（无时间、Placidus）；明确传来的错误类型或未知宫位制按无效链接处理
+    if (shared.time !== undefined && typeof shared.time !== 'string') return
+    if (shared.house !== undefined && shared.house !== 'placidus' && shared.house !== 'whole-sign')
+      return
     const place = placeFromShare(shared)
     const date = typeof shared.date === 'string' ? shared.date : ''
     const time = typeof shared.time === 'string' ? shared.time : ''

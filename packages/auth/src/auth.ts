@@ -44,7 +44,7 @@ export interface CreateAuthDeps {
   readonly beforeUserCreate?: (user: { readonly email: string }, headers?: Headers) => Promise<void>
   /**
    * 新账号的语言（实现方按本站校验）：`explicit` 是注册请求自带的语言，其余按发起注册的页面推断；
-   * 返回 undefined 不写。建号提交后写一次（只写仍为空的语言），取不到或出错都不影响建号与登录；
+   * 返回 undefined 时语言留空。随建号同一次插入写入，之后不再补写；取不到或出错都不影响建号与登录；
    * 后台代建账号不调用。
    */
   readonly signupLocale?: (
@@ -134,17 +134,21 @@ export function createAuth(env: AuthEnv, db: Database, deps: CreateAuthDeps) {
         create: {
           before: async (
             user: { email: string; locale?: string | null | undefined },
-            context: { headers?: Headers | undefined; request?: Request | undefined } | null,
+            context: HookContext | undefined,
           ) => {
             await deps.beforeUserCreate?.(user, context?.request?.headers ?? context?.headers)
-            // 注册请求自带的语言不直接入库：建号后与入口推断的语言一起按本站校验再写（见 after）
-            if (deps.signupLocale && user.locale != null && !isAdminPath(context))
-              return { data: { ...user, locale: null } }
+            // 新账号语言随建号同一次插入写入，建号之后不再补写（不会盖掉用户之后在设置里选的语言或「默认」）；
+            // 注册请求自带的语言与入口推断的语言一起按本站校验，取不到或出错就留空，不影响建号与登录
+            if (deps.signupLocale && !isAdminPath(context))
+              return {
+                data: {
+                  ...user,
+                  locale: (await signupLocaleOf(user.locale, context, deps.signupLocale)) ?? null,
+                },
+              }
           },
           after: async (user, context) => {
             await workspaceHooks.user.create.after(user)
-            if (deps.signupLocale && !isAdminPath(context))
-              await writeSignupLocale(db, user.id, context, deps.signupLocale)
             await bootstrapAdmin(user.id, 'user.create')
             // 后台代建账号带的是管理员的 Cookie，不能当作被创建用户的首触来源。
             if (deps.onUserSignedUp && !context?.path?.startsWith('/admin/')) {
@@ -376,7 +380,6 @@ function socialProviders(config: TemplateConfig, vars: ReturnType<typeof parseAu
 
 type HookContext = {
   readonly path?: string | undefined
-  readonly body?: unknown
   readonly headers?: Headers | undefined
   readonly request?: Request | undefined
 } | null
@@ -386,27 +389,20 @@ function isAdminPath(context: HookContext | undefined): boolean {
   return context?.path?.startsWith('/admin/') ?? false
 }
 
-/**
- * 建号提交后写入入口语言。与建号、登录解耦：解析或写入出错只记日志，账号照常建好、会话照常下发；
- * 只写仍为空的语言，不覆盖其他请求已写入的值。
- */
-async function writeSignupLocale(
-  db: Database,
-  userId: string,
+/** 新账号的语言：交给 `resolve` 按本站校验；出错只记日志并返回 undefined，不影响建号与登录 */
+async function signupLocaleOf(
+  explicit: string | null | undefined,
   context: HookContext | undefined,
   resolve: NonNullable<CreateAuthDeps['signupLocale']>,
-): Promise<void> {
+): Promise<string | undefined> {
   try {
-    const body = context?.body as { locale?: unknown } | undefined
-    const explicit = typeof body?.locale === 'string' ? body.locale : undefined
-    const locale = await resolve(
+    return await resolve(
       context?.request?.url,
       context?.request?.headers ?? context?.headers,
-      explicit,
+      explicit ?? undefined,
     )
-    if (!locale) return
-    await db.$client`update "user" set locale=${locale}, updated_at=now() where id=${userId} and locale is null`
   } catch (error) {
     log.warn('auth.signup_locale_failed', { error })
+    return undefined
   }
 }

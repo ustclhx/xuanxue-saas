@@ -116,3 +116,147 @@ test('西方星盘：无效链接（缺出生地）不改表单也不动已有�
     timeout: 30_000,
   })
 })
+
+// 第 2 轮审查：无效链接（不存在的日期、错误类型）先整体校验，表单与已有结果都不动
+const resultText = (page: Page, selector: string) => page.locator(selector).innerText()
+
+for (const { path, result, fields, valid, invalid } of [
+  {
+    path: '/numerology-calculator',
+    result: '#life-path',
+    fields: ['birthDate'],
+    valid: { date: '1988-04-23' },
+    invalid: { date: '1991-02-30' },
+  },
+  {
+    path: '/es/calculadora-numerologia',
+    result: '#life-path',
+    fields: ['birthDate'],
+    valid: { date: '1988-04-23' },
+    invalid: { date: '1991-02-30' },
+  },
+  {
+    path: '/numerology-chart',
+    result: 'main',
+    fields: ['birthDate'],
+    valid: { date: '1988-04-23' },
+    invalid: { date: '1991-02-30' },
+  },
+  {
+    path: '/life-path-compatibility',
+    result: 'main',
+    fields: ['first', 'second'],
+    valid: { first: '1988-04-23', second: '1990-05-15' },
+    invalid: { first: '1992-08-08', second: '1991-02-30' },
+  },
+])
+  test(`数字命理 ${path}：不存在的日期链接不改表单也不动结果`, async ({ page }) => {
+    await page.goto(path, HYDRATED)
+    await openInPage(page, path, hash(valid))
+    await expectDate(page, fields[0] ?? 'birthDate', ['1988', '04', '23'])
+    await page.waitForTimeout(500)
+    const before = await resultText(page, result)
+    await openInPage(page, path, hash(invalid))
+    await page.waitForTimeout(1_000)
+    await expectDate(page, fields[0] ?? 'birthDate', ['1988', '04', '23'])
+    if (fields[1]) await expectDate(page, fields[1], ['1990', '05', '15'])
+    expect(await resultText(page, result)).toBe(before)
+  })
+
+for (const path of GUNGHAP)
+  test(`合盘 ${decodeURI(path)}：日期不存在的旧格式链接不替换表单、不清掉当前摘要`, async ({
+    page,
+    baseURL,
+  }) => {
+    test.setTimeout(90_000)
+    const summary = hash({ compat: 2, score: 99, base: 99, items: '', scenario: 'general' })
+    await page.goto(east(baseURL, `${path}${summary}`), HYDRATED)
+    const score = page.locator('#score [data-score]')
+    await expect(score).toHaveAttribute('data-score', '99', { timeout: 30_000 })
+    const yearBefore = await page.locator('input[name="a_year"]').inputValue()
+    const broken = hash({
+      ...person('a_', { year: '1991', month: '2', day: '30', time: '10:30', gender: 'male' }),
+      ...person('b_', { year: '1992', month: '8', day: '8', time: '08:00', gender: 'female' }),
+    })
+    await openInPage(page, path, broken)
+    await page.waitForTimeout(2_000)
+    await expect(score).toHaveAttribute('data-score', '99')
+    await expect(page.locator('input[name="a_year"]')).toHaveValue(yearBefore)
+  })
+
+for (const path of [`/ja/${encodeURI('四柱推命')}`, `/zh-hant/${encodeURI('八字排盤')}`])
+  test(`八字 ${decodeURI(path)}：日期不存在的档案链接不改表单也不动命盘`, async ({
+    page,
+    baseURL,
+  }) => {
+    test.setTimeout(90_000)
+    const values = (day: string) =>
+      hash(
+        toShareInput({
+          ...defaultBirthValues('ja'),
+          year: '1988',
+          month: '2',
+          day,
+          time: '14:30',
+          gender: 'female',
+          place: 'tokyo',
+        }),
+      )
+    await page.goto(east(baseURL, `${path}${values('23')}`), HYDRATED)
+    await expect(page.locator('#pillars')).toContainText('1988', { timeout: 30_000 })
+    const before = await page.locator('#pillars').innerText()
+    await openInPage(page, path, values('30'))
+    await page.waitForTimeout(2_000)
+    await expect(page.locator('input[name="day"]').first()).toHaveValue('23')
+    expect(await page.locator('#pillars').innerText()).toBe(before)
+  })
+
+test('西方星盘：明确传来的错误类型时间与未知宫位制按无效处理，省略可选字段的旧链接照旧可用', async ({
+  page,
+}) => {
+  test.setTimeout(90_000)
+  const path = '/birth-chart'
+  const tokyo = {
+    date: '1988-04-23',
+    time: '14:30',
+    lat: 35.6895,
+    lon: 139.6917,
+    tz: 'Asia/Tokyo',
+    place: 'Tokyo',
+    house: 'placidus',
+  }
+  await page.goto(`${path}${hash(tokyo)}`, HYDRATED)
+  const result = page.locator('#result')
+  await expect(result).toContainText('Your birth chart', { timeout: 30_000 })
+  const before = await result.innerText()
+  for (const broken of [
+    { ...tokyo, date: '1991-04-23', time: 1430 },
+    { ...tokyo, date: '1991-04-23', house: 'koch' },
+  ]) {
+    await openInPage(page, path, hash(broken))
+    await page.waitForTimeout(1_000)
+    await expectDate(page, 'date', ['1988', '04', '23'])
+    expect(await result.innerText()).toBe(before)
+  }
+  // 旧链接省略时间与宫位制：按无时间、Placidus 出盘
+  const { time: _time, house: _house, ...legacy } = { ...tokyo, date: '1991-04-23' }
+  await openInPage(page, path, hash(legacy))
+  await expectDate(page, 'date', ['1991', '04', '23'])
+  await expect(async () => expect(await result.innerText()).not.toBe(before)).toPass({
+    timeout: 30_000,
+  })
+})
+
+test('年份数页：不存在的日期链接不改表单也不清掉结果', async ({ page }) => {
+  const path = '/personal-year-number'
+  await page.goto(path, HYDRATED)
+  await openInPage(page, path, hash({ month: 4, day: 23, year: 2027 }))
+  const day = page.locator('input[name="day"]')
+  await expect(day).toHaveValue('23')
+  await page.waitForTimeout(500)
+  const before = await page.locator('main').innerText()
+  await openInPage(page, path, hash({ month: 2, day: 30, year: 2027 }))
+  await page.waitForTimeout(1_000)
+  await expect(day).toHaveValue('23')
+  expect(await page.locator('main').innerText()).toBe(before)
+})

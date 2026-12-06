@@ -450,7 +450,9 @@ function CalculatorBody({ payload }: { payload: PersonalYearPayload }) {
     }
     const data = new FormData()
     for (const [key, value] of Object.entries(form)) data.set(key, value)
-    show(readForm(data), form)
+    // 无效链接（日期不存在等）不改表单也不动已有结果
+    const next = readForm(data)
+    if (next) show(next, form)
   })
 
   return (
