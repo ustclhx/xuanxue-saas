@@ -143,7 +143,10 @@ export function GunghapPage({
   // 旧版把对方资料写在 sessionStorage：首次加载新版时清除残留（决策 7 迁移）
   useEffect(() => clearLegacyPartner(sessionStore()), [])
 
+  // 每次计算或打开摘要链接递增：较早发起的计算晚到时不再覆盖后来的结果（以最新的有效链接为准）
+  const generation = useRef(0)
   const run = useCallback(async (va: BirthFormValues, vb: BirthFormValues) => {
+    const id = ++generation.current
     const pa = toBirthInput(va)
     const pb = toBirthInput(vb)
     setShared(null)
@@ -155,6 +158,7 @@ export function GunghapPage({
     setState({ status: 'loading' })
     try {
       const engine = await loadBazi()
+      if (id !== generation.current) return
       // 分别校验，错误显示在对应的人名下
       const ia = engine.validateInput(pa.input)
       const ib = engine.validateInput(pb.input)
@@ -170,6 +174,7 @@ export function GunghapPage({
       pendingScroll.current = true
       setState({ status: 'done', result })
     } catch (error) {
+      if (id !== generation.current) return
       setState(inputIssuesOf(error) ? { status: 'idle' } : { status: 'error' })
     }
   }, [])
@@ -186,6 +191,9 @@ export function GunghapPage({
       // 新版分享片段只有分数与关系：直接展示，不填表单、不重新计算
       const summary = fromCompatShare(fragment)
       if (summary) {
+        // 之前算出的结果（或进行中的计算）让位给这条链接的摘要
+        generation.current++
+        setState({ status: 'idle' })
         setShared(summary)
         return
       }

@@ -441,7 +441,7 @@ function CalculatorBody({ payload }: { payload: PersonalYearPayload }) {
     if (next) track('result_view')
   }
 
-  // 年份数页的小表单：`#r=` 中带月、日、年，挂载时读取一次
+  // 年份数页的小表单：`#r=` 中带月、日、年（挂载时与只改片段时，见 useShareFragment）
   useSharedInput((shared) => {
     const form = {
       month: String(shared.month ?? ''),

@@ -45,6 +45,20 @@ describe('邮箱注册与验证码登录：按同源 Referer 的语言前缀', (
   })
 })
 
+describe('注册请求自带的语言：与入口推断同样按本站校验', () => {
+  it('属于本站时采用', async () => {
+    expect(await signupLocale(signUp(EAST), referer(`${EAST}/ja/register`), 'ko')).toBe('ko')
+    expect(await signupLocale(signUp(WEST), referer(`${WEST}/register`), 'es')).toBe('es')
+  })
+
+  it('另一站或不存在的语言不写，改按入口页', async () => {
+    expect(await signupLocale(signUp(EAST), referer(`${EAST}/ja/register`), 'es')).toBe('ja')
+    expect(await signupLocale(signUp(EAST), referer(`${EAST}/ja/register`), 'fr')).toBe('ja')
+    expect(await signupLocale(signUp(WEST), referer(`${WEST}/es/register`), 'ja')).toBe('es')
+    expect(await signupLocale(signUp(EAST), undefined, 'es')).toBeUndefined()
+  })
+})
+
 describe('Google 注册：按 OAuth state 中的发起页', () => {
   const callback = (origin: string) => `${origin}/api/auth/callback/google?code=x&state=y`
 

@@ -4,8 +4,11 @@ import { requireFreshSession, SESSION_COOKIE_CACHE_MAX_AGE } from '../src/index.
 import {
   APP_URL,
   cookieHeader,
+  googleCallback,
+  mockGoogle,
   mockTurnstile,
   PASSWORD,
+  type SetupOptions,
   setup,
   signUpBody,
   testUsers,
@@ -108,11 +111,18 @@ describe('资料、语言与时区', () => {
 })
 
 describe('注册时记下入口语言', () => {
-  it('没有带语言的注册按 signupLocale 写入账号语言，收到请求地址与 Referer', async () => {
-    const calls: [string | undefined, string | null | undefined][] = []
+  type Resolve = NonNullable<SetupOptions['signupLocale']>
+  const fail: Resolve = async () => {
+    throw new Error('locale lookup failed')
+  }
+  const localeOf = async (s: ReturnType<typeof setup>, address: string) =>
+    (await s.db.query.user.findFirst({ where: (u, { eq }) => eq(u.email, address) }))?.locale
+
+  it('邮箱注册：按 signupLocale 写入账号语言，收到请求地址、Referer 与自带语言', async () => {
+    const calls: unknown[][] = []
     const s = setup({
-      signupLocale: async (url, headers) => {
-        calls.push([url, headers?.get('referer')])
+      signupLocale: async (url, headers, explicit) => {
+        calls.push([url, headers?.get('referer'), explicit])
         return 'ko'
       },
     })
@@ -121,28 +131,75 @@ describe('注册时记下入口语言', () => {
       referer: `${APP_URL}/ko/register`,
     })
     expect(res.status).toBe(200)
-    const { user } = (await res.json()) as { user: { id: string } }
-    expect((await userRow(s, user.id))?.locale).toBe('ko')
-    expect(calls).toEqual([[`${APP_URL}/api/auth/sign-up/email`, `${APP_URL}/ko/register`]])
+    expect(await localeOf(s, address)).toBe('ko')
+    expect(calls).toEqual([
+      [`${APP_URL}/api/auth/sign-up/email`, `${APP_URL}/ko/register`, undefined],
+    ])
   })
 
-  it('注册请求自带语言时不覆盖；signupLocale 没有结果时保持空', async () => {
+  it('注册请求自带的语言不直接入库，交给 signupLocale 按本站校验：不认就不写', async () => {
+    const seen: (string | undefined)[] = []
     const s = setup({
-      signupLocale: async (url) => (url?.includes('sign-up') ? 'ko' : undefined),
+      // 模拟本站只开放 ko：自带的 en 不属于本站
+      signupLocale: async (_url, _headers, explicit) => {
+        seen.push(explicit)
+        return explicit === 'ko' ? 'ko' : undefined
+      },
     })
-    const explicit = await s.post('/sign-up/email', {
-      ...signUpBody(users.email('signup-locale-explicit')),
-      locale: 'en',
-    })
-    expect(explicit.status).toBe(200)
-    const a = (await explicit.json()) as { user: { id: string } }
-    expect((await userRow(s, a.user.id))?.locale).toBe('en')
+    const other = users.email('signup-locale-other-site')
+    expect((await s.post('/sign-up/email', { ...signUpBody(other), locale: 'en' })).status).toBe(
+      200,
+    )
+    expect(await localeOf(s, other)).toBeNull()
+    const own = users.email('signup-locale-own-site')
+    expect((await s.post('/sign-up/email', { ...signUpBody(own), locale: 'ko' })).status).toBe(200)
+    expect(await localeOf(s, own)).toBe('ko')
+    expect(seen).toEqual(['en', 'ko'])
+  })
 
-    const none = setup({ signupLocale: async () => undefined })
-    const res = await none.post('/sign-up/email', signUpBody(users.email('signup-locale-none')))
+  it('邮箱注册：语言处理出错时照常建号并登录，语言保持空', async () => {
+    const s = setup({ signupLocale: fail })
+    const address = users.email('signup-locale-fail')
+    const res = await s.post('/sign-up/email', signUpBody(address))
     expect(res.status).toBe(200)
-    const b = (await res.json()) as { user: { id: string } }
-    expect((await userRow(none, b.user.id))?.locale).toBeNull()
+    expect(cookieHeader(res)).toContain('session_token')
+    expect(await localeOf(s, address)).toBeNull()
+  })
+
+  it('验证码首次登录：写入语言；语言处理出错时照常建号并登录', async () => {
+    for (const [resolve, expected] of [
+      [async () => 'ko', 'ko'],
+      [fail, null],
+    ] as const) {
+      const s = setup({ signupLocale: resolve })
+      const address = users.email(`signup-locale-otp-${expected ?? 'fail'}`)
+      expect(
+        (await s.post('/email-otp/send-verification-otp', { email: address, type: 'sign-in' }))
+          .status,
+      ).toBe(200)
+      const otp = s.sent.at(-1)
+      if (otp?.type !== 'otp') throw new Error('missing otp email')
+      const res = await s.post('/sign-in/email-otp', { email: address, otp: otp.otp })
+      expect(res.status).toBe(200)
+      expect(cookieHeader(res)).toContain('session_token')
+      expect(await localeOf(s, address)).toBe(expected)
+    }
+  })
+
+  it('Google 首次登录：写入语言；语言处理出错时回调照常登录，不退回登录页', async () => {
+    for (const [resolve, expected] of [
+      [async () => 'ko', 'ko'],
+      [fail, null],
+    ] as const) {
+      const s = setup({ config: { auth: { oauth: ['google'] } }, signupLocale: resolve })
+      const address = users.email(`signup-locale-google-${expected ?? 'fail'}`)
+      mockGoogle({ sub: `google-sub-${crypto.randomUUID()}`, email: address })
+      const res = await googleCallback(s, { callbackURL: '/ko', errorCallbackURL: '/ko/login' })
+      expect(res.status).toBe(302)
+      expect(res.headers.get('location') ?? '').not.toMatch(/error|login/)
+      expect(cookieHeader(res)).toContain('session_token')
+      expect(await localeOf(s, address)).toBe(expected)
+    }
   })
 })
 

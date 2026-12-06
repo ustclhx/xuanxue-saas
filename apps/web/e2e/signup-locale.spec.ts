@@ -91,6 +91,32 @@ test('在东方站 /ko/login 用验证码注册后，应用区第一次就用 ko
   await expectAppLocale(page, origin, 'ko')
 })
 
+// 注册请求自带的语言与入口推断走同一个本站校验：东方站带 es 不写入，改按入口页语言
+test('东方站 /ja/register 注册时自带 locale=es：不存西语，按入口记成 ja', async ({
+  page,
+  baseURL,
+}) => {
+  test.setTimeout(90_000)
+  await simulateClientIp(page)
+  const origin = siteOrigin(baseURL, 'east')
+  const email = `signup-locale-explicit-${newId()}@example.com`
+  await page.goto(`${origin}/ja/register`)
+  const status = await page.evaluate(
+    async ({ email, password, token }) =>
+      (
+        await fetch('/api/auth/sign-up/email', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-turnstile-token': token },
+          body: JSON.stringify({ name: 'Signup Locale', email, password, locale: 'es' }),
+        })
+      ).status,
+    { email, password: PASSWORD, token: DUMMY_TURNSTILE_TOKEN },
+  )
+  expect(status).toBe(200)
+  expect(await accountLocale(email)).toBe('ja')
+  await expectAppLocale(page, origin, 'ja')
+})
+
 // 之后在账户设置里改的语言照常生效，注册时记下的语言不会再改回去
 test('注册语言之后可在账户设置中改掉', async ({ page, baseURL }) => {
   test.setTimeout(90_000)

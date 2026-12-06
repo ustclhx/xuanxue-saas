@@ -13,6 +13,7 @@ import {
   app,
   cookieHeader,
   countingRateLimiter,
+  mockGoogle,
   nextIp,
   PASSWORD,
   signUpBody,
@@ -539,36 +540,6 @@ describe('两站账户隔离（Better Auth 1.7.7 adapter 按站点包装）', ()
     ).toThrow(/site is immutable/)
   })
 })
-
-/** Google 的 token 接口：返回未签名的 id_token（授权码回调只解码不验签，google.mjs getUserInfo） */
-function mockGoogle(profile: { sub: string; email: string }) {
-  const original = globalThis.fetch
-  const b64 = (value: unknown) =>
-    btoa(JSON.stringify(value)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_')
-  const idToken = `${b64({ alg: 'none', typ: 'JWT' })}.${b64({
-    iss: 'https://accounts.google.com',
-    aud: testEnv.GOOGLE_CLIENT_ID,
-    sub: profile.sub,
-    email: profile.email,
-    email_verified: true,
-    name: 'Google User',
-    iat: Math.floor(Date.now() / 1000),
-    exp: Math.floor(Date.now() / 1000) + 3600,
-  })}.`
-  return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-    const url = input instanceof Request ? input.url : String(input)
-    if (url.startsWith('https://oauth2.googleapis.com/token')) {
-      return Response.json({
-        access_token: 'fake-access-token',
-        id_token: idToken,
-        expires_in: 3600,
-        token_type: 'Bearer',
-        scope: 'openid email profile',
-      })
-    }
-    return original(input, init)
-  })
-}
 
 async function googleSignIn(client: ReturnType<typeof siteClient>) {
   const start = await client.post('/sign-in/social', { provider: 'google', disableRedirect: true })

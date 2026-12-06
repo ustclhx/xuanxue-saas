@@ -111,13 +111,16 @@ export function CompatibilityCalculator() {
     setState({ first, second, result })
     track('result_view')
   }
-  useSharedInput((shared) => shared.first && shared.second && show(shared.first, shared.second))
+  const area = useSharedInput(
+    (shared) => shared.first && shared.second && show(shared.first, shared.second),
+    { first: 'first', second: 'second' },
+  )
 
   const result = state?.result
   const left = result && asLifePath(result.left.value)
   const right = result && asLifePath(result.right.value)
   return (
-    <div className="flex flex-col gap-5">
+    <div ref={area} className="flex flex-col gap-5">
       <ToolForm
         label={m.numerology_compat_form_label()}
         onSubmit={(data) => show(data.get('first'), data.get('second'))}

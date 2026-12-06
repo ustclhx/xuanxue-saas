@@ -11,12 +11,15 @@ import { prefixLocale } from './url-prefix.ts'
  */
 export function signupPageLocale(input: {
   readonly requestUrl: string
+  /** 注册请求自带的语言：与入口推断的语言同样只认本站已开放的，否则改按入口页 */
+  readonly explicit?: string | undefined
   readonly pages: readonly (string | null | undefined)[]
   readonly config: SitesConfig
   readonly owns: (locale: string, host: string) => boolean
 }): string | undefined {
   const request = new URL(input.requestUrl)
   const site = resolveSite(request.host, input.config)
+  if (input.explicit && input.owns(input.explicit, request.host)) return input.explicit
   for (const page of input.pages) {
     if (!page) continue
     let url: URL

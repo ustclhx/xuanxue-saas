@@ -328,7 +328,8 @@ export function NatalPage({ payload }: { payload: NatalPayload }) {
       void run({ ...last.state, house }, last.place)
   }
 
-  // 打开分享链接（`#r=`）时恢复输入并直接出结果（useShareFragment：挂载时与只改片段时）
+  // 打开分享链接（`#r=`）时恢复输入并直接出结果（useShareFragment：挂载时与只改片段时）。
+  // 先校验整条输入：无效链接（如缺出生地）不改表单也不动现有结果，避免新日期配旧星盘
   useShareFragment((shared) => {
     const place = placeFromShare(shared)
     const date = typeof shared.date === 'string' ? shared.date : ''
@@ -339,6 +340,11 @@ export function NatalPage({ payload }: { payload: NatalPayload }) {
       unknownTime: time === '',
       house: shared.house === 'whole-sign' ? 'whole-sign' : 'placidus',
     }
+    const valid = parseNatalForm(
+      { date, time, unknownTime: state.unknownTime, place, houseSystem: state.house },
+      todayKey(),
+    )
+    if (!valid.ok) return
     setForm(state)
     setFormKey((key) => key + 1)
     if (place) setSelected({ value: 'shared', place, label: place.label })

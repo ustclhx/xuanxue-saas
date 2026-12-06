@@ -247,3 +247,51 @@ export function withoutCookieCache(cookie: string): string {
     .filter((c) => !c.includes('session_data'))
     .join('; ')
 }
+
+/** Google 的 token 接口：返回未签名的 id_token（授权码回调只解码不验签，google.mjs getUserInfo） */
+export function mockGoogle(profile: { sub: string; email: string }) {
+  const original = globalThis.fetch
+  const b64 = (value: unknown) =>
+    btoa(JSON.stringify(value)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_')
+  const idToken = `${b64({ alg: 'none', typ: 'JWT' })}.${b64({
+    iss: 'https://accounts.google.com',
+    aud: testEnv.GOOGLE_CLIENT_ID,
+    sub: profile.sub,
+    email: profile.email,
+    email_verified: true,
+    name: 'Google User',
+    iat: Math.floor(Date.now() / 1000),
+    exp: Math.floor(Date.now() / 1000) + 3600,
+  })}.`
+  return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    const url = input instanceof Request ? input.url : String(input)
+    if (url.startsWith('https://oauth2.googleapis.com/token')) {
+      return Response.json({
+        access_token: 'fake-access-token',
+        id_token: idToken,
+        expires_in: 3600,
+        token_type: 'Bearer',
+        scope: 'openid email profile',
+      })
+    }
+    return original(input, init)
+  })
+}
+
+/** 走一遍 Google 授权码回调：发起登录取 state，再带发起时的 Cookie 打回调地址 */
+export async function googleCallback(
+  client: {
+    post: (path: string, body: unknown, headers?: Record<string, string>) => Promise<Response>
+    get: (path: string, headers?: Record<string, string>) => Promise<Response>
+  },
+  start: Record<string, unknown> = {},
+) {
+  const res = await client.post('/sign-in/social', {
+    provider: 'google',
+    disableRedirect: true,
+    ...start,
+  })
+  if (res.status !== 200) throw new Error(`sign-in/social ${res.status}`)
+  const state = new URL(((await res.json()) as { url: string }).url).searchParams.get('state')
+  return client.get(`/callback/google?code=fake-code&state=${state}`, { cookie: cookieHeader(res) })
+}
