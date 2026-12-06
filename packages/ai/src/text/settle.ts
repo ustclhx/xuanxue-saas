@@ -239,7 +239,8 @@ export function uuidv7Floor(ms: number): string {
 /**
  * 工作区在窗口内是否已用完免费失败次数（design D1）。必须在积分锁内调用：
  * 并发失败在锁内串行计数，后结算者能看到先结算者已提交的 failed 行。
- * 免费失败即 `status='failed' and credits=0` 的 assistant 回复；超出后收费的失败 credits > 0，不再占用次数。
+ * 免费失败即 `status='failed' and credits=0` 的 assistant 回复；超出后收费的失败 credits > 0，不再占用次数；
+ * 超出后按「失败全退」免扣的失败（检查点 `freeFailureWaived`）同样不占用次数。
  */
 async function freeFailuresExhausted(
   tx: CreditsTransaction,
@@ -272,6 +273,7 @@ async function freeFailuresExhausted(
       eq(aiMessage.role, 'assistant'),
       eq(aiMessage.status, 'failed'),
       eq(aiMessage.credits, 0),
+      sql`coalesce(${aiMessage.usageCheckpoint}->>'freeFailureWaived', '') <> 'true'`,
     ) as SQL,
   )
   return used >= count
@@ -347,14 +349,14 @@ export function settleInterruptedChatMessage(
 ): Promise<ChatSettlement | null> {
   return once(db, tx, async (tx) => {
     // 只有可能收费的无正文失败才需要计数；计数与结算在同一把积分锁内（可重入）。
+    // 「失败全退」也计数：超出免费次数时免扣并标记 freeFailureWaived，不占用次数，
+    // 同一空间其他回复的免费次数与不免扣时一致。
     const counted =
-      input.status === 'failed' &&
-      !input.hasOutput &&
-      input.failedReplyRefund !== 'all' &&
-      input.pricing.mode !== 'per_unit'
+      input.status === 'failed' && !input.hasOutput && input.pricing.mode !== 'per_unit'
     if (counted) await lockWorkspaceCredits(tx, input.workspaceId)
     const exhausted =
       counted && (await freeFailuresExhausted(tx, input.workspaceId, input.freeFailures))
+    const waived = exhausted && input.failedReplyRefund === 'all'
     const amount = interruptedCredits(input.pricing, {
       ...input,
       freeFailuresExhausted: exhausted,
@@ -377,7 +379,10 @@ export function settleInterruptedChatMessage(
     await scoped(tx, input.workspaceId).updateById(aiMessage, input.messageId, {
       status: input.status,
       ...(input.text === undefined ? {} : { parts: messageParts(input.text, input.reasoning) }),
-      usageCheckpoint: mergedCheckpoint(usageCheckpoint(input)),
+      usageCheckpoint: mergedCheckpoint({
+        ...usageCheckpoint(input),
+        ...(waived ? { freeFailureWaived: true as const } : {}),
+      }),
       inputTokens:
         charged?.inputTokens ??
         (amount !== undefined || input.status === 'failed' ? input.inputTokens : null),
@@ -400,10 +405,16 @@ export function settleFromCheckpoint(
     typeof aiMessage.$inferSelect,
     'id' | 'workspaceId' | 'parts' | 'pricing' | 'inputTokens' | 'usageCheckpoint'
   > & { holdId: string; pricing: Pricing },
-  options: { status: 'aborted' | 'failed'; overage: OveragePolicy },
+  options: {
+    status: 'aborted' | 'failed'
+    overage: OveragePolicy
+    /** 覆盖检查点里发起时的快照（按任务类型固定口径，见 chatHoldSweeper） */
+    failedReplyRefund?: FailedReplyRefund
+  },
   tx?: CreditsTransaction,
 ): Promise<ChatSettlement | null> {
   const checkpoint = message.usageCheckpoint
+  const failedReplyRefund = options.failedReplyRefund ?? checkpoint?.failedReplyRefund
   const outputTokens = checkpoint?.outputTokens ?? 0
   return settleInterruptedChatMessage(
     db,
@@ -424,9 +435,7 @@ export function settleFromCheckpoint(
       ...(checkpoint?.total === undefined ? {} : { total: checkpoint.total }),
       // 兜底拿不到最后一次尝试的用量时，超出免费次数按 `minCharge` / 固定价结算。
       ...(checkpoint?.lastAttempt === undefined ? {} : { lastAttempt: checkpoint.lastAttempt }),
-      ...(checkpoint?.failedReplyRefund === undefined
-        ? {}
-        : { failedReplyRefund: checkpoint.failedReplyRefund }),
+      ...(failedReplyRefund === undefined ? {} : { failedReplyRefund }),
       // reasoning 已计入输出用量，但按次的输出判定仍只看正文，与同 isolate 停止一致。
       hasOutput: messageText(message.parts) !== '',
     },
@@ -439,7 +448,17 @@ export function settleFromCheckpoint(
  * 只访问数据库：在 hold sweep 的事务中读取消息的定价快照与检查点并结算，消息标记为 failed
  * （保留最后一个检查点的部分内容）；找不到消息或快照时释放预扣。
  */
-export function chatHoldSweeper(options: { overage: OveragePolicy }) {
+export function chatHoldSweeper(options: {
+  overage: OveragePolicy
+  /**
+   * 按任务类型决定失败口径（返回 undefined 时用检查点里发起时的快照）。
+   * 例如某类任务「失败一律不扣」：发布前发起、发布后才超时的在途任务也按新口径结算。
+   */
+  failedReplyRefund?: (
+    tx: CreditsTransaction,
+    message: { id: string; workspaceId: string },
+  ) => Promise<FailedReplyRefund | undefined>
+}) {
   return async ({
     db,
     tx,
@@ -456,10 +475,15 @@ export function chatHoldSweeper(options: { overage: OveragePolicy }) {
       await release(tx, { workspaceId: hold.workspaceId, holdId: hold.id }, tx)
       return
     }
+    const failedReplyRefund = await options.failedReplyRefund?.(tx, message)
     await settleFromCheckpoint(
       db,
       { ...message, holdId: hold.id, pricing: message.pricing as Pricing },
-      { status: 'failed', overage: options.overage },
+      {
+        status: 'failed',
+        overage: options.overage,
+        ...(failedReplyRefund === undefined ? {} : { failedReplyRefund }),
+      },
       tx,
     )
   }

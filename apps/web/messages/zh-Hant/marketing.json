@@ -110,7 +110,7 @@
   "pricing_faq_free_q": "有哪些可以免費使用？",
   "pricing_faq_free_a": "工具本身都不收費：八字、紫微、命盤表、78 張牌義，還有每一種塔羅牌陣的標準結果，打開就能用，連會員都不必申請。",
   "pricing_faq_fail_q": "詳批產生失敗會怎麼處理？",
-  "pricing_faq_fail_a": "完整詳批若未順利產生，或有章節缺漏，系統會將其標記為失敗並自動退還積分，之後可重新產生。",
+  "pricing_faq_fail_a": "完整詳批若未順利產生，或有章節缺漏，系統會將其標記為失敗，不扣積分，之後可重新產生。",
   "pricing_faq_refund_q": "可以申請退款嗎？",
   "pricing_faq_refund_a": "自購買日起 {days} 天內，尚未使用的積分可申請退款；完整規定請見退款政策。",
   "pricing_faq_accuracy_q": "詳批能預知未來嗎？",

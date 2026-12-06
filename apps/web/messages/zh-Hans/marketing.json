@@ -110,7 +110,7 @@
   "pricing_faq_free_q": "哪些功能不要钱？",
   "pricing_faq_free_a": "所有排盘、计算器、牌义查询和塔罗牌阵，以及它们的标准结果，全部免费，也不用注册。",
   "pricing_faq_fail_q": "详批没生成出来怎么办？",
-  "pricing_faq_fail_a": "完整详批如果生成失败，或者章节不全，系统会把它标为失败，积分自动退回，你可以再生成一次。",
+  "pricing_faq_fail_a": "完整详批如果生成失败，或者章节不全，系统会把它标为失败，不扣积分，你可以再生成一次。",
   "pricing_faq_refund_q": "买了能退吗？",
   "pricing_faq_refund_a": "购买之日起 {days} 天内，没用掉的积分可以申请退款，具体以退款政策为准。",
   "pricing_faq_accuracy_q": "详批算是预测吗？",

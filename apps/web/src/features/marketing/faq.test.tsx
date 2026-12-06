@@ -54,7 +54,7 @@ describe('FAQ 汇总页（4.7）', () => {
   it('汇集积分、退款、失败退回、隐私与计算方式，东方站不出现灵数问答', () => {
     const zh = faqSections('zh-Hant').flatMap((section) => section.items)
     const text = zh.map((item) => `${item.question}${item.answer}`).join('\n')
-    for (const word of ['積分', '退款', '退還積分', '瀏覽器', '紫微']) expect(text).toContain(word)
+    for (const word of ['積分', '退款', '不扣積分', '瀏覽器', '紫微']) expect(text).toContain(word)
     expect(text).not.toMatch(/numerology|靈數/i)
     const en = faqSections('en')
       .flatMap((section) => section.items)

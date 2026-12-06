@@ -225,7 +225,7 @@ for (const lang of languages) {
         body: {
           privacy: ['18 and over', 'never sell', 'DeepSeek', 'numerology and tarot'],
           terms: ['at least 18 years old', 'Limitation of liability'],
-          refund: ['returned to your account automatically', 'When we do not refund'],
+          refund: ['no credits are deducted', 'When we do not refund'],
           disclaimer: ['reflective, not predictive', 'No prediction of the future'],
         },
       },
@@ -237,7 +237,7 @@ for (const lang of languages) {
         body: {
           privacy: ['18 歲以上', '絕不出售', 'DeepSeek', '紫微斗數'],
           terms: ['年滿 18 歲', '責任限制'],
-          refund: ['自動退回你的帳戶', '不予退款的情況'],
+          refund: ['不會扣除積分', '不予退款的情況'],
           disclaimer: ['反思性的，而非預測性的', '不預測未來'],
         },
       },
@@ -249,7 +249,7 @@ for (const lang of languages) {
         body: {
           privacy: ['18 岁以上', '绝不出售', 'DeepSeek', '紫微斗数'],
           terms: ['年满 18 岁', '责任限制'],
-          refund: ['自动退回你的账户', '不予退款的情况'],
+          refund: ['不会扣除积分', '不予退款的情况'],
           disclaimer: ['反思性的，而非预测性的', '不预测未来'],
         },
       },
@@ -261,7 +261,7 @@ for (const lang of languages) {
         body: {
           privacy: ['만 18세 이상', '절대 판매하지 않습니다', 'DeepSeek', '자미두수'],
           terms: ['만 18세 이상', '책임의 제한'],
-          refund: ['자동으로 계정에 반환', '환불하지 않는 경우'],
+          refund: ['크레딧은 차감되지 않습니다', '환불하지 않는 경우'],
           disclaimer: ['예측이 아니라 성찰', '미래를 예측하지 않음'],
         },
       },
@@ -278,7 +278,7 @@ for (const lang of languages) {
         body: {
           privacy: ['18 años o más', 'Nunca vendemos', 'DeepSeek', 'numerología y tarot'],
           terms: ['al menos 18 años', 'Limitación de responsabilidad'],
-          refund: ['vuelven a tu cuenta automáticamente', 'Cuándo no hacemos reembolsos'],
+          refund: ['no se descuenta ningún crédito', 'Cuándo no hacemos reembolsos'],
           disclaimer: ['prevalece la versión en inglés', 'No predice el futuro'],
         },
       },
@@ -290,7 +290,7 @@ for (const lang of languages) {
         body: {
           privacy: ['18 歳以上', '販売することは決して', 'DeepSeek', '紫微斗数'],
           terms: ['18 歳以上', '責任の制限'],
-          refund: ['自動的にお客様のアカウントに返却', '返金できない場合'],
+          refund: ['クレジットは差し引かれません', '返金できない場合'],
           disclaimer: ['算出と解釈', '未来を予言するものではありません'],
         },
       },

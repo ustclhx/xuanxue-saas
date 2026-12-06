@@ -9,8 +9,10 @@ import {
   createDb,
   member,
   organization,
+  reading,
   user,
 } from '@xuanxue/db'
+import { newId } from '@xuanxue/shared'
 import { afterAll, expect, it, vi } from 'vitest'
 import { BILLING_RETRY_CRON } from '../src/billing.ts'
 import worker from '../src/index.ts'
@@ -79,6 +81,7 @@ afterAll(async () => {
   // audit_log 对 app 只追加，审计行由 migrator 清理
   const migrator = createDb(env.HYPERDRIVE_MIGRATOR).$client
   for (const ws of workspaces) {
+    await sql`delete from reading where workspace_id = ${ws}`
     await sql`delete from ai_message where workspace_id = ${ws}`
     await sql`delete from ai_conversation where workspace_id = ${ws}`
     await migrator`delete from audit_log where workspace_id = ${ws}`
@@ -159,5 +162,75 @@ it('BILLING_RETRY_CRON 的 hold sweep 找到 ai_message 处理器，按正文检
     message: { status: 'failed', parts: [], credits: 0 },
     hold: { status: 'released' },
     balance: { available: 1000, held: 0 },
+  })
+})
+
+/** 窗口内已结算的免费失败（failed、credits=0），用完免费次数 */
+async function pastFreeFailures(ws: string, n: number) {
+  const conversationId = id()
+  await db
+    .insert(aiConversation)
+    .values({ id: conversationId, workspaceId: ws, userId: ws, title: 'past', modelKey: 'past' })
+  for (let i = 0; i < n; i++)
+    await db.insert(aiMessage).values({
+      // 免费失败按 UUIDv7 的时间前缀计数
+      id: newId(),
+      conversationId,
+      workspaceId: ws,
+      role: 'assistant',
+      parts: [],
+      status: 'failed',
+      credits: 0,
+    })
+}
+
+it('发布前发起的详批（检查点仍是旧的 no-visible-output）超时结算时同样不扣；聊天照旧按免费次数收费', async () => {
+  // 详批定价：按次 100，只有完整报告收费；免费次数（默认一小时 3 次）已用完
+  const pricing: AiPricingJson = {
+    mode: 'per_call',
+    credits: 100,
+    chargeOn: 'success',
+    limits: { maxOutputTokens: 8000 },
+  }
+  const checkpoint: AiUsageCheckpoint = {
+    inputTokens: 20,
+    outputTokens: 0,
+    failedReplyRefund: 'no-visible-output',
+    at: new Date().toISOString(),
+  }
+  const readingReply = await staleReply({ pricing, holdAmount: 100, inputTokens: 20, checkpoint })
+  await pastFreeFailures(readingReply.ws, 3)
+  await db.insert(reading).values({
+    workspaceId: readingReply.ws,
+    userId: readingReply.ws,
+    kind: 'bazi-full',
+    inputHash: id(),
+    input: {},
+    locale: 'en',
+    engineVersion: 'test',
+    promptVersion: 'test',
+    modelKey: 'sweep',
+    credits: 100,
+    messageId: readingReply.messageId,
+  })
+  // 对照：同样条件的普通聊天回复（没有关联详批）仍按旧口径收费
+  const chatReply = await staleReply({ pricing, holdAmount: 100, inputTokens: 20, checkpoint })
+  await pastFreeFailures(chatReply.ws, 3)
+
+  vi.spyOn(console, 'log').mockImplementation(() => {})
+  await worker
+    .scheduled(createScheduledController({ cron: BILLING_RETRY_CRON }), env)
+    .catch(() => {})
+  vi.restoreAllMocks()
+
+  expect(await state(readingReply)).toMatchObject({
+    message: { status: 'failed', credits: 0 },
+    hold: { status: 'released', captured_amount: 0 },
+    balance: { available: 1000, held: 0 },
+  })
+  expect(await state(chatReply)).toMatchObject({
+    message: { status: 'failed', credits: 100 },
+    hold: { status: 'captured', captured_amount: 100 },
+    balance: { available: 900, held: 0 },
   })
 })
