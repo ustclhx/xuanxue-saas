@@ -4,7 +4,7 @@ import { baseLocale, getLocale, isLocale } from '../../paraglide/runtime.js'
 import type { WebRuntime } from '../../server/runtime.ts'
 import { templateConfig } from '../../server/template-config.ts'
 import { languageLocale, languageUrl, preferredLocale } from './preference.ts'
-import { localizeRequest } from './request.server.ts'
+import { appAreaLocaleCookie, localizeRequest } from './request.server.ts'
 import { overrideRelease } from './rollout-fixture.ts'
 import { readRequestSession, withSessionCache } from './session.server.ts'
 
@@ -418,5 +418,31 @@ describe('数据库故障时公开页导航降级（public-site-availability）'
     }
     if (templateConfig.i18n.enabled)
       expect(log.warn).toHaveBeenCalledWith('i18n.account_locale_read_failed', { code: undefined })
+  })
+})
+
+// 已登录访客在公开页读取登录状态时，提前写好进入应用区后的语言 Cookie（点进应用区的客户端跳转不闪英文）
+describe.runIf(templateConfig.i18n.enabled)('appAreaLocaleCookie', () => {
+  const fn = (site: string, headers: Record<string, string>) =>
+    new Request(`${site}/_serverFn/viewer`, { headers })
+
+  it('账号没设语言：按访客所在页面的语言；账号设了语言：按账号语言', () => {
+    expect(appAreaLocaleCookie(null, fn(east, { 'x-page-lang': 'ja' }))).toMatch(
+      /^PARAGLIDE_LOCALE=ja;.*Secure/,
+    )
+    expect(appAreaLocaleCookie(null, fn(origin, { 'x-page-lang': 'es' }))).toMatch(
+      /^PARAGLIDE_LOCALE=es;/,
+    )
+    expect(appAreaLocaleCookie('ko', fn(east, { 'x-page-lang': 'ja' }))).toMatch(
+      /^PARAGLIDE_LOCALE=ko;/,
+    )
+    // 没有入口线索时为本站回退语言
+    expect(appAreaLocaleCookie(null, fn(east, {}))).toMatch(/^PARAGLIDE_LOCALE=zh-Hant;/)
+  })
+
+  it('Cookie 已是该语言时不再写', () => {
+    expect(
+      appAreaLocaleCookie(null, fn(east, { 'x-page-lang': 'ja', cookie: 'PARAGLIDE_LOCALE=ja' })),
+    ).toBeNull()
   })
 })
