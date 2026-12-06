@@ -1,6 +1,6 @@
 import type { BirthInput, InputIssue } from '@xuanxue/bazi'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { readShareFragment, type ShareInput } from '../share.ts'
+import { useShareFragment } from '../use-share-fragment.ts'
 import {
   BIRTH_STORAGE_KEY,
   type BirthFormValues,
@@ -76,17 +76,6 @@ export function useBirthValues(
   return { values, formKey, defaults, restore, update, loadStored, fill }
 }
 
-/** 打开分享链接（`#r=`）时读取输入；只在挂载时读取一次 */
-export function useShareFragment(onShared: (shared: ShareInput) => void, onNone: () => void) {
-  const handlers = useRef({ onShared, onNone })
-  handlers.current = { onShared, onNone }
-  useEffect(() => {
-    const shared = readShareFragment(window.location.hash)
-    if (shared) handlers.current.onShared(shared)
-    else handlers.current.onNone()
-  }, [])
-}
-
 /** 提交后把结果区滚到视口（手机上结果在表单下方）；减少动态效果时直接跳转 */
 export function scrollToResult(blockId = 'result') {
   const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -121,8 +110,11 @@ export function useBirthTool<R>({
   const [submitted, setSubmitted] = useState<BirthFormValues | null>(null)
   const pendingScroll = useRef(false)
 
+  // 分享链接的计算晚于之后的提交或另一条链接返回时作废
+  const generation = useRef(0)
   const run = useCallback(
     async (values: BirthFormValues) => {
+      generation.current++
       const parsed = toBirthInput(values)
       if (!parsed.ok) {
         setState({ status: 'invalid', issues: parsed.issues })
@@ -160,10 +152,26 @@ export function useBirthTool<R>({
   const { restore, update, defaults, loadStored } = person
   useShareFragment(
     (shared) => {
+      // 先校验并计算（含 2 月 30 日这类不存在的日期）：无效链接不改表单也不动已有结果
       const values = fromShareInput(shared, defaults)
       if (!values) return
-      restore(values)
-      void run(values)
+      const parsed = toBirthInput(values)
+      if (!parsed.ok) return
+      const id = ++generation.current
+      compute(parsed.input).then(
+        (result) => {
+          if (id !== generation.current) return
+          restore(values)
+          setSubmitted(values)
+          pendingScroll.current = true
+          setState({ status: 'done', result })
+        },
+        (error) => {
+          if (id !== generation.current || inputIssuesOf(error)) return
+          restore(values)
+          setState({ status: 'error' })
+        },
+      )
     },
     () => {
       const stored = loadStored()
