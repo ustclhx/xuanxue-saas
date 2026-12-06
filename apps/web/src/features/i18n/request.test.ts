@@ -165,6 +165,52 @@ describe.runIf(templateConfig.i18n.enabled)('应用区按本站语言回退', ()
     expect(await localeOf(`${east}/app`, { 'x-locale': 'ja' })).toBe('ja')
   })
 
+  // 账号没设语言时按访客进来的站点语言：页面语言（客户端跳转）→ 同源来源页的语言前缀 → 语言 Cookie，都须属于本站
+  it('账号没设语言：按进来的站点语言显示，各站各语言', async () => {
+    for (const [site, path, expected] of [
+      [east, '/ja', 'ja'],
+      [east, '/ko/pricing', 'ko'],
+      [east, '/zh-hans', 'zh-Hans'],
+      [east, '/zh-hant/register', 'zh-Hant'],
+      [origin, '/es', 'es'],
+      [origin, '/pricing', 'en'],
+    ] as const) {
+      expect(await localeOf(`${site}/app`, { referer: `${site}${path}` }), path).toBe(expected)
+      expect(await localeOf(`${site}/_serverFn/x`, { 'x-page-lang': expected }), path).toBe(
+        expected,
+      )
+    }
+    expect(await localeOf(`${east}/app`, { cookie: 'PARAGLIDE_LOCALE=ko' })).toBe('ko')
+    expect(await localeOf(`${origin}/app`, { cookie: 'PARAGLIDE_LOCALE=es' })).toBe('es')
+  })
+
+  it('进来的语言优先于 Cookie；不属于本站、跨站与应用区来源不算，回退本站规则', async () => {
+    expect(
+      await localeOf(`${east}/app`, { referer: `${east}/ja`, cookie: 'PARAGLIDE_LOCALE=ko' }),
+    ).toBe('ja')
+    expect(await localeOf(`${east}/app`, { referer: `${east}/es` })).toBe('zh-Hant')
+    expect(await localeOf(`${east}/app`, { cookie: 'PARAGLIDE_LOCALE=es' })).toBe('zh-Hant')
+    expect(await localeOf(`${east}/app`, { referer: `${origin}/es` })).toBe('zh-Hant')
+    expect(await localeOf(`${east}/app`, { referer: `${east}/app/u-1` })).toBe('zh-Hant')
+    // 东方站无前缀页面没有默认语言
+    expect(await localeOf(`${east}/app`, { referer: `${east}/` })).toBe('zh-Hant')
+    expect(await localeOf(`${origin}/app`, { 'x-page-lang': 'ja' })).toBe('en')
+  })
+
+  it('账号设了语言时照旧以账号为准，不看进来的语言与 Cookie', async () => {
+    expect(
+      await localeOf(`${east}/app`, {
+        'x-locale': 'ko',
+        referer: `${east}/ja`,
+        'x-page-lang': 'zh-Hans',
+        cookie: 'PARAGLIDE_LOCALE=zh-Hant',
+      }),
+    ).toBe('ko')
+    expect(await localeOf(`${origin}/app`, { 'x-locale': 'en', referer: `${origin}/es` })).toBe(
+      'en',
+    )
+  })
+
   it('西方站只用英文；未登记的预览 Host 沿用账号语言', async () => {
     expect(await localeOf(`${origin}/app`, { 'x-locale': 'ko' })).toBe('en')
     expect(await localeOf(`${origin}/app`, {})).toBe('en')
