@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { SpacePage, SpacePanel, spaceSections } from '../../../features/app-shell/space-frame.tsx'
-import { TodayPanel, todayPanelLoader, todayPanelSearch } from '../../../features/daily/mount.tsx'
+import { todayPanelLoader, todayPanelSearch } from '../../../features/daily/mount.tsx'
+import { TodayPanel } from '../../../features/daily/today-panel.tsx'
 import { NotificationCenter } from '../../../features/notifications/center.tsx'
 import { CreateTeam, HydratedControls } from '../../../features/workspace/components.tsx'
 import { workspaceDisplayName } from '../../../features/workspace/display.ts'
