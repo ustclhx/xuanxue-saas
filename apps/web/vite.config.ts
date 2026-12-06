@@ -112,8 +112,14 @@ export default defineConfig(({ command }) => {
           }
           // pvuv e2e（playwright.pvuv.config.ts）在本地开发服务器上启用 pvuv。只在 serve 时覆盖：
           // 生产构建（即使设置了 APP_URL）不读环境里残留的 PVUV_SITE(S)，构建产物的 vars 只来自 wrangler.jsonc
+          // 水合 e2e（e2e/hydration.spec.ts，随冒烟运行）同样在 serve 时按生产的 Plausible 多站映射输出头部配置
           if (command === 'serve')
-            for (const name of ['PVUV_SITE', 'PVUV_SITES'] as const)
+            for (const name of [
+              'PVUV_SITE',
+              'PVUV_SITES',
+              'PLAUSIBLE_HOST',
+              'PLAUSIBLE_SITES',
+            ] as const)
               if (process.env[name] !== undefined) config.vars[name] = process.env[name]
           // 原地更新生效环境的绑定，避免 Vite 插件合并数组时追加重复绑定。
           const adminMcpBinding = config.ratelimits.find(({ name }) => name === 'RL_ADMIN_MCP')

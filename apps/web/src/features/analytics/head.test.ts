@@ -15,7 +15,7 @@ vi.mock('../i18n/language-controls.tsx', () => ({
 }))
 vi.mock('../i18n/language-select.tsx', () => ({ LanguageSelect: () => null }))
 
-import { getLocale } from '../../paraglide/runtime.js'
+import { baseLocale, getLocale, overwriteGetLocale } from '../../paraglide/runtime.js'
 import { Route } from '../../routes/__root.tsx'
 import { templateConfig } from '../../server/template-config.ts'
 import { headerMenuDismissScript } from '../site/header-menu-script.ts'
@@ -118,5 +118,49 @@ describe('分析脚本页面 head', () => {
       expect(await configTags(pathname)).toHaveLength(1)
     for (const pathname of ['/reset-password', '/zh-hant/accept-invitation', '/s/sample/T', '/app'])
       expect(await configTags(pathname)).toEqual([])
+  })
+
+  // 路由按内容去重 head 脚本（TanStack appendUniqueUserTags），客户端的页头菜单脚本是空串（header-menu-script.ts）：
+  // 客户端视角下再有一个相同的脚本就会少一个，服务端 HTML 里其后的统计配置脚本错位，水合报 #418（日语页曾输出空字体脚本）
+  it('各站各语言的根 head 脚本在客户端视角下互不相同，没有空脚本', async () => {
+    const head = Route.options.head
+    if (!head) throw new Error('Root head is missing')
+    const loaderData = {
+      plausible: {
+        domain: '',
+        scriptUrl: 'https://stats.ganjiday.com/js/script.manual.js',
+        sites: { 'ganjiday.com': 'ganjiday.com', 'arcanumber.com': 'arcanumber.com' },
+      },
+      pvuv: { fallback: '', sites: { 'arcanumber.com': '9WXDSwET', 'ganjiday.com': 'jphDLWjj' } },
+    }
+    const menu = headerMenuDismissScript()
+    try {
+      for (const id of ['east', 'west'] as const)
+        for (const locale of templateConfig.i18n.locales) {
+          overwriteGetLocale(() => locale)
+          const scripts = (
+            await head({
+              matches: [{ pathname: '/' }],
+              loaderData: { ...loaderData, site: { id, known: true } },
+            } as unknown as Parameters<typeof head>[0])
+          )?.scripts
+          const label = `${id} ${locale}`
+          expect(scripts?.length, label).toBeGreaterThan(0)
+          expect(
+            scripts?.filter((script) => script && 'children' in script && script.children === ''),
+            label,
+          ).toEqual([])
+          const client = (scripts ?? []).map((script) =>
+            JSON.stringify(
+              script && 'children' in script && script.children === menu
+                ? { ...script, children: '' }
+                : script,
+            ),
+          )
+          expect(new Set(client).size, label).toBe(client.length)
+        }
+    } finally {
+      overwriteGetLocale(() => baseLocale)
+    }
   })
 })
