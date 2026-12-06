@@ -111,7 +111,7 @@ charge.dispute.created
      Stripe 上的旧 Price 可在后台设为 inactive（Price 不可改价；本地已停售，不设也不会被结账使用）。
      调价只改金额；要改积分包或套餐送的积分数，新建套餐，不要改原套餐。
      **同步不会修改已存在的 Product 名称与说明**：只改展示名时，在 Stripe 后台手工改对应 Product 的名称或说明（只改展示信息）。
-     积分数不在原套餐上改：新积分数用新套餐，由种子新增套餐与价格行、同步新建对应 Product / Price。原地改积分会让在途购买和现有订阅续费按改后的积分数入账（单次购买与续费发放都读取套餐当前的 `plan.credits`）。
+     积分数不在原套餐上改：新积分数用新套餐，由种子新增套餐与价格行，再建对应的 Product / Price（本仓库同步脚本已停用写入，先评估改用模板版，见上方写入停用说明）。原地改积分会让在途购买和现有订阅续费按改后的积分数入账（单次购买与续费发放都读取套餐当前的 `plan.credits`）。
    - 停用本地币种（回滚）：把对应 `plan_price` 行设为 `active=false`（例如
      `update plan_price set active = false where provider = 'stripe' and currency in ('TWD', 'KRW')`，需经使用者批准后在生产库执行）。
      定价页与结账自动回退 USD；已入账的 TWD/KRW 付款仍可正常退款。恢复时把这些行重新设为 `active=true`。
