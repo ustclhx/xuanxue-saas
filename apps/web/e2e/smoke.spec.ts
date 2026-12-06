@@ -24,7 +24,7 @@ test('register, sign out/in, and buy a credit pack through the local provider', 
   const email = `ci-smoke-${randomUUID()}@example.com`
   await register(page, email)
   await expect(page.getByTestId('current-user')).toContainText(email)
-  await expect(page.getByText('Personal workspace', { exact: true })).toBeVisible()
+  await expect(page.locator('#main').getByText('Personal workspace', { exact: true })).toBeVisible()
   const workspaceURL = page.url()
 
   const signedOut = await context.request.post('/api/auth/sign-out', {

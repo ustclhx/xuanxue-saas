@@ -21,6 +21,7 @@ import { badgeText } from '../tools/hub/badge.ts'
 import { toolsHubPath } from '../tools/hub/routes.ts'
 import { type ToolBadge, toolsForSite } from '../tools/registry.ts'
 import { toolHref } from '../tools/tool-href.ts'
+import type { Viewer } from '../workspace/viewer-store.ts'
 import { featuredNavTools, selectFeatured } from './home-hub/featured.ts'
 import { SiteLink } from './site-link.tsx'
 
@@ -46,7 +47,7 @@ const DAILY_TOOL_IDS = new Set(['daily', 'daily-numerology'])
  * 不生成跨站或本站不存在的地址。
  * data-link-zone="nav"：链接图检查（scripts/check-links.mjs）据此把页头当作导航层，登录等入口不算正文链接。
  */
-export function SiteHeader() {
+export function SiteHeader({ viewer }: { viewer?: Viewer | undefined } = {}) {
   const siteId = useSiteId()
   const locale = getLocale()
   const pathname = useLocation({ select: (location) => location.pathname })
@@ -164,7 +165,7 @@ export function SiteHeader() {
           </nav>
           <div className="-mr-3 flex items-center md:mr-0 md:gap-9">
             <LanguageMenu />
-            <AccountMenu />
+            <AccountMenu viewer={viewer} />
             {!englishEntry && (
               <HeaderMenu label={m.site_nav_menu()} icon={<MenuIcon />} wide className="md:hidden">
                 <nav aria-label={m.site_nav_menu()} className="grid gap-1">

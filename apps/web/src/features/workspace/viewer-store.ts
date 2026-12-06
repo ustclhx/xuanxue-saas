@@ -24,8 +24,11 @@ export function resetViewer(): void {
   pending = undefined
 }
 
-/** 水合前与读取中为 null */
-export function useViewer(): Viewer | null {
+/**
+ * 水合前与读取中为 null。`seed`：页面已从服务端拿到当前访客（应用区布局的 loader）时先用它渲染，
+ * 不经过「未登录」状态；水合后照常读取一次，已退出或会话失效时换成未登录。
+ */
+export function useViewer(seed?: Viewer): Viewer | null {
   const [viewer, setViewer] = useState<Viewer | null>(null)
   useEffect(() => {
     let active = true
@@ -36,5 +39,5 @@ export function useViewer(): Viewer | null {
       active = false
     }
   }, [])
-  return viewer
+  return viewer?.signedIn === false ? viewer : (seed ?? viewer)
 }

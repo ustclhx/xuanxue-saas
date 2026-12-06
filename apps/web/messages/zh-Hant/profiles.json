@@ -51,6 +51,7 @@
   "profiles_issue_invalid": "請重新選擇",
   "profiles_status_saved": "已儲存檔案。",
   "profiles_status_deleted": "已刪除檔案。",
+  "profiles_status_saved_stale": "已儲存變更，但列表沒有更新，請重新整理頁面。",
   "profiles_status_default": "已設為預設檔案。",
   "profiles_computing": "計算中",
   "profiles_pick": "從檔案帶入",

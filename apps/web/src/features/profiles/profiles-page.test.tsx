@@ -16,6 +16,8 @@ const fns = vi.hoisted(() => ({
   listBirthProfiles: vi.fn(),
 }))
 vi.mock('./profiles.functions.ts', () => fns)
+// happy-dom 的 Web Animations 在取消时让 finished 拒绝（未处理）；去掉 animate，抽屉动画改用脚本动画
+Object.defineProperty(Element.prototype, 'animate', { value: undefined, configurable: true })
 // 日主列按需加载引擎；单测不加载，列留空
 vi.mock('../tools/bazi/engine.ts', () => ({ loadBazi: () => new Promise(() => {}) }))
 vi.mock('@tanstack/react-router', () => ({
@@ -56,7 +58,9 @@ afterEach(() => {
 
 describe('档案管理页', () => {
   it('没有档案时显示空态与新建入口，不显示列表', () => {
-    render(<ProfilesPage slug="ws" site="east" locale="zh-Hant" initial={[]} />)
+    render(
+      <ProfilesPage slug="ws" site="east" locale="zh-Hant" initial={{ profiles: [], at: -1 }} />,
+    )
     expect(screen.getByRole('heading', { name: m.profiles_empty_title() })).toBeTruthy()
     expect(screen.getByRole('button', { name: m.profiles_empty_cta() })).toBeTruthy()
     expect(screen.queryByRole('table')).toBeNull()
@@ -73,7 +77,9 @@ describe('档案管理页', () => {
         birth: { ...profile().birth, time: null },
       }),
     ]
-    render(<ProfilesPage slug="ws" site="east" locale="zh-Hant" initial={rows} />)
+    render(
+      <ProfilesPage slug="ws" site="east" locale="zh-Hant" initial={{ profiles: rows, at: -1 }} />,
+    )
     const [self, mom] = screen.getAllByRole('row').slice(1)
     expect(self?.textContent).toContain(m.profiles_relation_self())
     expect(self?.textContent).toContain(m.profiles_badge_default())
@@ -106,7 +112,9 @@ describe('档案管理页', () => {
         location: null,
       },
     })
-    render(<ProfilesPage slug="ws" site="west" locale="en" initial={[west]} />)
+    render(
+      <ProfilesPage slug="ws" site="west" locale="en" initial={{ profiles: [west], at: -1 }} />,
+    )
     expect(screen.getByRole('columnheader', { name: m.profiles_col_life_path() })).toBeTruthy()
     const href = toolLink(west, 'west', 'en')
     expect(href.startsWith('/numerology-calculator#r=')).toBe(true)
@@ -122,11 +130,111 @@ describe('档案管理页', () => {
         isDefault: index === 0,
       }),
     )
-    render(<ProfilesPage slug="ws" site="east" locale="zh-Hant" initial={rows} />)
+    render(
+      <ProfilesPage slug="ws" site="east" locale="zh-Hant" initial={{ profiles: rows, at: -1 }} />,
+    )
     fireEvent.click(screen.getByRole('button', { name: m.profiles_new() }))
     expect(screen.getByRole('alert').textContent).toContain(
       m.profiles_limit_body({ max: MAX_PROFILES }),
     )
+  })
+
+  it('新建保存后列表立即出现新档案，空态消失，不等重新读取', async () => {
+    // 生产环境每次服务端调用要 1～3 秒：写入直接带回写入后的列表，不再另等一次读取
+    const created = profile({ label: 'Me' })
+    fns.createBirthProfile.mockResolvedValue({ ok: true, value: created, profiles: [created] })
+    render(
+      <ProfilesPage slug="ws" site="east" locale="zh-Hant" initial={{ profiles: [], at: -1 }} />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: m.profiles_empty_cta() }))
+    const form = await screen.findByRole('form', { name: m.profiles_editor_new_title() })
+    for (const [name, value] of [
+      ['year', '1990'],
+      ['month', '5'],
+      ['day', '15'],
+      ['time', '10:30'],
+    ])
+      fireEvent.change(form.querySelector(`input[name="${name}"]`) as Element, {
+        target: { value },
+      })
+    fireEvent.click(screen.getByRole('button', { name: m.profiles_save() }))
+    await waitFor(() => expect(screen.getAllByRole('row').slice(1)[0]?.textContent).toContain('Me'))
+    expect(screen.queryByRole('heading', { name: m.profiles_empty_title() })).toBeNull()
+    expect(screen.getByRole('status').textContent).toBe(m.profiles_status_saved())
+    expect(fns.listBirthProfiles).not.toHaveBeenCalled()
+  })
+
+  it('写入已提交但列表没读到：关闭抽屉、按已保存处理，提示重新加载，不报保存失败', async () => {
+    fns.createBirthProfile.mockResolvedValue({ ok: true, value: profile(), profiles: null })
+    render(
+      <ProfilesPage slug="ws" site="east" locale="zh-Hant" initial={{ profiles: [], at: -1 }} />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: m.profiles_empty_cta() }))
+    const form = await screen.findByRole('form', { name: m.profiles_editor_new_title() })
+    for (const [name, value] of [
+      ['year', '1990'],
+      ['month', '5'],
+      ['day', '15'],
+      ['time', '10:30'],
+    ])
+      fireEvent.change(form.querySelector(`input[name="${name}"]`) as Element, {
+        target: { value },
+      })
+    fireEvent.click(screen.getByRole('button', { name: m.profiles_save() }))
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toBe(m.profiles_status_saved_stale()),
+    )
+    expect(screen.queryByText(m.profiles_failed_title())).toBeNull()
+    expect(screen.queryByText(m.profiles_error_generic())).toBeNull()
+    await waitFor(() =>
+      expect(screen.queryByRole('form', { name: m.profiles_editor_new_title() })).toBeNull(),
+    )
+  })
+
+  it('删除后按服务端返回的列表显示：另一标签页新建的档案留下并成为默认；早于删除、晚到的旧读取不覆盖', async () => {
+    const a = profile({ label: 'A' })
+    const b = profile({ id: '01890000-0000-7000-8000-000000000002', label: 'B', isDefault: false })
+    // 另一标签页新建了 B；本页只知道 A。删除 A 后服务端把 B 设为默认并返回
+    fns.deleteBirthProfile.mockResolvedValue({
+      ok: true,
+      value: undefined,
+      profiles: [{ ...b, isDefault: true }],
+    })
+    const page = (initial: { profiles: BirthProfile[]; at: number }) => (
+      <ProfilesPage slug="ws" site="east" locale="zh-Hant" initial={initial} />
+    )
+    // 删除之前发出的读取（只有 A），在删除完成后才交给页面
+    const staleAt = performance.now()
+    const view = render(page({ profiles: [a], at: -1 }))
+    // 菜单在 pointerdown 时打开（Radix）
+    fireEvent.pointerDown(
+      screen.getByRole('button', { name: m.profiles_more_actions({ name: 'A' }) }),
+      {
+        button: 0,
+        ctrlKey: false,
+        pointerType: 'mouse',
+      },
+    )
+    fireEvent.click(await screen.findByRole('menuitem', { name: m.profiles_delete() }))
+    fireEvent.click(await screen.findByRole('button', { name: m.profiles_delete() }))
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toBe(m.profiles_status_deleted()),
+    )
+    // 确认框关闭动画期间其余内容带 aria-hidden，按数据行属性取
+    const rows = () =>
+      [...document.querySelectorAll('tr[data-profile-id]')].map((row) => row.textContent ?? '')
+    expect(rows()).toHaveLength(1)
+    expect(rows()[0]).toContain('B')
+    expect(rows()[0]).toContain(m.profiles_badge_default())
+
+    view.rerender(page({ profiles: [a], at: staleAt }))
+    expect(rows()).toHaveLength(1)
+    expect(rows()[0]).toContain('B')
+    // 删除完成之后发出的读取照常采用
+    view.rerender(
+      page({ profiles: [{ ...b, isDefault: true, label: 'B2' }], at: performance.now() }),
+    )
+    expect(rows()[0]).toContain('B2')
   })
 
   it('页面上限常量与服务端一致', () => {
@@ -197,9 +305,31 @@ describe('档案表单的字段错误', () => {
     await waitFor(() => expect(screen.getByText(m.profiles_self_exists())).toBeTruthy())
   })
 
+  it('修改时勾选设为默认：与修改一起提交，失败不会留下半完成状态', async () => {
+    const other = profile({
+      id: '01890000-0000-7000-8000-000000000002',
+      relation: 'family',
+      isDefault: false,
+    })
+    const listed = [{ ...other, isDefault: true }]
+    fns.updateBirthProfile.mockResolvedValue({ ok: true, value: listed[0], profiles: listed })
+    const onSaved = vi.fn()
+    const { container } = render(
+      <ProfileForm slug="ws" site="east" locale="zh-Hant" profile={other} onSaved={onSaved} />,
+    )
+    fireEvent.click(container.querySelector('[name="makeDefault"]') as Element)
+    fireEvent.click(screen.getByRole('button', { name: m.profiles_save() }))
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(listed))
+    expect(fns.updateBirthProfile.mock.calls[0]?.[0].data).toMatchObject({
+      id: other.id,
+      makeDefault: true,
+    })
+    expect(fns.setDefaultBirthProfile).not.toHaveBeenCalled()
+  })
+
   it('西方站只需日期；全名随档案保存', async () => {
     const saved = profile()
-    fns.createBirthProfile.mockResolvedValue({ ok: true, value: saved })
+    fns.createBirthProfile.mockResolvedValue({ ok: true, value: saved, profiles: [saved] })
     const onSaved = vi.fn()
     const { container } = render(
       <ProfileForm slug="ws" site="west" locale="en" onSaved={onSaved} />,
@@ -211,7 +341,7 @@ describe('档案表单的字段错误', () => {
       target: { value: 'Jane Doe' },
     })
     fireEvent.click(screen.getByRole('button', { name: m.profiles_save() }))
-    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(saved))
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith([saved]))
     expect(fns.createBirthProfile.mock.calls[0]?.[0].data.profile).toMatchObject({
       fullName: 'Jane Doe',
       birth: { calendar: 'solar', year: 1987, month: 11, day: 29, gender: null, location: null },
