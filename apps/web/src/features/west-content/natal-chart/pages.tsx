@@ -19,7 +19,7 @@ import {
   PlaceCombobox,
   type PlaceOption,
 } from '@xuanxue/ui/project'
-import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useId, useMemo, useRef, useState } from 'react'
 import { MarketingShell } from '../../marketing/marketing-shell.tsx'
 import { RichContent } from '../../marketing/rich-content.tsx'
 import { NATAL_READING_LOCALES } from '../../readings/release.ts'
@@ -28,9 +28,10 @@ import type { PageLink } from '../../seo/page-links.ts'
 import { Breadcrumb } from '../../tools/breadcrumb.tsx'
 import { DateField, TimeField } from '../../tools/date-field.tsx'
 import { CheckboxField, ChoiceGroup, SubmitButton, ToolForm } from '../../tools/form.tsx'
-import { readShareFragment, type ShareInput } from '../../tools/share.ts'
+import type { ShareInput } from '../../tools/share.ts'
 import { toolHref } from '../../tools/tool-href.ts'
 import { ToolPage } from '../../tools/tool-page.tsx'
+import { useShareFragment } from '../../tools/use-share-fragment.ts'
 import {
   aspectName,
   aspectReading,
@@ -327,12 +328,13 @@ export function NatalPage({ payload }: { payload: NatalPayload }) {
       void run({ ...last.state, house }, last.place)
   }
 
-  // 打开分享链接（`#r=`）时恢复输入并直接出结果；只在挂载时读取一次
-  const runRef = useRef(run)
-  runRef.current = run
-  useEffect(() => {
-    const shared = readShareFragment(window.location.hash)
-    if (!shared) return
+  // 打开分享链接（`#r=`）时恢复输入并直接出结果（useShareFragment：挂载时与只改片段时）。
+  // 先校验整条输入：无效链接（如缺出生地）不改表单也不动现有结果，避免新日期配旧星盘
+  useShareFragment((shared) => {
+    // 可选字段省略时按旧链接兼容（无时间、Placidus）；明确传来的错误类型或未知宫位制按无效链接处理
+    if (shared.time !== undefined && typeof shared.time !== 'string') return
+    if (shared.house !== undefined && shared.house !== 'placidus' && shared.house !== 'whole-sign')
+      return
     const place = placeFromShare(shared)
     const date = typeof shared.date === 'string' ? shared.date : ''
     const time = typeof shared.time === 'string' ? shared.time : ''
@@ -342,11 +344,16 @@ export function NatalPage({ payload }: { payload: NatalPayload }) {
       unknownTime: time === '',
       house: shared.house === 'whole-sign' ? 'whole-sign' : 'placidus',
     }
+    const valid = parseNatalForm(
+      { date, time, unknownTime: state.unknownTime, place, houseSystem: state.house },
+      todayKey(),
+    )
+    if (!valid.ok) return
     setForm(state)
     setFormKey((key) => key + 1)
     if (place) setSelected({ value: 'shared', place, label: place.label })
-    void runRef.current(state, place)
-  }, [])
+    void run(state, place)
+  })
 
   const zoneHint = useMemo(() => {
     if (!selected) return undefined

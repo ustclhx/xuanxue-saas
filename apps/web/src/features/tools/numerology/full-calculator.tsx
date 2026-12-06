@@ -48,12 +48,12 @@ export function FullCalculator() {
     setState({ date, year, chart })
     track('result_view')
   }
-  useSharedInput((shared) => shared.date && show(shared.date))
+  const area = useSharedInput((shared) => shared.date && show(shared.date), { date: 'birthDate' })
 
   const chart = state?.chart
   const nameError = chart?.nameError
   return (
-    <div className="flex flex-col gap-5">
+    <div ref={area} className="flex flex-col gap-5">
       <ToolForm
         label={m.numerology_calc_form_label()}
         onSubmit={(data) => show(data.get('birthDate'), String(data.get('name') ?? ''))}
