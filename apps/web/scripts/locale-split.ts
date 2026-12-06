@@ -21,7 +21,6 @@ import { join } from 'node:path'
 import { normalizePath, type Plugin, parseAst } from 'vite'
 
 const VIRTUAL_PREFIX = 'virtual:locale-split/'
-const RESOLVED_PREFIX = `\0${VIRTUAL_PREFIX}`
 // split-messages.ts 中由本插件替换的加载器表
 const LOADERS_PLACEHOLDER = 'const loaders: Loaders = {}'
 
@@ -192,6 +191,9 @@ export function localeSplit({
   readonly runtimeFile: string
 }): Plugin[] {
   const messagesDir = normalizePath(join(paraglideDir, 'messages'))
+  // 字典分包解析到 Paraglide 输出目录下一个不存在的路径（由 load 生成内容），而不是 `\0` 虚拟模块：
+  // 打包器不为 `\0` 模块生成 sourcemap，客户端包检查（scripts/check-client-server-only.mjs）需要可核对的来源
+  const RESOLVED_PREFIX = `${normalizePath(join(paraglideDir, '__locale-split__'))}/`
   const runtime = normalizePath(runtimeFile)
   SPLIT_RUNTIME_ID = runtime
   let keys: Map<string, number> | null = null
@@ -222,12 +224,12 @@ export function localeSplit({
     },
     resolveId(id) {
       if (id.startsWith(VIRTUAL_PREFIX))
-        return `${RESOLVED_PREFIX}${id.slice(VIRTUAL_PREFIX.length)}`
+        return `${RESOLVED_PREFIX}${id.slice(VIRTUAL_PREFIX.length)}.js`
       return null
     },
     load(id) {
-      if (!id.startsWith(RESOLVED_PREFIX)) return null
-      const locale = id.slice(RESOLVED_PREFIX.length)
+      if (!id.startsWith(RESOLVED_PREFIX) || !id.endsWith('.js')) return null
+      const locale = id.slice(RESOLVED_PREFIX.length, -'.js'.length)
       // 字典直接取自编译输出（与 transform 的处理顺序无关）：该语言的全部文案函数
       const entries = new Map<number, string>()
       for (const [key, index] of keyIndex()) {

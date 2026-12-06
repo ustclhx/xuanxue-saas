@@ -61,6 +61,18 @@ function readMap(path) {
   }
 }
 
+// 项目改动：本项目的客户端构建会单独产出打包器自身的运行时分包（rolldown-runtime-*.js，约 1 KB 的模块包装函数），
+// 它没有任何模块来源，因而没有 sourcemap。只放行这一种：文件名固定、体积很小、不引入任何模块。
+const BUNDLER_RUNTIME = /^rolldown-runtime-[\w-]+\.js$/
+const BUNDLER_RUNTIME_MAX_BYTES = 4096
+export function isBundlerRuntime(name, code) {
+  return (
+    BUNDLER_RUNTIME.test(name) &&
+    code.length <= BUNDLER_RUNTIME_MAX_BYTES &&
+    !/\bimport\s*[({"'`*\w]|\bfrom\s*["'`]/.test(code)
+  )
+}
+
 /** 返回 clientDir 下打包了服务端依赖，或缺少 / 无法解析 sourcemap 而无法判断的脚本 */
 export function findServerOnlyModules(clientDir) {
   const violations = []
@@ -77,7 +89,8 @@ export function findServerOnlyModules(clientDir) {
       const file = relative(clientDir, path)
       const forwardOnly = () => isForwardOnly(readFileSync(path, 'utf8'))
       if (!existsSync(`${path}.map`)) {
-        if (!forwardOnly()) violations.push({ file, reason: 'missing-sourcemap' })
+        if (!forwardOnly() && !isBundlerRuntime(entry.name, readFileSync(path, 'utf8')))
+          violations.push({ file, reason: 'missing-sourcemap' })
         continue
       }
       const map = readMap(`${path}.map`)

@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   findServerOnlyModules,
+  isBundlerRuntime,
   isForwardOnly,
   sourcePackages,
 } from './check-client-server-only.mjs'
@@ -75,6 +76,21 @@ describe('客户端包不得打包服务端依赖', () => {
       { file: join('assets', 'code-2.js'), reason: 'missing-sourcemap' },
       { file: join('assets', 'empty-5.js'), reason: 'invalid-sourcemap' },
       { file: join('assets', 'null-6.js'), reason: 'invalid-sourcemap' },
+    ])
+  })
+
+  it('项目：只放行无来源的打包器运行时分包；同名但引入模块或体积过大时照常报出', () => {
+    dir = mkdtempSync(join(tmpdir(), 'client-server-only-'))
+    const runtime = 'var e=Object.create,t=Object.defineProperty;export{e as n,t as r};'
+    script('assets/rolldown-runtime-A1.js', runtime)
+    script('assets/rolldown-runtime-B2.js', `import"./pg-1.js";${runtime}`)
+    script('assets/rolldown-runtime-C3.js', `${runtime}/*${'x'.repeat(5000)}*/`)
+    script('assets/other-runtime-D4.js', runtime)
+    expect(isBundlerRuntime('rolldown-runtime-A1.js', runtime)).toBe(true)
+    expect(findServerOnlyModules(dir)).toEqual([
+      { file: join('assets', 'other-runtime-D4.js'), reason: 'missing-sourcemap' },
+      { file: join('assets', 'rolldown-runtime-B2.js'), reason: 'missing-sourcemap' },
+      { file: join('assets', 'rolldown-runtime-C3.js'), reason: 'missing-sourcemap' },
     ])
   })
 
