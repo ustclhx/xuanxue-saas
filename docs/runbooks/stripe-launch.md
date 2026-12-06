@@ -109,6 +109,7 @@ charge.dispute.created
    - 调价：改价目表 → 评审合并 → `billing:seed` 新增新金额的占位行 → 演练与写入创建新 Price；写入成功后同一套餐、
      同一平台下不在目录中的旧金额 `plan_price` 行由同步自动设为 `active=false`（保留映射，历史付款、退款与在途结账回调照常对账）。
      Stripe 上的旧 Price 可在后台设为 inactive（Price 不可改价；本地已停售，不设也不会被结账使用）。
+     调价只改金额；要改积分包或套餐送的积分数，新建套餐，不要改原套餐。
      **同步不会修改已存在的 Product 名称与说明**：改了展示名或积分数时，需在 Stripe 后台手工修改对应 Product（见下方「版本 A + B」清单）。
    - 停用本地币种（回滚）：把对应 `plan_price` 行设为 `active=false`（例如
      `update plan_price set active = false where provider = 'stripe' and currency in ('TWD', 'KRW')`，需经使用者批准后在生产库执行）。
