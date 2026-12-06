@@ -69,8 +69,8 @@ describe('文案回退与缺失检查（tasks.md 1.3）', () => {
     ]
     const strict = {
       locales: ['ja', 'es'],
-      lenientFeatures: [/^admin(-|$)/, /^ui-preview(-|$)/],
-      lenientByLocale: { ja: [/^daily$/] },
+      isOutOfScope: ({ locale, feature }: { locale: string; feature: string }) =>
+        /^(admin|ui-preview)(-|$)/.test(feature) || (locale === 'ja' && feature === 'daily'),
     }
     const failures = strictMissingMessages(missing, strict)
     expect(failures).toEqual([

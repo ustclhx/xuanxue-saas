@@ -76,5 +76,11 @@
   "billing_usage_ref_ai_task": "이미지·영상",
   "billing_usage_ref_agent_turn": "AI 도우미",
   "billing_plan_name_plus": "플러스",
-  "billing_plan_name_premium": "프리미엄"
+  "billing_plan_name_premium": "프리미엄",
+  "billing_sub_record_status_trialing": "체험 중",
+  "billing_sub_record_status_active": "사용 중",
+  "billing_sub_record_status_past_due": "결제 연체",
+  "billing_sub_record_status_canceled": "해지됨",
+  "billing_sub_record_status_expired": "만료됨",
+  "billing_sub_record_status_paused": "일시 중지"
 }

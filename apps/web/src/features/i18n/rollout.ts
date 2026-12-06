@@ -81,36 +81,6 @@ export const LOCALE_RELEASE: ReleaseTable = applyReleasePreview(
  */
 export const STRICT_MESSAGE_LOCALES: readonly string[] = ['ja', 'es', 'pt-BR', 'fr', 'de', 'it']
 
-/** 严格语言中仍允许回退到默认语言的功能文件：后台与 UI 预览页 */
-export const LENIENT_MESSAGE_FEATURES: readonly RegExp[] = [/^admin(-|$)/, /^ui-preview(-|$)/]
-
-/**
- * 按语言额外允许回退的功能文件：该语言所属站点本期不提供的工具（design 决策 4：`ja` 第一期没有每日运势与数字命理）。
- * 这些文案不翻译，客户端也就不必为每条文案加按语言拆分的查表（首页包预算，决策 11）。
- * 该语言之后提供这些工具时，从这里删除并补齐文案（严格检查随之生效）。
- */
-export const LOCALE_LENIENT_MESSAGE_FEATURES: Readonly<Record<string, readonly RegExp[]>> = {
-  // 生肖枢纽、年度生肖页与生肖配对没有 ja 版（content-growth-v2-tools 第 11、17 组为东方站英文补了 en 文案）
-  ja: [
-    /^daily$/,
-    /^numerology(-|$)/,
-    /^chart-numerology$/,
-    /^zodiac$/,
-    /^yearly$/,
-    /^zodiac-pair$/,
-  ],
-  // 西方站没有八字、紫微、八字合盘、生肖页与生肖配对：这些文案只为东方站根路径英文提供了 en（5b、content-growth-v2-tools 11、12、17），es 不翻译
-  es: [
-    /^bazi$/,
-    /^chart-bazi$/,
-    /^chart-ziwei$/,
-    /^compat$/,
-    /^zodiac$/,
-    /^yearly$/,
-    /^zodiac-pair$/,
-  ],
-}
-
 /** 语言在某站点上的发布状态；未登记为 pending */
 export function releaseState(
   site: SiteId,

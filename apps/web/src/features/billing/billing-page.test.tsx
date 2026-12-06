@@ -135,12 +135,43 @@ it.each(locales)(
     expect(purchases.replace(/\u00a0/g, ' ')).not.toContain(usd(99))
     expect(purchases.replace(/\u00a0/g, ' ')).not.toContain(usd(399))
     expect(html.replace(/\u00a0/g, ' ')).toContain(
-      `${usd(399)} / month · ${m.billing_unavailable()}`,
+      // 周期后缀按界面语言（「/ 月」「/ mes」…），不再直接输出英文 month
+      `${usd(399)} ${m.marketing_pricing_per_month()} · ${m.billing_unavailable()}`,
     )
     expect(html).toContain(m.billing_next_billing({ date: m.billing_pending() }))
     expect(html).toContain(m.billing_credit_usage_link())
   },
 )
+
+it('英文订阅记录卡保持原样：「stripe · active」「/ month」，已取消与已过期分开显示', () => {
+  overwriteGetLocale(() => 'en')
+  page.subscriptions = [
+    subscriptionFixture,
+    { ...subscriptionFixture, id: 'yearly', interval: 'year', status: 'canceled' },
+    { ...subscriptionFixture, id: 'old', status: 'expired' },
+  ]
+  const Component = Route.options.component as ComponentType
+  const html = renderToStaticMarkup(<Component />).replace(/\u00a0/g, ' ')
+  expect(html).toContain('stripe · active')
+  expect(html).toContain('stripe · canceled')
+  expect(html).toContain('stripe · expired')
+  expect(html).toContain(`${formatMoney(399, 'USD', 'en')} / month`)
+  expect(html).toContain(`${formatMoney(399, 'USD', 'en')} / year`)
+})
+
+it('其他语言的订阅记录卡状态与周期用本语言，已取消与已过期仍分开', () => {
+  overwriteGetLocale(() => 'zh-Hans')
+  page.subscriptions = [
+    { ...subscriptionFixture, interval: 'year', status: 'canceled' },
+    { ...subscriptionFixture, id: 'old', status: 'expired' },
+  ]
+  const Component = Route.options.component as ComponentType
+  const html = renderToStaticMarkup(<Component />)
+  expect(html).toContain('stripe · 已取消')
+  expect(html).toContain('stripe · 已过期')
+  expect(html).toContain('/ 年')
+  expect(html).not.toContain('/ year')
+})
 
 it.each(locales)('详批未开放时不出售积分包并说明原因（%s）', (locale) => {
   overwriteGetLocale(() => locale)
