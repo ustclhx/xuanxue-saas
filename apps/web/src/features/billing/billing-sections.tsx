@@ -169,6 +169,18 @@ const statusBadge: Record<SubscriptionStatus, { color: BadgeColor; label: () => 
   ended: { color: 'gray', label: m.billing_page_status_ended },
 }
 
+/** 订阅状态给用户看的文字（与状态徽章同一组文案） */
+export function subscriptionStatusLabel(status: SubscriptionStatus): string {
+  return statusBadge[status].label()
+}
+
+/** 计费周期后缀「/ 月」「/ 年」，按当前语言；没有周期（一次性）时为空 */
+export function intervalSuffix(interval: string | null | undefined): string {
+  if (interval === 'month') return ` ${m.marketing_pricing_per_month()}`
+  if (interval === 'year') return ` ${m.marketing_pricing_per_year()}`
+  return ''
+}
+
 export function SubscriptionStatusBadge({ status }: { status: SubscriptionStatus }) {
   const badge = statusBadge[status]
   return <Badge color={badge.color}>{badge.label()}</Badge>

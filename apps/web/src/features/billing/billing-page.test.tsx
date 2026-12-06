@@ -135,7 +135,8 @@ it.each(locales)(
     expect(purchases.replace(/\u00a0/g, ' ')).not.toContain(usd(99))
     expect(purchases.replace(/\u00a0/g, ' ')).not.toContain(usd(399))
     expect(html.replace(/\u00a0/g, ' ')).toContain(
-      `${usd(399)} / month · ${m.billing_unavailable()}`,
+      // 周期后缀按界面语言（「/ 月」「/ mes」…），不再直接输出英文 month
+      `${usd(399)} ${m.marketing_pricing_per_month()} · ${m.billing_unavailable()}`,
     )
     expect(html).toContain(m.billing_next_billing({ date: m.billing_pending() }))
     expect(html).toContain(m.billing_credit_usage_link())

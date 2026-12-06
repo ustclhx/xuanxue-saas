@@ -18,7 +18,13 @@ import {
 import { useEffect, useId, useRef, useState } from 'react'
 import { trackEvent } from '../../../features/analytics/track.ts'
 import { SpacePage } from '../../../features/app-shell/space-frame.tsx'
-import { entitlementPlanName, formatCredits } from '../../../features/billing/billing-sections.tsx'
+import {
+  entitlementPlanName,
+  formatCredits,
+  intervalSuffix,
+  subscriptionStatus,
+  subscriptionStatusLabel,
+} from '../../../features/billing/billing-sections.tsx'
 import {
   checkoutCustomer,
   getCustomerBilling,
@@ -156,7 +162,7 @@ function BillingPage() {
   const providerLabel = (p: (typeof page.catalog.providers)[number]) =>
     selectable.includes(p) ? p.id : `${p.id} — ${m.billing_unavailable()}`
   const priceLabel = (price: (typeof planPrices)[number]) =>
-    `${planName(price.planId)} · ${money(price.amount, price.currency)}${price.interval ? ` / ${price.interval}` : ''}`
+    `${planName(price.planId)} · ${money(price.amount, price.currency)}${intervalSuffix(price.interval)}`
   const isSubscription =
     page.catalog.plans.find((plan) => plan.id === selected?.planId)?.type === 'subscription'
   const change = isSubscription && renewing?.provider === 'stripe' && provider === 'stripe'
@@ -311,11 +317,11 @@ function BillingPage() {
         <section key={sub.id} className="grid gap-3 rounded-xl border border-line bg-surface p-6">
           <h2 className="font-semibold">{planDisplayName({ key: sub.planKey, name: sub.name })}</h2>
           <p>
-            {sub.provider} · {sub.status}
+            {sub.provider} · {subscriptionStatusLabel(subscriptionStatus(sub))}
           </p>
           <p>
             {money(sub.amount, sub.currency)}
-            {sub.interval ? ` / ${sub.interval}` : ''}
+            {intervalSuffix(sub.interval)}
             {sub.priceActive ? '' : ` · ${m.billing_unavailable()}`}
           </p>
           <p>
