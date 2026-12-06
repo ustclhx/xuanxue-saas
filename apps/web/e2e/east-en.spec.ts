@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
-import { isNoindexFamily, isNoindexPage } from '../src/features/seo/noindex-families.ts'
+import { isNoindexFamily, type NoindexFamilyKey } from '../src/features/seo/noindex-families.ts'
 import { fillTime } from './date-field.ts'
 
 /**
@@ -13,19 +13,29 @@ const localSite = (baseURL: string | undefined, site: string) => {
   return url.origin
 }
 
-const EAST_PAGES = [
-  '/bazi-calculator',
-  '/zi-wei-dou-shu',
-  '/tarot-spreads',
-  '/tarot-spreads/one-card',
-  '/tarot-spreads/pick-a-card',
-  '/tarot-spreads/celtic-cross',
-  '/tarot-feelings',
-  '/tarot-feelings/the-sun',
-  '/tarot-feelings/knight-of-pentacles',
-  '/faq',
-  '/privacy',
+// family：属于按族 noindex 的子页（seo/noindex-families.ts），只在该族开关开启时不可索引；
+// 其余页面（含两族的枢纽页 /tarot-feelings、/chinese-zodiac-compatibility）无论开关如何都必须可索引
+const EAST_PAGES: readonly { path: string; family?: NoindexFamilyKey }[] = [
+  { path: '/bazi-calculator' },
+  { path: '/zi-wei-dou-shu' },
+  { path: '/tarot-spreads' },
+  { path: '/tarot-spreads/one-card' },
+  { path: '/tarot-spreads/pick-a-card' },
+  { path: '/tarot-spreads/celtic-cross' },
+  { path: '/tarot-feelings' },
+  { path: '/tarot-feelings/the-sun', family: 'eastTarotFeelings' },
+  { path: '/tarot-feelings/knight-of-pentacles', family: 'eastTarotFeelings' },
+  { path: '/chinese-zodiac-compatibility' },
+  { path: '/chinese-zodiac-compatibility/rat-and-ox', family: 'eastZodiacPair' },
+  { path: '/faq' },
+  { path: '/privacy' },
 ]
+
+/** 页面 meta 与响应头都没有禁止索引 */
+async function expectIndexable(page: Page, robotsHeader: string | undefined, path: string) {
+  await expect(page.locator('meta[name="robots"][content*="noindex"]'), path).toHaveCount(0)
+  expect(robotsHeader ?? '', path).not.toContain('noindex')
+}
 
 async function headLinks(page: Page) {
   return page.$$eval('link[rel="canonical"], link[rel="alternate"][hreflang]', (links) =>
@@ -41,8 +51,10 @@ test('东方站英文页面：英文、东方站品牌，canonical 与 hreflang 
   page,
   baseURL,
 }) => {
+  // 13 个英文页加 3 个繁中页逐个整页加载，开发服务器上每页 2–5 秒，超过默认 30 秒
+  test.setTimeout(90_000)
   const east = localSite(baseURL, 'east')
-  for (const path of EAST_PAGES) {
+  for (const { path, family } of EAST_PAGES) {
     const response = await page.goto(`${east}${path}`)
     expect(response?.status(), path).toBe(200)
     await expect(page.locator('html'), path).toHaveAttribute('lang', 'en')
@@ -54,8 +66,8 @@ test('东方站英文页面：英文、东方站品牌，canonical 与 hreflang 
     for (const link of links)
       expect(link.href, `${path} ${link.hreflang}`).toMatch(/^https:\/\/ganjiday\.com\//)
     const xDefault = links.filter((link) => link.hreflang === 'x-default')
-    // 按族设为 noindex 的子页（seo/noindex-families.ts）输出 noindex、自指 canonical，不输出任何 hreflang
-    if (isNoindexPage('east', 'en', path)) {
+    // 族开关开启时子页输出 noindex、自指 canonical，不输出任何 hreflang
+    if (family && isNoindexFamily(family)) {
       await expect(page.locator('meta[name="robots"]'), path).toHaveAttribute(
         'content',
         'noindex, follow',
@@ -66,12 +78,19 @@ test('东方站英文页面：英文、东方站品牌，canonical 与 hreflang 
       ).toEqual([])
       continue
     }
+    await expectIndexable(page, response?.headers()['x-robots-tag'], path)
     expect(xDefault, path).toHaveLength(1)
     expect(xDefault[0]?.href, path).toBe(`https://ganjiday.com${path}`)
   }
   // 有中文对应页的英文页面与之互为 hreflang；东方站英文已发布，中文页的 en 与 x-default 指向英文版本。
   // 英文塔罗感情子页按族设为 noindex 时互指取消，中文页的 x-default 回到繁中自身
-  const zhPath = `/zh-hant/${encodeURI('塔羅/牌義')}/the-sun`
+  // 繁中牌义索引页不属于任何 noindex 族，始终可索引并声明 hreflang
+  const zhIndex = `/zh-hant/${encodeURI('塔羅/牌義')}`
+  const indexResponse = await page.goto(`${east}${zhIndex}`)
+  expect(indexResponse?.status(), zhIndex).toBe(200)
+  await expectIndexable(page, indexResponse?.headers()['x-robots-tag'], zhIndex)
+  await expect(page.locator('link[rel="alternate"][hreflang="x-default"]')).toHaveCount(1)
+  const zhPath = `${zhIndex}/the-sun`
   await page.goto(`${east}/tarot-feelings/the-sun`)
   const card = await headLinks(page)
   await page.goto(`${east}${zhPath}`)
@@ -99,9 +118,11 @@ test('两站英文页面互不链接：东方站英文页面没有指向西方�
   page,
   baseURL,
 }) => {
+  // 东方站 13 页加西方站各页逐个整页加载，开发服务器上每页 2–5 秒，超过默认 30 秒
+  test.setTimeout(90_000)
   const east = localSite(baseURL, 'east')
   const west = localSite(baseURL, 'west')
-  for (const path of EAST_PAGES) {
+  for (const { path } of EAST_PAGES) {
     await page.goto(`${east}${path}`)
     const hrefs = await page.$$eval('a[href]', (links) =>
       links.map((a) => a.getAttribute('href') ?? ''),

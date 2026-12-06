@@ -48,8 +48,11 @@ for (const [locale, host, path, title, orientation, draw, anchors, disclaimer] o
   test(`${locale} 牌义正文、跨站 SEO、4 条延伸牌义与键盘单张抽牌`, async ({ page, baseURL }) => {
     const origin = new URL(baseURL ?? 'http://localhost:3000')
     origin.hostname = `${host}.localhost`
-    await page.goto(`${origin.origin}${path}`)
+    const response = await page.goto(`${origin.origin}${path}`)
     await expect(page.getByRole('heading', { level: 1 })).toContainText(title)
+    // 牌义页不属于任何 noindex 族，无论开关如何都必须可索引（seo/noindex-families.ts 只管东方站英文感情子页）
+    await expect(page.locator('meta[name="robots"][content*="noindex"]')).toHaveCount(0)
+    expect(response?.headers()['x-robots-tag'] ?? '').not.toContain('noindex')
     // 单栏：长文 9 个 H2（FAQ 移到长文之后的折叠列表），正逆位牌面在长文之前，文末声明在页尾
     await expect(page.locator('aside')).toHaveCount(0)
     await expect(page.locator('article h2')).toHaveCount(9)
