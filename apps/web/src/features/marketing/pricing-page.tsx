@@ -8,6 +8,7 @@ import { getLocale } from '../../paraglide/runtime.js'
 import { templateConfig } from '../../server/template-config.ts'
 import { trackEvent } from '../analytics/track.ts'
 import { siteAccountNames } from '../auth/site-account-names.ts'
+import { planDisplayName } from '../billing/plan-name.ts'
 import { GrowthForm } from '../growth/forms.tsx'
 import { primaryButton, secondaryButton, textLink } from '../readings/buttons.ts'
 import { displayPrice, type PriceDisplay } from '../readings/price.ts'
@@ -19,11 +20,6 @@ import { AiDisclaimer } from '../tools/disclaimer.tsx'
 import { MarketingShell } from './marketing-shell.tsx'
 import { DEFAULT_READING_CREDITS } from './pricing-credits.ts'
 import { displayProvider, type PricingCatalog, selectDisplayPrice } from './pricing-data.ts'
-
-const PACK_NAMES: Record<string, () => string> = {
-  reading_single: m.pricing_pack_single,
-  reading_five: m.pricing_pack_five,
-}
 
 const CURRENCY_NAMES: Record<string, () => string> = {
   USD: m.pricing_currency_usd,
@@ -69,7 +65,7 @@ function offer(catalog: PricingCatalog, plan: CatalogPlan, locale: string): Offe
   const price = provider ? selectDisplayPrice(prices, locale, provider) : undefined
   return {
     key: plan.key,
-    name: PACK_NAMES[plan.key]?.() ?? plan.name,
+    name: planDisplayName(plan),
     credits: plan.credits,
     creditExpiryDays: plan.creditExpiryDays,
     amount: price?.amount ?? null,

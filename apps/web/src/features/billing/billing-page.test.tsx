@@ -30,6 +30,7 @@ let search: { buy?: string } = {}
 const subscriptionFixture = {
   id: 'sub',
   name: 'Existing Pro',
+  planKey: 'pro',
   planPriceId: 'old',
   provider: 'stripe',
   amount: 399,
@@ -286,7 +287,10 @@ it.each([
     render(<Component />)
     expect(screen.getByRole('combobox', { name: m.billing_plan() }).textContent).toContain(expected)
     expect(
-      screen.getByRole('button', { name: m.billing_buy_pack({ name: 'Credits', amount: pack }) }),
+      // 积分包按 key 显示当前语言的名称，不显示数据库名称
+      screen.getByRole('button', {
+        name: m.billing_buy_pack({ name: m.pricing_pack_single(), amount: pack }),
+      }),
     ).toBeTruthy()
     expect(checkoutCustomer).not.toHaveBeenCalled()
   },

@@ -74,5 +74,7 @@
   "billing_usage_ledger_detail": "内容",
   "billing_usage_ref_ai_message": "鑑定・AIチャット",
   "billing_usage_ref_ai_task": "画像・動画",
-  "billing_usage_ref_agent_turn": "AIアシスタント"
+  "billing_usage_ref_agent_turn": "AIアシスタント",
+  "billing_plan_name_plus": "プラス",
+  "billing_plan_name_premium": "プレミアム"
 }

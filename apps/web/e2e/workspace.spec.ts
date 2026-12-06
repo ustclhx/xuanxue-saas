@@ -100,7 +100,7 @@ test('workspace creation, invitation entry and personal switching obey tenancy f
   else
     await chooseOption(
       page.getByRole('combobox', { name: 'Switch workspace' }),
-      'Personal (personal)',
+      'Personal · Personal workspace',
     )
   await expect(page).toHaveURL(personalUrl)
   await expect(page.getByTestId('workspace-name')).toHaveText('Personal')
@@ -144,7 +144,7 @@ test('workspace creation, invitation entry and personal switching obey tenancy f
   await page.goto(teamSettings)
   await chooseOption(page.getByRole('combobox', { name: 'Role for Invited Member' }), 'Admin')
   await expect(
-    page.getByText(`Invited Member (invite-${key}@example.com) · admin`, { exact: true }),
+    page.getByText(`Invited Member (invite-${key}@example.com) · Admin`, { exact: true }),
   ).toBeVisible()
   await page.getByLabel('Invite email').fill(`revoke-${key}@example.com`)
   await page.getByRole('button', { name: 'Send invitation' }).click()
@@ -167,14 +167,14 @@ test('workspace creation, invitation entry and personal switching obey tenancy f
   expect(transferRequests).toBe(0)
   await page.reload()
   await expect(
-    page.getByText(`Invited Member (invite-${key}@example.com) · admin`, { exact: true }),
+    page.getByText(`Invited Member (invite-${key}@example.com) · Admin`, { exact: true }),
   ).toBeVisible()
   await transferButton.click()
   await transferDialog.getByRole('button', { name: 'Transfer ownership', exact: true }).click()
   await expect(transferDialog).toHaveCount(0)
   expect(transferRequests).toBe(1)
   await expect(
-    page.getByText(`Invited Member (invite-${key}@example.com) · owner`, { exact: true }),
+    page.getByText(`Invited Member (invite-${key}@example.com) · Owner`, { exact: true }),
   ).toBeVisible()
   await expect(page.getByRole('button', { name: 'Transfer ownership' })).toHaveCount(0)
   await page.context().clearCookies()

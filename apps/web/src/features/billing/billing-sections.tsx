@@ -17,6 +17,7 @@ import { useAppShellBarAvailable } from '../app-shell/bar.tsx'
 import type { DailyCreditsCheck } from '../credits/daily.server.ts'
 import { BillingCard } from './billing-skeleton.tsx'
 import { formatBillingDate } from './format.ts'
+import { planDisplayName } from './plan-name.ts'
 
 export { BillingCard, formatBillingDate }
 
@@ -175,18 +176,17 @@ export function SubscriptionStatusBadge({ status }: { status: SubscriptionStatus
 
 /** 未订阅时的订阅分区卡片 */
 /**
- * 当前权益套餐的显示名：优先权益自带的套餐名（已下架套餐不在目录中也能显示），
- * 再按目录 key 匹配；未落库的免费兜底显示本地化文案，不把权益 key 直接展示给用户。
+ * 当前权益套餐的显示名：登记过的套餐 key 显示本地化名称（plan-name.ts，含未落库的免费兜底）；
+ * 其余用权益自带的套餐名（已下架套餐不在目录中也能显示），再按目录 key 匹配。
  */
 export function entitlementPlanName(
-  entitlements: { key: string; name?: string | null },
+  entitlements: { key: string; name?: string | null | undefined },
   plans: readonly { key: string; name: string }[],
 ): string {
-  return (
-    entitlements.name ||
-    plans.find((plan) => plan.key === entitlements.key)?.name ||
-    (entitlements.key === 'free' ? m.billing_page_free_plan() : entitlements.key)
-  )
+  return planDisplayName({
+    key: entitlements.key,
+    name: entitlements.name || plans.find((plan) => plan.key === entitlements.key)?.name,
+  })
 }
 
 export function FreePlanCard({ action }: { action?: ReactNode }) {

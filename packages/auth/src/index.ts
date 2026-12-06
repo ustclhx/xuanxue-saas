@@ -53,9 +53,9 @@ export {
   ensurePersonalWorkspace,
   findPersonalWorkspace,
   PERSONAL_SLUG_PREFIX,
-  PERSONAL_WORKSPACE_NAME,
   personalSlug,
 } from './personal-workspace.ts'
+export { PERSONAL_WORKSPACE_NAME } from './personal-workspace-name.ts'
 export {
   AUTH_TURNSTILE_ACTIONS,
   type CheckTurnstileOptions,

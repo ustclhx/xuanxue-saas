@@ -11,5 +11,6 @@
   "billing_signup_blacklisted": "此電子郵件網域不符合領取註冊積分的條件。",
   "billing_signup_unverified": "請驗證電子郵件以領取註冊積分。",
   "billing_signup_unavailable": "目前無法領取註冊積分。",
-  "billing_signup_error": "無法領取註冊積分，請重試。"
+  "billing_signup_error": "無法領取註冊積分，請重試。",
+  "billing_signup_received": "註冊積分已入帳。"
 }

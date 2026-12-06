@@ -9,11 +9,14 @@ export function SignupBonusSection({
   verified,
   email,
   credits,
+  granted = false,
   reason = null,
 }: {
   email: string
   verified: boolean
   credits: number
+  /** 本账户已经领到注册赠送：显示「已到账」，不显示领取按钮 */
+  granted?: boolean
   /** 新账户拿不到注册赠送的原因：直接说明，不显示领取按钮 */
   reason?: SignupBonusReason | null
 }) {
@@ -22,14 +25,16 @@ export function SignupBonusSection({
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   if (credits <= 0) return null
-  if (reason)
+  if (granted || reason)
     return (
       <section className="rounded-xl border p-6">
         <h2 className="font-semibold">{m.billing_signup_title()}</h2>
         <p role="status">
-          {reason === 'blacklisted'
-            ? m.billing_signup_blacklisted()
-            : m.billing_signup_already_claimed()}
+          {granted
+            ? m.billing_signup_received()
+            : reason === 'blacklisted'
+              ? m.billing_signup_blacklisted()
+              : m.billing_signup_already_claimed()}
         </p>
       </section>
     )

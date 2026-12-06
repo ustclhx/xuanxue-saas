@@ -11,5 +11,6 @@
   "billing_signup_blacklisted": "Este dominio de correo no puede recibir créditos de bienvenida.",
   "billing_signup_unverified": "Verifica tu correo para recibir los créditos de bienvenida.",
   "billing_signup_unavailable": "Los créditos de bienvenida no están disponibles.",
-  "billing_signup_error": "No se pudieron reclamar los créditos de bienvenida. Inténtalo de nuevo."
+  "billing_signup_error": "No se pudieron reclamar los créditos de bienvenida. Inténtalo de nuevo.",
+  "billing_signup_received": "Ya recibiste tus créditos de bienvenida."
 }

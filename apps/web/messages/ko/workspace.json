@@ -39,5 +39,7 @@
   "workspace_transfer_confirm_title": "소유권을 이전하시겠습니까?",
   "workspace_transfer_confirm_description": "{name}에게 소유권을 이전하시겠습니까? 이전하면 관리자 역할로 변경됩니다.",
   "workspace_remove_confirm_title": "멤버를 삭제하시겠습니까?",
-  "workspace_remove_confirm_description": "이 워크스페이스에서 {name} 멤버를 삭제하시겠습니까? 삭제하면 이 워크스페이스에 접근할 수 없게 됩니다."
+  "workspace_remove_confirm_description": "이 워크스페이스에서 {name} 멤버를 삭제하시겠습니까? 삭제하면 이 워크스페이스에 접근할 수 없게 됩니다.",
+  "workspace_personal_name": "개인",
+  "workspace_switch_label": "워크스페이스 전환"
 }

@@ -38,14 +38,20 @@ export const getAccount = createServerFn({ method: 'GET' }).handler(async () => 
       },
       ...(await loadAccount(db, user, templateConfig)),
       supportEmail: supportEmail(templateConfig, getLocale()),
-      // 「版本 B」只送新用户：决策日前注册的账户不显示领取入口；新账户拿不到时直接写原因、不给领取按钮
+      // 「版本 B」只送新用户：决策日前注册的账户不显示领取入口；本账户已领到时显示「已到账」，
+      // 新账户拿不到时直接写原因，两者都不给领取按钮
       ...(await signupBonusState(db, user.id).then(
-        ({ credits, reason }) => ({ signupBonusCredits: credits, signupBonusReason: reason }),
+        ({ credits, granted, reason }) => ({
+          signupBonusCredits: credits,
+          signupBonusGranted: granted,
+          signupBonusReason: reason,
+        }),
         async (error: unknown) => {
           // 原因读取失败按原样显示领取入口
           log.warn('account.signup_bonus_reason_failed', { error })
           return {
             signupBonusCredits: (await signupBonusConfig(db, user.id)).signupBonusCredits,
+            signupBonusGranted: false,
             signupBonusReason: null,
           }
         },

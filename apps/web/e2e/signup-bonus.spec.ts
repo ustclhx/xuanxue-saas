@@ -43,13 +43,11 @@ test('signup credits require email verification and repeat claims grant only onc
     ).toBeVisible()
     await page.goto(await emailLink(email))
     await expect(page).toHaveURL(/\/account\/?$/)
+    // 验证时已经发放：账户页显示「已到账」，不再给领取按钮
+    await expect(page.getByText('You’ve received your signup credits.')).toBeVisible()
     await expect(
       page.getByRole('button', { name: 'Claim signup credits', exact: true }),
-    ).toBeVisible()
-    await page.getByRole('button', { name: 'Claim signup credits', exact: true }).click()
-    await expect(
-      page.getByText('This email has already received its signup credits.'),
-    ).toBeVisible()
+    ).toHaveCount(0)
     const grants =
       await sql`select amount from credit_grant where workspace_id=${account.id} and source='signup'`
     expect(grants).toEqual([{ amount: templateConfig.billing.signupBonusCredits }])

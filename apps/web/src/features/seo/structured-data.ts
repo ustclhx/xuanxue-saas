@@ -1,6 +1,7 @@
 import { toMajor } from '@xuanxue/billing/currency'
 import { brandName, type SiteId, siteBrandName } from '@xuanxue/config'
 import { templateConfig } from '../../server/template-config.ts'
+import { planDisplayName } from '../billing/plan-name.ts'
 import type { PricingCatalog } from '../marketing/pricing-data.ts'
 import type { SeoPage } from './metadata.ts'
 import {
@@ -73,7 +74,7 @@ export function pricingData(
       {
         '@context': context,
         '@type': 'Product',
-        name: plan.name,
+        name: planDisplayName(plan),
         description: `${plan.credits} credits`,
         productID: plan.key,
         brand: {

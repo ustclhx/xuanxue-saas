@@ -4,6 +4,7 @@ import { templateConfig } from '../../server/template-config.ts'
 import { DailyCreditsNotice } from '../credits/daily-notice.tsx'
 import { NotificationBell } from '../notifications/bell.tsx'
 import { type WorkspacePage, WorkspaceSwitcher } from '../workspace/components.tsx'
+import { workspaceDisplayName, workspaceRoleLabel } from '../workspace/display.ts'
 import type { AppNavItem } from './nav.ts'
 import { resolveAppNav, TEMPLATE_NAV_IDS } from './registry.ts'
 
@@ -41,12 +42,12 @@ export function TopbarLayout({ page }: { page: WorkspacePage }) {
         <div className="flex items-center justify-between gap-4">
           {/* 一页只有一个 h1（页面自己的标题），空间名只是普通文字 */}
           <p data-testid="workspace-name" className="font-semibold text-title">
-            {page.workspace.name}
+            {workspaceDisplayName(page.workspace)}
           </p>
           <NotificationBell />
         </div>
         <p>{page.workspace.isPersonal ? m.app_personal_workspace() : m.app_team_workspace()}</p>
-        <p>{m.app_role({ role: page.role })}</p>
+        <p>{m.app_role({ role: workspaceRoleLabel(page.role) })}</p>
         <p data-testid="current-user">
           {page.user.name} ({page.user.email})
         </p>

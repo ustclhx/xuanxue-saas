@@ -34,6 +34,7 @@ import { NotificationBell } from '../notifications/bell.tsx'
 import { ThemeToggle } from '../theme/theme-toggle.tsx'
 import { activateWorkspace } from '../workspace/client.ts'
 import type { WorkspacePage } from '../workspace/components.tsx'
+import { workspaceDisplayName } from '../workspace/display.ts'
 import { AppShellBarContext } from './bar.tsx'
 import type { AppNavGroup, AppNavGroupId, AppNavItem } from './nav.ts'
 import { activeAppNavId, resolveAppNav } from './registry.ts'
@@ -193,7 +194,11 @@ export function SidebarLayout({
               >
                 <span ref={setTitleSlot} className="peer contents" />
                 <span className="truncate peer-[:not(:empty)]:hidden" data-testid="app-page-title">
-                  {pageTitle ? pageTitle() : activeItem ? activeItem.label() : page.workspace.name}
+                  {pageTitle
+                    ? pageTitle()
+                    : activeItem
+                      ? activeItem.label()
+                      : workspaceDisplayName(page.workspace)}
                 </span>
               </h1>
             )}
@@ -302,6 +307,7 @@ const ENTRY_BUTTON = `${ENTRY_BLOCK} outline-none transition-colors hover:bg-hov
 function WorkspaceEntry({ page }: { page: WorkspacePage }) {
   const [error, setError] = useState('')
   const { workspace } = page
+  const name = workspaceDisplayName(workspace)
   // 空间类型单独成段，便于读屏与测试按完整文字定位
   const caption = workspace.isPersonal ? (
     m.app_personal_workspace()
@@ -314,7 +320,7 @@ function WorkspaceEntry({ page }: { page: WorkspacePage }) {
   )
   const badge = (
     <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-active font-semibold text-caption">
-      {initial(workspace.name)}
+      {initial(name)}
     </span>
   )
   // 单空间（未开启团队）时只展示当前空间；开启后可在菜单中切换
@@ -322,11 +328,11 @@ function WorkspaceEntry({ page }: { page: WorkspacePage }) {
     return (
       <div className={ENTRY_BLOCK}>
         {badge}
-        <EntryText title={workspace.name} caption={caption} testId="workspace-name" />
+        <EntryText title={name} caption={caption} testId="workspace-name" />
       </div>
     )
   }
-  const label = m.app_shell_change_workspace({ name: workspace.name })
+  const label = m.app_shell_change_workspace({ name })
   return (
     <>
       <DropdownMenu>
@@ -334,7 +340,7 @@ function WorkspaceEntry({ page }: { page: WorkspacePage }) {
           render={
             <button type="button" aria-label={label} className={ENTRY_BUTTON}>
               {badge}
-              <EntryText title={workspace.name} caption={caption} testId="workspace-name" />
+              <EntryText title={name} caption={caption} testId="workspace-name" />
               <ChevronsUpDown
                 size={16}
                 aria-hidden="true"
@@ -352,7 +358,9 @@ function WorkspaceEntry({ page }: { page: WorkspacePage }) {
               key={space.id}
               index={index}
               label={
-                space.isPersonal ? `${space.name} · ${m.app_personal_workspace()}` : space.name
+                space.isPersonal
+                  ? `${workspaceDisplayName(space)} · ${m.app_personal_workspace()}`
+                  : space.name
               }
               checked={space.id === workspace.id}
               onSelect={() => {

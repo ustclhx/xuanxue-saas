@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router'
 import type { MouseEvent } from 'react'
 import { m } from '../../paraglide/messages.js'
 import { getLocale, localizeHref } from '../../paraglide/runtime.js'
+import { hasDefaultPersonalName } from '../workspace/personal-name.ts'
 import { useViewer } from '../workspace/viewer-store.ts'
 import { closeHeaderMenu, HeaderMenu, headerMenuItem, UserIcon } from './header-menu.tsx'
 
@@ -65,10 +66,17 @@ export function AccountMenu() {
           onClick={(event) => closeHeaderMenu(event.currentTarget)}
           className={headerMenuItem}
         >
-          <span>{space.name}</span>
-          {space.isPersonal ? (
-            <span className="text-caption text-ink-subtle">{m.app_personal_workspace()}</span>
-          ) : null}
+          {/* 默认名称的个人空间只显示「个人空间」，不另带新文案进首页包（personal-name.ts） */}
+          {hasDefaultPersonalName(space) ? (
+            <span>{m.app_personal_workspace()}</span>
+          ) : (
+            <>
+              <span>{space.name}</span>
+              {space.isPersonal ? (
+                <span className="text-caption text-ink-subtle">{m.app_personal_workspace()}</span>
+              ) : null}
+            </>
+          )}
         </Link>
       ))}
     </HeaderMenu>

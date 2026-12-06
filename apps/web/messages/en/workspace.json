@@ -18,9 +18,9 @@
   "workspace_option_admin": "Admin",
   "workspace_send_invitation": "Send invitation",
   "workspace_members": "Members",
-  "workspace_role_owner": "owner",
-  "workspace_role_admin": "admin",
-  "workspace_role_member": "member",
+  "workspace_role_owner": "Owner",
+  "workspace_role_admin": "Admin",
+  "workspace_role_member": "Member",
   "workspace_member_role": "Role for {name}",
   "workspace_remove_confirm": "Remove {name} from this workspace?",
   "workspace_remove": "Remove",
@@ -39,5 +39,7 @@
   "workspace_transfer_confirm_title": "Transfer ownership?",
   "workspace_transfer_confirm_description": "Transfer ownership to {name}? You will become an admin.",
   "workspace_remove_confirm_title": "Remove member?",
-  "workspace_remove_confirm_description": "Remove {name} from this workspace? They will lose access to this workspace."
+  "workspace_remove_confirm_description": "Remove {name} from this workspace? They will lose access to this workspace.",
+  "workspace_personal_name": "Personal",
+  "workspace_switch_label": "Switch workspace"
 }
