@@ -41,13 +41,16 @@ async function hydrationErrors(page: Page, url: string): Promise<string[]> {
   })
   const response = await page.goto(url, { waitUntil: 'load' })
   expect(response?.status(), url).toBe(200)
-  // 水合完成：<main> 挂上 React 节点；之后再留一点时间给恢复性错误上报
+  // 水合完成：<main> 挂上 React 节点；之后再留一点时间给恢复性错误上报。
+  // 冒烟里第一个访问东方站的用例要等 dev 服务器首次编译该页的模块（CI 超过默认 5 秒），放宽到 30 秒
   await expect
-    .poll(() =>
-      page.evaluate(() => {
-        const main = document.querySelector('main')
-        return !!main && Object.keys(main).some((key) => key.startsWith('__reactFiber'))
-      }),
+    .poll(
+      () =>
+        page.evaluate(() => {
+          const main = document.querySelector('main')
+          return !!main && Object.keys(main).some((key) => key.startsWith('__reactFiber'))
+        }),
+      { timeout: 30_000 },
     )
     .toBe(true)
   await page.waitForTimeout(500)
