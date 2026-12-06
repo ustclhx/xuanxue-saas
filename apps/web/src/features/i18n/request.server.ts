@@ -49,7 +49,7 @@ export function localizeRequest(
         // 账号语言曾被同步到本站）时不能沿用，否则 `/app` 的登录跳转会生成 `/zh-hans/login` 这类
         // 本站不存在的地址。改用本站回退语言并更正 Cookie。
         const current = readCookie(request.headers.get('cookie') ?? '', cookieName)
-        if (current !== undefined && !ownsLocale(current, request))
+        if (current !== undefined && !ownsLocale(current, new URL(request.url).host))
           locale = accountLocale(undefined, request)
       }
     }
@@ -83,7 +83,7 @@ export function localizeRequest(
  */
 function accountLocale(saved: string | null | undefined, request: Request): Locale {
   const site = resolveSite(new URL(request.url).host, templateConfig)
-  if (isLocale(saved) && ownsLocale(saved, request)) return saved
+  if (isLocale(saved) && ownsLocale(saved, new URL(request.url).host)) return saved
   if (site.id === 'east') {
     const east = eastDefaultLocale(templateConfig)
     if (isLocale(east)) return east
@@ -96,8 +96,7 @@ function accountLocale(saved: string | null | undefined, request: Request): Loca
  * 语言属于请求 Host 对应的站点；未登记的 Host 接受全部已配置语言。
  * 正式域名上未发布的语言（rollout.ts）不作为应用区语言。
  */
-function ownsLocale(locale: string, request: Request): boolean {
-  const { host } = new URL(request.url)
+export function ownsLocale(locale: string, host: string): locale is Locale {
   const site = resolveSite(host, templateConfig)
   const own: readonly string[] = templateConfig.sites[site.id].locales
   return (

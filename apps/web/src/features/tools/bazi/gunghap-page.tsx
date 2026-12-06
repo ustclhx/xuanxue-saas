@@ -26,6 +26,7 @@ import { ResultBlock } from '../result-block.tsx'
 import { toolHref } from '../tool-href.ts'
 import { type ToolLink, ToolLinks } from '../tool-links.tsx'
 import { ToolPage } from '../tool-page.tsx'
+import { useShareFragment } from '../use-share-fragment.ts'
 import { BirthFields } from './birth-fields.tsx'
 import {
   BIRTH_STORAGE_KEY,
@@ -58,13 +59,7 @@ import {
 import { loadBazi } from './engine.ts'
 import { BRANCH_HANZI, ganzhi, STEM_HANZI } from './glyphs.ts'
 import { ELEMENT_LABEL } from './labels.ts'
-import {
-  inputIssuesOf,
-  scrollToResult,
-  type ToolState,
-  useBirthValues,
-  useShareFragment,
-} from './use-birth-tool.ts'
+import { inputIssuesOf, scrollToResult, type ToolState, useBirthValues } from './use-birth-tool.ts'
 
 /** 合盘工具的语言：东方站各语言与东方站根路径英文（content-growth-v2-tools 决策 2） */
 export type CompatLocale = EastLocale | 'en'

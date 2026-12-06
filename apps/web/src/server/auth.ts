@@ -4,6 +4,7 @@ import { grantDailyCredits } from '@xuanxue/credits'
 import type { Database } from '@xuanxue/db'
 import { log } from '@xuanxue/shared/log'
 import { signupBonusConfig } from '../features/billing/signup-eligibility.ts'
+import { signupLocale } from '../features/i18n/signup-locale.server.ts'
 import { templateConfig } from './template-config.ts'
 import { resolveWorkspaceMaxSeats } from './workspace-data.ts'
 
@@ -13,6 +14,7 @@ export function createWebAuth(config: AuthEnv, db: Database, deps: Omit<CreateAu
     ...deps,
     config: templateConfig,
     resolveMaxSeats: deps.resolveMaxSeats ?? resolveWorkspaceMaxSeats,
+    signupLocale,
     onEmailVerified:
       deps.onEmailVerified ??
       (async (user) => {

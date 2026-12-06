@@ -42,6 +42,14 @@ export interface CreateAuthDeps {
   /** 可信运行时入口解析的本请求 IP。 */
   readonly clientIp?: string | null | undefined
   readonly beforeUserCreate?: (user: { readonly email: string }, headers?: Headers) => Promise<void>
+  /**
+   * 新账号的语言：注册时没有带语言的，按发起注册的页面取（实现方校验属于本站）；返回 undefined 不写。
+   * 只在建账号时写一次，之后用户在账户设置中改的语言不受影响。后台代建账号不调用。
+   */
+  readonly signupLocale?: (
+    requestUrl: string | undefined,
+    headers?: Headers,
+  ) => Promise<string | undefined>
   /** 注册提交后调用；headers 缺失表示非浏览器请求。实现方自行兜底，抛错只记日志不影响注册。 */
   readonly onUserSignedUp?: (user: { readonly id: string }, headers?: Headers) => Promise<void>
   readonly deletionSteps?: readonly DeletionStep[]
@@ -122,12 +130,21 @@ export function createAuth(env: AuthEnv, db: Database, deps: CreateAuthDeps) {
       ...workspaceHooks,
       user: {
         create: {
-          ...(deps.beforeUserCreate && {
+          ...((deps.beforeUserCreate || deps.signupLocale) && {
             before: async (
-              user: { email: string },
-              context: { headers?: Headers | undefined; request?: Request | undefined } | null,
+              user: { email: string; locale?: string | null | undefined },
+              context: {
+                headers?: Headers | undefined
+                request?: Request | undefined
+                path?: string | undefined
+              } | null,
             ) => {
-              await deps.beforeUserCreate?.(user, context?.request?.headers ?? context?.headers)
+              const headers = context?.request?.headers ?? context?.headers
+              await deps.beforeUserCreate?.(user, headers)
+              // 后台代建账号带的是管理员的页面与 Cookie，不能当作被创建用户的入口语言
+              if (!deps.signupLocale || user.locale || context?.path?.startsWith('/admin/')) return
+              const locale = await deps.signupLocale(context?.request?.url, headers)
+              if (locale) return { data: { ...user, locale } }
             },
           }),
           after: async (user, context) => {

@@ -107,6 +107,45 @@ describe('资料、语言与时区', () => {
   })
 })
 
+describe('注册时记下入口语言', () => {
+  it('没有带语言的注册按 signupLocale 写入账号语言，收到请求地址与 Referer', async () => {
+    const calls: [string | undefined, string | null | undefined][] = []
+    const s = setup({
+      signupLocale: async (url, headers) => {
+        calls.push([url, headers?.get('referer')])
+        return 'ko'
+      },
+    })
+    const address = users.email('signup-locale')
+    const res = await s.post('/sign-up/email', signUpBody(address), {
+      referer: `${APP_URL}/ko/register`,
+    })
+    expect(res.status).toBe(200)
+    const { user } = (await res.json()) as { user: { id: string } }
+    expect((await userRow(s, user.id))?.locale).toBe('ko')
+    expect(calls).toEqual([[`${APP_URL}/api/auth/sign-up/email`, `${APP_URL}/ko/register`]])
+  })
+
+  it('注册请求自带语言时不覆盖；signupLocale 没有结果时保持空', async () => {
+    const s = setup({
+      signupLocale: async (url) => (url?.includes('sign-up') ? 'ko' : undefined),
+    })
+    const explicit = await s.post('/sign-up/email', {
+      ...signUpBody(users.email('signup-locale-explicit')),
+      locale: 'en',
+    })
+    expect(explicit.status).toBe(200)
+    const a = (await explicit.json()) as { user: { id: string } }
+    expect((await userRow(s, a.user.id))?.locale).toBe('en')
+
+    const none = setup({ signupLocale: async () => undefined })
+    const res = await none.post('/sign-up/email', signUpBody(users.email('signup-locale-none')))
+    expect(res.status).toBe(200)
+    const b = (await res.json()) as { user: { id: string } }
+    expect((await userRow(none, b.user.id))?.locale).toBeNull()
+  })
+})
+
 describe('修改密码后其他会话失效', () => {
   it('敏感操作立即被拒，普通页面在 Cookie 缓存时长内失效；当前会话不受影响', async () => {
     const s = setup()

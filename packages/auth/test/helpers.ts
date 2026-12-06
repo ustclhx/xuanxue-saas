@@ -9,7 +9,7 @@ import {
 } from '@xuanxue/platform/cloudflare'
 import { newId } from '@xuanxue/shared'
 import { onTestFinished, vi } from 'vitest'
-import { type AuthEmail, type AuthEnv, createAuth } from '../src/index.ts'
+import { type AuthEmail, type AuthEnv, type CreateAuthDeps, createAuth } from '../src/index.ts'
 import { TURNSTILE_SITEVERIFY_URL, TURNSTILE_TOKEN_HEADER } from '../src/protection.ts'
 
 // 集成测试共用：在 workerd 中经 Hyperdrive 连接本地 PG；OAuth 凭据为假值，邮件发送为记录调用的假实现，
@@ -139,6 +139,7 @@ export interface SetupOptions {
   readonly site?: SiteId
   /** siteverify 超时（默认 8 s）；超时用例取很小的值 */
   readonly turnstileTimeoutMs?: number
+  readonly signupLocale?: CreateAuthDeps['signupLocale']
 }
 
 /**
@@ -180,6 +181,7 @@ export function setup(options: SetupOptions = {}) {
       config: defineTemplateConfig({ app, ...options.config }),
       resolveMaxSeats: async () => options.maxSeats ?? null,
       turnstileTimeoutMs: options.turnstileTimeoutMs,
+      ...(options.signupLocale && { signupLocale: options.signupLocale }),
       sendEmail: async (message) => {
         sent.push(message)
       },

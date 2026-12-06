@@ -19,7 +19,7 @@ import {
   PlaceCombobox,
   type PlaceOption,
 } from '@xuanxue/ui/project'
-import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useId, useMemo, useRef, useState } from 'react'
 import { MarketingShell } from '../../marketing/marketing-shell.tsx'
 import { RichContent } from '../../marketing/rich-content.tsx'
 import { NATAL_READING_LOCALES } from '../../readings/release.ts'
@@ -28,9 +28,10 @@ import type { PageLink } from '../../seo/page-links.ts'
 import { Breadcrumb } from '../../tools/breadcrumb.tsx'
 import { DateField, TimeField } from '../../tools/date-field.tsx'
 import { CheckboxField, ChoiceGroup, SubmitButton, ToolForm } from '../../tools/form.tsx'
-import { readShareFragment, type ShareInput } from '../../tools/share.ts'
+import type { ShareInput } from '../../tools/share.ts'
 import { toolHref } from '../../tools/tool-href.ts'
 import { ToolPage } from '../../tools/tool-page.tsx'
+import { useShareFragment } from '../../tools/use-share-fragment.ts'
 import {
   aspectName,
   aspectReading,
@@ -327,12 +328,8 @@ export function NatalPage({ payload }: { payload: NatalPayload }) {
       void run({ ...last.state, house }, last.place)
   }
 
-  // 打开分享链接（`#r=`）时恢复输入并直接出结果；只在挂载时读取一次
-  const runRef = useRef(run)
-  runRef.current = run
-  useEffect(() => {
-    const shared = readShareFragment(window.location.hash)
-    if (!shared) return
+  // 打开分享链接（`#r=`）时恢复输入并直接出结果（useShareFragment：挂载时与只改片段时）
+  useShareFragment((shared) => {
     const place = placeFromShare(shared)
     const date = typeof shared.date === 'string' ? shared.date : ''
     const time = typeof shared.time === 'string' ? shared.time : ''
@@ -345,8 +342,8 @@ export function NatalPage({ payload }: { payload: NatalPayload }) {
     setForm(state)
     setFormKey((key) => key + 1)
     if (place) setSelected({ value: 'shared', place, label: place.label })
-    void runRef.current(state, place)
-  }, [])
+    void run(state, place)
+  })
 
   const zoneHint = useMemo(() => {
     if (!selected) return undefined

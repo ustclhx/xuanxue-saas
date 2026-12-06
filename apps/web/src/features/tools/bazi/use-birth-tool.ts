@@ -1,6 +1,6 @@
 import type { BirthInput, InputIssue } from '@xuanxue/bazi'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { readShareFragment, type ShareInput } from '../share.ts'
+import { useShareFragment } from '../use-share-fragment.ts'
 import {
   BIRTH_STORAGE_KEY,
   type BirthFormValues,
@@ -74,17 +74,6 @@ export function useBirthValues(
     [restore, storageKey],
   )
   return { values, formKey, defaults, restore, update, loadStored, fill }
-}
-
-/** 打开分享链接（`#r=`）时读取输入；只在挂载时读取一次 */
-export function useShareFragment(onShared: (shared: ShareInput) => void, onNone: () => void) {
-  const handlers = useRef({ onShared, onNone })
-  handlers.current = { onShared, onNone }
-  useEffect(() => {
-    const shared = readShareFragment(window.location.hash)
-    if (shared) handlers.current.onShared(shared)
-    else handlers.current.onNone()
-  }, [])
 }
 
 /** 提交后把结果区滚到视口（手机上结果在表单下方）；减少动态效果时直接跳转 */
