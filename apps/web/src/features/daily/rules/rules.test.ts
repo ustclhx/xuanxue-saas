@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { TEN_GODS } from '@xuanxue/bazi'
 import { describe, expect, it } from 'vitest'
 import { EN_RULES } from './en.ts'
+import { JA_RULES } from './ja.ts'
 import { KO_RULES } from './ko.ts'
 import { DAILY_COPY_VERSION, DAILY_NUMBERS, type EastRules, HIDDEN_TABOOS } from './types.ts'
 import { ZH_HANS_RULES } from './zh-Hans.ts'
@@ -22,10 +23,12 @@ const BLOCKLIST = [
   // 确定性预测
   /一定會|一定会|必定|必然|保證|保证/,
   /반드시|틀림없이|보장/,
+  /必ず|絶対に|間違いなく|運命が決まる|厄日|凶|吉/,
   /\b(will happen|guarantee[sd]?|certainly will|destined)\b/i,
   // 医疗、投资、法律
   /投資|投资|股票|基金|診斷|诊断|治療|治疗|藥物|药物|官司|訴訟|诉讼/,
   /투자|주식|진단|치료|약물|소송/,
+  /株式|診断|治療|薬|裁判|訴え/,
   /\b(invest|stocks?|diagnos\w*|cure|medication|lawsuit|sue)\b/i,
 ]
 
@@ -43,7 +46,7 @@ function eastTexts(rules: EastRules): string[] {
   ]
 }
 
-const EAST = [ZH_HANT_RULES, ZH_HANS_RULES, KO_RULES]
+const EAST = [ZH_HANT_RULES, ZH_HANS_RULES, KO_RULES, JA_RULES]
 
 describe('东方站规则文案', () => {
   it.each(EAST)(
@@ -69,6 +72,8 @@ describe('东方站规则文案', () => {
     expect(ZH_HANS_RULES.taboo[113]).toBe('移徙')
     expect(ZH_HANT_RULES.taboo[46]).toBe('動土')
     expect(KO_RULES.taboo[113]).toBe('이사')
+    expect(JA_RULES.taboo[113]).toBe('引っ越し')
+    expect(JA_RULES.taboo[46]).toBe('着工')
   })
 })
 

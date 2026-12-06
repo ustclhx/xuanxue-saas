@@ -8,7 +8,7 @@ import type { EastV1Locale } from '../../i18n/locales.ts'
  * 不写吉凶断语，不预测具体事件或月日，不给医疗、投资、法律方面的确定性建议，不提 AI。
  * 同一类事实准备多条，按日期确定性轮换（copy.ts）。文案改动时递增 DAILY_COPY_VERSION。
  */
-export const DAILY_COPY_VERSION = '1.1.0'
+export const DAILY_COPY_VERSION = '1.2.0'
 
 export interface DailyTip {
   /** 主题：一句话概括今天的气氛 */
@@ -19,9 +19,9 @@ export interface DailyTip {
   readonly caution: string
 }
 
-/** 东方站（繁中、简中、韩语）：十神提示、地支关系、建除与宜忌词条 */
+/** 东方站（繁中、简中、韩语，以及只有应用区面板的日语）：十神提示、地支关系、建除与宜忌词条 */
 export interface EastRules {
-  readonly locale: EastV1Locale
+  readonly locale: EastV1Locale | 'ja'
   /** 今日日干相对日主的十神，每个十神至少 3 条 */
   readonly tenGod: Readonly<Record<TenGod, readonly DailyTip[]>>
   /** 十神的一句话关键词（日主选择区块的副标题） */

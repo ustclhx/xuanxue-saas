@@ -7,7 +7,7 @@ import {
   tabooNames,
   tenGodTip,
 } from './copy.ts'
-import type { DailyLocale } from './date.ts'
+import type { PanelLocale } from './date.ts'
 import type {
   EastDayFacts,
   EastPersonalFacts,
@@ -59,7 +59,7 @@ export type TodayPanelData =
   | {
       readonly state: 'ok'
       readonly site: 'east'
-      readonly locale: DailyLocale
+      readonly locale: PanelLocale
       readonly date: string
       readonly profiles: readonly TodayProfileOption[]
       readonly selectedId: string
@@ -74,7 +74,7 @@ export type TodayPanelData =
   | {
       readonly state: 'ok'
       readonly site: 'west'
-      readonly locale: DailyLocale
+      readonly locale: PanelLocale
       readonly date: string
       readonly profiles: readonly TodayProfileOption[]
       readonly selectedId: string
@@ -116,6 +116,7 @@ export function westPanelCopy(
 export async function loadEastRules(locale: string): Promise<EastRules> {
   if (locale === 'zh-Hans') return (await import('./rules/zh-Hans.ts')).ZH_HANS_RULES
   if (locale === 'ko') return (await import('./rules/ko.ts')).KO_RULES
+  if (locale === 'ja') return (await import('./rules/ja.ts')).JA_RULES
   return (await import('./rules/zh-Hant.ts')).ZH_HANT_RULES
 }
 

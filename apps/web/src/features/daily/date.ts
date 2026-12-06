@@ -2,6 +2,7 @@
  * 每日运势的「今日」（add-birth-profiles-daily-horoscope design D8）。
  *
  * - 服务端与缓存按站点语言的参考时区确定参考日期：繁简中文 UTC+8，韩语 UTC+9，英语 America/New_York；
+ *   日语只有应用区的今日面板（没有公开每日页），参考时区为 Asia/Tokyo；
  * - 浏览器水合后用访客本地日期校正，不同则在本地重算；
  * - 日界一律采用民用 00:00，不以 23:00 子初换日。
  *
@@ -14,7 +15,10 @@ export interface CivilDate {
   readonly day: number
 }
 
-/** 参考时区；繁简中文都用 UTC+8（台北与北京同为 UTC+8 且无夏令时） */
+/**
+ * 有公开每日页的语言与参考时区；繁简中文都用 UTC+8（台北与北京同为 UTC+8 且无夏令时）。
+ * 公开页路径、站点地图与 hreflang 都以这份清单为准（routes.ts 的 DAILY_PATHS 必须逐项对应）。
+ */
 export const DAILY_TIME_ZONES = {
   'zh-Hant': 'Asia/Taipei',
   'zh-Hans': 'Asia/Taipei',
@@ -26,6 +30,18 @@ export type DailyLocale = keyof typeof DAILY_TIME_ZONES
 
 export function isDailyLocale(locale: string): locale is DailyLocale {
   return Object.hasOwn(DAILY_TIME_ZONES, locale)
+}
+
+/**
+ * 应用区今日面板的语言：公开每日页的语言之外，日语只在应用区提供面板。
+ * 加进这里不会开放公开页；公开页由 DAILY_TIME_ZONES 与 DAILY_PATHS 决定。
+ */
+export const PANEL_TIME_ZONES = { ...DAILY_TIME_ZONES, ja: 'Asia/Tokyo' } as const
+
+export type PanelLocale = keyof typeof PANEL_TIME_ZONES
+
+export function isPanelLocale(locale: string): locale is PanelLocale {
+  return Object.hasOwn(PANEL_TIME_ZONES, locale)
 }
 
 const formatters = new Map<string, Intl.DateTimeFormat>()
@@ -58,9 +74,9 @@ export function dateInZone(now: Date, timeZone: string): CivilDate {
   return { year, month, day }
 }
 
-/** 站点语言的参考日期 */
-export function referenceDate(locale: DailyLocale, now = new Date()): CivilDate {
-  return dateInZone(now, DAILY_TIME_ZONES[locale])
+/** 站点语言的参考日期（公开每日页与应用区今日面板共用） */
+export function referenceDate(locale: PanelLocale, now = new Date()): CivilDate {
+  return dateInZone(now, PANEL_TIME_ZONES[locale])
 }
 
 /** 距参考时区当日结束（下一个 00:00）的秒数，至少 1 秒 */

@@ -6,7 +6,7 @@ import { listProfiles, type ProfileContext } from '../profiles/service.ts'
 import { defaultBirthValues, toShareInput } from '../tools/bazi/birth-form-state.ts'
 import { encodeShareInput, SHARE_PARAM } from '../tools/share.ts'
 import { mainToolHref, toolHref } from '../tools/tool-href.ts'
-import { type CivilDate, type DailyLocale, dateKey } from './date.ts'
+import { type CivilDate, dateKey, type PanelLocale } from './date.ts'
 import {
   eastDayFacts,
   eastPersonalFacts,
@@ -88,7 +88,7 @@ export function selectProfile(
 
 export async function computeTodayPanel(
   profiles: readonly BirthProfile[],
-  input: { site: SiteId; locale: DailyLocale; date: CivilDate; profileId?: string | undefined },
+  input: { site: SiteId; locale: PanelLocale; date: CivilDate; profileId?: string | undefined },
 ): Promise<TodayPanelData> {
   const date = dateKey(input.date)
   const selected = selectProfile(profiles, input.profileId)
@@ -157,7 +157,7 @@ export async function computeTodayPanel(
 /** 读取当前用户的档案（一次查询）并计算面板 */
 export async function loadTodayPanel(
   ctx: ProfileContext,
-  input: { site: SiteId; locale: DailyLocale; date: CivilDate; profileId?: string | undefined },
+  input: { site: SiteId; locale: PanelLocale; date: CivilDate; profileId?: string | undefined },
 ): Promise<TodayPanelData> {
   return computeTodayPanel(await listProfiles(ctx), input)
 }
