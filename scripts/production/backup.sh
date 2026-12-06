@@ -1,5 +1,5 @@
 #!/bin/bash
-# 生产逻辑备份（add-cloud-production-neon 4.1）：PG17 pg_dump（自定义格式）→ age 加密 → R2。
+# 生产逻辑备份（add-cloud-production-neon 4.1）：与生产同大版本的 pg_dump（自定义格式）→ age 加密 → R2。
 # 明文 dump 不落盘；连接串与密钥只经环境变量传入，不出现在命令参数或输出中。
 # 必需环境变量：BACKUP_DATABASE_URL、BACKUP_AGE_RECIPIENT；上传时另需
 #   R2_ACCOUNT_ID、R2_ACCESS_KEY_ID、R2_SECRET_ACCESS_KEY、BACKUP_BUCKET。
@@ -10,7 +10,17 @@ set -euo pipefail
 : "${BACKUP_AGE_RECIPIENT:?BACKUP_AGE_RECIPIENT is required}"
 case "$BACKUP_AGE_RECIPIENT" in age1*) ;; *) echo "BACKUP_AGE_RECIPIENT is not an age public key" >&2; exit 1 ;; esac
 
-PG_IMAGE=${BACKUP_PG_IMAGE:-postgres:17}
+# pg_dump 不能导出比自己新的服务端：先按生产实际的 server_version_num 选同大版本的镜像（psql 连更新的服务端只读查询没问题）
+if [ -z "${BACKUP_PG_IMAGE:-}" ]; then
+  version_num=$(docker run --rm --network host -e BACKUP_DATABASE_URL postgres:17 \
+    sh -c 'exec psql -X -qAt --dbname="$BACKUP_DATABASE_URL" -c "SHOW server_version_num"')
+  case "$version_num" in
+    [1-9][0-9][0-9][0-9][0-9][0-9]) ;;
+    *) echo "cannot read server_version_num from the backup source" >&2; exit 1 ;;
+  esac
+  BACKUP_PG_IMAGE="postgres:$((version_num / 10000))"
+fi
+PG_IMAGE=$BACKUP_PG_IMAGE
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
 key="neon/xuanxue_production/$(date -u +%Y/%m/%d)/xuanxue_production-$stamp.dump.age"
 out=${BACKUP_OUTPUT:-${RUNNER_TEMP:-/tmp}/xuanxue_production-$stamp.dump.age}

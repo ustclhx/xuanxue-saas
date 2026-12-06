@@ -23,7 +23,8 @@ neonctl branches create --project-id <project-id> \
 取临时分支的 readonly 非 pooled 连接串（`neonctl connection-string restore-drill-<YYYYMMDD> --project-id <project-id> --database-name xuanxue_production --role-name readonly`），只放进环境变量，运行校验：
 
 ```sh
-RESTORE_DATABASE_URL=<只在环境变量中> node scripts/production/verify-restore.mjs --roles
+RESTORE_DATABASE_URL=<只在环境变量中> SOURCE_DATABASE_URL=<生产 readonly，只在环境变量中> \
+  node scripts/production/verify-restore.mjs --roles
 ```
 
 `--roles` 额外核对三角色仍受限（时间点分支保留集群角色）。演练结束：`neonctl branches delete restore-drill-<YYYYMMDD> --project-id <project-id>`。
@@ -35,7 +36,7 @@ RESTORE_DATABASE_URL=<只在环境变量中> node scripts/production/verify-rest
 前提：age 私钥（开发机 `~/.config/xuanxue/production-backup.agekey` 或离线副本）、R2 读取凭据。
 
 1. 列出并下载目标备份（对象键 `neon/xuanxue_production/YYYY/MM/DD/xuanxue_production-<UTC>.dump.age`），核对对象元数据 `sha256` 与本地 `shasum -a 256` 一致。
-2. 恢复到临时目标：本地 Docker PG 17（`xuanxue-pg`）中新建临时库，或新建一个空的 Neon 临时分支 / 数据库。不要恢复到 `xuanxue_dev` 或生产 `main`。
+2. 恢复到临时目标：与生产同大版本或更新的本地临时 PG 容器（生产大版本以 `SHOW server_version_num` 为准；本地开发用的 `xuanxue-pg` 是 PG 17，生产更新时不能直接用），或新建一个空的 Neon 临时分支 / 数据库。不要恢复到 `xuanxue_dev` 或生产 `main`。
 
    ```sh
    docker exec xuanxue-pg psql -U postgres -qAt -c "CREATE DATABASE restore_drill"
@@ -49,6 +50,7 @@ RESTORE_DATABASE_URL=<只在环境变量中> node scripts/production/verify-rest
 
    ```sh
    RESTORE_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/restore_drill \
+     SOURCE_DATABASE_URL=<生产 readonly，只在环境变量中> \
      PSQL=/opt/homebrew/opt/libpq/bin/psql node scripts/production/verify-restore.mjs
    ```
 
@@ -58,7 +60,7 @@ RESTORE_DATABASE_URL=<只在环境变量中> node scripts/production/verify-rest
 
 `scripts/production/verify-restore.mjs` 在只读事务中逐项输出 `{"check","ok"}`，任一失败退出码为 1：
 
-- `pg17`：服务端为 PostgreSQL 17。
+- `source_version`、`server_version`：从生产只读读取实际大版本，恢复目标不得低于它（不写死版本号）。
 - `migrations`：`drizzle.__drizzle_migrations` 行数等于 `packages/db/migrations/meta/_journal.json` 条目数。
 - `business_tables`、`constraints`：public 表存在，所有约束已验证。
 - `credits_balance`：每个空间 ledger 合计 = active 剩余 + held − debt（与 `reconcileWorkspaceCredits` 相同）。
