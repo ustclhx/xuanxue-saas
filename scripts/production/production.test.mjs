@@ -11,7 +11,14 @@ import {
   parsePlausibleSites,
   resolvePlausibleSite,
 } from './check-wrangler-envs.mjs'
-import { buildChecks, keyTables, migrationCount, pgEnv, verifyRestore } from './verify-restore.mjs'
+import {
+  buildChecks,
+  keyTables,
+  majorVersion,
+  migrationCount,
+  pgEnv,
+  verifyRestore,
+} from './verify-restore.mjs'
 
 /** 只验证单项规则的最小 web 配置：三个环境都带 RL_SHARE_CARD，namespace_id 各不相同。 */
 const shareCardLimit = (namespace_id) => [
@@ -286,14 +293,19 @@ test('rejects abbreviated or malformed SHAs', async () => {
 
 test('restore checks compare migrations with the journal and add role checks only on request', () => {
   assert.equal(migrationCount(JSON.stringify({ entries: [{}, {}, {}] })), 3)
-  const base = buildChecks({ expectedMigrations: 16 })
+  const base = buildChecks({ expectedMigrations: 16, sourceMajor: 18 })
   assert.deepEqual(
     base.map((check) => check.name),
-    ['pg17', 'migrations', 'business_tables', 'constraints', 'credits_balance'],
+    ['server_version', 'migrations', 'business_tables', 'constraints', 'credits_balance'],
   )
+  // 按生产实际大版本校验，不写死版本号：恢复目标不得低于生产
+  assert.match(base[0].sql, /server_version_num'\)::int \/ 10000 >= 18$/)
+  assert.equal(majorVersion('180007'), 18)
+  assert.equal(majorVersion('170004'), 17)
+  assert.throws(() => majorVersion('abc'))
   assert.match(base[1].sql, /count\(\*\) = 16 FROM drizzle\.__drizzle_migrations/)
   assert.deepEqual(
-    buildChecks({ expectedMigrations: 16, roles: true })
+    buildChecks({ expectedMigrations: 16, sourceMajor: 18, roles: true })
       .slice(-2)
       .map((check) => check.name),
     ['roles', 'role_permissions'],
@@ -315,8 +327,11 @@ test('restore verification fails when any check is false and never prints creden
   const lines = []
   const code = verifyRestore({
     url: 'postgresql://readonly:secret-pw@db.example/saas',
+    sourceUrl: 'postgresql://readonly:source-pw@prod.example/saas',
     write: (line) => lines.push(line),
     run: (sql) => {
+      if (sql === "SELECT current_setting('server_version_num')")
+        return { ok: true, value: '180007' }
       if (sql.startsWith('SELECT count(*) FROM public')) return { ok: true, value: '7' }
       if (sql.includes('credit_ledger')) return { ok: true, value: 'f' }
       return { ok: true, value: 't' }
@@ -325,7 +340,28 @@ test('restore verification fails when any check is false and never prints creden
   assert.equal(code, 1)
   assert.ok(lines.includes('{"check":"credits_balance","ok":false}'))
   assert.equal(lines.filter((line) => line.includes('"rows":7')).length, keyTables.length)
-  assert.ok(lines.every((line) => !line.includes('secret-pw') && !line.includes('db.example')))
+  assert.ok(lines.includes('{"check":"source_version","ok":true,"major":18}'))
+  assert.ok(
+    lines.every(
+      (line) =>
+        !line.includes('secret-pw') &&
+        !line.includes('db.example') &&
+        !line.includes('source-pw') &&
+        !line.includes('prod.example'),
+    ),
+  )
+})
+
+test('restore verification fails when the production version cannot be read', () => {
+  const lines = []
+  const code = verifyRestore({
+    url: 'postgresql://readonly:secret-pw@db.example/saas',
+    sourceUrl: 'postgresql://readonly:source-pw@prod.example/saas',
+    write: (line) => lines.push(line),
+    run: () => ({ ok: false, value: null }),
+  })
+  assert.equal(code, 1)
+  assert.deepEqual(lines, ['{"check":"source_version","ok":false}'])
 })
 
 test('production requires successful main push CI in addition to staging', async () => {
