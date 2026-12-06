@@ -149,13 +149,15 @@ export const LANDING_FORBIDDEN_SOURCES = [
   'src/features/tools/numerology/full-calculator.tsx',
   'src/features/tools/charts/layout/',
   'src/features/readings/unlock-card.tsx',
+  // 空间首页的今日面板：路由 loader 所在的 features/daily/mount.tsx 若再导出面板组件，面板连同下拉框、
+  // 动画库和八字标签会进入所有页面（首页曾因此多出约 80 KB gzip）；组件只能由路由的 component 分包引用
+  'src/features/daily/today-panel.tsx',
 ]
 
 /**
- * 首页 HTML 静态闭包（入口与整棵路由树的静态部分，各页面相同）的禁止源文件：同上，去掉经空间首页路由
- * 进入全站闭包的一项——今日面板（features/daily/today-panel.tsx，由 routes/app/$slug/index.tsx 经 mount.tsx
- * 静态导入）在浏览器中计算个人日，带入数字命理计算包。每日运势页的 loader 已移到 features/daily/load.ts，
- * 每日页组件、tools/numerology/calc.ts 与 tools/form.tsx 不再进入全站闭包（add-locales-eu-ja 决策 11）。
+ * 首页 HTML 静态闭包（入口与整棵路由树的静态部分，各页面相同）的禁止源文件：同上，去掉经每日运势路由
+ * 进入全站闭包的一项——每日页 loader（features/daily/load.ts → facts.ts）计算当日数字，带入数字命理计算包。
+ * 每日页组件、tools/numerology/calc.ts 与 tools/form.tsx 不在全站闭包（add-locales-eu-ja 决策 11）。
  */
 const SHARED_VIA_DAILY_ROUTE = ['packages/numerology/src/']
 export const HOME_FORBIDDEN_SOURCES = LANDING_FORBIDDEN_SOURCES.filter(
