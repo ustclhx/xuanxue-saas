@@ -124,6 +124,7 @@
 - [x] Cloudflare production 环境：web / jobs 的 `env.production`（Hyperdrive 缓存/非缓存、KV、Queues、Workflows、R2）与 Wrangler secrets
 - [x] 域名：production 选定 `<生产域名>`（2026-10-15，绑定在首次部署时完成），staging 保持 workers.dev
 - [x] 备份：Neon PITR + 每日逻辑备份到独立对象存储（R2 Bucket Lock 或非 Cloudflare 存储）；恢复演练用 Neon 时间点分支 + 校验脚本，写 `docs/runbooks/restore.md` 并记录 RTO/RPO
+  - 现状（2026-12-06 核对）：xuanxue 生产 PITR 保留 24 小时；每日逻辑备份的工作流在，但环境、密钥、R2 桶与定时开关都没建，没有在跑（使用者决定暂不补）；2026-10-30 手动保留的分支与本机导出已于 2026-12-06 删除，没有其他副本。详见 [restore §1](./runbooks/restore.md#1-现在能用的恢复来源2026-12-06-核对)。
 - [x] 发布流水线：GitHub `production` environment 的 Neon 直连迁移凭据；tag 触发 生产迁移 → jobs → web → `/api/health` 完整 SHA → 冒烟
 - 移交派生项目（原 5.1，非模板验收任务）：保留健康探测基线；按真实用户地域执行 Hyperdrive → Neon 区域与 Smart Placement / 显式放置对比，方法见 [07 §8](./07-infrastructure.md#8-延迟基线phase-0-实测-742026-10-03)。
 - 移交派生项目（原 6.1 / Q9，非模板验收任务）：正式收款主体由派生项目决定，live 付款、退款与对账按 [05 §8](./05-billing.md#8-支付模式与生产切换清单) 和 [production runbook](./runbooks/production-neon.md) 执行。

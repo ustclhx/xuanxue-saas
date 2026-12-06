@@ -72,6 +72,8 @@ psql "$NEON_MIGRATOR_URL" -X -c 'select current_user, current_database()'   # �
 
 ## 5. 逻辑备份存储与加密
 
+> xuanxue 生产目前没有按本节建桶和开启每日备份（使用者 2026-12-06 决定暂不补），现状见 [restore §1](./restore.md#1-现在能用的恢复来源2026-12-06-核对)。
+
 创建与用户文件桶分离的私有备份桶，关闭公开访问：
 
 ```sh
