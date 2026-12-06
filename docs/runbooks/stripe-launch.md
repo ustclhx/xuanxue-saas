@@ -75,6 +75,8 @@ charge.dispute.created
 3. 写 secret（不回显）：`wrangler secret put STRIPE_SECRET_KEY --env production` 等，web 与 jobs 各一次。
 4. 积分包映射，先演练后写入：
 
+   > **2026-12-06 起写入已停用**：带 `BILLING_SYNC_CONFIRM` 运行会在连库和调用 Stripe 之前直接退出（xuanxue #373 关闭，正式价格同步改为评估后使用模板版 `billing:sync-stripe-live`，模板 #635）；演练照常可用。
+
    ```sh
    # 演练：只读库连接，只列出现状，不调用 Stripe、不需要 Stripe 密钥
    CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=<只读库 URL> \
