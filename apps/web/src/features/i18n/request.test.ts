@@ -197,6 +197,39 @@ describe.runIf(templateConfig.i18n.enabled)('应用区按本站语言回退', ()
     expect(await localeOf(`${origin}/app`, { 'x-page-lang': 'ja' })).toBe('en')
   })
 
+  // 来源页首段像语言标签却不是本站语言前缀（页面本身不存在）时跳过这一级，继续看 Cookie，不当作无前缀英文页
+  it('来源页的语言前缀本站不支持时跳过，继续用有效的 Cookie', async () => {
+    for (const path of ['/fr/pricing', '/pt-br', '/ES/pricing', '/ja/pricing'])
+      expect(
+        await localeOf(`${origin}/account`, {
+          referer: `${origin}${path}`,
+          cookie: 'PARAGLIDE_LOCALE=es',
+        }),
+        path,
+      ).toBe('es')
+    for (const path of ['/fr/pricing', '/es/pricing'])
+      expect(
+        await localeOf(`${east}/app`, { referer: `${east}${path}`, cookie: 'PARAGLIDE_LOCALE=ko' }),
+        path,
+      ).toBe('ko')
+    // 不支持的前缀、没有 Cookie：回退本站规则
+    expect(await localeOf(`${origin}/account`, { referer: `${origin}/fr/pricing` })).toBe('en')
+    // 正常的无前缀英文页仍算英文入口，优先于 Cookie
+    expect(
+      await localeOf(`${origin}/account`, {
+        referer: `${origin}/pricing`,
+        cookie: 'PARAGLIDE_LOCALE=es',
+      }),
+    ).toBe('en')
+    // 页面语言不属于本站时同样跳过，继续看来源页与 Cookie
+    expect(
+      await localeOf(`${origin}/_serverFn/x`, {
+        'x-page-lang': 'fr',
+        cookie: 'PARAGLIDE_LOCALE=es',
+      }),
+    ).toBe('es')
+  })
+
   it('账号设了语言时照旧以账号为准，不看进来的语言与 Cookie', async () => {
     expect(
       await localeOf(`${east}/app`, {
@@ -221,13 +254,18 @@ describe.runIf(templateConfig.i18n.enabled)('应用区按本站语言回退', ()
 })
 
 describe.runIf(templateConfig.i18n.enabled)('未登录的应用区不沿用外站语言 Cookie', () => {
-  const signedOut = async (url: string, cookie: string, accept = '') => {
+  const signedOut = async (
+    url: string,
+    cookie: string,
+    accept = '',
+    extra: Record<string, string> = {},
+  ) => {
     const { requireFreshSession } = await import('@xuanxue/auth')
     vi.mocked(requireFreshSession).mockRejectedValueOnce(
       new AppError('SESSION_REQUIRED', 'Sign in required', { status: 401 }),
     )
     const response = await localizeRequest(
-      new Request(url, { headers: { cookie, 'accept-language': accept } }),
+      new Request(url, { headers: { cookie, 'accept-language': accept, ...extra } }),
       runtime,
       async () => new Response(getLocale()),
     )
@@ -266,6 +304,19 @@ describe.runIf(templateConfig.i18n.enabled)('未登录的应用区不沿用外�
       setCookie: null,
     })
     expect(await signedOut(`${origin}/app`, '')).toEqual({ locale: 'en', setCookie: null })
+  })
+
+  // 入口语言只用于已登录且账号没设语言的应用区；未登录时外站 Cookie 照旧更正为本站默认语言
+  it('未登录：来源页与页面语言不参与，外站语言 Cookie 仍更正为本站默认语言', async () => {
+    expect(
+      await signedOut(`${origin}/app`, 'PARAGLIDE_LOCALE=ja', '', {
+        referer: `${origin}/es`,
+        'x-page-lang': 'es',
+      }),
+    ).toEqual({ locale: 'en', setCookie: expect.stringMatching(/^PARAGLIDE_LOCALE=en;/) })
+    expect(
+      await signedOut(`${east}/app`, 'PARAGLIDE_LOCALE=es', '', { referer: `${east}/ja` }),
+    ).toEqual({ locale: 'zh-Hant', setCookie: expect.stringMatching(/^PARAGLIDE_LOCALE=zh-Hant;/) })
   })
 })
 

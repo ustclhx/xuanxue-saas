@@ -109,3 +109,34 @@ test('账号设了语言：从别的语言入口进应用区仍按账号语言',
   await page.goto(`${origin}/app`, { referer: `${origin}/zh-hans` })
   await expect(page.locator('html')).toHaveAttribute('lang', 'ko')
 })
+
+// 第 1 轮审查：来源页的语言前缀本站不支持时跳过，继续用有效的语言 Cookie
+test('西方站账号没设语言：来源页为不支持的 /fr/ 地址时仍按西语 Cookie 显示', async ({
+  page,
+  baseURL,
+}) => {
+  test.setTimeout(120_000)
+  await simulateClientIp(page)
+  const origin = siteOrigin(baseURL, 'west')
+  await page.goto(`${origin}/es`, { waitUntil: 'networkidle' })
+  await signUp(page)
+  await page.goto(`${origin}/app`, { referer: `${origin}/es` })
+  await expect(page.locator('html')).toHaveAttribute('lang', 'es')
+  await page.goto(`${origin}/account`, { referer: `${origin}/fr/pricing` })
+  await expect(page.locator('html')).toHaveAttribute('lang', 'es')
+  const cookies = await page.context().cookies(origin)
+  expect(cookies.find((cookie) => cookie.name === 'PARAGLIDE_LOCALE')?.value).toBe('es')
+})
+
+// 未登录时照旧：外站语言 Cookie 更正为本站默认语言，入口语言不参与
+test('未登录进应用区：外站语言 Cookie 仍更正为本站默认语言', async ({ page, baseURL }) => {
+  // 用登记的西方站本地主机（未登记的 localhost 不限制站点语言；接口请求上下文不解析 *.localhost，用页面打开）
+  const url = new URL(baseURL ?? 'http://localhost:3000')
+  url.hostname = 'west.localhost'
+  const origin = url.origin
+  await page.context().addCookies([{ name: 'PARAGLIDE_LOCALE', value: 'ja', url: origin }])
+  await page.goto(`${origin}/app`, { referer: `${origin}/es` })
+  await expect(page).toHaveURL(/\/es\/login/)
+  const cookies = await page.context().cookies(origin)
+  expect(cookies.find((cookie) => cookie.name === 'PARAGLIDE_LOCALE')?.value).toBe('en')
+})

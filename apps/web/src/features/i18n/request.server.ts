@@ -52,8 +52,7 @@ export function localizeRequest(
         // 账号语言曾被同步到本站）时不能沿用，否则 `/app` 的登录跳转会生成 `/zh-hans/login` 这类
         // 本站不存在的地址。改用本站回退语言并更正 Cookie。
         const current = readCookie(request.headers.get('cookie') ?? '', cookieName)
-        if (current !== undefined && !ownsLocale(current, request))
-          locale = accountLocale(undefined, request)
+        if (current !== undefined && !ownsLocale(current, request)) locale = siteLocale(request)
       }
     }
     const headers = new Headers(request.headers)
@@ -79,15 +78,18 @@ export function localizeRequest(
 }
 
 /**
- * 应用区语言：账号保存的语言属于本站时采用；账号没设语言（或设的不属于本站）时按访客进来的站点语言（entryLocale），
- * 再按本站规则回退。东方站没有无前缀默认语言，最后取东方站第一个已发布语言（eastDefaultLocale，不看浏览器语言），
+ * 已登录访客的应用区语言：账号保存的语言属于本站时采用；账号没设语言（或设的不属于本站）时按访客进来的
+ * 站点语言（entryLocale），再按本站规则回退（siteLocale）。未登录时不用入口语言，见 localizeRequest。东方站没有无前缀默认语言，最后取东方站第一个已发布语言（eastDefaultLocale，不看浏览器语言），
  * 不能落到 baseLocale（西方站英文）。未登记的 Host（staging / 预览）不限制站点语言。
  */
 function accountLocale(saved: string | null | undefined, request: Request): Locale {
-  const site = resolveSite(new URL(request.url).host, templateConfig)
   if (isLocale(saved) && ownsLocale(saved, request)) return saved
-  const entry = entryLocale(request)
-  if (entry) return entry
+  return entryLocale(request) ?? siteLocale(request)
+}
+
+/** 本站回退语言：东方站第一个已发布语言，西方站默认语言（未登录时更正外站语言 Cookie 也用它） */
+function siteLocale(request: Request): Locale {
+  const site = resolveSite(new URL(request.url).host, templateConfig)
   if (site.id === 'east') {
     const east = eastDefaultLocale(templateConfig)
     if (isLocale(east)) return east
@@ -114,7 +116,13 @@ function entryLocale(request: Request): Locale | undefined {
   return own(cookie) ? cookie : undefined
 }
 
-/** 同源、非应用区来源页的语言：语言前缀，无前缀时为本站默认语言 */
+/** 形如语言标签的首段（`fr`、`pt-br`、`ES`）：不是本站语言前缀时说明来源页本身不存在，不能当作无前缀页面 */
+const LANGUAGE_SEGMENT = /^[a-z]{2}(?:-[a-z0-9]{2,8})?$/i
+
+/**
+ * 同源、非应用区来源页的语言：语言前缀；没有语言前缀时为本站默认语言（东方站没有，返回 undefined）。
+ * 首段像语言标签却不是已配置的前缀（如 `/fr/pricing`）时返回 undefined，交给下一级（Cookie）。
+ */
 function refererLocale(request: Request): string | undefined {
   const referer = request.headers.get('referer')
   if (!referer) return undefined
@@ -122,11 +130,10 @@ function refererLocale(request: Request): string | undefined {
     const url = new URL(request.url)
     const source = new URL(referer)
     if (source.origin !== url.origin || isAppAreaPath(source.pathname)) return undefined
-    return (
-      prefixLocale(source.pathname, templateConfig.i18n.locales) ??
-      templateConfig.sites[resolveSite(url.host, templateConfig).id].defaultLocale ??
-      undefined
-    )
+    const prefixed = prefixLocale(source.pathname, templateConfig.i18n.locales)
+    if (prefixed) return prefixed
+    if (LANGUAGE_SEGMENT.test(source.pathname.split('/')[1] ?? '')) return undefined
+    return templateConfig.sites[resolveSite(url.host, templateConfig).id].defaultLocale ?? undefined
   } catch {
     return undefined
   }
