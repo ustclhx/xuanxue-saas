@@ -150,3 +150,22 @@ test('catalog tuples cover every current catalog price', async () => {
   assert.ok(tuples.has('plus|USD|499|month'))
   assert.ok(!tuples.has('reading_single|USD|99|'))
 })
+
+test('live Stripe sync prints conflict instructions with validated ids and hides other errors', async () => {
+  const { failureLines } = await import('./sync-stripe-live.ts')
+  const { CatalogMappingConflictError } = await import('../src/provider.ts')
+  const conflict = new CatalogMappingConflictError({
+    provider: 'stripe',
+    planPriceId: '019a0000-0000-7000-8000-000000000004',
+    container: 'xuanxue_plan_x',
+    candidates: ['price_a', 'postgres://app:secret@db.example/x'],
+  })
+  conflict.catalogItem = 'reading_single one-time USD 299'
+  const lines = failureLines(conflict)
+  assert.match(lines[0], /reading_single one-time USD 299/)
+  assert.match(lines[0], /price_a, \(unrecognized id\)/)
+  assert.ok(lines.every((line) => !line.includes('secret')))
+  assert.deepEqual(failureLines(new Error('postgres://app:secret@db.example/x')), [
+    'Live Stripe sync failed',
+  ])
+})

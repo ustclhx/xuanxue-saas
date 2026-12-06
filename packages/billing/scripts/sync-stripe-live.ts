@@ -1,8 +1,10 @@
 #!/usr/bin/env -S node --experimental-strip-types
 import { createDb, plan, planPrice } from '@xuanxue/db'
+import { redactConsoleOutput } from '@xuanxue/shared'
 import { and, eq, inArray } from 'drizzle-orm'
 import { isMain } from '../../../scripts/lib/is-main.mjs'
 import { describeSubscriptionModels, EXAMPLE_CATALOG, syncCatalog } from '../src/catalog.ts'
+import { CatalogMappingConflictError } from '../src/provider.ts'
 import { createStripeProvider } from '../src/stripe/adapter.ts'
 import { activationDatabaseUrl } from './activate-credit-packs.ts'
 
@@ -14,6 +16,10 @@ import { activationDatabaseUrl } from './activate-credit-packs.ts'
  * 演练输出逐档诊断，写入时不满足即在调用 Stripe 前失败（catalog.ts）。
  * 只读显式注入的进程环境；未设置 BILLING_SYNC_CONFIRM=stripe-live 时只列出现状，不调用 Stripe、
  * 不写库，因此演练不需要 Stripe 密钥（可用只读库连接）；写入时才要求 live 密钥。
+ * 重跑幂等（移植模板 #635）：已映射的价格按原 Price ID 核对，不改指向；本地还是占位时先按查找键
+ * `xuanxue_plan_price_<plan_price.id>`、再按商品与本地标识找回 Stripe 上已建的价格（在售与已归档都查、逐页查完），
+ * 幂等记录过期也不会多建；多个候选时停下并打印目录项、候选与手动选定的步骤。Stripe 上已归档的价格不会被重新标为可售。
+ * 标准输出与错误输出统一遮挡连接信息（@xuanxue/shared 的 redactConsoleOutput）。
  */
 export function liveSyncConfig(env: NodeJS.ProcessEnv = process.env) {
   const apply = env.BILLING_SYNC_CONFIRM === 'stripe-live'
@@ -151,7 +157,21 @@ async function run(config: ReturnType<typeof liveSyncConfig>) {
   }
 }
 
+/** 只含固定文本的错误：目录候选冲突打印处理提示（只含经校验的对象编号）；其他驱动与 Stripe 错误只打印固定文本 */
+export function failureLines(error: unknown): string[] {
+  if (error instanceof CatalogMappingConflictError) return error.instructions()
+  return ['Live Stripe sync failed']
+}
+
 if (isMain(import.meta.url)) {
+  // 所有标准输出与错误输出都过一道连接信息遮挡；未捕获错误也只打印固定文本
+  redactConsoleOutput()
+  const unexpected = () => {
+    console.error('Live Stripe sync failed (unexpected error)')
+    process.exit(1)
+  }
+  process.on('uncaughtException', unexpected)
+  process.on('unhandledRejection', unexpected)
   let config: ReturnType<typeof liveSyncConfig>
   try {
     // 校验错误只包含固定文本；驱动与 Stripe 错误可能含连接信息或请求细节，不直接打印。
@@ -162,8 +182,8 @@ if (isMain(import.meta.url)) {
   }
   try {
     await run(config)
-  } catch {
-    console.error('Live Stripe sync failed')
+  } catch (error) {
+    for (const line of failureLines(error)) console.error(line)
     process.exitCode = 1
   }
 }

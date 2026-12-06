@@ -31,7 +31,11 @@ export type {
   SubscriptionSnapshot,
   VerifiedWebhook,
 } from './provider.ts'
-export { PaymentDeclinedError, WebhookVerificationError } from './provider.ts'
+export {
+  CatalogMappingConflictError,
+  PaymentDeclinedError,
+  WebhookVerificationError,
+} from './provider.ts'
 export * from './queue.ts'
 export * from './refunds.ts'
 export * from './runtime.ts'

@@ -3,7 +3,13 @@ import { AppError } from '@xuanxue/shared'
 import { log } from '@xuanxue/shared/log'
 import Stripe from 'stripe'
 import { assertMinorAmount, enabledCurrency } from '../currency.ts'
-import type { CheckoutInput, PaymentProvider, PlanSyncInput, RefundInput } from '../provider.ts'
+import {
+  CatalogMappingConflictError,
+  type CheckoutInput,
+  type PaymentProvider,
+  type PlanSyncInput,
+  type RefundInput,
+} from '../provider.ts'
 import {
   canonicalProductId,
   isLocalizedPackLocale,
@@ -467,22 +473,125 @@ async function ensureLocalizedProduct(
   return productId
 }
 
-async function syncCanonicalPrice(stripe: Stripe, input: PlanSyncInput): Promise<string> {
+/**
+ * 每个 plan_price 行在 Stripe 上的长期查找键（规范 USD 价格与 TWD / KRW / JPY 本地币种价格都用）：
+ * Stripe 已建好、本地回写没提交且幂等记录已过期时，重跑按它找回已建的价格，不会多建。
+ * 本地化积分包变体用 `xuanxue_<plan_price.id>_<语言>`（localized.ts）；这里多一段 `plan_price_`，
+ * 而 plan_price.id 是 UUID（十六进制与横线），两种格式不会相同。
+ */
+export const stripeLookupKey = (planPriceId: string) => `xuanxue_plan_price_${planPriceId}`
+
+/** 同步后的远端价格：active 为 Stripe 上是否仍可售（已归档为 false） */
+interface SyncedPrice {
+  id: string
+  active: boolean
+}
+
+/**
+ * 远端价格与本地价格逐项一致：金额、币种、周期与本地标识；
+ * 给出 product / currencyMetadata 时同时核对所属商品与币种元数据（本地币种价格）。
+ */
+function assertSamePrice(
+  existing: Stripe.Price,
+  input: PlanSyncInput,
+  expected: { product?: string; currencyMetadata?: string } = {},
+) {
+  if (
+    (expected.product !== undefined && objectId(existing.product) !== expected.product) ||
+    existing.unit_amount !== input.price.amount ||
+    existing.currency !== input.price.currency.toLowerCase() ||
+    (existing.recurring?.interval ?? null) !== input.price.interval ||
+    (existing.recurring?.interval_count ?? 1) !== 1 ||
+    existing.metadata.planId !== input.plan.id ||
+    existing.metadata.planPriceId !== input.price.id ||
+    (expected.currencyMetadata !== undefined &&
+      existing.metadata.currency !== expected.currencyMetadata)
+  ) {
+    throw new Error('Immutable Stripe price mapping does not match the local price')
+  }
+}
+
+/**
+ * 在售与已归档的价格都要查（两种状态分别查，与模板 #635 一致），逐页查完；
+ * 收集到两条匹配就停，交给调用方判定冲突。
+ */
+async function matchingPrices(
+  stripe: Stripe,
+  params: Stripe.PriceListParams,
+  match: (price: Stripe.Price) => boolean,
+): Promise<Stripe.Price[]> {
+  const found: Stripe.Price[] = []
+  for (const active of [true, false]) {
+    let startingAfter: string | undefined
+    for (;;) {
+      const page = await stripe.prices.list({
+        ...params,
+        active,
+        limit: 100,
+        ...(startingAfter ? { starting_after: startingAfter } : {}),
+      })
+      for (const price of page.data) {
+        if (!match(price)) continue
+        found.push(price)
+        if (found.length > 1) return found
+      }
+      const last = page.data.at(-1)
+      if (!page.has_more || !last) break
+      startingAfter = last.id
+    }
+  }
+  return found
+}
+
+/**
+ * 本地还是占位时找回远端已建的价格（Stripe 已建好、本地回写没提交，且幂等记录可能已过期）：
+ * 先按查找键找；没有查找键的旧价格按确定的商品和本地标识元数据找。在售与已归档都算，
+ * 找到已归档的保留原编号（调用方据 active=false 让本地保持停用）；多个候选时停下让人核对。
+ */
+async function findCreatedPrice(
+  stripe: Stripe,
+  input: PlanSyncInput,
+  expected: { product: string; currencyMetadata?: string },
+): Promise<SyncedPrice | null> {
+  const conflict = (candidates: Stripe.Price[]) =>
+    new CatalogMappingConflictError({
+      provider: 'stripe',
+      planPriceId: input.price.id,
+      container: expected.product,
+      candidates: candidates.map((price) => price.id),
+    })
+  const keyed = await matchingPrices(
+    stripe,
+    { lookup_keys: [stripeLookupKey(input.price.id)] },
+    () => true,
+  )
+  if (keyed.length > 1) throw conflict(keyed)
+  const candidates = keyed.length
+    ? keyed
+    : await matchingPrices(
+        stripe,
+        { product: expected.product },
+        (price) =>
+          price.metadata.planPriceId === input.price.id && price.metadata.planId === input.plan.id,
+      )
+  if (candidates.length > 1) throw conflict(candidates)
+  const [candidate] = candidates
+  if (!candidate) return null
+  assertSamePrice(candidate, input, expected)
+  return { id: candidate.id, active: candidate.active }
+}
+
+async function syncCanonicalPrice(stripe: Stripe, input: PlanSyncInput): Promise<SyncedPrice> {
   const options = requestOptions(input.idempotencyKey)
   if (input.providerPriceId) {
     const existing = await stripe.prices.retrieve(input.providerPriceId)
-    if (
-      existing.unit_amount !== input.price.amount ||
-      existing.currency !== input.price.currency.toLowerCase() ||
-      (existing.recurring?.interval ?? null) !== input.price.interval ||
-      (existing.recurring?.interval_count ?? 1) !== 1 ||
-      existing.metadata.planId !== input.plan.id ||
-      existing.metadata.planPriceId !== input.price.id
-    ) {
-      throw new Error('Immutable Stripe price mapping does not match the local price')
-    }
-    return existing.id
+    assertSamePrice(existing, input)
+    return { id: existing.id, active: existing.active }
   }
+  const created = await findCreatedPrice(stripe, input, {
+    product: canonicalProductId(input.plan.id),
+  })
+  if (created) return created
   const productId = await ensureCanonicalProduct(stripe, input)
   const price = await stripe.prices.create(
     {
@@ -490,30 +599,37 @@ async function syncCanonicalPrice(stripe: Stripe, input: PlanSyncInput): Promise
       currency: input.price.currency.toLowerCase(),
       unit_amount: input.price.amount,
       active: input.plan.active && input.price.active,
+      // 查找键唯一：并发重跑时第二条创建被 Stripe 拒绝，不会多建；不传 transfer_lookup_key，绝不从别的价格转走
+      lookup_key: stripeLookupKey(input.price.id),
       ...(input.price.interval ? { recurring: { interval: input.price.interval } } : {}),
       metadata: { planId: input.plan.id, planPriceId: input.price.id },
     },
     options,
   )
-  return price.id
+  return { id: price.id, active: price.active }
 }
 
 /**
  * 为积分包补齐各非英文语言的本地化 Product + Price（金额与规范价格相同）。
- * 按确定的商品 ID 与 lookup_key 幂等：已存在的价格只核对，不一致即报错，绝不改指向；
+ * 按确定的商品 ID 与 lookup_key 幂等：已存在的价格（在售或已归档）只核对，不一致即报错，绝不改指向；
+ * 规范价格在 Stripe 上已归档时不补建缺少的变体（本地规范价格保持停用，结账用不到）。
  * 本地仍只记录规范价格，订阅价格不受影响。
  */
 async function syncLocalizedPackPrices(
   stripe: Stripe,
   input: PlanSyncInput,
-  canonicalPriceId: string,
+  canonical: SyncedPrice,
 ): Promise<void> {
   if (input.plan.type !== 'credit_pack' || input.price.interval !== null) return
+  const canonicalPriceId = canonical.id
   const currency = input.price.currency.toLowerCase()
   for (const locale of LOCALIZED_PACK_LOCALES) {
     const name = localizedPackName(input.plan.key, locale)
     if (!name) continue
-    const productId = await ensureLocalizedProduct(stripe, input, locale, name)
+    // 规范价格已归档时只核对已有变体，不补建商品或价格
+    const productId = canonical.active
+      ? await ensureLocalizedProduct(stripe, input, locale, name)
+      : localizedProductId(input.plan.id, locale)
     const lookupKey = localizedLookupKey(input.price.id, locale)
     // 不按 active 过滤：停用的同 key 价格也必须被发现，避免重复创建或静默改指向
     const found = await stripe.prices.list({ lookup_keys: [lookupKey], limit: 1 })
@@ -533,6 +649,7 @@ async function syncLocalizedPackPrices(
       }
       continue
     }
+    if (!canonical.active) continue
     await stripe.prices.create(
       {
         product: productId,
@@ -553,36 +670,28 @@ async function syncLocalizedPackPrices(
 }
 
 /**
- * TWD / KRW 价格行（localize-checkout-currency D1）：每行对应 Stripe 上一个独立 Price，挂在该币种所服务语言的
+ * TWD / KRW / JPY 价格行（localize-checkout-currency D1）：每行对应 Stripe 上一个独立 Price，挂在该币种所服务语言的
  * 本地化商品上（套餐有译名时，含订阅 plus / premium；没有译名的套餐挂规范商品）。本地 plan_price 直接记录该 Price，
- * 结账不经 lookup_key 还原。已映射的 Price 只核对，不一致即报错，绝不改价或改指向。
+ * 结账不经 lookup_key 还原；查找键只用于同步找回已建的价格。已映射的 Price 只核对，不一致即报错，绝不改价或改指向。
  */
-async function syncLocalCurrencyPrice(stripe: Stripe, input: PlanSyncInput): Promise<string> {
+async function syncLocalCurrencyPrice(stripe: Stripe, input: PlanSyncInput): Promise<SyncedPrice> {
   const currency = enabledCurrency(input.price.currency)
   if (!currency || currency === 'USD') throw new Error('Expected a local-currency price')
   assertMinorAmount(input.price.amount, currency)
   const locale = LOCAL_CURRENCY_LOCALE[currency]
   // 积分包与有译名的订阅（plus / premium）都挂本地化商品；没有译名的套餐挂规范商品
   const name = localizedPackName(input.plan.key, locale)
-  const expectedProduct = name
-    ? localizedProductId(input.plan.id, locale)
-    : canonicalProductId(input.plan.id)
+  const expected = {
+    product: name ? localizedProductId(input.plan.id, locale) : canonicalProductId(input.plan.id),
+    currencyMetadata: currency,
+  }
   if (input.providerPriceId) {
     const existing = await stripe.prices.retrieve(input.providerPriceId)
-    if (
-      existing.unit_amount !== input.price.amount ||
-      existing.currency !== currency.toLowerCase() ||
-      (existing.recurring?.interval ?? null) !== input.price.interval ||
-      (existing.recurring?.interval_count ?? 1) !== 1 ||
-      objectId(existing.product) !== expectedProduct ||
-      existing.metadata.planId !== input.plan.id ||
-      existing.metadata.planPriceId !== input.price.id ||
-      existing.metadata.currency !== currency
-    ) {
-      throw new Error('Immutable Stripe price mapping does not match the local price')
-    }
-    return existing.id
+    assertSamePrice(existing, input, expected)
+    return { id: existing.id, active: existing.active }
   }
+  const created = await findCreatedPrice(stripe, input, expected)
+  if (created) return created
   const productId = name
     ? await ensureLocalizedProduct(stripe, input, locale, name)
     : await ensureCanonicalProduct(stripe, input)
@@ -592,12 +701,13 @@ async function syncLocalCurrencyPrice(stripe: Stripe, input: PlanSyncInput): Pro
       currency: currency.toLowerCase(),
       unit_amount: input.price.amount,
       active: input.plan.active && input.price.active,
+      lookup_key: stripeLookupKey(input.price.id),
       ...(input.price.interval ? { recurring: { interval: input.price.interval } } : {}),
       metadata: { planId: input.plan.id, planPriceId: input.price.id, currency, locale },
     },
     requestOptions(input.idempotencyKey),
   )
-  return price.id
+  return { id: price.id, active: price.active }
 }
 
 export async function syncStripePlan(stripe: Stripe, input: PlanSyncInput) {
@@ -605,11 +715,13 @@ export async function syncStripePlan(stripe: Stripe, input: PlanSyncInput) {
   if ((input.plan.type === 'subscription') !== (input.price.interval !== null)) {
     throw new Error('Plan type must match the price interval')
   }
-  if (input.price.currency.toUpperCase() !== 'USD')
-    return { providerPriceId: await syncLocalCurrencyPrice(stripe, input) }
-  const providerPriceId = await syncCanonicalPrice(stripe, input)
-  await syncLocalizedPackPrices(stripe, input, providerPriceId)
-  return { providerPriceId }
+  if (input.price.currency.toUpperCase() !== 'USD') {
+    const local = await syncLocalCurrencyPrice(stripe, input)
+    return { providerPriceId: local.id, active: local.active }
+  }
+  const canonical = await syncCanonicalPrice(stripe, input)
+  await syncLocalizedPackPrices(stripe, input, canonical)
+  return { providerPriceId: canonical.id, active: canonical.active }
 }
 
 /** Compose these operations with retrieval and verification in the next adapter slice. */

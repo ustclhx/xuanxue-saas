@@ -3,7 +3,11 @@ import { DEFAULT_FREE_FEATURES } from '@xuanxue/entitlements'
 import { SQL } from 'drizzle-orm'
 import { describe, expect, it, vi } from 'vitest'
 import { seedCatalog, subscriptionModelGaps, syncCatalog } from './catalog.ts'
-import type { PaymentProvider, PlanSyncInput } from './provider.ts'
+import {
+  CatalogMappingConflictError,
+  type PaymentProvider,
+  type PlanSyncInput,
+} from './provider.ts'
 
 vi.mock('drizzle-orm', async (original) => ({
   ...(await original<typeof import('drizzle-orm')>()),
@@ -195,6 +199,77 @@ describe('offline catalog', () => {
     await seedCatalog(state.db)
     await syncCatalog(state.db, [stripe])
     expect(state.prices.filter((p) => p.active)).toHaveLength(16)
+  })
+
+  it('Stripe 已归档的价格：重跑保留原 Price ID、本地保持停用并提示（本地与远端都已停用后重跑）', async () => {
+    const state = memoryDb()
+    await seedCatalog(state.db)
+    await syncCatalog(state.db, [provider('stripe')], () => {})
+    const pack = state.prices.find((p) => p.provider === 'stripe' && p.interval === null)
+    if (!pack) throw new Error('missing stripe pack price')
+    const mapped = pack.providerPriceId
+    pack.active = false
+    const archived = {
+      id: 'stripe',
+      syncPlan: vi.fn(async (input: PlanSyncInput) => ({
+        providerPriceId: input.providerPriceId ?? `stripe:${input.price.id}`,
+        active: input.price.id !== pack.id,
+      })),
+    } as unknown as PaymentProvider
+    const warnings: string[] = []
+    await syncCatalog(state.db, [archived], (message) => warnings.push(message))
+    expect(pack.providerPriceId).toBe(mapped)
+    expect(pack.active).toBe(false)
+    expect(warnings).toEqual([expect.stringContaining(`${mapped}`)])
+    expect(warnings[0]).toContain('archived')
+    // 其他远端可售的价格照常启用
+    expect(state.prices.filter((p) => p.provider === 'stripe' && p.active)).toHaveLength(15)
+  })
+
+  it('本地还是占位、找回的远端价格已归档：写回原 Price ID、本地保持停用；本地在售的已归档价格改为停用', async () => {
+    const state = memoryDb()
+    await seedCatalog(state.db)
+    const twd = state.prices.find((p) => p.provider === 'stripe' && p.currency === 'TWD')
+    const usd = state.prices.find(
+      (p) => p.provider === 'stripe' && p.currency === 'USD' && p.interval === null,
+    )
+    if (!twd || !usd) throw new Error('missing stripe prices')
+    usd.providerPriceId = 'price_usd_sold'
+    usd.active = true
+    const archived = new Set([twd.id, usd.id])
+    const stripe = {
+      id: 'stripe',
+      syncPlan: vi.fn(async (input: PlanSyncInput) => ({
+        providerPriceId: input.providerPriceId ?? `stripe:${input.price.id}`,
+        active: !archived.has(input.price.id),
+      })),
+    } as unknown as PaymentProvider
+    const warnings: string[] = []
+    await syncCatalog(state.db, [stripe], (message) => warnings.push(message))
+    expect(twd).toMatchObject({ providerPriceId: `stripe:${twd.id}`, active: false })
+    expect(usd).toMatchObject({ providerPriceId: 'price_usd_sold', active: false })
+    expect(warnings).toHaveLength(2)
+  })
+
+  it('候选冲突：补上目录项后原样抛出，这一项不回写、保持停用', async () => {
+    const state = memoryDb()
+    await seedCatalog(state.db)
+    const stripe = provider('stripe')
+    vi.mocked(stripe.syncPlan).mockRejectedValueOnce(
+      new CatalogMappingConflictError({
+        provider: 'stripe',
+        planPriceId: 'local-price',
+        container: 'xuanxue_plan_x',
+        candidates: ['price_a', 'price_b'],
+      }),
+    )
+    const error = await syncCatalog(state.db, [stripe]).catch((caught: unknown) => caught)
+    expect(error).toBeInstanceOf(CatalogMappingConflictError)
+    expect((error as CatalogMappingConflictError).catalogItem).toMatch(
+      /^\w+ (month|one-time) [A-Z]{3} \d+$/,
+    )
+    expect((error as CatalogMappingConflictError).instructions()[0]).toContain('price_a, price_b')
+    expect(state.prices.every((p) => !p.active)).toBe(true)
   })
 
   it('propagates immutable remote mismatch without recreating or rewriting the mapping', async () => {

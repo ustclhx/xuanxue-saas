@@ -84,11 +84,11 @@ charge.dispute.created
    BILLING_SYNC_DATABASE_CONFIRM=<库名> BILLING_SYNC_CONFIRM=stripe-live pnpm billing:sync-stripe-live
    ```
 
-   生产库需已跑过 `billing:seed`（Stripe 占位行）。只有写入时才要求 `sk_live_` / `rk_live_` 密钥。重跑幂等：已映射的规范价格与已存在的本地化价格只核对金额、币种与元数据，不一致即报错、不改指向；在已映射的库上重跑会补建缺少的本地化商品与价格（不写库）。
+   生产库需已跑过 `billing:seed`（Stripe 占位行）。只有写入时才要求 `sk_live_` / `rk_live_` 密钥。重跑幂等：已映射的规范价格与已存在的本地化价格只核对金额、币种与元数据，不一致即报错、不改指向；在已映射的库上重跑会补建缺少的本地化商品与价格（不写库）。本地还是占位的价格先按查找键 `xuanxue_plan_price_<plan_price.id>`、再按商品与本地标识找回 Stripe 上已建的价格，不会多建；找到多条时命令停下并打印处理步骤。Stripe 上已归档的价格不会被重新标为可售，命令会提示。细节见[计费文档「本站订阅 plus / premium」一节的同步重跑与查找键](../05-billing.md)。
    **多币种价格（change `localize-checkout-currency`）**：价目表 `packages/billing/src/price-table.ts` 为每个积分包另有
    TWD / KRW 金额。`billing:seed` 为它们各建一行 Stripe 占位价格（`unsynced:stripe:…`、停用），PayPal 只有 USD 行。
    上述同一条命令负责创建：TWD Price 挂在 `zh-Hant` 本地化商品上、KRW Price 挂在 `ko` 本地化商品上，元数据含
-   `planPriceId` 与 `currency`，Price ID 直接写回对应的 `plan_price` 行并启用（不使用 `lookup_key`）。
+   `planPriceId` 与 `currency`，Price ID 直接写回对应的 `plan_price` 行并启用（结账不经 `lookup_key` 还原；它的查找键 `xuanxue_plan_price_<plan_price.id>` 只用于同步找回）。
 
    - 部署顺序：先部署币种感知的 web 与 jobs，再 `billing:seed`（新行停用，页面与结账仍为 USD），最后演练并写入。
    - 演练输出先列出现状，再列出将创建的价格，例如：
