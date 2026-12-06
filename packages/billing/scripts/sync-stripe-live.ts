@@ -15,7 +15,13 @@ import { activationDatabaseUrl } from './activate-credit-packs.ts'
  * 只读显式注入的进程环境；未设置 BILLING_SYNC_CONFIRM=stripe-live 时只列出现状，不调用 Stripe、
  * 不写库，因此演练不需要 Stripe 密钥（可用只读库连接）；写入时才要求 live 密钥。
  */
+/** 写入闸：xuanxue 这份脚本不再写入，正式价格同步改用模板版（模板 #635；xuanxue #373 已关闭） */
+export const LIVE_SYNC_WRITES_DISABLED =
+  'xuanxue 现有正式价格同步已停用写入，调价前先评估改用模板版（模板 billing:sync-stripe-live）。演练与只读不受影响。'
+
 export function liveSyncConfig(env: NodeJS.ProcessEnv = process.env) {
+  // 写入模式在连库和调用 Stripe 之前直接拒绝；演练（未设置 BILLING_SYNC_CONFIRM）照常
+  if (env.BILLING_SYNC_CONFIRM) throw new Error(LIVE_SYNC_WRITES_DISABLED)
   const apply = env.BILLING_SYNC_CONFIRM === 'stripe-live'
   const secretKey = env.STRIPE_SECRET_KEY
   if (apply && (!secretKey || !/^(sk|rk)_live_/.test(secretKey)))
