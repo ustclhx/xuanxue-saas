@@ -10,18 +10,27 @@ export type Viewer = Awaited<ReturnType<typeof getViewerSpaces>>
 
 const SIGNED_OUT: Viewer = { signedIn: false, name: '', spaces: [] }
 let pending: Promise<Viewer> | undefined
+/** 本页已读到的登录状态（router.tsx 只在已登录时为进应用区的跳转写语言 Cookie） */
+export let viewerSignedIn = false
 
 export function loadViewer(): Promise<Viewer> {
-  pending ??= getViewerSpaces().catch(() => {
-    pending = undefined
-    return SIGNED_OUT
-  })
+  pending ??= getViewerSpaces().then(
+    (viewer) => {
+      viewerSignedIn = viewer.signedIn
+      return viewer
+    },
+    () => {
+      pending = undefined
+      return SIGNED_OUT
+    },
+  )
   return pending
 }
 
 /** 测试与登录状态变化后清除缓存 */
 export function resetViewer(): void {
   pending = undefined
+  viewerSignedIn = false
 }
 
 /**
