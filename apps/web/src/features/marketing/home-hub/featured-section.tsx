@@ -67,12 +67,12 @@ export function FeaturedSection({
               >
                 {season.primary.label}
               </FeaturedSeasonLink>
-              {season.secondary && (
-                <FeaturedSeasonLink href={season.secondary.href} data-tool={season.secondary.id}>
-                  {season.secondary.label}
+              {season.secondary.map((link) => (
+                <FeaturedSeasonLink key={link.id} href={link.href} data-tool={link.id}>
+                  {link.label}
                   <span aria-hidden="true">&nbsp;→</span>
                 </FeaturedSeasonLink>
-              )}
+              ))}
             </FeaturedSeason>
           )
         }

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { sitemap } from './crawlers.ts'
+import { sitemap, sitemapIndex, sitemapLocales } from './crawlers.ts'
 import { getPublicPages } from './pages.server.ts'
 
 // 生成的内容集合（typecheck / build 前生成）整体替换虚拟模块，与构建时的清单相同
@@ -47,6 +47,34 @@ describe('注册表内容页的 lastmod', () => {
     )
     expect(sitemap(pages, 'https://arcanumber.com', 'en', 'west')).toMatch(
       /\/birth-chart<\/loc><lastmod>\d{4}-\d{2}-\d{2}/,
+    )
+  })
+})
+
+// 根站点地图索引的每个子图都要带 lastmod（子图内最新的正文更新日期），否则搜索引擎不知道子图已更新
+describe('根站点地图索引的 lastmod', () => {
+  const pages = getPublicPages()
+
+  it.each(['east', 'west'] as const)('%s 站每个子图条目都有合法的 YYYY-MM-DD', (site) => {
+    const entries = sitemapIndex(site, pages).match(/<sitemap>.*?<\/sitemap>/g) ?? []
+    expect(entries).toHaveLength(sitemapLocales(site).length)
+    for (const entry of entries) {
+      const date = entry.match(/<lastmod>(\d{4}-\d{2}-\d{2})<\/lastmod>/)?.[1]
+      expect(date, `${entry} 缺少 YYYY-MM-DD 格式的 lastmod`).toBeDefined()
+      expect(Number.isNaN(Date.parse(`${date}T00:00:00Z`)), `${entry} 的日期不合法`).toBe(false)
+    }
+  })
+
+  it('取子图里最新的日期', () => {
+    const locale = 'ko'
+    const childDates = [
+      ...sitemap(pages, 'https://ganjiday.com', locale, 'east').matchAll(
+        /<lastmod>(\d{4}-\d{2}-\d{2})/g,
+      ),
+    ].map((m) => m[1] as string)
+    const newest = childDates.sort().at(-1)
+    expect(sitemapIndex('east', pages)).toContain(
+      `/sitemap/ko.xml</loc><lastmod>${newest}</lastmod>`,
     )
   })
 })

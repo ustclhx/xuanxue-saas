@@ -71,12 +71,44 @@ export function sitemap(
   return `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">${urls}</urlset>`
 }
 
-export function sitemapIndex(site: SiteId): string {
+/**
+ * 东方站根路径英文（5b）发布前，东方站 en 子图只有英文入口页（D5），不按页面清单生成。
+ * 子图路由与站点地图索引共用这一判断。
+ */
+export function isEastEnglishEntrySitemap(site: SiteId, locale: string): boolean {
+  return (
+    site === 'east' &&
+    locale === EAST_ENGLISH_LOCALE &&
+    !releasedSiteLocales('east', templateConfig).includes(EAST_ENGLISH_LOCALE)
+  )
+}
+
+/** 子图里最新的正文更新日期（YYYY-MM-DD），与 sitemap() 列出的页面同一筛选；子图没有日期时返回 undefined */
+export function sitemapLastmod(
+  pages: readonly SeoPage[],
+  locale: string,
+  site: SiteId,
+): string | undefined {
+  if (isEastEnglishEntrySitemap(site, locale)) return undefined
+  let latest: string | undefined
+  for (const page of indexable(pages)) {
+    if (page.locale !== locale || pageSite(page) !== site) continue
+    const date = page.lastmod?.slice(0, 10)
+    if (date && /^\d{4}-\d{2}-\d{2}$/.test(date) && (!latest || date > latest)) latest = date
+  }
+  return latest
+}
+
+/**
+ * 根站点地图索引：每个子图带 lastmod（子图内最新的正文更新日期），让搜索引擎知道哪些子图需要重读。
+ * 日期来自内容 frontmatter（构建期生成的页面清单），不查数据库。
+ */
+export function sitemapIndex(site: SiteId, pages: readonly SeoPage[]): string {
   const urls = sitemapLocales(site)
-    .map(
-      (locale) =>
-        `<sitemap><loc>${escapeXml(absoluteUrl(seoSiteOrigin(site), `/sitemap/${locale.toLowerCase()}.xml`))}</loc></sitemap>`,
-    )
+    .map((locale) => {
+      const lastmod = sitemapLastmod(pages, locale, site)
+      return `<sitemap><loc>${escapeXml(absoluteUrl(seoSiteOrigin(site), `/sitemap/${locale.toLowerCase()}.xml`))}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ''}</sitemap>`
+    })
     .join('')
   return `<?xml version="1.0" encoding="UTF-8"?><sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls}</sitemapindex>`
 }

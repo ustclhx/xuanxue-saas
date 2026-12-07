@@ -26,7 +26,7 @@ export interface SeasonWindow {
   readonly badge: string
   /** 装饰用的大字（该年干支），对读屏隐藏 */
   readonly mark?: string
-  /** 季节位的链接：有页面的第一个为按钮，第二个为文字链接 */
+  /** 季节位的链接：有页面的第一个为按钮，其后（最多 SEASON_LINK_LIMIT 个）为文字链接 */
   readonly links: readonly string[]
   /** 个别语言的链接顺序 */
   readonly linksByLocale?: Readonly<Partial<Record<string, readonly string[]>>>
@@ -41,7 +41,12 @@ interface FeaturedConfig {
   readonly seasonal: readonly SeasonWindow[]
   /** 季节窗口之外（或窗口内没有已上线的内容）时季节位放的每日入口 */
   readonly offSeason: readonly string[]
+  /** 每日入口下方的文字链接（与每日入口同属按日期看的数字） */
+  readonly offSeasonLinks?: readonly string[]
 }
+
+/** 季节位链接上限：1 个按钮 + 最多 2 个文字链接 */
+export const SEASON_LINK_LIMIT = 3
 
 /** 年度生肖枢纽的注册表 id 随年份生成（yearly 集合登记为 `yearly-<年份>`） */
 export const yearlyHubId = (year: number) => `yearly-${year}`
@@ -92,7 +97,8 @@ export const FEATURED: Readonly<Record<SiteId, FeaturedConfig>> = {
       mark,
       links: [YEARLY_TOOL_ID, yearlyHubId(year)],
       linksByLocale: {
-        ko: ['tojeong', YEARLY_TOOL_ID],
+        // 韩语季节位按钮为토정비결，文字链接为신년 사주与 2027년 띠（与其他语言一样链接年度生肖枢纽）
+        ko: ['tojeong', YEARLY_TOOL_ID, yearlyHubId(year)],
         en: [yearlyHubId(year), YEARLY_TOOL_ID],
       },
     })),
@@ -110,9 +116,11 @@ export const FEATURED: Readonly<Record<SiteId, FeaturedConfig>> = {
     ],
     seasonal: SEASON_YEARS.map(([year]) => ({
       ...yearWindow(year),
-      links: ['moon-phase-today', 'full-moon-calendar'],
+      // personal year 按日历年计算，新年季节位同时给出入口
+      links: ['moon-phase-today', 'full-moon-calendar', 'personal-year'],
     })),
     offSeason: ['daily-numerology'],
+    offSeasonLinks: ['personal-year'],
   },
 }
 
@@ -123,7 +131,7 @@ export type FeaturedSeason =
       readonly mark: string | undefined
       readonly links: readonly DirectoryEntry[]
     }
-  | { readonly kind: 'daily'; readonly links: readonly [DirectoryEntry] }
+  | { readonly kind: 'daily'; readonly links: readonly [DirectoryEntry, ...DirectoryEntry[]] }
 
 export interface FeaturedSelection {
   readonly main: DirectoryEntry | null
@@ -154,14 +162,14 @@ export function selectFeatured(
   const yearLinks = window
     ? pick(window.linksByLocale?.[locale] ?? window.links)
         .filter((tool) => tool.id !== main?.id)
-        .slice(0, 2)
+        .slice(0, SEASON_LINK_LIMIT)
     : []
   const daily = pick(config.offSeason)[0]
   const season: FeaturedSeason | null =
     window && yearLinks.length > 0
       ? { kind: 'year', badge: window.badge, mark: window.mark, links: yearLinks }
       : daily
-        ? { kind: 'daily', links: [daily] }
+        ? { kind: 'daily', links: [daily, ...pick(config.offSeasonLinks ?? [])] }
         : null
 
   const used = new Set([main?.id, ...(season?.links ?? []).map((tool) => tool.id)])

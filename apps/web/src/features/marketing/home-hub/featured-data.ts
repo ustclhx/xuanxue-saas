@@ -79,7 +79,7 @@ export interface HubSeason {
   /** 按钮 */
   readonly primary: HubSeasonLink
   /** 文字链接；锚文本为目标页主词 */
-  readonly secondary: HubSeasonLink | null
+  readonly secondary: readonly HubSeasonLink[]
 }
 
 export interface HubFeatured {
@@ -91,13 +91,14 @@ export interface HubFeatured {
 }
 
 function hubSeason(season: FeaturedSeason, site: SiteId, locale: string): HubSeason | null {
-  const [first, second] = season.links
+  const [first, ...rest] = season.links
   if (!first) return null
   const link = (tool: DirectoryEntry, label: string): HubSeasonLink => ({
     id: tool.id,
     href: toolHref(tool.path, locale),
     label,
   })
+  const secondary = rest.map((tool) => link(tool, toolTitle(tool, site, locale)))
   if (season.kind === 'daily')
     return {
       kind: 'daily',
@@ -106,7 +107,7 @@ function hubSeason(season: FeaturedSeason, site: SiteId, locale: string): HubSea
       title: m.home_hub_daily_title(),
       summary: m.home_hub_daily_desc(),
       primary: link(first, withoutArrow(m.home_hub_daily_cta())),
-      secondary: null,
+      secondary,
     }
   const title = toolTitle(first, site, locale)
   return {
@@ -117,7 +118,7 @@ function hubSeason(season: FeaturedSeason, site: SiteId, locale: string): HubSea
     summary:
       site === 'east' ? m.tools_hub_season_east_summary() : m.tools_hub_season_west_summary(),
     primary: link(first, m.tools_hub_season_open({ title })),
-    secondary: second ? link(second, toolTitle(second, site, locale)) : null,
+    secondary,
   }
 }
 

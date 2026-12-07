@@ -9,9 +9,9 @@ const { locales, defaultLocale } = templateConfig.i18n
 // （openspec separate-landing-homepage design.md D3、D3a）
 const homeTitles: Record<(typeof locales)[number], string> = {
   en: 'Numerology & Tarot Calculators, Free | Arcanumber',
-  'zh-Hant': '干支日｜免費八字排盤、紫微斗數與塔羅',
+  'zh-Hant': '干支日｜免費八字排盤、紫微斗數、八字合盤與塔羅占卜（免註冊）',
   'zh-Hans': '干支日｜免费八字排盘、紫微斗数与塔罗',
-  ko: '간지데이 | 무료 만세력·사주·타로',
+  ko: '간지데이 | 무료 만세력·사주궁합·타로 (토정비결·오늘의 운세)',
   es: 'Arcanumber: numerología y tarot gratis, paso a paso',
   ja: '干支日｜生年月日で占う無料の四柱推命・紫微斗数・タロット',
 }
