@@ -26,7 +26,7 @@ export interface SeasonWindow {
   readonly badge: string
   /** 装饰用的大字（该年干支），对读屏隐藏 */
   readonly mark?: string
-  /** 季节位的链接：有页面的第一个为按钮，第二个为文字链接 */
+  /** 季节位的链接：有页面的第一个为按钮，其后（最多 SEASON_LINK_LIMIT 个）为文字链接 */
   readonly links: readonly string[]
   /** 个别语言的链接顺序 */
   readonly linksByLocale?: Readonly<Partial<Record<string, readonly string[]>>>
@@ -41,7 +41,12 @@ interface FeaturedConfig {
   readonly seasonal: readonly SeasonWindow[]
   /** 季节窗口之外（或窗口内没有已上线的内容）时季节位放的每日入口 */
   readonly offSeason: readonly string[]
+  /** 精选区下方「全部工具」一行全年固定的文字链接（不随季节切换） */
+  readonly pinned?: readonly string[]
 }
+
+/** 季节位链接上限：1 个按钮 + 最多 2 个文字链接 */
+export const SEASON_LINK_LIMIT = 3
 
 /** 年度生肖枢纽的注册表 id 随年份生成（yearly 集合登记为 `yearly-<年份>`） */
 export const yearlyHubId = (year: number) => `yearly-${year}`
@@ -92,7 +97,8 @@ export const FEATURED: Readonly<Record<SiteId, FeaturedConfig>> = {
       mark,
       links: [YEARLY_TOOL_ID, yearlyHubId(year)],
       linksByLocale: {
-        ko: ['tojeong', YEARLY_TOOL_ID],
+        // 韩语季节位按钮为토정비결，文字链接为신년 사주与 2027년 띠（与其他语言一样链接年度生肖枢纽）
+        ko: ['tojeong', YEARLY_TOOL_ID, yearlyHubId(year)],
         en: [yearlyHubId(year), YEARLY_TOOL_ID],
       },
     })),
@@ -113,6 +119,8 @@ export const FEATURED: Readonly<Record<SiteId, FeaturedConfig>> = {
       links: ['moon-phase-today', 'full-moon-calendar'],
     })),
     offSeason: ['daily-numerology'],
+    // personal year 计算器全年在首页有一个固定入口（英、西语都有该页）
+    pinned: ['personal-year'],
   },
 }
 
@@ -129,6 +137,8 @@ export interface FeaturedSelection {
   readonly main: DirectoryEntry | null
   readonly season: FeaturedSeason | null
   readonly secondary: readonly DirectoryEntry[]
+  /** 全年固定的文字链接 */
+  readonly pinned: readonly DirectoryEntry[]
 }
 
 /**
@@ -154,7 +164,7 @@ export function selectFeatured(
   const yearLinks = window
     ? pick(window.linksByLocale?.[locale] ?? window.links)
         .filter((tool) => tool.id !== main?.id)
-        .slice(0, 2)
+        .slice(0, SEASON_LINK_LIMIT)
     : []
   const daily = pick(config.offSeason)[0]
   const season: FeaturedSeason | null =
@@ -168,7 +178,8 @@ export function selectFeatured(
   const secondary = pick(config.secondaryByLocale?.[locale] ?? config.secondary)
     .filter((tool) => !used.has(tool.id))
     .slice(0, FEATURED_SECONDARY_LIMIT[site])
-  return { main, season, secondary }
+  // 固定链接的工具不在精选候选里（配置约定），这里不再去重
+  return { main, season, secondary, pinned: pick(config.pinned ?? []) }
 }
 
 /**

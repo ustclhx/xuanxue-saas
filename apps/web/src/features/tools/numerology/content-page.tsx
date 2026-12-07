@@ -66,7 +66,7 @@ export function NeighborNumbers({ number, text }: { number: number; text?: strin
 
 /**
  * 「相关」区块（入门页，content-growth-phase1 决策 7；设计稿 numerology-intro/Main.dc.html）：LinkCardGrid 列出
- * 7 个计算器页，锚文本为目标页 titleMain、一行说明为目标页 description，data-link-zone="related"。
+ * 7 个计算器页与 personal year、angel numbers，锚文本为目标页 titleMain、一行说明为目标页 description，data-link-zone="related"。
  * 地址来自公开页面清单（不带语言前缀），这里按当前语言加前缀；没有 related 的页面不渲染。
  */
 export function RelatedPages({ links }: { links: NumerologyPage['related'] }) {

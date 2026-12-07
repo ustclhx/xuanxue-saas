@@ -188,6 +188,8 @@ describe('数字命理入门页（content-growth-phase1 决策 7）', () => {
       '/life-path-compatibility',
       '/destiny-number',
       '/soul-urge-number',
+      '/personal-year-number',
+      '/angel-numbers',
     ],
     es: [
       '/numero-de-vida',
@@ -197,6 +199,8 @@ describe('数字命理入门页（content-growth-phase1 决策 7）', () => {
       '/compatibilidad-numerologica',
       '/numero-del-destino',
       '/numero-del-alma',
+      '/ano-personal',
+      '/numeros-angelicales',
     ],
   }
 
@@ -245,7 +249,7 @@ describe('数字命理入门页（content-growth-phase1 决策 7）', () => {
     expect(llms).toContain(`[Qué es la numerología](${origin}/es/numerologia)`)
   })
 
-  it('相关区块列出 7 个计算器页，锚文本为各页 titleMain，说明为各页 description', () => {
+  it('相关区块列出 7 个计算器页与 personal year、angel numbers，锚文本为各页 titleMain，说明为各页 description', () => {
     for (const locale of ['en', 'es'] as const) {
       const path = locale === 'en' ? '/numerology' : '/numerologia'
       const links = pageLinks(west, path, locale, templateConfig.seo.linking)

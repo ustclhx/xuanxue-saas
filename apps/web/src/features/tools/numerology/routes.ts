@@ -1,4 +1,6 @@
 import { localeText } from '../../i18n/split-messages.ts'
+import { ANGEL_HUB_PATHS } from '../../west-content/angel-numbers/paths.ts'
+import { PERSONAL_YEAR_PATHS } from '../../west-content/personal-year/paths.ts'
 import type { ToolRoute } from '../registry.ts'
 
 /**
@@ -173,7 +175,10 @@ export const NUMEROLOGY_INTRO_MAIN: Readonly<Record<NumerologyLocale, string>> =
   es: 'Qué es la numerología',
 }
 
-/** 入门页「相关」区块列出的 7 个计算器页（SeoPage related，锚文本取各页 titleMain） */
+/**
+ * 入门页「相关」区块列出的 7 个计算器页，再加 personal year 计算器与 angel numbers 枢纽
+ * （同属数字命理，入门页是它们在站内的主要入口）；SeoPage related，锚文本取各页 titleMain
+ */
 const INTRO_RELATED: readonly NumerologyPageId[] = [
   'life-path',
   'numerology-calculator',
@@ -182,6 +187,11 @@ const INTRO_RELATED: readonly NumerologyPageId[] = [
   'life-path-compatibility',
   'destiny-number',
   'soul-urge-number',
+]
+const introRelated = (locale: NumerologyLocale) => [
+  ...INTRO_RELATED.map((id) => numerologyPath(id, locale)),
+  PERSONAL_YEAR_PATHS[locale],
+  ANGEL_HUB_PATHS[locale],
 ]
 
 /**
@@ -234,7 +244,7 @@ interface NumerologyContent {
 
 /**
  * 站点地图与 OG 图片用的页面清单：Life Path 工具页（长文 frontmatter）、四个工具内页、12 个数字页、两个枢纽页与入门页。
- * 入门页声明 related（7 个计算器页），由内链区块渲染为「相关」卡片。
+ * 入门页声明 related（7 个计算器页与 personal year、angel numbers），由内链区块渲染为「相关」卡片。
  */
 export function numerologySeoPages(content: readonly NumerologyContent[]) {
   return [
@@ -253,11 +263,7 @@ export function numerologySeoPages(content: readonly NumerologyContent[]) {
               lastmod: page.updated,
               description: page.description,
               locale: page.locale,
-              ...(page.slug === 'numerology' && {
-                related: INTRO_RELATED.map((id) =>
-                  numerologyPath(id, page.locale as NumerologyLocale),
-                ),
-              }),
+              ...(page.slug === 'numerology' && { related: introRelated(page.locale) }),
             },
           ]
         : [],

@@ -19,6 +19,8 @@ export default defineConfig({
     'i18n-preference.spec.ts',
     // 两站各语言首页与主工具页水合无报错：正式域名代理到本地，头部统计配置按生产值输出（hydration.spec.ts）
     'hydration.spec.ts',
+    // 旧 HTML 跨年、跨月（浏览器时钟改到下一年元旦与 3 月 1 日）后水合与控制台无报错
+    'hydration-clock.spec.ts',
   ],
   testIgnore: '**/staging/**',
   globalSetup: './e2e/smoke-setup.ts',
