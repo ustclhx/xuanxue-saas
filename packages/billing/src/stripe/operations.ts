@@ -195,13 +195,45 @@ export async function createStripeCustomer(
 ): Promise<string> {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(input.workspaceId))
     throw new Error('Stripe customer workspace must be a UUID')
-  const created = await stripe.customers.create(
-    { metadata: { workspaceId: input.workspaceId, ...(appId ? { app: appId } : {}) } },
-    requestOptions(`saas:customer:${input.workspaceId}`),
+  const created = await customerStep('create customer', () =>
+    stripe.customers.create(
+      { metadata: { workspaceId: input.workspaceId, ...(appId ? { app: appId } : {}) } },
+      requestOptions(`saas:customer:${input.workspaceId}`),
+    ),
   )
   if (created.email !== input.email)
-    await stripe.customers.update(created.id, { email: input.email })
+    await customerStep('update customer email', () =>
+      stripe.customers.update(created.id, { email: input.email }),
+    )
   return created.id
+}
+
+/**
+ * 建客户与写邮箱两步：Stripe 拒绝权限（密钥缺 Customers 写，401 / 403）是配置问题，用户重试解决不了。
+ * 日志只记步骤、HTTP 状态和 Stripe 请求编号（不记说明文字和密钥），页面显示「结账暂不可用」；其他错误照原样抛出。
+ */
+async function customerStep<T>(step: string, run: () => Promise<T>): Promise<T> {
+  try {
+    return await run()
+  } catch (error) {
+    if (
+      error instanceof Stripe.errors.StripeError &&
+      (error instanceof Stripe.errors.StripePermissionError ||
+        error instanceof Stripe.errors.StripeAuthenticationError ||
+        error.statusCode === 401 ||
+        error.statusCode === 403)
+    ) {
+      log.error('billing.stripe_customer_permission_denied', {
+        step,
+        status: error.statusCode ?? null,
+        requestId: typeof error.requestId === 'string' ? error.requestId : null,
+      })
+      throw new AppError('BILLING_CHECKOUT_UNAVAILABLE', 'Stripe key cannot write customers', {
+        status: 503,
+      })
+    }
+    throw error
+  }
 }
 
 function objectId(object: string | { id: string }): string {

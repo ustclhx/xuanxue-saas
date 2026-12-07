@@ -73,6 +73,7 @@
   "billing_sub_cancel_keeps": "If you cancel, it takes effect at the end of this period: your benefits and this period's credits stay until {date}.",
   "billing_sub_stripe_only": "Subscriptions can’t be paid with PayPal. Use a payment method offered at checkout; PayPal is only for credit packs and is charged in US dollars.",
   "billing_error_currency_conflict": "Your subscription uses a different currency. Reload billing to use its currency, or contact support if checkout still fails.",
+  "billing_error_checkout_unavailable": "Checkout is temporarily unavailable on our end. You haven't been charged. Please try again later, or contact support if this keeps happening.",
   "billing_usage_ledger_detail": "Details",
   "billing_usage_ref_ai_message": "Readings and AI chat",
   "billing_usage_ref_ai_task": "Images and video",

@@ -1,32 +1,44 @@
 import { createServerFn } from '@tanstack/react-start'
-import { setResponseStatus } from '@tanstack/react-start/server'
+import { getRequest, setResponseStatus } from '@tanstack/react-start/server'
 import {
   createPaymentRuntime,
   listRefundablePayments,
   notifyRefundRequest,
   submitRefundRequest,
 } from '@xuanxue/billing'
-import { siteBrandName, supportEmail } from '@xuanxue/config'
+import { siteBrandName } from '@xuanxue/config'
 import { requireCapability } from '@xuanxue/platform'
 import { AppError } from '@xuanxue/shared'
 import { z } from 'zod'
-import { getLocale } from '../../paraglide/runtime.js'
 import { withBilling } from '../../server/feature-gates.ts'
 import { withRealSession, withWorkspace } from '../../server/middleware.ts'
 import { getWebRuntime } from '../../server/runtime.ts'
 import { templateConfig } from '../../server/template-config.ts'
 import { enqueueRefundOperations } from '../notifications/operations.ts'
-import { paymentRuntimeOrNull } from './payment-readiness.server.ts'
+import { resolveSite } from '../site/site.ts'
+import {
+  hasUsableProvider,
+  paymentRuntimeOrNull,
+  requireUsableProvider,
+} from './payment-readiness.server.ts'
+
+/** 请求所在站点（按 Host，与根布局 data-site 同一规则） */
+function requestSiteId() {
+  return resolveSite(new URL(getRequest().url).host, templateConfig).id
+}
 
 const workspace = z.object({ slug: z.string().min(1).max(64) })
 function options(db: Parameters<typeof listRefundablePayments>[0]['db']) {
   let runtime: ReturnType<typeof createPaymentRuntime>
   try {
-    runtime = createPaymentRuntime(getWebRuntime().config, templateConfig.billing.providers, {
-      appId: templateConfig.billing.appId,
-      cache: getWebRuntime().cache,
-      db,
-    })
+    // 启用的渠道一个都不可用（例如唯一的 Stripe 缺凭据）时与支付未配置一样按 503 拒绝
+    runtime = requireUsableProvider(
+      createPaymentRuntime(getWebRuntime().config, templateConfig.billing.providers, {
+        appId: templateConfig.billing.appId,
+        cache: getWebRuntime().cache,
+        db,
+      }),
+    )
   } catch (error) {
     if (error instanceof AppError && error.status === 503) setResponseStatus(503)
     throw error
@@ -67,18 +79,19 @@ export const getCustomerRefunds = createServerFn({ method: 'GET' })
     return {
       contactEmail: context.user.email,
       windowDays: templateConfig.billing.refundWindowDays,
-      // 两站客服邮箱不同，按当前语言所属站点给出（收款关闭时的提示里用）
-      supportEmail: supportEmail(templateConfig, getLocale()),
-      // 与提交时 options() 同一判断：整体收款不可用（支付未配置或配置无效）时提交按 503 拒绝，入口先关掉；
-      // 单个渠道没配不关——退款在后台审批时才向渠道执行
-      canSubmit:
+      // 两站客服邮箱不同，按请求站点给出（两站都有英文，不能按语言判断站点）
+      supportEmail: templateConfig.sites[requestSiteId()].supportEmail,
+      // 与提交时 options() 同一判断：支付未配置、配置无效或启用的渠道一个都不可用时提交按 503 拒绝，入口先关掉；
+      // 退款在后台审批时才向渠道执行，所以只要求至少一个渠道可用
+      canSubmit: hasUsableProvider(
         paymentRuntimeOrNull(() =>
           createPaymentRuntime(getWebRuntime().config, templateConfig.billing.providers, {
             appId: templateConfig.billing.appId,
             cache: getWebRuntime().cache,
             db: context.db,
           }),
-        ) !== null,
+        ),
+      ),
       payments: payments.slice(0, 100).map((p) => ({
         id: p.id,
         provider: p.provider,

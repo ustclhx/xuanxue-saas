@@ -105,12 +105,14 @@ vi.mock('../../server/template-config.ts', () => ({
         locales: ['zh-Hant', 'ko'],
         defaultLocale: null,
         brand: { name: 'Ganjiday', names: { 'zh-Hant': '干支日', ko: '간지데이' } },
+        supportEmail: 'support@ganjiday.com',
       },
       west: {
         hosts: ['arcanumber.com'],
         locales: ['en'],
         defaultLocale: 'en',
         brand: { name: 'Arcanumber', names: {} },
+        supportEmail: 'support@arcanumber.com',
       },
     },
   },
@@ -502,4 +504,60 @@ it.each([
   expect(mocks.status).toHaveBeenCalledWith(503)
   expect(mocks.refund).not.toHaveBeenCalled()
   expect(mocks.db.transaction).not.toHaveBeenCalled()
+})
+
+it('启用的渠道全部不可用（PAYMENT_MODE=test、没有任何凭据）：退款列表 canSubmit=false，提交按 503 拒绝', async () => {
+  mocks.env.PAYMENT_MODE = 'test'
+  const refunds = await call(getCustomerRefunds, { context: owner, data: { slug: 'team' } })
+  expect(refunds.canSubmit).toBe(false)
+  expect(await call(requestCustomerRefund, { context: owner, data: {} })).toEqual({
+    ok: false,
+    error: 'BILLING_UNAVAILABLE',
+  })
+  expect(mocks.status).toHaveBeenCalledWith(503)
+  expect(mocks.refund).not.toHaveBeenCalled()
+  mocks.env.STRIPE_SECRET_KEY = STRIPE.STRIPE_SECRET_KEY
+  mocks.env.STRIPE_WEBHOOK_SECRET = STRIPE.STRIPE_WEBHOOK_SECRET
+  expect(
+    (await call(getCustomerRefunds, { context: owner, data: { slug: 'team' } })).canSubmit,
+  ).toBe(true)
+})
+
+// 两站都有英文：客服邮箱按请求 Host 所在站点，不按语言
+it.each([
+  ['https://ganjiday.com/_serverFn/refunds', 'support@ganjiday.com'],
+  ['https://arcanumber.com/_serverFn/refunds', 'support@arcanumber.com'],
+])('退款列表的客服邮箱按请求站点：%s', async (url, email) => {
+  mocks.requestUrl = url
+  try {
+    const refunds = await call(getCustomerRefunds, { context: owner, data: { slug: 'team' } })
+    expect(refunds.supportEmail).toBe(email)
+  } finally {
+    mocks.requestUrl = 'https://app.test'
+  }
+})
+
+// 支付平台拒绝网站密钥的客户权限（建客户或写邮箱）：返回专门的错误码，账单页与解锁卡显示「暂时无法结账」，不是可重试的通用错误
+it('密钥缺 Customers 写时结账返回 BILLING_CHECKOUT_UNAVAILABLE 并设 503', async () => {
+  mocks.env.PAYMENT_MODE = 'test'
+  mocks.env.APP_URL = 'https://arcanumber.com'
+  mocks.checkout.mockRejectedValue(
+    new AppError('BILLING_CHECKOUT_UNAVAILABLE', 'Stripe key cannot write customers', {
+      status: 503,
+    }),
+  )
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const checkout = checkoutCustomer as unknown as (input: unknown) => Promise<unknown>
+  expect(
+    await checkout({
+      context: {
+        db: mocks.db,
+        workspaceReadOnly: false,
+        workspace: { id: 'workspace', slug: 'team' },
+        user: { id: 'user' },
+      },
+      data: { provider: 'stripe', planPriceId: 'price', idempotencyKey: 'key' },
+    }),
+  ).toEqual({ ok: false, error: 'BILLING_CHECKOUT_UNAVAILABLE' })
+  expect(mocks.status).toHaveBeenCalledWith(503)
 })

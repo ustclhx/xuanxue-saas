@@ -2,6 +2,7 @@
 import { redactConsoleOutput } from '@xuanxue/shared'
 import { isMain } from '../../../scripts/lib/is-main.mjs'
 import { STRIPE_API_VERSION } from '../src/stripe/client.ts'
+import { STRIPE_WEBHOOK_EVENTS } from '../src/stripe/webhook-events.ts'
 
 /**
  * 开收款前的只读核对（pnpm billing:check-stripe-webhook）：Stripe 通知端点与密钥读权限。
@@ -13,20 +14,8 @@ import { STRIPE_API_VERSION } from '../src/stripe/client.ts'
  */
 export const STRIPE_WEBHOOK_PATH = '/api/billing/webhooks/stripe'
 
-/** 网站处理的事件（docs/05-billing.md §2）；端点少订一个，对应的入账、退款或争议就不会到达。 */
-export const REQUIRED_STRIPE_EVENTS = [
-  'checkout.session.completed',
-  'checkout.session.async_payment_succeeded',
-  // 本项目另处理延迟付款失败：只把仍待付款的订单标为 failed（docs/runbooks/stripe-launch.md §2）
-  'checkout.session.async_payment_failed',
-  'customer.subscription.created',
-  'customer.subscription.updated',
-  'customer.subscription.deleted',
-  'invoice.paid',
-  'invoice.payment_failed',
-  'charge.refunded',
-  'charge.dispute.created',
-] as const
+/** 网站处理的事件（与本地 stripe listen 共用 src/stripe/webhook-events.ts） */
+export const REQUIRED_STRIPE_EVENTS = STRIPE_WEBHOOK_EVENTS
 
 export interface StripeWebhookEndpointView {
   readonly id: string

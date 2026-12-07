@@ -7,7 +7,7 @@ import templateConfig from '../../../template.config.ts'
 import { syncCatalog } from '../src/catalog.ts'
 import { createPayPalProvider } from '../src/paypal/index.ts'
 import { createStripeProvider } from '../src/stripe/adapter.ts'
-import { failureLines, LiveSyncError } from './sync-failure.ts'
+import { failureLines, LiveSyncError, loadOptionalEnvFile } from './sync-failure.ts'
 
 // 此 CLI 只允许测试同步，关闭的 provider 不读取凭据、不构建实例。
 export function createSyncProviders(
@@ -71,6 +71,8 @@ async function sync() {
 if (isMain(import.meta.url)) {
   // 同一个安全出口：不打印原始异常和 cause（连接串、口令、支付平台的说明文字）
   try {
+    // 根目录 .env.local 在脚本里读（不用 node --env-file-if-exists）：文件是目录或读不了时也走这个安全出口
+    loadOptionalEnvFile(new URL('../../../.env.local', import.meta.url))
     await sync()
   } catch (error) {
     for (const line of failureLines(error, 'Billing sync failed')) console.error(line)

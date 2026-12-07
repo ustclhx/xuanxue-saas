@@ -563,6 +563,8 @@ function BillingPage() {
 }
 function errorMessage(code: string) {
   if (code === 'BILLING_CURRENCY_CONFLICT') return m.billing_error_currency_conflict()
+  // 支付平台拒绝了网站密钥的权限（例如缺 Customers 写）：配置问题，重试解决不了
+  if (code === 'BILLING_CHECKOUT_UNAVAILABLE') return m.billing_error_checkout_unavailable()
   if (code === 'WORKSPACE_READ_ONLY') return m.billing_error_readonly()
   if (code === 'BILLING_OWNER_REQUIRED') return m.billing_error_owner()
   if (code === 'BILLING_PROVIDER_DISABLED' || code === 'BILLING_PRICE_UNAVAILABLE')

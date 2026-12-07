@@ -73,6 +73,7 @@
   "billing_sub_cancel_keeps": "解約は今期の終了時に反映されます。特典と今期のクレジットは {date} まで利用できます。",
   "billing_sub_stripe_only": "定期購入はPayPalではお支払いいただけません。お支払い画面に表示される方法をご利用ください。PayPalはクレジットパック専用で、米ドルで請求されます。",
   "billing_error_currency_conflict": "ご契約中の定期購入は別の通貨です。お支払いのページを再読み込みして、その通貨でお試しください。それでも手続きできない場合は、サポートまでご連絡ください。",
+  "billing_error_checkout_unavailable": "一時的な不具合により、現在お支払い手続きをご利用いただけません。ご請求は発生しておりません。時間をおいて再度お試しください。それでも手続きできない場合は、サポートまでご連絡ください。",
   "billing_usage_ledger_detail": "内容",
   "billing_usage_ref_ai_message": "鑑定・AIチャット",
   "billing_usage_ref_ai_task": "画像・動画",

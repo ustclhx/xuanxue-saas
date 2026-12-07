@@ -119,7 +119,8 @@ type Phase =
       readonly emailed: boolean
     }
   | { readonly name: 'failed' }
-  | { readonly name: 'error' }
+  // checkoutUnavailable：支付平台拒绝了网站的密钥权限（配置问题），重试解决不了，换成「结账暂不可用」
+  | { readonly name: 'error'; readonly checkoutUnavailable?: boolean }
   | { readonly name: 'payment-pending' }
 
 const wait = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms))
@@ -353,7 +354,11 @@ function ReadingUnlockCard({
           returnTo,
         },
       })
-      if (!result.ok) return setPhase({ name: 'error' })
+      if (!result.ok)
+        return setPhase({
+          name: 'error',
+          checkoutUnavailable: result.error === 'BILLING_CHECKOUT_UNAVAILABLE',
+        })
       window.location.assign(result.result.url)
     })
 
@@ -616,7 +621,9 @@ function PhaseMessage({
     phase.name === 'failed'
       ? m.readings_generate_failed()
       : phase.name === 'error'
-        ? m.readings_unlock_error()
+        ? phase.checkoutUnavailable
+          ? m.billing_error_checkout_unavailable()
+          : m.readings_unlock_error()
         : null
   if (text)
     return (

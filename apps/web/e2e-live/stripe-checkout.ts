@@ -8,10 +8,12 @@ export function messageStart(key: string, after = ''): RegExp {
   return new RegExp(`^${head.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}${after}`)
 }
 
-/** 账单页报价选项：「套餐名 … · 金额 / 周期」，周期文字取文案键（billing_page_per_month / per_year） */
+/** 账单页报价选项：「套餐名 · 金额 / 周期」，周期文字与页面同一文案键（billing-sections.tsx 的 intervalSuffix） */
 export function priceOption(plan: string, amount: string, interval: 'month' | 'year'): RegExp {
   const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const per = message(interval === 'month' ? 'billing_page_per_month' : 'billing_page_per_year')
+  const per = message(
+    interval === 'month' ? 'marketing_pricing_per_month' : 'marketing_pricing_per_year',
+  )
   return new RegExp(`^${plan}\\b.* · ${escapeRegExp(amount)} ${escapeRegExp(per)}$`)
 }
 
@@ -23,23 +25,43 @@ export const STRIPE_TEST_CARDS = {
 } as const
 
 /**
- * 在账单页选择 Stripe 与匹配的报价并进入托管结账页。报价按正则匹配选项文字，
- * 因为套餐名来自 seed 数据（模板默认为 `Pro (template example)`），派生项目会改名。
+ * 付款方式选择器只在多个渠道可用时渲染（账单页 design D5）；只有 Stripe 时直接用它结账，不找选择器。
+ * 先等购买区就绪（积分包按钮或报价下拉已出现），再看有没有选择器。
+ */
+export async function chooseStripeIfOffered(page: Page) {
+  await expect(
+    page
+      .getByRole('button', { name: messageStart('billing_buy_pack') })
+      .or(page.getByRole('combobox', { name: message('billing_plan'), exact: true }))
+      .first(),
+  ).toBeVisible()
+  const method = page.getByRole('combobox', {
+    name: message('billing_payment_method'),
+    exact: true,
+  })
+  if (await method.isVisible().catch(() => false)) await chooseOption(method, { value: 'stripe' })
+}
+
+/** 托管结账页地址里的结账编号（cs_test_…） */
+export function checkoutSessionId(page: Page): string {
+  const id = new URL(page.url()).pathname.match(/\/(cs_(?:test|live)_[A-Za-z0-9]+)/)?.[1]
+  if (!id) throw new Error('Stripe Checkout session id is missing from the hosted page URL')
+  return id
+}
+
+/**
+ * 在账单页选择匹配的订阅报价并进入托管结账页，返回结账编号。报价按正则匹配选项文字（priceOption）。
  */
 export async function startStripeCheckout(page: Page, slug: string, price: RegExp) {
   await page.goto(`/app/${slug}/billing`)
+  await chooseStripeIfOffered(page)
   await chooseOption(
-    page.getByRole('combobox', { name: message('billing_page_payment_method'), exact: true }),
-    {
-      value: 'stripe',
-    },
-  )
-  await chooseOption(
-    page.getByRole('combobox', { name: message('billing_page_plan'), exact: true }),
+    page.getByRole('combobox', { name: message('billing_plan'), exact: true }),
     price,
   )
-  await page.getByRole('button', { name: message('billing_page_checkout') }).click()
+  await page.getByRole('button', { name: message('billing_continue_checkout') }).click()
   await page.waitForURL(/checkout\.stripe\.com/, { timeout: 60_000 })
+  return checkoutSessionId(page)
 }
 
 /**
@@ -121,20 +143,22 @@ export async function payOnStripeCheckout(
 }
 
 /**
- * 在账单页「购买积分包」分区用 Stripe 购买积分包（add-ui-design-system 8.7 起积分包不在 Plan 下拉中）。
- * `pack` 匹配按钮的无障碍名称「Buy {套餐名}」。
+ * 在账单页用 Stripe 购买积分包，返回结账编号。积分包按钮的文字是「Buy {套餐名} · {金额}」（billing_buy_pack），
+ * `pack` 用 packButton 生成。
  */
 export async function buyPackOnStripe(page: Page, slug: string, pack: RegExp) {
   await page.goto(`/app/${slug}/billing`)
-  await chooseOption(
-    page.getByRole('combobox', { name: message('billing_page_payment_method'), exact: true }),
-    {
-      value: 'stripe',
-    },
-  )
-  const packs = page.getByRole('region', { name: message('billing_page_packs_title') })
-  await packs.getByRole('button', { name: pack }).click()
+  await chooseStripeIfOffered(page)
+  const button = page.getByRole('button', { name: pack })
+  await expect(button).toBeEnabled()
+  await button.click()
   await page.waitForURL(/checkout\.stripe\.com/, { timeout: 60_000 })
+  return checkoutSessionId(page)
+}
+
+/** 账单页积分包按钮：「Buy {套餐名} · …」 */
+export function packButton(name: string): RegExp {
+  return messageStart('billing_buy_pack', `${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} · `)
 }
 
 /** 付款后回到应用的结账回跳页 */
@@ -143,24 +167,27 @@ export async function expectBillingReturn(page: Page, slug: string) {
   await expect(page).toHaveURL(new RegExp(`/app/${slug}/billing-return`))
 }
 
+/** 从账单页直接购买的回跳：页面按结账编号自动确认，到账后显示「已收到付款，账户已更新」 */
+export async function expectPaymentReceived(page: Page, slug: string, session: string) {
+  await expectBillingReturn(page, slug)
+  expect(new URL(page.url()).searchParams.get('providerRef')).toBe(session)
+  await expect(
+    page.getByRole('status').filter({ hasText: message('billing_return_received') }),
+  ).toBeVisible({ timeout: 90_000 })
+}
+
 /** 已有 Stripe 订阅时在账单页选择目标报价并点击 Change plan，返回所选 plan_price id */
 export async function chooseChange(page: Page, price: RegExp, notice?: RegExp) {
-  await chooseOption(
-    page.getByRole('combobox', { name: message('billing_page_payment_method'), exact: true }),
-    {
-      value: 'stripe',
-    },
-  )
+  await chooseStripeIfOffered(page)
   const planPriceId = await chooseOption(
-    page.getByRole('combobox', { name: message('billing_page_plan'), exact: true }),
+    page.getByRole('combobox', { name: message('billing_plan'), exact: true }),
     price,
   )
   if (!planPriceId) throw new Error('Plan-change acceptance target price is missing')
   // 周期变更须在确认前展示生效时间说明
   if (notice) await expect(page.getByText(notice)).toBeVisible()
-  await expect(
-    page.getByRole('button', { name: message('billing_page_change_plan'), exact: true }),
-  ).toBeEnabled()
-  await page.getByRole('button', { name: message('billing_page_change_plan'), exact: true }).click()
+  const change = page.getByRole('button', { name: message('billing_change_plan'), exact: true })
+  await expect(change).toBeEnabled()
+  await change.click()
   return planPriceId
 }

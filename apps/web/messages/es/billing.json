@@ -73,6 +73,7 @@
   "billing_sub_cancel_keeps": "Si cancelas, se aplica al final de este periodo: tus beneficios y los créditos de este periodo se mantienen hasta el {date}.",
   "billing_sub_stripe_only": "Las suscripciones no se pueden pagar con PayPal. Usa uno de los métodos disponibles en la página de pago; PayPal solo se puede usar para paquetes de créditos y se cobra en dólares estadounidenses.",
   "billing_error_currency_conflict": "Tu suscripción usa otra moneda. Recarga la página de facturación para usar esa moneda o contacta a soporte si el pago sigue fallando.",
+  "billing_error_checkout_unavailable": "El servicio de pago no está disponible temporalmente. No se realizó ningún cargo. Inténtalo más tarde o contacta a soporte si el problema continúa.",
   "billing_usage_ledger_detail": "Detalle",
   "billing_usage_ref_ai_message": "Lecturas y chat con IA",
   "billing_usage_ref_ai_task": "Imágenes y video",

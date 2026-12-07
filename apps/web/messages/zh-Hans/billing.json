@@ -73,6 +73,7 @@
   "billing_sub_cancel_keeps": "取消于本期结束时生效：已付期间的权益与本期积分保留到 {date}。",
   "billing_sub_stripe_only": "订阅不支持 PayPal，请使用结账页提供的付款方式；PayPal 仅可购买积分包，并以美元结算。",
   "billing_error_currency_conflict": "当前订阅的币种与本次结账不符。请重新加载账单页，沿用当前订阅的币种；若仍无法结账，请联系客服。",
+  "billing_error_checkout_unavailable": "结账服务暂时不可用，本次未扣款。请稍后再试；若仍无法结账，请联系客服。",
   "billing_usage_ledger_detail": "说明",
   "billing_usage_ref_ai_message": "详批与 AI 对话",
   "billing_usage_ref_ai_task": "图片与视频",

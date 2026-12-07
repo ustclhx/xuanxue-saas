@@ -1,22 +1,12 @@
 import { type ChildProcess, spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { STRIPE_WEBHOOK_EVENTS } from '@xuanxue/billing/stripe-webhook-events'
 import { loadEnv } from 'vite'
 
 // 启动 `stripe listen` 把测试模式回调转发到本地 web，等待 Ready 后再开始测试；结束时只停止自己启动的进程。
 // 需要已登录的 Stripe CLI（stripe login），或提供同一测试账号的 STRIPE_API_KEY；且根目录 .env.local 的 STRIPE_WEBHOOK_SECRET 与
 // `stripe listen --print-secret` 一致（本地回调用该 secret 验签）。
-// 与 normalizeStripeEvent 支持的快照事件一致（docs/runbooks/p2-payment-integration.md §3）
-const STRIPE_EVENTS = [
-  'checkout.session.completed',
-  'checkout.session.async_payment_succeeded',
-  'customer.subscription.created',
-  'customer.subscription.updated',
-  'customer.subscription.deleted',
-  'invoice.paid',
-  'invoice.payment_failed',
-  'charge.refunded',
-  'charge.dispute.created',
-]
+// 与网站处理的事件、正式端点核对共用一份清单（packages/billing/src/stripe/webhook-events.ts）
 
 export default async function globalSetup() {
   const env = loadEnv('worktree', fileURLToPath(new URL('../../../', import.meta.url)), '')
@@ -30,7 +20,7 @@ export default async function globalSetup() {
       // 2026-12-07 实测（CLI 1.53.1）已是 2026-11-18.endive，本地回调会被拒收，见 docs/runbooks/p2-payment-integration.md「Stripe 首付自动化用例」。
       '--latest',
       '--events',
-      STRIPE_EVENTS.join(','),
+      STRIPE_WEBHOOK_EVENTS.join(','),
       '--forward-to',
       `http://localhost:${port}/api/billing/webhooks/stripe`,
     ],

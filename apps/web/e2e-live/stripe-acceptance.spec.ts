@@ -6,8 +6,9 @@ import { billingEvidence, expectReconciled, saveBillingEvidence } from './accept
 import { liveDb } from './live-env.ts'
 import {
   buyPackOnStripe,
-  expectBillingReturn,
+  expectPaymentReceived,
   messageStart,
+  packButton,
   payOnStripeCheckout,
   priceOption,
   startStripeCheckout,
@@ -16,8 +17,10 @@ import {
 const PRO_MONTHLY = priceOption('Pro', '$19.00', 'month')
 const PRO_YEARLY = priceOption('Pro', '$190.00', 'year')
 const TEAM_MONTHLY = priceOption('Team', '$49.00', 'month')
-// 积分包按钮的无障碍名称为「Buy {套餐名}」
-const CREDIT_PACK = messageStart('billing_page_buy_label', 'Credit pack\\b')
+// 本项目的入门包（catalog reading_single）：账单页按钮「Buy Starter Pack · $2.99」，50 积分、USD 299 美分
+const CREDIT_PACK = packButton(message('pricing_pack_single'))
+const PACK_AMOUNT = 299
+const PACK_CREDITS = 50
 const WEBHOOK_WAIT = { timeout: 90_000, intervals: [2000] }
 
 // 托管页面含联系方式及带 token 的 URL，验收仅保存白名单账务证据。
@@ -32,10 +35,14 @@ async function newOwner(page: Page) {
 }
 
 async function pay(page: Page, owner: { email: string; slug: string }, price: RegExp) {
-  if (price === CREDIT_PACK) await buyPackOnStripe(page, owner.slug, price)
-  else await startStripeCheckout(page, owner.slug, price)
+  const session =
+    price === CREDIT_PACK
+      ? await buyPackOnStripe(page, owner.slug, price)
+      : await startStripeCheckout(page, owner.slug, price)
   await payOnStripeCheckout(page, owner.email)
-  await expectBillingReturn(page, owner.slug)
+  // 从账单页直接购买：回跳页按结账编号确认到账
+  await expectPaymentReceived(page, owner.slug, session)
+  return session
 }
 
 async function settled(sql: ReturnType<typeof liveDb>, slug: string, amounts: number[]) {
@@ -98,21 +105,23 @@ test('入账前连续两次买积分包：两个结账页都在付款前打开�
   try {
     const before = await billingEvidence(sql, owner.slug)
     // 先打开第一个结账页，再在另一个标签页打开第二个：两笔都在第一笔入账前建好（修复前会建出两个客户）
-    await buyPackOnStripe(page, owner.slug, CREDIT_PACK)
+    const firstSession = await buyPackOnStripe(page, owner.slug, CREDIT_PACK)
     const second = await context.newPage()
-    await buyPackOnStripe(second, owner.slug, CREDIT_PACK)
+    const secondSession = await buyPackOnStripe(second, owner.slug, CREDIT_PACK)
+    expect(firstSession).not.toBe(secondSession)
+    // 再逐笔付款：每笔回跳页都按自己的结账编号确认到账
     await payOnStripeCheckout(page, owner.email)
-    await expectBillingReturn(page, owner.slug)
+    await expectPaymentReceived(page, owner.slug, firstSession)
     await payOnStripeCheckout(second, owner.email)
-    await expectBillingReturn(second, owner.slug)
-    const paid = await settled(sql, owner.slug, [1000, 1000])
+    await expectPaymentReceived(second, owner.slug, secondSession)
+    const paid = await settled(sql, owner.slug, [PACK_AMOUNT, PACK_AMOUNT])
     expect(paid.purchases.map((purchase) => purchase.status)).toEqual(['paid', 'paid'])
     expect(paid.grants.filter((grant) => grant.source === 'purchase')).toHaveLength(2)
-    expect(paid.balance.available - before.balance.available).toBe(2000)
+    expect(paid.balance.available - before.balance.available).toBe(2 * PACK_CREDITS)
     expectReconciled(paid)
-    // 逐笔核对：每笔购买的结账完成通知各一条、用的是同一个 Stripe 客户；每笔付款各发 1000 积分
+    // 逐笔核对：两笔购买就是这两个结账编号，各有一条结账完成通知、用的是同一个 Stripe 客户；每笔付款各发一次积分
     const sessions = paid.purchases.map((purchase) => purchase.provider_order_id)
-    expect(new Set(sessions).size).toBe(2)
+    expect([...sessions].sort()).toEqual([firstSession, secondSession].sort())
     const customers: string[] = []
     for (const session of sessions) {
       const rows = await sql<{ customer: string | null }[]>`
@@ -127,7 +136,7 @@ test('入账前连续两次买积分包：两个结账页都在付款前打开�
     for (const payment of paid.payments)
       expect(
         paid.grants.filter((grant) => grant.payment_id === payment.id).map((grant) => grant.amount),
-      ).toEqual([1000])
+      ).toEqual([PACK_CREDITS])
     const [{ id: workspaceId } = { id: '' }] = await sql<{ id: string }[]>`
       select id from organization where slug = ${owner.slug}`
     const mapped = await sql<{ provider_customer_id: string | null }[]>`
@@ -146,40 +155,42 @@ test('Stripe 积分包入账与用户退款申请仅进入 pending', async ({ pa
   try {
     const before = await billingEvidence(sql, owner.slug)
     await pay(page, owner, CREDIT_PACK)
-    const paid = await settled(sql, owner.slug, [1000])
+    const paid = await settled(sql, owner.slug, [PACK_AMOUNT])
     expect(paid.subscriptions).toHaveLength(0)
-    expect(paid.purchases).toEqual([expect.objectContaining({ status: 'paid', amount: 1000 })])
+    expect(paid.purchases).toEqual([
+      expect.objectContaining({ status: 'paid', amount: PACK_AMOUNT }),
+    ])
     expect(paid.payments).toEqual([
       expect.objectContaining({ kind: 'one_time', refunded_amount: 0 }),
     ])
     expect(paid.grants.filter((grant) => grant.source === 'purchase')).toEqual([
-      expect.objectContaining({ amount: 1000, remaining: 1000, payment_id: paid.payments[0]?.id }),
+      expect.objectContaining({
+        amount: PACK_CREDITS,
+        remaining: PACK_CREDITS,
+        payment_id: paid.payments[0]?.id,
+      }),
     ])
-    expect(paid.balance.available - before.balance.available).toBe(1000)
+    expect(paid.balance.available - before.balance.available).toBe(PACK_CREDITS)
     expectReconciled(paid)
     await saveBillingEvidence('credit-pack-paid', paid)
 
     await page.goto(`/app/${owner.slug}/billing`)
-    // 退款输入在 SSR 已可操作；先等父页面的 ready 控件启用，避免水合覆盖输入。
-    await expect(
-      page.getByRole('combobox', { name: message('billing_page_payment_method'), exact: true }),
-    ).toBeEnabled()
-    const form = page.getByRole('form', { name: message('refund_section_title') })
+    // 退款输入在 SSR 已可操作；先等父页面水合后启用的购买按钮，避免水合覆盖输入。
+    await expect(page.getByRole('button', { name: CREDIT_PACK })).toBeEnabled()
+    const form = page.getByRole('form', { name: message('refund_title') })
     await chooseOption(
-      form.getByRole('combobox', { name: message('refund_section_payment'), exact: true }),
+      form.getByRole('combobox', { name: message('refund_payment'), exact: true }),
       {
         value: String(paid.payments[0]?.id),
       },
     )
-    await form
-      .getByLabel(message('refund_section_reason'))
-      .fill('Stripe staging acceptance refund request')
-    await form.getByLabel(message('refund_section_contact_email')).fill(owner.email)
-    await expect(form.getByRole('button', { name: message('refund_section_submit') })).toBeEnabled()
-    await form.getByRole('button', { name: message('refund_section_submit') }).click()
+    await form.getByLabel(message('refund_reason')).fill('Stripe staging acceptance refund request')
+    await form.getByLabel(message('refund_contact_email')).fill(owner.email)
+    await expect(form.getByRole('button', { name: message('refund_submit') })).toBeEnabled()
+    await form.getByRole('button', { name: message('refund_submit') }).click()
     // 页面可能同时有每日领取等其他状态区域，按文字筛选
     await expect(
-      page.getByRole('status').filter({ hasText: message('refund_section_submitted') }),
+      page.getByRole('status').filter({ hasText: message('refund_submitted') }),
     ).toBeVisible()
     await expect
       .poll(async () => {
@@ -211,9 +222,11 @@ test('Stripe 月付取消与恢复保留已付周期且不重复发积分', asyn
     const paid = await settled(sql, owner.slug, [1900])
     expect(paid.subscriptions).toHaveLength(1)
     await page.goto(`/app/${owner.slug}/billing`)
-    await page.getByRole('button', { name: message('billing_page_cancel'), exact: true }).click()
+    await page
+      .getByRole('button', { name: message('billing_cancel_at_period_end'), exact: true })
+      .click()
     await expect(
-      page.getByRole('button', { name: message('billing_page_resume'), exact: true }),
+      page.getByRole('button', { name: message('billing_resume_subscription'), exact: true }),
     ).toBeEnabled({ timeout: 30_000 })
     const canceled = await billingEvidence(sql, owner.slug)
     expect(canceled.subscriptions[0]).toMatchObject({
@@ -223,9 +236,11 @@ test('Stripe 月付取消与恢复保留已付周期且不重复发积分', asyn
     })
     expect(canceled.grants).toEqual(paid.grants)
     await saveBillingEvidence('pro-monthly-canceled', canceled)
-    await page.getByRole('button', { name: message('billing_page_resume'), exact: true }).click()
+    await page
+      .getByRole('button', { name: message('billing_resume_subscription'), exact: true })
+      .click()
     await expect(
-      page.getByRole('button', { name: message('billing_page_cancel'), exact: true }),
+      page.getByRole('button', { name: message('billing_cancel_at_period_end'), exact: true }),
     ).toBeEnabled({ timeout: 30_000 })
     const evidence = await settled(sql, owner.slug, [1900])
     expect(evidence.subscriptions[0]).toMatchObject({
@@ -250,12 +265,12 @@ test('Stripe 已配置 Customer Portal 可以打开并返回账单页', async ({
     await pay(page, owner, PRO_MONTHLY)
     const paid = await settled(sql, owner.slug, [1900])
     await page.goto(`/app/${owner.slug}/billing`)
-    await page.getByRole('button', { name: message('billing_page_portal'), exact: true }).click()
+    await page.getByRole('button', { name: message('billing_open_portal'), exact: true }).click()
     await page.waitForURL(/^https:\/\/billing\.stripe\.com\//, { timeout: 60_000 })
     await page.getByRole('link', { name: /return to/i }).click()
     await expect(page).toHaveURL(new RegExp(`/app/${owner.slug}/billing$`))
     await expect(
-      page.getByRole('button', { name: message('billing_page_portal'), exact: true }),
+      page.getByRole('button', { name: message('billing_open_portal'), exact: true }),
     ).toBeEnabled()
     const evidence = await billingEvidence(sql, owner.slug)
     expect(evidence.payments).toEqual(paid.payments)
@@ -276,9 +291,11 @@ test('Stripe Pro 取消后购买 Team：重叠周期各自发积分且只有 Tea
     await pay(page, owner, PRO_MONTHLY)
     const pro = await settled(sql, owner.slug, [1900])
     await page.goto(`/app/${owner.slug}/billing`)
-    await page.getByRole('button', { name: message('billing_page_cancel'), exact: true }).click()
+    await page
+      .getByRole('button', { name: message('billing_cancel_at_period_end'), exact: true })
+      .click()
     await expect(
-      page.getByRole('button', { name: message('billing_page_resume'), exact: true }),
+      page.getByRole('button', { name: message('billing_resume_subscription'), exact: true }),
     ).toBeEnabled({ timeout: 30_000 })
     await pay(page, owner, TEAM_MONTHLY)
     const evidence = await settled(sql, owner.slug, [1900, 4900])
@@ -316,8 +333,8 @@ test('Stripe Pro 取消后购买 Team：重叠周期各自发积分且只有 Tea
     expect(evidence.balance.available - before.balance.available).toBe(6000)
     expectReconciled(evidence)
     await page.goto(`/app/${owner.slug}/billing`)
-    await expect(page.getByText(messageStart('billing_page_current_plan', 'Team\\b'))).toBeVisible()
-    await expect(page.getByText(message('billing_page_overlap'))).toBeVisible()
+    await expect(page.getByText(messageStart('billing_current_plan', 'Team\\b'))).toBeVisible()
+    await expect(page.getByText(message('billing_overlap_notice'))).toBeVisible()
     await saveBillingEvidence('pro-team-overlap', evidence)
   } finally {
     await sql.end()
