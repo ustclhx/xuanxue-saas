@@ -340,7 +340,7 @@ it('checkout started on the east site returns there and then to the originating 
     expect.anything(),
     expect.objectContaining({
       successUrl:
-        'https://ganjiday.com/app/team/billing-return?provider=stripe&returnTo=%2Fko%2Fmanseryeok',
+        'https://ganjiday.com/app/team/billing-return?provider=stripe&returnTo=%2Fko%2Fmanseryeok&providerRef={CHECKOUT_SESSION_ID}',
       cancelUrl:
         'https://ganjiday.com/app/team/billing-return?provider=stripe&canceled=true&returnTo=%2Fko%2Fmanseryeok',
     }),
@@ -354,7 +354,8 @@ it('checkout started on the east site returns there and then to the originating 
   expect(mocks.checkout).toHaveBeenLastCalledWith(
     expect.anything(),
     expect.objectContaining({
-      successUrl: 'https://ganjiday.com/app/team/billing-return?provider=stripe',
+      successUrl:
+        'https://ganjiday.com/app/team/billing-return?provider=stripe&providerRef={CHECKOUT_SESSION_ID}',
     }),
   )
   mocks.requestUrl = 'https://app.test'

@@ -45,9 +45,13 @@ vi.mock('../../server/template-config.ts', async (original) => {
   }
 })
 vi.mock('../seo/origin.functions.ts', () => ({
+  getAnalyticsSites: vi.fn(),
   getSafeImpersonation: vi.fn(),
   getSeoOrigin: vi.fn(),
 }))
+// 本项目根路由还读博客语言与当前站点（内容集合是构建期生成的模块，单元测试里换成替身）
+vi.mock('../marketing/content.functions.ts', () => ({ getBlogLocales: vi.fn() }))
+vi.mock('../site/site.functions.ts', () => ({ getCurrentSite: vi.fn() }))
 vi.mock('../admin/settings-announcement.functions.ts', () => ({ getAnnouncement: vi.fn() }))
 vi.mock('../admin/impersonation-banner.tsx', () => ({ ImpersonationBanner: () => null }))
 vi.mock('../admin/settings-announcement-banner.tsx', () => ({
@@ -57,11 +61,11 @@ vi.mock('../i18n/language-controls.tsx', () => ({ LanguageControls: () => null }
 
 import { baseLocale, locales, overwriteGetLocale } from '../../paraglide/runtime.js'
 import { Route } from '../../routes/__root.tsx'
+import { headerMenuDismissScript } from '../site/header-menu-script.ts'
 
 const scriptUrl = 'https://plausible.example/js/script.manual.js'
-// 根路由加载数据的几种统计配置（单站 / 多站 Plausible、pvuv），两端拿到的是同一份
-const loaderVariants: Record<string, Record<string, unknown> | undefined> = {
-  无加载数据: undefined,
+// 根路由加载数据的几种统计配置（单站 / 多站 Plausible、pvuv），两端拿到的是同一份；两站各跑一遍（东方站有站点字体脚本）
+const analyticsVariants: Record<string, Record<string, unknown>> = {
   未配置统计: { plausible: null },
   Plausible单站: { plausible: { domain: 'acme', scriptUrl } },
   Plausible多站: {
@@ -72,7 +76,24 @@ const loaderVariants: Record<string, Record<string, unknown> | undefined> = {
     pvuv: { fallback: '', sites: { 'a.example': 'p1' } },
   },
 }
-const pathnames = ['/', '/pricing', '/zh', '/app/personal/chat', '/admin/users']
+const loaderVariants: Record<string, Record<string, unknown> | undefined> = {
+  无加载数据: undefined,
+  ...Object.fromEntries(
+    (['west', 'east'] as const).flatMap((id) =>
+      Object.entries(analyticsVariants).map(([name, data]) => [
+        `${id} ${name}`,
+        { site: { id, known: true }, ...data },
+      ]),
+    ),
+  ),
+}
+// 页头菜单脚本只由服务端输出（客户端给空串，脚本文字不进首页脚本包，见 site/header-menu-script.ts）：
+// 两端同一位置、各只一条，不会和别的空脚本被路由合并（#381 的错位来自两条空脚本）。只放行这一条。
+const serverOnly = {
+  server: JSON.stringify({ children: headerMenuDismissScript() }),
+  client: JSON.stringify({ children: '' }),
+}
+const pathnames = ['/', '/pricing', '/ja', '/ko', '/zh-hant', '/app/personal/chat', '/admin/users']
 
 // 确认各种统计脚本确实被覆盖到，而不是 head 恰好为空
 const seen = new Set<string>()
@@ -107,7 +128,12 @@ async function problems(label: string, pathname: string, loaderData?: Record<str
   for (const [side, scripts] of Object.entries(sides)) {
     const where = `[${label} ${pathname} ${side === 'server' ? '服务端' : '浏览器端'}]`
     scripts.forEach((script, index) => {
-      if (/"children":""/.test(script) || script === 'null')
+      const allowed =
+        side === 'client' &&
+        script === serverOnly.client &&
+        sides.server[index] === serverOnly.server &&
+        scripts.indexOf(script) === scripts.lastIndexOf(script)
+      if (!allowed && (/"children":""/.test(script) || script === 'null'))
         found.push(
           `${where} 第 ${index + 1} 条脚本内容为空：${script}。没有内容时不要输出这一条（返回空数组再展开），不要输出空脚本。`,
         )
@@ -119,7 +145,10 @@ async function problems(label: string, pathname: string, loaderData?: Record<str
   }
   const length = Math.max(sides.server.length, sides.client.length)
   for (let index = 0; index < length; index++)
-    if (sides.server[index] !== sides.client[index])
+    if (
+      sides.server[index] !== sides.client[index] &&
+      !(sides.server[index] === serverOnly.server && sides.client[index] === serverOnly.client)
+    )
       found.push(
         `[${label} ${pathname}] 第 ${index + 1} 条脚本两端不一致：服务端 ${String(sides.server[index]).slice(0, 120)}，浏览器端 ${String(sides.client[index]).slice(0, 120)}。` +
           '根布局 head 的脚本两端必须逐条相同：不要用 createIsomorphicFn 让浏览器端返回空串或别的内容；只想由服务端输出的脚本不要放进 head 的 scripts 列表。',
