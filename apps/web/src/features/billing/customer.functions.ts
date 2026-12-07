@@ -1,4 +1,4 @@
-import { createServerFn } from '@tanstack/react-start'
+import { createMiddleware, createServerFn } from '@tanstack/react-start'
 import { getRequest, setResponseStatus } from '@tanstack/react-start/server'
 import {
   cancelSubscription,
@@ -40,6 +40,26 @@ function paymentRuntime(db: Database) {
     db,
   })
 }
+/**
+ * 结账与回跳确认的付款方式未在 template.config 启用（如关闭中的 PayPal）时，在会话与空间查询之前
+ * 直接返回与服务层相同的业务错误，不读库；服务层 createCheckout / confirmCheckout 仍保留同一检查。
+ * 中间件在函数自身的校验之前运行，这里读到的是未校验的原始输入。
+ */
+export function disabledProviderResult(data: unknown) {
+  const id = (data as { provider?: unknown } | null | undefined)?.provider
+  if (typeof id !== 'string') return null
+  if ((templateConfig.billing.providers as readonly string[]).includes(id)) return null
+  return { ok: false as const, error: 'BILLING_PROVIDER_DISABLED' }
+}
+const withEnabledProvider = createMiddleware({ type: 'function' }).server(
+  async ({ next, ...ctx }) => {
+    const result = disabledProviderResult(ctx.data)
+    // 返回带 result 的上下文即结束调用链，后续中间件与处理函数都不执行
+    // 中间件类型只描述 next() 的结果，提前结束时的返回值与运行时约定一致，这里两支都按同一结果类型断言
+    if (result) return { ...ctx, result } as never
+    return (await next()) as never
+  },
+)
 function runtime(db: Database) {
   try {
     return paymentRuntime(db)
@@ -142,7 +162,7 @@ export const getCustomerUsage = createServerFn({ method: 'GET' })
     ),
   )
 export const checkoutCustomer = createServerFn({ method: 'POST' })
-  .middleware([withBilling, withWorkspace, withRealSession])
+  .middleware([withBilling, withEnabledProvider, withWorkspace, withRealSession])
   .inputValidator(
     workspace.extend({
       provider,
@@ -222,7 +242,7 @@ export const manageCustomerSubscription = createServerFn({ method: 'POST' })
     }),
   )
 export const confirmCustomerCheckout = createServerFn({ method: 'POST' })
-  .middleware([withBilling, withWorkspace, withRealSession])
+  .middleware([withBilling, withEnabledProvider, withWorkspace, withRealSession])
   .inputValidator(workspace.extend({ provider, providerRef: z.string().min(1).max(255) }))
   .handler(({ context, data }) =>
     safe(context.workspaceReadOnly, async () => {

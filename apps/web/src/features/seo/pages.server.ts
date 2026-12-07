@@ -111,9 +111,9 @@ function withRegistryLastmod(pages: SeoPage[]): SeoPage[] {
   })
 }
 
-// 内链区块按请求计算：清单在同一分钟内复用，定时发布的文章最多延迟一分钟出现在区块中
+// 内链区块与站点地图按请求计算：清单在同一分钟内复用，定时发布的文章最多延迟一分钟出现
 let cached: { minute: number; pages: SeoPage[] } | null = null
-function currentPages(): SeoPage[] {
+export function currentPages(): SeoPage[] {
   const minute = Math.floor(Date.now() / 60_000)
   if (cached?.minute !== minute) cached = { minute, pages: getPublicPages() }
   return cached.pages

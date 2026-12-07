@@ -23,9 +23,12 @@ export async function readMarketingPricing(
   return {
     ...catalog,
     providers,
-    prices: catalog.prices.map((price) => ({
-      ...price,
-      available: price.available && providers.some((p) => p.id === price.provider && p.available),
-    })),
+    // 未在 template.config 启用的付款方式（如关闭中的 PayPal）的价格不下发，公开页与水合数据都不出现
+    prices: catalog.prices
+      .filter((price) => providers.some((p) => p.id === price.provider))
+      .map((price) => ({
+        ...price,
+        available: price.available && providers.some((p) => p.id === price.provider && p.available),
+      })),
   }
 }

@@ -225,6 +225,8 @@ interface BillingJobContext {
 type BillingJob = BulkJobDefinition<BillingJobContext, JobResult & WithGuard> & {
   readonly cron: string
   readonly requires: readonly ('billing' | 'credits')[]
+  /** 只服务某个付款方式的任务：该方式未在 template.config 启用时不进入调度，同组其他任务照常运行 */
+  readonly provider?: 'stripe' | 'paypal'
 }
 
 function payments(context: BillingJobContext) {
@@ -333,6 +335,7 @@ export const BILLING_JOBS: readonly BillingJob[] = [
     }),
     cron: BILLING_RETRY_CRON,
     requires: ['billing'],
+    provider: 'paypal',
   },
   {
     ...defineBulkJob<BillingJobContext, JobResult & WithGuard>({
@@ -450,8 +453,12 @@ export async function runBillingSchedule(
   const billing = features.billing ? createBillingContext(env) : undefined
   const alerts = reconciliationAlerts(env.eventsQueue, new Date())
   const shared = { db: billing?.db ?? env.db.business(), billing, alert: alerts.alert }
+  const enabledProviders: readonly string[] = templateConfig.billing.providers
   const jobs = BILLING_JOBS.filter(
-    (job) => job.cron === cron && job.requires.every((feature) => features[feature]),
+    (job) =>
+      job.cron === cron &&
+      job.requires.every((feature) => features[feature]) &&
+      (!job.provider || enabledProviders.includes(job.provider)),
   ).map(
     (job) =>
       [

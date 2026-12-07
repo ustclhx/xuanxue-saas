@@ -74,7 +74,10 @@ export default defineTemplateConfig({
     // 订阅付款卡账单上的站名只作单站默认；两站共用一个 Stripe 账户，积分包按站点品牌名生成后缀
     // （features/billing/checkout-presentation.ts），这里保持 null
     statementSuffix: null,
-    providers: ['stripe', 'paypal'], // 结账页展示顺序；Stripe 未配置密钥时显示为不可用，PayPal 照常
+    // 结账页展示顺序；Stripe 未配置密钥时显示为不可用。
+    // PayPal 自 2026-12-07 关闭（主人决定）。接入代码保留，重新启用时把 'paypal' 加回本列表，
+    // 并确认 web 与 jobs 同时具备 Stripe 与 PayPal 密钥（见 docs/05-billing.md）。
+    providers: ['stripe'],
     currency: 'usd',
     // 2026-11-18「版本 B」：新用户首次登录共送 20 积分 = 注册赠送 15（邮箱验证后，每个规范化邮箱一次，两站共享）
     // + 当天每日领取 5（运行时设置 credits.dailyAmount）。只发给决策日之后注册的账户，见 features/billing/signup-eligibility.ts。

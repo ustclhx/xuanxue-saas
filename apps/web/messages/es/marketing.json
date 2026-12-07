@@ -116,7 +116,7 @@
   "pricing_faq_accuracy_q": "¿Las lecturas aciertan siempre?",
   "pricing_faq_accuracy_a": "No, y ningún método puede prometerlo. Los cálculos siguen las reglas de cada sistema y la interpretación sirve solo como referencia para reflexionar: no predice el futuro ni sustituye el consejo de un profesional.",
   "pricing_faq_pay_q": "¿Cómo puedo pagar?",
-  "pricing_faq_pay_a": "Con tarjeta a través de Stripe o con PayPal, ambos de forma segura. Nosotros nunca vemos ni guardamos los datos de tu tarjeta.",
+  "pricing_faq_pay_a": "Pagas con tarjeta de forma segura a través de Stripe. Nosotros nunca vemos ni guardamos los datos de tu tarjeta.",
   "pricing_pack_readings_one": "Desbloquea 1 lectura completa",
   "pricing_pack_readings_other": "Desbloquea {count} lecturas completas",
   "marketing_nav_faq": "Preguntas frecuentes",

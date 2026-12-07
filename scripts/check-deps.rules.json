@@ -24,6 +24,7 @@
     "apps/jobs/test/email-queue.test.ts": ["cloudflare:test", "cloudflare:workers"],
     "apps/jobs/test/events-dead-letter.integration.test.ts": ["cloudflare:workers"],
     "apps/jobs/test/jobs.test.ts": ["cloudflare:test", "cloudflare:workers"],
+    "apps/jobs/test/paypal-off-entry.test.ts": ["cloudflare:test", "cloudflare:workers"],
     "apps/jobs/test/paypal-unrecorded-delivery.integration.test.ts": ["cloudflare:workers"],
     "apps/jobs/test/pending-captures-schedule.integration.test.ts": ["cloudflare:workers"],
     "apps/jobs/test/media-hold-sweep.test.ts": ["cloudflare:workers"],

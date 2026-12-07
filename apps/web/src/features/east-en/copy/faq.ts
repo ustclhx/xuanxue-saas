@@ -60,7 +60,7 @@ export const FAQ_PAGE: FaqPageCopy = {
         },
         {
           q: 'Which payment methods can I use?',
-          a: 'Cards are handled by Stripe, and PayPal is also available. Ganjiday never receives or keeps your card number. A subscription can be canceled at any time from the Billing page; it simply does not renew, and you keep that month’s credits until the period closes.',
+          a: 'Card payments are handled by Stripe. Ganjiday never receives or keeps your card number. A subscription can be canceled at any time from the Billing page; it simply does not renew, and you keep that month’s credits until the period closes.',
           origin: 'adapted',
         },
       ],

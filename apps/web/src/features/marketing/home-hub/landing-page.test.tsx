@@ -11,7 +11,7 @@ import { directoryGroups, siteTools } from '../../tools/directory.ts'
 import { badgeText } from '../../tools/hub/badge.ts'
 import { TOOL_ROUTES } from '../../tools/registry.ts'
 import { dailyEntryHref, FEATURED_SECONDARY_LIMIT, hubFeatured } from './data.ts'
-import { featuredNavTools, selectFeatured } from './featured.ts'
+import { FEATURED, featuredNavTools, selectFeatured } from './featured.ts'
 import { LandingPage } from './landing-page.tsx'
 import {
   HUB_SAMPLE_KIND,
@@ -67,7 +67,7 @@ const ids = (featured: ReturnType<typeof hubFeatured>) => ({
   season: featured.season && [
     featured.season.kind,
     featured.season.primary.id,
-    featured.season.secondary?.id,
+    ...featured.season.secondary.map((link) => link.id),
   ],
   secondary: featured.secondary.map((tool) => tool.id),
 })
@@ -168,7 +168,7 @@ describe('落地页数据', () => {
       expect(featured.season).toMatchObject({ badge: '2027', mark: '丁未' })
       expect(featured.season?.primary.href).toBe(`/zh-hans/${encodeURI('2027流年')}`)
     } else {
-      expect(ids(featured).season).toEqual(['daily', 'daily', undefined])
+      expect(ids(featured).season).toEqual(['daily', 'daily'])
       expect(featured.season).toMatchObject({ badge: null, mark: null })
     }
     // 季节位用到的工具不占副卡；副卡按配置顺序取前 4 个有页面的
@@ -182,17 +182,18 @@ describe('落地页数据', () => {
 
   it('当前语言没有该工具时由下一个有页面的工具顺补，季节位的链接同样只取本语言的页面', () => {
     language.locale = 'ko'
-    // 韩语没有紫微页：副卡按配置取 사주궁합、띠궁합（第 17 组）、타로，再顺补到띠；季节位按钮为토정비결，文字链接为신년 사주
+    // 韩语没有紫微页：副卡按配置取 사주궁합、띠궁합（第 17 组）、타로，再顺补到띠；季节位按钮为토정비결，
+    // 文字链接为신년 사주与 2027년 띠（与其他语言一样链接年度生肖枢纽）
     const season = hubFeatured('east', 'ko', TOOL_ROUTES, '2026-12-10')
     expect(ids(season)).toEqual({
       main: 'bazi',
-      season: ['year', 'tojeong', 'yearly-tool'],
+      season: ['year', 'tojeong', 'yearly-tool', 'yearly-2027'],
       secondary: ['saju-gunghap', 'zodiac-pair', 'tarot-three-card', 'zodiac'],
     })
     // 季节之外토정비결回到副卡（design 决策 5「토정비결（季节外）」）
     expect(ids(hubFeatured('east', 'ko', TOOL_ROUTES, '2027-03-01'))).toEqual({
       main: 'bazi',
-      season: ['daily', 'daily', undefined],
+      season: ['daily', 'daily'],
       secondary: ['saju-gunghap', 'zodiac-pair', 'tarot-three-card', 'tojeong'],
     })
     // 繁中有个人流年与 2027 生肖枢纽（第 9 组）：季节位按钮与文字链接都取本语言的页面
@@ -238,7 +239,7 @@ describe('落地页数据', () => {
     const off = hubFeatured('west', 'en', TOOL_ROUTES, '2027-03-01')
     expect(ids(off)).toEqual({
       main: 'tarot-three-card',
-      season: ['daily', 'daily-numerology', undefined],
+      season: ['daily', 'daily-numerology'],
       secondary: ['birth-chart', 'moon-phase-today', 'western-zodiac-compatibility', 'life-path'],
     })
     const all = [off.main, ...off.secondary].map((tool) => tool?.id)
@@ -383,6 +384,40 @@ describe('落地页数据', () => {
   it('西方站样例的固化数字与数字命理包一致', () => {
     expect(lifePath(SAMPLE_BIRTH_DATE).value).toBe(WEST_SAMPLE.lifePath)
     expect(birthdayNumber(SAMPLE_BIRTH_DATE).value).toBe(WEST_SAMPLE.birthday)
+  })
+})
+
+describe('西方站 personal year 入口', () => {
+  // 入口全年固定在「全部工具」一行，不随季节窗口切换；英、西语首页在窗口前后都恰好出现一次
+  it.each([
+    ['en', '/personal-year-number'],
+    ['es', '/es/ano-personal'],
+  ] as const)('%s 首页在季节边界前后都恰好有一个 %s 链接', (locale, href) => {
+    for (const today of ['2026-11-30', '2026-12-01', '2027-02-28', '2027-03-01']) {
+      const html = render('west', locale, {
+        featured: hubFeatured('west', locale, TOOL_ROUTES, today),
+      })
+      const links = html.match(new RegExp(`href="${href}"`, 'g')) ?? []
+      expect(links, `${locale} ${today}`).toHaveLength(1)
+      expect(block(html, 'tools')).toContain(`data-tool="personal-year" class=`)
+    }
+  })
+
+  it('东方站没有固定链接；固定链接不出现在任何精选候选里（selectFeatured 不再去重）', () => {
+    expect(hubFeatured('east', 'ko', TOOL_ROUTES, '2026-12-10').pinned).toEqual([])
+    for (const config of Object.values(FEATURED)) {
+      const candidates = new Set([
+        ...config.main,
+        ...config.secondary,
+        ...Object.values(config.secondaryByLocale ?? {}).flat(),
+        ...config.seasonal.flatMap((w) => [
+          ...w.links,
+          ...Object.values(w.linksByLocale ?? {}).flat(),
+        ]),
+        ...config.offSeason,
+      ])
+      for (const id of config.pinned ?? []) expect(candidates.has(id), id).toBe(false)
+    }
   })
 })
 

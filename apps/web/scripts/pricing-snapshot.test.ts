@@ -4,22 +4,27 @@ import { buildPricingSnapshot, examplePricingCatalog } from './pricing-snapshot.
 
 vi.mock('../src/features/marketing/pricing-read.ts', () => ({ readPricingCatalog: vi.fn() }))
 
+const BOTH = ['stripe', 'paypal'] as const
+const STRIPE_ONLY = ['stripe'] as const
+const providersOf = (catalog: { prices: readonly { provider: string }[] }) =>
+  [...new Set(catalog.prices.map((price) => price.provider))].sort()
+
 describe('构建期定价快照', () => {
   afterEach(() => vi.restoreAllMocks())
 
   it('数据库可达时保留真实套餐，构建读取失败时警告并使用仓库示例', async () => {
     const catalog = examplePricingCatalog()
     vi.mocked(readPricingCatalog).mockResolvedValueOnce(catalog)
-    expect(await buildPricingSnapshot('postgres://build')).toBe(catalog)
+    expect(await buildPricingSnapshot('postgres://build', BOTH)).toEqual(catalog)
     vi.mocked(readPricingCatalog).mockRejectedValueOnce(new Error('Connection refused'))
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    expect(await buildPricingSnapshot('postgres://offline')).toEqual(catalog)
+    expect(await buildPricingSnapshot('postgres://offline', BOTH)).toEqual(catalog)
     expect(warn.mock.calls.flat().join(' ')).toContain('pricing.build_fallback')
   })
 
   it('没有构建数据库配置时仍生成只含在售积分包与月付订阅的快照', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const catalog = await buildPricingSnapshot()
+    const catalog = await buildPricingSnapshot(undefined, BOTH)
     expect(catalog.plans.map((p) => p.key)).toEqual([
       'free',
       'reading_single',
@@ -33,5 +38,23 @@ describe('构建期定价快照', () => {
       catalog.prices.filter((p) => p.provider === 'paypal').every((p) => p.interval === null),
     ).toBe(true)
     expect(catalog.prices.every((p) => !p.available)).toBe(true)
+  })
+
+  // PayPal 关闭时快照不含其价格；只把 'paypal' 加回配置即可恢复（审查 #384 第 1 轮）
+  it.each([
+    ['PayPal 关闭', STRIPE_ONLY, ['stripe']],
+    ['PayPal 启用', BOTH, ['paypal', 'stripe']],
+  ])('%s：数据库路径与示例回退都只保留启用的付款方式', async (_name, providers, expected) => {
+    const both = examplePricingCatalog(BOTH)
+    expect(providersOf(both)).toEqual(['paypal', 'stripe'])
+    // 数据库夹具：两种价格都有，Stripe 价格启用但暂不可购买也要保留
+    vi.mocked(readPricingCatalog).mockResolvedValueOnce(both)
+    const fromDb = await buildPricingSnapshot('postgres://build', providers)
+    expect(providersOf(fromDb)).toEqual(expected)
+    expect(fromDb.prices.filter((p) => p.provider === 'stripe')).toEqual(
+      both.prices.filter((p) => p.provider === 'stripe'),
+    )
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    expect(providersOf(await buildPricingSnapshot(undefined, providers))).toEqual(expected)
   })
 })

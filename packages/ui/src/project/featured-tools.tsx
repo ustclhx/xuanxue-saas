@@ -92,7 +92,7 @@ export function FeaturedMain({
   )
 }
 
-/** 季节位：小标、装饰大字（如「丁未」，对读屏隐藏）、可选的当日一行、标题、说明与一到两个链接 */
+/** 季节位：小标、装饰大字（如「丁未」，对读屏隐藏）、可选的当日一行、标题、说明与一到三个链接 */
 export function FeaturedSeason({
   badge,
   mark,

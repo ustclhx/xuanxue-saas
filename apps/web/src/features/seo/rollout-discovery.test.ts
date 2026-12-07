@@ -25,7 +25,7 @@ describe.runIf(templateConfig.i18n.enabled)('未发布语言不可被发现', ()
 
   it('站点地图索引与子图不含未发布语言', () => {
     expect(sitemapLocales('east')).toEqual(['zh-Hant', 'zh-Hans', 'ja', 'en'])
-    expect(sitemapIndex('east')).not.toContain('/sitemap/ko.xml')
+    expect(sitemapIndex('east', [])).not.toContain('/sitemap/ko.xml')
     const xml = sitemap(
       publicPages({ posts: [], legal: [], docs: [] }, new Date(), templateConfig, 'east'),
       EAST,

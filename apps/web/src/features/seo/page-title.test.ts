@@ -35,9 +35,9 @@ describe('页面标题带站名', () => {
   })
 
   it.each([
-    ['zh-Hant', '干支日｜免費八字排盤、紫微斗數與塔羅', '干支日'],
+    ['zh-Hant', '干支日｜免費八字排盤、紫微斗數、八字合盤與塔羅占卜（免註冊）', '干支日'],
     ['zh-Hans', '干支日｜免费八字排盘、紫微斗数与塔罗', '干支日'],
-    ['ko', '간지데이 | 무료 만세력·사주·타로', '간지데이'],
+    ['ko', '간지데이 | 무료 만세력·사주궁합·타로 (토정비결·오늘의 운세)', '간지데이'],
     // 西方站品类主词在前、站名在后（openspec seo-fix-tdk-links 决策 3）
     ['en', 'Numerology & Tarot Calculators, Free | Arcanumber', 'Arcanumber'],
   ])('%s 首页标题含站名，不再追加站名', (locale, title, brand) => {

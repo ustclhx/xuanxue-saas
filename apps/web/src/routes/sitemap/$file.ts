@@ -1,10 +1,9 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { releasedSiteLocales } from '../../features/i18n/rollout.ts'
 import { eastEnglishSitemap } from '../../features/marketing/east-english/head.ts'
-import { sitemap, sitemapLocales } from '../../features/seo/crawlers.ts'
+import { isEastEnglishEntrySitemap, sitemap, sitemapLocales } from '../../features/seo/crawlers.ts'
 import { seoSiteOrigin } from '../../features/seo/origins.ts'
-import { getPublicPages } from '../../features/seo/pages.server.ts'
-import { EAST_ENGLISH_LOCALE, resolveSite } from '../../features/site/site.ts'
+import { currentPages } from '../../features/seo/pages.server.ts'
+import { resolveSite } from '../../features/site/site.ts'
 import { templateConfig } from '../../server/template-config.ts'
 
 export const Route = createFileRoute('/sitemap/$file')({
@@ -19,13 +18,9 @@ export const Route = createFileRoute('/sitemap/$file')({
           'cache-control': 'public, max-age=300',
         }
         // 东方站根路径英文（5b）发布前，东方站 en 子图只有英文入口页（D5）；发布后按东方站页面清单生成
-        if (
-          site.id === 'east' &&
-          locale === EAST_ENGLISH_LOCALE &&
-          !releasedSiteLocales('east', templateConfig).includes(EAST_ENGLISH_LOCALE)
-        )
+        if (isEastEnglishEntrySitemap(site.id, locale))
           return new Response(eastEnglishSitemap(), { headers })
-        return new Response(sitemap(getPublicPages(), seoSiteOrigin(site.id), locale, site.id), {
+        return new Response(sitemap(currentPages(), seoSiteOrigin(site.id), locale, site.id), {
           headers,
         })
       },

@@ -17,7 +17,7 @@ PayPal 保留，步骤见 [paypal-launch](paypal-launch.md)。
   - 停用：经使用者批准后把 `plan.key in ('plus','premium')` 的 Stripe `plan_price` 行设为 `active=false`，并在 Stripe 后台把对应 Price 设为 inactive；
     定价页回到「即将开放」，已存在的订阅照常续费，用户可在账单页或门户取消。
   - live 激活前须完成第 4 节业务描述更新（原描述写有「No subscriptions」）。
-- `billing.providers: ['stripe', 'paypal']`：生产未写入 Stripe 密钥时 Stripe 显示为不可用，PayPal 照常；写入密钥并完成映射后 Stripe 才可选。
+- （历史）Stripe 上线时配置为 `billing.providers: ['stripe', 'paypal']`：生产未写入 Stripe 密钥时 Stripe 显示为不可用，PayPal 照常；写入密钥并完成映射后 Stripe 才可选。当前启用哪些付款方式以 `template.config.ts` 的 `billing.providers` 为准（2026-12-07 起 PayPal 已在代码中关闭，部署后待核对）。
 - 仓库公开：密钥、webhook signing secret、数据库 URL、账户邮箱不写入本文、证据、PR 或日志。secret 只经 stdin 写入。
 - **账户可收款不等于业务已获批**：Stripe 可能在收款后按业务描述复审、要求补材料或限制账户。开放生产付款前需运营确认第 4 节。
 

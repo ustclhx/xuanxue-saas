@@ -1,5 +1,7 @@
 # PayPal 上线 runbook（staging Sandbox → 生产 live）
 
+> **现状**：2026-12-07 起 PayPal 已在代码中关闭：`template.config.ts` 的 `billing.providers` 改为 `['stripe']`（PR #384），部署后待核对线上。PayPal 接入代码保留；恢复时把 `'paypal'` 加回该列表，并确认 web 与 jobs 同时具备 Stripe 与 PayPal 两套密钥。
+
 对应 change `enable-paypal-checkout` 的 tasks 5.x（staging）与 6.x（生产）。本文只写本站上线步骤；实现说明见
 [05-billing](../05-billing.md) §2「本站启用 PayPal 一次性积分包」，
 设计取舍见 change 的 design.md D1–D8。
@@ -9,7 +11,7 @@
 
 ## 0. 边界与前提
 
-- 本 runbook 只覆盖 PayPal 一次性积分包（PayPal 不卖订阅、只收美元）。change 当时只启用 PayPal、Stripe 不启用；现状（主人 2026-12-02 确认）两站已同时开通 PayPal 与 Stripe（`billing.providers: ['stripe', 'paypal']`），Stripe 步骤见 [stripe-launch](stripe-launch.md)，开通日期见 [production-xuanxue](production-xuanxue.md#用户决定与边界)。
+- 本 runbook 只覆盖 PayPal 一次性积分包（PayPal 不卖订阅、只收美元）。change 当时只启用 PayPal、Stripe 不启用；此后两站曾同时开通 PayPal 与 Stripe（PayPal 最迟 2026-10-30、Stripe 最迟 2026-11-10 开放，主人于 2026-12-02 确认该状态；现为历史记录）（`billing.providers: ['stripe', 'paypal']`），Stripe 步骤见 [stripe-launch](stripe-launch.md)，开通日期见 [production-xuanxue](production-xuanxue.md#用户决定与边界)。
 - 仓库公开：Client ID / Secret、Webhook ID、数据库 URL、账号邮箱都不写入本文、证据、PR 或日志。secret 只经
   stdin 写入 Wrangler；证据只记录名称、ID 前缀以外的非敏感字段和退出码。
 - 合并到 main 不等于上线。生产仍由版本 tag 加 GitHub production 审批触发，审批由用户点击。
@@ -65,10 +67,11 @@ pnpm --filter @xuanxue/jobs exec wrangler secret put PAYPAL_CLIENT_SECRET --env 
 pnpm --filter @xuanxue/jobs exec wrangler secret put PAYPAL_WEBHOOK_ID --env <env>
 ```
 
-- staging：写入后执行 `pnpm staging:check-secrets`，只输出名称。staging 已有的 Stripe Sandbox secrets 不删除，
-  启用 PayPal 后检查器不再要求它们。
+- staging：写入后执行 `pnpm staging:check-secrets`，只输出名称。staging 已有的 Stripe Sandbox secrets 不删除；
+  检查器按 `billing.providers` 要求密钥，当前恢复方式（`['stripe', 'paypal']`）下 Stripe 与 PayPal 两套都必须存在。
 - 生产：**先写 secrets 并通过生产 secret 检查，再发布带 `PAYMENT_MODE=live` 的版本。** 生产检查复用
-  `getSecretRequirements()`，要求 web 与 jobs 都有上述三项、不要求 Stripe（C 组 3.3，命令以合并后为准）。
+  `getSecretRequirements()`，按 `billing.providers` 要求密钥：恢复为 `['stripe', 'paypal']` 时 web 与 jobs 都必须同时有
+  上述三项与 Stripe 的两项（`STRIPE_SECRET_KEY`、`STRIPE_WEBHOOK_SECRET`）；只有历史上的 `['paypal']` 配置才不要求 Stripe。
   如果先发布 live 而缺凭据，provider 不可用，定价页降级为「即将开放」，不会出错，但不应依赖这个窗口。
 - `node scripts/production/check-wrangler-envs.mjs`（`pnpm check` 已包含）断言生产 `PAYMENT_MODE` 为 `live`。
 
@@ -79,12 +82,12 @@ pnpm --filter @xuanxue/jobs exec wrangler secret put PAYPAL_WEBHOOK_ID --env <en
 1. 按 §2 写入 staging secrets，`pnpm staging:check-secrets` 退出 0。
 2. 通过进程环境显式注入 staging 库 URL（`CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE`），依次执行：
    - `pnpm billing:seed`（已存在的价格元组跳过，可重复执行）；
-   - `BILLING_SYNC_MODE=test pnpm billing:sync`：Sandbox 的 `PAYPAL_CLIENT_ID` / `PAYPAL_CLIENT_SECRET` 从进程
-     环境或 gitignored 的根 `.env.local` 读取，不写在命令行里；只同步启用的 provider，PayPal 积分包映射为本地
-     `paypal:credit_pack:{priceId}` 并激活，不在 PayPal 创建积分包 Plan。
-   - 本地没有 Sandbox 凭据时（凭据只在 Wrangler secrets 中），可改用
-     `BILLING_ACTIVATE_CONFIRM=xuanxue_staging pnpm billing:activate-packs`：本站只启用积分包，两者效果相同，
-     且不需要凭据、不调用 PayPal。2026-10-28 staging 按此执行，激活 2 处。
+   - `BILLING_SYNC_MODE=test pnpm billing:sync`：只同步启用的 provider。恢复为 `['stripe', 'paypal']` 时需要
+     Sandbox 的 `PAYPAL_CLIENT_ID` / `PAYPAL_CLIENT_SECRET` 和 Stripe 测试模式的 `STRIPE_SECRET_KEY`，都从进程环境
+     或 gitignored 的根 `.env.local` 读取，不写在命令行里。PayPal 积分包映射为本地 `paypal:credit_pack:{priceId}`
+     并激活，不在 PayPal 创建积分包 Plan；Stripe 价格照常同步。
+   - `BILLING_ACTIVATE_CONFIRM=xuanxue_staging pnpm billing:activate-packs` 只激活 PayPal 积分包，不同步 Stripe，
+     不能代替上一步的完整同步。只有历史上的 `['paypal']` 配置（2026-10-28 staging 按此执行，激活 2 处）两者效果相同。
 3. 发布 staging（main 自动发布或手动 jobs → web），`/api/health` 返回完整 SHA 与 `db.up`。
 4. 验收（5.2、5.3），逐项保存脱敏证据到 `docs/runbooks/evidence/`：
    - 两站各选一种语言（如 Arcanumber en、Ganjiday ko）：解锁卡 → PayPal 付款 → 回跳页自动 capture → 回到发起页 →

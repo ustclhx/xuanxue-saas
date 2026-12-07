@@ -9,8 +9,12 @@ import { SiteLogo } from '../site/brand.tsx'
 import { useSiteId } from '../site/context.tsx'
 import { EAST_ENGLISH_LOCALE, siteNavLocale } from '../site/site.ts'
 import { LanguageSetting, ThemeSetting } from '../theme/site-settings.tsx'
+import { BUILD_DATE } from '../tools/build-date.ts'
 import { blogHasPosts, site, useBlogLocales } from './site.ts'
 import { SiteLink } from './site-link.tsx'
+
+// 版权年份取构建日期：预渲染的旧 HTML 跨年后，浏览器首帧与服务端输出仍是同一年，不会触发水合不一致
+const BUILD_YEAR = BUILD_DATE.slice(0, 4)
 
 const footerLink =
   'inline-flex min-h-11 items-center text-body text-ink-muted no-underline hover:text-ink'
@@ -91,7 +95,7 @@ export function SiteFooter({
           {freeTools ? m.tools_disclaimer() : m.tools_ai_disclaimer()}
         </p>
         <p className="m-0 text-caption text-ink-subtle">
-          {m.marketing_footer_copyright({ year: new Date().getFullYear(), name: brand })}
+          {m.marketing_footer_copyright({ year: BUILD_YEAR, name: brand })}
         </p>
       </PageWidth>
     </footer>

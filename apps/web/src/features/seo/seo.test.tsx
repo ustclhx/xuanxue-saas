@@ -366,7 +366,7 @@ it('关闭营销时没有公开页面，单语言只生成默认语言页面', (
   // 繁中首页是品牌落地页，八字排盤工具在关键词 URL（TOOL_ROUTES，separate-landing-homepage D1）
   expect(single.find((page) => page.path === '/')).toMatchObject({
     locale: 'zh-Hant',
-    title: '干支日｜免費八字排盤、紫微斗數與塔羅',
+    title: '干支日｜免費八字排盤、紫微斗數、八字合盤與塔羅占卜（免註冊）',
   })
   expect(single.find((page) => page.path === '/八字排盤')).toMatchObject({
     locale: 'zh-Hant',
@@ -548,12 +548,12 @@ it('异名工具路由互指；x-default 指向该工具的繁中版本', () => 
 })
 
 it('两站地图索引只列本站语言；未知 Host 与分享结果禁止抓取', () => {
-  expect(sitemapIndex('east')).toContain('https://ganjiday.com/sitemap/zh-hant.xml')
-  expect(sitemapIndex('east')).toContain('/sitemap/ko.xml')
+  expect(sitemapIndex('east', [])).toContain('https://ganjiday.com/sitemap/zh-hant.xml')
+  expect(sitemapIndex('east', [])).toContain('/sitemap/ko.xml')
   // 东方站另有只含英文入口页的 en 子图（D5）
-  expect(sitemapIndex('east')).toContain('https://ganjiday.com/sitemap/en.xml')
-  expect(sitemapIndex('west')).toContain('https://arcanumber.com/sitemap/en.xml')
-  expect(sitemapIndex('west')).not.toContain('/sitemap/ko.xml')
+  expect(sitemapIndex('east', [])).toContain('https://ganjiday.com/sitemap/en.xml')
+  expect(sitemapIndex('west', [])).toContain('https://arcanumber.com/sitemap/en.xml')
+  expect(sitemapIndex('west', [])).not.toContain('/sitemap/ko.xml')
   expect(robots(origin)).toContain('Disallow: /*?r=')
   expect(robots(origin)).toContain('Disallow: /*&r=')
   expect(robots(origin, false)).toBe('User-agent: *\nDisallow: /\n')
