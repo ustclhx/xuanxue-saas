@@ -114,10 +114,12 @@ export default defineTemplateConfig({
     // 2026-12-07 由 354000 收紧到 272800：空间首页路由 loader 所在的 features/daily/mount.tsx 曾静态再导出今日面板组件，
     // 面板连同下拉框、动画库、八字标签进了全站入口包；改为路由直接从 today-panel.tsx 导入组件后，
     // CI 实测 353.7K → 271961 B（本地 352055 → 270063 B）。实测 × 1.003 向上取整到百位；之后只许收紧。
+    // 2026-12-07 同步模板 0.15.0 时由 272800 收紧到 264200：登录、注册、账号与后台路由的标题只取一条文案，
+    // 不再把整页文案带进全站入口包，CI 实测 263334 B（× 1.003 向上取整到百位）。
     performance: {
       hydration: 'after-paint',
       criticalCss: 'used',
-      homeScriptGzipBudget: 272800,
+      homeScriptGzipBudget: 264200,
     },
   },
   // 站内链接规范（docs/seo-internal-linking.md）：未配置 seo.linking 时构建后链接图检查为 report（只报告）；
