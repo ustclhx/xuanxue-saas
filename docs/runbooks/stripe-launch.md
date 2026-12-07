@@ -68,7 +68,13 @@ charge.dispute.created
 | `STRIPE_WEBHOOK_SECRET` | 沙盒 endpoint 的 `whsec_…` | live endpoint 的 `whsec_…` | web 与 jobs `--env production` |
 | `PAYMENT_MODE` | `test` | `live`（已在 wrangler.jsonc） | — |
 
-受限密钥至少需要：Checkout Sessions 写、PaymentIntents / Charges / Customers / Invoices / Prices 读（Prices 读用于东方站查本地化价格，缺少时回退英文商品名）、Refunds 写、Products / Prices 写（仅映射时用，可用单独密钥）。
+受限密钥至少需要（2026-12-07 按代码核对）：
+- Checkout Sessions 写；Customers 写（模板 0.16 起结账前先为空间建并记下 Stripe 客户）。
+- Subscriptions 写：回调入账时读取订阅（缺读权限会出现扣款成功但订阅记不上）、取消 / 恢复 / 换套餐改订阅、每日对账与删号读取订阅；周期末换套餐会用到 subscription schedules，后台若单独列出也要写。
+- Customer portal 写：账单页「管理订阅」打开 Stripe 客户门户。
+- PaymentIntents / Charges / Invoices / Prices 读（Prices 读用于东方站查本地化价格，缺少时回退英文商品名；Invoices 读用于月付↔年付切换入账时读发票行）。
+- Refunds 写；Products / Prices 写（仅映射时用，可用单独密钥）。
+出处：`packages/billing/src/stripe/operations.ts`、`snapshots.ts`；Stripe [受限密钥权限](https://docs.stripe.com/keys/restricted-api-keys)（核对日期 2026-12-07）。
 
 1. Stripe 后台确认账户公开信息（第 4 节）与卡账单前缀，前缀加 `* ` 与后缀不超过 22 个字符（如 `LUCINUM* ARCANUMBER` 共 19）。
 2. 建 live endpoint（第 2 节事件），取 signing secret。
