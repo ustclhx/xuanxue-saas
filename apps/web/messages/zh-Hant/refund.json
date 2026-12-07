@@ -8,6 +8,6 @@
   "refund_contact_email": "聯絡電子郵件",
   "refund_submit": "提交退款申請",
   "refund_no_eligible_payments": "目前沒有可申請退款的付款。已送出、仍待審核的付款不能重複申請。",
-  "refund_unavailable": "暫時無法線上提交退款申請。請稍後再試，或寄信至 {email} 與我們聯絡。",
+  "refund_unavailable": "暫時無法線上申請退款。請稍後再試，或寄信至 {email} 與我們聯絡。",
   "refund_submitted": "退款申請已提交，審核結果將寄送至你的聯絡電子郵件。"
 }

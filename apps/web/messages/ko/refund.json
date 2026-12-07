@@ -8,6 +8,6 @@
   "refund_contact_email": "연락용 이메일",
   "refund_submit": "환불 요청 제출",
   "refund_no_eligible_payments": "현재 환불을 요청할 수 있는 결제가 없습니다. 이미 환불 심사 중인 결제는 다시 요청할 수 없습니다.",
-  "refund_unavailable": "지금은 온라인으로 환불을 요청할 수 없습니다. 잠시 후 다시 시도하거나 {email}로 이메일을 보내 주세요.",
+  "refund_unavailable": "일시적으로 온라인 환불을 요청할 수 없습니다. 잠시 후 다시 시도하거나 {email}으로 이메일을 보내 주세요.",
   "refund_submitted": "환불 요청이 접수되었습니다. 심사 결과는 연락용 이메일로 안내합니다."
 }

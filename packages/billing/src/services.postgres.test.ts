@@ -626,7 +626,9 @@ describe('trusted billing services on PostgreSQL', () => {
       .where(eq(plan.id, pid))
     await db.update(planPrice).set({ interval: null }).where(eq(planPrice.id, sp))
     const second = id()
-    await db.insert(user).values({ id: second, name: 'Co-owner', email: `${second}@test.example` })
+    await db
+      .insert(user)
+      .values({ site: 'west', id: second, name: 'Co-owner', email: `${second}@test.example` })
     await db.insert(member).values({ id: id(), userId: second, organizationId: ws, role: 'owner' })
     try {
       // 按 Stripe 幂等规则的离线替身：同键同参返回同一客户，同键异参 400；两次创建都到了才一起应答
@@ -1037,7 +1039,9 @@ describe('trusted billing services on PostgreSQL', () => {
       'https://example.test/billing',
     )
     const elsewhere = id()
-    await db.insert(organization).values({ id: elsewhere, name: 'Elsewhere', slug: elsewhere })
+    await db
+      .insert(organization)
+      .values({ site: 'west', id: elsewhere, name: 'Elsewhere', slug: elsewhere })
     try {
       await db
         .insert(billingCustomer)

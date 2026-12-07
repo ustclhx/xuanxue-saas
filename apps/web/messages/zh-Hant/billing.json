@@ -9,7 +9,7 @@
   "billing_return_pending": "付款核實後才會更新積分。回到本頁並不代表付款已成功。",
   "billing_return_checking": "正在確認付款，通常幾秒內完成。",
   "billing_return_received": "已收到付款，帳號已更新。",
-  "billing_return_slow": "付款確認比平時慢，請不要重複付款。如果已經扣款，即使離開本頁，帳號也會自動更新。一小時後仍未更新，請寄信至 {email}。",
+  "billing_return_slow": "付款確認時間比平常長，請勿重複付款。如果已經扣款，即使離開本頁，帳號也會自動更新。若一小時後仍未更新，請寄信至 {email}。",
   "billing_return_back": "返回上一頁",
   "billing_return_billing": "返回帳單",
   "billing_change_interval_notice": "切換月付或年付將於目前週期結束時生效（{date}）。到期前方案照常使用，新週期開始時再扣款。",
