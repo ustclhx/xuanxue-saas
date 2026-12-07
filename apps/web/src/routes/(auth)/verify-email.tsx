@@ -44,7 +44,8 @@ export const Route = createFileRoute('/(auth)/verify-email')({
       error: optionalString(search.error),
     }),
   loader: () => getEmailVerificationState(),
-  head: () => authPageHead('/verify-email', getLocale(), COPY.metaTitle),
+  // head 随路由树进入所有页面的首屏脚本：只取标题这一条文案，整份文案对象留在页面组件分包
+  head: () => authPageHead('/verify-email', getLocale(), m.auth_email_verification()),
   component: VerifyEmailPage,
 })
 

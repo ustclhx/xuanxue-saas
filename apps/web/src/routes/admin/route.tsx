@@ -36,7 +36,8 @@ export const Route = createFileRoute('/admin')({
     ])
     return { stepUp, navCounts }
   },
-  head: ({ matches }) => ({ meta: [{ title: siteTitle(ADMIN_COPY.title, matches) }] }),
+  // head 随路由树进入所有页面的首屏脚本：只取标题这一条文案，整份文案对象留在页面组件分包
+  head: ({ matches }) => ({ meta: [{ title: siteTitle(m.admin_admin(), matches) }] }),
   component: AdminLayout,
 })
 

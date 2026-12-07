@@ -17,9 +17,6 @@ import { getLocale } from '../../paraglide/runtime.js'
 
 /** 按当前请求或页面语言读取文案，避免在模块初始化时固定语言。 */
 const COPY = {
-  get metaTitle() {
-    return m.auth_set_a_new_password()
-  },
   get title() {
     return m.auth_set_a_new_password()
   },
@@ -76,7 +73,8 @@ export const Route = createFileRoute('/(auth)/reset-password')({
       token: optionalString(search.token),
       error: optionalString(search.error),
     }),
-  head: () => authPageHead('/reset-password', getLocale(), COPY.metaTitle),
+  // head 随路由树进入所有页面的首屏脚本：只取标题这一条文案，整份文案对象留在页面组件分包
+  head: () => authPageHead('/reset-password', getLocale(), m.auth_set_a_new_password()),
   component: ResetPasswordPage,
 })
 
