@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import { defineConfig, type Plugin } from 'vite'
 import appConfig from '../vite.config.ts'
+import { paypalEnabledConfig } from './paypal-enabled-config.ts'
 
 // 与 disconnect e2e 相同：替换外部服务边界，保留真实路由、鉴权、支付服务与账本。
 const localPaymentRuntime: Plugin = {
@@ -16,5 +17,8 @@ export default defineConfig(async (env) => {
   if (env.command !== 'serve' || process.env.STAGING_URL || process.env.CLOUDFLARE_ENV)
     throw new Error('Smoke fixtures only support local vite dev')
   const config = typeof appConfig === 'function' ? await appConfig(env) : await appConfig
-  return { ...config, plugins: [localPaymentRuntime, ...(config.plugins ?? [])] }
+  return {
+    ...config,
+    plugins: [localPaymentRuntime, paypalEnabledConfig, ...(config.plugins ?? [])],
+  }
 })

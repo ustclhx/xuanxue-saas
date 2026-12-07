@@ -134,7 +134,9 @@ type NormalizedEvent =
 
 ### 本站启用 PayPal 一次性积分包（change `enable-paypal-checkout`）
 
-本站只启用 PayPal（`template.config.ts` 中 `billing.providers: ['paypal']`），只售卖一次性积分包；`pro` / `team` 订阅保持停用，Stripe 代码保留但不启用。以下是在模板 PayPal 实现上的扩展，回调入账、去重、退款与对账规则不变；设计取舍见 change 的 design.md D1–D7，上线步骤见 [PayPal 上线 runbook](./runbooks/paypal-launch.md)。
+> **现状**：2026-12-07 起 PayPal 已在代码中关闭：`template.config.ts` 的 `billing.providers` 改为 `['stripe']`（PR #384），部署后待核对线上。PayPal 接入代码保留；恢复时把 `'paypal'` 加回该列表，并确认 web 与 jobs 同时具备 Stripe 与 PayPal 两套密钥。
+
+change `enable-paypal-checkout` 实施时（历史）本站只启用 PayPal（当时 `billing.providers: ['paypal']`），只售卖一次性积分包；当前启用哪些付款方式以 `template.config.ts` 的 `billing.providers` 为准，见上方现状。以下是在模板 PayPal 实现上的扩展，回调入账、去重、退款与对账规则不变；设计取舍见 change 的 design.md D1–D7，上线步骤见 [PayPal 上线 runbook](./runbooks/paypal-launch.md)。
 
 - **结账入口**：解锁卡（`features/readings/unlock-card.tsx`）与账单页都调用 `checkoutCustomer`；`createCheckout` 写入 `purchase(status='pending', providerOrderId=<order id>)`。只有一个可用 provider 时，账单页不显示支付方式下拉，直接使用该 provider。
 - **订单展示**：`CheckoutInput.presentation`（品牌、语言、商品说明）由 `customer.functions.ts` 在服务端按请求站点与 `returnTo` 的语言生成，不接受客户端文本。PayPal 订单写入 `experience_context.brand_name`（Arcanumber / Ganjiday·干支日 等本地名）、`experience_context.locale`（`en-US` / `zh-TW` / `zh-CN` / `ko-KR`）、`purchase_units[0].description`（如「100 credits · Ganjiday」，截断到 127 字符）和一项 `DIGITAL_GOODS` item（含 `amount.breakdown.item_total`）。不设置 `soft_descriptor`。
@@ -154,7 +156,7 @@ type NormalizedEvent =
 - **已扣款未入账告警**（change `add-paypal-payment-alerts`）：jobs 单独的每日触发 `30 5 * * *`（核心任务 `paypal-unrecorded-scan`，`apps/jobs/src/cron/paypal-unrecorded.ts`），与十分钟组的补扣款不在同一次调用。它用只读扫描专用的 provider：同一配置，但令牌缓存键加前缀 `paypal-unrecorded-scan:`、每个 PayPal 请求（含取令牌）经带 10 秒截止的 `fetch`，共用的请求与取令牌代码不改。每次运行把近 35 天创建、满 20 分钟、本地仍待付款或已判失败的 PayPal 购买逐个 `getOrder`；订单原始数据中的扣款为 `COMPLETED` / `PARTIALLY_REFUNDED` 且满 10 分钟、发告警前复查本地仍待付款或失败时，发运营告警 `payment.unrecorded`（站点、本站订单 ID、空间、订单号末 6 位、金额币种、PayPal 状态、发现时间、积分包与应发积分数和有效天数），投递标识 `sourceId` 为「本站订单 ID:UTC 日期」（运营通知按它去重，次日不同、照常送达），本站订单 ID 另作 `orderId` 字段；入队成功后写审计 `billing.paypal.unrecorded_alerted`（含完整 PayPal 订单号与 `planPriceId`）。同一订单每个 UTC 日最多一条，仍未处理的第二天再提醒。整轮 10 分钟预算覆盖本任务的数据库读写、PayPal 查询与入队：每一步只在剩余预算内等待，用完即停（跨过预算返回的查询不再发送），记日志 `paypal_unrecorded_scan.incomplete` 后正常结束；查 PayPal 失败的订单每笔另记一条 `paypal_unrecorded_scan.lookup_failed`，只带本站 purchase id、阶段与 PayPal 的 HTTP 状态码，不带异常消息、订单详情、金额与付款人信息；阶段记为 `unknown`：访问令牌在共用请求层里随请求取得，不改共用层分不出是取令牌还是查订单。入队、记录与准备阶段出错只进汇总。PayPal 返回 404 的本站待付款或已判失败订单算查过、没扣款，不计入失败、不告警（其他状态码即使错误明细里有 `RESOURCE_NOT_FOUND` 也算失败；取令牌接口若返回 404 也会这样处理，按 OAuth 规范它返回 400 / 401）；准备阶段出错同样记为未查完、不抛错，不影响其他任务。不改订单、不入账、不发起扣款。处理方法见 [PayPal 已扣款但未入账](runbooks/paypal-unrecorded.md)。
 - **回调被拒告警**：付款回调带签名头（PayPal `paypal-transmission-sig`、Stripe `Stripe-Signature`）却在入库前被拒（验签不通过 400、验签或入库出错 500、服务商未配置 503）时，HTTP 入口在应答之后（`waitUntil`）发 `webhook.rejected`，sourceId 为 `<服务商>:<verify|intake|unconfigured>:<UTC 日>`。签名头可以伪造，告警文案写明「未经核实」。合并不经数据库且有上限：本实例记录加 KV 占位（入队前写，入队失败撤销），KV 不可用时每实例每键一条。不带签名头的请求只记日志。应答状态码不变。
 - **live 积分包激活**：`billing:sync` 仍只允许 `BILLING_SYNC_MODE=test`。生产用 `pnpm billing:activate-packs`（`packages/billing/scripts/activate-credit-packs.ts`，调用 `catalog.ts` 的 `activateCreditPackMappings(db, 'paypal')`）：只在数据库内把当前目录中每个 `credit_pack` 的 PayPal 价格设为 `paypal:credit_pack:{priceId}`（复用 PayPal 模块导出的 `creditPackId`），`active` 取 `plan.active`；不在当前目录元组中的旧 PayPal 积分包价格设为 inactive 并保留映射；跳过订阅价格；不构造 PayPal transport、不发起网络请求。目标库 URL 由进程环境显式注入（同 seed），且必须设置 `BILLING_ACTIVATE_CONFIRM=<数据库名>` 与目标库名一致，输出变更条数、不输出连接串；重复执行报告 0 处变更。脚本名以 C 组实现合并后的 `package.json` 为准。
-- **生产配置**：web 与 jobs 的 production `vars` 设置 `PAYMENT_MODE: "live"`，`check-wrangler-envs.mjs` 断言之；生产 secret 检查复用 `getSecretRequirements()`，只启用 PayPal 时 web 与 jobs 各要求 `PAYPAL_CLIENT_ID` / `PAYPAL_CLIENT_SECRET` / `PAYPAL_WEBHOOK_ID`，不要求 Stripe。只有 live 模式而缺凭据时 provider 不可用，定价页降级为「即将开放」。
+- **生产配置**：web 与 jobs 的 production `vars` 设置 `PAYMENT_MODE: "live"`，`check-wrangler-envs.mjs` 断言之；生产 secret 检查复用 `getSecretRequirements()`，按 `billing.providers` 要求密钥：含 PayPal 时 web 与 jobs 各要求 `PAYPAL_CLIENT_ID` / `PAYPAL_CLIENT_SECRET` / `PAYPAL_WEBHOOK_ID`，含 Stripe 时另要求 `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET`（恢复为 `['stripe', 'paypal']` 时两套都要）。只有 live 模式而缺凭据时 provider 不可用，定价页降级为「即将开放」。
 
 ### 本站订阅 plus / premium（change `enable-subscriptions-daily-credits`）
 
@@ -412,7 +414,7 @@ INSERT INTO credit_hold (...), credit_hold_allocation (...);
 
 ## 7. 页面
 
-- `/pricing`：订阅套餐 + 积分包，选择支付方式（按 `billing.providers` 展示；本站订阅 `plus` / `premium` 只经 Stripe，积分包 Stripe 与 PayPal 均可，PayPal 一律以美元结算）。
+- `/pricing`：订阅套餐 + 积分包，选择支付方式（按 `billing.providers` 展示；本站订阅 `plus` / `premium` 只经 Stripe，积分包 Stripe 与 PayPal 均可，PayPal 一律以美元结算；是否提供 PayPal 以 `billing.providers` 为准，现状见 §2「本站启用 PayPal 一次性积分包」）。
 - `/app/$slug/billing`：当前套餐、下次扣费、积分余额与批次明细、账单记录、取消/恢复、（Stripe）打开门户。
 - `/app/$slug/usage`：积分流水、按模型/成员的用量统计。
 - `/admin/billing`：付款、订阅、Webhook 事件（可重放）；手动调积分和完整管理能力在 P5。
@@ -439,7 +441,9 @@ INSERT INTO credit_hold (...), credit_hold_allocation (...);
 
 模式与 Stripe key 错配时在远端请求前返回 503，绝不自动切换；后台显示实际模式。Stripe 已验签事件和后台重放的 `livemode` 也必须匹配当前模式，在平台快照查询和账务写入前拒绝跨模式事件。`STRIPE_WEBHOOK_SECRET` 与 PayPal Client ID / Secret / webhook ID 本身无法通过前缀判断 test/live，必须由部署配置提供同一模式的完整一组；PayPal OAuth、业务请求及验签始终只访问选定 origin，失败不重试另一环境。
 
-以下是模板的通用生产切换清单。本站生产已启用 PayPal 与 Stripe（`billing.providers: ['stripe', 'paypal']`；主人 2026-12-02 确认，开通日期见[生产记录](./runbooks/production-xuanxue.md#用户决定与边界)），实际执行顺序、事件清单与验收分别以 [PayPal 上线 runbook](./runbooks/paypal-launch.md) 与 [Stripe 上线 runbook](./runbooks/stripe-launch.md) 为准：
+以下是模板的通用生产切换清单。本站生产曾同时启用 PayPal 与 Stripe（历史配置 `billing.providers: ['stripe', 'paypal']`；PayPal 最迟 2026-10-30、Stripe 最迟 2026-11-10 开放，主人于 2026-12-02 确认该状态，日期依据见[生产记录](./runbooks/production-xuanxue.md#用户决定与边界)），实际执行顺序、事件清单与验收分别以 [PayPal 上线 runbook](./runbooks/paypal-launch.md) 与 [Stripe 上线 runbook](./runbooks/stripe-launch.md) 为准：
+
+> **现状**：2026-12-07 起 PayPal 已在代码中关闭：`template.config.ts` 的 `billing.providers` 改为 `['stripe']`（PR #384），部署后待核对线上。PayPal 接入代码保留；恢复时把 `'paypal'` 加回该列表，并确认 web 与 jobs 同时具备 Stripe 与 PayPal 两套密钥。
 
 - [ ] 解决 路线图 Q9（模板维护资料；请为本项目建立相应记录）：确认 Stripe 正式收款主体及支持地区、账户归属；若选择仅 PayPal 或 MoR，按最终方案配置启用的 provider。代码支持 live 不代表主体已获批准。
 - [ ] 为生产配置独立数据库、KV、队列、域名与价格对象。不要复用测试数据库的 customer、subscription、payment、price ID；现有 `billing:sync` 仍要求 `BILLING_SYNC_MODE=test`，不能用它创建 live 价格。

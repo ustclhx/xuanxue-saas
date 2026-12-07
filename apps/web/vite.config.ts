@@ -131,6 +131,7 @@ export default defineConfig(({ command }) => {
       prerenderEnvFallback(),
       pricingSnapshotPlugin(
         process.env.CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_CACHED,
+        templateConfig.billing.providers,
       ),
       marketingPerformanceOptions(performanceOptionsFile, {
         ...templateConfig.marketing.performance,

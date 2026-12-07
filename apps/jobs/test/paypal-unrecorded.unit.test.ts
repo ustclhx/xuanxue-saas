@@ -1,6 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({ runtime: vi.fn(), scan: vi.fn() }))
+// 本文件验证 PayPal 启用时的检查行为：显式启用 PayPal，不依赖随仓库发布的配置（关闭场景见 paypal-off.unit.test.ts）
+vi.mock('../../../template.config.ts', async (original) => {
+  const { default: config } = await original<typeof import('../../../template.config.ts')>()
+  return { default: { ...config, billing: { ...config.billing, providers: ['stripe', 'paypal'] } } }
+})
 vi.mock('@xuanxue/billing', async (original) => ({
   ...(await original<typeof import('@xuanxue/billing')>()),
   createPaymentRuntime: mocks.runtime,

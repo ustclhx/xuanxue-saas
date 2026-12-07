@@ -8,6 +8,12 @@ import { createDb, organization, plan, planPrice, purchase, user } from '@xuanxu
 import { expect, it, vi } from 'vitest'
 import { BILLING_RETRY_CRON, runBillingSchedule } from '../src/billing.ts'
 
+// 本用例验证 PayPal 补收款经调度运行：显式启用 PayPal，不依赖随仓库发布的配置（PayPal 当前关闭）
+vi.mock('../../../template.config.ts', async (original) => {
+  const { default: config } = await original<typeof import('../../../template.config.ts')>()
+  return { default: { ...config, billing: { ...config.billing, providers: ['stripe', 'paypal'] } } }
+})
+
 it('passes the real PayPal backlog result through the retry schedule without operations alerts', async () => {
   const db = createDb(env.HYPERDRIVE)
   const fixture = crypto.randomUUID()
