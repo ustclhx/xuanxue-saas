@@ -17,6 +17,8 @@ export const STRIPE_WEBHOOK_PATH = '/api/billing/webhooks/stripe'
 export const REQUIRED_STRIPE_EVENTS = [
   'checkout.session.completed',
   'checkout.session.async_payment_succeeded',
+  // 本项目另处理延迟付款失败：只把仍待付款的订单标为 failed（docs/runbooks/stripe-launch.md §2）
+  'checkout.session.async_payment_failed',
   'customer.subscription.created',
   'customer.subscription.updated',
   'customer.subscription.deleted',

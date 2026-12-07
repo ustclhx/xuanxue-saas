@@ -30,9 +30,9 @@ async function webhook(
 }
 
 beforeAll(async () => {
-  await db.$client`insert into "user"(id,name,email) values(${userId},'Buyer',${`${userId}@return.example`})`
+  await db.$client`insert into "user"(id,site,name,email) values(${userId},'west','Buyer',${`${userId}@return.example`})`
   for (const space of [ws, other])
-    await db.$client`insert into organization(id,name,slug) values(${space},'Return',${space})`
+    await db.$client`insert into organization(id,site,name,slug) values(${space},'west','Return',${space})`
   await db.$client`insert into plan(id,key,name,type,credits,features) values(${plan},${plan},'Fixture','subscription',10,${features}::jsonb)`
   await db.$client`insert into plan_price(id,plan_id,provider,provider_price_id,interval,amount,currency) values(${price},${plan},'stripe',${price},'month',1000,'USD')`
   // 积分包：本空间一笔已入账、一笔待入账；另一空间一笔已入账
