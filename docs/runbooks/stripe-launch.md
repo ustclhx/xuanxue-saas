@@ -72,7 +72,7 @@ charge.dispute.created
 - Checkout Sessions：Write。
 - Customers：Write（模板 0.16 起结账前先为空间建并记下 Stripe 客户，并会更新客户邮箱）。
 - Subscriptions：Write：回调入账时读取订阅（缺读权限会出现扣款成功但订阅记不上）、取消（含删号时取消）/ 恢复 / 立即换套餐改订阅、每日对账读取订阅。
-- Subscription schedules：Write：周期末降级、月付↔年付切换时建、改、读订阅计划；取消和立即换套餐时释放已有计划。缺这项时这几种操作失败。后台受限密钥编辑页若没有单列这一项，以实际降级 / 切换周期是否成功为准核对（2026-12-07 生产密钥编辑页未见单列）。
+- 订阅计划（`/v1/subscription_schedules` 及其子接口）含在 Subscriptions 写里，后台受限密钥编辑页不单列（2026-12-07 后台核实）：周期末降级、月付↔年付切换时建、改、读订阅计划；取消和立即换套餐时释放已有计划。
 - Customer portal：Write：账单页「管理订阅」打开 Stripe 客户门户。
 - Charges and Refunds：Write：读取扣款并创建退款。
 - Payment Intents：Read。
