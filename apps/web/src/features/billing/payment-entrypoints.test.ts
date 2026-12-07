@@ -546,7 +546,8 @@ it('密钥缺 Customers 写时结账返回 BILLING_CHECKOUT_UNAVAILABLE 并设 5
       status: 503,
     }),
   )
-  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const warnings = vi.spyOn(console, 'warn').mockImplementation(() => {})
   const checkout = checkoutCustomer as unknown as (input: unknown) => Promise<unknown>
   expect(
     await checkout({
@@ -560,4 +561,7 @@ it('密钥缺 Customers 写时结账返回 BILLING_CHECKOUT_UNAVAILABLE 并设 5
     }),
   ).toEqual({ ok: false, error: 'BILLING_CHECKOUT_UNAVAILABLE' })
   expect(mocks.status).toHaveBeenCalledWith(503)
+  // 入口不再记通用的 billing.action_failed（异常消息与堆栈）：脱敏的专用事件在建客户那一步记（operations.test.ts 断言）
+  expect(errors).not.toHaveBeenCalled()
+  expect(warnings).not.toHaveBeenCalled()
 })

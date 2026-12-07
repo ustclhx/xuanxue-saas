@@ -1,4 +1,6 @@
 #!/usr/bin/env -S node --experimental-strip-types
+import { isAbsolute, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import type { TemplateConfig } from '@xuanxue/config'
 import { createDb } from '@xuanxue/db'
 import { readLocalEnv } from '@xuanxue/db/worktree-env'
@@ -54,9 +56,9 @@ export function createSyncProviders(
   })
 }
 
-async function sync() {
-  const providers = createSyncProviders()
-  const url = readLocalEnv('CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE')
+async function sync(readEnv: (name: string) => string | undefined) {
+  const providers = createSyncProviders(readEnv)
+  const url = readEnv('CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE')
   if (!url) throw new LiveSyncError('Missing local billing database URL')
   const db = createDb({ connectionString: url })
   try {
@@ -68,12 +70,25 @@ async function sync() {
   }
 }
 
+/** 本地配置目录：显式给出时用它（必须是绝对路径），否则为仓库根 */
+export function configRoot(explicit: string | undefined): string {
+  if (explicit) {
+    if (!isAbsolute(explicit))
+      throw new LiveSyncError('BILLING_SYNC_ENV_ROOT must be an absolute path')
+    return explicit
+  }
+  return fileURLToPath(new URL('../../../', import.meta.url))
+}
+
 if (isMain(import.meta.url)) {
   // 同一个安全出口：不打印原始异常和 cause（连接串、口令、支付平台的说明文字）
   try {
-    // 根目录 .env.local 在脚本里读（不用 node --env-file-if-exists）：文件是目录或读不了时也走这个安全出口
-    loadOptionalEnvFile(new URL('../../../.env.local', import.meta.url))
-    await sync()
+    // 本地配置（.env.local、.env.worktree）所在目录：默认仓库根；BILLING_SYNC_ENV_ROOT 只供命令入口用例指向临时目录，
+    // 让用例不读工作区真实配置
+    const root = configRoot(process.env.BILLING_SYNC_ENV_ROOT)
+    // .env.local 在脚本里读（不用 node --env-file-if-exists）：文件是目录或读不了时也走这个安全出口
+    loadOptionalEnvFile(join(root, '.env.local'))
+    await sync((name) => readLocalEnv(name, process.env, root))
   } catch (error) {
     for (const line of failureLines(error, 'Billing sync failed')) console.error(line)
     process.exitCode = 1

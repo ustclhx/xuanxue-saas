@@ -96,8 +96,13 @@ async function safe<T>(readOnly: boolean, action: () => Promise<T>) {
     return { ok: true as const, result: await action() }
   } catch (error) {
     if (error instanceof AppError && error.status === 503) setResponseStatus(503)
-    // 非业务错误（服务商拒绝、网络等）对用户只显示 BILLING_UNAVAILABLE，原因需留在日志中排查
-    if (!(error instanceof AppError) || error.status >= 500)
+    // 非业务错误（服务商拒绝、网络等）对用户只显示 BILLING_UNAVAILABLE，原因需留在日志中排查。
+    // 客户权限被拒（BILLING_CHECKOUT_UNAVAILABLE）已由 billing.stripe_customer_permission_denied 记下脱敏的步骤、
+    // HTTP 状态与请求编号，这里不再记通用日志（不带异常消息和堆栈）
+    if (
+      (!(error instanceof AppError) || error.status >= 500) &&
+      !(error instanceof AppError && error.code === 'BILLING_CHECKOUT_UNAVAILABLE')
+    )
       log.error('billing.action_failed', { error })
     // 只有可恢复的拒付带回 PayPal 重新选择付款方式的链接（enable-paypal-checkout D2）
     const retryUrl =

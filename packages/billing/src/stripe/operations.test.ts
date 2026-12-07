@@ -537,6 +537,13 @@ describe('结账前建 Stripe 客户', () => {
         .map((line) => JSON.parse(line))
         .find((entry) => entry.event === 'billing.stripe_customer_permission_denied')
       expect(logged).toMatchObject({ step, status: 403, requestId: 'req_denied_1' })
+      // 只有这一条专用事件：没有异常消息、堆栈或其他日志行
+      expect(lines).toHaveLength(1)
+      expect(
+        Object.keys(logged)
+          .filter((key) => !['level', 'event', 'time', 'ts'].includes(key))
+          .sort(),
+      ).toEqual(['requestId', 'status', 'step'])
       // 不记 Stripe 的说明文字（可能带密钥片段）
       expect(JSON.stringify(lines)).not.toContain('rk_live_secret')
     },

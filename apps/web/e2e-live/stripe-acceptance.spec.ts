@@ -13,6 +13,7 @@ import {
   priceOption,
   startStripeCheckout,
 } from './stripe-checkout.ts'
+import { stripeApi } from './stripe-test-clock.ts'
 
 const PRO_MONTHLY = priceOption('Pro', '$19.00', 'month')
 const PRO_YEARLY = priceOption('Pro', '$190.00', 'year')
@@ -143,6 +144,27 @@ test('入账前连续两次买积分包：两个结账页都在付款前打开�
       select provider_customer_id from billing_customer
       where workspace_id = ${workspaceId} and provider = 'stripe'`
     expect(mapped).toEqual([{ provider_customer_id: customers[0] }])
+    // Stripe 测试模式里按空间数客户总数，不只比较两条回调：修复前第二次结账由 Stripe 按邮箱另建客户（不带空间元数据），
+    // 所以两种方式都查——按本用例独有的买家邮箱列出（实时），按空间元数据搜索（搜索索引有延迟，轮询）
+    const byEmail = await stripeApi<{ data: { id: string; metadata: Record<string, string> }[] }>(
+      'GET',
+      'customers',
+      { email: owner.email, limit: 10 },
+    )
+    expect(byEmail.data.map((customer) => customer.id)).toEqual([customers[0]])
+    expect(byEmail.data[0]?.metadata.workspaceId).toBe(workspaceId)
+    await expect
+      .poll(
+        async () =>
+          (
+            await stripeApi<{ data: { id: string }[] }>('GET', 'customers/search', {
+              query: `metadata['workspaceId']:'${workspaceId}'`,
+              limit: 10,
+            })
+          ).data.map((customer) => customer.id),
+        { timeout: 120_000, intervals: [5_000] },
+      )
+      .toEqual([customers[0]])
     await saveBillingEvidence('credit-pack-repeat-checkout', paid)
   } finally {
     await sql.end()
