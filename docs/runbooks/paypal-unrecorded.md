@@ -1,5 +1,7 @@
 # PayPal 已扣款但未入账：收到告警怎么处理
 
+> **现状**：PayPal 自 2026-12-07 起关闭（商户账户被限制，`billing.providers` 为 `['stripe']`），每日检查直接跳过，PayPal 回调返回 404、不发告警；把 `'paypal'` 加回 `billing.providers` 后恢复。
+
 两种运营告警（change `add-paypal-payment-alerts`）都意味着：可能有买家付了钱却没拿到积分。系统**不会自动补积分**，需要人工处理。告警只在后台「设置 → 运营通知」配好渠道时送达（见 [运营告警渠道配置](operations-notifications.md)）。
 
 | 告警 | 意思 |

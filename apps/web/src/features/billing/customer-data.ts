@@ -59,15 +59,18 @@ export async function customerCatalog(
     .where(eq(planPrice.active, true))
   return {
     plans,
-    prices: prices.map(({ synced, ...price }) => ({
-      ...price,
-      available:
-        price.active &&
-        Boolean(synced) &&
-        !synced.startsWith('unsynced:') &&
-        enabledCurrency(price.currency) !== null &&
-        readiness.some((p) => p.id === price.provider && p.available),
-    })),
+    // 未在 template.config 启用的付款方式（如关闭中的 PayPal）的价格不下发
+    prices: prices
+      .filter((price) => readiness.some((p) => p.id === price.provider))
+      .map(({ synced, ...price }) => ({
+        ...price,
+        available:
+          price.active &&
+          Boolean(synced) &&
+          !synced.startsWith('unsynced:') &&
+          enabledCurrency(price.currency) !== null &&
+          readiness.some((p) => p.id === price.provider && p.available),
+      })),
     providers: readiness,
   }
 }

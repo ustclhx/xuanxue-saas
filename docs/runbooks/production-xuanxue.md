@@ -6,6 +6,7 @@
 
 - Cloudflare account：`170a06d37ad50396b19943eb6b77a21d`。
 - 东方站 `ganjiday.com`，西方站 `arcanumber.com`，一个 web Worker 绑定两个 custom domain。
+- PayPal 自 2026-12-07 起关闭：商户账户被 PayPal 限制（创建订单返回 `PAYEE_ACCOUNT_RESTRICTED`），`template.config.ts` 的 `billing.providers` 改为 `['stripe']`，接入代码与密钥保留；限制解除后把 `'paypal'` 加回该列表即可重新启用。 生产从未有过 PayPal 付款，无需处理存量订单。
 - 支付现状（主人 2026-12-02 确认，2026-12-02 核对仓库与线上配置）：两站已开通 PayPal 与 Stripe，生产 `PAYMENT_MODE=live`，web/jobs 均有 `PAYPAL_*` 与 `STRIPE_*` secrets（只核对名称）。
   - PayPal：最迟于 2026-10-30 已在生产开放一次性积分包（依据：私有验收目录 `prod-paypal-live-20261030/` 的生产定价页截图显示可购买；私有状态日志 `status-archive/xuanxue-status-log-to-20261121.md` 2026-11-07 条记「Stripe 生产仍不可用（未配密钥，PayPal 照常）」；2026-11-18 v0.1.26 调价时 `billing:activate-packs` 改为现价）。PayPal 只卖积分包、只收美元，步骤见 [PayPal 上线 runbook](paypal-launch.md)。
   - Stripe：2026-11-09 写入生产 secrets，最迟于 2026-11-10 已开放积分包售卖并完成西方站真实购买与退款（依据：同一私有状态日志的「2026-11-09 晚」与「2026-11-10 更新」条）；2026-11-16 随 v0.1.23 写入并激活月付订阅与 TWD/KRW 价格（见 change `enable-subscriptions-daily-credits` 7.3、`localize-checkout-currency` 7.2 的归档记录）。步骤见 [Stripe 上线 runbook](stripe-launch.md)。

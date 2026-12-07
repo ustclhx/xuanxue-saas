@@ -18,6 +18,9 @@ export async function handlePaymentWebhook(request: Request, providerId: string)
   if (!templateConfig.billing.enabled) return new Response('Not Found', { status: 404 })
   if (providerId !== 'stripe' && providerId !== 'paypal')
     return new Response('Not Found', { status: 404 })
+  // 未在 template.config 启用的付款方式（如关闭中的 PayPal）不处理回调，也不发「未配置」告警
+  if (!(templateConfig.billing.providers as readonly string[]).includes(providerId))
+    return new Response('Not Found', { status: 404 })
   try {
     const web = getWebRuntime()
     const db = web.db

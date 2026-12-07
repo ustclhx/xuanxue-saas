@@ -27,13 +27,11 @@ test('secret check reports the actual staging payment gaps without printing pres
     'web required: GOOGLE_CLIENT_SECRET',
     'jobs required: STRIPE_SECRET_KEY',
     'jobs required: STRIPE_WEBHOOK_SECRET',
-    'jobs required: PAYPAL_CLIENT_ID',
-    'jobs required: PAYPAL_CLIENT_SECRET',
-    'jobs required: PAYPAL_WEBHOOK_ID',
   ])
 })
 
 test('secret requirements follow enabled billing, OAuth and Turnstile configuration', () => {
+  // 发布配置关闭了 PayPal（商户账户被限制），不再要求 PayPal 密钥；启用 PayPal 的情形见下方显式配置
   assert.deepEqual(secretRequirements.web.required, [
     'BETTER_AUTH_SECRET',
     'TURNSTILE_SECRET_KEY',
@@ -41,9 +39,6 @@ test('secret requirements follow enabled billing, OAuth and Turnstile configurat
     'GOOGLE_CLIENT_SECRET',
     'STRIPE_SECRET_KEY',
     'STRIPE_WEBHOOK_SECRET',
-    'PAYPAL_CLIENT_ID',
-    'PAYPAL_CLIENT_SECRET',
-    'PAYPAL_WEBHOOK_ID',
   ])
   const paypal = getSecretRequirements({
     billing: { enabled: true, providers: ['paypal'] },

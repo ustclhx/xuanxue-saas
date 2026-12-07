@@ -1,5 +1,7 @@
 # PayPal 上线 runbook（staging Sandbox → 生产 live）
 
+> **现状**：PayPal 自 2026-12-07 起关闭：商户账户被 PayPal 限制（创建订单返回 `PAYEE_ACCOUNT_RESTRICTED`），`template.config.ts` 的 `billing.providers` 改为 `['stripe']`，接入代码与密钥保留；限制解除后把 `'paypal'` 加回该列表即可重新启用。
+
 对应 change `enable-paypal-checkout` 的 tasks 5.x（staging）与 6.x（生产）。本文只写本站上线步骤；实现说明见
 [05-billing](../05-billing.md) §2「本站启用 PayPal 一次性积分包」，
 设计取舍见 change 的 design.md D1–D8。

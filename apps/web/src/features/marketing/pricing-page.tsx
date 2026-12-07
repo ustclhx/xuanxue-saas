@@ -442,6 +442,7 @@ export function PricingPage({
 /**
  * 积分包的结算说明：卡片按界面语言的结算币种（与展示价格一致），PayPal 一律美元并列出美元价格；
  * 结算币种本就是美元时只说明两者均为美元（localize-checkout-currency 决策 2）。
+ * PayPal 未在 template.config 启用时不提 PayPal，只说明积分有效期。
  */
 function PayNote({
   catalog,
@@ -455,6 +456,7 @@ function PayNote({
   const days = Math.min(...packs.map((pack) => pack.creditExpiryDays ?? Number.POSITIVE_INFINITY))
   if (!Number.isFinite(days)) return null
   const currency = packs.find((pack) => pack.amount !== null)?.currency.toUpperCase() ?? 'USD'
+  const paypalEnabled = catalog.providers.some((provider) => provider.id === 'paypal')
   const paypal = packs.flatMap((pack) => {
     const plan = catalog.plans.find((item) => item.key === pack.key)
     const price = catalog.prices.find(
@@ -466,8 +468,9 @@ function PayNote({
     )
     return price ? [displayPrice(price, locale).text] : []
   })
-  const text =
-    currency === 'USD'
+  const text = !paypalEnabled
+    ? m.pricing_pack_expiry({ days: String(days) })
+    : currency === 'USD'
       ? m.pricing_pay_note_usd({ days: String(days) })
       : paypal.length
         ? m.pricing_pay_note_local({
