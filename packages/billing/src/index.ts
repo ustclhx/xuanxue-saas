@@ -33,6 +33,7 @@ export type {
 } from './provider.ts'
 export {
   CatalogMappingConflictError,
+  CatalogSyncStepError,
   PaymentDeclinedError,
   WebhookVerificationError,
 } from './provider.ts'

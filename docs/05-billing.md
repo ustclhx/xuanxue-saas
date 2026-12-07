@@ -91,9 +91,12 @@ type NormalizedEvent =
 | subscription.renewed / payment.succeeded(renewal) | `invoice.paid`（billing_reason=`subscription_cycle`；月付↔年付周期末切换的新周期首期为 `subscription_update`，见下文） | 后续 `PAYMENT.SALE.COMPLETED`（带 billing_agreement_id） |
 | subscription.past_due | `invoice.payment_failed` | `BILLING.SUBSCRIPTION.PAYMENT.FAILED` / `SUSPENDED` |
 | subscription.canceled | `customer.subscription.deleted` | `BILLING.SUBSCRIPTION.CANCELLED` / `EXPIRED` |
-| payment.succeeded(one_time) | `checkout.session.completed`（mode=payment, paid） | `PAYMENT.CAPTURE.COMPLETED` |
+| payment.succeeded(one_time) | `checkout.session.completed`（mode=payment, paid）；延迟到账的付款方式为 `checkout.session.async_payment_succeeded` | `PAYMENT.CAPTURE.COMPLETED` |
 | payment.refunded | `charge.refunded` | `PAYMENT.CAPTURE.REFUNDED` / `PAYMENT.SALE.REFUNDED` |
 | payment.disputed | `charge.dispute.created` | `CUSTOMER.DISPUTE.CREATED` |
+| payment.failed(one_time，延迟付款) | `checkout.session.async_payment_failed`：只把仍待付款的订单标为 failed、不发积分；之后平台又报告付款成功时以平台为准改为 paid | —（PayPal 订单在本页确认扣款时同步得知结果） |
+
+> 网站订阅的 Stripe 事件清单只在 `packages/billing/src/stripe/webhook-events.ts` 一处，正式端点核对（`pnpm billing:check-stripe-webhook`）与本地 `stripe listen` 共用。
 
 > Stripe 的真实录制见 `packages/billing/src/stripe/fixtures/recorded`。PayPal 已提交此前 8 条及 2026-10-18 新增 4 条真实 Sandbox 回调（Sale 月付/年付首付、部分/全额退款）；自然续费、争议和其他终态事件尚无真实录制，不能视为这些场景已通过。
 
@@ -114,7 +117,7 @@ type NormalizedEvent =
 - 创建结账时，同一次请求在 Checkout Session 的 `metadata` 及对应的单次付款 `payment_intent_data.metadata` 或订阅
   `subscription_data.metadata` 写入三个关联编号 `workspaceId`、`planPriceId`、`userId` 和项目标识 `app`（来自 `billing.appId`）。
   项目标识仅供 Stripe 结账对象辨认来源，不用于判断支付通知归属，PayPal 沿用原有字段。
-  Stripe 结账在原幂等键前加 `v2:`，发布与回滚各用对应版本的键。同一版本用相同的参数重试时，Stripe 可返回该版本的已有会话。
+  Stripe 结账在原幂等键前加 `v4:`（`v2:` 起加了项目标识，`v3:` 起总是带空间客户、不再带 `customer_email`，`v4:` 起成功回跳地址带结账编号占位 `{CHECKOUT_SESSION_ID}`），发布与回滚各用对应版本的键。同一版本用相同的参数重试时，Stripe 可返回该版本的已有会话。
   2026-12-04 核对。[Stripe 结账元数据](https://docs.stripe.com/metadata#set-metadata-indirectly) · [Stripe 幂等请求](https://docs.stripe.com/api/idempotent_requests)
 - **订阅的卡账单站名**（`billing.statementSuffix`，默认 `null` 不加）：多个站共用一个 Stripe 账户时设成本站名（2–10 个大写拉丁字母、数字或空格，至少一个字母）。
   只作用于价格同步（测试模式 `billing:sync` 与正式环境 `billing:sync-stripe-live`）**之后新建**的订阅商品：商品描述设为「账户缩短前缀 后缀」，
@@ -124,7 +127,8 @@ type NormalizedEvent =
   已有自己一次性付款站名逻辑的衍生项目（如 xuanxue-saas 按站点给积分包结账加 `statement_descriptor_suffix`）同步模板时保留自己那段。
   只影响买家卡账单上显示的字样，扣款金额、时机、入账与退款不变。
   2026-12-06 核对。[Stripe 账单描述](https://docs.stripe.com/get-started/account/statement-descriptors) · [Product statement_descriptor](https://docs.stripe.com/api/products/create#create_product-statement_descriptor)
-- 自助管理直接用 Customer Portal（`getPortalUrl`）。
+- **每个空间一个 Stripe 客户**：结账前先为空间建好客户并记到 `billing_customer`，再建结账会话（`ensureCustomer`：幂等键 `saas:customer:<workspaceId>`，创建请求只带空间元数据，邮箱随后单独写到客户上，避免同一空间不同所有者同键异参被拒）。第一笔还没入账时再结账、或并发两次结账，都用同一个客户；远端请求在事务外，记库在空间计费锁内，已有记录的以库里为准。因此 Stripe 密钥需要 Customers 写权限（受限密钥 `rk_` 要勾上）。修复前入账前连续结账可能给同一空间留下第二个客户：这类付款按元数据或已有关联照常入账，空间默认客户不变；第二个客户若已记在别的空间名下，仍拒绝。2026-12-07 核对。[Create a customer](https://docs.stripe.com/api/customers/create) · [受限密钥](https://docs.stripe.com/keys/restricted-api-keys) · [幂等请求](https://docs.stripe.com/api/idempotent_requests)
+- 自助管理直接用 Customer Portal（`getPortalUrl`）：打开订阅在 Stripe 上实际所属的客户（读远端订阅），该客户记在别的空间名下时拒绝；平台没给客户时用空间默认客户。
 - **周期末取消的两种形态**：应用经 API 取消时 Stripe 置 `cancel_at_period_end=true`；Customer Portal 的「周期末取消」
   （API `2026-09-30.endive` 实测）改为设置 `cancel_at`=当前周期末，`cancel_at_period_end` 仍为 false、`canceled_at` 已有值。
   `stripeCancelsAtPeriodEnd`（`packages/billing/src/stripe/snapshots.ts`）把 `cancel_at_period_end || cancel_at <= 订阅项 current_period_end`
@@ -478,7 +482,7 @@ INSERT INTO credit_hold (...), credit_hold_allocation (...);
 
 ## 8. 支付模式与生产切换清单
 
-`createPaymentRuntime` 是 Web、Jobs 和认证删除步骤共用的支付工厂。非敏感 Worker var `PAYMENT_MODE` 只接受 `test` / `live`，两端 Wrangler 顶层与 `env.staging` 均显式设为 `test`；本站 `env.production` 显式设为 `live`（change `enable-paypal-checkout`，`check-wrangler-envs.mjs` 断言）。只有 `SENTRY_ENVIRONMENT=development` 缺少模式时默认 test，staging、production 和未知环境缺失模式时关闭支付：结账、支付回调、退款申请与执行、回调重放等写入入口返回 503，Jobs 事件失败并交给既有重试机制；只读页面照常显示——空间账单页（余额、用量、可退款付款，购买入口关闭）、后台账单 / 回调 / 退款列表（支付模式显示为「未配置或配置无效」，渠道全部不可用，重放与执行退款入口关闭），与公开定价页同一做法（`apps/web/src/features/billing/payment-readiness.server.ts`）。结构化日志 `billing.runtime_invalid` 只包含安全字段名与模式，公开营销定价降级为支付不可用。
+`createPaymentRuntime` 是 Web、Jobs 和认证删除步骤共用的支付工厂。非敏感 Worker var `PAYMENT_MODE` 只接受 `test` / `live`，两端 Wrangler 顶层与 `env.staging` 均显式设为 `test`；本站 `env.production` 显式设为 `live`（change `enable-paypal-checkout`，`check-wrangler-envs.mjs` 断言）。只有 `SENTRY_ENVIRONMENT=development` 缺少模式时默认 test，staging、production 和未知环境缺失模式时关闭支付：结账、支付回调、退款申请与执行、回调重放等写入入口返回 503，Jobs 事件失败并交给既有重试机制；只读页面照常显示——空间账单页（余额、用量、可退款付款，购买入口关闭；退款申请区照常显示退款规则，不论有没有可退款付款都不出表单，提示暂不可在线申请并给可点击的本站客服邮箱——退款列表的 `canSubmit` 与提交用同一个判断 `paymentRuntimeOrNull`，整体收款不可用才关，单个渠道没配不关，退款在后台审批时才向渠道执行）、后台账单 / 回调 / 退款列表（支付模式显示为「未配置或配置无效」，渠道全部不可用，重放与执行退款入口关闭），与公开定价页同一做法（`apps/web/src/features/billing/payment-readiness.server.ts`）。结构化日志 `billing.runtime_invalid` 只包含安全字段名与模式，公开营销定价降级为支付不可用。
 
 | 模式 | Stripe Secret Key | PayPal API origin |
 |---|---|---|
@@ -495,8 +499,26 @@ INSERT INTO credit_hold (...), credit_hold_allocation (...);
 - [ ] 为生产配置独立数据库、KV、队列、域名与价格对象。不要复用测试数据库的 customer、subscription、payment、price ID；`billing:sync` 仍要求 `BILLING_SYNC_MODE=test`，不能用它创建 live 价格。Stripe live 价格用 `billing:sync-stripe-live`（见下文「Stripe live 价格映射」），先演练、经使用者确认后再写入。
 - [ ] 核对根配置的 `billing.appId`。同一 Stripe 账户下的各项目使用不同标识，上线后保持固定。
 - [ ] 在生产 web **和** jobs 配置 `SENTRY_ENVIRONMENT=production`、`PAYMENT_MODE=live`；staging 继续 `PAYMENT_MODE=test`，不修改 staging secrets。生产配置由上线任务单独建立。
-- [ ] 分别为两个 Worker 配置生产 `STRIPE_SECRET_KEY`（优先有足够业务权限的 `rk_live_`）与 `STRIPE_WEBHOOK_SECRET`。密钥通过 Wrangler secrets 安全写入，不写模板、Git、PR 或日志。
-- [ ] 在 Stripe live 环境登记 `https://<生产域名>/api/billing/webhooks/stripe`，订阅 §2 的事件并匹配固定 API 版本；取此 live endpoint 的 signing secret。不要复用 test endpoint 或本地 `stripe listen` secret；签名不通过或事件模式错配都会拒绝入账。
+- [ ] 分别为两个 Worker 配置生产 `STRIPE_SECRET_KEY`（优先用受限密钥 `rk_live_`，权限见下表）与 `STRIPE_WEBHOOK_SECRET`。密钥通过 Wrangler secrets 安全写入，不写模板、Git、PR 或日志。
+
+  受限密钥的权限（网站运行用；权限名以 Stripe 后台受限密钥编辑页为准，表里给出对应接口便于对照；写权限包含读）：
+
+  | 权限 | 级别 | 网站用到的接口 |
+  | --- | --- | --- |
+  | Checkout Sessions | 写 | 建结账会话，读结账会话 |
+  | Customers | 写 | 结账前为空间建客户、写邮箱 |
+  | 客户门户（Customer portal） | 写 | 打开客户门户 |
+  | Subscriptions（含订阅计划 schedules） | 写 | 读订阅；取消、恢复、换套餐、周期末换周期 |
+  | Invoices | 读 | 订阅入账读发票、发票行与发票付款（`/v1/invoice_payments`） |
+  | Payment Intents | 读 | 积分包入账读付款 |
+  | Prices | 读 | 升档差价入账读价格 |
+  | Charges and Refunds | 写 | 读收费（争议），后台退款与退款核对 |
+  | Webhook Endpoints | 读 | 只供下面的开收款前核对 |
+
+  价格同步 `billing:sync-stripe-live` 另需 Products 写、Prices 写（可用单独的密钥）。缺读权限时付款通知处理失败、积分不到账（例如缺 Invoices 读，订阅入账读不了发票）。2026-12-07 核对。[受限密钥](https://docs.stripe.com/keys/restricted-api-keys)
+- [ ] 每次发布涉及结账（本项目 0.16 起结账前先建客户）前，按部署记录确认生产 Web 实际使用的 `STRIPE_SECRET_KEY` 类型；是受限密钥 `rk_live_` 时在 Stripe 正式模式控制台核对 Customers 为「写」（并核对 Subscriptions 写、客户门户写）。只读核对脚本查不出写权限。缺 Customers 写时新空间无法开始结账，页面显示「暂时无法结账」，日志 `billing.stripe_customer_permission_denied` 记步骤、HTTP 状态与 Stripe 请求编号（字段 `stripeRequestId`，网站请求编号 `requestId` 另由日志上下文带上）。2026-12-07 已确认生产为受限密钥、Customers 为写。
+- [ ] 在 Stripe live 环境登记 `https://<生产域名>/api/billing/webhooks/stripe`，订阅 §2 的事件并匹配固定 API 版本（`STRIPE_API_VERSION`，见 `packages/billing/src/stripe/client.ts`）；后台新建端点常常只能选账户默认版本，选不到时用接口建（`POST /v1/webhook_endpoints` 带 `api_version`）。取此 live endpoint 的 signing secret。不要复用 test endpoint 或本地 `stripe listen` secret；签名不通过或事件模式错配都会拒绝入账。
+- [ ] 开收款前、换端点、换签名密钥或换密钥后跑 `pnpm billing:check-stripe-webhook`（环境变量 `STRIPE_SECRET_KEY`、`APP_URL`，只读；本站两站共用一个 Stripe 账户、只登记 `https://arcanumber.com` 一个端点，`APP_URL=https://arcanumber.com`，见 `docs/runbooks/stripe-launch.md`）：核对通知端点唯一、API 版本与代码锁定一致、事件齐全，并逐项探测上表的读权限；有问题时逐条打印并以 1 退出。
 - [ ] 在 PayPal live 应用取得生产 `PAYPAL_CLIENT_ID` / `PAYPAL_CLIENT_SECRET`，登记 `https://<生产域名>/api/billing/webhooks/paypal` 并订阅 §2 所需事件，将此 live webhook ID 配到两个 Worker 的 `PAYPAL_WEBHOOK_ID`。Sandbox 应用、账号、ID 与当前验收 runbook 保持独立。
 - [ ] 上线负责人完成受控真实付款、订阅、退款、回调和 Jobs 对账验收，核对后台 live 标识、账务幂等和积分。回滚到已验证部署；已有 live 账务的数据库不能直接切回 test。
 
@@ -508,3 +530,4 @@ INSERT INTO credit_hold (...), credit_hold_allocation (...);
 - 演练的库连接与确认沿用 `activate-credit-packs.ts` 的 `activationDatabaseUrl`（`BILLING_SYNC_DATABASE_CONFIRM` 为目标库名）。
 - 正式调价或补建价格前，先评估改用模板版或给本站版补上模板的库名核对、查找键找回与输出遮挡；在此之前不要绕过写入闸。
 - 共用的 `syncCatalog`（含调价时停用同槽位旧价、套餐条款保护）与 Stripe 适配器（订阅商品卡账单站名、已归档价格回报不可售、`archivePrice`）已按模板 0.15.0 合入；Stripe 价格同步沿用本站确定性商品编号与本地化变体，没有采纳模板的查找键找回。
+- 模板 0.16.0 的首次建价修复（#669：按商品查已建价格时商品还不存在）针对模板版的查找键找回，本站版先按确定性商品编号查商品、不存在才建，不受影响，未合入；测试模式 `billing:sync` 采纳了同一套失败输出（只打印固定文本与按字段核对过的提示，非零退出）。

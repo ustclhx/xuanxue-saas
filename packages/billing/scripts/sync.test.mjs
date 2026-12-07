@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
 import { createSyncProviders } from './sync.ts'
 
 test('configured Stripe sync succeeds without reading disabled PayPal credentials', () => {
@@ -187,4 +192,74 @@ test('live Stripe sync in write mode exits before touching the database or Strip
   assert.equal(failure.status, 1)
   assert.match(failure.stderr, /已停用写入/)
   assert.doesNotMatch(failure.stderr, /Live Stripe sync failed|127\.0\.0\.1/)
+})
+
+// 实际入口（package.json 的 sync 命令）：配置读取、建连和同步失败都只打印固定文本、以 1 退出，不回显连接串与原始异常。
+// 每个用例在自己的临时目录放测试配置（BILLING_SYNC_ENV_ROOT），不读工作区真实的 .env.local / .env.worktree。
+const BILLING_DIR = fileURLToPath(new URL('..', import.meta.url))
+const FAKE_SECRET = 'leaked-db-password'
+function runSyncEntry(files) {
+  const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+  const [command, ...args] = manifest.scripts.sync.split(' ')
+  assert.equal(command, 'node')
+  // 入口不再由 Node 预读环境文件：那样文件有问题时会在脚本启动前直接报错，绕过安全出口
+  assert.ok(!args.some((arg) => arg.startsWith('--env-file')), manifest.scripts.sync)
+  const root = mkdtempSync(join(tmpdir(), 'billing-sync-entry-'))
+  try {
+    for (const [name, content] of Object.entries(files)) {
+      if (content === null) mkdirSync(join(root, name))
+      else writeFileSync(join(root, name), content)
+    }
+    const result = spawnSync(process.execPath, args, {
+      cwd: BILLING_DIR,
+      env: { PATH: process.env.PATH, BILLING_SYNC_ENV_ROOT: root },
+      encoding: 'utf8',
+      timeout: 60_000,
+    })
+    return { status: result.status, stdout: result.stdout, stderr: result.stderr }
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+}
+
+test('测试模式命令：.env.local 读不了（是目录）时只打印固定文本并以 1 退出', () => {
+  const { status, stdout, stderr } = runSyncEntry({ '.env.local': null })
+  assert.equal(status, 1)
+  assert.equal(stdout, '')
+  assert.equal(
+    stderr,
+    'Could not read .env.local; make it a readable KEY=value file or remove it\n',
+  )
+})
+
+test('测试模式命令：数据库连不上时只打印固定文本，不回显连接串与驱动报错', () => {
+  const { status, stdout, stderr } = runSyncEntry({
+    '.env.local': [
+      'BILLING_SYNC_MODE=test',
+      'STRIPE_SECRET_KEY=sk_test_offline',
+      `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=postgres://leak:${FAKE_SECRET}@127.0.0.1:1/offline`,
+      '',
+    ].join('\n'),
+  })
+  assert.equal(status, 1)
+  assert.equal(stdout, '')
+  assert.equal(stderr.trim(), 'Billing sync failed')
+  for (const text of [FAKE_SECRET, '127.0.0.1', 'ECONNREFUSED', 'cause'])
+    assert.ok(!stderr.includes(text), stderr)
+})
+
+test('测试模式命令：没有测试模式开关时打印固定提示，不进入同步', () => {
+  const { status, stdout, stderr } = runSyncEntry({})
+  assert.equal(status, 1)
+  assert.equal(stdout, '')
+  assert.equal(
+    stderr.trim(),
+    'BILLING_SYNC_MODE=test is required; live/production sync is forbidden',
+  )
+})
+
+test('本地配置目录只接受绝对路径', async () => {
+  const { configRoot } = await import('./sync.ts')
+  assert.throws(() => configRoot('relative/dir'), /absolute path/)
+  assert.equal(configRoot('/tmp/x'), '/tmp/x')
 })

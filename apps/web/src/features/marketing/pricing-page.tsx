@@ -4,7 +4,7 @@ import { cn } from '@xuanxue/ui'
 import { PageWidth } from '@xuanxue/ui/project'
 import { useEffect } from 'react'
 import { m } from '../../paraglide/messages.js'
-import { getLocale } from '../../paraglide/runtime.js'
+import { getLocale, localizeHref } from '../../paraglide/runtime.js'
 import { templateConfig } from '../../server/template-config.ts'
 import { trackEvent } from '../analytics/track.ts'
 import { siteAccountNames } from '../auth/site-account-names.ts'
@@ -15,6 +15,7 @@ import { displayPrice, type PriceDisplay } from '../readings/price.ts'
 import type { ReadingPricing } from '../readings/readings.functions.ts'
 import { readingTitle } from '../readings/title.ts'
 import { useSiteId } from '../site/context.tsx'
+import { safeReturnPath } from '../site/return-path.ts'
 import { siteOfLocale } from '../site/site.ts'
 import { AiDisclaimer } from '../tools/disclaimer.tsx'
 import { MarketingShell } from './marketing-shell.tsx'
@@ -146,6 +147,9 @@ export function PricingPage({
   readings: ReadingPricing['readings']
 }) {
   const locale = getLocale()
+  // 购买后回到本站本语言的定价页（specs/multi-site「账号与付费跨站可用」）：经 /app 与账单页转交结账，付款或取消后回跳到这里
+  const returnTo = safeReturnPath(localizeHref('/pricing', { locale }), templateConfig.i18n.locales)
+  const buySearch = (key: string) => ({ buy: key, ...(returnTo ? { returnTo } : {}) })
   // 东方站根路径英文（5b）：同一语言在两站各有定价页，免费工具与品牌按站点
   const siteId = useSiteId()
   const eastEnglish = siteId === 'east' && locale === 'en'
@@ -254,7 +258,7 @@ export function PricingPage({
                   {packPurchasable(pack, readingsOpen) && (
                     <Link
                       to="/app"
-                      search={{ buy: pack.key }}
+                      search={buySearch(pack.key)}
                       className={cn(best ? primaryButton : secondaryButton, 'mt-auto w-full')}
                     >
                       {m.pricing_pack_buy()}
@@ -333,7 +337,7 @@ export function PricingPage({
                     {packPurchasable(sub, readingsOpen) ? (
                       <Link
                         to="/app"
-                        search={{ buy: sub.key }}
+                        search={buySearch(sub.key)}
                         className={cn(secondaryButton, 'mt-auto w-full')}
                       >
                         {m.pricing_sub_cta()}

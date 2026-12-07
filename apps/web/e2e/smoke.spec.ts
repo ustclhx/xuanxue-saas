@@ -145,11 +145,13 @@ test('signed-out pricing purchase signs in and goes straight to checkout', async
     .getByRole('link', { name: 'Buy', exact: true })
     .click()
   await expect(page).toHaveURL(/\/login\?redirect=%2Fapp%3Fbuy%3D/)
-  // 登录后回到 /app?buy=，进入计费页即跳转支付页，不需要再选择积分包
+  // 登录后回到 /app?buy=，进入计费页即跳转支付页，不需要再选择积分包；
+  // 定价页的购买带回定价页的 returnTo（specs/multi-site），付款后回到 /pricing 而不是停在账单页
+  await expect(page).toHaveURL(/returnTo%3D%252Fpricing/)
   await completeOfflineCheckout(page, () =>
     login(page, email, new URL(page.url()).pathname + new URL(page.url()).search),
   )
-  await expect(page).toHaveURL(/\/billing(?:\?|$)/)
+  await expect(page).toHaveURL(/\/pricing\?checkout=success$/)
 })
 
 // 触屏触控目标（add-ui-touch-targets 3.6）：粗指针下登录表单的输入框与提交按钮为 44。

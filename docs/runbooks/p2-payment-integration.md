@@ -72,6 +72,8 @@ charge.refunded
 charge.dispute.created
 ```
 
+Stripe 验收用例（`playwright.stripe.config.ts`）的通知版本闸：本地路径的 `stripe listen` 只能用 `--latest`，就绪时若转发版本不是锁定版本就直接停下并提示改走预发路径（`e2e-live/webhook-version.ts`）；预发路径（设 `STAGING_URL`）开跑前用测试密钥只读核对指向 staging 的测试端点恰好一个、版本为锁定版本、事件齐全（`e2e-live/stripe-staging-endpoint.ts`）。验收进程需要 `STRIPE_SECRET_KEY=sk_test_…`（核对端点、按空间数 Stripe 客户）。
+
 复制该 endpoint 的 signing secret 到运行时，完成一笔真实测试卡交易后检查投递状态、HTTP 200 和数据库 `processed`，同时核对实际 `api_version`。原始请求体与 `Stripe-Signature` 用于 Web Crypto 验签，不能先重排 JSON。Stripe 官方说明版本、重复事件及重投规则见 [Webhooks](https://docs.stripe.com/webhooks)。另在同一测试环境启用 Customer Portal，账单页打开门户并返回应用也须实测。
 
 

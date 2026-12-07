@@ -1,8 +1,9 @@
 import type { PlanPrice } from '@xuanxue/db/schema'
 import { AppError } from '@xuanxue/shared'
+import { withLogContext } from '@xuanxue/shared/log'
 import Stripe from 'stripe'
-import { describe, expect, it } from 'vitest'
-import { type CheckoutInput, type PlanSyncInput, type RefundInput } from '../provider.ts'
+import { describe, expect, it, vi } from 'vitest'
+import type { CheckoutInput, PlanSyncInput, RefundInput } from '../provider.ts'
 import { createPaymentRuntime } from '../runtime.ts'
 import { createStripeClient, STRIPE_API_VERSION } from './client.ts'
 import { guardRequests } from './fixtures/guard-requests.ts'
@@ -116,6 +117,7 @@ interface MockReply {
   path: string
   body: unknown
   status?: number
+  headers?: Record<string, string>
 }
 
 /** The SDK serializes real HTTP requests; every unexpected request fails offline. */
@@ -143,7 +145,7 @@ function mockStripe(replies: MockReply[]) {
     }
     return new Response(JSON.stringify(reply.body), {
       status: reply.status ?? 200,
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', ...reply.headers },
     })
   }
   return {
@@ -225,7 +227,7 @@ describe('Stripe checkout and transport', () => {
       })
       const request = mock.requests[0]
       expect(request?.headers.get('stripe-version')).toBe(STRIPE_API_VERSION)
-      expect(request?.headers.get('idempotency-key')).toBe(`v2:${input.idempotencyKey}`)
+      expect(request?.headers.get('idempotency-key')).toBe(`v4:${input.idempotencyKey}`)
       expect(request?.body.get('mode')).toBe(mode === 'one_time' ? 'payment' : mode)
       expect(request?.body.get('managed_payments[enabled]')).toBe('false')
       expect(request?.body.get('adaptive_pricing[enabled]')).toBe('false')
@@ -246,7 +248,8 @@ describe('Stripe checkout and transport', () => {
   it('uses a separate Stripe session for the new key and reuses it for a same-version retry', async () => {
     const oldKey = `checkout:${workspaceId}:checkout-intent`
     const sessions = new Map([
-      [oldKey, { id: 'cs_old_version', url: 'https://checkout.stripe.com/old' }],
+      // 上一版本（v2:）建的会话按带前缀的键存着：新版本用 v4: 不会撞上旧键
+      [`v2:${oldKey}`, { id: 'cs_old_version', url: 'https://checkout.stripe.com/old' }],
     ])
     const requests: Array<{ key: string | null; body: string }> = []
     const fetchFn: typeof fetch = async (input, init) => {
@@ -271,7 +274,7 @@ describe('Stripe checkout and transport', () => {
     expect(first.providerRef).toBe('cs_new_version')
     expect(await operations.createCheckout(input)).toEqual(first)
     expect(requests).toHaveLength(2)
-    expect(requests[0]?.key).toBe(`v2:${oldKey}`)
+    expect(requests[0]?.key).toBe(`v4:${oldKey}`)
     expect(requests[1]).toEqual(requests[0])
   })
 
@@ -485,6 +488,116 @@ describe('Stripe checkout and transport', () => {
     expect(parseStripeMetadata({ ...metadata, workspaceId: 'not-uuid' })).toBeNull()
     expect(parseStripeMetadata(metadata)).toEqual(metadata)
     mock.complete()
+  })
+})
+
+describe('结账前建 Stripe 客户', () => {
+  const denied = {
+    status: 403,
+    headers: { 'request-id': 'req_denied_1' },
+    body: {
+      error: {
+        type: 'invalid_request_error',
+        message: 'The provided key rk_live_secret does not have the required permissions',
+      },
+    },
+  }
+  it.each([
+    ['建客户', [{ method: 'POST', path: '/v1/customers', ...denied }], 'create customer'],
+    [
+      '写邮箱',
+      [
+        {
+          method: 'POST',
+          path: '/v1/customers',
+          body: { id: 'cus_workspace', object: 'customer', email: null },
+        },
+        { method: 'POST', path: '/v1/customers/cus_workspace', ...denied },
+      ],
+      'update customer email',
+    ],
+  ] as const)(
+    '密钥缺 Customers 写（%s被拒）：结账暂不可用，日志只记步骤、状态与请求编号',
+    async (_label, replies, step) => {
+      const mock = mockStripe([...replies])
+      const lines: string[] = []
+      const spy = vi.spyOn(console, 'error').mockImplementation((line: string) => {
+        lines.push(line)
+      })
+      try {
+        // 在网站请求的日志上下文里调用：网站请求编号与 Stripe 请求编号都要留下，互不覆盖
+        const error = await withLogContext({ requestId: 'web-request-1' }, () =>
+          mock.operations
+            .ensureCustomer({ workspaceId, email: 'buyer@example.com' })
+            .catch((caught: unknown) => caught),
+        )
+        expect(error).toBeInstanceOf(AppError)
+        expect(error).toMatchObject({ code: 'BILLING_CHECKOUT_UNAVAILABLE', status: 503 })
+        mock.complete()
+      } finally {
+        spy.mockRestore()
+      }
+      const logged = lines
+        .map((line) => JSON.parse(line))
+        .find((entry) => entry.event === 'billing.stripe_customer_permission_denied')
+      expect(logged).toMatchObject({
+        step,
+        status: 403,
+        requestId: 'web-request-1',
+        stripeRequestId: 'req_denied_1',
+      })
+      // 只有这一条专用事件：没有异常消息、堆栈或其他日志行
+      expect(lines).toHaveLength(1)
+      expect(
+        Object.keys(logged)
+          .filter((key) => !['level', 'event', 'time', 'ts'].includes(key))
+          .sort(),
+      ).toEqual(['requestId', 'status', 'step', 'stripeRequestId'])
+      // 不记 Stripe 的说明文字（可能带密钥片段）
+      expect(JSON.stringify(lines)).not.toContain('rk_live_secret')
+    },
+  )
+
+  it('创建请求只带按空间不变的参数（幂等键按空间），邮箱随后单独写到客户上', async () => {
+    const created = { id: 'cus_workspace', object: 'customer', email: null }
+    const mock = mockStripe([
+      { method: 'POST', path: '/v1/customers', body: created },
+      { method: 'POST', path: '/v1/customers/cus_workspace', body: created },
+      { method: 'POST', path: '/v1/customers', body: created },
+      { method: 'POST', path: '/v1/customers/cus_workspace', body: created },
+    ])
+    const operations = createStripeOperations(
+      createStripeClient('sk_test_offline_only', mock.fetch),
+      'app-test',
+    )
+    expect(await operations.ensureCustomer({ workspaceId, email: 'one@example.com' })).toBe(
+      'cus_workspace',
+    )
+    // 同一空间的另一位所有者：同一个幂等键、同样的创建参数，得到同一个客户
+    expect(await operations.ensureCustomer({ workspaceId, email: 'two@example.com' })).toBe(
+      'cus_workspace',
+    )
+    const [createA, updateA, createB, updateB] = mock.requests
+    for (const create of [createA, createB]) {
+      expect(create?.headers.get('idempotency-key')).toBe(`saas:customer:${workspaceId}`)
+      expect([...(create?.body.keys() ?? [])].sort()).toEqual([
+        'metadata[app]',
+        'metadata[workspaceId]',
+      ])
+      expect(create?.body.get('metadata[workspaceId]')).toBe(workspaceId)
+    }
+    expect(createB?.body.toString()).toBe(createA?.body.toString())
+    expect(updateA?.body.get('email')).toBe('one@example.com')
+    expect(updateB?.body.get('email')).toBe('two@example.com')
+    mock.complete()
+    await expect(
+      createStripeOperations(createStripeClient('sk_test_offline_only', mock.fetch)).ensureCustomer(
+        {
+          workspaceId: 'not-a-uuid',
+          email: 'buyer@example.com',
+        },
+      ),
+    ).rejects.toThrow('UUID')
   })
 })
 

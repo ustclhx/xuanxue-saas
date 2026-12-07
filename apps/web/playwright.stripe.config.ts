@@ -25,7 +25,9 @@ export default defineConfig({
   reporter: 'list',
   // 托管结账页与真实回调都有网络往返
   timeout: 180_000,
-  ...(local && { globalSetup: './e2e-live/stripe-listen.ts' }),
+  // 通知的 API 版本必须与代码锁定的一致：本地 stripe listen 就绪时核对版本（不一致即停下并指向预发路径）；
+  // 预发开跑前只读核对测试模式端点的版本与事件
+  globalSetup: local ? './e2e-live/stripe-listen.ts' : './e2e-live/stripe-staging-endpoint.ts',
   use: {
     baseURL: stagingUrl ?? `http://localhost:${webPort}`,
     trace: 'retain-on-failure',

@@ -19,13 +19,15 @@ vi.mock('@tanstack/react-router', () => ({
   Link: ({
     children,
     to,
+    search,
     'data-link-zone': zone,
   }: {
     children: ReactNode
     to: string
+    search?: { buy?: string; returnTo?: string }
     'data-link-zone'?: string
   }) => (
-    <a href={to} data-link-zone={zone}>
+    <a href={to} data-link-zone={zone} data-buy={search?.buy} data-return-to={search?.returnTo}>
       {children}
     </a>
   ),
@@ -354,6 +356,8 @@ describe('定价页订阅档位（enable-subscriptions-daily-credits 4.1）', ()
     expect(page).toContain('daily free credits → subscription credits → purchased credits')
     // 订阅入口与积分包入口都在：2 档订阅 + 2 个积分包
     expect(count(page, 'href="/app"')).toBe(4)
+    // 订阅与积分包的购买入口都带回本站本语言定价页的 returnTo：付款或取消后回到这里，不停在付款确认页
+    expect(count(page, 'data-return-to="/pricing"')).toBe(4)
     expect(page).not.toContain('pricing-sub-soon')
     expect(page).toContain('Do unused subscription credits roll over?')
     // 免费档注册入口是转化按钮（data-link-zone="action"），链接图检查不按正文链接到 noindex 页计
@@ -366,6 +370,7 @@ describe('定价页订阅档位（enable-subscriptions-daily-credits 4.1）', ()
     expect(count(page, 'data-testid="pricing-sub-soon"')).toBe(2)
     expect(page).toContain('即將開放')
     expect(count(page, 'href="/app"')).toBe(2)
+    expect(count(page, 'data-return-to="/zh-hant/pricing"')).toBe(2)
     expect(page).not.toContain('pricing-not-purchasable')
     // 未同步时仍按繁中结算币种展示金额
     expect(page).toContain('NT$162')

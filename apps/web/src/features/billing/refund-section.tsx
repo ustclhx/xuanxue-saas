@@ -1,6 +1,15 @@
 import { useRouter } from '@tanstack/react-router'
 import { formatMoney } from '@xuanxue/billing/currency'
-import { Button, Select, SelectContent, SelectItem, SelectTrigger, Textarea } from '@xuanxue/ui'
+import {
+  Alert,
+  AlertDescription,
+  Button,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  Textarea,
+} from '@xuanxue/ui'
 import { useEffect, useId, useState } from 'react'
 import { m } from '../../paraglide/messages.js'
 import { getLocale } from '../../paraglide/runtime.js'
@@ -31,7 +40,10 @@ export function RefundSection({
   const router = useRouter()
   useEffect(() => setReady(true), [])
   if (!page) return null
-  const payments = page.payments.filter((p) => !pendingPayments.includes(p.id))
+  const eligible = page.payments.filter((p) => !pendingPayments.includes(p.id))
+  // 收款关闭时服务端拒绝提交：不论有没有可退款付款都不给表单，只说明暂不可在线申请并给客服邮箱
+  const blocked = !page.canSubmit
+  const payments = page.canSubmit ? eligible : []
   const selectedPayment = payments.find((payment) => payment.id === paymentId)
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -64,7 +76,9 @@ export function RefundSection({
     <section className="grid gap-3 rounded-xl border p-6">
       <h2 className="font-semibold">{m.refund_title()}</h2>
       <p>{m.refund_window_notice({ days: page.windowDays })}</p>
-      <p>{m.refund_contact_retention_notice()}</p>
+      {/* 联系邮箱说明对应表单里的联系邮箱，表单不显示时一并隐藏，避免和客服邮箱混淆 */}
+      {!blocked && <p>{m.refund_contact_retention_notice()}</p>}
+      {blocked && <RefundUnavailable email={page.supportEmail} />}
       {payments.length > 0 ? (
         <form onSubmit={(e) => void submit(e)} aria-label={m.refund_title()} className="grid gap-3">
           <div className="grid gap-2">
@@ -122,9 +136,27 @@ export function RefundSection({
           </Button>
         </form>
       ) : (
-        <p>{m.refund_no_eligible_payments()}</p>
+        !blocked && <p>{m.refund_no_eligible_payments()}</p>
       )}
       {message && <p role="status">{message}</p>}
     </section>
+  )
+}
+
+/** 收款关闭时的提示：客服邮箱可点击发邮件 */
+function RefundUnavailable({ email }: { email: string }) {
+  const [before, after = ''] = m.refund_unavailable({ email }).split(email)
+  return (
+    <Alert>
+      <AlertDescription>
+        <p>
+          {before}
+          <a className="underline" href={`mailto:${email}`}>
+            {email}
+          </a>
+          {after}
+        </p>
+      </AlertDescription>
+    </Alert>
   )
 }
