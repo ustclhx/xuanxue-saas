@@ -1,6 +1,6 @@
 # PayPal 已扣款但未入账：收到告警怎么处理
 
-> **现状**：2026-12-07 代码已关闭 PayPal（`billing.providers` 改为 `['stripe']`，PR #384），部署后待核对线上。关闭期间：Cloudflare 与 Node 两种部署入口在装配运行环境前结束本检查（Node 不注册该调度），不读库、不写日志、不发告警；PayPal 回调返回 404、不发「回调被拒」告警。把 `'paypal'` 加回 `billing.providers` 后恢复。
+> **现状**：2026-12-07 起 PayPal 已在代码中关闭（`billing.providers` 改为 `['stripe']`，PR #384），部署后待核对线上。关闭期间：Cloudflare 导出的定时入口在进入错误监控与装配运行环境前结束本检查，Node 不注册该调度，共享任务函数也先判断；不读库、不写日志、不发告警；PayPal 回调返回 404、不发「回调被拒」告警。把 `'paypal'` 加回 `billing.providers` 后恢复。
 
 两种运营告警（change `add-paypal-payment-alerts`）都意味着：可能有买家付了钱却没拿到积分。系统**不会自动补积分**，需要人工处理。告警只在后台「设置 → 运营通知」配好渠道时送达（见 [运营告警渠道配置](operations-notifications.md)）。
 

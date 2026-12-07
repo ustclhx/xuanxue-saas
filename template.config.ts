@@ -70,8 +70,8 @@ export default defineTemplateConfig({
   billing: {
     enabled: true, // 计费依赖积分；关闭计费时同时关闭 AI
     // 结账页展示顺序；Stripe 未配置密钥时显示为不可用。
-    // PayPal 自 2026-12-07 关闭：商户账户被 PayPal 限制（创建订单返回 PAYEE_ACCOUNT_RESTRICTED）。
-    // 接入代码与密钥保留，限制解除后把 'paypal' 加回本列表即可重新启用（见 docs/05-billing.md）。
+    // PayPal 自 2026-12-07 关闭（主人决定）。接入代码保留，重新启用时把 'paypal' 加回本列表，
+    // 并确认 web 与 jobs 同时具备 Stripe 与 PayPal 密钥（见 docs/05-billing.md）。
     providers: ['stripe'],
     currency: 'usd',
     // 2026-11-18「版本 B」：新用户首次登录共送 20 积分 = 注册赠送 15（邮箱验证后，每个规范化邮箱一次，两站共享）

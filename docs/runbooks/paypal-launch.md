@@ -1,6 +1,6 @@
 # PayPal 上线 runbook（staging Sandbox → 生产 live）
 
-> **现状**：2026-12-07 PayPal 商户账户被限制（创建订单返回 `PAYEE_ACCOUNT_RESTRICTED`），代码已将 `template.config.ts` 的 `billing.providers` 改为 `['stripe']` 以关闭 PayPal（PR #384），部署后待核对线上；PayPal 接入代码与密钥保留，恢复时把 `'paypal'` 加回该列表。
+> **现状**：2026-12-07 起 PayPal 已在代码中关闭：`template.config.ts` 的 `billing.providers` 改为 `['stripe']`（PR #384），部署后待核对线上。PayPal 接入代码保留；恢复时把 `'paypal'` 加回该列表，并确认 web 与 jobs 同时具备 Stripe 与 PayPal 两套密钥。
 
 对应 change `enable-paypal-checkout` 的 tasks 5.x（staging）与 6.x（生产）。本文只写本站上线步骤；实现说明见
 [05-billing](../05-billing.md) §2「本站启用 PayPal 一次性积分包」，
@@ -11,7 +11,7 @@
 
 ## 0. 边界与前提
 
-- 本 runbook 只覆盖 PayPal 一次性积分包（PayPal 不卖订阅、只收美元）。change 当时只启用 PayPal、Stripe 不启用；2026-12-02 时（主人确认，现为历史记录）两站已同时开通 PayPal 与 Stripe（`billing.providers: ['stripe', 'paypal']`），Stripe 步骤见 [stripe-launch](stripe-launch.md)，开通日期见 [production-xuanxue](production-xuanxue.md#用户决定与边界)。
+- 本 runbook 只覆盖 PayPal 一次性积分包（PayPal 不卖订阅、只收美元）。change 当时只启用 PayPal、Stripe 不启用；此后两站曾同时开通 PayPal 与 Stripe（PayPal 最迟 2026-10-30、Stripe 最迟 2026-11-10 开放，主人于 2026-12-02 确认该状态；现为历史记录）（`billing.providers: ['stripe', 'paypal']`），Stripe 步骤见 [stripe-launch](stripe-launch.md)，开通日期见 [production-xuanxue](production-xuanxue.md#用户决定与边界)。
 - 仓库公开：Client ID / Secret、Webhook ID、数据库 URL、账号邮箱都不写入本文、证据、PR 或日志。secret 只经
   stdin 写入 Wrangler；证据只记录名称、ID 前缀以外的非敏感字段和退出码。
 - 合并到 main 不等于上线。生产仍由版本 tag 加 GitHub production 审批触发，审批由用户点击。
@@ -67,10 +67,11 @@ pnpm --filter @xuanxue/jobs exec wrangler secret put PAYPAL_CLIENT_SECRET --env 
 pnpm --filter @xuanxue/jobs exec wrangler secret put PAYPAL_WEBHOOK_ID --env <env>
 ```
 
-- staging：写入后执行 `pnpm staging:check-secrets`，只输出名称。staging 已有的 Stripe Sandbox secrets 不删除，
-  启用 PayPal 后检查器不再要求它们。
+- staging：写入后执行 `pnpm staging:check-secrets`，只输出名称。staging 已有的 Stripe Sandbox secrets 不删除；
+  检查器按 `billing.providers` 要求密钥，当前恢复方式（`['stripe', 'paypal']`）下 Stripe 与 PayPal 两套都必须存在。
 - 生产：**先写 secrets 并通过生产 secret 检查，再发布带 `PAYMENT_MODE=live` 的版本。** 生产检查复用
-  `getSecretRequirements()`，要求 web 与 jobs 都有上述三项、不要求 Stripe（C 组 3.3，命令以合并后为准）。
+  `getSecretRequirements()`，按 `billing.providers` 要求密钥：恢复为 `['stripe', 'paypal']` 时 web 与 jobs 都必须同时有
+  上述三项与 Stripe 的两项（`STRIPE_SECRET_KEY`、`STRIPE_WEBHOOK_SECRET`）；只有历史上的 `['paypal']` 配置才不要求 Stripe。
   如果先发布 live 而缺凭据，provider 不可用，定价页降级为「即将开放」，不会出错，但不应依赖这个窗口。
 - `node scripts/production/check-wrangler-envs.mjs`（`pnpm check` 已包含）断言生产 `PAYMENT_MODE` 为 `live`。
 

@@ -62,7 +62,7 @@ When you buy credits, the payment is processed by our payment processor, **Strip
 
 If you pay by card or wallet on Stripe's checkout page, your card or wallet details are submitted directly to Stripe and do not reach our servers; that payment is subject to Stripe's own terms and privacy policy. We give Stripe the amount, a short description of the credit pack, your account's email address (to prefill the checkout page and send a receipt), internal IDs for the order, workspace, and account, and the site where you made the purchase. Stripe may also use payment data to prevent fraud (Stripe Radar) under its own privacy policy.
 
-If PayPal is offered at checkout and you pay on PayPal's checkout page, your card, bank, or PayPal account details are submitted directly to PayPal and do not reach our servers. We give PayPal the amount, a short description of the credit pack, and the order's internal ID.
+If PayPal is offered at checkout and you pay on PayPal's checkout page, your card, bank, or PayPal account details are submitted directly to PayPal and do not reach our servers. When you start a PayPal checkout, we give PayPal the amount, a short description of the credit pack, and internal IDs for your account, your workspace, and the price you chose, so the payment can be matched to your purchase.
 
 Monthly plan subscriptions are offered only through Stripe. After you subscribe, Stripe saves the payment method you provided on the checkout page and charges it automatically each billing period until you cancel. We give Stripe a short description of the plan, and Stripe notifies us each time a renewal charge succeeds or fails. We use these notices to grant the period's credits, remind you to update your payment method, and keep transaction records, but we never receive your full card number. You can cancel your subscription on the Billing page, or update your payment method and view invoices in Stripe's customer portal.
 
@@ -99,7 +99,7 @@ We use the following providers to run the service. They process personal data on
 | Resend (US) | Sending email | Your email address and email content |
 | Google (US) | Optional "Sign in with Google" | Name and email address from Google |
 | Stripe (US) | Card and wallet payment processing | Order amount and description, our order ID, the site of purchase, your email address, and the payment details you give Stripe |
-| PayPal | Online checkout processing (only when offered at checkout and you choose it) | Order amount and description, our order ID, and the payment details, name, email address, and country you give PayPal |
+| PayPal | Online checkout processing (only when offered at checkout and you choose it) | Order amount and description, internal IDs (account, workspace, and price), and the payment details, name, email address, and country you give PayPal |
 
 We may change providers, for example by switching to a different AI model. If we do, we will update this table and the date below.
 

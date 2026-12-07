@@ -9,8 +9,8 @@ import { checkSecrets, getSecretRequirements, secretRequirements } from './check
 import { checkSiteIsolation, expectedFromWrangler } from './check-site-isolation.mjs'
 import { waitHealthy } from './wait-healthy.mjs'
 
-// PayPal 开关各用显式配置（审查 #384 第 1 轮）：只把 'paypal' 加回 template.config 即可恢复，
-// 发布配置当前的取值只在最后一条验收用例里断言。
+// PayPal 开关各用显式配置（审查 #384）：只把 'paypal' 加回 template.config 即可恢复，
+// 发布配置当前的取值只在 web 的 shipped-payment-config.test.ts 里断言。
 const authConfig = { oauth: ['google'], turnstile: true }
 const paypalOff = { billing: { enabled: true, providers: ['stripe'] }, auth: authConfig }
 const paypalOn = { billing: { enabled: true, providers: ['stripe', 'paypal'] }, auth: authConfig }
@@ -74,11 +74,6 @@ test('secret requirements follow enabled billing, OAuth and Turnstile configurat
     }).jobs.required,
     [],
   )
-})
-
-test('shipped configuration: PayPal is off, so staging does not require PayPal secrets', () => {
-  // 发布配置验收：PayPal 恢复时改这一条（加回 'paypal' 后要求三个 PayPal 密钥）
-  assert.deepEqual(secretRequirements, getSecretRequirements(paypalOff))
 })
 
 test('optional secrets do not block an otherwise configured staging environment', async () => {

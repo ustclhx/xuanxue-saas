@@ -1,6 +1,11 @@
-// Cloudflare scheduled 入口：PayPal 未在 template.config 启用时（显式配置），每日「已扣款未入账」检查
-// 在装配运行环境之前结束。用缺少数据库绑定的环境调用：一旦装配就会报缺绑定，结束则说明没有取任何运行环境。
-import { createScheduledController } from 'cloudflare:test'
+// Cloudflare 导出的 scheduled 入口：PayPal 未在 template.config 启用时（显式配置），每日「已扣款未入账」检查
+// 在选择错误监控包装与装配运行环境之前结束。夹具开启错误监控（生产环境、无效监控地址）且缺数据库绑定：
+// 一旦进入监控包装会记无效地址错误，一旦装配运行环境会报缺绑定；两者都不发生、也没有任何日志与外部请求。
+import {
+  createExecutionContext,
+  createScheduledController,
+  waitOnExecutionContext,
+} from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { afterEach, expect, it, vi } from 'vitest'
 
@@ -14,13 +19,22 @@ import worker from '../src/index.ts'
 
 afterEach(() => vi.restoreAllMocks())
 
-it('PayPal off: the daily unrecorded-payment trigger ends before reading bindings, without logs', async () => {
-  const spies = (['log', 'info', 'warn', 'error'] as const).map((level) =>
+it('PayPal off: the daily unrecorded-payment trigger ends before error monitoring and bindings, without logs', async () => {
+  const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((level) =>
     vi.spyOn(console, level).mockImplementation(() => {}),
   )
-  const broken = { ...env, HYPERDRIVE: undefined } as unknown as Cloudflare.Env
+  const network = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('unexpected network'))
+  const monitored = {
+    ...env,
+    HYPERDRIVE: undefined,
+    SENTRY_DSN: 'not-a-valid-dsn',
+    SENTRY_ENVIRONMENT: 'production',
+  } as unknown as Cloudflare.Env
+  const ctx = createExecutionContext()
   await expect(
-    worker.scheduled(createScheduledController({ cron: PAYPAL_UNRECORDED_CRON }), broken),
+    worker.scheduled(createScheduledController({ cron: PAYPAL_UNRECORDED_CRON }), monitored, ctx),
   ).resolves.toBeUndefined()
+  await waitOnExecutionContext(ctx)
   for (const spy of spies) expect(spy).not.toHaveBeenCalled()
+  expect(network).not.toHaveBeenCalled()
 })

@@ -1,4 +1,4 @@
-// PayPal 开关（商户账户受限时关闭，2026-12-07）：关闭与重新启用各用显式配置，只把 'paypal' 加回
+// PayPal 开关（2026-12-07 起关闭）：关闭与重新启用各用显式配置，只把 'paypal' 加回
 // billing.providers 即可恢复。随仓库发布的配置当前取值见 shipped-payment-config.test.ts。
 // 关闭时：公开定价与应用内目录不下发 PayPal 价格、PayPal 结账在读库前被拒、PayPal 回调直接 404 且不读运行时。
 import { createCheckout, createPaymentRuntime } from '@xuanxue/billing'

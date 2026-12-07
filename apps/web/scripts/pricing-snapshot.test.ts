@@ -40,7 +40,7 @@ describe('构建期定价快照', () => {
     expect(catalog.prices.every((p) => !p.available)).toBe(true)
   })
 
-  // PayPal 关闭（商户账户受限）时快照不含其价格；只把 'paypal' 加回配置即可恢复（审查 #384 第 1 轮）
+  // PayPal 关闭时快照不含其价格；只把 'paypal' 加回配置即可恢复（审查 #384 第 1 轮）
   it.each([
     ['PayPal 关闭', STRIPE_ONLY, ['stripe']],
     ['PayPal 启用', BOTH, ['paypal', 'stripe']],

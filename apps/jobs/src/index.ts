@@ -102,8 +102,6 @@ const handler = {
     )
   },
   async scheduled(controller, env, _ctx?: ExecutionContext) {
-    // PayPal 未在 template.config 启用时，每日「已扣款未入账」检查在装配运行环境之前直接结束
-    if (controller.cron === PAYPAL_UNRECORDED_CRON && !payPalUnrecordedScanEnabled()) return
     return runJobsSchedule(
       controller.cron,
       new Date(controller.scheduledTime),
@@ -130,6 +128,9 @@ export default {
     })
   },
   scheduled(controller, env, ctx?: ExecutionContext) {
+    // PayPal 未在 template.config 启用时，每日「已扣款未入账」检查在选择错误监控包装与装配运行环境之前结束
+    if (controller.cron === PAYPAL_UNRECORDED_CRON && !payPalUnrecordedScanEnabled())
+      return Promise.resolve()
     return withLogContext({ requestId: newRequestId(), cron: controller.cron }, () => {
       const active = sentryEnabled(env) ? instrumented : handler
       return active.scheduled(controller, env, ctx)
