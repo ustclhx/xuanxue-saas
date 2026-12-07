@@ -134,7 +134,7 @@
   "marketing_guides_back": "全部指南",
   "marketing_guides_faq": "常見問題",
   "pricing_faq_currency_q": "會以哪種幣別扣款？",
-  "pricing_faq_currency_a": "實際扣款以結帳頁面顯示的幣別與金額為準。結帳以新台幣計價，標價就是結帳金額，不會隨匯率浮動。退款依原付款幣別退回。",
+  "pricing_faq_currency_a": "實際扣款以結帳頁面顯示的幣別與金額為準。刷卡付款一般以新台幣結算，該結帳頁面顯示的金額即為實際扣款金額，不會隨匯率浮動。退款依原付款幣別退回。",
   "pricing_lead": "免費工具不需要積分。AI 詳批、報告內追問與 AI 對話使用積分。",
   "pricing_lead_daily": "每天登入可領免費積分。",
   "pricing_lead_first_login": "新用戶首次登入共送 20 積分，此後每天登入還可領免費積分。",

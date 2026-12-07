@@ -1,6 +1,6 @@
 # PayPal 上线 runbook（staging Sandbox → 生产 live）
 
-> **现状**：PayPal 自 2026-12-07 起关闭：商户账户被 PayPal 限制（创建订单返回 `PAYEE_ACCOUNT_RESTRICTED`），`template.config.ts` 的 `billing.providers` 改为 `['stripe']`，接入代码与密钥保留；限制解除后把 `'paypal'` 加回该列表即可重新启用。
+> **现状**：2026-12-07 PayPal 商户账户被限制（创建订单返回 `PAYEE_ACCOUNT_RESTRICTED`），代码已将 `template.config.ts` 的 `billing.providers` 改为 `['stripe']` 以关闭 PayPal（PR #384），部署后待核对线上；PayPal 接入代码与密钥保留，恢复时把 `'paypal'` 加回该列表。
 
 对应 change `enable-paypal-checkout` 的 tasks 5.x（staging）与 6.x（生产）。本文只写本站上线步骤；实现说明见
 [05-billing](../05-billing.md) §2「本站启用 PayPal 一次性积分包」，
@@ -11,7 +11,7 @@
 
 ## 0. 边界与前提
 
-- 本 runbook 只覆盖 PayPal 一次性积分包（PayPal 不卖订阅、只收美元）。change 当时只启用 PayPal、Stripe 不启用；现状（主人 2026-12-02 确认）两站已同时开通 PayPal 与 Stripe（`billing.providers: ['stripe', 'paypal']`），Stripe 步骤见 [stripe-launch](stripe-launch.md)，开通日期见 [production-xuanxue](production-xuanxue.md#用户决定与边界)。
+- 本 runbook 只覆盖 PayPal 一次性积分包（PayPal 不卖订阅、只收美元）。change 当时只启用 PayPal、Stripe 不启用；2026-12-02 时（主人确认，现为历史记录）两站已同时开通 PayPal 与 Stripe（`billing.providers: ['stripe', 'paypal']`），Stripe 步骤见 [stripe-launch](stripe-launch.md)，开通日期见 [production-xuanxue](production-xuanxue.md#用户决定与边界)。
 - 仓库公开：Client ID / Secret、Webhook ID、数据库 URL、账号邮箱都不写入本文、证据、PR 或日志。secret 只经
   stdin 写入 Wrangler；证据只记录名称、ID 前缀以外的非敏感字段和退出码。
 - 合并到 main 不等于上线。生产仍由版本 tag 加 GitHub production 审批触发，审批由用户点击。

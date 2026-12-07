@@ -44,9 +44,9 @@ staging / production 的 `CRON_PROFILE=reduced` 合并为 `*/30`；「十分钟�
 | `credit_expiration` | 每小时 | 积分批次置过期并记账 | 200 个空间 | 偏差 ≤5 分钟；`expires_at` 早于下限的批次不过期并告警 | `packages/billing/src/cron.ts` |
 | `hold_sweep` | 十分钟组 | 超时预扣交给登记的结算器 | 500 条预扣 | 偏差 ≤5 分钟；`expires_at` 早于下限的预扣不结算并告警 | `packages/billing/src/cron.ts` |
 | `compensation` | 十分钟组 | 调支付平台取消订阅 / 退款 | 25 个补偿任务 | 只领取 `created_at` 在下限与数据库当前时间之间的任务；区间外保留并告警；租约沿用应用时钟围栏 | `packages/billing/src/compensation.ts` |
-| `pending_captures` | 十分钟组 | PayPal 已批准未 capture 的一次性订单调平台补 capture（项目扩展） | 50 个待 capture 订单 | 应用时钟；只查询创建 10 分钟至 72 小时内的订单；超过 72 小时的只在本地标记失败，不调用平台 | `packages/billing/src/cron.ts` |
+| `pending_captures` | 十分钟组 | PayPal 已批准未 capture 的一次性订单调平台补 capture（项目扩展）；仅在 `billing.providers` 含 PayPal 时运行（2026-12-07 起关闭） | 50 个待 capture 订单 | 应用时钟；只查询创建 10 分钟至 72 小时内的订单；超过 72 小时的只在本地标记失败，不调用平台 | `packages/billing/src/cron.ts` |
 | `refund_notifications` | 十分钟组 | 退款结果邮件入队 | 100 封邮件 | 只发送 `updated_at` 在下限与数据库当前时间之间的申请；区间外保留并告警；按审计标记去重 | `packages/billing/src/notifications.ts` |
-| `paypal-unrecorded-scan` | 每日 05:30（单独触发） | 只读查询 PayPal 订单，发现已扣款而本地未入账时发运营告警 `payment.unrecorded`（项目扩展；不改订单、不入账、不扣款） | 1 条告警（每个订单每个 UTC 日） | 应用时钟；只查近 35 天创建、满 20 分钟、本地仍待付款或已判失败的 PayPal 订单；整轮 10 分钟预算，每个请求 10 秒截止，独立令牌缓存键；同一订单当天已告警则跳过 | `apps/jobs/src/cron/paypal-unrecorded.ts`、`packages/billing/src/paypal-unrecorded.ts` |
+| `paypal-unrecorded-scan` | 每日 05:30（单独触发） | 只读查询 PayPal 订单，发现已扣款而本地未入账时发运营告警 `payment.unrecorded`（项目扩展；不改订单、不入账、不扣款）；仅在 `billing.providers` 含 PayPal 时运行（2026-12-07 起关闭） | 1 条告警（每个订单每个 UTC 日） | 应用时钟；只查近 35 天创建、满 20 分钟、本地仍待付款或已判失败的 PayPal 订单；整轮 10 分钟预算，每个请求 10 秒截止，独立令牌缓存键；同一订单当天已告警则跳过 | `apps/jobs/src/cron/paypal-unrecorded.ts`、`packages/billing/src/paypal-unrecorded.ts` |
 | `subscription_reconciliation` | 每日 04:00 | PayPal 到期订阅调平台取消（同步本身不限） | 50 次外部取消 | 偏差超过 5 分钟时只同步不取消；`current_period_end` 早于下限的订阅不取消并告警 | `packages/billing/src/cron.ts` |
 | `credit_reconciliation` | 每日 04:00 | 对账失败的运维告警（与 `subscription_reconciliation` 共用） | 10 条明细告警，其余合并为 1 条汇总 | sourceId 为 `reconciliation:<UTC 日>:<序号>` 与 `…:summary`，当天重跑不重复发送 | `apps/jobs/src/billing.ts` |
 | `refund_contact_cleanup` | 每日 04:00 | 清空已结束退款申请的联系邮箱（PII） | 500 条联系邮箱 | 截止 = 数据库时钟 − 30 天（最小 1 天）；完成时间早于下限的行不清空并告警 | `packages/billing/src/cron.ts` |

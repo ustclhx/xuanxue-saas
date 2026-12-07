@@ -32,7 +32,11 @@ import { runDeletionCleanup } from './cron/deletion-cleanup.ts'
 import { runFilesCleanup } from './cron/files-cleanup.ts'
 import { HEARTBEAT_CRON, runHeartbeat } from './cron/heartbeat.ts'
 import { runMetricsDaily } from './cron/metrics-daily.ts'
-import { PAYPAL_UNRECORDED_CRON, runPayPalUnrecordedScan } from './cron/paypal-unrecorded.ts'
+import {
+  PAYPAL_UNRECORDED_CRON,
+  payPalUnrecordedScanEnabled,
+  runPayPalUnrecordedScan,
+} from './cron/paypal-unrecorded.ts'
 import { runWorkspaceCleanup, WORKSPACE_CLEANUP_CRON } from './cron/workspace-cleanup.ts'
 import type { JobsPluginModule, PluginCronGroup } from './plugins/module.ts'
 import { pluginCronTasks, pluginQueueHandler } from './plugins/register.ts'
@@ -144,6 +148,8 @@ export function registerJobsSchedules(
     )
       continue
     if (options.features && !options.features.billing && cron === PAYPAL_UNRECORDED_CRON) continue
+    // PayPal 未在 template.config 启用时不注册每日「已扣款未入账」检查
+    if (cron === PAYPAL_UNRECORDED_CRON && !payPalUnrecordedScanEnabled()) continue
     scheduler.register({ id, cron, timeZone: 'UTC', missedRun: 'skip' }, ({ scheduledAt }) =>
       withLogContext({ requestId: newRequestId(), cron }, () =>
         runJobsSchedule(cron, scheduledAt, context, options),

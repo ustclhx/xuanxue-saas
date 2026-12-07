@@ -9,37 +9,53 @@ import { checkSecrets, getSecretRequirements, secretRequirements } from './check
 import { checkSiteIsolation, expectedFromWrangler } from './check-site-isolation.mjs'
 import { waitHealthy } from './wait-healthy.mjs'
 
-test('secret check reports the actual staging payment gaps without printing present secrets', async () => {
-  const lines = []
-  const missing = {
-    web: ['GOOGLE_CLIENT_SECRET'],
-    jobs: secretRequirements.jobs.required,
-  }
-  const code = await checkSecrets({
-    list: async (worker) =>
-      [...secretRequirements[worker].required, ...secretRequirements[worker].optional]
-        .filter((name) => !missing[worker].includes(name))
-        .map((name) => ({ name, type: 'secret_text', value: 'must-not-print' })),
-    write: (line) => lines.push(line),
+// PayPal 开关各用显式配置（审查 #384 第 1 轮）：只把 'paypal' 加回 template.config 即可恢复，
+// 发布配置当前的取值只在最后一条验收用例里断言。
+const authConfig = { oauth: ['google'], turnstile: true }
+const paypalOff = { billing: { enabled: true, providers: ['stripe'] }, auth: authConfig }
+const paypalOn = { billing: { enabled: true, providers: ['stripe', 'paypal'] }, auth: authConfig }
+const paypalSecrets = ['PAYPAL_CLIENT_ID', 'PAYPAL_CLIENT_SECRET', 'PAYPAL_WEBHOOK_ID']
+
+for (const [name, config, paypal] of [
+  ['PayPal off', paypalOff, []],
+  ['PayPal on', paypalOn, paypalSecrets],
+]) {
+  test(`secret check reports the actual staging payment gaps without printing present secrets (${name})`, async () => {
+    const lines = []
+    const requirements = getSecretRequirements(config)
+    const missing = { web: ['GOOGLE_CLIENT_SECRET'], jobs: requirements.jobs.required }
+    const code = await checkSecrets({
+      config,
+      list: async (worker) =>
+        [...requirements[worker].required, ...requirements[worker].optional]
+          .filter((secret) => !missing[worker].includes(secret))
+          .map((secret) => ({ name: secret, type: 'secret_text', value: 'must-not-print' })),
+      write: (line) => lines.push(line),
+    })
+    assert.equal(code, 1)
+    assert.deepEqual(lines, [
+      'web required: GOOGLE_CLIENT_SECRET',
+      'jobs required: STRIPE_SECRET_KEY',
+      'jobs required: STRIPE_WEBHOOK_SECRET',
+      ...paypal.map((secret) => `jobs required: ${secret}`),
+    ])
   })
-  assert.equal(code, 1)
-  assert.deepEqual(lines, [
-    'web required: GOOGLE_CLIENT_SECRET',
-    'jobs required: STRIPE_SECRET_KEY',
-    'jobs required: STRIPE_WEBHOOK_SECRET',
-  ])
-})
+}
 
 test('secret requirements follow enabled billing, OAuth and Turnstile configuration', () => {
-  // 发布配置关闭了 PayPal（商户账户被限制），不再要求 PayPal 密钥；启用 PayPal 的情形见下方显式配置
-  assert.deepEqual(secretRequirements.web.required, [
-    'BETTER_AUTH_SECRET',
-    'TURNSTILE_SECRET_KEY',
-    'GOOGLE_CLIENT_ID',
-    'GOOGLE_CLIENT_SECRET',
-    'STRIPE_SECRET_KEY',
-    'STRIPE_WEBHOOK_SECRET',
+  for (const [config, paypal] of [
+    [paypalOff, []],
+    [paypalOn, paypalSecrets],
   ])
+    assert.deepEqual(getSecretRequirements(config).web.required, [
+      'BETTER_AUTH_SECRET',
+      'TURNSTILE_SECRET_KEY',
+      'GOOGLE_CLIENT_ID',
+      'GOOGLE_CLIENT_SECRET',
+      'STRIPE_SECRET_KEY',
+      'STRIPE_WEBHOOK_SECRET',
+      ...paypal,
+    ])
   const paypal = getSecretRequirements({
     billing: { enabled: true, providers: ['paypal'] },
     auth: { oauth: ['github'], turnstile: false },
@@ -48,15 +64,9 @@ test('secret requirements follow enabled billing, OAuth and Turnstile configurat
     'BETTER_AUTH_SECRET',
     'GITHUB_CLIENT_ID',
     'GITHUB_CLIENT_SECRET',
-    'PAYPAL_CLIENT_ID',
-    'PAYPAL_CLIENT_SECRET',
-    'PAYPAL_WEBHOOK_ID',
+    ...paypalSecrets,
   ])
-  assert.deepEqual(paypal.jobs.required, [
-    'PAYPAL_CLIENT_ID',
-    'PAYPAL_CLIENT_SECRET',
-    'PAYPAL_WEBHOOK_ID',
-  ])
+  assert.deepEqual(paypal.jobs.required, paypalSecrets)
   assert.deepEqual(
     getSecretRequirements({
       billing: { enabled: false, providers: ['stripe', 'paypal'] },
@@ -64,6 +74,11 @@ test('secret requirements follow enabled billing, OAuth and Turnstile configurat
     }).jobs.required,
     [],
   )
+})
+
+test('shipped configuration: PayPal is off, so staging does not require PayPal secrets', () => {
+  // 发布配置验收：PayPal 恢复时改这一条（加回 'paypal' 后要求三个 PayPal 密钥）
+  assert.deepEqual(secretRequirements, getSecretRequirements(paypalOff))
 })
 
 test('optional secrets do not block an otherwise configured staging environment', async () => {

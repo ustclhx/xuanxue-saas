@@ -279,8 +279,9 @@ async function persistSnapshot(
 export async function createCheckout(ctx: BillingServiceContext, input: CreateCheckoutInput) {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(input.idempotencyKey))
     fail('BILLING_INVALID_IDEMPOTENCY_KEY', 'Checkout requires an idempotency UUID', 400)
-  // 未启用的付款方式（如关闭中的 PayPal）在读库前拒绝
-  const provider = providerFor(ctx, input.provider)
+  // 未在配置中启用的付款方式（如关闭中的 PayPal）在读库前拒绝；已启用但缺配置的适配器仍按原顺序在选价后检查
+  if (!ctx.enabledProviders.includes(input.provider))
+    fail('BILLING_PROVIDER_DISABLED', 'Payment provider unavailable', 400)
   const account = await owner(ctx.db, input)
   // 结算币种只由服务端按界面语言（presentation 由路由按 returnTo 语言生成）与平台决定
   const { price, plan: selected } = await selectPrice(
@@ -291,6 +292,7 @@ export async function createCheckout(ctx: BillingServiceContext, input: CreateCh
     true,
     input.workspaceId,
   )
+  const provider = providerFor(ctx, input.provider)
   const mode = selected.type === 'subscription' ? 'subscription' : 'one_time'
   if (mode === 'subscription') {
     const old = await locked(ctx, input, (tx) => current(tx, input.workspaceId))

@@ -134,7 +134,7 @@ type NormalizedEvent =
 
 ### 本站启用 PayPal 一次性积分包（change `enable-paypal-checkout`）
 
-> **现状**：PayPal 自 2026-12-07 起关闭：商户账户被 PayPal 限制（创建订单返回 `PAYEE_ACCOUNT_RESTRICTED`），`template.config.ts` 的 `billing.providers` 改为 `['stripe']`，接入代码与密钥保留；限制解除后把 `'paypal'` 加回该列表即可重新启用。
+> **现状**：2026-12-07 PayPal 商户账户被限制（创建订单返回 `PAYEE_ACCOUNT_RESTRICTED`），代码已将 `template.config.ts` 的 `billing.providers` 改为 `['stripe']` 以关闭 PayPal（PR #384），部署后待核对线上；PayPal 接入代码与密钥保留，恢复时把 `'paypal'` 加回该列表。
 
 本站只启用 PayPal（`template.config.ts` 中 `billing.providers: ['paypal']`），只售卖一次性积分包；`pro` / `team` 订阅保持停用，Stripe 代码保留但不启用。以下是在模板 PayPal 实现上的扩展，回调入账、去重、退款与对账规则不变；设计取舍见 change 的 design.md D1–D7，上线步骤见 [PayPal 上线 runbook](./runbooks/paypal-launch.md)。
 
@@ -441,9 +441,9 @@ INSERT INTO credit_hold (...), credit_hold_allocation (...);
 
 模式与 Stripe key 错配时在远端请求前返回 503，绝不自动切换；后台显示实际模式。Stripe 已验签事件和后台重放的 `livemode` 也必须匹配当前模式，在平台快照查询和账务写入前拒绝跨模式事件。`STRIPE_WEBHOOK_SECRET` 与 PayPal Client ID / Secret / webhook ID 本身无法通过前缀判断 test/live，必须由部署配置提供同一模式的完整一组；PayPal OAuth、业务请求及验签始终只访问选定 origin，失败不重试另一环境。
 
-以下是模板的通用生产切换清单。本站生产曾启用 PayPal 与 Stripe（`billing.providers: ['stripe', 'paypal']`；主人 2026-12-02 确认，开通日期见[生产记录](./runbooks/production-xuanxue.md#用户决定与边界)），实际执行顺序、事件清单与验收分别以 [PayPal 上线 runbook](./runbooks/paypal-launch.md) 与 [Stripe 上线 runbook](./runbooks/stripe-launch.md) 为准：
+以下是模板的通用生产切换清单。本站生产自 2026-12-02 起曾同时启用 PayPal 与 Stripe（历史配置 `billing.providers: ['stripe', 'paypal']`；主人 2026-12-02 确认，开通日期见[生产记录](./runbooks/production-xuanxue.md#用户决定与边界)），实际执行顺序、事件清单与验收分别以 [PayPal 上线 runbook](./runbooks/paypal-launch.md) 与 [Stripe 上线 runbook](./runbooks/stripe-launch.md) 为准：
 
-> **现状**：PayPal 自 2026-12-07 起关闭：商户账户被 PayPal 限制（创建订单返回 `PAYEE_ACCOUNT_RESTRICTED`），`template.config.ts` 的 `billing.providers` 改为 `['stripe']`，接入代码与密钥保留；限制解除后把 `'paypal'` 加回该列表即可重新启用。
+> **现状**：2026-12-07 PayPal 商户账户被限制（创建订单返回 `PAYEE_ACCOUNT_RESTRICTED`），代码已将 `template.config.ts` 的 `billing.providers` 改为 `['stripe']` 以关闭 PayPal（PR #384），部署后待核对线上；PayPal 接入代码与密钥保留，恢复时把 `'paypal'` 加回该列表。
 
 - [ ] 解决 路线图 Q9（模板维护资料；请为本项目建立相应记录）：确认 Stripe 正式收款主体及支持地区、账户归属；若选择仅 PayPal 或 MoR，按最终方案配置启用的 provider。代码支持 live 不代表主体已获批准。
 - [ ] 为生产配置独立数据库、KV、队列、域名与价格对象。不要复用测试数据库的 customer、subscription、payment、price ID；现有 `billing:sync` 仍要求 `BILLING_SYNC_MODE=test`，不能用它创建 live 价格。

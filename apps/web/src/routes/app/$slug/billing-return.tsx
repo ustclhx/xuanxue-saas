@@ -23,9 +23,18 @@ type ReturnSearch = {
   token?: string | undefined
 }
 
+/** 回跳参数里的付款方式是否在 template.config 启用；关闭中的方式（如 PayPal）的旧回跳不再确认付款 */
+function returnProviderEnabled(search: ReturnSearch) {
+  return (
+    search.provider === undefined ||
+    (templateConfig.billing.providers as readonly string[]).includes(search.provider)
+  )
+}
+
 // PayPal 订阅回跳也携带 token，但只有一次性订单需要 capture。
 function needsConfirm(search: ReturnSearch) {
   return (
+    returnProviderEnabled(search) &&
     search.provider === 'paypal' &&
     search.canceled !== 'true' &&
     search.subscription_id === undefined &&
@@ -57,6 +66,9 @@ export const Route = createFileRoute('/app/$slug/billing-return')({
     if (!templateConfig.billing.enabled) throw featureNotFound()
     // 无需在本页确认的回跳直接回到发起页面；PayPal 一次性订单先在本页确认
     const returnTo = safeReturnPath(search.returnTo, templateConfig.i18n.locales)
+    // 付款方式已关闭（如 PayPal）的旧回跳：不确认付款、不带支付结果标记，回到发起页面或账单页
+    if (!returnProviderEnabled(search))
+      throw redirect({ href: returnTo ?? `/app/${params.slug}/billing` })
     if (returnTo && !needsConfirm(search))
       throw redirect({ href: returnHref(returnTo, search.canceled === 'true') })
     // 从账单页发起（无发起页面）时取消也直接回到账单页，不停留在本页

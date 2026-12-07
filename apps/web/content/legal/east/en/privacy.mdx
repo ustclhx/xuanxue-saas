@@ -58,13 +58,15 @@ If you subscribe to email updates or personalized reading emails, we keep your e
 
 ### Payment data
 
-When you buy credits, the payment is processed by our payment processor, **Stripe**.
+When you buy credits, the payment is processed by our payment processor, **Stripe** (or **PayPal**, if it is offered at checkout and you choose it).
 
 If you pay by card or wallet on Stripe's checkout page, your card or wallet details are submitted directly to Stripe and do not reach our servers; that payment is subject to Stripe's own terms and privacy policy. We give Stripe the amount, a short description of the credit pack, your account's email address (to prefill the checkout page and send a receipt), internal IDs for the order, workspace, and account, and the site where you made the purchase. Stripe may also use payment data to prevent fraud (Stripe Radar) under its own privacy policy.
 
+If PayPal is offered at checkout and you pay on PayPal's checkout page, your card, bank, or PayPal account details are submitted directly to PayPal and do not reach our servers. We give PayPal the amount, a short description of the credit pack, and the order's internal ID.
+
 Monthly plan subscriptions are offered only through Stripe. After you subscribe, Stripe saves the payment method you provided on the checkout page and charges it automatically each billing period until you cancel. We give Stripe a short description of the plan, and Stripe notifies us each time a renewal charge succeeds or fails. We use these notices to grant the period's credits, remind you to update your payment method, and keep transaction records, but we never receive your full card number. You can cancel your subscription on the Billing page, or update your payment method and view invoices in Stripe's customer portal.
 
-We keep a record of each transaction: the amount, currency, status, credits granted, the payment processor's IDs (Stripe Checkout Session, PaymentIntent, and charge IDs), and the payment notices the payment processor sends us. Stripe's notices may include the name, email address, country, or postal code that Stripe collected, and the card brand and last four digits. These records are used for your account history, refunds, tax, and accounting; Stripe payment records are also used to prevent fraud.
+We keep a record of each transaction: the amount, currency, status, credits granted, the payment processor's IDs (Stripe Checkout Session, PaymentIntent, and charge IDs, or, if you paid with PayPal, PayPal order and capture IDs), and the payment notices the payment processor sends us. Stripe's notices may include the name, email address, country, or postal code that Stripe collected, and the card brand and last four digits. If you paid with PayPal, PayPal's notices may include your PayPal payer ID, name, email address, and country. These records are used for your account history, refunds, tax, and accounting; Stripe payment records are also used to prevent fraud.
 
 ### Bot protection and security data
 
@@ -97,6 +99,7 @@ We use the following providers to run the service. They process personal data on
 | Resend (US) | Sending email | Your email address and email content |
 | Google (US) | Optional "Sign in with Google" | Name and email address from Google |
 | Stripe (US) | Card and wallet payment processing | Order amount and description, our order ID, the site of purchase, your email address, and the payment details you give Stripe |
+| PayPal | Online checkout processing (only when offered at checkout and you choose it) | Order amount and description, our order ID, and the payment details, name, email address, and country you give PayPal |
 
 We may change providers, for example by switching to a different AI model. If we do, we will update this table and the date below.
 
@@ -130,7 +133,7 @@ We don't use advertising or cross-site tracking cookies. You can block or delete
 - **Birth profiles**: until you delete the profile or your account; after deletion, they may remain in database backups for up to 7 more days.
 - **Chat history, ratings, and shared feedback**: for as long as your account is active; deleted when you delete your account.
 - **Email subscriptions**: until you unsubscribe or delete your account. After you unsubscribe, we keep a record of it so we don't email you again.
-- **Payment and refund records**, including the transaction records described in "Payment data" and the payment notices Stripe sends us: for the period required by tax and accounting rules, even after your account is deleted.
+- **Payment and refund records**, including the transaction records described in "Payment data" and the payment notices sent by Stripe (or by PayPal, if you paid with PayPal): for the period required by tax and accounting rules, even after your account is deleted.
 - **Security records of account events** (including IP addresses): may be kept after your account is deleted, to prevent fraud and comply with the law.
 - **Site analytics (pvuv.ai)**: for cookie retention, see the "Cookies" section; analytics records are kept by pvuv.ai under its own practices, with no fixed period disclosed.
 - **Backups**: deleted data may remain in database backups for up to 7 days.

@@ -33,8 +33,21 @@ export function createUnrecordedScanProviders(env: BillingEnv) {
   }).providers
 }
 
+/**
+ * 本检查是否运行：计费开启且 PayPal 在 template.config 的付款方式里。两种部署入口（Cloudflare scheduled、
+ * Node 调度注册）与下面的共享任务函数都用它判断，关闭时在取任务运行环境（数据库、支付配置）之前跳过。
+ */
+export function payPalUnrecordedScanEnabled(
+  config: { billing: { enabled: boolean; providers: readonly string[] } } = templateConfig,
+) {
+  return config.billing.enabled && config.billing.providers.includes('paypal')
+}
+
 /** 查询或入队失败、预算用完都只记日志（未查完），正常结束、不抛错：不影响任何别的任务，未完成的下一次运行再查 */
 export async function runPayPalUnrecordedScan(env: BillingEnv, now = new Date()) {
+  // PayPal 关闭：不取数据库、不初始化支付配置、不写日志
+  if (!payPalUnrecordedScanEnabled())
+    return { checked: 0, alerted: 0, deferred: 0, incomplete: false, failures: [] }
   // 初始化（取数据库、构造扫描专用支付接口）失败也记为未查完并正常结束：日志写明哪一步、错误码与说明，
   // 缺的是哪项支付配置另见同时记下的 billing.runtime_invalid（只含变量名，不含值）
   let db: ReturnType<BillingEnv['db']['business']>

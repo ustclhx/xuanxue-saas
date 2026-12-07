@@ -15,6 +15,7 @@ import { createCloudflareObjectDeleter, createCloudflareStorage } from '@xuanxue
 import templateConfig from '../../../template.config.ts'
 import { registerAiHoldSweepers } from './ai.ts'
 import { serverAnalyticsTarget } from './billing.ts'
+import { PAYPAL_UNRECORDED_CRON, payPalUnrecordedScanEnabled } from './cron/paypal-unrecorded.ts'
 import { requireEnv } from './env.ts'
 import { consumeJobsBatch, type JobsContext, runJobsSchedule } from './handlers.ts'
 import { registerPluginHoldSweepers } from './plugins/register.ts'
@@ -101,6 +102,8 @@ const handler = {
     )
   },
   async scheduled(controller, env, _ctx?: ExecutionContext) {
+    // PayPal 未在 template.config 启用时，每日「已扣款未入账」检查在装配运行环境之前直接结束
+    if (controller.cron === PAYPAL_UNRECORDED_CRON && !payPalUnrecordedScanEnabled()) return
     return runJobsSchedule(
       controller.cron,
       new Date(controller.scheduledTime),
