@@ -26,6 +26,29 @@ class StepError extends Error {
   }
 }
 
+/**
+ * 超时信号用普通计时器：Node 的 AbortSignal.timeout 不会让进程等它，挂起的请求可能永远等不到中止。
+ * 每个入口用自己的一组计时器，结束时统一清掉，不拖延进程退出。
+ */
+function timers() {
+  const pending = new Set()
+  return {
+    signal(ms) {
+      const controller = new AbortController()
+      const timer = setTimeout(
+        () => controller.abort(new DOMException('The operation timed out.', 'TimeoutError')),
+        ms,
+      )
+      pending.add(timer)
+      return controller.signal
+    },
+    clear() {
+      for (const timer of pending) clearTimeout(timer)
+      pending.clear()
+    },
+  }
+}
+
 const reason = (error) =>
   error instanceof StepError
     ? `${error.step}: ${error.message}`
@@ -211,7 +234,8 @@ export async function readSitemap({ baseUrl, fetchImpl = fetch, signal }) {
   const read = async (url, expect) => {
     const path = new URL(url).pathname
     const response = await fetchImpl(url, { signal: signal ?? AbortSignal.timeout(TIMEOUT) })
-    if (!response.ok) throw new Error(`${path} status ${response.status}`)
+    // 只认 200：206 等部分内容或其他成功状态都可能是不完整的地图
+    if (response.status !== 200) throw new Error(`${path} status ${response.status}`)
     return parseSitemap(await response.text(), path, expect)
   }
   const root = await read(`${origin}/sitemap.xml`, 'any')
@@ -422,78 +446,92 @@ export async function submitChanged({
   const deadline = Date.now() + budgetMs
   const sendReserve = Math.min(TIMEOUT, budgetMs / 3)
   const checkDeadline = deadline - sendReserve
+  const clock = timers()
   const signal = (until = deadline) =>
-    AbortSignal.timeout(Math.max(1, Math.min(TIMEOUT, until - Date.now())))
-  let after
+    clock.signal(Math.max(1, Math.min(TIMEOUT, until - Date.now())))
   try {
-    after = await readSitemap({ baseUrl, fetchImpl, signal: signal() })
-  } catch (error) {
-    return result('failed', 0, `read-after-deploy: ${reason(error)}`)
+    return await compareAndSubmit()
+  } finally {
+    clock.clear()
   }
-  if (
-    after.children.length !== before.children.length ||
-    after.children.some((child, index) => child !== before.children[index])
-  )
-    return result(
-      'skipped',
-      0,
-      `compare: sitemap list changed (${before.children.length} -> ${after.children.length} sitemaps), cannot tell new pages from a broken snapshot`,
+  async function compareAndSubmit() {
+    let after
+    try {
+      after = await readSitemap({ baseUrl, fetchImpl, signal: signal() })
+    } catch (error) {
+      return result('failed', 0, `read-after-deploy: ${reason(error)}`)
+    }
+    if (
+      after.children.length !== before.children.length ||
+      after.children.some((child, index) => child !== before.children[index])
     )
+      return result(
+        'skipped',
+        0,
+        `compare: sitemap list changed (${before.children.length} -> ${after.children.length} sitemaps), cannot tell new pages from a broken snapshot`,
+      )
 
-  const { added, updated } = changedUrls(before.urls, after.urls)
-  const candidates = [...added, ...updated]
-  const urlList = []
-  let excluded = 0
-  let unchecked = 0
-  let next = 0
-  let outOfTime = false
-  // 并发确认，凑够 limit 或到时限就停；保持候选顺序
-  const checked = new Array(candidates.length)
-  const worker = async () => {
-    while (next < candidates.length) {
-      if (Date.now() >= checkDeadline) {
-        outOfTime = true
-        return
-      }
-      if (checked.filter((state) => state === 'ok').length >= limit) return
-      const index = next++
-      try {
-        checked[index] = (await indexable(candidates[index], fetchImpl, signal(checkDeadline)))
-          ? 'ok'
-          : 'excluded'
-      } catch {
-        checked[index] = 'unchecked'
+    const { added, updated } = changedUrls(before.urls, after.urls)
+    const candidates = [...added, ...updated]
+    const urlList = []
+    let excluded = 0
+    let unchecked = 0
+    let next = 0
+    let outOfTime = false
+    // 并发确认，凑够 limit 或到时限就停；保持候选顺序
+    const checked = new Array(candidates.length)
+    const worker = async () => {
+      while (next < candidates.length) {
+        if (Date.now() >= checkDeadline) {
+          outOfTime = true
+          return
+        }
+        if (checked.filter((state) => state === 'ok').length >= limit) return
+        const index = next++
+        try {
+          checked[index] = (await indexable(candidates[index], fetchImpl, signal(checkDeadline)))
+            ? 'ok'
+            : 'excluded'
+        } catch {
+          checked[index] = 'unchecked'
+        }
       }
     }
+    await Promise.all(Array.from({ length: CONCURRENCY }, worker))
+    for (const [index, state] of checked.entries()) {
+      if (state === 'ok' && urlList.length < limit) urlList.push(candidates[index])
+      else if (state === 'excluded') excluded++
+      else if (state === 'unchecked') unchecked++
+    }
+    const notReached = candidates.length - checked.filter(Boolean).length
+    const notes = [`${added.length} new, ${updated.length} updated`]
+    if (excluded) notes.push(`${excluded} noindex or non-200 excluded`)
+    if (unchecked) notes.push(`${unchecked} could not be checked`)
+    if (outOfTime)
+      notes.push(
+        `check-pages: time budget of ${budgetMs / 1000}s used up, ${notReached} not checked`,
+      )
+    if (candidates.length > limit && urlList.length === limit)
+      write(
+        `warning: indexnow ${host}: ${candidates.length} changed URLs exceed the limit of ${limit}, ` +
+          `submitting the first ${limit} only; check whether sitemap lastmod changed unexpectedly`,
+      )
+    if (!urlList.length) return result(outOfTime ? 'failed' : 'submitted', 0, notes.join('; '))
+    if (Date.now() >= deadline)
+      return result(
+        'failed',
+        0,
+        [...notes, 'submit: time budget used up before sending'].join('; '),
+      )
+    try {
+      await post({ origin, host, key, urlList, fetchImpl, signal: signal() })
+    } catch (error) {
+      const unknown = /result unknown/.test(error.message)
+      return result(unknown ? 'unknown' : 'failed', 0, [...notes, reason(error)].join('; '))
+    }
+    for (const url of urlList) write(`  ${url}`)
+    return result(outOfTime ? 'failed' : 'submitted', urlList.length, notes.join('; '))
   }
-  await Promise.all(Array.from({ length: CONCURRENCY }, worker))
-  for (const [index, state] of checked.entries()) {
-    if (state === 'ok' && urlList.length < limit) urlList.push(candidates[index])
-    else if (state === 'excluded') excluded++
-    else if (state === 'unchecked') unchecked++
-  }
-  const notReached = candidates.length - checked.filter(Boolean).length
-  const notes = [`${added.length} new, ${updated.length} updated`]
-  if (excluded) notes.push(`${excluded} noindex or non-200 excluded`)
-  if (unchecked) notes.push(`${unchecked} could not be checked`)
-  if (outOfTime)
-    notes.push(`check-pages: time budget of ${budgetMs / 1000}s used up, ${notReached} not checked`)
-  if (candidates.length > limit && urlList.length === limit)
-    write(
-      `warning: indexnow ${host}: ${candidates.length} changed URLs exceed the limit of ${limit}, ` +
-        `submitting the first ${limit} only; check whether sitemap lastmod changed unexpectedly`,
-    )
-  if (!urlList.length) return result(outOfTime ? 'failed' : 'submitted', 0, notes.join('; '))
-  if (Date.now() >= deadline)
-    return result('failed', 0, [...notes, 'submit: time budget used up before sending'].join('; '))
-  try {
-    await post({ origin, host, key, urlList, fetchImpl, signal: signal() })
-  } catch (error) {
-    const unknown = /result unknown/.test(error.message)
-    return result(unknown ? 'unknown' : 'failed', 0, [...notes, reason(error)].join('; '))
-  }
-  for (const url of urlList) write(`  ${url}`)
-  return result(outOfTime ? 'failed' : 'submitted', urlList.length, notes.join('; '))
 }
 
 /**

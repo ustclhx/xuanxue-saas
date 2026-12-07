@@ -484,3 +484,24 @@ test('round 3: meta attributes decode named references by HTML rules', () => {
   )
   assert.equal(decodeHtml('&#0;&#x110000;'), '��')
 })
+
+test('root or child sitemaps answering anything but HTTP 200 (such as 206) submit nothing', async () => {
+  for (const partial of ['/sitemap.xml', '/en.xml']) {
+    const maps = {
+      '/sitemap.xml': `<?xml version="1.0"?><sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>${SITE}/en.xml</loc></sitemap></sitemapindex>`,
+      '/en.xml': urlset(url('/a'), url('/new')),
+    }
+    const calls = []
+    const fetchImpl = async (input, init) => {
+      const path = new URL(String(input)).pathname
+      calls.push(path)
+      if (init?.method === 'POST') return new Response('', { status: 200 })
+      if (path in maps) return new Response(maps[path], { status: path === partial ? 206 : 200 })
+      return new Response('<html></html>', { status: 200 })
+    }
+    const before = { children: [`${SITE}/en.xml`], urls: { [`${SITE}/a`]: '' } }
+    const { result } = await run({ before, fetchImpl })
+    assert.equal(result.count, 0, partial)
+    assert.equal(calls.includes('/indexnow'), false, partial)
+  }
+})

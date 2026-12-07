@@ -111,7 +111,19 @@ type NormalizedEvent =
 
 ### Stripe 实现要点
 - SDK 初始化使用 `httpClient: Stripe.createFetchHttpClient()`；验签使用 `constructEventAsync`（Web Crypto）。
-- Checkout Session 的 `metadata` / `subscription_data.metadata` 写入 `workspaceId`、`planPriceId`。
+- 创建结账时，同一次请求在 Checkout Session 的 `metadata` 及对应的单次付款 `payment_intent_data.metadata` 或订阅
+  `subscription_data.metadata` 写入三个关联编号 `workspaceId`、`planPriceId`、`userId` 和项目标识 `app`（来自 `billing.appId`）。
+  项目标识仅供 Stripe 结账对象辨认来源，不用于判断支付通知归属，PayPal 沿用原有字段。
+  Stripe 结账在原幂等键前加 `v2:`，发布与回滚各用对应版本的键。同一版本用相同的参数重试时，Stripe 可返回该版本的已有会话。
+  2026-12-04 核对。[Stripe 结账元数据](https://docs.stripe.com/metadata#set-metadata-indirectly) · [Stripe 幂等请求](https://docs.stripe.com/api/idempotent_requests)
+- **订阅的卡账单站名**（`billing.statementSuffix`，默认 `null` 不加）：多个站共用一个 Stripe 账户时设成本站名（2–10 个大写拉丁字母、数字或空格，至少一个字母）。
+  只作用于价格同步（测试模式 `billing:sync` 与正式环境 `billing:sync-stripe-live`）**之后新建**的订阅商品：商品描述设为「账户缩短前缀 后缀」，
+  订阅首付与续费的账单按它显示。账户的有效缩短前缀：显式设了 `statement_descriptor_prefix` 就用它，没设时取静态描述前 10 个字符；
+  完整描述须 5–22 个字符、不含 `<>\'"*`，超长时报错让缩短后缀。已有商品与已有订阅不改，需要时在 Stripe 后台手动改。
+  一次性付款（积分包）的结账不带站名、不受这个配置影响；PayPal 也不带。独立 Stripe 账户的站点用账户自己的名称，保持 `null`。
+  已有自己一次性付款站名逻辑的衍生项目（如 xuanxue-saas 按站点给积分包结账加 `statement_descriptor_suffix`）同步模板时保留自己那段。
+  只影响买家卡账单上显示的字样，扣款金额、时机、入账与退款不变。
+  2026-12-06 核对。[Stripe 账单描述](https://docs.stripe.com/get-started/account/statement-descriptors) · [Product statement_descriptor](https://docs.stripe.com/api/products/create#create_product-statement_descriptor)
 - 自助管理直接用 Customer Portal（`getPortalUrl`）。
 - **周期末取消的两种形态**：应用经 API 取消时 Stripe 置 `cancel_at_period_end=true`；Customer Portal 的「周期末取消」
   （API `2026-09-30.endive` 实测）改为设置 `cancel_at`=当前周期末，`cancel_at_period_end` 仍为 false、`canceled_at` 已有值。
@@ -125,8 +137,9 @@ type NormalizedEvent =
 
 ### PayPal 实现要点
 - 直接使用 REST（`fetch`），自封装：OAuth token（缓存到 KV，按 `expires_in` 过期）、Orders v2、Subscriptions v1、Webhook 验签。
-- 一次性付款：`POST /v2/checkout/orders`（intent=CAPTURE，`custom_id`=workspaceId）→ 用户批准后回到 `successUrl` → 服务端 `capture`（`confirmCheckout`）→ 以 `PAYMENT.CAPTURE.COMPLETED` Webhook 作为最终入账依据（capture 接口与 webhook 谁先到都要幂等）。本站的自动 capture、拒付恢复与后台补 capture 见下方「本站启用 PayPal 一次性积分包」。
-- 订阅：预先在 PayPal 创建 Product + Plan（脚本 `pnpm billing:sync` 从 `plan` 表同步），`POST /v1/billing/subscriptions`（`custom_id`=workspaceId）。
+- 一次性付款：`POST /v2/checkout/orders`（intent=CAPTURE）→ 用户批准后回到 `successUrl` → 服务端 `capture`（`confirmCheckout`）→ 以 `PAYMENT.CAPTURE.COMPLETED` Webhook 作为最终入账依据（capture 接口与 webhook 谁先到都要幂等）。本站的自动 capture、拒付恢复与后台补 capture 见下方「本站启用 PayPal 一次性积分包」。
+- 订阅：预先在 PayPal 创建 Product + Plan（脚本 `pnpm billing:sync` 从 `plan` 表同步），`POST /v1/billing/subscriptions`。
+- 订单和订阅的 `custom_id` 沿用 `[1, workspaceId, planPriceId, userId]`，不写入项目标识。
 - Sale 周期：新付款必须匹配当前 `last_payment`，结束时间取实际 `next_billing_time`，不能用 `start_time + 月数` 推算。首付从 `start_time` 开始，续费从紧邻上一笔已入账付款的 `period_end` 开始。已入账 Sale 重放或退款核验复用原付款的不可变周期；竞争订阅尚未入账时可复用补偿任务保存的收据。缺少历史证据时明确失败，不用当前订阅快照猜测旧账期。HTTP、后台重放、退款与 jobs 入口使用同一数据库查询器。
 - 2026-10-11 沙箱首付发现账期推算偏差：订阅开始 `07:17:44 UTC`，实际下次扣款为次月 `10:00 UTC`；旧算法让月度积分宽限少 `2h42m16s`。修复不重写已有付款或积分记录；新收据按实际周期计算完整宽限。离线 API 夹具与隔离 PostgreSQL 联合回归覆盖首付、续费、重放及实际账期末加 24 小时，不能替代自然续费的沙箱验收。
 - 验签：调用 `POST /v1/notifications/verify-webhook-signature`（需 `webhook_id`），失败即拒绝。
@@ -234,6 +247,7 @@ Creem / Paddle / Polar 各实现一个 Provider，`capabilities.merchantOfRecord
   `BILLING_CURRENCY_MISMATCH`）在 `webhook_event.error` 中以错误码开头记录，整笔回滚、不入账也不发积分；
   `processWebhook` 返回 `retryable: false`，HTTP 入口经运营通知队列发 `webhook.failed` 告警后返回 200，
   平台不再重投。运营人工核实（如退款或修正配置）后，可在后台重放。
+- 同一投递处理失败时，每个运营渠道每个 UTC 自然日最多收到一条 `webhook.failed` 告警。见 [运营通知](runbooks/operations-notifications.md)。
 
 **乱序处理**：订阅状态更新以 `occurredAt` / 平台对象的最新状态为准；收到较旧事件时不覆盖较新状态。必要时通过 API 拉取最新对象（`reconcile`）。
 
@@ -430,9 +444,41 @@ INSERT INTO credit_hold (...), credit_hold_allocation (...);
 `FX_ATTRIBUTION`（文字 `Rates By Exchange Rate API`，链接 `https://www.exchangerate-api.com`），例如放在估价下方的一行小字。
 上线前由项目确认该链接可见；改用其他数据源（传入 `url`）时按该数据源的条款处理署名。模板自身页面不使用该模块。
 
+### 调价（`billing:sync` / `billing:sync-stripe-live`，共用 `syncCatalog`）
+
+价格记录不可变：改金额不改原行，而是新建一条价格、停用旧的。**调价只改金额**：套餐一旦有同步过的价格（在售或已停用），`billing:seed`、两个同步脚本和演练都拒绝修改它的积分数、积分有效期、是否续存和套餐类型（报 `Repricing may only change amounts; … create a new plan`）。原因是旧价停用后，调价前打开的付款页仍按旧价成交，而积分等条款读的是共享的套餐行；要改这些条款，新建一个套餐。
+
+每个目录价目、每个支付平台按这个顺序：
+
+1. 建或找回新价并核对金额、币种、周期。
+2. 同一个本地事务里启用新价、停用同槽位（同套餐、同平台、同周期、同币种）仍在出售的旧价。提交前任何一步失败都停在原状：旧价照卖，新价不启用。提交后站内只卖新价。
+3. 提交成功后停用平台上的旧价：Stripe 先读远端真实状态，已归档就跳过，在售才把 `active` 设为 false（不删除、不改编号），幂等键为 `catalog:archive:<平台>:<旧价>:<新价>:<本次运行编号>`；PayPal 按本地已停用的状态同步旧订阅计划，由适配器停用计划（只挡新订阅，已有订阅照常续费；积分包在 PayPal 上没有远端计划）。远端停用失败只提示、不回滚本地，整次同步最后报错（`… were not archived …; Rerun the sync to retry archiving.`）；重跑会再核对同槽位里已停用的旧价并补上。
+
+**调价前打开、调价后付款**：平台已验签的付款是既成事实，按这条旧价自带的套餐与积分成交（入账不要求价格仍在售，与 xuanxue-saas 做法一致）。这一放宽只在付款事件或平台对象带着平台价格编号、且与本地映射一致时生效；没有价格编号时按原规则要求价格在售，不会只凭元数据和金额记到停用价或未同步的占位上。首次关联仍核对付款事件自带的发票价格编号、平台对象价格、空间、用户、套餐类型和金额，任何一项不一致就拒绝。付款页的有效期取决于创建时传的 `expires_at`；当前未传，Stripe 默认 24 小时。已有订阅照旧按旧价续费。
+
+**Stripe 客户门户**：已关联订阅在门户里换价时，入账接受任何已映射的本地价格（包括已停用的旧价）。门户不要开放「换套餐」，或只列当前在售价格，否则买家可能换回已停用的旧价。
+
+步骤：
+
+1. 改目录（`packages/billing/src/catalog.ts`，衍生项目改自己的价目），运行 `billing:seed` 生成新金额的占位（未同步，保持停用）。
+2. 演练（`billing:sync-stripe-live` 不带写入确认）：核对「Would create」里的新价、「Would retire up to N」里的候选旧价（以新价可售为前提，套餐已停用的不列入）、「Would re-check N」里写入时会再读 Stripe 状态、在售才归档的已停用旧价。只读演练看不到远端状态。
+   **本站**：`billing:sync-stripe-live` 保留本站多币种版本，写入模式直接拒绝（见下文「Stripe live 价格映射」），演练只输出现状与「Would create」，不输出后两节；正式调价前先决定是否改用模板版。
+3. 写入；看到 `Prices switched` 提示后按下面验证。
+4. 验证：每个套餐、平台、周期、币种只剩一条在售价；Stripe 后台旧价已归档，PayPal 旧计划已停用；用新价走一次结账；旧价编号不再能开新结账（`BILLING_PRICE_UNAVAILABLE`）。
+
+**公开定价的刷新**：结账始终读实时价格。公开定价页由每个运行中的 web 实例读库并在内存里缓存 1 小时（`PRICING_TTL_MS`）；读库失败时沿用上次结果，60 秒后重试。因此只有数据库正常且有请求触发时，公开页才会在约 1 小时内更新；已经打开的页面每小时才重新请求一次，要立即看到新价需刷新页面。首屏用构建时读库生成的快照：重新部署已有产物不会重建快照，只有新的 web 构建才会。同步脚本拿不到这些缓存，无法直接让它失效。确认方法：打开公开定价页核对金额；超过 1 小时仍是旧价，只读查库确认新价 `active = true`、旧价 `active = false`，并检查数据库连通。
+
+**回滚与再次调价**：回滚和调价走同样的顺序，由同步脚本完成：
+1. 先在平台恢复要回到的旧价：Stripe 后台重新启用旧价（PayPal 重新启用旧计划），确认它在售。
+2. 把目录改回旧金额，演练：旧价一行会标 `mapped but not on sale here; … re-enable it on the provider first`，当前新价列在「Would retire up to N」里。
+3. 写入：同步核对旧价在平台上可售后，同一个本地事务里启用旧价、停用新价，提交后再停用平台上的新价。旧价在平台上没恢复时不会切换（提示 `… is archived on the provider …`），新价照卖。
+4. 按「步骤」第 4 条验证。
+
+回滚后再调价同理：先在平台重新启用目标新价（或改用一个新的金额，让 seed 生成新的价格），把目录改回新金额，再演练、写入。同步按远端实际状态重新停用旧价，不会复用上次的结果。
+
 ## 8. 支付模式与生产切换清单
 
-`createPaymentRuntime` 是 Web、Jobs 和认证删除步骤共用的支付工厂。非敏感 Worker var `PAYMENT_MODE` 只接受 `test` / `live`，两端 Wrangler 顶层与 `env.staging` 均显式设为 `test`；本站 `env.production` 显式设为 `live`（change `enable-paypal-checkout`，`check-wrangler-envs.mjs` 断言）。只有 `SENTRY_ENVIRONMENT=development` 缺少模式时默认 test，staging、production 和未知环境缺失模式时关闭支付：HTTP 支付入口返回 503，Jobs 事件失败并交给既有重试机制。结构化日志 `billing.runtime_invalid` 只包含安全字段名与模式，公开营销定价降级为支付不可用。
+`createPaymentRuntime` 是 Web、Jobs 和认证删除步骤共用的支付工厂。非敏感 Worker var `PAYMENT_MODE` 只接受 `test` / `live`，两端 Wrangler 顶层与 `env.staging` 均显式设为 `test`；本站 `env.production` 显式设为 `live`（change `enable-paypal-checkout`，`check-wrangler-envs.mjs` 断言）。只有 `SENTRY_ENVIRONMENT=development` 缺少模式时默认 test，staging、production 和未知环境缺失模式时关闭支付：结账、支付回调、退款申请与执行、回调重放等写入入口返回 503，Jobs 事件失败并交给既有重试机制；只读页面照常显示——空间账单页（余额、用量、可退款付款，购买入口关闭）、后台账单 / 回调 / 退款列表（支付模式显示为「未配置或配置无效」，渠道全部不可用，重放与执行退款入口关闭），与公开定价页同一做法（`apps/web/src/features/billing/payment-readiness.server.ts`）。结构化日志 `billing.runtime_invalid` 只包含安全字段名与模式，公开营销定价降级为支付不可用。
 
 | 模式 | Stripe Secret Key | PayPal API origin |
 |---|---|---|
@@ -446,9 +492,19 @@ INSERT INTO credit_hold (...), credit_hold_allocation (...);
 > **现状**：2026-12-07 起 PayPal 已在代码中关闭：`template.config.ts` 的 `billing.providers` 改为 `['stripe']`（PR #384），部署后待核对线上。PayPal 接入代码保留；恢复时把 `'paypal'` 加回该列表，并确认 web 与 jobs 同时具备 Stripe 与 PayPal 两套密钥。
 
 - [ ] 解决 路线图 Q9（模板维护资料；请为本项目建立相应记录）：确认 Stripe 正式收款主体及支持地区、账户归属；若选择仅 PayPal 或 MoR，按最终方案配置启用的 provider。代码支持 live 不代表主体已获批准。
-- [ ] 为生产配置独立数据库、KV、队列、域名与价格对象。不要复用测试数据库的 customer、subscription、payment、price ID；现有 `billing:sync` 仍要求 `BILLING_SYNC_MODE=test`，不能用它创建 live 价格。
+- [ ] 为生产配置独立数据库、KV、队列、域名与价格对象。不要复用测试数据库的 customer、subscription、payment、price ID；`billing:sync` 仍要求 `BILLING_SYNC_MODE=test`，不能用它创建 live 价格。Stripe live 价格用 `billing:sync-stripe-live`（见下文「Stripe live 价格映射」），先演练、经使用者确认后再写入。
+- [ ] 核对根配置的 `billing.appId`。同一 Stripe 账户下的各项目使用不同标识，上线后保持固定。
 - [ ] 在生产 web **和** jobs 配置 `SENTRY_ENVIRONMENT=production`、`PAYMENT_MODE=live`；staging 继续 `PAYMENT_MODE=test`，不修改 staging secrets。生产配置由上线任务单独建立。
 - [ ] 分别为两个 Worker 配置生产 `STRIPE_SECRET_KEY`（优先有足够业务权限的 `rk_live_`）与 `STRIPE_WEBHOOK_SECRET`。密钥通过 Wrangler secrets 安全写入，不写模板、Git、PR 或日志。
 - [ ] 在 Stripe live 环境登记 `https://<生产域名>/api/billing/webhooks/stripe`，订阅 §2 的事件并匹配固定 API 版本；取此 live endpoint 的 signing secret。不要复用 test endpoint 或本地 `stripe listen` secret；签名不通过或事件模式错配都会拒绝入账。
 - [ ] 在 PayPal live 应用取得生产 `PAYPAL_CLIENT_ID` / `PAYPAL_CLIENT_SECRET`，登记 `https://<生产域名>/api/billing/webhooks/paypal` 并订阅 §2 所需事件，将此 live webhook ID 配到两个 Worker 的 `PAYPAL_WEBHOOK_ID`。Sandbox 应用、账号、ID 与当前验收 runbook 保持独立。
 - [ ] 上线负责人完成受控真实付款、订阅、退款、回调和 Jobs 对账验收，核对后台 live 标识、账务幂等和积分。回滚到已验证部署；已有 live 账务的数据库不能直接切回 test。
+
+### Stripe live 价格映射（`billing:sync-stripe-live`）
+
+本站保留自己的多币种版本（`packages/billing/scripts/sync-stripe-live.ts`），不采用模板 0.15.0 的同名实现（模板版按查找键找回已建价格、核对目标库名与账户缩短前缀、统一遮挡输出，但去掉了多币种本地化商品）。现状：
+
+- **只能演练**：设了 `BILLING_SYNC_CONFIRM` 就在连库和调用 Stripe 之前退出（`LIVE_SYNC_WRITES_DISABLED`）；演练按目录列出每条 Stripe 价格的映射状态、将新建的价格（USD 规范商品与 zh-Hant / zh-Hans / ko / ja 本地化变体、TWD / KRW / JPY 本地化商品）和订阅模型授权诊断，不调用 Stripe、不写库。
+- 演练的库连接与确认沿用 `activate-credit-packs.ts` 的 `activationDatabaseUrl`（`BILLING_SYNC_DATABASE_CONFIRM` 为目标库名）。
+- 正式调价或补建价格前，先评估改用模板版或给本站版补上模板的库名核对、查找键找回与输出遮挡；在此之前不要绕过写入闸。
+- 共用的 `syncCatalog`（含调价时停用同槽位旧价、套餐条款保护）与 Stripe 适配器（订阅商品卡账单站名、已归档价格回报不可售、`archivePrice`）已按模板 0.15.0 合入；Stripe 价格同步沿用本站确定性商品编号与本地化变体，没有采纳模板的查找键找回。

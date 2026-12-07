@@ -11,7 +11,10 @@ import { createStripeProvider } from '../src/stripe/adapter.ts'
 // 此 CLI 只允许测试同步，关闭的 provider 不读取凭据、不构建实例。
 export function createSyncProviders(
   readEnv: (name: string) => string | undefined = readLocalEnv,
-  billing: Pick<TemplateConfig['billing'], 'enabled' | 'providers'> = templateConfig.billing,
+  billing: Pick<
+    TemplateConfig['billing'],
+    'enabled' | 'providers' | 'statementSuffix'
+  > = templateConfig.billing,
 ) {
   if (readEnv('BILLING_SYNC_MODE') !== 'test')
     throw new Error('BILLING_SYNC_MODE=test is required; live/production sync is forbidden')
@@ -20,7 +23,12 @@ export function createSyncProviders(
       const secretKey = readEnv('STRIPE_SECRET_KEY')
       if (!secretKey?.startsWith('sk_test_'))
         throw new Error('Explicit Stripe test credentials are required')
-      return createStripeProvider({ secretKey, webhookSecret: '' })
+      // 卡账单站名后缀取根配置：之后新建的订阅商品带「账户缩短前缀 后缀」描述（已有商品不改）
+      return createStripeProvider({
+        secretKey,
+        webhookSecret: '',
+        statementSuffix: billing.statementSuffix,
+      })
     }
     const clientId = readEnv('PAYPAL_CLIENT_ID')
     const clientSecret = readEnv('PAYPAL_CLIENT_SECRET')

@@ -13,6 +13,7 @@ import {
   TwoFactorSection,
 } from '../../features/settings/account-sections.tsx'
 import { ACCOUNT_COPY } from '../../features/settings/copy.ts'
+import { m } from '../../paraglide/messages.js'
 
 // 用户设置页（tasks.md 5.2）：不在 /app/$slug 下，属于用户本人而非某个空间
 export const Route = createFileRoute('/account/')({
@@ -22,7 +23,8 @@ export const Route = createFileRoute('/account/')({
       error: optionalString(search.error),
     }),
   loader: () => getAccount(),
-  head: ({ matches }) => ({ meta: [{ title: siteTitle(ACCOUNT_COPY.title, matches) }] }),
+  // head 随路由树进入所有页面的首屏脚本：只取标题这一条文案，整份文案对象留在页面组件分包
+  head: ({ matches }) => ({ meta: [{ title: siteTitle(m.account_title(), matches) }] }),
   component: AccountPage,
 })
 

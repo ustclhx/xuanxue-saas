@@ -2,14 +2,21 @@ import type { PlanPrice } from '@xuanxue/db/schema'
 import { AppError } from '@xuanxue/shared'
 import Stripe from 'stripe'
 import { describe, expect, it } from 'vitest'
-import type { CheckoutInput, PlanSyncInput, RefundInput } from '../provider.ts'
+import { type CheckoutInput, type PlanSyncInput, type RefundInput } from '../provider.ts'
+import { createPaymentRuntime } from '../runtime.ts'
 import { createStripeClient, STRIPE_API_VERSION } from './client.ts'
+import { guardRequests } from './fixtures/guard-requests.ts'
 import { parseStripeMetadata } from './metadata.ts'
-import { createStripeOperations } from './operations.ts'
+import {
+  createStripeOperations,
+  effectiveStatementPrefix,
+  subscriptionStatementDescriptor,
+} from './operations.ts'
 
 const workspaceId = '019a0000-0000-7000-8000-000000000001'
 const userId = '019a0000-0000-7000-8000-000000000002'
 const planId = '019a0000-0000-7000-8000-000000000003'
+const secondPlanId = '019a0000-0000-7000-8000-000000000009'
 const planPriceId = '019a0000-0000-7000-8000-000000000004'
 const nextPriceId = '019a0000-0000-7000-8000-000000000005'
 const metadata = { workspaceId, userId, planPriceId }
@@ -113,7 +120,13 @@ interface MockReply {
 
 /** The SDK serializes real HTTP requests; every unexpected request fails offline. */
 function mockStripe(replies: MockReply[]) {
-  const requests: { method: string; path: string; headers: Headers; body: URLSearchParams }[] = []
+  const requests: {
+    method: string
+    path: string
+    headers: Headers
+    body: URLSearchParams
+    query: URLSearchParams
+  }[] = []
   const fetchFn: typeof fetch = async (input, init) => {
     const url = new URL(String(input))
     const method = init?.method ?? 'GET'
@@ -123,6 +136,7 @@ function mockStripe(replies: MockReply[]) {
       path: url.pathname,
       headers: new Headers(init?.headers),
       body: new URLSearchParams(String(init?.body ?? '')),
+      query: url.searchParams,
     })
     if (!reply || reply.path !== url.pathname || reply.method !== method) {
       throw new Error(`Unexpected offline request: ${method} ${url.pathname}`)
@@ -134,7 +148,8 @@ function mockStripe(replies: MockReply[]) {
   }
   return {
     operations: createStripeOperations(createStripeClient('sk_test_offline_only', fetchFn)),
-    requests,
+    fetch: fetchFn,
+    requests: guardRequests(requests),
     complete: () => expect(requests).toHaveLength(replies.length),
   }
 }
@@ -187,23 +202,35 @@ describe('Stripe checkout and transport', () => {
           body: { id: 'cs_test', url: 'https://checkout.stripe.com/offline' },
         },
       ])
+      const appId = 'test-app'
+      const runtime = createPaymentRuntime(
+        {
+          PAYMENT_MODE: 'test',
+          STRIPE_SECRET_KEY: 'sk_test_offline_only',
+          STRIPE_WEBHOOK_SECRET: 'whsec_offline_only',
+        },
+        ['stripe'],
+        { appId, fetch: mock.fetch },
+      )
+      const provider = runtime.providers.stripe
+      expect(provider).toBeDefined()
       const input = {
         ...checkout,
         mode,
         price: { ...price, interval: mode === 'one_time' ? null : price.interval },
       }
-      expect(await mock.operations.createCheckout(input)).toEqual({
+      expect(await provider?.createCheckout(input)).toEqual({
         providerRef: 'cs_test',
         url: 'https://checkout.stripe.com/offline',
       })
       const request = mock.requests[0]
       expect(request?.headers.get('stripe-version')).toBe(STRIPE_API_VERSION)
-      expect(request?.headers.get('idempotency-key')).toBe(input.idempotencyKey)
+      expect(request?.headers.get('idempotency-key')).toBe(`v2:${input.idempotencyKey}`)
       expect(request?.body.get('mode')).toBe(mode === 'one_time' ? 'payment' : mode)
       expect(request?.body.get('managed_payments[enabled]')).toBe('false')
       expect(request?.body.get('adaptive_pricing[enabled]')).toBe('false')
       const dataKey = mode === 'subscription' ? 'subscription_data' : 'payment_intent_data'
-      for (const [key, value] of Object.entries(metadata)) {
+      for (const [key, value] of Object.entries({ ...metadata, app: appId })) {
         expect(request?.body.get(`metadata[${key}]`)).toBe(value)
         expect(request?.body.get(`${dataKey}[metadata][${key}]`)).toBe(value)
       }
@@ -215,6 +242,42 @@ describe('Stripe checkout and transport', () => {
       mock.complete()
     },
   )
+
+  it('uses a separate Stripe session for the new key and reuses it for a same-version retry', async () => {
+    const oldKey = `checkout:${workspaceId}:checkout-intent`
+    const sessions = new Map([
+      [oldKey, { id: 'cs_old_version', url: 'https://checkout.stripe.com/old' }],
+    ])
+    const requests: Array<{ key: string | null; body: string }> = []
+    const fetchFn: typeof fetch = async (input, init) => {
+      expect(new URL(String(input)).pathname).toBe('/v1/checkout/sessions')
+      expect(init?.method).toBe('POST')
+      const key = new Headers(init?.headers).get('idempotency-key')
+      requests.push({ key, body: String(init?.body) })
+      if (!key) throw new Error('Missing checkout idempotency key')
+      let session = sessions.get(key)
+      if (!session) {
+        session = { id: 'cs_new_version', url: 'https://checkout.stripe.com/new' }
+        sessions.set(key, session)
+      }
+      return Response.json(session)
+    }
+    const operations = createStripeOperations(
+      createStripeClient('sk_test_offline_only', fetchFn),
+      'test-app',
+    )
+    const input = { ...checkout, idempotencyKey: oldKey }
+    const first = await operations.createCheckout(input)
+    expect(first.providerRef).toBe('cs_new_version')
+    expect(await operations.createCheckout(input)).toEqual(first)
+    expect(requests).toHaveLength(2)
+    expect(requests[0]?.key).toBe(`v2:${oldKey}`)
+    expect(requests[1]).toEqual(requests[0])
+  })
+
+  it('parses the same three source IDs when the Stripe object also has an app marker', () => {
+    expect(parseStripeMetadata({ ...metadata, app: 'test-app' })).toEqual(metadata)
+  })
 
   it('uses an existing customer without conflicting email or customer creation fields', async () => {
     const mock = mockStripe([
@@ -408,8 +471,11 @@ describe('Stripe checkout and transport', () => {
     })
   })
 
-  it('rejects invalid source UUIDs and mode mismatches before making requests', async () => {
+  it('rejects invalid checkout inputs before making requests', async () => {
     const mock = mockStripe([])
+    await expect(
+      mock.operations.createCheckout({ ...checkout, idempotencyKey: ' ' }),
+    ).rejects.toThrow('idempotency key')
     await expect(
       mock.operations.createCheckout({ ...checkout, userId: 'client-value' }),
     ).rejects.toThrow('UUIDs')
@@ -527,10 +593,14 @@ describe('Stripe subscription management', () => {
     await mock.operations.changePlan('sub_test', targetPrice, { atPeriodEnd: true })
     // Both retrieves represent an unscheduled subscription after cancel/resume.
     await mock.operations.changePlan('sub_test', targetPrice, { atPeriodEnd: true })
+    mock.complete()
+    // 两次改期各自新建一个 schedule：第 2 个和第 5 个请求，请求键不能相同
+    expect(mock.requests[1]?.path).toBe('/v1/subscription_schedules')
+    expect(mock.requests[4]?.path).toBe('/v1/subscription_schedules')
+    expect(mock.requests[1]?.headers.get('idempotency-key')).toBeTruthy()
     expect(mock.requests[1]?.headers.get('idempotency-key')).not.toBe(
       mock.requests[4]?.headers.get('idempotency-key'),
     )
-    mock.complete()
   })
 
   it.each([true, false])(
@@ -718,6 +788,8 @@ describe('Stripe refunds and immutable plan prices', () => {
     ).rejects.toThrow('Immutable')
     mock.complete()
   })
+
+  const productId = `xuanxue_plan_${planId.replaceAll('-', '')}`
 
   it('creates a product only when absent and creates a price under a stable sync key', async () => {
     const productId = `xuanxue_plan_${planId.replaceAll('-', '')}`
@@ -1066,5 +1138,242 @@ describe('Stripe refunds and immutable plan prices', () => {
       Stripe.errors.StripeAuthenticationError,
     )
     mock.complete()
+  })
+  it('调价归档旧价：先读远端状态，在售才写 active=false 并带调用方给的幂等键；已归档只读不写；非 Stripe 编号不发请求', async () => {
+    const mock = mockStripe([
+      {
+        method: 'GET',
+        path: '/v1/prices/price_old',
+        body: { ...remotePrice, id: 'price_old', active: true },
+      },
+      {
+        method: 'POST',
+        path: '/v1/prices/price_old',
+        body: { ...remotePrice, id: 'price_old', active: false },
+      },
+      {
+        method: 'GET',
+        path: '/v1/prices/price_gone',
+        body: { ...remotePrice, id: 'price_gone', active: false },
+      },
+    ])
+    await mock.operations.archivePrice({
+      providerPriceId: 'price_old',
+      idempotencyKey: 'catalog:archive:stripe:old-id:new-id:run-1',
+    })
+    const post = mock.requests[1]
+    expect([...(post?.body.keys() ?? [])]).toEqual(['active'])
+    expect(post?.body.get('active')).toBe('false')
+    expect(post?.headers.get('idempotency-key')).toBe('catalog:archive:stripe:old-id:new-id:run-1')
+    await mock.operations.archivePrice({ providerPriceId: 'price_gone', idempotencyKey: 'k2' })
+    await expect(
+      mock.operations.archivePrice({ providerPriceId: 'unsynced:stripe:x', idempotencyKey: 'k' }),
+    ).rejects.toThrow('Expected a Stripe Price ID')
+    mock.complete()
+  })
+
+  it('已映射价格回报远端可售状态（Stripe 已归档为 false）', async () => {
+    const mock = mockStripe([
+      { method: 'GET', path: '/v1/prices/price_current', body: { ...remotePrice, active: false } },
+    ])
+    expect(await mock.operations.syncPlan({ ...sync, providerPriceId: 'price_current' })).toEqual({
+      providerPriceId: 'price_current',
+      active: false,
+    })
+    mock.complete()
+  })
+})
+
+/** 价格同步的离线替身：按顺序应答，带站名后缀（与可选的已确认前缀）构造操作 */
+function syncMock(replies: MockReply[], statementSuffix: string | null = null) {
+  const requests: { method: string; path: string; body: URLSearchParams }[] = []
+  const fetchFn: typeof fetch = async (input, init) => {
+    const url = new URL(String(input))
+    const method = init?.method ?? 'GET'
+    const reply = replies[requests.length]
+    requests.push({
+      method,
+      path: url.pathname,
+      body: new URLSearchParams(String(init?.body ?? '')),
+    })
+    if (!reply || reply.path !== url.pathname || reply.method !== method)
+      throw new Error(`Unexpected offline request: ${method} ${url.pathname}`)
+    return new Response(JSON.stringify(reply.body), {
+      status: reply.status ?? 200,
+      headers: { 'content-type': 'application/json' },
+    })
+  }
+  return {
+    operations: createStripeOperations(
+      createStripeClient('sk_test_offline_only', fetchFn),
+      null,
+      statementSuffix,
+    ),
+    requests,
+    complete: () => expect(requests).toHaveLength(replies.length),
+  }
+}
+
+describe('订阅商品的卡账单站名（billing.statementSuffix）', () => {
+  const productId = `xuanxue_plan_${planId.replaceAll('-', '')}`
+  const missing = {
+    method: 'GET',
+    path: `/v1/products/${productId}`,
+    status: 404,
+    body: { error: { type: 'invalid_request_error', code: 'resource_missing', message: 'x' } },
+  }
+  const sync: PlanSyncInput = {
+    plan: { id: planId, key: 'pro', name: 'Pro', type: 'subscription', active: true },
+    price,
+    idempotencyKey: 'price-sync-1',
+  }
+
+  it('新建订阅商品时设商品描述「账户缩短前缀 后缀」', async () => {
+    const mock = syncMock(
+      [
+        missing,
+        {
+          method: 'GET',
+          path: '/v1/account',
+          body: {
+            id: 'acct_x',
+            settings: { card_payments: { statement_descriptor_prefix: 'LUCINUM' } },
+          },
+        },
+        { method: 'POST', path: '/v1/products', body: { id: productId } },
+        { method: 'POST', path: '/v1/prices', body: { id: 'price_new' } },
+      ],
+      'GANJIDAY',
+    )
+    await mock.operations.syncPlan(sync)
+    expect(mock.requests[2]?.body.get('statement_descriptor')).toBe('LUCINUM GANJIDAY')
+    mock.complete()
+  })
+
+  it('已有商品不改；积分包商品与未配置后缀时不读账户、不设描述', async () => {
+    const existing = syncMock(
+      [
+        { method: 'GET', path: `/v1/products/${productId}`, body: { id: productId } },
+        { method: 'POST', path: '/v1/prices', body: { id: 'price_new' } },
+      ],
+      'GANJIDAY',
+    )
+    await existing.operations.syncPlan(sync)
+    existing.complete()
+    const pack = syncMock(
+      [
+        missing,
+        { method: 'POST', path: '/v1/products', body: { id: productId } },
+        { method: 'POST', path: '/v1/prices', body: { id: 'price_pack' } },
+      ],
+      'GANJIDAY',
+    )
+    await pack.operations.syncPlan({
+      ...sync,
+      plan: { ...sync.plan, type: 'credit_pack' },
+      price: { ...sync.price, interval: null },
+    })
+    expect(pack.requests[1]?.body.has('statement_descriptor')).toBe(false)
+    pack.complete()
+    const off = syncMock([
+      missing,
+      { method: 'POST', path: '/v1/products', body: { id: productId } },
+      { method: 'POST', path: '/v1/prices', body: { id: 'price_new' } },
+    ])
+    await off.operations.syncPlan(sync)
+    expect(off.requests[1]?.body.has('statement_descriptor')).toBe(false)
+    off.complete()
+  })
+
+  it('账户没有显式缩短前缀时取静态描述前 10 个字符（不把整段静态描述当前缀）', async () => {
+    expect(effectiveStatementPrefix({ prefix: 'LUCINUM', descriptor: 'LONG MERCHANT NAME' })).toBe(
+      'LUCINUM',
+    )
+    expect(effectiveStatementPrefix({ prefix: null, descriptor: 'LONG MERCHANT NAME' })).toBe(
+      'LONG MERCH',
+    )
+    expect(effectiveStatementPrefix({ prefix: '', descriptor: null })).toBeNull()
+    const mock = syncMock(
+      [
+        missing,
+        {
+          method: 'GET',
+          path: '/v1/account',
+          body: {
+            id: 'acct_x',
+            settings: { payments: { statement_descriptor: 'LONG MERCHANT NAME' } },
+          },
+        },
+        { method: 'POST', path: '/v1/products', body: { id: productId } },
+        { method: 'POST', path: '/v1/prices', body: { id: 'price_new' } },
+      ],
+      'ARCANUMBER',
+    )
+    await mock.operations.syncPlan(sync)
+    expect(mock.requests[2]?.body.get('statement_descriptor')).toBe('LONG MERCH ARCANUMBER')
+    mock.complete()
+  })
+
+  it('正式同步给了已确认的前缀：新建商品用它生成描述，不再读账户（账户此时返回别的前缀也不用）', async () => {
+    const requests: string[] = []
+    const fetchFn: typeof fetch = async (input, init) => {
+      const url = new URL(String(input))
+      const method = init?.method ?? 'GET'
+      requests.push(`${method} ${url.pathname}`)
+      if (url.pathname === '/v1/account')
+        return Response.json({
+          id: 'acct_x',
+          settings: { card_payments: { statement_descriptor_prefix: 'CHANGED' } },
+        })
+      if (method === 'GET' && url.pathname === '/v1/prices')
+        return Response.json({ object: 'list', data: [], has_more: false })
+      if (method === 'GET' && url.pathname.startsWith('/v1/products/'))
+        return Response.json(
+          { error: { type: 'invalid_request_error', code: 'resource_missing', message: 'x' } },
+          { status: 404 },
+        )
+      if (method === 'POST' && url.pathname === '/v1/products') {
+        const body = new URLSearchParams(String(init?.body ?? ''))
+        return Response.json({
+          id: productId,
+          statement_descriptor: body.get('statement_descriptor'),
+        })
+      }
+      if (method === 'POST' && url.pathname === '/v1/prices')
+        return Response.json({ id: 'price_new', active: true })
+      throw new Error(`Unexpected offline request: ${method} ${url.pathname}`)
+    }
+    const bodies: URLSearchParams[] = []
+    const recording: typeof fetch = async (input, init) => {
+      if ((init?.method ?? 'GET') === 'POST')
+        bodies.push(new URLSearchParams(String(init?.body ?? '')))
+      return fetchFn(input, init)
+    }
+    const operations = createStripeOperations(
+      createStripeClient('sk_test_offline_only', recording),
+      null,
+      'ARCANUMBER',
+      'LONG MERCH',
+    )
+    await operations.syncPlan(sync)
+    await operations.syncPlan({
+      ...sync,
+      plan: { ...sync.plan, id: secondPlanId },
+      idempotencyKey: 'price-sync-2',
+    })
+    expect(requests.filter((request) => request === 'GET /v1/account')).toHaveLength(0)
+    expect(
+      bodies
+        .filter((body) => body.has('statement_descriptor'))
+        .map((body) => body.get('statement_descriptor')),
+    ).toEqual(['LONG MERCH ARCANUMBER', 'LONG MERCH ARCANUMBER'])
+  })
+
+  it('完整描述超长或含禁用字符时报错，写清怎么改', () => {
+    expect(subscriptionStatementDescriptor('LUCINUM', 'ARCANUMBER')).toBe('LUCINUM ARCANUMBER')
+    expect(() => subscriptionStatementDescriptor('VERYLONGPREFIX', 'ARCANUMBER')).toThrow(
+      'shorten billing.statementSuffix',
+    )
+    expect(() => subscriptionStatementDescriptor('BAD*', 'X')).toThrow('5–22')
   })
 })

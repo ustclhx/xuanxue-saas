@@ -55,7 +55,6 @@
   "billing_usage_granted": "付与数",
   "billing_usage_remaining": "残り",
   "billing_usage_expiry": "有効期限",
-  "billing_usage_no_expiry": "無期限",
   "billing_usage_no_batches": "付与されたクレジットはまだありません。",
   "billing_usage_older_batches": "以前の付与分",
   "billing_usage_ledger": "クレジットの履歴",

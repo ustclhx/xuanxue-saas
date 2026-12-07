@@ -142,6 +142,10 @@ xuanxue/
 关闭营销后首页转向 `/app`，公开营销路由与预渲染关闭；关闭 i18n 后只编译默认语言，
 不注册语言前缀入口，不读取语言偏好，也不展示语言切换。
 
+`billing.appId` 只写入 Stripe 结账元数据，支付通知照原流程处理。启用计费时，根配置测试要求填写
+2–16 位小写字母、数字或连字符，首位为字母或数字。同一 Stripe 账户下的项目使用不同标识，上线后保持固定。
+配置函数默认取 `null`。生成器从项目名称填入标识，单字符名称末尾补 `0`，长名称使用前 11 位、连字符和完整名称的 4 位短哈希。
+
 营销首页区块的内容也在 `marketing` 段（openspec add-ui-design-system 8.5）：`stats` 为数据背书的数值与来源，
 `items` 为空时区块不渲染，模板不提供示例数字；`steps` 为「如何开始」流程（为空不渲染）；`products` 为编号产品矩阵（按顺序编号，`image` 省略时显示占位框）；
 `aiEntry` 为右下角悬浮 AI 入口（`href` 默认 `/app`，关闭文本 AI 时一并隐藏）。文案按 `i18n.locales` 逐语言填写，
@@ -279,13 +283,16 @@ export default {
 ## 5. 本地集成测试数据库
 
 Vitest 通过 `resolveTestDatabase()` 解析测试连接串，每项优先读取进程环境，再读取 `.env.worktree`。
+设置了 `CI` 时只读取进程环境，不读取 `.env.worktree`：当前 shell 没有设置 `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE` 与 `MIGRATION_DATABASE_URL` 时，`CI=1 pnpm test` 与模板同步工具的验证（工具会清除这两项）只跑单元测试；
+进程环境里配置了这两项时，CI 模式照常用它们跑集成测试。单独运行的 Node 集成配置（如 `apps/jobs` 的 `test:node:integration`）不经此解析，仍读取 `.env.worktree`。
+解析到连接串时打印实际使用的库名，测试失败时可从日志确认连的是哪个库。库名只接受两种写法：只写在路径里，或只写一个 `database` 查询参数（路径为空或与之相同）；重复的 `database`、`dbname` 等别名、空值、与路径不一致的参数，以及路径里带百分号编码的库名都会报错，避免隔离检查与驱动实际连接的库不一致。
 `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE` 使用 `app` 账号，`MIGRATION_DATABASE_URL`
 使用 `migrator` 账号，两者须指向同一隔离库。库名可用 `<项目>_wt_<名称>` 或 `<项目>_test`（可加后缀），CI 另接受 `<项目>_ci`（可加后缀）。
 
 两处均未配置时，启用了 `devFallback` 的测试配置在本地使用 `<项目>_test`。连接参数优先采用
 `apps/web/.dev.vars` 或根目录 `.env` 中指向 `_dev` 库的配置，其次读取本地 Compose 的 `POSTGRES_DB` 与字面端口映射，最后使用模板默认值。
 需要指定不同的隔离库或运行要求 `required: true` 的测试时，配置上面的一对连接串。
-CI 不推导本地测试连接串，未配置时只运行允许离线执行的测试。
+CI 不推导本地测试连接串，也不读取 `.env.worktree`，未在进程环境配置时只运行允许离线执行的测试。
 
 主 checkout 首次运行前，启动本地 PostgreSQL 并创建空的 `<项目>_test` 库。
 使用项目自带的 Compose 时，在仓库根运行以下命令。

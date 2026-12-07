@@ -30,14 +30,8 @@ import { getLocale } from '../../paraglide/runtime.js'
 
 /** 按当前请求或页面语言读取文案，避免在模块初始化时固定语言。 */
 const COPY = {
-  get metaTitle() {
-    return m.auth_sign_in()
-  },
   get title() {
     return m.auth_sign_in()
-  },
-  get description() {
-    return m.auth_welcome_back_choose_how_you_want_to_sign()
   },
   get email() {
     return m.auth_email()
@@ -139,7 +133,8 @@ export const Route = createFileRoute('/(auth)/login')({
     ])
     return { ...options, unlock }
   },
-  head: () => authPageHead('/login', getLocale(), COPY.metaTitle),
+  // head 随路由树进入所有页面的首屏脚本：只取标题这一条文案，整份文案对象留在页面组件分包
+  head: () => authPageHead('/login', getLocale(), m.auth_sign_in()),
   component: LoginPage,
 })
 
@@ -183,7 +178,6 @@ function LoginPage() {
   return (
     <AuthLayout
       title={COPY.title}
-      description={COPY.description}
       footer={
         options.emailPassword ? (
           <p>

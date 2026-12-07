@@ -174,5 +174,5 @@ test('地图发布过滤、robots 与 构建期 PNG 输出', async ({ request })
     expect(data.readUInt32BE(16)).toBe(1200)
     expect(data.readUInt32BE(20)).toBe(630)
   }
-  expect((await request.get('/og/en/blog/draft-example.png')).status()).toBe(404)
+  expect((await request.get(`/og/${defaultLocale}/blog/draft-example.png`)).status()).toBe(404)
 })

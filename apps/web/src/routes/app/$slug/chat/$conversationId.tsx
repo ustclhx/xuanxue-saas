@@ -1,12 +1,18 @@
-import { createFileRoute, Link } from '@tanstack/react-router'
+import { createFileRoute, Link, notFound, rootRouteId } from '@tanstack/react-router'
 import { ChatContextSummary } from '../../../../features/ai/chat-context-summary-card.tsx'
 import { ChatPage } from '../../../../features/ai/chat-page.tsx'
 import { ChatPageSkeleton } from '../../../../features/ai/chat-page-skeleton.tsx'
 import { getConversation } from '../../../../features/ai/conversations.functions.ts'
+import { aiTextEnabled } from '../../../../features/ai/text-enabled.ts'
 import { siteTitle } from '../../../../features/seo/site-title.ts'
 import { m } from '../../../../paraglide/messages.js'
 
 export const Route = createFileRoute('/app/$slug/chat/$conversationId')({
+  // 文字对话关闭时整组对话页不存在（服务端入口同样 404，见 server/feature-gates.ts）
+  beforeLoad: () => {
+    // 用根路由的未找到页：留在空间布局里会显示「空间不存在」，让人以为整个空间不可用
+    if (!aiTextEnabled()) throw notFound({ routeId: rootRouteId })
+  },
   // 模型列表由对话区布局（chat/route.tsx）读取，这里沿用
   loader: async ({ params, context }) => {
     const input = { slug: params.slug, conversationId: params.conversationId }

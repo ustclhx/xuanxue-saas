@@ -3,6 +3,7 @@ import { Button } from '@xuanxue/ui'
 import { useEffect, useState } from 'react'
 import { SpacePage, SpacePanel } from '../../../features/app-shell/space-frame.tsx'
 import { getCustomerUsage } from '../../../features/billing/customer.functions.ts'
+import { batchExpiry } from '../../../features/billing/expiry-copy.ts'
 import { formatBillingDate, formatBillingDateTime } from '../../../features/billing/format.ts'
 import {
   type CreditSource,
@@ -116,11 +117,7 @@ function UsagePage() {
                     <td>{batch.amount}</td>
                     <td>{batch.remaining}</td>
                     <td>{usageLabel(statusLabels, batch.status)}</td>
-                    <td>
-                      {batch.expiresAt
-                        ? formatBillingDate(batch.expiresAt)
-                        : m.billing_usage_no_expiry()}
-                    </td>
+                    <td>{batchExpiry(batch.expiresAt, formatBillingDate)}</td>
                   </tr>
                 ))}
               </tbody>

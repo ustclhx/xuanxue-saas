@@ -2,7 +2,6 @@ import {
   type Database,
   dbSettingStore,
   getSetting,
-  getSettingDefinition,
   type SettingKey,
   setting,
   settingDefaults,
@@ -13,9 +12,6 @@ import { redact } from '@xuanxue/shared'
 import { eq, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import type { AdminActionScope } from './action.ts'
-
-const isValidSetting = (key: SettingKey, value: unknown) =>
-  getSettingDefinition(key)?.schema.safeParse(value).success === true
 
 export const OPERATIONS_SETTING_KEYS = [
   'operations.telegramBotToken',
@@ -36,15 +32,13 @@ export const operationsSettingsInput = z.object({
     .refine((value) => value !== '')
     .nullable()
     .optional(),
-  // 通用 webhook 的地址与密钥规则在 packages/db/src/settings.project.ts 定义，后台与管理员 MCP 共用。
-  webhookUrl: z
-    .string()
-    .refine((value) => value !== '' && isValidSetting('operations.webhookUrl', value))
+  // 通用 webhook 的地址与密钥规则在 packages/db/src/settings.ts 定义，后台与管理员 MCP 共用。
+  webhookUrl: templateSettings['operations.webhookUrl'].schema
+    .refine((value) => value !== '')
     .nullable()
     .optional(),
-  webhookSecret: z
-    .string()
-    .refine((value) => value !== '' && isValidSetting('operations.webhookSecret', value))
+  webhookSecret: templateSettings['operations.webhookSecret'].schema
+    .refine((value) => value !== '')
     .nullable()
     .optional(),
 })

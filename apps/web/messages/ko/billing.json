@@ -55,7 +55,6 @@
   "billing_usage_granted": "지급량",
   "billing_usage_remaining": "잔여량",
   "billing_usage_expiry": "만료일",
-  "billing_usage_no_expiry": "만료 없음",
   "billing_usage_no_batches": "아직 지급된 크레딧이 없습니다.",
   "billing_usage_older_batches": "이전 지급분",
   "billing_usage_ledger": "크레딧 내역",

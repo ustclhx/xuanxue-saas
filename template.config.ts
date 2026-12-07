@@ -69,6 +69,11 @@ export default defineTemplateConfig({
   },
   billing: {
     enabled: true, // 计费依赖积分；关闭计费时同时关闭 AI
+    // 只写入 Stripe 结账元数据。同一 Stripe 账户下各项目使用不同标识，上线后保持固定；按项目不按站点
+    appId: 'xuanxue',
+    // 订阅付款卡账单上的站名只作单站默认；两站共用一个 Stripe 账户，积分包按站点品牌名生成后缀
+    // （features/billing/checkout-presentation.ts），这里保持 null
+    statementSuffix: null,
     // 结账页展示顺序；Stripe 未配置密钥时显示为不可用。
     // PayPal 自 2026-12-07 关闭（主人决定）。接入代码保留，重新启用时把 'paypal' 加回本列表，
     // 并确认 web 与 jobs 同时具备 Stripe 与 PayPal 密钥（见 docs/05-billing.md）。
@@ -109,10 +114,12 @@ export default defineTemplateConfig({
     // 2026-12-07 由 354000 收紧到 272800：空间首页路由 loader 所在的 features/daily/mount.tsx 曾静态再导出今日面板组件，
     // 面板连同下拉框、动画库、八字标签进了全站入口包；改为路由直接从 today-panel.tsx 导入组件后，
     // CI 实测 353.7K → 271961 B（本地 352055 → 270063 B）。实测 × 1.003 向上取整到百位；之后只许收紧。
+    // 2026-12-07 同步模板 0.15.0 时由 272800 收紧到 264200：登录、注册、账号与后台路由的标题只取一条文案，
+    // 不再把整页文案带进全站入口包，CI 实测 263334 B（× 1.003 向上取整到百位）。
     performance: {
       hydration: 'after-paint',
       criticalCss: 'used',
-      homeScriptGzipBudget: 272800,
+      homeScriptGzipBudget: 264200,
     },
   },
   // 站内链接规范（docs/seo-internal-linking.md）：未配置 seo.linking 时构建后链接图检查为 report（只报告）；

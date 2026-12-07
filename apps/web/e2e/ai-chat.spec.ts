@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import { newId } from '@xuanxue/shared'
+import templateConfig from '../../../template.config.ts'
 import {
   newConversation,
   removeModel,
@@ -21,6 +22,8 @@ import {
 } from './fixtures.ts'
 import { chooseOption } from './select.ts'
 import { stubTurnstile } from './turnstile.ts'
+
+test.skip(!templateConfig.ai.text.enabled, 'AI text chat is disabled')
 
 // 对话列表与对话页（tasks.md 3.1）。本地没有真实模型：发送消息时拦截 POST /api/ai/chat，
 // 返回模拟的 UI message 流或错误码；停止接口（p3-chat-edge 实现）同样在测试中拦截。
@@ -308,7 +311,7 @@ test('chat page picks a model, streams replies, stops and explains errors', asyn
     )
     await message.fill('Trigger the credits dialog')
     await page.getByRole('button', { name: 'Send' }).click()
-    const dialog = page.getByRole('dialog', { name: 'Insufficient credits' })
+    const dialog = page.getByRole('dialog', { name: copy('billing_credit_guide_title') })
     await expect(dialog).toBeVisible()
     await expect(dialog).toContainText('30 credits')
     await expect(dialog).toContainText('10 credits')

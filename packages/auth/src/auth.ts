@@ -16,6 +16,7 @@ import {
   organization,
   twoFactor,
 } from 'better-auth/plugins'
+import { and, eq } from 'drizzle-orm'
 import { accountSettings, userSettingsFields } from './account-settings.ts'
 import { adminBootstrap } from './admin-bootstrap.ts'
 import type { CleanupWorkspaceShareCards } from './ai-content-cleanup.ts'
@@ -91,7 +92,19 @@ export function createAuth(env: AuthEnv, db: Database, deps: CreateAuthDeps) {
   const bootstrapAdmin = adminBootstrap(db, vars.BOOTSTRAP_ADMIN_EMAILS, site)
   // 始终包装：没有不按站点隔离的认证实例（未知的 adapter 成员在这里直接报错）
   const adapter = siteScopedAdapter(drizzleAdapter(db, { provider: 'pg', schema }), site)
-  const storage = sessionStorageOptions(deps.cache, site, config.auth.sessionDays)
+  const storage = sessionStorageOptions(deps.cache, site, config.auth.sessionDays, {
+    // KV 命中会话副本时按数据库确认会话还在，且属于本站用户（两站账户独立）。
+    // 用查询构造器：后台封号等入口在事务里创建认证实例，传入的是事务对象（没有原始 SQL 客户端）
+    exists: async (token) =>
+      (
+        await db
+          .select({ id: schema.session.id })
+          .from(schema.session)
+          .innerJoin(schema.user, eq(schema.user.id, schema.session.userId))
+          .where(and(eq(schema.session.token, token), eq(schema.user.site, site)))
+          .limit(1)
+      ).length > 0,
+  })
   const auth = betterAuth({
     appName: config.app.name,
     baseURL: baseURLOption(vars.APP_URL, deps.hosts),
@@ -104,6 +117,11 @@ export function createAuth(env: AuthEnv, db: Database, deps: CreateAuthDeps) {
       '/api-key/delete',
       '/api-key/get',
       '/api-key/list',
+      // 「退出其他设备」与「设备列表」按缓存里的设备列表枚举会话：缓存写入失败时会漏登记，撤销时漏掉会话却返回成功。
+      // 模板与衍生项目都没有页面用到，关闭（404）。要做设备管理，按数据库会话列出和撤销，不能直接重新打开这两个接口
+      // （session-cache-failure.test.ts 守护）。改密码里的 revokeOtherSessions 参数走改密接口自己的撤销，不受影响。
+      '/revoke-other-sessions',
+      '/list-sessions',
     ],
     secret: vars.BETTER_AUTH_SECRET,
     database: adapter,

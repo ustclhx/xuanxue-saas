@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { SpacePage } from '../../../features/app-shell/space-frame.tsx'
 import { confirmCustomerCheckout } from '../../../features/billing/customer.functions.ts'
 import { prefixLocale } from '../../../features/i18n/url-prefix.ts'
+import { holdReloadDuring } from '../../../features/routing/chunk-reload.ts'
 import { compactSearch, optionalEnum, optionalString } from '../../../features/routing/search.ts'
 import { safeReturnPath } from '../../../features/site/return-path.ts'
 import { m } from '../../../paraglide/messages.js'
@@ -109,9 +110,11 @@ function BillingReturnPage() {
     if (!canConfirm || !search.provider || !providerRef) return
     setPhase('confirming')
     try {
-      const result = await confirmCustomerCheckout({
-        data: { slug, provider: search.provider, providerRef },
-      })
+      // 请求挂起期间不让脚本分块失效触发的自动刷新打断（即使已点「返回账单」离开本页）
+      const provider = search.provider
+      const result = await holdReloadDuring(() =>
+        confirmCustomerCheckout({ data: { slug, provider, providerRef } }),
+      )
       if (result.ok) {
         setPhase('redirecting')
         // replace：返回键不会回到本页再次 capture；解锁卡按 checkout=success 轮询余额并自动生成

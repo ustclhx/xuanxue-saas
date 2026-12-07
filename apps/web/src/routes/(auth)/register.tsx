@@ -24,14 +24,8 @@ import { getLocale } from '../../paraglide/runtime.js'
 
 /** 按当前请求或页面语言读取文案，避免在模块初始化时固定语言。 */
 const COPY = {
-  get metaTitle() {
-    return m.auth_create_account()
-  },
   get title() {
     return m.auth_create_an_account()
-  },
-  get description() {
-    return m.auth_choose_how_to_create_your_account()
   },
   get name() {
     return m.auth_name()
@@ -91,7 +85,8 @@ export const Route = createFileRoute('/(auth)/register')({
       redirect: optionalString(search.redirect),
     }),
   loader: () => getAuthUiOptions(),
-  head: () => authPageHead('/register', getLocale(), COPY.metaTitle),
+  // head 随路由树进入所有页面的首屏脚本：只取标题这一条文案，整份文案对象留在页面组件分包
+  head: () => authPageHead('/register', getLocale(), m.auth_create_account()),
   component: RegisterPage,
 })
 
@@ -101,7 +96,6 @@ function RegisterPage() {
   return (
     <AuthLayout
       title={COPY.title}
-      description={COPY.description}
       footer={
         <p>
           {COPY.haveAccount} {/* 项目改动：保留回跳地址（openspec unlock-login-funnel） */}

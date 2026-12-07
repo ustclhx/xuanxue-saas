@@ -41,7 +41,7 @@
   "ui_preview_biz_insufficient": "Insufficient credits dialog",
   "ui_preview_biz_insufficient_open": "Open the dialog",
   "ui_preview_biz_insufficient_title": "Not enough credits",
-  "ui_preview_biz_insufficient_desc": "This generation needs more credits than your balance. It continues once you top up.",
+  "ui_preview_biz_insufficient_desc": "Your generation will continue once you add credits.",
   "ui_preview_biz_estimated": "Estimated cost",
   "ui_preview_biz_available": "Current balance",
   "ui_preview_biz_credits": "{count} credits",

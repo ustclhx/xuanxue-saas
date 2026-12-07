@@ -24,6 +24,7 @@ export function createBillingDeletionSteps(
         let providers: BillingProviders
         try {
           ;({ providers } = createPaymentRuntime(config, templateConfig.billing.providers, {
+            appId: templateConfig.billing.appId,
             cache,
             db,
           }))

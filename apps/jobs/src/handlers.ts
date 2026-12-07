@@ -32,6 +32,7 @@ import { runDeletionCleanup } from './cron/deletion-cleanup.ts'
 import { runFilesCleanup } from './cron/files-cleanup.ts'
 import { HEARTBEAT_CRON, runHeartbeat } from './cron/heartbeat.ts'
 import { runMetricsDaily } from './cron/metrics-daily.ts'
+import { runOperationsHeartbeat } from './cron/operations-heartbeat.ts'
 import {
   PAYPAL_UNRECORDED_CRON,
   payPalUnrecordedScanEnabled,
@@ -259,6 +260,8 @@ const CORE_RUNNERS: Record<CoreJobId, (run: CoreRun) => Promise<unknown>> = {
   'paypal-unrecorded-scan': async ({ context, options }) => {
     if (!options.features || options.features.billing) return runPayPalUnrecordedScan(context)
   },
+  // 每日 03:00（北京时间 11:00）随维护触发器发运营通知心跳，不另占 Cron 触发器
+  'operations-heartbeat': ({ context }) => runOperationsHeartbeat(context),
 }
 
 /** 多任务组：组内任务独立执行，任一失败仍等待其余完成，并让本次 Cron 标记为失败 */

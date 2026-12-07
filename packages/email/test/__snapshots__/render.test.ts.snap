@@ -46,7 +46,7 @@ exports[`templates (zh-Hans) > 'reset-password' > subject 1`] = `"重置你的 A
 
 exports[`templates (zh-Hans) > 'verify-email' > subject 1`] = `"验证你的 Acme 电子邮件"`;
 
-exports[`templates (zh-Hans) > 'workspace-invitation' > subject 1`] = `"Grace 邀请你加入 Acme 上的 Research Lab"`;
+exports[`templates (zh-Hans) > 'workspace-invitation' > subject 1`] = `"Grace 邀请你加入 Acme 的 Research Lab"`;
 
 exports[`templates (zh-Hant) > 'admin-step-up-code' > subject 1`] = `"730215 是你的 Acme 後台操作驗證碼"`;
 
