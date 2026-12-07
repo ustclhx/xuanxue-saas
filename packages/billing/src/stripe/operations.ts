@@ -22,6 +22,7 @@ export type StripeOperations = Required<
   Pick<
     PaymentProvider,
     | 'createCheckout'
+    | 'ensureCustomer'
     | 'getPortalUrl'
     | 'cancelSubscription'
     | 'resumeSubscription'
@@ -118,7 +119,8 @@ export async function createStripeCheckout(
   appId?: string | null,
 ) {
   // 新旧创建参数使用不同键，避免发布或回滚时因同键异参被 Stripe 拒绝。
-  const options = requestOptions(input.idempotencyKey, 'v2:')
+  // v4：成功回跳地址加了结账编号占位（v3 起总带空间客户），参数变了，键也随之换版本；发布与回滚各用自己版本的键
+  const options = requestOptions(input.idempotencyKey, 'v4:')
   const association = parseStripeMetadata({
     workspaceId: input.workspaceId,
     planPriceId: input.price.id,
@@ -177,6 +179,29 @@ export async function createStripeCheckout(
     })
   if (!session.url) throw new Error('Stripe hosted Checkout session has no URL')
   return { url: session.url, providerRef: session.id }
+}
+
+/**
+ * 结账前为空间建 Stripe 客户：幂等键只含空间编号，请求体只放按空间不变的元数据，
+ * 入账前连续或并发结账（包括同一空间的不同所有者）都得到同一个客户
+ * （Stripe 对同键并发请求回 409，SDK 自动重试；同键异参会被拒，所以邮箱不放进创建请求）。
+ * 没有这一步时，每次结账都由 Stripe 新建客户，第二笔付款带着另一个客户入账，和空间已记下的客户对不上。
+ * 邮箱随后单独写到客户上（结账页预填、收据），并发时以后写的为准。
+ */
+export async function createStripeCustomer(
+  stripe: Stripe,
+  input: { workspaceId: string; email: string },
+  appId?: string | null,
+): Promise<string> {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(input.workspaceId))
+    throw new Error('Stripe customer workspace must be a UUID')
+  const created = await stripe.customers.create(
+    { metadata: { workspaceId: input.workspaceId, ...(appId ? { app: appId } : {}) } },
+    requestOptions(`saas:customer:${input.workspaceId}`),
+  )
+  if (created.email !== input.email)
+    await stripe.customers.update(created.id, { email: input.email })
+  return created.id
 }
 
 function objectId(object: string | { id: string }): string {
@@ -742,6 +767,7 @@ export function createStripeOperations(
 ): StripeOperations {
   return {
     createCheckout: (input) => createStripeCheckout(stripe, input, appId),
+    ensureCustomer: (input) => createStripeCustomer(stripe, input, appId),
     getPortalUrl: async (customerId, returnUrl) =>
       (await stripe.billingPortal.sessions.create({ customer: customerId, return_url: returnUrl }))
         .url,

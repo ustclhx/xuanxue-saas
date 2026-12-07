@@ -4,10 +4,13 @@ import {
   Link,
   redirect,
 } from '@tanstack/react-router'
+import { supportEmail } from '@xuanxue/config'
 import { Button } from '@xuanxue/ui'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { SpacePage } from '../../../features/app-shell/space-frame.tsx'
 import { confirmCustomerCheckout } from '../../../features/billing/customer.functions.ts'
+import { PaymentStatus } from '../../../features/billing/payment-status.tsx'
+import { checkoutKey, receiptQuery } from '../../../features/billing/return-status.ts'
 import { prefixLocale } from '../../../features/i18n/url-prefix.ts'
 import { holdReloadDuring } from '../../../features/routing/chunk-reload.ts'
 import { compactSearch, optionalEnum, optionalString } from '../../../features/routing/search.ts'
@@ -98,6 +101,12 @@ const linkClass =
 function BillingReturnPage() {
   const search = Route.useSearch()
   const { slug } = Route.useParams()
+  // 同一路由换了一笔结账时整页重新挂载：到账、确认与提示状态都不沿用上一笔
+  return <BillingReturn key={checkoutKey(slug, search)} />
+}
+function BillingReturn() {
+  const search = Route.useSearch()
+  const { slug } = Route.useParams()
   const providerRef = search.providerRef ?? search.token
   const canConfirm = needsConfirm(search)
   const returnTo = safeReturnPath(search.returnTo, templateConfig.i18n.locales)
@@ -105,6 +114,9 @@ function BillingReturnPage() {
   const locale = (returnTo && prefixLocale(returnTo.split('?')[0] ?? '', locales)) || getLocale()
   const [phase, setPhase] = useState<Phase>('confirming')
   const started = useRef(false)
+  // 不需要在本页确认的回跳（从账单页发起的 Stripe 结账、PayPal 订阅）按这一笔的编号查是否到账；
+  // 从其他页面发起的已在 beforeLoad 跳回发起页，由那一页自己确认
+  const query = canConfirm ? null : receiptQuery(slug, search, false)
 
   const confirm = useCallback(async () => {
     if (!canConfirm || !search.provider || !providerRef) return
@@ -168,9 +180,17 @@ function BillingReturnPage() {
                 className="mt-1 size-4 shrink-0 animate-spin rounded-full border-2 border-line border-t-brand motion-reduce:animate-none"
               />
             )}
-            <p role="status" className="m-0 text-ink leading-relaxed">
-              {status}
-            </p>
+            {query ? (
+              <PaymentStatus
+                query={query}
+                supportEmail={supportEmail(templateConfig, locale)}
+                className="m-0 text-ink leading-relaxed"
+              />
+            ) : (
+              <p role="status" className="m-0 text-ink leading-relaxed">
+                {status}
+              </p>
+            )}
           </div>
           {canConfirm && phase === 'error' && (
             <Button className="min-h-11 justify-self-start" onClick={() => void confirm()}>

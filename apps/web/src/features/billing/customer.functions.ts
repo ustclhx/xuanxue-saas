@@ -24,6 +24,7 @@ import { safeReturnPath } from '../site/return-path.ts'
 import { requestSiteOrigin } from '../site/site.ts'
 import { checkoutPresentation } from './checkout-presentation.ts'
 import {
+  checkoutReceived,
   creditPageSchema,
   customerBilling,
   customerCatalog,
@@ -84,6 +85,8 @@ function returnUrl(slug: string, id: string, canceled = false, returnTo?: string
   url.searchParams.set('provider', id)
   if (canceled) url.searchParams.set('canceled', 'true')
   if (returnTo) url.searchParams.set('returnTo', returnTo)
+  // Stripe 把 {CHECKOUT_SESSION_ID} 换成本次结账编号，回跳页据此只查这一笔是否入账（花括号不能被编码）
+  if (!canceled && id === 'stripe') return `${url.toString()}&providerRef={CHECKOUT_SESSION_ID}`
   return url.toString()
 }
 async function safe<T>(readOnly: boolean, action: () => Promise<T>) {
@@ -241,6 +244,33 @@ export const manageCustomerSubscription = createServerFn({ method: 'POST' })
       return { status: 'updated' }
     }),
   )
+/** 付款回跳页查询这一笔是否已入账：只按本空间、平台与结账或订阅编号查，只返回是否到账；团队成员也能查 */
+export const getCheckoutReceipt = createServerFn({ method: 'GET' })
+  .middleware([withBilling, withWorkspace])
+  .inputValidator(
+    // Stripe 只收结账编号；PayPal 收订单（token）或订阅编号
+    z.discriminatedUnion('provider', [
+      workspace.extend({ provider: z.literal('stripe'), providerRef: z.string().min(1).max(255) }),
+      workspace.extend({
+        provider: z.literal('paypal'),
+        providerRef: z.string().min(1).max(255).optional(),
+        subscriptionId: z.string().min(1).max(255).optional(),
+      }),
+    ]),
+  )
+  .handler(async ({ context, data }) => ({
+    received: await checkoutReceived(
+      context.db,
+      context.workspace.id,
+      data.provider === 'stripe'
+        ? { provider: 'stripe', providerRef: data.providerRef }
+        : {
+            provider: 'paypal',
+            ...(data.providerRef ? { providerRef: data.providerRef } : {}),
+            ...(data.subscriptionId ? { subscriptionId: data.subscriptionId } : {}),
+          },
+    ),
+  }))
 export const confirmCustomerCheckout = createServerFn({ method: 'POST' })
   .middleware([withBilling, withEnabledProvider, withWorkspace, withRealSession])
   .inputValidator(workspace.extend({ provider, providerRef: z.string().min(1).max(255) }))

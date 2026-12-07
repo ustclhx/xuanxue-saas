@@ -7,6 +7,7 @@ import templateConfig from '../../../template.config.ts'
 import { syncCatalog } from '../src/catalog.ts'
 import { createPayPalProvider } from '../src/paypal/index.ts'
 import { createStripeProvider } from '../src/stripe/adapter.ts'
+import { failureLines, LiveSyncError } from './sync-failure.ts'
 
 // 此 CLI 只允许测试同步，关闭的 provider 不读取凭据、不构建实例。
 export function createSyncProviders(
@@ -17,12 +18,12 @@ export function createSyncProviders(
   > = templateConfig.billing,
 ) {
   if (readEnv('BILLING_SYNC_MODE') !== 'test')
-    throw new Error('BILLING_SYNC_MODE=test is required; live/production sync is forbidden')
+    throw new LiveSyncError('BILLING_SYNC_MODE=test is required; live/production sync is forbidden')
   return (billing.enabled ? billing.providers : []).map((provider) => {
     if (provider === 'stripe') {
       const secretKey = readEnv('STRIPE_SECRET_KEY')
       if (!secretKey?.startsWith('sk_test_'))
-        throw new Error('Explicit Stripe test credentials are required')
+        throw new LiveSyncError('Explicit Stripe test credentials are required')
       // 卡账单站名后缀取根配置：之后新建的订阅商品带「账户缩短前缀 后缀」描述（已有商品不改）
       return createStripeProvider({
         secretKey,
@@ -33,7 +34,7 @@ export function createSyncProviders(
     const clientId = readEnv('PAYPAL_CLIENT_ID')
     const clientSecret = readEnv('PAYPAL_CLIENT_SECRET')
     if (!clientId || !clientSecret)
-      throw new Error('Explicit PayPal sandbox credentials are required')
+      throw new LiveSyncError('Explicit PayPal sandbox credentials are required')
     const tokens = new Map<string, { value: string; expiresAt: number }>()
     return createPayPalProvider({
       environment: 'sandbox',
@@ -56,7 +57,7 @@ export function createSyncProviders(
 async function sync() {
   const providers = createSyncProviders()
   const url = readLocalEnv('CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE')
-  if (!url) throw new Error('Missing local billing database URL')
+  if (!url) throw new LiveSyncError('Missing local billing database URL')
   const db = createDb({ connectionString: url })
   try {
     console.log(
@@ -68,5 +69,11 @@ async function sync() {
 }
 
 if (isMain(import.meta.url)) {
-  await sync()
+  // 同一个安全出口：不打印原始异常和 cause（连接串、口令、支付平台的说明文字）
+  try {
+    await sync()
+  } catch (error) {
+    for (const line of failureLines(error, 'Billing sync failed')) console.error(line)
+    process.exitCode = 1
+  }
 }

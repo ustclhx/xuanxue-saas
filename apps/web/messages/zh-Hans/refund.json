@@ -8,5 +8,6 @@
   "refund_contact_email": "联系电子邮件",
   "refund_submit": "提交退款申请",
   "refund_no_eligible_payments": "目前没有可申请退款的付款。已经提交、仍待审核的付款不能重复申请。",
+  "refund_unavailable": "暂时无法在线提交退款申请。请稍后再试，或发邮件至 {email} 联系我们。",
   "refund_submitted": "退款申请已提交，审核结果将发送至你的联系电子邮件。"
 }

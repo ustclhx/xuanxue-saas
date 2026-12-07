@@ -8,5 +8,6 @@
   "refund_contact_email": "Contact email",
   "refund_submit": "Submit refund request",
   "refund_no_eligible_payments": "No payments are eligible for a refund request right now. You can’t submit another request for a payment that’s already pending review.",
+  "refund_unavailable": "Online refund requests are temporarily unavailable. Please try again later, or email {email} for help.",
   "refund_submitted": "Refund request submitted. The decision will be sent to your contact email."
 }

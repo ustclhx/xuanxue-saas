@@ -8,5 +8,6 @@
   "refund_contact_email": "Correo de contacto",
   "refund_submit": "Enviar solicitud de reembolso",
   "refund_no_eligible_payments": "Por ahora no hay pagos disponibles para solicitar un reembolso. No puedes enviar otra solicitud para un pago que ya está pendiente de revisión.",
+  "refund_unavailable": "Por ahora no se pueden enviar solicitudes de reembolso en línea. Inténtalo más tarde o escribe a {email} para recibir ayuda.",
   "refund_submitted": "Solicitud de reembolso enviada. Te enviaremos la decisión a tu correo de contacto."
 }
