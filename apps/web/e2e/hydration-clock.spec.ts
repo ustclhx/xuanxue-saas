@@ -28,36 +28,42 @@ const PAGES = [
 ] as const
 
 for (const [label, time] of CLOCKS)
-  test(`旧 HTML ${label}后首页与页脚水合无报错（${time}）`, async ({ page, baseURL }) => {
-    test.setTimeout(120_000)
+  test(`旧 HTML ${label}后首页与页脚水合无报错（${time}）`, async ({ context, baseURL }) => {
     const base = new URL(baseURL ?? 'http://localhost:3000')
-    const errors: string[] = []
-    page.on('pageerror', (error) => errors.push(`pageerror: ${error.message.slice(0, 300)}`))
-    page.on('console', (message) => {
-      if (message.type() === 'error' && !DEV_ONLY.test(message.text()))
-        errors.push(`console: ${message.text().slice(0, 300)}`)
-    })
-    await page.route(THIRD_PARTY, (route) =>
+    await context.route(THIRD_PARTY, (route) =>
       route.fulfill({ status: 200, contentType: 'text/javascript', body: '' }),
     )
-    await page.clock.setFixedTime(new Date(time))
-    for (const [host, path] of PAGES) {
-      const url = `${base.protocol}//${host}:${base.port}${path}`
-      const response = await page.goto(url, { waitUntil: 'load' })
-      expect(response?.status(), url).toBe(200)
-      await expect
-        .poll(
-          () =>
-            page.evaluate(() => {
-              const main = document.querySelector('main')
-              return !!main && Object.keys(main).some((key) => key.startsWith('__reactFiber'))
-            }),
-          { timeout: 30_000 },
-        )
-        .toBe(true)
+    await context.clock.setFixedTime(new Date(time))
+    // 各页同时打开、一起观察 10 秒：冒烟总时限有限，不逐页等待
+    const opened = await Promise.all(
+      PAGES.map(async ([host, path]) => {
+        const page = await context.newPage()
+        const url = `${base.protocol}//${host}:${base.port}${path}`
+        const errors: string[] = []
+        page.on('pageerror', (error) => errors.push(`pageerror: ${error.message.slice(0, 300)}`))
+        page.on('console', (message) => {
+          if (message.type() === 'error' && !DEV_ONLY.test(message.text()))
+            errors.push(`console: ${message.text().slice(0, 300)}`)
+        })
+        const response = await page.goto(url, { waitUntil: 'load' })
+        expect(response?.status(), url).toBe(200)
+        await expect
+          .poll(
+            () =>
+              page.evaluate(() => {
+                const main = document.querySelector('main')
+                return !!main && Object.keys(main).some((key) => key.startsWith('__reactFiber'))
+              }),
+            { timeout: 30_000 },
+          )
+          .toBe(true)
+        return { page, url, errors }
+      }),
+    )
+    await opened[0]?.page.waitForTimeout(10_000)
+    for (const { page, url, errors } of opened) {
       // 页脚仍是服务端输出的构建年份，没有被首帧改写
-      await expect(page.locator('footer').getByText(`© ${NEXT_YEAR - 1}`)).toBeVisible()
-      await page.waitForTimeout(10_000)
+      await expect(page.locator('footer').getByText(`© ${NEXT_YEAR - 1}`), url).toBeVisible()
       expect(errors, `${label} ${url}`).toEqual([])
     }
   })
