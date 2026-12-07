@@ -68,13 +68,17 @@ charge.dispute.created
 | `STRIPE_WEBHOOK_SECRET` | 沙盒 endpoint 的 `whsec_…` | live endpoint 的 `whsec_…` | web 与 jobs `--env production` |
 | `PAYMENT_MODE` | `test` | `live`（已在 wrangler.jsonc） | — |
 
-受限密钥至少需要（2026-12-07 按代码核对）：
-- Checkout Sessions 写；Customers 写（模板 0.16 起结账前先为空间建并记下 Stripe 客户）。
-- Subscriptions 写：回调入账时读取订阅（缺读权限会出现扣款成功但订阅记不上）、取消 / 恢复 / 换套餐改订阅、每日对账与删号读取订阅；周期末换套餐会用到 subscription schedules，后台若单独列出也要写。
-- Customer portal 写：账单页「管理订阅」打开 Stripe 客户门户。
-- PaymentIntents / Charges / Invoices / Prices 读（Prices 读用于东方站查本地化价格，缺少时回退英文商品名；Invoices 读用于月付↔年付切换入账时读发票行）。
-- Refunds 写；Products / Prices 写（仅映射时用，可用单独密钥）。
-出处：`packages/billing/src/stripe/operations.ts`、`snapshots.ts`；Stripe [受限密钥权限](https://docs.stripe.com/keys/restricted-api-keys)（核对日期 2026-12-07）。
+生产收款用的受限密钥至少需要（2026-12-07 按代码核对，权限名以 Stripe 受限密钥页面为准）：
+- Checkout Sessions：Write。
+- Customers：Write（模板 0.16 起结账前先为空间建并记下 Stripe 客户，并会更新客户邮箱）。
+- Subscriptions：Write：回调入账时读取订阅（缺读权限会出现扣款成功但订阅记不上）、取消 / 恢复 / 换套餐改订阅、每日对账与删号读取订阅。周期末换套餐会用到 subscription schedules，页面若单独列出也给 Write。
+- Customer portal：Write：账单页「管理订阅」打开 Stripe 客户门户。
+- Charges and Refunds：Write：读取扣款并创建退款。
+- Payment Intents：Read。
+- Invoices：Read：订阅首付、续费与换档时核对发票，积分包入账也会读取发票付款（`/v1/invoice_payments`）；若页面单列 Invoice payments，给 Read。
+- Prices：Read：东方站查本地化价格（缺少时回退英文商品名），以及换档入账时校验目标价格（缺少会中断入账）。
+Products / Prices 的 Write 只给价格映射用的单独密钥，不放进生产收款密钥；本站正式映射写入已停用（#375）。以后启用带账单描述后缀的映射时，另核对读取 `GET /v1/account` 的权限。
+出处：`packages/billing/src/stripe/operations.ts`、`snapshots.ts`、`adapter.ts`、`packages/billing/src/events.ts`；Stripe [受限密钥](https://docs.stripe.com/keys/restricted-api-keys)、[权限表](https://docs.stripe.com/stripe-apps/reference/permissions#object)（核对日期 2026-12-07）。
 
 1. Stripe 后台确认账户公开信息（第 4 节）与卡账单前缀，前缀加 `* ` 与后缀不超过 22 个字符（如 `LUCINUM* ARCANUMBER` 共 19）。
 2. 建 live endpoint（第 2 节事件），取 signing secret。
