@@ -2,7 +2,7 @@ import { type ChildProcess, spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { STRIPE_WEBHOOK_EVENTS } from '@xuanxue/billing/stripe-webhook-events'
 import { loadEnv } from 'vite'
-import { listenApiVersion, listenVersionProblem } from './webhook-version.ts'
+import { listenApiVersion, listenVersionProblem, readyLineReader } from './webhook-version.ts'
 
 // 启动 `stripe listen` 把测试模式回调转发到本地 web，等待 Ready 后再开始测试；结束时只停止自己启动的进程。
 // 需要已登录的 Stripe CLI（stripe login），或提供同一测试账号的 STRIPE_API_KEY；且根目录 .env.local 的 STRIPE_WEBHOOK_SECRET 与
@@ -37,24 +37,44 @@ export default async function globalSetup() {
       },
     },
   )
-  await new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('stripe listen did not become ready')), 60_000)
-    const onData = (chunk: Buffer) => {
-      const text = chunk.toString()
-      if (!text.includes('Ready!')) return
-      clearTimeout(timer)
-      // 就绪行写明转发通知用的 API 版本：与锁定版本不同时本地回调全部被拒，停下并指向预发路径（不打印就绪行，里面有签名密钥）
-      const problem = listenVersionProblem(listenApiVersion(text))
-      if (problem) {
-        child.kill('SIGTERM')
-        reject(new Error(problem))
-      } else resolve()
-    }
-    child.stdout?.on('data', onData)
-    child.stderr?.on('data', onData)
-    child.once('exit', (code) => reject(new Error(`stripe listen exited with ${code}`)))
-  })
-  return () => {
-    child.kill('SIGTERM')
+  // 失败或超时时只停止本函数启动的这个进程（按 PID），不按名称结束其他 stripe 进程
+  const stop = () => {
+    if (child.pid !== undefined && child.exitCode === null && child.signalCode === null)
+      process.kill(child.pid, 'SIGTERM')
   }
+  try {
+    await new Promise<void>((resolve, reject) => {
+      let settled = false
+      const finish = (error?: Error) => {
+        if (settled) return
+        settled = true
+        clearTimeout(timer)
+        if (error) reject(error)
+        else resolve()
+      }
+      const timer = setTimeout(
+        () => finish(new Error('stripe listen did not become ready')),
+        60_000,
+      )
+      // 标准输出与错误输出各自按完整行读（输出可能分块到达）；就绪行写明转发通知用的 API 版本：
+      // 与锁定版本不同时本地回调全部被拒，停下并指向预发路径。就绪行里有签名密钥，不打印
+      const watch = (stream: NodeJS.ReadableStream | null) => {
+        const read = readyLineReader()
+        stream?.on('data', (chunk: Buffer) => {
+          const line = read(chunk.toString())
+          if (line === null) return
+          const problem = listenVersionProblem(listenApiVersion(line))
+          finish(problem ? new Error(problem) : undefined)
+        })
+      }
+      watch(child.stdout)
+      watch(child.stderr)
+      child.once('exit', (code) => finish(new Error(`stripe listen exited with ${code}`)))
+      child.once('error', () => finish(new Error('stripe listen could not start')))
+    })
+  } catch (error) {
+    stop()
+    throw error
+  }
+  return stop
 }

@@ -210,7 +210,7 @@ export async function createStripeCustomer(
 
 /**
  * 建客户与写邮箱两步：Stripe 拒绝权限（密钥缺 Customers 写，401 / 403）是配置问题，用户重试解决不了。
- * 日志只记步骤、HTTP 状态和 Stripe 请求编号（不记说明文字和密钥），页面显示「结账暂不可用」；其他错误照原样抛出。
+ * 日志只记步骤、HTTP 状态和 Stripe 请求编号 stripeRequestId（不记说明文字和密钥；网站请求编号 requestId 由日志上下文带上），页面显示「结账暂不可用」；其他错误照原样抛出。
  */
 async function customerStep<T>(step: string, run: () => Promise<T>): Promise<T> {
   try {
@@ -226,7 +226,8 @@ async function customerStep<T>(step: string, run: () => Promise<T>): Promise<T> 
       log.error('billing.stripe_customer_permission_denied', {
         step,
         status: error.statusCode ?? null,
-        requestId: typeof error.requestId === 'string' ? error.requestId : null,
+        // Stripe 的请求编号单独记：日志上下文里的 requestId 是网站自己的请求编号，不能被覆盖
+        stripeRequestId: typeof error.requestId === 'string' ? error.requestId : null,
       })
       throw new AppError('BILLING_CHECKOUT_UNAVAILABLE', 'Stripe key cannot write customers', {
         status: 503,

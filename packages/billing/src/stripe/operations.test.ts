@@ -1,5 +1,6 @@
 import type { PlanPrice } from '@xuanxue/db/schema'
 import { AppError } from '@xuanxue/shared'
+import { withLogContext } from '@xuanxue/shared/log'
 import Stripe from 'stripe'
 import { describe, expect, it, vi } from 'vitest'
 import type { CheckoutInput, PlanSyncInput, RefundInput } from '../provider.ts'
@@ -524,9 +525,12 @@ describe('结账前建 Stripe 客户', () => {
         lines.push(line)
       })
       try {
-        const error = await mock.operations
-          .ensureCustomer({ workspaceId, email: 'buyer@example.com' })
-          .catch((caught: unknown) => caught)
+        // 在网站请求的日志上下文里调用：网站请求编号与 Stripe 请求编号都要留下，互不覆盖
+        const error = await withLogContext({ requestId: 'web-request-1' }, () =>
+          mock.operations
+            .ensureCustomer({ workspaceId, email: 'buyer@example.com' })
+            .catch((caught: unknown) => caught),
+        )
         expect(error).toBeInstanceOf(AppError)
         expect(error).toMatchObject({ code: 'BILLING_CHECKOUT_UNAVAILABLE', status: 503 })
         mock.complete()
@@ -536,14 +540,19 @@ describe('结账前建 Stripe 客户', () => {
       const logged = lines
         .map((line) => JSON.parse(line))
         .find((entry) => entry.event === 'billing.stripe_customer_permission_denied')
-      expect(logged).toMatchObject({ step, status: 403, requestId: 'req_denied_1' })
+      expect(logged).toMatchObject({
+        step,
+        status: 403,
+        requestId: 'web-request-1',
+        stripeRequestId: 'req_denied_1',
+      })
       // 只有这一条专用事件：没有异常消息、堆栈或其他日志行
       expect(lines).toHaveLength(1)
       expect(
         Object.keys(logged)
           .filter((key) => !['level', 'event', 'time', 'ts'].includes(key))
           .sort(),
-      ).toEqual(['requestId', 'status', 'step'])
+      ).toEqual(['requestId', 'status', 'step', 'stripeRequestId'])
       // 不记 Stripe 的说明文字（可能带密钥片段）
       expect(JSON.stringify(lines)).not.toContain('rk_live_secret')
     },

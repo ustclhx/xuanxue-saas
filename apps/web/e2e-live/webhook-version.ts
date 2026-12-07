@@ -51,3 +51,17 @@ export function stagingEndpointProblems(
   if (missing.length) problems.push(`${endpoint.id}: missing events ${missing.join(', ')}`)
   return problems
 }
+
+/**
+ * 按完整行读 `stripe listen` 的输出：输出可能被拆成任意多块，就绪行（含版本）只在换行到达后才交给判断，
+ * 版本号不会因为被拆开而误判。返回第一条就绪行；还没有时返回 null。
+ */
+export function readyLineReader() {
+  let buffer = ''
+  return (chunk: string): string | null => {
+    buffer += chunk
+    const lines = buffer.split(/\r?\n/)
+    buffer = lines.pop() ?? ''
+    return lines.find((line) => line.includes('Ready!')) ?? null
+  }
+}
