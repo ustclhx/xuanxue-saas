@@ -71,14 +71,15 @@ charge.dispute.created
 生产收款用的受限密钥至少需要（2026-12-07 按代码核对，权限名以 Stripe 受限密钥页面为准）：
 - Checkout Sessions：Write。
 - Customers：Write（模板 0.16 起结账前先为空间建并记下 Stripe 客户，并会更新客户邮箱）。
-- Subscriptions：Write：回调入账时读取订阅（缺读权限会出现扣款成功但订阅记不上）、取消 / 恢复 / 换套餐改订阅、每日对账与删号读取订阅。周期末换套餐会用到 subscription schedules，页面若单独列出也给 Write。
+- Subscriptions：Write：回调入账时读取订阅（缺读权限会出现扣款成功但订阅记不上）、取消（含删号时取消）/ 恢复 / 立即换套餐改订阅、每日对账读取订阅。
+- 订阅计划（`/v1/subscription_schedules` 及其子接口）含在 Subscriptions 写里，后台受限密钥编辑页不单列（2026-12-07 后台核实）：周期末降级、月付↔年付切换时建、改、读订阅计划；取消和立即换套餐时释放已有计划。
 - Customer portal：Write：账单页「管理订阅」打开 Stripe 客户门户。
 - Charges and Refunds：Write：读取扣款并创建退款。
 - Payment Intents：Read。
 - Invoices：Read：订阅首付、续费与换档时核对发票，积分包入账也会读取发票付款（`/v1/invoice_payments`）；若页面单列 Invoice payments，给 Read。
 - Prices：Read：东方站查本地化价格（缺少时回退英文商品名），以及换档入账时校验目标价格（缺少会中断入账）。
-Products / Prices 的 Write 只给价格映射用的单独密钥，不放进生产收款密钥；本站正式映射写入已停用（#375）。以后启用带账单描述后缀的映射时，另核对读取 `GET /v1/account` 的权限。
-出处：`packages/billing/src/stripe/operations.ts`、`snapshots.ts`、`adapter.ts`、`packages/billing/src/events.ts`；Stripe [受限密钥](https://docs.stripe.com/keys/restricted-api-keys)、[权限表](https://docs.stripe.com/stripe-apps/reference/permissions#object)（核对日期 2026-12-07）。
+Products / Prices 的 Write 只给价格映射用的单独密钥，不放进生产收款密钥；本站正式映射写入已停用（#375）。设了 `billing.statementSuffix` 且可能新建订阅商品时，映射写入前还要读一次账户的卡账单前缀，需 Account 读（同样给映射用的密钥）；本站 `statementSuffix` 为 null。
+出处：`packages/billing/src/stripe/operations.ts`、`snapshots.ts`、`adapter.ts`、`packages/billing/src/events.ts`；模板 #677 权限表；Stripe [受限密钥](https://docs.stripe.com/keys/restricted-api-keys)、[权限表](https://docs.stripe.com/stripe-apps/reference/permissions#object)（核对日期 2026-12-07）。
 
 1. Stripe 后台确认账户公开信息（第 4 节）与卡账单前缀，前缀加 `* ` 与后缀不超过 22 个字符（如 `LUCINUM* ARCANUMBER` 共 19）。
 2. 建 live endpoint（第 2 节事件），取 signing secret。
