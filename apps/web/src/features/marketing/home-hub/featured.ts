@@ -41,8 +41,8 @@ interface FeaturedConfig {
   readonly seasonal: readonly SeasonWindow[]
   /** 季节窗口之外（或窗口内没有已上线的内容）时季节位放的每日入口 */
   readonly offSeason: readonly string[]
-  /** 每日入口下方的文字链接（与每日入口同属按日期看的数字） */
-  readonly offSeasonLinks?: readonly string[]
+  /** 精选区下方「全部工具」一行全年固定的文字链接（不随季节切换） */
+  readonly pinned?: readonly string[]
 }
 
 /** 季节位链接上限：1 个按钮 + 最多 2 个文字链接 */
@@ -116,11 +116,11 @@ export const FEATURED: Readonly<Record<SiteId, FeaturedConfig>> = {
     ],
     seasonal: SEASON_YEARS.map(([year]) => ({
       ...yearWindow(year),
-      // personal year 按日历年计算，新年季节位同时给出入口
-      links: ['moon-phase-today', 'full-moon-calendar', 'personal-year'],
+      links: ['moon-phase-today', 'full-moon-calendar'],
     })),
     offSeason: ['daily-numerology'],
-    offSeasonLinks: ['personal-year'],
+    // personal year 计算器全年在首页有一个固定入口（英、西语都有该页）
+    pinned: ['personal-year'],
   },
 }
 
@@ -131,12 +131,14 @@ export type FeaturedSeason =
       readonly mark: string | undefined
       readonly links: readonly DirectoryEntry[]
     }
-  | { readonly kind: 'daily'; readonly links: readonly [DirectoryEntry, ...DirectoryEntry[]] }
+  | { readonly kind: 'daily'; readonly links: readonly [DirectoryEntry] }
 
 export interface FeaturedSelection {
   readonly main: DirectoryEntry | null
   readonly season: FeaturedSeason | null
   readonly secondary: readonly DirectoryEntry[]
+  /** 全年固定的文字链接 */
+  readonly pinned: readonly DirectoryEntry[]
 }
 
 /**
@@ -169,14 +171,15 @@ export function selectFeatured(
     window && yearLinks.length > 0
       ? { kind: 'year', badge: window.badge, mark: window.mark, links: yearLinks }
       : daily
-        ? { kind: 'daily', links: [daily, ...pick(config.offSeasonLinks ?? [])] }
+        ? { kind: 'daily', links: [daily] }
         : null
 
   const used = new Set([main?.id, ...(season?.links ?? []).map((tool) => tool.id)])
   const secondary = pick(config.secondaryByLocale?.[locale] ?? config.secondary)
     .filter((tool) => !used.has(tool.id))
     .slice(0, FEATURED_SECONDARY_LIMIT[site])
-  return { main, season, secondary }
+  // 固定链接的工具不在精选候选里（配置约定），这里不再去重
+  return { main, season, secondary, pinned: pick(config.pinned ?? []) }
 }
 
 /**

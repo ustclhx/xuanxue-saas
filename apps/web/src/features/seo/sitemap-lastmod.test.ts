@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { sitemap, sitemapIndex, sitemapLocales } from './crawlers.ts'
+import { sitemap, sitemapDate, sitemapIndex, sitemapLastmods, sitemapLocales } from './crawlers.ts'
 import { getPublicPages } from './pages.server.ts'
 
 // 生成的内容集合（typecheck / build 前生成）整体替换虚拟模块，与构建时的清单相同
@@ -51,30 +51,88 @@ describe('注册表内容页的 lastmod', () => {
   })
 })
 
-// 根站点地图索引的每个子图都要带 lastmod（子图内最新的正文更新日期），否则搜索引擎不知道子图已更新
+// 根站点地图索引的每个子图都要带 lastmod（子图内最新的正文更新日期），否则搜索引擎不知道子图已更新。
+// 根索引与子图共用 sitemapDate 的严格日历日校验。
+const dates = (xml: string) =>
+  [...xml.matchAll(/<lastmod>([^<]*)<\/lastmod>/g)].map((m) => m[1] ?? '')
+const rootEntries = (xml: string) =>
+  [
+    ...xml.matchAll(
+      /<sitemap><loc>[^<]*\/sitemap\/([^<]+)\.xml<\/loc>(?:<lastmod>([^<]*)<\/lastmod>)?<\/sitemap>/g,
+    ),
+  ].map((m) => ({ file: m[1] ?? '', lastmod: m[2] }))
+
+describe('站点地图日期校验', () => {
+  it.each([
+    ['2026-11-24', '2026-11-24'],
+    ['2026-11-24T08:00:00Z', '2026-11-24'],
+    ['2028-02-29', '2028-02-29'],
+    ['2027-02-31', undefined],
+    ['2027-02-29', undefined],
+    ['2026-13-01', undefined],
+    ['2026-11-00', undefined],
+    ['2026-1-5', undefined],
+    ['', undefined],
+    [undefined, undefined],
+  ])('%s → %s', (input, expected) => {
+    expect(sitemapDate(input)).toBe(expected)
+  })
+})
+
 describe('根站点地图索引的 lastmod', () => {
   const pages = getPublicPages()
+  const origins = { east: 'https://ganjiday.com', west: 'https://arcanumber.com' } as const
 
-  it.each(['east', 'west'] as const)('%s 站每个子图条目都有合法的 YYYY-MM-DD', (site) => {
-    const entries = sitemapIndex(site, pages).match(/<sitemap>.*?<\/sitemap>/g) ?? []
-    expect(entries).toHaveLength(sitemapLocales(site).length)
-    for (const entry of entries) {
-      const date = entry.match(/<lastmod>(\d{4}-\d{2}-\d{2})<\/lastmod>/)?.[1]
-      expect(date, `${entry} 缺少 YYYY-MM-DD 格式的 lastmod`).toBeDefined()
-      expect(Number.isNaN(Date.parse(`${date}T00:00:00Z`)), `${entry} 的日期不合法`).toBe(false)
-    }
+  it.each(['east', 'west'] as const)(
+    '%s 站逐语言：每个条目都有合法日期，且等于实际子图的最大日期',
+    (site) => {
+      const entries = rootEntries(sitemapIndex(site, pages))
+      expect(entries.map((entry) => entry.file)).toEqual(
+        sitemapLocales(site).map((locale) => locale.toLowerCase()),
+      )
+      for (const locale of sitemapLocales(site)) {
+        const child = dates(sitemap(pages, origins[site], locale, site))
+        // 子图里每个日期都是合法日历日
+        for (const date of child) expect(sitemapDate(date), `${site} ${locale} ${date}`).toBe(date)
+        const newest = [...child].sort().at(-1)
+        const entry = entries.find((e) => e.file === locale.toLowerCase())
+        expect(newest, `${site} ${locale} 子图没有日期`).toBeDefined()
+        expect(entry?.lastmod, `${site} ${locale}`).toBe(newest)
+      }
+    },
+  )
+
+  const page = (path: string, locale: string, lastmod?: string, extra = {}) => ({
+    path,
+    locale,
+    title: path,
+    description: path,
+    ...(lastmod !== undefined && { lastmod }),
+    ...extra,
   })
 
-  it('取子图里最新的日期', () => {
-    const locale = 'ko'
-    const childDates = [
-      ...sitemap(pages, 'https://ganjiday.com', locale, 'east').matchAll(
-        /<lastmod>(\d{4}-\d{2}-\d{2})/g,
-      ),
-    ].map((m) => m[1] as string)
-    const newest = childDates.sort().at(-1)
-    expect(sitemapIndex('east', pages)).toContain(
-      `/sitemap/ko.xml</loc><lastmod>${newest}</lastmod>`,
-    )
+  it('缺失与非法日期不计入，也不输出到子图；全都没有时条目不带 lastmod', () => {
+    const synthetic = [
+      page('/numerology', 'en', '2026-11-20'),
+      page('/numerology-calculator', 'en', '2027-02-31'),
+      page('/name-numerology', 'en'),
+      page('/numerologia', 'es', 'not-a-date'),
+    ]
+    const root = rootEntries(sitemapIndex('west', synthetic))
+    expect(root.find((e) => e.file === 'en')?.lastmod).toBe('2026-11-20')
+    expect(root.find((e) => e.file === 'es')?.lastmod).toBeUndefined()
+    const child = sitemap(synthetic, origins.west, 'en', 'west')
+    expect(dates(child)).toEqual(['2026-11-20'])
+    expect(sitemapLastmods(synthetic, 'west').get('es')).toBeUndefined()
+  })
+
+  it('另一站点和不可收录页面的日期更新不影响本站子图日期', () => {
+    const synthetic = [
+      page('/numerology', 'en', '2026-11-20'),
+      page('/hidden', 'en', '2026-12-30', { indexable: false }),
+      page('/s/token', 'en', '2026-12-29'),
+      page('/bazi-calculator', 'en', '2026-12-28', { site: 'east' }),
+    ]
+    expect(sitemapLastmods(synthetic, 'west').get('en')).toBe('2026-11-20')
   })
 })

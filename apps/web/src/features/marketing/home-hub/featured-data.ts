@@ -86,6 +86,8 @@ export interface HubFeatured {
   readonly main: HubTool | null
   readonly season: HubSeason | null
   readonly secondary: readonly HubTool[]
+  /** 全年固定的文字链接，与「全部工具」同一行 */
+  readonly pinned: readonly HubSeasonLink[]
   /** 「全部工具」枢纽页；当前语言没有枢纽页时为 null */
   readonly hub: { readonly href: string; readonly label: string } | null
 }
@@ -142,6 +144,11 @@ export function hubFeatured(
     main: selection.main && hubTool(selection.main, site, locale),
     season: selection.season && hubSeason(selection.season, site, locale),
     secondary: selection.secondary.map((tool) => hubTool(tool, site, locale)),
+    pinned: selection.pinned.map((tool) => ({
+      id: tool.id,
+      href: toolHref(tool.path, locale),
+      label: toolTitle(tool, site, locale),
+    })),
     hub: hubPath
       ? { href: toolHref(hubPath, locale), label: TOOLS_HUB_TITLES[locale] ?? '' }
       : null,

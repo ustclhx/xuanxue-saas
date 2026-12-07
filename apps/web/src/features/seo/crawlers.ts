@@ -63,8 +63,9 @@ export function sitemap(
             `<xhtml:link rel="alternate" hreflang="${escapeXml(link.hrefLang)}" href="${escapeXml(link.href)}"/>`,
         )
         .join('')
-      // 项目扩展：只输出正文真实更新日期（内容 frontmatter 的 updated），不用构建时间；未知时省略
-      const lastmod = page.lastmod ? `<lastmod>${escapeXml(page.lastmod)}</lastmod>` : ''
+      // 项目扩展：只输出正文真实更新日期（内容 frontmatter 的 updated），不用构建时间；未知或不是合法日历日时省略
+      const date = sitemapDate(page.lastmod)
+      const lastmod = date ? `<lastmod>${date}</lastmod>` : ''
       return `<url><loc>${escapeXml(absoluteUrl(localeOrigin(page.locale, page.site), localizedPath(page.path, page.locale)))}</loc>${lastmod}${links}</url>`
     })
     .join('')
@@ -83,30 +84,47 @@ export function isEastEnglishEntrySitemap(site: SiteId, locale: string): boolean
   )
 }
 
-/** 子图里最新的正文更新日期（YYYY-MM-DD），与 sitemap() 列出的页面同一筛选；子图没有日期时返回 undefined */
-export function sitemapLastmod(
-  pages: readonly SeoPage[],
-  locale: string,
-  site: SiteId,
-): string | undefined {
-  if (isEastEnglishEntrySitemap(site, locale)) return undefined
-  let latest: string | undefined
+/**
+ * 站点地图日期：取前 10 位，必须是真实存在的日历日（YYYY-MM-DD，`2027-02-31` 这类不算），否则返回 undefined。
+ * 根索引与子图共用，保证两边对同一页面的日期取舍一致。
+ */
+export function sitemapDate(value: string | undefined): string | undefined {
+  const date = value?.slice(0, 10)
+  const match = date && /^(\d{4})-(\d{2})-(\d{2})$/.exec(date)
+  if (!match) return undefined
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])]
+  const parsed = new Date(Date.UTC(year, month - 1, day))
+  return parsed.getUTCFullYear() === year &&
+    parsed.getUTCMonth() === month - 1 &&
+    parsed.getUTCDate() === day
+    ? date
+    : undefined
+}
+
+/**
+ * 每份子图里最新的正文更新日期（按语言一次分组），与 sitemap() 列出的页面同一筛选；
+ * 子图没有合法日期时该语言不在结果里。只列英文入口页的东方站 en 子图（D5）不带日期。
+ */
+export function sitemapLastmods(pages: readonly SeoPage[], site: SiteId): Map<string, string> {
+  const latest = new Map<string, string>()
   for (const page of indexable(pages)) {
-    if (page.locale !== locale || pageSite(page) !== site) continue
-    const date = page.lastmod?.slice(0, 10)
-    if (date && /^\d{4}-\d{2}-\d{2}$/.test(date) && (!latest || date > latest)) latest = date
+    if (pageSite(page) !== site || isEastEnglishEntrySitemap(site, page.locale)) continue
+    const date = sitemapDate(page.lastmod)
+    const current = latest.get(page.locale)
+    if (date && (!current || date > current)) latest.set(page.locale, date)
   }
   return latest
 }
 
 /**
  * 根站点地图索引：每个子图带 lastmod（子图内最新的正文更新日期），让搜索引擎知道哪些子图需要重读。
- * 日期来自内容 frontmatter（构建期生成的页面清单），不查数据库。
+ * 日期来自内容 frontmatter（构建期生成的页面清单），不查数据库；路由传入与子图同一份按分钟复用的清单。
  */
 export function sitemapIndex(site: SiteId, pages: readonly SeoPage[]): string {
+  const dates = sitemapLastmods(pages, site)
   const urls = sitemapLocales(site)
     .map((locale) => {
-      const lastmod = sitemapLastmod(pages, locale, site)
+      const lastmod = dates.get(locale)
       return `<sitemap><loc>${escapeXml(absoluteUrl(seoSiteOrigin(site), `/sitemap/${locale.toLowerCase()}.xml`))}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ''}</sitemap>`
     })
     .join('')

@@ -16,7 +16,7 @@ const textLink = 'inline-flex min-h-11 items-center text-body text-brand-ink hov
 
 /**
  * 精选区（openspec content-growth-v2-tools 决策 5；设计稿 content-growth-v2-tools/Main.dc.html、HomeWest.dc.html、
- * HomeEastKo.dc.html）：主卡 + 季节位 + 副卡，下方一行「全部工具」链接。每张卡是一个真实链接（链接只包住工具名，
+ * HomeEastKo.dc.html）：主卡 + 季节位 + 副卡，下方一行「全部工具」链接（西方站同一行前面全年固定一条 personal year 链接）。每张卡是一个真实链接（链接只包住工具名，
  * 锚文本 = 目标页主词，openspec seo-fix-tdk-links 决策 5）；入口卡只标动作式免费标签与「新」「2027」小标，不写 AI、不标付费。
  * 季节位在 12-01 至次年 2 月末放当季年份内容，其余日期（或当季内容尚未上线时）放每日运势入口并带当日一行。
  */
@@ -33,7 +33,7 @@ export function FeaturedSection({
   intro: string
   mainVisual?: ReactNode
 }) {
-  const { main, season, secondary, hub } = featured
+  const { main, season, secondary, pinned, hub } = featured
   if (!main) return null
   return (
     <Section id="tools" data-landing-block="tools" title={title} intro={intro}>
@@ -90,12 +90,14 @@ export function FeaturedSection({
           />
         ))}
       </FeaturedTools>
-      {hub && (
-        <p className="m-0 mt-4">
-          <a href={hub.href} data-tool="tools-hub" className={textLink}>
-            {hub.label}
-            <span aria-hidden="true">&nbsp;→</span>
-          </a>
+      {(hub || pinned.length > 0) && (
+        <p className="m-0 mt-4 flex flex-wrap gap-x-6">
+          {[...pinned, ...(hub ? [{ ...hub, id: 'tools-hub' }] : [])].map((link) => (
+            <a key={link.id} href={link.href} data-tool={link.id} className={textLink}>
+              {link.label}
+              <span aria-hidden="true">&nbsp;→</span>
+            </a>
+          ))}
         </p>
       )}
     </Section>

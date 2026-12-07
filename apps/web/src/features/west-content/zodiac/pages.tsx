@@ -16,6 +16,7 @@ import { MarketingShell } from '../../marketing/marketing-shell.tsx'
 import { RichContent } from '../../marketing/rich-content.tsx'
 import type { PageLink } from '../../seo/page-links.ts'
 import { Breadcrumb } from '../../tools/breadcrumb.tsx'
+import { BUILD_DATE } from '../../tools/build-date.ts'
 import { ToolContext } from '../../tools/context.tsx'
 import { Disclaimer } from '../../tools/disclaimer.tsx'
 import { ToolFaq } from '../../tools/faq.tsx'
@@ -494,7 +495,8 @@ function PairPicker() {
 
 export function ChartPage({ page }: { page: WesternZodiacPageData }) {
   const gridId = useId()
-  const isNew = new Date().toISOString().slice(0, 10) <= NEW_UNTIL
+  // 按构建日期判断：预渲染页跨过 NEW_UNTIL 后首帧仍与服务端输出一致
+  const isNew = BUILD_DATE <= NEW_UNTIL
   return (
     <Shell tool="western-zodiac-compatibility">
       <PageHeader
