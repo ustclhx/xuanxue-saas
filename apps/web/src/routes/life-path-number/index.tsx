@@ -40,13 +40,14 @@ export const Route = createFileRoute('/life-path-number/')({
     }
     // FAQPage 的问答与页面上可见的 FAQ 同为长文 frontmatter
     return numerologyHead(page, matches, faqItems(loaderData.faq), [
-      webApplicationData(page, m.numerology_home_title()),
+      webApplicationData(page, m.numerology_home_title(), 'west'),
       breadcrumbData(
         [
           { name: m.marketing_nav_home(), path: '/' },
           { name: m.numerology_number_life_path(), path: LIFE_PATH_TOOL_PATH },
         ],
         NUMEROLOGY_LOCALE,
+        'west',
       ),
     ])
   },

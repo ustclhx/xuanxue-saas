@@ -286,6 +286,7 @@ export function moonHead(page: MoonPage, trail: readonly PageLink[]) {
         path: item.href,
       })),
       payload.locale,
+      'west',
     ),
     faqPageData(payload.faq.map(({ q, a }) => ({ question: q, answer: a }))),
   ])

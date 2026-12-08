@@ -45,13 +45,14 @@ export function baziToolStructuredData(page: {
   description: string
 }) {
   return [
-    webApplicationData(page, m.bazi_home_title()),
+    webApplicationData(page, m.bazi_home_title(), 'east'),
     breadcrumbData(
       [
         { name: m.marketing_nav_home(), path: '/' },
         { name: m.bazi_home_title(), path: page.path },
       ],
       page.locale,
+      'east',
     ),
     faqPageData([
       { question: m.bazi_home_faq_q1(), answer: m.bazi_home_faq_a1() },

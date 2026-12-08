@@ -38,7 +38,7 @@ export function yearlyToolHead(payload: YearlyToolPayload) {
     description: copy.seo.description,
   }
   return pageHead(page, '', [
-    webApplicationData(page, copy.h1),
+    webApplicationData(page, copy.h1, 'east'),
     breadcrumbData(
       [
         { name: m.marketing_nav_home(), path: '/' },

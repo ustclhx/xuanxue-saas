@@ -160,6 +160,7 @@ describe('首页与数字页的结构化数据', () => {
         { name: '7', path: '/life-path-number/7' },
       ],
       'en',
+      'west',
     )
     expect(data['@type']).toBe('BreadcrumbList')
     expect(data.itemListElement.map((item) => [item.position, item.name, item.item])).toEqual([

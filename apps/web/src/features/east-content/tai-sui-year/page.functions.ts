@@ -71,7 +71,7 @@ export const getTaiSuiYearPage = createServerFn({ method: 'GET' })
       { path, locale: TAI_SUI_YEAR_LOCALE, title: entry.title, description: entry.description },
       '',
       [
-        breadcrumbData(crumbs, TAI_SUI_YEAR_LOCALE),
+        breadcrumbData(crumbs, TAI_SUI_YEAR_LOCALE, 'east'),
         {
           '@context': 'https://schema.org',
           '@type': 'FAQPage',

@@ -1,10 +1,14 @@
-import { describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it } from 'vitest'
 import {
   analyzeI18nSeo,
+  closeHtmlParser,
   type I18nPage,
   type I18nVariant,
+  jsonLdAddresses,
   parseI18nHead,
 } from './check-i18n-seo.mjs'
+
+afterAll(() => closeHtmlParser())
 
 const E = 'https://ganjiday.com'
 const group = [
@@ -29,6 +33,7 @@ function page(
     robots: null,
     langQueryLinks: 0,
     prompt: false,
+    jsonLdUrls: [] as (string | null)[],
   }
 }
 
@@ -102,10 +107,68 @@ describe('多语言 SEO 验收（ML 规范「六、验收」）', () => {
     expect(problems).toContain('ML-03 服务端 HTML 含语言提示')
   })
 
+  it('结构化数据地址跨域名（东方站英文页面包屑写成西方站地址）', () => {
+    const input = ok()
+    const pair = `${E}/chinese-zodiac-compatibility`
+    input.sitemap.push(pair)
+    input.pages[pair] = {
+      ...page(pair, 'en', [
+        ['en', pair],
+        ['x-default', pair],
+      ]),
+      jsonLdUrls: [`${E}/`, 'https://arcanumber.com/chinese-zodiac-compatibility', null],
+    }
+    const problems = analyzeI18nSeo(input)
+    expect(problems).toEqual([
+      `ML-04 结构化数据地址跨域名（应为本页域名 ganjiday.com）：${pair} → https://arcanumber.com/chinese-zodiac-compatibility`,
+      `ML-04 结构化数据不是合法 JSON：${pair}`,
+    ])
+  })
+
+  it('JSON-LD 按 HTML 节点提取：单引号与大小写不同的 type 照算，注释里的示例与 data-type 普通脚本不算', () => {
+    const html =
+      '<html><head>' +
+      `<script nonce='n' type='application/ld+json'>{"url":"https://arcanumber.com/a"}</script>` +
+      '<script type="Application/LD+JSON" id="x">{"item":"https://ganjiday.com/b"}</script>' +
+      '<!-- <script type="application/ld+json">{"url":"https://arcanumber.com/comment"}</script> -->' +
+      '<script data-type="application/ld+json">var u = "https://arcanumber.com/plain"</script>' +
+      '<script type="module" data-type="application/ld+json">{bad</script>' +
+      '</head><body></body></html>'
+    expect(parseI18nHead(html).jsonLdUrls).toEqual([
+      'https://arcanumber.com/a',
+      'https://ganjiday.com/b',
+    ])
+  })
+
+  it('只取地址字段的值：描述文字和词表字段里的网址不算，地址字段指向 schema.org 也照查', () => {
+    const json = JSON.stringify({
+      '@context': 'https://schema.org',
+      '@id': 'https://ganjiday.com/#org',
+      sameAs: ['https://ganjiday.com/x'],
+      logo: { '@type': 'ImageObject', url: 'https://ganjiday.com/logo.png' },
+      description: 'https://arcanumber.com/，这里只是示例。',
+      item: 'https://schema.org/docs/about.html',
+      text: 'See https://arcanumber.com/y for details',
+      offers: { availability: 'https://schema.org/InStock', note: 'https://arcanumber.com/z' },
+    })
+    expect(jsonLdAddresses([json, '{bad'])).toEqual([
+      'https://ganjiday.com/#org',
+      'https://ganjiday.com/x',
+      'https://ganjiday.com/logo.png',
+      'https://schema.org/docs/about.html',
+      null,
+    ])
+  })
+
   it('解析 html lang、canonical、hreflang、robots 与 ?lang= 链接', () => {
     const head = parseI18nHead(
       '<html lang="zh-Hant" data-site="east"><head><link rel="canonical" href="https://ganjiday.com/zh-hant"/>' +
         '<link rel="alternate" hrefLang="en" href="https://ganjiday.com/"/><meta name="robots" content="noindex"/>' +
+        '<script type="application/ld+json" nonce="n">{"@context":"https://schema.org","@type":"BreadcrumbList",' +
+        '"itemListElement":[{"item":"https://ganjiday.com/"},{"item":"https://arcanumber.com/x","name":"Home"}]}</script>' +
+        '<script type="application/ld+json">{bad</script>' +
+        // 浏览器把 textarea 里的内容当纯文本，不是结构化数据
+        '<textarea><script type="application/ld+json">{"url":"https://arcanumber.com/t"}</script></textarea>' +
         '</head><body><a href="/x?lang=ko">x</a></body></html>',
     )
     expect(head).toEqual({
@@ -115,6 +178,7 @@ describe('多语言 SEO 验收（ML 规范「六、验收」）', () => {
       robots: 'noindex',
       langQueryLinks: 1,
       prompt: false,
+      jsonLdUrls: ['https://ganjiday.com/', 'https://arcanumber.com/x', null],
     })
   })
 })

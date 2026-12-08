@@ -152,6 +152,7 @@ export const getPersonalYearPage = createServerFn({ method: 'GET' })
           path: item.href,
         })),
         data.locale,
+        'west',
       ),
       faqPageData(payload.faq.map(({ q, a }) => ({ question: q, answer: a }))),
     ])

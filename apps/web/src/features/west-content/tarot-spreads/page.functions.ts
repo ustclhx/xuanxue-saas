@@ -153,6 +153,7 @@ export const getTarotSpreadPage = createServerFn({ method: 'GET' })
           (item) => ({ name: item.label, path: item.href }),
         ),
         TAROT_SPREAD_LOCALE,
+        'west',
       ),
       faqPageData(payload.faq.map(({ q, a }) => ({ question: q, answer: a }))),
     ])

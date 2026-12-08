@@ -5,6 +5,8 @@ export interface I18nHead {
   robots: string | null
   langQueryLinks: number
   prompt: boolean
+  /** JSON-LD 中的绝对地址（schema.org 词表地址除外）；null 为无法解析的脚本 */
+  jsonLdUrls: (string | null)[]
 }
 export interface I18nPage extends I18nHead {
   status: number
@@ -21,6 +23,8 @@ export interface I18nVariant {
 export const ACCEPT_LANGUAGES: readonly (string | null)[]
 export const LOCALE_COOKIES: readonly string[]
 export function parseI18nHead(html: string): I18nHead
+export function jsonLdAddresses(scripts: readonly string[]): (string | null)[]
+export function closeHtmlParser(): Promise<void>
 export function analyzeI18nSeo(input: {
   pages: Record<string, I18nPage>
   sitemap: readonly string[]

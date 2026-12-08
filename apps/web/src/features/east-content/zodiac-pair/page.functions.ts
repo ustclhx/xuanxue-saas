@@ -70,6 +70,7 @@ export const getZodiacPairPage = createServerFn({ method: 'GET' })
       breadcrumbData(
         trail.map((item) => ({ name: item.label, path: item.href })),
         locale,
+        'east',
       ),
       faqPageData(entry.faq.map(({ q, a }) => ({ question: q, answer: a }))),
     ])

@@ -6,7 +6,12 @@ import { readingMinutes } from '../../features/marketing/content.ts'
 import { ContentHead, ContentPage, MetaLine } from '../../features/marketing/content-page.tsx'
 import { MarketingShell } from '../../features/marketing/marketing-shell.tsx'
 import { RichContent } from '../../features/marketing/rich-content.tsx'
-import { fallbackSourceLocale, originFromMatches, pageHead } from '../../features/seo/metadata.ts'
+import {
+  fallbackSourceLocale,
+  originFromMatches,
+  pageHead,
+  pageSite,
+} from '../../features/seo/metadata.ts'
 import { articleData, breadcrumbData } from '../../features/seo/structured-data.ts'
 import { Breadcrumb } from '../../features/tools/breadcrumb.tsx'
 import { AiDisclaimer } from '../../features/tools/disclaimer.tsx'
@@ -40,6 +45,8 @@ export const Route = createFileRoute('/blog/$slug')({
         breadcrumbData(
           [...crumbs(loaderData.links.breadcrumb), { name: loaderData.title, path: page.path }],
           page.locale,
+          // 博客只按语言的归属站点渲染（东方站英文没有博客），与 pageHead 的 canonical 同一站点
+          pageSite(page),
         ),
       ],
       crossSite ? undefined : loaderData.translations,

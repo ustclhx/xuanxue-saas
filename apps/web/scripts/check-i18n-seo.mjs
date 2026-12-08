@@ -7,13 +7,18 @@
 //   4. 公开页面响应没有语言相关的 Set-Cookie，页面中没有 `?lang=` 链接（ML-01、ML-04）；
 //   5. 站点地图 URL 集合 = 可索引页面集合：站点地图里的地址都 200、可索引、canonical 指向自身；
 //      hreflang 指到的页面都在站点地图中（ML-06）；
-//   6. 服务端 HTML 中没有语言提示（ML-03）。
+//   6. 服务端 HTML 中没有语言提示（ML-03）；
+//   7. 每个可索引页面结构化数据（JSON-LD）地址字段（@id、url、item、sameAs 等）的值都在本页域名下（两站不互链；
+//      只查地址字段，schema.org 词表值和描述文字里的网址不在其中）。
+// 覆盖范围：站点地图列出的页面及其 hreflang 语言版本，不沿站内链接另行抓取。结构化数据的站点在类型层面已必填
+// （features/seo/structured-data.ts），从源头挡住漏传站点；第 7 项是第二道检查。
 // 用法（先 pnpm --filter @xuanxue/web build）：pnpm --filter @xuanxue/web check:i18n-seo [--base-url <地址>] [--json <文件>]
 // 有违规时以 1 退出。
 import { mkdirSync, writeFileSync } from 'node:fs'
 import http from 'node:http'
 import { dirname, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
+import { Window } from 'happy-dom'
 import { isMain } from '../../../scripts/lib/is-main.mjs'
 import { resolveLinkingConfig } from './check-links-graph.mjs'
 
@@ -38,6 +43,84 @@ function attrs(tag) {
   return result
 }
 
+// 只检查语义上承载页面地址的字段；`@context`、`availability` 等 schema.org 词表地址和描述文字都不在其中，
+// 所以不用再按域名放行（放行整个 schema.org 会漏掉指向它的面包屑等真地址）
+const ADDRESS_KEYS = new Set([
+  '@id',
+  'url',
+  'item',
+  'sameAs',
+  'image',
+  'logo',
+  'mainEntityOfPage',
+  'contentUrl',
+  'thumbnailUrl',
+  'embedUrl',
+])
+const ABSOLUTE = /^https?:\/\//i
+
+// HTML 解析复用仓库已有的 happy-dom（与 audit-verdict、locale-similarity 相同设置）：不执行脚本、不加载外部资源
+let parser = null
+let parserWindow = null
+function domParser() {
+  if (!parser) {
+    parserWindow = new Window({
+      settings: {
+        disableJavaScriptEvaluation: true,
+        disableJavaScriptFileLoading: true,
+        disableCSSFileLoading: true,
+        disableIframePageLoading: true,
+        disableComputedStyleRendering: true,
+      },
+    })
+    parser = new parserWindow.DOMParser()
+  }
+  return parser
+}
+
+/** 释放 HTML 解析器（命令行结束前调用，避免进程挂起） */
+export async function closeHtmlParser() {
+  const window = parserWindow
+  parser = null
+  parserWindow = null
+  await window?.happyDOM.close()
+}
+
+/** 结构化数据地址字段里的绝对地址；无法解析的 JSON-LD 记为 null */
+export function jsonLdAddresses(scripts) {
+  const urls = []
+  const visit = (value, key) => {
+    if (typeof value === 'string') {
+      const text = value.trim()
+      if (ADDRESS_KEYS.has(key) && ABSOLUTE.test(text)) urls.push(text)
+    } else if (Array.isArray(value)) for (const item of value) visit(item, key)
+    else if (value && typeof value === 'object')
+      for (const [k, v] of Object.entries(value)) visit(v, k)
+  }
+  for (const json of scripts) {
+    try {
+      visit(JSON.parse(json), '')
+    } catch {
+      urls.push(null)
+    }
+  }
+  return urls
+}
+
+/** 页面中 type 为 application/ld+json 的 script 节点的内容（按 HTML 节点解析，注释与其他脚本不算） */
+function jsonLdScripts(html) {
+  const document = domParser().parseFromString(html, 'text/html')
+  return (
+    [...document.querySelectorAll('script[type]')]
+      // happy-dom 会把 textarea 等纯文本元素里的 <script> 也解析成节点；浏览器不会，排除
+      .filter((script) => !script.closest('textarea, template, noscript, title, xmp'))
+      .filter(
+        (script) => script.getAttribute('type')?.trim().toLowerCase() === 'application/ld+json',
+      )
+      .map((script) => script.textContent)
+  )
+}
+
 /** 从 HTML 取出验收需要的字段 */
 export function parseI18nHead(html) {
   const htmlTag = /<html\b[^>]*>/i.exec(html)?.[0] ?? ''
@@ -60,6 +143,7 @@ export function parseI18nHead(html) {
     robots,
     langQueryLinks: [...html.matchAll(/<a\b[^>]*href="[^"]*[?&]lang=[^"]*"/g)].length,
     prompt: /data-locale-prompt|data-locale-suggestion-for/.test(html),
+    jsonLdUrls: jsonLdAddresses(jsonLdScripts(html)),
   }
 }
 
@@ -112,6 +196,11 @@ export function analyzeI18nSeo({ pages, sitemap, variants = {} }) {
     else if (page.lang !== self[0])
       problems.push(`ML-02 html lang=${page.lang} 与页面语言 ${self[0]} 不一致：${url}`)
     const host = new URL(url).host
+    for (const href of page.jsonLdUrls ?? []) {
+      if (href === null) problems.push(`ML-04 结构化数据不是合法 JSON：${url}`)
+      else if (!URL.canParse(href) || new URL(href).host !== host)
+        problems.push(`ML-04 结构化数据地址跨域名（应为本页域名 ${host}）：${url} → ${href}`)
+    }
     for (const [lang, href] of page.alternates) {
       if (new URL(href).host !== host)
         problems.push(`ML-05 hreflang 跨域名：${url} → ${lang} ${href}`)
@@ -267,6 +356,7 @@ async function main() {
     }
   } finally {
     preview?.stop()
+    await closeHtmlParser()
   }
   for (const { site, host, pages, sitemap, problems } of report) {
     console.log(

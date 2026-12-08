@@ -318,7 +318,7 @@ describe('公开页面 SEO（4.1–4.3）', () => {
       ],
       providers: [],
     }
-    const products = pricingData(catalog, origin, locale)
+    const products = pricingData(catalog, origin, locale, 'west')
     const data = [
       organizationData(origin, 'Arcanumber'),
       websiteData(origin, 'Arcanumber'),

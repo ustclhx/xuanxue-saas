@@ -47,7 +47,7 @@ export const getTojeongPage = createServerFn({ method: 'GET' })
       },
       '',
       [
-        breadcrumbData(crumbs, TOJEONG_LOCALE),
+        breadcrumbData(crumbs, TOJEONG_LOCALE, 'east'),
         faqPageData(entry.faq.map(({ q, a }) => ({ question: q, answer: a }))),
       ],
     )
