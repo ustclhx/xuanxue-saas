@@ -110,11 +110,15 @@ export function jsonLdAddresses(scripts) {
 /** 页面中 type 为 application/ld+json 的 script 节点的内容（按 HTML 节点解析，注释与其他脚本不算） */
 function jsonLdScripts(html) {
   const document = domParser().parseFromString(html, 'text/html')
-  return [...document.querySelectorAll('script[type]')]
-    // happy-dom 会把 textarea 等纯文本元素里的 <script> 也解析成节点；浏览器不会，排除
-    .filter((script) => !script.closest('textarea, template, noscript, title, xmp'))
-    .filter((script) => script.getAttribute('type')?.trim().toLowerCase() === 'application/ld+json')
-    .map((script) => script.textContent)
+  return (
+    [...document.querySelectorAll('script[type]')]
+      // happy-dom 会把 textarea 等纯文本元素里的 <script> 也解析成节点；浏览器不会，排除
+      .filter((script) => !script.closest('textarea, template, noscript, title, xmp'))
+      .filter(
+        (script) => script.getAttribute('type')?.trim().toLowerCase() === 'application/ld+json',
+      )
+      .map((script) => script.textContent)
+  )
 }
 
 /** 从 HTML 取出验收需要的字段 */
