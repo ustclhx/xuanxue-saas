@@ -459,6 +459,8 @@ LOCALES.en = {
   hubPrefix: 'Chinese Zodiac Compatibility',
   /** 总表 Title 以「Free」修饰 Checker（ChatGPT 试问：用户问 free Chinese zodiac compatibility checker；H1 仍以主词开头） */
   hubTitlePrefix: 'Free Chinese Zodiac Compatibility',
+  /** 总表 Title 必须写 Checker（用户的说法），不写 Chart 等 */
+  hubTitleWord: 'Checker',
   brandSuffix: ' | Ganjiday',
   measure: (text) => [...text].length,
   titleRange: [40, 60],
@@ -522,6 +524,19 @@ function bodySections(content) {
     })
 }
 
+/** 总表 Title 的开头与必含词（英语总表：以「Free Chinese Zodiac Compatibility」开头且含 Checker） */
+export function hubTitleIssues(spec, title) {
+  const text = String(title ?? '')
+  const prefix = spec.hubTitlePrefix ?? spec.hubPrefix ?? spec.hubPath.slice(1)
+  const issues = []
+  if (!text.startsWith(prefix)) issues.push(`Title 应以「${prefix}」开头`)
+  if (spec.hubTitleWord && !new RegExp(`\\b${spec.hubTitleWord}\\b`).test(text))
+    issues.push(
+      `Title 须含「${spec.hubTitleWord}」（ChatGPT 试问里用户说 checker，不说 chart）：写成「${prefix} ${spec.hubTitleWord}」，不要改成 Chart 等其他词`,
+    )
+  return issues
+}
+
 export function checkLocale(locale, dir = new URL(`${locale}/`, ROOT)) {
   const spec = LOCALES[locale]
   const failures = []
@@ -583,8 +598,12 @@ export function checkLocale(locale, dir = new URL(`${locale}/`, ROOT)) {
     if (data.slug !== slug) fail(`slug 应为 ${slug}`)
     const prefix = hub ? (spec.hubPrefix ?? slug) : spec.titlePrefix(slug, a, b)
     if (!String(data.heading ?? '').startsWith(prefix)) fail(`H1 应以「${prefix}」开头`)
-    const titlePrefix = hub ? (spec.hubTitlePrefix ?? prefix) : prefix
-    if (!String(data.title ?? '').startsWith(titlePrefix)) fail(`Title 应以「${titlePrefix}」开头`)
+    for (const issue of hub
+      ? hubTitleIssues(spec, data.title)
+      : String(data.title ?? '').startsWith(prefix)
+        ? []
+        : [`Title 应以「${prefix}」开头`])
+      fail(issue)
 
     const titleWidth = spec.measure(`${data.title}${spec.brandSuffix}`)
     const descriptionWidth = spec.measure(String(data.description ?? ''))

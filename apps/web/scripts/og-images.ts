@@ -38,7 +38,11 @@ const renderer = createNodeShareCardRenderer(
   fileURLToPath(new URL('../public/fonts/share-card', import.meta.url)),
 )
 
-function pages() {
+/**
+ * 分享图的页面清单（与站点地图同一份 publicPages，补上标题取内容集合的页面）。`buildDate` 与页面注入的构建日期相同
+ * （vite.config.ts 经 scripts/build-date.ts 取得），personal year 计算器标题里的年份按它生成。
+ */
+export function ogImagePages(buildDate: string) {
   // content-collections 输出是 JSON 数组的默认导出；每次读取避免 dev 热更新沿用 ESM 缓存。
   const read = <T>(name: string): T =>
     JSON.parse(
@@ -55,8 +59,8 @@ function pages() {
       .map((entry) => [
         `${entry.locale}:${PERSONAL_YEAR_PATHS[entry.locale as keyof typeof PERSONAL_YEAR_PATHS]}`,
         {
-          title: withContentYear(entry.title),
-          ogTitle: entry.og_title && withContentYear(entry.og_title),
+          title: withContentYear(entry.title, buildDate),
+          ogTitle: entry.og_title && withContentYear(entry.og_title, buildDate),
         },
       ]),
   )
@@ -165,6 +169,11 @@ export async function renderSampleOgImage(
   )
 }
 
+/** 分享图上实际使用的标题：页面另给的短标题，否则取 Title 冒号前的部分 */
+export function pageOgTitle(page: { title: string; ogTitle?: string | undefined }): string {
+  return page.ogTitle ?? ogImageTitle(page.title)
+}
+
 /** 公开页面的分享图：登记页面用样例模板，其余沿用默认版式 */
 export function renderPageOgImage(page: {
   locale: string
@@ -173,7 +182,7 @@ export function renderPageOgImage(page: {
   ogTitle?: string | undefined
   site?: string | undefined
 }) {
-  const title = page.ogTitle ?? ogImageTitle(page.title)
+  const title = pageOgTitle(page)
   const chart = ogSampleChart(page)
   // 东方站根路径英文（5b）：站点按预渲染文件命名空间 `/en/…` 识别为东方站
   const target =
@@ -192,13 +201,13 @@ function renderEastEnglishOgImage(): Promise<Uint8Array> {
 }
 
 /** WASM 与完整字体只在 Node 构建阶段使用，PNG 作为客户端静态资源输出。 */
-export function ogImages(): Plugin {
+export function ogImages({ buildDate }: { readonly buildDate: string }): Plugin {
   return {
     name: 'saas:og-images',
     enforce: 'pre',
     applyToEnvironment: (environment) => environment.name === 'client',
     async generateBundle() {
-      const list = pages()
+      const list = ogImagePages(buildDate)
       // 页面层级与主词的静态校验（openspec seo-internal-linking 1.5）：两种构建目标都经过这里，失败时中止构建
       try {
         assertSeoPages(list, (message) => this.warn(message))
@@ -241,7 +250,7 @@ export function ogImages(): Plugin {
             response.end(await renderEastEnglishOgImage())
             return
           }
-          const page = pages().find((page) => ogImagePath(page) === path)
+          const page = ogImagePages(buildDate).find((page) => ogImagePath(page) === path)
           if (!page) {
             response.statusCode = 404
             response.end('Not Found')

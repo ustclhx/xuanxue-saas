@@ -141,7 +141,7 @@ const HUB_DESCRIPTIONS: Readonly<Record<ZodiacPairLocale, string>> = {
   'zh-Hans':
     '生肖配对表收录十二生肖的七十八种组合。总表标出三合、六合、六冲与相害，各配对页补充相刑、相破、五行生克和出生年份，并说明这些传统关系该怎样读。',
   ko: '띠궁합 표에서 열두 띠의 78가지 조합을 한눈에 봅니다. 삼합, 육합, 충, 해를 표시했고 각 조합 페이지에서 형, 파, 오행 관계와 출생 연도를 함께 확인할 수 있습니다.',
-  en: 'Free Chinese zodiac compatibility checker: pick two animals to see three harmony, six harmony, clash or harm, then open any of the 78 pair pages for more.',
+  en: 'Free Chinese zodiac compatibility checker, no sign-up: pick two animals to see three harmony, six harmony, clash or harm, then open any of the 78 pair pages.',
 }
 
 const pathsOf = (key: ZodiacPairKey | 'index') =>
