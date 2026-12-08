@@ -24,7 +24,8 @@ export interface OperationsDeliveryStats {
   delivered24h: number
   /** 过去 24 小时最终投递失败、进入死信的运营通知消息条数（按队列消息计，含心跳本身） */
   failed24h: number
-  /** 当前保存的死信条数（全部队列） */
+  /** 过去 7 天新进死信的条数（全部队列）。只看近期：死信行作为记录永久保留，全量计数只增不减，
+   *  旧故障修好后仍一直显示，看不出现在有没有问题 */
   deadLetters: number
   /** 最近一次成功送达告警的时间（心跳自己的送达不计）；从未送达时为 null */
   lastDeliveredAt: string | null
@@ -54,7 +55,8 @@ export async function operationsDeliveryStats(db: Database): Promise<OperationsD
         where d.created_at > now() - interval '24 hours'
           and jsonb_typeof(coalesce(m.body -> 'body' -> 'operations', m.body -> 'operations')) = 'array'
       ) as failed,
-      (select count(*)::int from job_engine.dead_letter) as dead,
+      (select count(*)::int from job_engine.dead_letter
+        where created_at > now() - interval '7 days') as dead,
       (select max(created_at) from audit_log
         where action in (${actions}) and target_id not like 'ops.heartbeat:%') as last`)
   return {

@@ -45,7 +45,7 @@ export function operationsText(event: OperationsEvent) {
     ...(event.windowMinutes !== undefined ? [`Within: ${event.windowMinutes} min`] : []),
     ...(event.delivered24h !== undefined ? [`Delivered (24h): ${event.delivered24h}`] : []),
     ...(event.failed24h !== undefined ? [`Failed (24h): ${event.failed24h}`] : []),
-    ...(event.deadLetters !== undefined ? [`Dead letters: ${event.deadLetters}`] : []),
+    ...(event.deadLetters !== undefined ? [`Dead letters (7d): ${event.deadLetters}`] : []),
     ...(event.lastDeliveredAt !== undefined
       ? [`Last delivered: ${event.lastDeliveredAt ?? 'never'}`]
       : []),

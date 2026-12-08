@@ -209,7 +209,7 @@ it('每日心跳的事件格式：只有计数与时间，webhook 载荷与文�
       'Reference: heartbeat:2026-12-04',
       'Delivered (24h): 12',
       'Failed (24h): 1',
-      'Dead letters: 3',
+      'Dead letters (7d): 3',
       'Last delivered: 2026-12-03T10:15:02.123Z',
     ].join('\n'),
   })
