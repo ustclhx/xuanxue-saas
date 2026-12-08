@@ -23,6 +23,8 @@ export interface I18nVariant {
 export const ACCEPT_LANGUAGES: readonly (string | null)[]
 export const LOCALE_COOKIES: readonly string[]
 export function parseI18nHead(html: string): I18nHead
+export function jsonLdAddresses(scripts: readonly string[]): (string | null)[]
+export function closeHtmlParser(): Promise<void>
 export function analyzeI18nSeo(input: {
   pages: Record<string, I18nPage>
   sitemap: readonly string[]

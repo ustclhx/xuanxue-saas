@@ -1,10 +1,14 @@
-import { describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it } from 'vitest'
 import {
   analyzeI18nSeo,
+  closeHtmlParser,
   type I18nPage,
   type I18nVariant,
+  jsonLdAddresses,
   parseI18nHead,
 } from './check-i18n-seo.mjs'
+
+afterAll(() => closeHtmlParser())
 
 const E = 'https://ganjiday.com'
 const group = [
@@ -118,6 +122,40 @@ describe('多语言 SEO 验收（ML 规范「六、验收」）', () => {
     expect(problems).toEqual([
       `ML-04 结构化数据地址跨域名（应为本页域名 ganjiday.com）：${pair} → https://arcanumber.com/chinese-zodiac-compatibility`,
       `ML-04 结构化数据不是合法 JSON：${pair}`,
+    ])
+  })
+
+  it('JSON-LD 按 HTML 节点提取：单引号与大小写不同的 type 照算，注释里的示例与 data-type 普通脚本不算', () => {
+    const html =
+      '<html><head>' +
+      `<script nonce='n' type='application/ld+json'>{"url":"https://arcanumber.com/a"}</script>` +
+      '<script type="Application/LD+JSON" id="x">{"item":"https://ganjiday.com/b"}</script>' +
+      '<!-- <script type="application/ld+json">{"url":"https://arcanumber.com/comment"}</script> -->' +
+      '<script data-type="application/ld+json">var u = "https://arcanumber.com/plain"</script>' +
+      '<script type="module" data-type="application/ld+json">{bad</script>' +
+      '</head><body></body></html>'
+    expect(parseI18nHead(html).jsonLdUrls).toEqual([
+      'https://arcanumber.com/a',
+      'https://ganjiday.com/b',
+    ])
+  })
+
+  it('只取地址值：地址字段与整值为网址的字符串；描述文字里的网址与 schema.org 词表地址不算', () => {
+    const json = JSON.stringify({
+      '@context': 'https://schema.org',
+      '@id': 'https://ganjiday.com/#org',
+      sameAs: ['https://ganjiday.com/x'],
+      logo: { '@type': 'ImageObject', url: 'https://ganjiday.com/logo.png' },
+      description: 'https://arcanumber.com 是另一个站点，这里只是提到它',
+      text: 'See https://arcanumber.com/y for details',
+      offers: { availability: 'https://schema.org/InStock', note: 'https://arcanumber.com/z' },
+    })
+    expect(jsonLdAddresses([json, '{bad'])).toEqual([
+      'https://ganjiday.com/#org',
+      'https://ganjiday.com/x',
+      'https://ganjiday.com/logo.png',
+      'https://arcanumber.com/z',
+      null,
     ])
   })
 

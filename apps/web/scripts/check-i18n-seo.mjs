@@ -8,13 +8,17 @@
 //   5. 站点地图 URL 集合 = 可索引页面集合：站点地图里的地址都 200、可索引、canonical 指向自身；
 //      hreflang 指到的页面都在站点地图中（ML-06）；
 //   6. 服务端 HTML 中没有语言提示（ML-03）；
-//   7. 每个可索引页面结构化数据（JSON-LD）里的绝对地址都在本页域名下（两站不互链；schema.org 词表地址除外）。
+//   7. 每个可索引页面结构化数据（JSON-LD）里的地址值都在本页域名下（两站不互链；schema.org 词表地址除外；
+//      描述文字里出现的网址不算）。
+// 覆盖范围：站点地图列出的页面及其 hreflang 语言版本，不沿站内链接另行抓取。结构化数据的站点在类型层面已必填
+// （features/seo/structured-data.ts），从源头挡住漏传站点；第 7 项是第二道检查。
 // 用法（先 pnpm --filter @xuanxue/web build）：pnpm --filter @xuanxue/web check:i18n-seo [--base-url <地址>] [--json <文件>]
 // 有违规时以 1 退出。
 import { mkdirSync, writeFileSync } from 'node:fs'
 import http from 'node:http'
 import { dirname, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
+import { Window } from 'happy-dom'
 import { isMain } from '../../../scripts/lib/is-main.mjs'
 import { resolveLinkingConfig } from './check-links-graph.mjs'
 
@@ -41,31 +45,77 @@ function attrs(tag) {
 
 // JSON-LD 的 `@context`、`availability` 等是 schema.org 词表地址，不是页面地址
 const VOCABULARY_HOSTS = new Set(['schema.org'])
+// 值为地址的字段；其余字段只有整个值就是一个绝对网址时才算地址（描述文字里出现的网址不算）
+const ADDRESS_KEYS = new Set([
+  '@id',
+  'url',
+  'item',
+  'sameAs',
+  'image',
+  'logo',
+  'mainEntityOfPage',
+  'contentUrl',
+  'thumbnailUrl',
+  'embedUrl',
+])
+const ABSOLUTE = /^https?:\/\//i
+const WHOLE_URL = /^https?:\/\/\S+$/i
 
-/** JSON-LD 中所有绝对 http(s) 地址（schema.org 词表地址除外）；无法解析的脚本记为 null */
-function jsonLdUrls(html) {
-  const urls = []
-  const visit = (value) => {
-    if (typeof value === 'string') {
-      if (!/^https?:\/\//i.test(value)) return
-      try {
-        if (!VOCABULARY_HOSTS.has(new URL(value).host)) urls.push(value)
-      } catch {
-        urls.push(value)
-      }
-    } else if (Array.isArray(value)) value.forEach(visit)
-    else if (value && typeof value === 'object') Object.values(value).forEach(visit)
+// HTML 解析复用仓库已有的 happy-dom（与 audit-verdict、locale-similarity 相同设置）：不执行脚本、不加载外部资源
+let parser = null
+let parserWindow = null
+function domParser() {
+  if (!parser) {
+    parserWindow = new Window({
+      settings: {
+        disableJavaScriptEvaluation: true,
+        disableJavaScriptFileLoading: true,
+        disableCSSFileLoading: true,
+        disableIframePageLoading: true,
+        disableComputedStyleRendering: true,
+      },
+    })
+    parser = new parserWindow.DOMParser()
   }
-  for (const match of html.matchAll(
-    /<script\b[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g,
-  )) {
+  return parser
+}
+
+/** 释放 HTML 解析器（命令行结束前调用，避免进程挂起） */
+export async function closeHtmlParser() {
+  const window = parserWindow
+  parser = null
+  parserWindow = null
+  await window?.happyDOM.close()
+}
+
+/** 结构化数据里的地址值（schema.org 词表地址除外）；无法解析的 JSON-LD 记为 null */
+export function jsonLdAddresses(scripts) {
+  const urls = []
+  const visit = (value, key) => {
+    if (typeof value === 'string') {
+      const text = value.trim()
+      if (!(ADDRESS_KEYS.has(key) ? ABSOLUTE : WHOLE_URL).test(text)) return
+      if (!URL.canParse(text) || !VOCABULARY_HOSTS.has(new URL(text).host)) urls.push(text)
+    } else if (Array.isArray(value)) for (const item of value) visit(item, key)
+    else if (value && typeof value === 'object')
+      for (const [k, v] of Object.entries(value)) visit(v, k)
+  }
+  for (const json of scripts) {
     try {
-      visit(JSON.parse(match[1]))
+      visit(JSON.parse(json), '')
     } catch {
       urls.push(null)
     }
   }
   return urls
+}
+
+/** 页面中 type 为 application/ld+json 的 script 节点的内容（按 HTML 节点解析，注释与其他脚本不算） */
+function jsonLdScripts(html) {
+  const document = domParser().parseFromString(html, 'text/html')
+  return [...document.querySelectorAll('script[type]')]
+    .filter((script) => script.getAttribute('type')?.trim().toLowerCase() === 'application/ld+json')
+    .map((script) => script.textContent)
 }
 
 /** 从 HTML 取出验收需要的字段 */
@@ -90,7 +140,7 @@ export function parseI18nHead(html) {
     robots,
     langQueryLinks: [...html.matchAll(/<a\b[^>]*href="[^"]*[?&]lang=[^"]*"/g)].length,
     prompt: /data-locale-prompt|data-locale-suggestion-for/.test(html),
-    jsonLdUrls: jsonLdUrls(html),
+    jsonLdUrls: jsonLdAddresses(jsonLdScripts(html)),
   }
 }
 
@@ -303,6 +353,7 @@ async function main() {
     }
   } finally {
     preview?.stop()
+    await closeHtmlParser()
   }
   for (const { site, host, pages, sitemap, problems } of report) {
     console.log(
