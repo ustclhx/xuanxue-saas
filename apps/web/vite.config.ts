@@ -6,6 +6,7 @@ import { cloudflare } from '@cloudflare/vite-plugin'
 import { defineConfig, loadEnv } from 'vite'
 import { syncLocalPaymentEnv } from '../../scripts/local-payment-env.mjs'
 import templateConfig from '../../template.config.ts'
+import { resolveBuildDate } from './scripts/build-date.ts'
 import { marketingPerformanceOptions } from './scripts/client-template-config.ts'
 import { ogImages } from './scripts/og-images.ts'
 import { prerenderEnvFallback } from './scripts/prerender-env.ts'
@@ -55,10 +56,8 @@ for (const binding of ['HYPERDRIVE', 'HYPERDRIVE_CACHED']) {
   if (value && !process.env[name]) process.env[name] = value
 }
 
-// BUILD_DATE 只用于本地验收其他日期的版式（季节位切换、小标到期）
-const buildDate = process.env.BUILD_DATE ?? new Date().toISOString().slice(0, 10)
-if (!/^\d{4}-\d{2}-\d{2}$/.test(buildDate))
-  throw new Error(`BUILD_DATE 应为 YYYY-MM-DD：${buildDate}`)
+// 构建日期：页面（__BUILD_DATE__）与分享图（ogImages）共用同一个值，来源见 scripts/build-date.ts
+const buildDate = resolveBuildDate()
 
 export default defineConfig(({ command }) => {
   // 本地 dev 时把根目录 .env.local 的五项测试支付配置同步到 .dev.vars 管理区块（#26）
@@ -88,7 +87,7 @@ export default defineConfig(({ command }) => {
       __BUILD_DATE__: JSON.stringify(buildDate),
     },
     plugins: [
-      ogImages(),
+      ogImages({ buildDate }),
       // SSR 由 workerd 执行：Cloudflare 插件接管 Vite 的 ssr 环境
       cloudflare({
         viteEnvironment: { name: 'ssr' },

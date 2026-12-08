@@ -87,9 +87,9 @@ export const NUMEROLOGY_TOOLS = {
   'numerology-calculator': {
     path: '/numerology-calculator',
     nav: 'Numerology Calculator',
-    title: 'Numerology Calculator: Life Path, Expression, Soul Urge and More',
+    title: 'Free Numerology Calculator: Life Path & More',
     description:
-      'Free numerology calculator: enter your name and birth date for life path, expression, soul urge, personality, birthday number and personal year, step by step.',
+      'Free numerology calculator, no sign-up: your birth date gives life path, birthday and personal year; add your name for expression, soul urge and personality.',
   },
   'numerology-chart': {
     path: '/numerology-chart',
@@ -101,20 +101,29 @@ export const NUMEROLOGY_TOOLS = {
   'name-numerology': {
     path: '/name-numerology',
     nav: undefined,
-    title: 'Name Numerology Calculator: Expression, Soul Urge and Personality',
+    title: 'Free Name Numerology Calculator (Expression)',
+    og: 'Free Name Numerology Calculator',
     description:
-      'Turn the letters of your name into expression, soul urge and personality numbers with the Pythagorean letter table, including accents and the Y rule.',
+      'Free name numerology calculator, no sign-up: turn the letters of your name into expression, soul urge and personality numbers, with accents and the Y rule.',
   },
   'life-path-compatibility': {
     path: '/life-path-compatibility',
     nav: 'Compatibility',
-    title: 'Life Path Compatibility Calculator for Two Birth Dates',
+    title: 'Numerology Compatibility Calculator for Couples',
+    og: 'Free Numerology Compatibility',
     description:
-      'Compare two birth dates: see both life path numbers, their step-by-step calculation and the compatibility level from a fixed numerology table.',
+      'Free numerology compatibility calculator for couples, no sign-up: enter two birth dates to see both life path numbers, each step and the compatibility level.',
   },
 } as const satisfies Record<
   string,
-  { path: string; nav: string | undefined; title: string; description: string }
+  {
+    path: string
+    nav: string | undefined
+    title: string
+    description: string
+    /** 分享图短标题（SeoPage.ogTitle）：Title 冒号前的部分放不下「Free」时另给 */
+    og?: string
+  }
 >
 export type NumerologyToolId = keyof typeof NUMEROLOGY_TOOLS
 
@@ -127,12 +136,17 @@ const NAV_ES: Partial<Record<NumerologyToolId | 'life-path', string>> = {
 
 // 新语言工具内页的 Title 与 description（关键词地图 es）：客户端构建中移出首页脚本、按语言加载（localeText，决策 11）
 const TOOL_SEO: Readonly<
-  Record<NumerologyToolId, Readonly<Partial<Record<NumerologyLocale, readonly [string, string]>>>>
+  Record<
+    NumerologyToolId,
+    // [Title, description, 分享图短标题（可选，见 NUMEROLOGY_TOOLS 的 og）]
+    Readonly<Partial<Record<NumerologyLocale, readonly [string, string, string?]>>>
+  >
 > = localeText({
   'numerology-calculator': {
     es: [
       'Calculadora de numerología gratis y completa',
-      'Calculadora de numerología gratis: con tu nombre y fecha de nacimiento obtienes número de vida, destino, alma, personalidad, día de nacimiento y año personal.',
+      'Calculadora de numerología gratis y sin registro: tu fecha da número de vida, día de nacimiento y año personal; tu nombre, destino, alma y personalidad.',
+      'Calculadora de numerología gratis',
     ],
   },
   'numerology-chart': {
@@ -143,14 +157,16 @@ const TOOL_SEO: Readonly<
   },
   'name-numerology': {
     es: [
-      'Numerología del nombre: calcula tu nombre',
-      'Convierte las letras de tu nombre y apellidos en número del destino, del alma y de la personalidad con la tabla pitagórica, incluidos acentos y la ñ.',
+      'Calculadora de numerología del nombre gratis',
+      'Numerología del nombre gratis y sin registro: convierte tu nombre y apellidos en número del destino, del alma y de la personalidad, con ñ y tildes.',
+      'Numerología del nombre gratis',
     ],
   },
   'life-path-compatibility': {
     es: [
-      'Compatibilidad numerológica de pareja',
-      'Compara dos fechas de nacimiento: el número de vida de cada persona, el cálculo paso a paso y el nivel de afinidad según una tabla fija de numerología.',
+      'Compatibilidad numerológica de pareja gratis',
+      'Compatibilidad numerológica de pareja gratis y sin registro: con dos fechas de nacimiento ves cada número de vida, el cálculo y el nivel de afinidad.',
+      'Numerología de pareja gratis',
     ],
   },
 })
@@ -159,11 +175,17 @@ const TOOL_SEO: Readonly<
 export function numerologyTool(
   id: NumerologyToolId,
   locale: NumerologyLocale,
-): { path: string; nav: string | undefined; title: string; description: string } {
+): {
+  path: string
+  nav: string | undefined
+  title: string
+  description: string
+  og?: string | undefined
+} {
   if (locale === 'en') return NUMEROLOGY_TOOLS[id]
   const path = PATHS[locale][id]
-  const [title, description] = TOOL_SEO[id][locale] ?? [path, '']
-  return { path, nav: NAV_ES[id], title, description }
+  const [title, description, og] = TOOL_SEO[id][locale] ?? [path, '']
+  return { path, nav: NAV_ES[id], title, description, og }
 }
 
 /** 页面在各语言的路径（注册表 paths，互为 hreflang） */
@@ -250,8 +272,8 @@ export function numerologySeoPages(content: readonly NumerologyContent[]) {
   return [
     ...NUMEROLOGY_LOCALES.flatMap((locale) =>
       (Object.keys(NUMEROLOGY_TOOLS) as NumerologyToolId[]).map((id) => {
-        const { path, title, description } = numerologyTool(id, locale)
-        return { path, title, description, locale }
+        const { path, title, description, og } = numerologyTool(id, locale)
+        return { path, title, description, locale, ...(og && { ogTitle: og }) }
       }),
     ),
     ...content.flatMap((page) =>

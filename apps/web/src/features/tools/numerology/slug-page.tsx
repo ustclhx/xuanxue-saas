@@ -62,6 +62,7 @@ export function NumerologySlugPage({
           content={content}
           breadcrumb={<IntroBreadcrumb />}
           calculator={<LifePathCalculator example={INTRO_EXAMPLE} />}
+          calculatorCta
         />
       ) : null
     case 'numerology-calculator':

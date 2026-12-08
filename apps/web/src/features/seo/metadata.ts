@@ -59,6 +59,11 @@ export interface SeoPage {
    * 项目：可以列出另一站点的语言（工具路由的 `paths`），hreflang 只取同站点的版本（alternateLinks）。
    */
   alternates?: Readonly<Record<string, string>> | undefined
+  /**
+   * 项目扩展：分享图上的短标题。分享图只容得下约 24 个加权字宽（share-cards/layout.tsx），Title 冒号前的部分放不下
+   * 「免费」等关键说法时，由页面另给一句；省略时取 Title 冒号前的部分（seo/og-title.ts）。
+   */
+  ogTitle?: string | undefined
 }
 
 /** 页面声明的完整语言版本组（含自身）；未声明 `alternates` 时返回 undefined */
