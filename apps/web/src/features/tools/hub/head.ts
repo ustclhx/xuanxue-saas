@@ -39,7 +39,7 @@ export function toolsHubHead(site: SiteId, locale: string) {
         { name: TOOLS_HUB_TITLES[locale] ?? page.title, path: page.path },
       ],
       locale,
-      page.site,
+      site,
     ),
   ])
 }

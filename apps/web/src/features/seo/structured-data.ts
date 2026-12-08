@@ -1,5 +1,5 @@
 import { toMajor } from '@xuanxue/billing/currency'
-import { brandName, type SiteId, siteBrandName } from '@xuanxue/config'
+import { type SiteId, siteBrandName } from '@xuanxue/config'
 import { templateConfig } from '../../server/template-config.ts'
 import type { PricingCatalog } from '../marketing/pricing-data.ts'
 import type { SeoPage } from './metadata.ts'
@@ -59,13 +59,11 @@ export function articleData(page: SeoPage, appUrl: string) {
   }
 }
 
-/** 金额转换与定价页一致：套餐目录中的整数以最小货币单位保存。 */
-export function pricingData(
-  catalog: PricingCatalog,
-  appUrl: string,
-  locale: string,
-  site?: SiteId,
-) {
+/**
+ * 金额转换与定价页一致：套餐目录中的整数以最小货币单位保存。
+ * `site` 必填：英文在两站各有一页定价（东方站根路径英文 5b），品牌与分享图按页面所属站点取。
+ */
+export function pricingData(catalog: PricingCatalog, appUrl: string, locale: string, site: SiteId) {
   return catalog.plans.flatMap((plan) => {
     const prices = catalog.prices.filter((price) => price.planId === plan.id)
     if (prices.length === 0) return []
@@ -78,9 +76,7 @@ export function pricingData(
         productID: plan.key,
         brand: {
           '@type': 'Brand',
-          name: site
-            ? siteBrandName(templateConfig, site, locale)
-            : brandName(templateConfig, locale),
+          name: siteBrandName(templateConfig, site, locale),
         },
         image: absoluteUrl(appUrl, ogImagePath({ path: '/pricing', locale, site })),
         offers: prices.map((price) => ({
@@ -110,9 +106,9 @@ export function faqData(faq: readonly { q: string; a: string }[]) {
   }
 }
 
-// 与 pageHead 的 canonical 同一算法：按语言所属站点的 origin 与带语言前缀的路径生成绝对地址
-// `site`：同一语言在两站各有页面时的页面站点（东方站根路径英文，5b）
-const canonicalUrl = (path: string, locale: string, site?: SiteId) =>
+// 与 pageHead 的 canonical 同一算法：按页面所属站点的 origin 与带语言前缀的路径生成绝对地址。
+// `site` 必填：英文在两站各有一套无前缀页面（东方站根路径英文 5b），按语言推断会把东方站英文页写成西方站地址
+const canonicalUrl = (path: string, locale: string, site: SiteId) =>
   absoluteUrl(localeOrigin(locale, site), localizedPath(path, locale))
 
 /**
@@ -120,15 +116,16 @@ const canonicalUrl = (path: string, locale: string, site?: SiteId) =>
  * 免费工具，`url` 与页面 canonical 相同。
  */
 export function webApplicationData(
-  page: Pick<SeoPage, 'path' | 'locale' | 'description' | 'site'>,
+  page: Pick<SeoPage, 'path' | 'locale' | 'description'>,
   name: string,
+  site: SiteId,
 ) {
   return {
     '@context': context,
     '@type': 'WebApplication',
     name,
     description: page.description,
-    url: canonicalUrl(page.path, page.locale, page.site),
+    url: canonicalUrl(page.path, page.locale, site),
     applicationCategory: 'LifestyleApplication',
     operatingSystem: 'Any',
     inLanguage: page.locale,
@@ -137,11 +134,14 @@ export function webApplicationData(
   }
 }
 
-/** 面包屑（首页 › 工具 › 子页）：各级为同一语言下的页面路径，地址与对应页面的 canonical 相同 */
+/**
+ * 面包屑（首页 › 工具 › 子页）：各级为同一语言下的页面路径，地址与对应页面的 canonical 相同。
+ * `site` 必填，传页面真实所在站点（两站不互链）。
+ */
 export function breadcrumbData(
   items: readonly { readonly name: string; readonly path: string }[],
   locale: string,
-  site?: SiteId,
+  site: SiteId,
 ) {
   return {
     '@context': context,

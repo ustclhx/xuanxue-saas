@@ -7,7 +7,8 @@
 //   4. 公开页面响应没有语言相关的 Set-Cookie，页面中没有 `?lang=` 链接（ML-01、ML-04）；
 //   5. 站点地图 URL 集合 = 可索引页面集合：站点地图里的地址都 200、可索引、canonical 指向自身；
 //      hreflang 指到的页面都在站点地图中（ML-06）；
-//   6. 服务端 HTML 中没有语言提示（ML-03）。
+//   6. 服务端 HTML 中没有语言提示（ML-03）；
+//   7. 每个可索引页面结构化数据（JSON-LD）里的绝对地址都在本页域名下（两站不互链；schema.org 词表地址除外）。
 // 用法（先 pnpm --filter @xuanxue/web build）：pnpm --filter @xuanxue/web check:i18n-seo [--base-url <地址>] [--json <文件>]
 // 有违规时以 1 退出。
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -38,6 +39,35 @@ function attrs(tag) {
   return result
 }
 
+// JSON-LD 的 `@context`、`availability` 等是 schema.org 词表地址，不是页面地址
+const VOCABULARY_HOSTS = new Set(['schema.org'])
+
+/** JSON-LD 中所有绝对 http(s) 地址（schema.org 词表地址除外）；无法解析的脚本记为 null */
+function jsonLdUrls(html) {
+  const urls = []
+  const visit = (value) => {
+    if (typeof value === 'string') {
+      if (!/^https?:\/\//i.test(value)) return
+      try {
+        if (!VOCABULARY_HOSTS.has(new URL(value).host)) urls.push(value)
+      } catch {
+        urls.push(value)
+      }
+    } else if (Array.isArray(value)) value.forEach(visit)
+    else if (value && typeof value === 'object') Object.values(value).forEach(visit)
+  }
+  for (const match of html.matchAll(
+    /<script\b[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g,
+  )) {
+    try {
+      visit(JSON.parse(match[1]))
+    } catch {
+      urls.push(null)
+    }
+  }
+  return urls
+}
+
 /** 从 HTML 取出验收需要的字段 */
 export function parseI18nHead(html) {
   const htmlTag = /<html\b[^>]*>/i.exec(html)?.[0] ?? ''
@@ -60,6 +90,7 @@ export function parseI18nHead(html) {
     robots,
     langQueryLinks: [...html.matchAll(/<a\b[^>]*href="[^"]*[?&]lang=[^"]*"/g)].length,
     prompt: /data-locale-prompt|data-locale-suggestion-for/.test(html),
+    jsonLdUrls: jsonLdUrls(html),
   }
 }
 
@@ -112,6 +143,11 @@ export function analyzeI18nSeo({ pages, sitemap, variants = {} }) {
     else if (page.lang !== self[0])
       problems.push(`ML-02 html lang=${page.lang} 与页面语言 ${self[0]} 不一致：${url}`)
     const host = new URL(url).host
+    for (const href of page.jsonLdUrls ?? []) {
+      if (href === null) problems.push(`ML-04 结构化数据不是合法 JSON：${url}`)
+      else if (!URL.canParse(href) || new URL(href).host !== host)
+        problems.push(`ML-04 结构化数据地址跨域名（应为本页域名 ${host}）：${url} → ${href}`)
+    }
     for (const [lang, href] of page.alternates) {
       if (new URL(href).host !== host)
         problems.push(`ML-05 hreflang 跨域名：${url} → ${lang} ${href}`)

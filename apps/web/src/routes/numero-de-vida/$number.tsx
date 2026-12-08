@@ -48,6 +48,7 @@ export const Route = createFileRoute('/numero-de-vida/$number')({
                 },
               ],
               LOCALE,
+              'west',
             ),
           ],
         )

@@ -123,6 +123,7 @@ export function retrogradeHead(page: RetroPage) {
         path: item.href,
       })),
       RETROGRADE_LOCALE,
+      'west',
     ),
     faqPageData(
       resolveFaq(payload.faq, payload.data, payload.nowMs, UTC).map(({ q, a }) => ({

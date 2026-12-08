@@ -31,6 +31,7 @@ export const getAngelNumberPage = createServerFn({ method: 'GET' })
       breadcrumbData(
         trail.map((item) => ({ name: item.label, path: item.href })),
         locale,
+        'west',
       ),
       faqPageData(entry.faq.map(({ q, a }) => ({ question: q, answer: a }))),
     ])

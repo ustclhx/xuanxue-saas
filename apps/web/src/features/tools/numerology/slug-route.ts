@@ -67,13 +67,14 @@ export function numerologySlugHead(
   const extra =
     id === 'life-path'
       ? [
-          webApplicationData(page, m.numerology_home_title()),
+          webApplicationData(page, m.numerology_home_title(), 'west'),
           breadcrumbData(
             [
               { name: m.marketing_nav_home(), path: '/' },
               { name: m.numerology_number_life_path(), path },
             ],
             locale,
+            'west',
           ),
         ]
       : id === 'numerology'
@@ -85,6 +86,7 @@ export function numerologySlugHead(
                 { name: NUMEROLOGY_INTRO_MAIN[locale], path },
               ],
               locale,
+              'west',
             ),
           ]
         : []

@@ -58,6 +58,7 @@ export const getNatalPage = createServerFn({ method: 'GET' })
             path: item.href,
           })),
           NATAL_LOCALE,
+          'west',
         ),
         faqPageData(entry.faq.map(({ q, a }) => ({ question: q, answer: a }))),
       ],

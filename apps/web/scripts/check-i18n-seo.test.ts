@@ -29,6 +29,7 @@ function page(
     robots: null,
     langQueryLinks: 0,
     prompt: false,
+    jsonLdUrls: [] as (string | null)[],
   }
 }
 
@@ -102,10 +103,31 @@ describe('多语言 SEO 验收（ML 规范「六、验收」）', () => {
     expect(problems).toContain('ML-03 服务端 HTML 含语言提示')
   })
 
+  it('结构化数据地址跨域名（东方站英文页面包屑写成西方站地址）', () => {
+    const input = ok()
+    const pair = `${E}/chinese-zodiac-compatibility`
+    input.sitemap.push(pair)
+    input.pages[pair] = {
+      ...page(pair, 'en', [
+        ['en', pair],
+        ['x-default', pair],
+      ]),
+      jsonLdUrls: [`${E}/`, 'https://arcanumber.com/chinese-zodiac-compatibility', null],
+    }
+    const problems = analyzeI18nSeo(input)
+    expect(problems).toEqual([
+      `ML-04 结构化数据地址跨域名（应为本页域名 ganjiday.com）：${pair} → https://arcanumber.com/chinese-zodiac-compatibility`,
+      `ML-04 结构化数据不是合法 JSON：${pair}`,
+    ])
+  })
+
   it('解析 html lang、canonical、hreflang、robots 与 ?lang= 链接', () => {
     const head = parseI18nHead(
       '<html lang="zh-Hant" data-site="east"><head><link rel="canonical" href="https://ganjiday.com/zh-hant"/>' +
         '<link rel="alternate" hrefLang="en" href="https://ganjiday.com/"/><meta name="robots" content="noindex"/>' +
+        '<script type="application/ld+json" nonce="n">{"@context":"https://schema.org","@type":"BreadcrumbList",' +
+        '"itemListElement":[{"item":"https://ganjiday.com/"},{"item":"https://arcanumber.com/x","name":"Home"}]}</script>' +
+        '<script type="application/ld+json">{bad</script>' +
         '</head><body><a href="/x?lang=ko">x</a></body></html>',
     )
     expect(head).toEqual({
@@ -115,6 +137,7 @@ describe('多语言 SEO 验收（ML 规范「六、验收」）', () => {
       robots: 'noindex',
       langQueryLinks: 1,
       prompt: false,
+      jsonLdUrls: ['https://ganjiday.com/', 'https://arcanumber.com/x', null],
     })
   })
 })

@@ -42,6 +42,7 @@ export const Route = createFileRoute('/life-path-number/$number')({
                 { name: params.number, path: lifePathPath(Number(params.number)) },
               ],
               NUMEROLOGY_LOCALE,
+              'west',
             ),
           ],
         )

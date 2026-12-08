@@ -38,7 +38,7 @@ export function almanacHead(payload: AlmanacPayload) {
         description: payload.description,
       },
       '',
-      [faqData(payload.faq), breadcrumbData([home, tool], locale)],
+      [faqData(payload.faq), breadcrumbData([home, tool], locale, 'east')],
     )
     return payload.query
       ? { ...head, meta: [...head.meta, { name: 'robots', content: ALMANAC_QUERY_ROBOTS }] }
@@ -56,7 +56,7 @@ export function almanacHead(payload: AlmanacPayload) {
     '',
     [
       faqData(payload.faq),
-      breadcrumbData([home, tool, { name: copy.monthLabel(month), path }], locale),
+      breadcrumbData([home, tool, { name: copy.monthLabel(month), path }], locale, 'east'),
     ],
   )
 }

@@ -3,7 +3,7 @@ import { getMarketingPricing } from '../features/marketing/pricing.functions.ts'
 import type { PricingCatalog } from '../features/marketing/pricing-data.ts'
 import { PricingPage } from '../features/marketing/pricing-page.tsx'
 import { getReadingPricing } from '../features/readings/readings.functions.ts'
-import { originFromMatches, pageHead, staticPage } from '../features/seo/metadata.ts'
+import { originFromMatches, pageHead, pageSite, staticPage } from '../features/seo/metadata.ts'
 import { pricingData } from '../features/seo/structured-data.ts'
 import { eastEnglishRouteData } from '../features/site/site.functions.ts'
 import { getLocale } from '../paraglide/runtime.js'
@@ -33,17 +33,18 @@ export const Route = createFileRoute('/pricing')({
     return <PricingPage catalog={catalog} readings={readings} />
   },
   head: ({ matches, loaderData }) => {
-    // 东方站根路径英文（5b）：同一地址按站点取标题、描述与品牌（按需加载，见 eastEnglishPricing）
-    const eastEn = loaderData?.eastEn ? ('east' as const) : undefined
+    // 东方站根路径英文（5b）：同一地址按站点取标题、描述与品牌（按需加载，见 eastEnglishPricing）；
+    // 东方站英文页声明 site: 'east'，其余按语言的归属站点
+    const page = loaderData?.eastEn ?? staticPage('/pricing', getLocale())
     return pageHead(
-      loaderData?.eastEn ?? staticPage('/pricing', getLocale()),
+      page,
       originFromMatches(matches),
       loaderData
         ? pricingData(
             sellableCatalog(loaderData.catalog, loaderData.readings),
             originFromMatches(matches),
             getLocale(),
-            eastEn,
+            pageSite(page),
           )
         : [],
     )

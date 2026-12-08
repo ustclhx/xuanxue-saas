@@ -80,7 +80,7 @@ export function eastEnToolHead(id: 'bazi' | 'ziwei'): EastEnHead {
   return {
     page,
     structuredData: [
-      webApplicationData(page, copy.nav),
+      webApplicationData(page, copy.nav, SITE),
       breadcrumbData([HOME, { name: copy.nav, path }], 'en', SITE),
       faq(copy.faq),
     ],
