@@ -3,7 +3,7 @@
 pvuv.ai 的统计脚本 `https://www.pvuv.ai/f.js` 是远程脚本，随时可能更新。公开页上它的上报都经过
 传输闸与改写函数（`apps/web/src/features/analytics/pvuv-transport.ts`、`pvuv-rewrite.ts`），
 这两处是按某一版 f.js 的行为写的。
-`scripts/check-pvuv-fjs.mjs` 固定了已复核版本的 SHA-256，nightly 的 `pvuv-fjs-check` job 每晚核对，
+`scripts/check-pvuv-fjs.mjs` 固定了已复核版本的 SHA-256，nightly（本项目每周一次）的 `pvuv-fjs-check` job 核对，
 任何变化都会失败，并由 `notify-failure` 开或更新 `nightly-failure` issue。
 
 脚本只读下载公开的 f.js，不需要凭据，也不向 `in.pvuv.ai` 发送请求。本地运行：`node scripts/check-pvuv-fjs.mjs`（需要网络）。

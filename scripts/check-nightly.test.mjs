@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { nightlyProblems, smokeProblems } from './check-nightly.mjs'
+import { nightlyProblems, queueProblems, smokeProblems } from './check-nightly.mjs'
 
 const current = readFileSync(
   join(import.meta.dirname, '..', '.github', 'workflows', 'nightly.yml'),
@@ -11,6 +11,13 @@ const current = readFileSync(
 
 test('当前 nightly.yml 通过', () => {
   assert.deepEqual(nightlyProblems(current), [])
+  assert.deepEqual(queueProblems(current), [])
+})
+
+test('并发组去掉 queue: max 被拦下', () => {
+  const without = current.replace(/^ {2}queue: max.*\n/m, '')
+  assert.notEqual(without, current)
+  assert.ok(queueProblems(without).some((p) => p.includes('queue: max')))
 })
 
 test('旧结构（一个 job 串跑三套、只在 failure 时上传、无 cancelled）被拦下', () => {

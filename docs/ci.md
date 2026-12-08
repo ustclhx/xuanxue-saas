@@ -2,6 +2,7 @@
 
 目标：PR 检查约 5 分钟内出结果，合并到 staging 约 3 分钟。改 workflow 前先读本文。
 衍生项目同步模板时沿用同一套规则；项目自己新增的 workflow 也按本文写。
+本项目同步模板的 workflow 时：采纳模板对 `ci.yml` 等的改动，但保留本项目自有的生产部署（`deploy-production.yml` 中两站发布与验收步骤）、生产备份（`backup-production.yml`）和 nightly 的每周频率（§8），三方合并冲突时以本项目这几处为准。
 
 ## 1. 合并前必须通过的检查
 
@@ -76,6 +77,10 @@
 - 部署流水线（`deploy-staging`、`deploy-production`）用固定 `concurrency` 分组且不取消时，GitHub 每组只保留**一个**排队中的 run：
   正在运行时又来两个 run，较早排队的那个会被较新的替换（状态为 cancelled）。例如连推两个 `v*` tag，中间那个版本不会部署。
   需要逐个部署时，等上一个完成再推下一个；被替换的版本可用 `workflow_dispatch` 指定 tag 补发。
+- 每次触发都要跑完的固定分组 workflow（本项目的 `nightly.yml`：每周定时与同步模板后各一次）加 `queue: max`，
+  排队的 run 依次执行、不被替换（同组最多 100 个等待，满了新来的被取消）；`queue: max` 不能与 `cancel-in-progress: true` 同用。
+  `scripts/check-nightly.mjs` 守着 nightly 的这项配置。
+  见 [GitHub 并发控制](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)（2026-12-08 核对）。
 
 ## 5. 自托管镜像
 
@@ -121,7 +126,7 @@
 
 ## 8. Nightly
 
-`nightly.yml` 每天 UTC 19:00 在 main 上运行，失败或超时取消都由 `notify-failure` 开或更新 `nightly-failure` issue。
+`nightly.yml` 本项目每周日 UTC 19:00 在 main 上运行，另在同步模板合并进 main（改动 `.template-base.json`）后跑一次（为省 Actions 用量，模板默认每天），失败或超时取消都由 `notify-failure` 开或更新 `nightly-failure` issue。
 结构由 `scripts/check-nightly.mjs`（`pnpm check` 内）守住：每个 job 都有 `timeout-minutes`；本地端到端每个套件一个
 job（`e2e` 矩阵），不在一个 job 里串跑多个套件；跑 Playwright 的步骤有自己的 `timeout-minutes`、命令带
 `--global-timeout`，逐个矩阵项（按列表项读取，不依赖键的顺序）与步骤核对 job 和步骤实际使用的上限（写死的数字或矩阵值），要求 `0 < Playwright < 测试步骤 < job`，留出收尾与上传时间；跑 Playwright 的 job 必须有上传报告与 trace 的步骤，
