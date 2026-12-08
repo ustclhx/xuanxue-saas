@@ -1,9 +1,14 @@
 name: Nightly
 
+# 为省 GitHub Actions 用量（主人批准）：本项目改为每周一次，外加每次同步模板合并进 main 后跑一次
+# （同步会改 .template-base.json）。工作流名沿用 Nightly，issue 标签与历史记录不变。
 on:
   schedule:
-    # UTC 19:00 = 北京时间次日 03:00。
-    - cron: '0 19 * * *'
+    # 每周日 UTC 19:00 = 北京时间周一 03:00。
+    - cron: '0 19 * * 0'
+  push:
+    branches: [main]
+    paths: ['.template-base.json']
   workflow_dispatch:
 
 permissions:

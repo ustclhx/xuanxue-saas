@@ -116,7 +116,7 @@ pnpm growth:provision --apply
 
 `pvuv` 按生产访问域名查站，复用已有 site，对缺失域名建站，并提示应填写的公开 site ID。令牌无效（401）或达到每个账号 100 个站点的上限时，步骤失败，输出服务商错误码。令牌范围不足（403）或域名已被其他 pvuv 账号登记时，步骤阻塞。`features.analytics` 为 `false` 时，这一步不适用。已有的 `PVUV_SITES` 格式错误时，步骤阻塞且不写，需要手工修正。自动接入失败时，在 pvuv 后台创建或选择对应站点，核对登记的域名，将站点提供的 ID 按单站或多站方式写入配置，再部署。 [模板配置](../analytics.md#8-pvuv-页面统计) · [pvuv API](https://api.pvuv.ai/docs/api.md) · [浏览器接入](https://api.pvuv.ai/docs/tracking.md)（2026-12-02 核对）
 
-接入后，nightly 的 `pvuv-fjs-check` 每晚只读核对 `f.js` 的固定哈希（`scripts/check-pvuv-fjs.mjs`），pvuv 更新脚本时报警。报警含义、核对步骤、更新哈希的流程，以及 pvuv e2e 何时必须运行，见 [pvuv f.js 巡检](pvuv-fjs.md)。
+接入后，nightly（本项目每周一次）的 `pvuv-fjs-check` 只读核对 `f.js` 的固定哈希（`scripts/check-pvuv-fjs.mjs`），pvuv 更新脚本时报警。报警含义、核对步骤、更新哈希的流程，以及 pvuv e2e 何时必须运行，见 [pvuv f.js 巡检](pvuv-fjs.md)。
 
 #### 从项目自有实现迁移
 

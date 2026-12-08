@@ -2,6 +2,7 @@
 
 目标：PR 检查约 5 分钟内出结果，合并到 staging 约 3 分钟。改 workflow 前先读本文。
 衍生项目同步模板时沿用同一套规则；项目自己新增的 workflow 也按本文写。
+本项目同步模板的 workflow 时：采纳模板对 `ci.yml` 等的改动，但保留本项目自有的生产部署（`deploy-production.yml` 中两站发布与验收步骤）、生产备份（`backup-production.yml`）和 nightly 的每周频率（§8），三方合并冲突时以本项目这几处为准。
 
 ## 1. 合并前必须通过的检查
 
@@ -121,7 +122,7 @@
 
 ## 8. Nightly
 
-`nightly.yml` 每天 UTC 19:00 在 main 上运行，失败或超时取消都由 `notify-failure` 开或更新 `nightly-failure` issue。
+`nightly.yml` 本项目每周日 UTC 19:00 在 main 上运行，另在同步模板合并进 main（改动 `.template-base.json`）后跑一次（为省 Actions 用量，模板默认每天），失败或超时取消都由 `notify-failure` 开或更新 `nightly-failure` issue。
 结构由 `scripts/check-nightly.mjs`（`pnpm check` 内）守住：每个 job 都有 `timeout-minutes`；本地端到端每个套件一个
 job（`e2e` 矩阵），不在一个 job 里串跑多个套件；跑 Playwright 的步骤有自己的 `timeout-minutes`、命令带
 `--global-timeout`，逐个矩阵项（按列表项读取，不依赖键的顺序）与步骤核对 job 和步骤实际使用的上限（写死的数字或矩阵值），要求 `0 < Playwright < 测试步骤 < job`，留出收尾与上传时间；跑 Playwright 的 job 必须有上传报告与 trace 的步骤，
