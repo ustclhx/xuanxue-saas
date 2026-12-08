@@ -108,13 +108,13 @@ const TITLES: Readonly<Record<SpreadId, Readonly<Record<TarotLocale, string>>>> 
 // 注册表直接引用各牌阵的这个对象（不复制），加载后写回的条目随之可见
 const DESCRIPTIONS: Readonly<Record<SpreadId, Readonly<Record<TarotLocale, string>>>> = localeText({
   'three-card': {
-    en: 'Free tarot reading with three cards: shuffle, cut and reveal past, present and future in the Rider–Waite–Smith deck, each card explained. For reflection only.',
+    en: 'Free tarot reading, no sign-up: shuffle, cut and draw three cards (past, present, future) with upright and reversed meanings. The full reading uses credits.',
     'zh-Hant':
       '線上免費塔羅牌占卜，免註冊。先在心裡想好問題，洗牌、切牌後依序翻開三張偉特塔羅牌，分別對應過去、現在與未來。可逐張查看正位與逆位的傳統牌義，結果僅供參考。',
     'zh-Hans':
       '免费塔罗占卜，不用注册：默念问题后洗牌、切牌，翻开过去、现在、未来三张伟特塔罗牌，每张附正逆位牌义与关键词；只想问一件事，也可以改抽每日一张。仅供参考。',
     ko: '회원가입 없이 무료 타로를 보세요. 질문을 떠올리고 카드를 섞어 나눈 뒤 과거·현재·미래 카드 세 장을 뒤집으세요. 전통 타로의 정방향·역방향 풀이는 참고용입니다.',
-    es: 'Tarot gratis de 3 cartas: baraja, corta y descubre pasado, presente y futuro con el mazo Rider–Waite. Solo como referencia para reflexionar.',
+    es: 'Tarot gratis y sin registro: baraja, corta y saca 3 cartas de pasado, presente y futuro con su significado tradicional. La lectura completa usa créditos.',
     ja: '無料のタロット占い。スリーカードで過去・現在・未来の3枚を引き、ライダー版の絵柄とキーワードで今の悩みを整理します。結果は参考としてご覧ください。',
   },
   daily: {

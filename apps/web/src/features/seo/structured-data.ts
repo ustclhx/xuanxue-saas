@@ -13,13 +13,27 @@ import {
 import { localeOrigin } from './origins.ts'
 
 const context = 'https://schema.org'
+/**
+ * 站点品牌在其他语言的写法（东方站 Ganjiday、干支日、간지데이），去掉本页已用作 name 的那个。
+ * 写进 Organization 的 alternateName，让搜索引擎与 AI 助手把几种写法认成同一品牌；单一品牌名的站点返回空列表。
+ */
+export function brandAlternateNames(site: SiteId, brand: string): string[] {
+  const { name, names } = templateConfig.sites[site].brand
+  return [...new Set([name, ...Object.values(names)])].filter((value) => value !== brand)
+}
+
 /** 两站各自的 Organization / WebSite（launch-v1-production design：两站品牌分开） */
-export function organizationData(appUrl: string, brand: string) {
+export function organizationData(
+  appUrl: string,
+  brand: string,
+  alternateNames: readonly string[] = [],
+) {
   return {
     '@context': context,
     '@type': 'Organization',
     '@id': absoluteUrl(appUrl, '/#organization'),
     name: brand,
+    ...(alternateNames.length ? { alternateName: [...alternateNames] } : {}),
     url: appUrl,
   }
 }

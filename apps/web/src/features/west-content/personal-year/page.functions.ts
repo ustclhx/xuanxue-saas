@@ -7,6 +7,7 @@ import { pageHead, type SeoPage } from '../../seo/metadata.ts'
 import type { PageLink } from '../../seo/page-links.ts'
 import { getPageLinks, getPublicPage } from '../../seo/pages.server.ts'
 import { breadcrumbData } from '../../seo/structured-data.ts'
+import { BUILD_DATE, withContentYear } from '../../tools/build-date.ts'
 import { faqPageData } from '../../tools/numerology/seo.ts'
 import { ANGEL_HUB_PATHS, ANGEL_NUMBERS } from '../angel-numbers/paths.ts'
 import {
@@ -84,7 +85,10 @@ export function personalYearPage(
   id: string,
   entries: readonly PersonalYearEntry[],
   links: (path: string) => { breadcrumb: readonly PageLink[]; titleOf: (path: string) => string },
+  /** 构建日期：标题、描述与导语里的 `{year}` 按它换成目标年份（计算器页，不写死年份） */
+  today: string = BUILD_DATE,
 ): { seo: SeoPage; payload: PersonalYearPayload } | null {
+  const year = (text: string) => withContentYear(text, today)
   const entry = entries.find((item) => item.locale === locale && item.key === id)
   if (!entry) return null
   const number = id === 'index' ? null : (Number(id) as PersonalYearNumber)
@@ -102,8 +106,8 @@ export function personalYearPage(
       path,
       locale,
       site: 'west',
-      title: entry.title,
-      description: entry.description,
+      title: year(entry.title),
+      description: year(entry.description),
       alternates,
     },
     payload: {
@@ -112,7 +116,7 @@ export function personalYearPage(
       number,
       path,
       heading: entry.heading,
-      lede: entry.lede,
+      lede: year(entry.lede),
       sections: entry.sections,
       questions: entry.questions ?? [],
       faq: entry.faq,

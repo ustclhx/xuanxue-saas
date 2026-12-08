@@ -2,6 +2,7 @@ import { CARD_MEANINGS, type SpreadId } from '@xuanxue/tarot'
 import { absoluteUrl, pageBrand, pageHead, type SeoPage } from '../seo/metadata.ts'
 import { localeOrigin } from '../seo/origins.ts'
 import {
+  brandAlternateNames,
   breadcrumbData,
   organizationData,
   webApplicationData,
@@ -172,7 +173,7 @@ export function eastEnLandingHead() {
   const origin = localeOrigin('en', SITE)
   const brand = pageBrand(page)
   const head = pageHead(page, '', [
-    organizationData(origin, brand),
+    organizationData(origin, brand, brandAlternateNames(SITE, brand)),
     websiteData(origin, brand, absoluteUrl(origin, '/')),
     faq(LANDING.faq),
   ])

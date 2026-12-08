@@ -6,7 +6,12 @@ import { mainToolPath, toolsForSite } from '../tools/registry.ts'
 import { sitemap } from './crawlers.ts'
 import { alternateLinks, pageHead, staticPage } from './metadata.ts'
 import { publicPages } from './pages.ts'
-import { breadcrumbData, organizationData, websiteData } from './structured-data.ts'
+import {
+  brandAlternateNames,
+  breadcrumbData,
+  organizationData,
+  websiteData,
+} from './structured-data.ts'
 
 // openspec separate-landing-homepage tasks 2.3、2.5：工具迁到关键词 URL 后，注册表驱动的站点地图、hreflang、
 // 语言切换、页头导航与邮件链接随之迁移，语言首页仍在站点地图中。
@@ -135,6 +140,16 @@ describe('首页与数字页的结构化数据', () => {
       url: canonical,
     })
     expect(organizationData(EAST, '간지데이')).toMatchObject({ name: '간지데이', url: EAST })
+  })
+
+  it('Organization 的 alternateName 列出同站品牌的其他写法，单一品牌名的站点不输出', () => {
+    expect(
+      organizationData(EAST, '간지데이', brandAlternateNames('east', '간지데이')).alternateName,
+    ).toEqual(['Ganjiday', '干支日'])
+    expect(brandAlternateNames('east', 'Ganjiday')).toEqual(['干支日', '간지데이'])
+    expect(
+      organizationData(EAST, 'Arcanumber', brandAlternateNames('west', 'Arcanumber')),
+    ).not.toHaveProperty('alternateName')
   })
 
   it('数字页面包屑：Home › Life Path Number › n，各级地址为对应页面的 canonical', () => {
