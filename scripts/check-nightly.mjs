@@ -155,6 +155,24 @@ export function nightlyProblems(text) {
 }
 
 /**
+ * nightly 每周定时与同步模板后各触发一次，固定并发组默认只留一个排队运行，较早排队的会被替换（docs/ci.md §4）：
+ * 并发组须 `queue: max` 且不取消进行中的运行。
+ */
+export function queueProblems(text) {
+  const block = /\nconcurrency:\n((?: {2}.*\n)+)/.exec(text)?.[1] ?? ''
+  const problems = []
+  if (!/^ {2}queue: max\s*(?:#.*)?$/m.test(block))
+    problems.push(
+      'nightly.yml: 顶层 concurrency 要有 `queue: max`，否则同步模板后排队的那次会被后来的运行替换（docs/ci.md §4）',
+    )
+  if (!/^ {2}cancel-in-progress: false\s*$/m.test(block))
+    problems.push(
+      'nightly.yml: 顶层 concurrency 要 `cancel-in-progress: false`（queue: max 不能与取消同用）',
+    )
+  return problems
+}
+
+/**
  * 合并前冒烟（ci.yml 的 e2e-smoke，docs/ci.md）同样按实际值核对三层上限：
  * playwright.smoke.config.ts 的 globalTimeout < 「Run local e2e smoke」步骤的 timeout-minutes < job 的 timeout-minutes。
  */
@@ -181,6 +199,7 @@ export function smokeProblems(ciText, smokeConfigText) {
 if (isMain(import.meta.url)) {
   const problems = [
     ...nightlyProblems(readFileSync(FILE, 'utf8')),
+    ...queueProblems(readFileSync(FILE, 'utf8')),
     ...smokeProblems(readFileSync(CI_FILE, 'utf8'), readFileSync(SMOKE_CONFIG, 'utf8')),
   ]
   if (problems.length) {

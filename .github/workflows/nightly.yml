@@ -18,6 +18,7 @@ concurrency:
   group: nightly
   cancel-in-progress: false
   # 默认每组只留一个排队运行，较早排队的（如模板同步后那次）会被替换；max 让它们依次排队都跑完
+  # （同组最多 100 个等待）。scripts/check-nightly.mjs 守着这项
   queue: max
 
 jobs:
