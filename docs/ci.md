@@ -42,8 +42,8 @@
   （[站内链接规范](seo-internal-linking.md)）：复用同一 job 的 web 生产构建产物启动 `vite preview` 抓取，
   不重复构建、不需要数据库，模板约 30 个地址实测约 5 秒。
   随后运行项目自有的多语言 SEO 验收 `pnpm --filter @xuanxue/web check:i18n-seo`（`apps/web/scripts/check-i18n-seo.mjs`，
-  多语言 SEO 规范 ML-01～ML-10 的验收项，另查每个可索引页面 JSON-LD 中的地址值都在本页域名下，schema.org 词表地址除外、
-  描述文字里出现的网址不算），同样复用该构建产物，有违规即失败。覆盖站点地图列出的页面及其 hreflang 语言版本，
+  多语言 SEO 规范 ML-01～ML-10 的验收项，另查每个可索引页面 JSON-LD 地址字段（`@id`、`url`、`item`、`sameAs` 等）的值都在本页域名下，
+  schema.org 词表值和描述文字里出现的网址不在地址字段里、不查），同样复用该构建产物，有违规即失败。覆盖站点地图列出的页面及其 hreflang 语言版本，
   不沿站内链接另行抓取；结构化数据的站点已在类型层面必填（`structured-data.ts`），这项检查是第二道。
   之后运行站外旧地址检查 `pnpm --filter @xuanxue/web check:legacy-paths`（`apps/web/scripts/check-legacy-paths.mjs`），
   对增长官交来的 AI 与非 200 落地地址逐条请求、逐跳核对：有对应页的一次 301 后 200，没有对应页的直接 404。`e2e-smoke` 跑的是 `vite dev`，没有生产产物，不放在那里。

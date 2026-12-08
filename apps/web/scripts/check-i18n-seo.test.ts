@@ -140,13 +140,14 @@ describe('多语言 SEO 验收（ML 规范「六、验收」）', () => {
     ])
   })
 
-  it('只取地址值：地址字段与整值为网址的字符串；描述文字里的网址与 schema.org 词表地址不算', () => {
+  it('只取地址字段的值：描述文字和词表字段里的网址不算，地址字段指向 schema.org 也照查', () => {
     const json = JSON.stringify({
       '@context': 'https://schema.org',
       '@id': 'https://ganjiday.com/#org',
       sameAs: ['https://ganjiday.com/x'],
       logo: { '@type': 'ImageObject', url: 'https://ganjiday.com/logo.png' },
-      description: 'https://arcanumber.com 是另一个站点，这里只是提到它',
+      description: 'https://arcanumber.com/，这里只是示例。',
+      item: 'https://schema.org/docs/about.html',
       text: 'See https://arcanumber.com/y for details',
       offers: { availability: 'https://schema.org/InStock', note: 'https://arcanumber.com/z' },
     })
@@ -154,7 +155,7 @@ describe('多语言 SEO 验收（ML 规范「六、验收」）', () => {
       'https://ganjiday.com/#org',
       'https://ganjiday.com/x',
       'https://ganjiday.com/logo.png',
-      'https://arcanumber.com/z',
+      'https://schema.org/docs/about.html',
       null,
     ])
   })
@@ -166,6 +167,8 @@ describe('多语言 SEO 验收（ML 规范「六、验收」）', () => {
         '<script type="application/ld+json" nonce="n">{"@context":"https://schema.org","@type":"BreadcrumbList",' +
         '"itemListElement":[{"item":"https://ganjiday.com/"},{"item":"https://arcanumber.com/x","name":"Home"}]}</script>' +
         '<script type="application/ld+json">{bad</script>' +
+        // 浏览器把 textarea 里的内容当纯文本，不是结构化数据
+        '<textarea><script type="application/ld+json">{"url":"https://arcanumber.com/t"}</script></textarea>' +
         '</head><body><a href="/x?lang=ko">x</a></body></html>',
     )
     expect(head).toEqual({

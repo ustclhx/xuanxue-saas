@@ -8,8 +8,8 @@
 //   5. 站点地图 URL 集合 = 可索引页面集合：站点地图里的地址都 200、可索引、canonical 指向自身；
 //      hreflang 指到的页面都在站点地图中（ML-06）；
 //   6. 服务端 HTML 中没有语言提示（ML-03）；
-//   7. 每个可索引页面结构化数据（JSON-LD）里的地址值都在本页域名下（两站不互链；schema.org 词表地址除外；
-//      描述文字里出现的网址不算）。
+//   7. 每个可索引页面结构化数据（JSON-LD）地址字段（@id、url、item、sameAs 等）的值都在本页域名下（两站不互链；
+//      只查地址字段，schema.org 词表值和描述文字里的网址不在其中）。
 // 覆盖范围：站点地图列出的页面及其 hreflang 语言版本，不沿站内链接另行抓取。结构化数据的站点在类型层面已必填
 // （features/seo/structured-data.ts），从源头挡住漏传站点；第 7 项是第二道检查。
 // 用法（先 pnpm --filter @xuanxue/web build）：pnpm --filter @xuanxue/web check:i18n-seo [--base-url <地址>] [--json <文件>]
@@ -43,9 +43,8 @@ function attrs(tag) {
   return result
 }
 
-// JSON-LD 的 `@context`、`availability` 等是 schema.org 词表地址，不是页面地址
-const VOCABULARY_HOSTS = new Set(['schema.org'])
-// 值为地址的字段；其余字段只有整个值就是一个绝对网址时才算地址（描述文字里出现的网址不算）
+// 只检查语义上承载页面地址的字段；`@context`、`availability` 等 schema.org 词表地址和描述文字都不在其中，
+// 所以不用再按域名放行（放行整个 schema.org 会漏掉指向它的面包屑等真地址）
 const ADDRESS_KEYS = new Set([
   '@id',
   'url',
@@ -59,7 +58,6 @@ const ADDRESS_KEYS = new Set([
   'embedUrl',
 ])
 const ABSOLUTE = /^https?:\/\//i
-const WHOLE_URL = /^https?:\/\/\S+$/i
 
 // HTML 解析复用仓库已有的 happy-dom（与 audit-verdict、locale-similarity 相同设置）：不执行脚本、不加载外部资源
 let parser = null
@@ -88,14 +86,13 @@ export async function closeHtmlParser() {
   await window?.happyDOM.close()
 }
 
-/** 结构化数据里的地址值（schema.org 词表地址除外）；无法解析的 JSON-LD 记为 null */
+/** 结构化数据地址字段里的绝对地址；无法解析的 JSON-LD 记为 null */
 export function jsonLdAddresses(scripts) {
   const urls = []
   const visit = (value, key) => {
     if (typeof value === 'string') {
       const text = value.trim()
-      if (!(ADDRESS_KEYS.has(key) ? ABSOLUTE : WHOLE_URL).test(text)) return
-      if (!URL.canParse(text) || !VOCABULARY_HOSTS.has(new URL(text).host)) urls.push(text)
+      if (ADDRESS_KEYS.has(key) && ABSOLUTE.test(text)) urls.push(text)
     } else if (Array.isArray(value)) for (const item of value) visit(item, key)
     else if (value && typeof value === 'object')
       for (const [k, v] of Object.entries(value)) visit(v, k)
@@ -114,6 +111,8 @@ export function jsonLdAddresses(scripts) {
 function jsonLdScripts(html) {
   const document = domParser().parseFromString(html, 'text/html')
   return [...document.querySelectorAll('script[type]')]
+    // happy-dom 会把 textarea 等纯文本元素里的 <script> 也解析成节点；浏览器不会，排除
+    .filter((script) => !script.closest('textarea, template, noscript, title, xmp'))
     .filter((script) => script.getAttribute('type')?.trim().toLowerCase() === 'application/ld+json')
     .map((script) => script.textContent)
 }
