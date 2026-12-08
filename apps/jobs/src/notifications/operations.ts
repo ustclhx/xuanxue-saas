@@ -33,7 +33,7 @@ export interface OperationsEvent {
   delivered24h?: number
   /** 每日心跳：过去 24 小时最终投递失败（进入死信）的运营通知条数 */
   failed24h?: number
-  /** 每日心跳：当前保存的死信条数（全部队列） */
+  /** 每日心跳：过去 7 天新进死信的条数（全部队列） */
   deadLetters?: number
   /** 每日心跳：最近一次成功送达的时间（ISO 8601 UTC）；从未送达时为 null */
   lastDeliveredAt?: string | null

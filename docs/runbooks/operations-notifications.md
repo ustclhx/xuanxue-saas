@@ -121,7 +121,7 @@ Idempotency-Key: <event>:<sourceId>
 |---|---|
 | `delivered24h` | 过去 24 小时成功送达次数（审计 `operations.sent.*`，一条通知送到两个渠道记 2；心跳自己的送达不计） |
 | `failed24h` | 过去 24 小时最终投递失败、进入死信的运营通知（按队列消息计，一条消息可含多条通知；含心跳本身） |
-| `deadLetters` | 当前保存的死信条数（全部队列） |
+| `deadLetters` | 过去 7 天新进死信的条数（全部队列）。死信行永久保留作记录，计数只看 7 天，旧故障修好后会自动降到 0 |
 | `lastDeliveredAt` | 最近一次成功送达告警的时间（ISO 8601 UTC，心跳自己的送达不计）；从未送达为 `null` |
 
 ```json
@@ -134,7 +134,7 @@ Idempotency-Key: <event>:<sourceId>
   "failed24h": 1,
   "deadLetters": 3,
   "lastDeliveredAt": "2026-12-03T10:15:02.123Z",
-  "text": "Daily alert channel heartbeat (not an alert)\nReference: heartbeat:2026-12-04\nDelivered (24h): 12\nFailed (24h): 1\nDead letters: 3\nLast delivered: 2026-12-03T10:15:02.123Z"
+  "text": "Daily alert channel heartbeat (not an alert)\nReference: heartbeat:2026-12-04\nDelivered (24h): 12\nFailed (24h): 1\nDead letters (7d): 3\nLast delivered: 2026-12-03T10:15:02.123Z"
 }
 ```
 

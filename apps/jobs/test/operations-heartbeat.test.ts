@@ -26,7 +26,7 @@ const db = createDb(env.HYPERDRIVE)
 const migrator = createDb(env.HYPERDRIVE_MIGRATOR).$client
 const marker = `heartbeat-test-${newId()}`
 const queue = `cloudflare:${marker}`
-const messages = [newId(), newId(), newId(), newId()]
+const messages = [newId(), newId(), newId(), newId(), newId()]
 
 afterAll(async () => {
   await migrator`delete from audit_log where target_id like ${`%${marker}%`}`
@@ -35,7 +35,7 @@ afterAll(async () => {
   await migrator`delete from job_engine.queue where name = ${queue}`
 })
 
-it('counts deliveries and operations dead letters of the last 24 hours, and all stored dead letters', async () => {
+it('counts deliveries and operations dead letters of the last 24 hours, and dead letters of the last 7 days', async () => {
   const before = await operationsDeliveryStats(db)
   const sql = migrator
   // 送达：24 小时内两个渠道各一次计 2；30 小时前的不计入 24 小时，但仍可能是最近一次送达之前的记录
@@ -53,7 +53,8 @@ it('counts deliveries and operations dead letters of the last 24 hours, and all 
   await sql`insert into audit_log (id,action,target_type,target_id,created_at)
     values (${newId()},'operations.sent.webhook','operations_event',${`ops.heartbeat:${marker}`},now())`
   await sql`insert into job_engine.queue (name,policy) values (${queue},'{}')`
-  // 死信：24 小时内的运营通知计入失败数；非运营通知只计入死信总数；30 小时前的运营通知不计入失败数
+  // 死信：24 小时内的运营通知计入失败数；非运营通知只计入 7 天死信数；30 小时前的运营通知不计入失败数；
+  // 8 天前的死信不再计入（旧故障修好后不会一直挂着）
   for (const [index, body, age] of [
     [0, { body: { v: 1, operations: [{ event: 'ops.heartbeat', sourceId: marker }] } }, '1 hour'],
     [1, { body: { v: 1, deliveryId: marker } }, '1 hour'],
@@ -64,6 +65,7 @@ it('counts deliveries and operations dead letters of the last 24 hours, and all 
     ],
     // 自托管任务引擎直接存原消息（没有 body.body 包装），同样计入失败数
     [3, { v: 1, operations: [{ event: 'ops.heartbeat', sourceId: marker }] }, '1 hour'],
+    [4, { body: { v: 1, deliveryId: marker } }, '8 days'],
   ] as const) {
     const id = messages[index] as string
     await sql`insert into job_engine.message (id,queue,body,state,attempts)
