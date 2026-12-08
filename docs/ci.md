@@ -77,6 +77,9 @@
 - 部署流水线（`deploy-staging`、`deploy-production`）用固定 `concurrency` 分组且不取消时，GitHub 每组只保留**一个**排队中的 run：
   正在运行时又来两个 run，较早排队的那个会被较新的替换（状态为 cancelled）。例如连推两个 `v*` tag，中间那个版本不会部署。
   需要逐个部署时，等上一个完成再推下一个；被替换的版本可用 `workflow_dispatch` 指定 tag 补发。
+- 每次触发都要跑完的固定分组 workflow（本项目的 `nightly.yml`：每周定时与同步模板后各一次）加 `queue: max`，
+  排队的 run 依次执行、不被替换；`queue: max` 不能与 `cancel-in-progress: true` 同用。
+  见 [GitHub 并发控制](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)（2026-12-08 核对）。
 
 ## 5. 自托管镜像
 

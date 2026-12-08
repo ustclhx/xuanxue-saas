@@ -17,6 +17,8 @@ permissions:
 concurrency:
   group: nightly
   cancel-in-progress: false
+  # 默认每组只留一个排队运行，较早排队的（如模板同步后那次）会被替换；max 让它们依次排队都跑完
+  queue: max
 
 jobs:
   # 四套本地端到端分成并行的矩阵任务（各自 runner、PG 与时长上限），一套超时或失败不再拖垮其他套件，
