@@ -42,7 +42,7 @@
   （[站内链接规范](seo-internal-linking.md)）：复用同一 job 的 web 生产构建产物启动 `vite preview` 抓取，
   不重复构建、不需要数据库，模板约 30 个地址实测约 5 秒。
   随后运行项目自有的多语言 SEO 验收 `pnpm --filter @xuanxue/web check:i18n-seo`（`apps/web/scripts/check-i18n-seo.mjs`，
-  多语言 SEO 规范 ML-01～ML-10 的验收项），同样复用该构建产物，有违规即失败。
+  多语言 SEO 规范 ML-01～ML-10 的验收项，另查每个可索引页面 JSON-LD 中的绝对地址都在本页域名下），同样复用该构建产物，有违规即失败。
   之后运行站外旧地址检查 `pnpm --filter @xuanxue/web check:legacy-paths`（`apps/web/scripts/check-legacy-paths.mjs`），
   对增长官交来的 AI 与非 200 落地地址逐条请求、逐跳核对：有对应页的一次 301 后 200，没有对应页的直接 404。`e2e-smoke` 跑的是 `vite dev`，没有生产产物，不放在那里。
   合并前冒烟的上限：Playwright `globalTimeout` 8 分钟 < 冒烟步骤 10 分钟 < job 16 分钟（CI 实测约 5 分钟，含开发服务器启动），顺序由 `scripts/check-nightly.mjs` 按实际值核对；加用例后实测接近 8 分钟时，先查慢在哪里再调整。

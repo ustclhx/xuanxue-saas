@@ -124,7 +124,8 @@ jobs:
       - name: Check internal link graph
         run: pnpm --filter @xuanxue/web check:links
       # 多语言 SEO 验收（多语言 SEO 规范 ML-01～ML-10）：同一份构建产物，不同 Accept-Language 结果相同且不跳转、
-      # canonical 指向自身、hreflang 完整互指且只有一条 x-default、html lang 正确、无语言 Cookie、站点地图 = 可索引页面
+      # canonical 指向自身、hreflang 完整互指且只有一条 x-default、html lang 正确、无语言 Cookie、站点地图 = 可索引页面、
+      # 结构化数据（JSON-LD）中的地址不跨域名
       - name: Check multilingual SEO rules
         run: pnpm --filter @xuanxue/web check:i18n-seo
       # 站外引用的旧地址逐条请求（同一份构建产物）：有对应页的一次 301 后 200，没有的直接 404（features/site/legacy-paths.ts）
