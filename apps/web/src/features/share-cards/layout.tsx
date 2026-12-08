@@ -75,6 +75,15 @@ export function titleWeight(title: string): 400 | 600 {
   return 600
 }
 
+/** 卡片标题按版式容量截断（大标题 76px 或常规 60px，最多两行）；分享图短标题的检查复用它 */
+export function clampShareCardTitle(text: string, hero: boolean): string {
+  return truncateText(text, {
+    maxWidth: hero ? SHARE_CARD_TEXT_LIMITS.heroTitle : SHARE_CARD_TEXT_LIMITS.title,
+    lineWidth: lineWidth(hero ? 76 : 60),
+    lines: 2,
+  })
+}
+
 /** 默认版式：品牌行、标题与摘要、底部元信息与站点域名。 */
 export function shareCardLayout(
   content: ShareCardLayoutContent,
@@ -83,11 +92,7 @@ export function shareCardLayout(
   const hero = content.size === 'hero'
   const titleSize = hero ? 76 : 60
   const titleLeading = hero ? 92 : 74
-  const title = truncateText(content.title, {
-    maxWidth: hero ? SHARE_CARD_TEXT_LIMITS.heroTitle : SHARE_CARD_TEXT_LIMITS.title,
-    lineWidth: lineWidth(titleSize),
-    lines: 2,
-  })
+  const title = clampShareCardTitle(content.title, hero)
   const badge = content.badge && truncateText(content.badge, SHARE_CARD_TEXT_LIMITS.badge)
   const summary =
     content.summary &&

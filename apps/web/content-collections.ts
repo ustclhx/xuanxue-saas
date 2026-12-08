@@ -1065,6 +1065,8 @@ const compat = defineCollection({
   include: '*/*.mdx',
   schema: z.object({
     title: z.string().min(1),
+    // 分享图短标题（SeoPage.ogTitle）：Title 冒号前的部分放不下关键说法时另给
+    og_title: z.string().min(1).optional(),
     description: z.string().min(1).max(170),
     /** 场景页的 H1 与导语；工具页沿用 messages/<locale>/compat.json 的 H1 与简介 */
     heading: z.string().min(1).optional(),
@@ -1140,6 +1142,8 @@ const zodiacPair = defineCollection({
   include: '*/*.mdx',
   schema: z.object({
     title: z.string().min(1),
+    // 分享图短标题（SeoPage.ogTitle）：Title 冒号前的部分放不下关键说法时另给
+    og_title: z.string().min(1).optional(),
     heading: z.string().min(1),
     description: z.string().min(1).max(160),
     slug: z
@@ -1264,6 +1268,8 @@ const personalYear = defineCollection({
   include: '*/*.mdx',
   schema: z.object({
     title: z.string().min(1),
+    // 分享图短标题（SeoPage.ogTitle）：Title 冒号前的部分放不下关键说法时另给
+    og_title: z.string().min(1).optional(),
     heading: z.string().min(1),
     description: z.string().min(1).max(160),
     lede: z.string().min(1),

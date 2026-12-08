@@ -457,6 +457,8 @@ LOCALES.en = {
   /** 主词「Rat and Ox Compatibility」（design 决策 13：chinese zodiac compatibility、rat and ox compatibility） */
   titlePrefix: (_slug, a, b) => `${enSign(a)} and ${enSign(b)} Compatibility`,
   hubPrefix: 'Chinese Zodiac Compatibility',
+  /** 总表 Title 以「Free」修饰 Checker（ChatGPT 试问：用户问 free Chinese zodiac compatibility checker；H1 仍以主词开头） */
+  hubTitlePrefix: 'Free Chinese Zodiac Compatibility',
   brandSuffix: ' | Ganjiday',
   measure: (text) => [...text].length,
   titleRange: [40, 60],
@@ -560,7 +562,10 @@ export function checkLocale(locale, dir = new URL(`${locale}/`, ROOT)) {
           'faq',
           'updated',
         ]
-    const extra = Object.keys(data).filter((field) => !required.includes(field))
+    // og_title：分享图短标题，可选
+    const extra = Object.keys(data).filter(
+      (field) => !required.includes(field) && field !== 'og_title',
+    )
     const missing = required.filter((field) => data[field] === undefined)
     if (extra.length) fail(`多余字段：${extra.join('、')}`)
     if (missing.length) fail(`缺少字段：${missing.join('、')}`)
@@ -578,7 +583,8 @@ export function checkLocale(locale, dir = new URL(`${locale}/`, ROOT)) {
     if (data.slug !== slug) fail(`slug 应为 ${slug}`)
     const prefix = hub ? (spec.hubPrefix ?? slug) : spec.titlePrefix(slug, a, b)
     if (!String(data.heading ?? '').startsWith(prefix)) fail(`H1 应以「${prefix}」开头`)
-    if (!String(data.title ?? '').startsWith(prefix)) fail(`Title 应以「${prefix}」开头`)
+    const titlePrefix = hub ? (spec.hubTitlePrefix ?? prefix) : prefix
+    if (!String(data.title ?? '').startsWith(titlePrefix)) fail(`Title 应以「${titlePrefix}」开头`)
 
     const titleWidth = spec.measure(`${data.title}${spec.brandSuffix}`)
     const descriptionWidth = spec.measure(String(data.description ?? ''))

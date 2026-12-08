@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { type Plugin, runnerImport } from 'vite'
+import { compatSeoPages } from '../src/features/east-content/compat/seo-pages.ts'
+import { yearlySeoPages } from '../src/features/east-content/yearly/seo-pages.ts'
 import { zodiacSeoPages } from '../src/features/east-content/zodiac/seo-pages.ts'
 import { zodiacPairSeoPages } from '../src/features/east-content/zodiac-pair/seo-pages.ts'
 import { tarotFeelingsSeoPages } from '../src/features/east-en/seo-pages.ts'
@@ -17,12 +19,14 @@ import { defaultShareCardLayout } from '../src/features/share-cards/layout.tsx'
 import { defaultShareCardSite, resolveShareCardSite } from '../src/features/share-cards/site.ts'
 import { resolveShareCardTheme } from '../src/features/share-cards/theme.ts'
 import { EAST_ENGLISH_LOCALE, EAST_ENGLISH_PATH, siteOfLocale } from '../src/features/site/site.ts'
+import { withContentYear } from '../src/features/tools/build-date.ts'
 import { numerologySeoPages } from '../src/features/tools/numerology/routes.ts'
 import {
   tarotLocalizedSeoPages,
   tarotMeaningSeoPages,
 } from '../src/features/tools/tarot/meaning-routes.ts'
 import { angelSeoPages } from '../src/features/west-content/angel-numbers/seo-pages.ts'
+import { PERSONAL_YEAR_PATHS } from '../src/features/west-content/personal-year/paths.ts'
 import { westernZodiacSeoPages } from '../src/features/west-content/zodiac/seo-pages.ts'
 import { createNodeShareCardRenderer } from '../src/node/share-card-renderer.ts'
 import { templateConfig } from '../src/server/template-config.ts'
@@ -44,7 +48,19 @@ function pages() {
         .replace(/;$/, ''),
     ) as T
   type Content = Parameters<typeof publicPages>[0]
-  return publicPages({
+  // personal year 计算器的 <title> 取内容集合（年份按构建期生成），注册表里只有主词；分享图与 <title> 用同一句
+  const personalYear = new Map(
+    read<{ locale: string; key: string; title: string; og_title?: string }[]>('allPersonalYears')
+      .filter((entry) => entry.key === 'index')
+      .map((entry) => [
+        `${entry.locale}:${PERSONAL_YEAR_PATHS[entry.locale as keyof typeof PERSONAL_YEAR_PATHS]}`,
+        {
+          title: withContentYear(entry.title),
+          ogTitle: entry.og_title && withContentYear(entry.og_title),
+        },
+      ]),
+  )
+  const list = publicPages({
     posts: read<Content['posts']>('allPosts'),
     legal: read<Content['legal']>('allLegalPages'),
     docs: read<Content['docs']>('allDocs'),
@@ -63,10 +79,17 @@ function pages() {
       ...westernZodiacSeoPages(
         read<Parameters<typeof westernZodiacSeoPages>[0]>('allWesternZodiacs'),
       ),
+      // 与 pages.server.ts 相同：年度生肖与合盘页的标题取内容集合
+      ...yearlySeoPages(read<Parameters<typeof yearlySeoPages>[0]>('allYearlies')),
+      ...compatSeoPages(read<Parameters<typeof compatSeoPages>[0]>('allCompats')),
       ...zodiacPairSeoPages(read<Parameters<typeof zodiacPairSeoPages>[0]>('allZodiacPairs')),
       ...angelSeoPages(read<Parameters<typeof angelSeoPages>[0]>('allAngelNumbers')),
     ],
     guides: read<NonNullable<Content['guides']>>('allGuides'),
+  })
+  return list.map((page) => {
+    const titles = personalYear.get(`${page.locale}:${page.path}`)
+    return titles ? { ...page, ...titles } : page
   })
 }
 
@@ -147,9 +170,10 @@ export function renderPageOgImage(page: {
   locale: string
   path: string
   title: string
+  ogTitle?: string | undefined
   site?: string | undefined
 }) {
-  const title = ogImageTitle(page.title)
+  const title = page.ogTitle ?? ogImageTitle(page.title)
   const chart = ogSampleChart(page)
   // 东方站根路径英文（5b）：站点按预渲染文件命名空间 `/en/…` 识别为东方站
   const target =

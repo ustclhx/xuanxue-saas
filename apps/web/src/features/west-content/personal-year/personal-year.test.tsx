@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { templateConfig } from '../../../server/template-config.ts'
 import { prerenderEntryPages } from '../../marketing/prerender.ts'
+import { contentYear, YEAR_PLACEHOLDER } from '../../tools/build-date.ts'
 import { TOOL_ROUTES } from '../../tools/registry.ts'
 import { WEST_CONTENT_ROUTES, westContentRouteOf } from '../routes.ts'
 import { exampleFor, personalYearOf } from './calc.ts'
@@ -73,6 +74,33 @@ describe('页面数据', () => {
     expect(entries).toHaveLength(20)
     for (const entry of entries)
       expect(entry.questions?.length ?? 0).toBe(entry.key === 'index' ? 0 : 3)
+  })
+
+  it('构建期目标年份：12 月 1 日起算下一年', () => {
+    expect(contentYear('2026-11-30')).toBe(2026)
+    expect(contentYear('2026-12-01')).toBe(2027)
+    expect(contentYear('2027-06-15')).toBe(2027)
+    expect(contentYear('2027-12-08')).toBe(2028)
+  })
+
+  it('计算器页标题、描述与导语的年份来自构建期，内容里不写死年份', () => {
+    for (const entry of entries.filter((item) => item.key === 'index')) {
+      for (const text of [entry.title, entry.description, entry.lede]) {
+        expect(text).toContain(YEAR_PLACEHOLDER)
+        expect(text).not.toMatch(/\b20\d\d\b/)
+      }
+      const locale = entry.locale as 'en' | 'es'
+      for (const [today, year] of [
+        ['2026-12-08', '2027'],
+        ['2027-12-08', '2028'],
+      ] as const) {
+        const page = personalYearPage(locale, 'index', entries, links, today)
+        for (const text of [page?.seo.title, page?.seo.description, page?.payload.lede]) {
+          expect(text).toContain(year)
+          expect(text).not.toContain(YEAR_PLACEHOLDER)
+        }
+      }
+    }
   })
 
   it('hreflang 只列有内容条目的语言', () => {
