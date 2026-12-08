@@ -87,9 +87,9 @@ export const NUMEROLOGY_TOOLS = {
   'numerology-calculator': {
     path: '/numerology-calculator',
     nav: 'Numerology Calculator',
-    title: 'Numerology Calculator: Life Path, Expression, Soul Urge and More',
+    title: 'Free Numerology Calculator: Life Path & More',
     description:
-      'Free numerology calculator: enter your name and birth date for life path, expression, soul urge, personality, birthday number and personal year, step by step.',
+      'Free numerology calculator, no sign-up: enter your birth date and name for life path, expression, soul urge, personality, birthday and personal year numbers.',
   },
   'numerology-chart': {
     path: '/numerology-chart',
@@ -101,16 +101,16 @@ export const NUMEROLOGY_TOOLS = {
   'name-numerology': {
     path: '/name-numerology',
     nav: undefined,
-    title: 'Name Numerology Calculator: Expression, Soul Urge and Personality',
+    title: 'Free Name Numerology Calculator (Expression)',
     description:
-      'Turn the letters of your name into expression, soul urge and personality numbers with the Pythagorean letter table, including accents and the Y rule.',
+      'Free name numerology calculator, no sign-up: turn the letters of your name into expression, soul urge and personality numbers, with accents and the Y rule.',
   },
   'life-path-compatibility': {
     path: '/life-path-compatibility',
     nav: 'Compatibility',
-    title: 'Life Path Compatibility Calculator for Two Birth Dates',
+    title: 'Numerology Compatibility Calculator for Couples',
     description:
-      'Compare two birth dates: see both life path numbers, their step-by-step calculation and the compatibility level from a fixed numerology table.',
+      'Free numerology compatibility calculator for couples, no sign-up: enter two birth dates to see both life path numbers, each step and the compatibility level.',
   },
 } as const satisfies Record<
   string,
@@ -132,7 +132,7 @@ const TOOL_SEO: Readonly<
   'numerology-calculator': {
     es: [
       'Calculadora de numerología gratis y completa',
-      'Calculadora de numerología gratis: con tu nombre y fecha de nacimiento obtienes número de vida, destino, alma, personalidad, día de nacimiento y año personal.',
+      'Calculadora de numerología gratis y sin registro: con tu nombre y tu fecha de nacimiento obtienes los seis números clave, del número de vida al año personal.',
     ],
   },
   'numerology-chart': {
@@ -143,14 +143,14 @@ const TOOL_SEO: Readonly<
   },
   'name-numerology': {
     es: [
-      'Numerología del nombre: calcula tu nombre',
-      'Convierte las letras de tu nombre y apellidos en número del destino, del alma y de la personalidad con la tabla pitagórica, incluidos acentos y la ñ.',
+      'Calculadora de numerología del nombre gratis',
+      'Numerología del nombre gratis y sin registro: convierte tu nombre y apellidos en número del destino, del alma y de la personalidad, con ñ y tildes.',
     ],
   },
   'life-path-compatibility': {
     es: [
-      'Compatibilidad numerológica de pareja',
-      'Compara dos fechas de nacimiento: el número de vida de cada persona, el cálculo paso a paso y el nivel de afinidad según una tabla fija de numerología.',
+      'Compatibilidad numerológica de pareja gratis',
+      'Compatibilidad numerológica de pareja gratis y sin registro: con dos fechas de nacimiento ves cada número de vida, el cálculo y el nivel de afinidad.',
     ],
   },
 })

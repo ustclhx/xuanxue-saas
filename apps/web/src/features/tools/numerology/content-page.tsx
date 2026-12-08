@@ -2,6 +2,8 @@ import { LinkCardGrid } from '@xuanxue/ui'
 import type { ReactNode } from 'react'
 import { m } from '../../../paraglide/messages.js'
 import { MarketingShell } from '../../marketing/marketing-shell.tsx'
+import { secondaryButton } from '../../readings/buttons.ts'
+import { useTool } from '../context.tsx'
 import { InlineLinks, LinkBand } from '../inline-links.tsx'
 import { toolHref } from '../tool-href.ts'
 import { ToolPage } from '../tool-page.tsx'
@@ -84,6 +86,26 @@ export function RelatedPages({ links }: { links: NumerologyPage['related'] }) {
 }
 
 /**
+ * 入门页首屏到完整计算器的按钮（入门页标题是指南，问「免费数字命理计算器」的访客要在首屏就看到计算器入口）。
+ * 转化入口标 `data-link-zone="action"`，不计入正文内链统计（docs/seo-internal-linking.md §3）。
+ */
+function CalculatorCta({ href }: { href: string }) {
+  const { track } = useTool()
+  return (
+    <p className="m-0 mt-4" data-link-zone="action">
+      <a
+        href={href}
+        onClick={() => track('tool_link_click', { target: 'numerology-calculator' })}
+        className={secondaryButton}
+      >
+        {m.numerology_intro_calculator_cta()}
+        <span aria-hidden="true">&nbsp;→</span>
+      </a>
+    </p>
+  )
+}
+
+/**
  * 数字页、枢纽页与入门页（specs/numerology-pages「数字页」；设计稿 warm-refresh/NumPage.dc.html、NumHub.dc.html，
  * 入门页 numerology-intro/Main.dc.html 在 FAQ 与转化条之间多一块「相关」）：
  * H1 与导语来自 frontmatter，首屏内嵌计算器与结果，正文长文在结果之后（specs/tool-pages「工具页紧凑布局」），
@@ -95,12 +117,15 @@ export function NumerologyContentPage({
   content,
   calculator,
   breadcrumb,
+  calculatorCta = false,
 }: {
   tool: string
   content: NumerologyPage
   calculator: ReactNode
   /** 面包屑（H1 之上），数字页指向父页 `/life-path-number` */
   breadcrumb?: ReactNode
+  /** 导语下方加到完整计算器的按钮（入门页） */
+  calculatorCta?: boolean
 }) {
   const fullCalculator = numerologyHref('numerology-calculator')
   return (
@@ -109,7 +134,12 @@ export function NumerologyContentPage({
         tool={tool}
         breadcrumb={breadcrumb}
         title={content.heading ?? content.title}
-        intro={<p className="m-0">{content.description}</p>}
+        intro={
+          <>
+            <p className="m-0">{content.description}</p>
+            {calculatorCta && <CalculatorCta href={fullCalculator} />}
+          </>
+        }
         form={calculator}
         article={
           <>

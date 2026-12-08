@@ -10,7 +10,11 @@ import {
   staticPage,
 } from '../features/seo/metadata.ts'
 import { localeOrigin } from '../features/seo/origins.ts'
-import { organizationData, websiteData } from '../features/seo/structured-data.ts'
+import {
+  brandAlternateNames,
+  organizationData,
+  websiteData,
+} from '../features/seo/structured-data.ts'
 import { legacyHashRedirectScript } from '../features/site/legacy-hash.ts'
 import { eastEnglishRouteData } from '../features/site/site.functions.ts'
 import { siteOfLocale } from '../features/site/site.ts'
@@ -101,7 +105,11 @@ export const Route = createFileRoute('/')({
     // 结构化数据用语言所属站点的 origin（与 pageHead 的 canonical 相同）；WebSite 的地址为本页 canonical
     const siteOrigin = localeOrigin(locale)
     const head = pageHead(staticPage('/', locale), origin, [
-      organizationData(siteOrigin, brand),
+      organizationData(
+        siteOrigin,
+        brand,
+        brandAlternateNames(siteOfLocale(locale, templateConfig) ?? 'west', brand),
+      ),
       websiteData(siteOrigin, brand, absoluteUrl(siteOrigin, localizedPath('/', locale))),
     ])
     return {
