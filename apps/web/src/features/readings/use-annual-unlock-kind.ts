@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { getLocale } from '../../paraglide/runtime.js'
 import { annualFallbackKind } from './annual-report.ts'
-import { getAnnualUnlockKind } from './readings.functions.ts'
+import { getAnnualUnlockKind } from './annual-unlock.functions.ts'
 
 /**
  * 流年页解锁卡的详批类型（annual-report-2027 design 决策 4）：客户端挂载后读取服务端判定。

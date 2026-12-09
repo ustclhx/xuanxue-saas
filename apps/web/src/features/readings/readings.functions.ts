@@ -13,7 +13,6 @@ import { withWorkspace } from '../../server/middleware.ts'
 import { getWebRuntime } from '../../server/runtime.ts'
 import { templateConfig } from '../../server/template-config.ts'
 import { resolveDefaultWorkspace } from '../../server/workspace-context.ts'
-import { isPlatformAdmin } from '../admin/guard.ts'
 import { customerCatalog } from '../billing/customer-data.ts'
 import { type SignupBonusReason, signupBonusState } from '../billing/signup-eligibility.ts'
 import { checkDailyCredits } from '../credits/daily.server.ts'
@@ -22,8 +21,6 @@ import { displayPrices } from '../marketing/pricing-data.ts'
 import { siteReadingPricing } from '../marketing/reading-pricing.server.ts'
 import { safeReturnPath } from '../site/return-path.ts'
 import { resolveSite } from '../site/site.ts'
-import { annualFallbackKind } from './annual-report.ts'
-import { annualUnlockKindFor } from './annual-unlock.server.ts'
 import { loadReadingAvailability, textChatAvailable } from './availability.ts'
 import { readingDefinition, readingEvalPassed, resolveReadingDefinition } from './catalog.ts'
 import { deleteReadingWithContent } from './delete.ts'
@@ -31,7 +28,9 @@ import { finalizeRecordedReading } from './generate.ts'
 import { publicAvailabilityDeps } from './public-deps.server.ts'
 import { SAMPLES_APPROVED } from './samples.ts'
 import { freeSignupBonus } from './signup-offer.ts'
+import { readingTitle } from './title.ts'
 import { signUnlockToken, unlockPayloadSchema, verifyUnlockToken } from './unlock.ts'
+import { viewerIsPlatformAdmin } from './viewer-admin.server.ts'
 
 /**
  * 前台详批的 Server Functions：结果页解锁卡的报价与意图令牌（tasks.md 3.1），
@@ -100,17 +99,6 @@ const UNAVAILABLE: ReadingOffer = {
   packs: [],
   plans: [],
   viewer: null,
-}
-
-/** 平台管理员可在 `enabled` 关闭时实测详批；未登录或读取失败一律视为非管理员。 */
-async function viewerIsPlatformAdmin(): Promise<boolean> {
-  const { db, auth } = getWebRuntime()
-  try {
-    const { user } = await readRequestSession({ auth, db, headers: getRequest().headers })
-    return isPlatformAdmin(user.role)
-  } catch {
-    return false
-  }
 }
 
 /** 原因只是说明：读取失败时不显示，不影响报价 */
@@ -272,26 +260,6 @@ export const getReadingOffer = createServerFn({ method: 'GET' })
     }
   })
 
-/**
- * 流年页解锁卡该挂哪种详批（annual-report-2027 design 决策 4）：`annual-east` 可用时返回它，
- * 关闭、未通过评测或读取失败时回退到 bazi-full（韩语 saju-full）。页面不写死，按此结果渲染 ReadingUnlock。
- */
-export const getAnnualUnlockKind = createServerFn({ method: 'GET' })
-  .validator(z.object({ locale: z.string().min(2).max(35) }))
-  .handler(async ({ data }): Promise<{ kind: 'annual-east' | 'bazi-full' | 'saju-full' }> => {
-    const fallback = { kind: annualFallbackKind(data.locale) }
-    if (!templateConfig.billing.enabled || !templateConfig.ai.text.enabled) return fallback
-    try {
-      const kind = await annualUnlockKindFor(publicAvailabilityDeps(), data.locale, {
-        adminPreview: await viewerIsPlatformAdmin(),
-      })
-      return { kind }
-    } catch (error) {
-      log.warn('readings.annual_kind_failed', { locale: data.locale, error })
-      return fallback
-    }
-  })
-
 export interface ReadingPricing {
   /** 本语言可解锁的详批类型与所需积分（只含已开启的类型） */
   readonly readings: readonly { readonly kind: string; readonly credits: number }[]
@@ -375,6 +343,8 @@ export interface ReadingView {
   readonly kind: Reading['kind']
   readonly status: Reading['status']
   readonly locale: string
+  /** 报告标题，服务端按报告语言算好：报告页路由的 head 直接用它，不必把各类型标题文案带进首页入口 */
+  readonly title: string
   readonly createdAt: string
   /** ready 为保存的正文；generating 为目前已生成的部分 */
   readonly content: string
@@ -416,6 +386,7 @@ export const getReading = createServerFn({ method: 'GET' })
       kind: row.kind,
       status: row.status,
       locale: row.locale,
+      title: readingTitle(row.kind, row.locale),
       createdAt: row.createdAt.toISOString(),
       content,
     }
