@@ -1,7 +1,7 @@
 {
   "$schema": "https://inlang.com/schema/inlang-message-format",
   "growth_newsletter_title": "訂閱電子報",
-  "growth_newsletter_intro": "不定期收到命理工具更新與自我探索指南。",
+  "growth_newsletter_intro": "訂閱後會不定期收到命理工具更新與自我探索指南，每封郵件都可隨時退訂。",
   "growth_waitlist_title": "加入候補名單",
   "growth_email_label": "電子郵件地址",
   "growth_newsletter_submit": "訂閱",

@@ -4,7 +4,7 @@ export const COPY: YearlyForecastCopy = {
   seo: {
     title: '2027 Astrology Predictions & Personal Year Forecast (Free)',
     description:
-      'Free 2027 forecast: your personal year number and the theme of each month from your date of birth, plus the 2027 transits and Mercury retrogrades in your chart when you add a birth time and place.',
+      'Free 2027 forecast: your personal year number and monthly themes by birth date; add time and place for 2027 transits and Mercury retrogrades in your chart.',
   },
   crumb: '2027 Astrology Predictions',
   h1: '2027 Astrology Predictions and Personal Year Forecast',

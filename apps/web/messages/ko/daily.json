@@ -1,7 +1,7 @@
 {
   "$schema": "https://inlang.com/schema/inlang-message-format",
   "daily_east_h1": "오늘의 운세 · {ganzhi}일",
-  "daily_east_seo_title": "{date} 오늘의 운세: {ganzhi}일 의기와 일간별 힌트",
+  "daily_east_seo_title": "{date} 오늘의 운세: {ganzhi}일 의기·일간별 힌트",
   "daily_east_seo_description": "{date}은 {ganzhi}일입니다. 택일 의기와 건제십이신, 갑부터 계까지 열 가지 일간별 오늘의 힌트. 전통 역법 규칙에 따라 계산한 참고 자료입니다.",
   "daily_lunar_label": "음력",
   "daily_today_label": "오늘",
