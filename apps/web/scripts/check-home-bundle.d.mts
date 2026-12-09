@@ -33,6 +33,7 @@ export interface HomePageResult {
 export function stripComments(code: string): string
 export function htmlScripts(html: string): string[]
 export const HYDRATION_PATTERNS: readonly { marker: string; pattern: RegExp }[]
+export const HYDRATION_SOURCES: readonly { marker: string; pattern: RegExp }[]
 export function hydrationViolations(
   clientDir: string,
   files: readonly string[],

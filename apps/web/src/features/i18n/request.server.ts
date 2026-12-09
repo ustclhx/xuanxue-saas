@@ -5,6 +5,7 @@ import { paraglideMiddleware } from '../../paraglide/server.js'
 import type { WebRuntime } from '../../server/runtime.ts'
 import { templateConfig } from '../../server/template-config.ts'
 import { resolveSite } from '../site/site.ts'
+import { withAdminLocale } from './admin-locale.server.ts'
 import { isAppAreaPath } from './app-area.ts'
 import { PAGE_LOCALE_HEADER } from './auth-locale.ts'
 import { eastDefaultLocale } from './east-home.ts'
@@ -20,6 +21,15 @@ import { prefixLocale } from './url-prefix.ts'
  * 公开页的语言只由 URL 决定，不读 Accept-Language、IP、UA 或 Cookie，也不写 Cookie。
  */
 export function localizeRequest(
+  request: Request,
+  runtime: Pick<WebRuntime, 'db' | 'auth'>,
+  next: () => Response | Promise<Response>,
+): Promise<Response> {
+  // 后台另有一套固定中英文的语言（admin-locale.server.ts），与下面的站点语言各自识别
+  return withAdminLocale(request, () => localizeSiteRequest(request, runtime, next))
+}
+
+function localizeSiteRequest(
   request: Request,
   runtime: Pick<WebRuntime, 'db' | 'auth'>,
   next: () => Response | Promise<Response>,

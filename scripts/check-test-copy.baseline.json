@@ -133,7 +133,8 @@
       "Review note": 1,
       "Send code": 1,
       "Sign out": 1,
-      "Verify and continue": 2
+      "Verify and continue": 2,
+      "Partial amount (USD cents)": 2
     },
     "apps/web/e2e/admin-users.spec.ts": {
       "Apply": 2,
@@ -161,7 +162,8 @@
       "User unbanned.": 1,
       "Workspace not found": 1,
       "Workspace not found.": 1,
-      "Workspace restored. Original owners can access it again.": 1
+      "Workspace restored. Original owners can access it again.": 1,
+      "Admin": 1
     },
     "apps/web/e2e/agents-lifecycle.spec.ts": {
       "Agent conversations": 1,
@@ -253,8 +255,12 @@
       "Task not found": 3,
       "The public share link has been revoked.": 1
     },
+    "apps/web/e2e/ai-text-disabled.spec.ts": {
+      "Chat": 1
+    },
     "apps/web/e2e/analytics.spec.ts": {
-      "Subscribe to ": 1
+      "Subscribe to ": 1,
+      "Back to home": 1
     },
     "apps/web/e2e/app-nav-locale.spec.ts": {
       "Account": 1,
@@ -276,7 +282,7 @@
       "Credit usage": 1,
       "Expand sidebar": 1,
       "Generate media": 1,
-      "Home": 3,
+      "Home": 4,
       "Language": 1,
       "Media tasks": 1,
       "My works": 1,
@@ -319,7 +325,8 @@
       "This link has expired.": 1,
       "This link is invalid or has already been used.": 1,
       "This verification link is invalid or has expired.": 1,
-      "Verification failed": 1
+      "Verification failed": 1,
+      "Email verified": 1
     },
     "apps/web/e2e/bazi-concepts.spec.ts": {
       "공망": 2,
@@ -368,14 +375,15 @@
     "apps/web/e2e/billing-actions.spec.ts": {
       "Admin sections": 1,
       "Approve partial refund": 1,
-      "Billing": 1,
+      "Billing": 2,
       "Contact email": 1,
       "Payment": 1,
       "Reason": 1,
       "Refund reviews": 1,
       "Resume subscription": 2,
       "Retry approved refund API": 2,
-      "Review note": 1
+      "Review note": 1,
+      "Partial amount (USD cents)": 1
     },
     "apps/web/e2e/billing-pages.spec.ts": {
       "Active": 1,
@@ -396,12 +404,22 @@
       "发放": 1,
       "消耗": 1,
       "生效中": 1,
-      "管理员发放": 1
+      "管理员发放": 1,
+      "Confirm payment": 1,
+      "Credit batches": 2,
+      "Language": 1
     },
     "apps/web/e2e/billing-sections.spec.ts": {
       "Billing": 1,
       "Choose a plan or credit pack": 1,
-      "Payments are currently unavailable.": 1
+      "Payments are currently unavailable.": 1,
+      "Buy credit packs": 1,
+      "Credit balance": 1,
+      "Credit packs": 1,
+      "Free credits": 2,
+      "Free plan": 1,
+      "Not subscribed": 1,
+      "Subscription": 1
     },
     "apps/web/e2e/chat-business-ui.spec.ts": {
       "AI reply feedback": 2,
@@ -491,9 +509,9 @@
       "Accept invitation": 1,
       "Create account": 1,
       "Create an account": 1,
-      "Email": 2,
+      "Email": 3,
       "Name": 1,
-      "Password": 1,
+      "Password": 2,
       "Send code": 1,
       "Send verification email": 1,
       "Sign in": 2,
@@ -523,7 +541,13 @@
     "apps/web/e2e/i18n-preference.spec.ts": {
       "알림, 읽지 않은 알림 없음": 1,
       "通知，沒有未讀": 1,
-      "還沒有通知": 1
+      "還沒有通知": 1,
+      "Language": 2,
+      "Personal workspace": 2,
+      "个人空间": 2,
+      "语言": 2,
+      "语言与时区": 1,
+      "账号设置": 1
     },
     "apps/web/e2e/legacy-home-links.spec.ts": {
       "Your life path number": 1
@@ -570,7 +594,8 @@
       "返金ポリシー": 1,
       "退款政策": 2,
       "隐私政策": 1,
-      "隱私政策": 1
+      "隱私政策": 1,
+      "申请退款": 1
     },
     "apps/web/e2e/notifications.spec.ts": {
       "Clear Discord webhook": 2,
@@ -723,6 +748,36 @@
       "Continue with Google": 1,
       "Email": 1
     },
+    "apps/web/e2e/selfhost/auth-workspace.selfhost.ts": {
+      "Continue": 1,
+      "Create account": 1,
+      "Create an account": 1,
+      "Email": 1,
+      "Email verified": 1,
+      "Invite member": 2,
+      "Name": 1,
+      "Password": 1,
+      "Personal": 2,
+      "Personal workspace": 1,
+      "Sign in": 1,
+      "Sign in with password": 1,
+      "Team workspace": 1,
+      "Verify your email first. We've sent a new verification link.": 1,
+      "We sent a verification link to ": 1,
+      "Workspace settings": 1,
+      "个人空间": 1,
+      "使用密码登录": 1,
+      "创建账号": 2,
+      "团队空间": 1,
+      "姓名": 1,
+      "密码": 1,
+      "登录": 1,
+      "空间设置": 1,
+      "继续": 1,
+      "请先验证邮箱，已重新发送验证链接。": 1,
+      "邮箱": 1,
+      "邮箱已验证": 1
+    },
     "apps/web/e2e/seo.spec.ts": {
       "紫微": 1
     },
@@ -765,7 +820,8 @@
       "Buy": 1,
       "Payment method": 1,
       "Personal workspace": 1,
-      "Sign in with password": 1
+      "Sign in with password": 1,
+      "Return to billing": 1
     },
     "apps/web/e2e/split-site-accounts.spec.ts": {
       "Available credits: ": 1,
@@ -789,6 +845,107 @@
       "Password": 2,
       "Reason": 2,
       "Verify and continue": 1
+    },
+    "apps/web/e2e/staging-acceptance/admin.spec.ts": {
+      "Add credits": 2,
+      "Amount": 2,
+      "Apply": 1,
+      "Ban user": 1,
+      "I confirm this user status change": 1,
+      "Impersonate user": 1,
+      "Impersonation": 1,
+      "Reason": 3,
+      "Runtime settings": 2,
+      "Save settings": 2,
+      "Saved. Changes apply": 2,
+      "Search users": 1,
+      "Site announcement": 3,
+      "Stop impersonating": 1,
+      "Unban user": 1,
+      "User banned.": 1,
+      "User details": 1,
+      "User unbanned.": 1
+    },
+    "apps/web/e2e/staging-acceptance/chat.spec.ts": {
+      "All chats": 1,
+      "Assistant": 2,
+      "Conversation title": 1,
+      "Incomplete": 1,
+      "Message": 1,
+      "Model": 1,
+      "New chat": 1,
+      "Rename": 1,
+      "Save": 1,
+      "Send": 1,
+      "Stop": 3,
+      "Stopped": 1
+    },
+    "apps/web/e2e/staging-acceptance/fault-failover.ts": {
+      "Media providers": 1,
+      "Message": 1,
+      "Model": 1,
+      "New agent conversation": 1,
+      "New conversation": 1,
+      "Save media providers": 1,
+      "Send": 1,
+      "Start conversation": 1
+    },
+    "apps/web/e2e/staging-acceptance/fault-local-setup.ts": {
+      "Create account": 1,
+      "Create an account": 1,
+      "Email": 1,
+      "Name": 1,
+      "Password": 1
+    },
+    "apps/web/e2e/staging-acceptance/fault-models.ts": {
+      "Disable": 1,
+      "Enable": 1
+    },
+    "apps/web/e2e/staging-acceptance/fault-support.ts": {
+      "Conversation title": 1,
+      "Message": 1,
+      "Model": 1,
+      "New chat": 1,
+      "Rename": 1,
+      "Save": 1,
+      "Send": 1
+    },
+    "apps/web/e2e/staging-acceptance/harden-ai-support.ts": {
+      "Cancel task": 1,
+      "Cancel this task?": 1,
+      "Free failed AI replies per workspace": 1,
+      "Free failure window (minutes)": 1,
+      "Message": 1,
+      "Model": 1,
+      "New chat": 1,
+      "Runtime settings": 1,
+      "Save settings": 1,
+      "Saved. Changes apply within about 60 seconds.": 1,
+      "Send": 1
+    },
+    "apps/web/e2e/staging-acceptance/harden-auth.spec.ts": {
+      "Email": 1,
+      "Send code": 1,
+      "Sign in": 1,
+      "Sign in with email code": 2,
+      "Verification code": 2
+    },
+    "apps/web/e2e/staging-acceptance/harden-deletion.spec.ts": {
+      "Email": 1,
+      "Message": 1,
+      "Model": 1,
+      "New chat": 1,
+      "Password": 1,
+      "Send": 1,
+      "Sign in": 1,
+      "Sign in with password": 1
+    },
+    "apps/web/e2e/staging-acceptance/local-setup.ts": {
+      "Create account": 1,
+      "Create an account": 1,
+      "Email": 1,
+      "Name": 1,
+      "Password": 1
     },
     "apps/web/e2e/staging-acceptance/models.ts": {
       "Add fallback model": 1,
@@ -881,7 +1038,11 @@
     },
     "apps/web/e2e/subject-chat/providers.ts": {
       "Ask about this report": 1,
-      "Quarterly report": 1
+      "Quarterly report": 1,
+      "列出三个主要风险": 1,
+      "季度报告": 1,
+      "就这份报告提问": 1,
+      "这份报告的核心结论是什么？": 1
     },
     "apps/web/e2e/tarot-meanings.spec.ts": {
       "Ace of Wands": 1,
@@ -963,7 +1124,9 @@
       "Sign up": 1,
       "Style presets": 1,
       "Task details": 1,
-      "Works under review": 2
+      "Works under review": 2,
+      "Billing period": 1,
+      "Yearly": 1
     },
     "apps/web/e2e/touch-targets.spec.ts": {
       "Account menu: ": 1,
@@ -977,7 +1140,8 @@
     },
     "apps/web/e2e/ui-preview.spec.ts": {
       "Preset": 1,
-      "Sidebar": 1
+      "Sidebar": 1,
+      "Component preview": 3
     },
     "apps/web/e2e/visual-rules.spec.ts": {
       "Life Path Number": 1,
@@ -1054,10 +1218,11 @@
       "요금제": 2,
       "저장": 2,
       "취소": 1,
-      "保存": 1,
+      "保存": 5,
       "儲存": 5,
       "定價": 2,
-      "料金": 1
+      "料金": 1,
+      "定价": 2
     },
     "apps/web/scripts/locale-split.test.ts": {
       "Free tools": 1,
@@ -1117,7 +1282,9 @@
       "이메일 또는 비밀번호가 올바르지 않습니다.": 1,
       "操作失敗，請重試。": 1,
       "電子郵件或密碼不正確。": 1,
-      "验证服务暂时不可用，请稍后重试。": 2
+      "验证服务暂时不可用，请稍后重试。": 2,
+      "操作失败，请重试。": 1,
+      "邮箱或密码不正确。": 1
     },
     "apps/web/src/features/billing/billing-page.test.tsx": {
       "/ year": 1,
@@ -1416,9 +1583,11 @@
       "免費八字排盤": 1
     },
     "apps/web/src/features/seo/page-links.test.ts": {
-      "Blog": 3,
+      "Blog": 4,
       "Home": 3,
-      "面包屑": 1
+      "面包屑": 1,
+      "博客": 2,
+      "首页": 2
     },
     "apps/web/src/features/seo/page-title.test.ts": {
       "Sign in": 1,
@@ -1455,7 +1624,8 @@
       "八字排盤": 3,
       "服務條款": 1,
       "积分包": 1,
-      "紫微": 1
+      "紫微": 1,
+      "服务条款": 1
     },
     "apps/web/src/features/settings/account-sections.test.tsx": {
       "User": 1
@@ -1662,14 +1832,16 @@
       "Insufficient credits": 1
     },
     "apps/web/test/ai-subject-chat.test.ts": {
-      "Result": 2
+      "Result": 2,
+      "文档": 2
     },
     "apps/web/test/auth-email.test.ts": {
       "East": 1,
       "Owner": 1,
       "Team": 1,
       "West": 1,
-      "重設密碼": 1
+      "重設密碼": 1,
+      "重置密码": 1
     },
     "apps/web/test/daily-today.test.ts": {
       "家人": 1
@@ -1747,6 +1919,9 @@
     "packages/auth/test/protection.test.ts": {
       "Human verification failed": 1
     },
+    "packages/auth/test/session-cache-guard.test.ts": {
+      "Date": 1
+    },
     "packages/auth/test/session.test.ts": {
       "Date": 3
     },
@@ -1815,6 +1990,9 @@
       "スターターパック": 1,
       "入門包": 1,
       "入门包": 1
+    },
+    "packages/config/src/node.test.ts": {
+      "Tool": 1
     },
     "packages/config/src/plugins.test.ts": {
       "AI": 2
@@ -1906,7 +2084,22 @@
       "消息": 2,
       "积分不足": 4,
       "订阅": 3,
-      "购买积分包": 2
+      "购买积分包": 2,
+      "今日登录奖励可领取": 4,
+      "会员": 2,
+      "关闭提示": 2,
+      "升级到专业版": 2,
+      "就报告提问": 9,
+      "就这份报告提问": 7,
+      "已领取今日奖励": 1,
+      "批量导出报告": 2,
+      "本次预计消耗": 1,
+      "继续追问": 3,
+      "补充说明（可选）": 8,
+      "评价这条回答": 1,
+      "这条回答哪里不满意？": 5,
+      "领取 10 积分": 5,
+      "领取失败，请重试。": 2
     },
     "packages/ui/test/chat-markdown.test.tsx": {
       "图片": 1,
@@ -1925,7 +2118,8 @@
       "已完成": 1,
       "思考中…": 1,
       "执行中": 1,
-      "正在思考": 2
+      "正在思考": 2,
+      "重试中": 1
     },
     "packages/ui/test/chat.test.tsx": {
       "InputMessage": 1,
@@ -1946,12 +2140,26 @@
       "未完成": 1,
       "正在思考": 4,
       "消息": 2,
-      "问题": 2
+      "问题": 2,
+      "已思考 6 秒": 3,
+      "查询报告数据": 3,
+      "通用模型": 1,
+      "重试中": 1
+    },
+    "packages/ui/test/collapsible.test.tsx": {
+      "更多设置": 1
+    },
+    "packages/ui/test/combobox.ssr.test.tsx": {
+      "清除": 1
+    },
+    "packages/ui/test/combobox.test.tsx": {
+      "清除": 2
     },
     "packages/ui/test/command-menu.reduced-motion.test.tsx": {
       "关闭": 1,
       "建议": 1,
-      "选择": 1
+      "选择": 1,
+      "切换": 1
     },
     "packages/ui/test/command-menu.ssr.test.tsx": {
       "一": 1,
@@ -1959,7 +2167,9 @@
       "全部": 1,
       "关闭": 1,
       "建议": 1,
-      "选择": 1
+      "选择": 1,
+      "切换": 1,
+      "命令面板": 2
     },
     "packages/ui/test/command-menu.test.tsx": {
       "Home": 1,
@@ -1970,7 +2180,10 @@
       "打开": 2,
       "设置": 5,
       "选择": 2,
-      "项目": 4
+      "项目": 4,
+      "切换": 3,
+      "命令面板": 2,
+      "新建项目": 4
     },
     "packages/ui/test/components.test.tsx": {
       "All": 2,
@@ -2026,7 +2239,9 @@
       "Move to": 2,
       "Name": 5,
       "Plan": 1,
-      "Rename": 13
+      "Rename": 13,
+      "排序": 1,
+      "搜索": 1
     },
     "packages/ui/test/fluid.test.tsx": {
       "Free": 1,
@@ -2045,7 +2260,10 @@
       "Signing in…": 2
     },
     "packages/ui/test/language.test.tsx": {
-      "Language": 3
+      "Language": 3,
+      "关闭语言提示": 3,
+      "本页有中文版本": 2,
+      "查看中文版": 2
     },
     "packages/ui/test/linking.test.tsx": {
       "Breadcrumb": 1,
@@ -2060,7 +2278,9 @@
       "系列导航": 5,
       "说明": 1,
       "面包屑": 5,
-      "首页": 3
+      "首页": 3,
+      "相关文章": 3,
+      "输出格式模板": 1
     },
     "packages/ui/test/motion-features.test.tsx": {
       "Copy": 1,
@@ -2075,11 +2295,21 @@
       "执行中": 1,
       "正在思考": 1,
       "消息": 1,
-      "选择套餐": 1
+      "选择套餐": 1,
+      "已思考 6 秒": 1,
+      "查询报告数据": 1
     },
     "packages/ui/test/page-states.test.tsx": {
       "失败": 1,
-      "重试": 7
+      "重试": 7,
+      "报告加载失败": 2,
+      "新建报告": 1,
+      "无法查看这份报告": 1,
+      "正在加载报告": 2,
+      "没有符合条件的成员": 2,
+      "活动记录加载失败": 3,
+      "空": 1,
+      "还没有报告": 4
     },
     "packages/ui/test/popover-sheet.test.tsx": {
       "Menu": 1,
@@ -2098,7 +2328,13 @@
       "Theme": 1
     },
     "packages/ui/test/radio-group.test.tsx": {
-      "原因": 1
+      "原因": 1,
+      "举报": 2,
+      "侵犯版权": 2,
+      "最新": 1,
+      "排序": 1,
+      "暴力血腥": 3,
+      "色情低俗": 4
     },
     "packages/ui/test/reader.test.tsx": {
       "Back to text": 1,
@@ -2120,7 +2356,8 @@
       "选择套餐": 1
     },
     "packages/ui/test/sidebar.reduced-motion.test.tsx": {
-      "点击收起": 1
+      "点击收起": 1,
+      "拖动调整宽度": 1
     },
     "packages/ui/test/sidebar.test.tsx": {
       "Home": 1,
@@ -2130,7 +2367,11 @@
       "空间设置": 2,
       "设置": 2,
       "账单": 4,
-      "项目": 1
+      "项目": 1,
+      "工作区": 2,
+      "拖动调整宽度": 1,
+      "搜索": 5,
+      "新建项目": 2
     },
     "packages/ui/test/ssr.test.tsx": {
       "Email": 1,
@@ -2161,7 +2402,8 @@
       "已删除": 1,
       "撤销": 2,
       "通知": 2,
-      "重试": 2
+      "重试": 2,
+      "通知（{hotkey}）": 1
     },
     "packages/ui/test/touch-targets.test.tsx": {
       "Breadcrumb": 1,
@@ -2187,6 +2429,9 @@
     "plugins/agents/src/web/chat-page.test.tsx": {
       "对话": 1
     },
+    "plugins/agents/src/web/format.test.ts": {
+      "最近活动": 1
+    },
     "plugins/media/src/web/ai-media/parameter-form.test.tsx": {
       "Duration": 1,
       "Prompt": 1
@@ -2198,7 +2443,8 @@
       "Gallery": 1
     },
     "plugins/studio/src/web/gallery/gallery-ui.test.tsx": {
-      "Other": 2
+      "Other": 2,
+      "举报": 1
     },
     "plugins/studio/src/web/ui/studio-view.test.tsx": {
       "Image": 1,
@@ -2206,7 +2452,8 @@
       "Prompt": 2
     },
     "plugins/studio/src/web/ui/works-view.test.tsx": {
-      "More actions": 1
+      "More actions": 1,
+      "我的作品": 1
     },
     "plugins/studio/test/public-works.integration.test.ts": {
       "Workspace": 1
@@ -2215,13 +2462,18 @@
       "Rejected": 1,
       "Removed": 1,
       "Review": 1,
-      "Second": 1
+      "Second": 1,
+      "侵权": 2,
+      "标题": 1
     },
     "plugins/studio/test/reports.integration.test.ts": {
       "Human verification failed": 1
     },
     "plugins/studio/test/works-delete.integration.test.ts": {
       "Published work": 1
+    },
+    "plugins/studio/test/works.integration.test.ts": {
+      "侵权": 2
     }
   }
 }

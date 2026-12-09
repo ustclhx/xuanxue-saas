@@ -1,0 +1,8 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "site_announcement": "全站公告",
+  "impersonation_stop_failed": "無法結束模擬登入，請重試。",
+  "impersonation_label": "模擬登入",
+  "impersonation_notice": "正在模擬登入 {userEmail} · 管理員：{adminEmail}。敏感操作已停用。",
+  "impersonation_stop": "結束模擬登入"
+}

@@ -3,6 +3,7 @@ import { brandName } from '@xuanxue/config'
 import templateConfig from '../../../template.config.ts'
 import { localePrefix } from '../src/features/i18n/url-prefix.ts'
 import { BLOG_PUBLISHED } from './blog-fixtures.ts'
+import { fitsWithBrand } from '../src/features/seo/page-title.ts'
 
 const { locales, defaultLocale } = templateConfig.i18n
 // 首页为品牌标题（站名在前、不再追加站名）；内页为「页面标题 + 分隔符 + 站名」
@@ -55,9 +56,11 @@ for (const locale of locales) {
       expect(response?.status(), path).toBe(200)
       const title = await page.title()
       if (path === '/') expect(title, path).toBe(homeTitles[locale])
-      else expect(title.endsWith(titleSuffix(locale)), `${path}: ${title}`).toBe(true)
-      // 站名只出现一次；og:title 与 <title> 一致
-      expect(title.split(brandName(templateConfig, locale)), path).toHaveLength(2)
+      // 标题加不加站名按显示宽度定：短标题必须带站名，带不下的长标题可以不带
+      else if (!title.endsWith(titleSuffix(locale)))
+        expect(fitsWithBrand(`${title}${titleSuffix(locale)}`), `${path}: ${title}`).toBe(false)
+      // 站名最多出现一次；og:title 与 <title> 一致
+      expect(title.split(brandName(templateConfig, locale)).length, path).toBeLessThanOrEqual(2)
       await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', title)
       expect(titles.has(title), path).toBe(false)
       titles.add(title)

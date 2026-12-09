@@ -4,6 +4,15 @@ import { useEffect, useState } from 'react'
 import { ADMIN_COPY } from '../../../features/admin/copy.ts'
 import { OtherSiteNotice, siteLabel } from '../../../features/admin/site-ui.tsx'
 import {
+  creditBatchStatusLabel,
+  creditSourceLabel,
+  ledgerTypeLabel,
+  memberRoleLabel,
+  providerName,
+  subscriptionStatusLabel,
+} from '../../../features/admin/labels.ts'
+import {
+  AdminLabelBadge,
   AdminPage,
   AdminSection,
   EmptyState,
@@ -15,7 +24,7 @@ import {
   getAdminWorkspaceCredits,
   restoreAdminWorkspace,
 } from '../../../features/admin/workspaces.functions.ts'
-import { m } from '../../../paraglide/messages.js'
+import { m } from '../../../paraglide-admin/messages.js'
 import { templateConfig } from '../../../server/template-config.ts'
 
 export const Route = createFileRoute('/admin/workspaces/$id')({
@@ -181,7 +190,7 @@ function WorkspaceDetail() {
                 <Link to="/admin/users/$id" params={{ id: m.userId }} className="underline">
                   {m.email}
                 </Link>{' '}
-                · {m.role}
+                · {memberRoleLabel(m.role).text}
               </li>
             ))}
           </ul>
@@ -198,7 +207,9 @@ function WorkspaceDetail() {
             <ul className="grid gap-2">
               {data.subscriptions.map(({ subscription: sub, planName }, index) => (
                 <li key={sub.id} className="break-words rounded-md border px-3 py-2 text-body">
-                  {planName} · {sub.provider} · {sub.status} · {sub.id}
+                  {planName} · {providerName(sub.provider)} ·{' '}
+                  <AdminLabelBadge label={subscriptionStatusLabel(sub.status)} />{' '}
+                  <span className="font-mono text-caption text-muted-foreground">{sub.id}</span>
                   <br />
                   {m.admin_period()}{' '}
                   {sub.currentPeriodStart
@@ -229,9 +240,11 @@ function WorkspaceDetail() {
               <ul className="grid gap-2">
                 {batches.items.map((batch) => (
                   <li key={batch.id} className="break-words rounded-md border px-3 py-2 text-body">
-                    {batch.id} · {batch.source} · {batch.status} {m.admin_remaining()}{' '}
-                    {batch.remaining} / {batch.amount} {m.admin_expires()}{' '}
-                    {batch.expiresAt ? formatDateTime(batch.expiresAt) : m.admin_never()}
+                    <AdminLabelBadge label={creditSourceLabel(batch.source)} />{' '}
+                    <AdminLabelBadge label={creditBatchStatusLabel(batch.status)} />{' '}
+                    {m.admin_remaining()} {batch.remaining} / {batch.amount} {m.admin_expires()}{' '}
+                    {batch.expiresAt ? formatDateTime(batch.expiresAt) : m.admin_never()}{' '}
+                    <span className="font-mono text-caption text-muted-foreground">{batch.id}</span>
                   </li>
                 ))}
               </ul>
@@ -255,7 +268,9 @@ function WorkspaceDetail() {
               <ul className="grid gap-2">
                 {ledger.items.map((entry) => (
                   <li key={entry.id} className="break-words rounded-md border px-3 py-2 text-body">
-                    {formatDateTime(entry.createdAt)} · {entry.type} · {entry.delta} · {entry.id}
+                    {formatDateTime(entry.createdAt)} ·{' '}
+                    <AdminLabelBadge label={ledgerTypeLabel(entry.type)} /> · {entry.delta}{' '}
+                    <span className="font-mono text-caption text-muted-foreground">{entry.id}</span>
                   </li>
                 ))}
               </ul>

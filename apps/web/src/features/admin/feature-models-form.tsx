@@ -1,7 +1,7 @@
 import { useRouter } from '@tanstack/react-router'
 import { Badge, Button, cn, Select, SelectContent, SelectItem, SelectTrigger } from '@xuanxue/ui'
 import { type FormEvent, useEffect, useState } from 'react'
-import { m } from '../../paraglide/messages.js'
+import { m } from '../../paraglide-admin/messages.js'
 import { saveAdminFeatureModels } from './feature-models.functions.ts'
 import type { AdminFeatureModel } from './feature-models.ts'
 import { isStepUpCancelled } from './step-up/client.ts'

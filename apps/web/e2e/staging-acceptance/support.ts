@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -259,20 +259,15 @@ async function confirmAdmin(page: Page) {
   }
 }
 
-// 后台标题随账号语言变化（账号语言优先于 Cookie），按所有语言的文案匹配，不要求管理员切换界面语言。
-// 只读取实际存在后台文案的语言目录（本项目为 en、zh-Hant、zh-Hans，没有模板的 zh）。
-const messagesDir = new URL('../../messages/', import.meta.url)
-const overviewTitles = readdirSync(messagesDir)
-  .filter((locale) => existsSync(new URL(`${locale}/admin.json`, messagesDir)))
-  .map(
-    (locale) =>
-      (
-        JSON.parse(readFileSync(new URL(`${locale}/admin.json`, messagesDir), 'utf8')) as Record<
-          string,
-          string
-        >
-      ).admin_overview ?? '',
-  )
+// 后台标题随后台语言变化（后台语言切换 → 浏览器语言 → 英文），按中英文案匹配，不要求管理员切换界面语言。
+const overviewTitles = ['en', 'zh'].map(
+  (locale) =>
+    (
+      JSON.parse(
+        readFileSync(new URL(`../../messages-admin/${locale}/admin.json`, import.meta.url), 'utf8'),
+      ) as Record<string, string>
+    ).admin_overview ?? '',
+)
 
 export function adminOverviewHeading(page: Page): Locator {
   const names = overviewTitles.map((title) => title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))

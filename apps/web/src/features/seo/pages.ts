@@ -26,6 +26,7 @@ interface Post extends Linking {
   title: string
   summary: string
   date: string
+  updatedAt?: string | undefined
   tags: string[]
   draft: boolean
   cover?: string | undefined
@@ -35,6 +36,8 @@ interface Page extends Linking {
   locale: string
   title: string
   description: string
+  /** 法律页必填，文档页可选 */
+  updatedAt?: string | undefined
 }
 interface Guide extends Linking {
   slug: string
@@ -42,6 +45,7 @@ interface Guide extends Linking {
   title: string
   answer_summary: string
   draft: boolean
+  updatedAt?: string | undefined
 }
 
 interface LegalPage extends Page {
@@ -177,6 +181,8 @@ export function publicPages(
           ),
           description: post.summary,
           date: post.date,
+          // 没写 updatedAt 的文章发布后未改过，发布日期就是正文的最后更新日期
+          lastmod: post.updatedAt ?? post.date,
           cover: post.cover,
         })),
       )
@@ -207,6 +213,7 @@ export function publicPages(
           path: `/${encodeURIComponent(page.slug)}`,
           titleMain: page.title,
           parent: page.parent ?? contentParents.legal,
+          lastmod: page.updatedAt,
         })),
     )
     if (config.features.guides) {
@@ -225,6 +232,7 @@ export function publicPages(
             contentParents.guides,
           ),
           description: guide.answer_summary,
+          lastmod: guide.updatedAt,
         })),
       )
     }
@@ -239,6 +247,7 @@ export function publicPages(
             contentParents.docs,
           ),
           description: page.description,
+          lastmod: page.updatedAt,
         })),
       )
     }

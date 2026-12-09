@@ -9,6 +9,7 @@ import type { Plugin } from 'vite'
 import {
   generatePlugins,
   NODE_WEB_ALIASES,
+  pluginAdminMessageDirs,
   pluginMessageDirs,
   pluginRouteConfig,
   REPO_ROOT,
@@ -93,6 +94,7 @@ export function sitePlugins(serverEntry?: string, target: PluginTarget = 'cloudf
       i18n,
       appAreaPrefixes: APP_AREA_PREFIXES,
       messageDirs: pluginMessageDirs(enabledPlugins, target),
+      adminMessageDirs: pluginAdminMessageDirs(enabledPlugins, target),
       // 新语言（add-locales-eu-ja）缺键时构建失败；按设计回退的范围见 features/i18n/message-scope.ts
       strict: { locales: STRICT_MESSAGE_LOCALES, isOutOfScope: isMessageOutOfScope },
     }),

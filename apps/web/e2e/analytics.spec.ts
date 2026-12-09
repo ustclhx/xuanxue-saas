@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import templateConfig from '../../../template.config.ts'
-import { fixtureDb, register, simulateClientIp } from './fixtures.ts'
+import { fixtureDb, hydrated, register, simulateClientIp } from './fixtures.ts'
 import { stubTurnstile } from './turnstile.ts'
 
 test('未登记 Host 的公开页面 head 不加载 PostHog 或 Cloudflare beacon，保留首屏主题脚本', async ({
@@ -29,6 +29,8 @@ test('首触 Cookie 只写一次，注册后绑定到用户，账号归因可查
   const email = `attribution-${randomUUID()}@example.com`
   try {
     await page.goto('/pricing?utm_source=chatgpt&utm_medium=geo&token=secret')
+    // 首触 Cookie 由水合后的客户端写入（features/analytics/track.ts）
+    await hydrated(page)
     await expect
       .poll(async () => (await context.cookies()).some((cookie) => cookie.name === 'xuanxue_ft'))
       .toBe(true)

@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { getWebRuntime } from '../../server/runtime.ts'
 import { adminMiddleware } from './admin.functions.ts'
 import { executeAdminAuthAction } from './impersonation.server.ts'
+import { ADMIN_SORTS } from './list.ts'
 import { adminRecordOr404 } from './record.ts'
 import { ADMIN_ALL_SITES } from './site.ts'
 import { adminUserDetail, listAdminUsers } from './users.ts'
@@ -15,6 +16,7 @@ export const getAdminUsers = createServerFn({ method: 'GET' })
       offset: z.number().int().min(0).max(100_000),
       q: z.string().max(200).optional(),
       site: z.literal(ADMIN_ALL_SITES).optional(),
+      sort: z.enum(ADMIN_SORTS).optional().catch(undefined),
     }),
   )
   .handler(({ context, data }) => listAdminUsers(context.db, data, context.site))

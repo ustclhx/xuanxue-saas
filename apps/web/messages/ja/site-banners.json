@@ -1,0 +1,8 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "site_announcement": "サイトからのお知らせ",
+  "impersonation_stop_failed": "代理ログインを終了できませんでした。もう一度お試しください。",
+  "impersonation_label": "代理ログイン",
+  "impersonation_notice": "{userEmail} として代理ログイン中 · 管理者：{adminEmail}。重要な操作は無効になっています。",
+  "impersonation_stop": "代理ログインを終了"
+}

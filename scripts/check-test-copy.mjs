@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // 测试里不许写死界面文字：端到端（apps/web/e2e、plugins/*/e2e）与单元测试（*.test.ts / *.test.tsx）中的
-// 字符串字面量、模板字符串的固定开头、正则字面量的固定前缀，若与 messages/en 或 messages/zh 里任一文案值完全相同，
+// 字符串字面量、模板字符串的固定开头、正则字面量的固定前缀，若与 messages/、messages-admin/ 的 en 或 zh 里任一文案值完全相同，
 // 或长度 ≥ 12 且是某条文案的开头，就报错。改文案时这些断言不会跟着变，只能等夜间检查发现。
-// 改法：单元测试用 m.<键>()，端到端用 e2e/fixtures.ts 的 message('<键>')（读文案文件）。
+// 改法：单元测试用 m.<键>()，端到端用 e2e/fixtures.ts 的 message('<键>')（站点）或 adminMessage('<键>')（后台）。
 //
 // 存量记在 check-test-copy.baseline.json（文件 → 写死的原文 → 次数；按原文记，生成项目去掉插件或语言后
 // 同一句可能对应到别的文案键，原文不变），只许减少：
@@ -21,17 +21,23 @@ import { isMain } from './lib/is-main.mjs'
 export const PREFIX_MIN = 12
 const BASELINE = 'scripts/check-test-copy.baseline.json'
 const ALLOW = 'scripts/check-test-copy.allow.json'
-// 项目改动：模板的 zh 在本项目拆成 zh-Hans / zh-Hant，另有 es、ja、ko；全部语言的文案都不许写死在测试里
-const LOCALES = ['en', 'es', 'ja', 'ko', 'zh-Hans', 'zh-Hant']
+// 项目改动：站点文案在本项目有 en、es、ja、ko、zh-Hans、zh-Hant，全部语言都不许写死在测试里；
+// 后台文案（messages-admin）与模板一样只有 en、zh
+const LOCALES = {
+  messages: ['en', 'es', 'ja', 'ko', 'zh-Hans', 'zh-Hant'],
+  'messages-admin': ['en', 'zh'],
+}
 
 /** 读全部文案：值 → 键（同值多键时取第一个，报错只需指向其中一个） */
 export function readMessages(root) {
   const dirs = []
-  for (const locale of LOCALES) {
-    dirs.push(join(root, 'apps/web/messages', locale))
-    for (const plugin of safeReaddir(join(root, 'plugins')))
-      dirs.push(join(root, 'plugins', plugin, 'messages', locale))
-  }
+  // 站点文案与后台文案（messages-admin，后台单独的中英文工程）
+  for (const [kind, locales] of Object.entries(LOCALES))
+    for (const locale of locales) {
+      dirs.push(join(root, 'apps/web', kind, locale))
+      for (const plugin of safeReaddir(join(root, 'plugins')))
+        dirs.push(join(root, 'plugins', plugin, kind, locale))
+    }
   const values = new Map()
   for (const dir of dirs)
     for (const file of safeReaddir(dir)
@@ -276,7 +282,8 @@ export function scanAt(root, ref) {
 }
 
 /** 合并前对照目标提交；读不到目标提交直接报错，不当作首次采用 */
-export function checkAgainstBase(root, ref, prBody = '') {
+/** requireDescription=false 用于推送到主分支：新增例外已在合并请求的检查里核对过说明，推送事件没有说明可读 */
+export function checkAgainstBase(root, ref, prBody = '', { requireDescription = true } = {}) {
   try {
     git(root, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`])
   } catch {
@@ -288,7 +295,9 @@ export function checkAgainstBase(root, ref, prBody = '') {
   const grown = grownEntries(current, limit)
   const currentAllow = readJson(root, ALLOW, { entries: [] }).entries ?? []
   const baseAllow = showJson(root, ref, ALLOW)?.entries ?? []
-  const exemptions = unlistedNewExemptions(currentAllow, baseAllow, prBody)
+  const exemptions = requireDescription
+    ? unlistedNewExemptions(currentAllow, baseAllow, prBody)
+    : []
   return { grown, exemptions, firstAdoption: !baseFile }
 }
 
@@ -332,8 +341,8 @@ export function run(root, { shrink = false, freeze = false } = {}) {
 
 function fixHint(hit) {
   return hit.params
-    ? `改用 m.${hit.key}({ …参数 })（单元测试）或 message('${hit.key}') 并替换其中的 {参数}（端到端，读文案文件）`
-    : `改用 m.${hit.key}()（单元测试）或 message('${hit.key}')（端到端，读文案文件）`
+    ? `改用 m.${hit.key}({ …参数 })（单元测试）或 message('${hit.key}') 并替换其中的 {参数}（端到端，读文案文件；后台文字用 adminMessage）`
+    : `改用 m.${hit.key}()（单元测试）或 message('${hit.key}')（端到端，读文案文件；后台文字用 adminMessage）`
 }
 
 if (isMain(import.meta.url)) {
@@ -341,7 +350,9 @@ if (isMain(import.meta.url)) {
   const baseIndex = process.argv.indexOf('--base')
   if (baseIndex > 0) {
     const ref = process.argv[baseIndex + 1] ?? ''
-    const result = checkAgainstBase(root, ref, process.env.PR_BODY ?? '')
+    const result = checkAgainstBase(root, ref, process.env.PR_BODY ?? '', {
+      requireDescription: process.env.CHECK_PR_DESCRIPTION !== 'false',
+    })
     if (result.error) {
       console.error(result.error)
       process.exit(1)
