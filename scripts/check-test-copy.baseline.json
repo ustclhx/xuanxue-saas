@@ -1421,14 +1421,6 @@
       "积分包": 1,
       "紫微": 1
     },
-    "apps/web/src/features/seo/site-title.test.ts": {
-      "Sign in": 1,
-      "내 리포트": 2,
-      "로그인": 1,
-      "사주궁합": 2,
-      "我的報告": 1,
-      "登入": 1
-    },
     "apps/web/src/features/settings/account-sections.test.tsx": {
       "User": 1
     },
@@ -1984,9 +1976,7 @@
       "Move to": 2,
       "Name": 5,
       "Plan": 1,
-      "Rename": 13,
-      "排序": 1,
-      "搜索": 1
+      "Rename": 13
     },
     "packages/ui/test/fluid.test.tsx": {
       "Free": 1,
@@ -2058,9 +2048,7 @@
       "Theme": 1
     },
     "packages/ui/test/radio-group.test.tsx": {
-      "原因": 1,
-      "举报": 2,
-      "排序": 1
+      "原因": 1
     },
     "packages/ui/test/reader.test.tsx": {
       "Back to text": 1,
@@ -2092,8 +2080,7 @@
       "空间设置": 2,
       "设置": 2,
       "账单": 4,
-      "项目": 1,
-      "搜索": 5
+      "项目": 1
     },
     "packages/ui/test/ssr.test.tsx": {
       "Email": 1,
@@ -2161,8 +2148,7 @@
       "Gallery": 1
     },
     "plugins/studio/src/web/gallery/gallery-ui.test.tsx": {
-      "Other": 2,
-      "举报": 1
+      "Other": 2
     },
     "plugins/studio/src/web/ui/studio-view.test.tsx": {
       "Image": 1,
@@ -2179,17 +2165,13 @@
       "Rejected": 1,
       "Removed": 1,
       "Review": 1,
-      "Second": 1,
-      "侵权": 2
+      "Second": 1
     },
     "plugins/studio/test/reports.integration.test.ts": {
       "Human verification failed": 1
     },
     "plugins/studio/test/works-delete.integration.test.ts": {
       "Published work": 1
-    },
-    "plugins/studio/test/works.integration.test.ts": {
-      "侵权": 2
     }
   }
 }

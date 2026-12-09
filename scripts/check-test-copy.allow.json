@@ -70,6 +70,46 @@
       "file": "apps/web/src/features/app-shell/announcement-banner.test.tsx",
       "text": "新",
       "reason": "测试用的公告正文（新旧两次读取的先后），与工具页徽标「新」碰巧相同，不是在断言界面文字"
+    },
+    {
+      "file": "packages/ui/test/dropdown.test.tsx",
+      "text": "排序",
+      "reason": "共享组件测试自带的无障碍标签，与后台中文「排序」碰巧相同，packages/ui 不读应用文案"
+    },
+    {
+      "file": "packages/ui/test/dropdown.test.tsx",
+      "text": "搜索",
+      "reason": "共享组件测试自带的搜索框占位与用例名，与后台中文「搜索」碰巧相同，packages/ui 不读应用文案"
+    },
+    {
+      "file": "packages/ui/test/radio-group.test.tsx",
+      "text": "举报",
+      "reason": "共享组件测试自带的表单无障碍标签，与后台中文「举报」碰巧相同，packages/ui 不读应用文案"
+    },
+    {
+      "file": "packages/ui/test/radio-group.test.tsx",
+      "text": "排序",
+      "reason": "共享组件测试自带的无障碍标签，与后台中文「排序」碰巧相同，packages/ui 不读应用文案"
+    },
+    {
+      "file": "packages/ui/test/sidebar.test.tsx",
+      "text": "搜索",
+      "reason": "共享组件测试自带的输入框无障碍标签，与后台中文「搜索」碰巧相同，packages/ui 不读应用文案"
+    },
+    {
+      "file": "plugins/studio/src/web/gallery/gallery-ui.test.tsx",
+      "text": "举报",
+      "reason": "测试分组标题（describe），与后台中文「举报」碰巧相同，不是在断言界面文字"
+    },
+    {
+      "file": "plugins/studio/test/publish.integration.test.ts",
+      "text": "侵权",
+      "reason": "测试写入的下架原因数据，与后台中文「侵权」碰巧相同，不是在断言界面文字"
+    },
+    {
+      "file": "plugins/studio/test/works.integration.test.ts",
+      "text": "侵权",
+      "reason": "测试写入的下架原因数据，与后台中文「侵权」碰巧相同，不是在断言界面文字"
     }
   ]
 }

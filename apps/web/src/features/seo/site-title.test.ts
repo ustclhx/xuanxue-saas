@@ -51,14 +51,14 @@ describe('页面标题带站名', () => {
   it('标题已含站名时不重复追加；韩语页面不使用英文站名', () => {
     expect(titleWithSite('About Arcanumber', 'en')).toBe('About Arcanumber')
     expect(titleWithSite('關於干支日', 'zh-Hant')).toBe('關於干支日')
-    expect(titleWithSite('사주궁합', 'ko')).toBe('사주궁합 | 간지데이')
-    expect(titleWithSite('사주궁합', 'ko')).not.toContain('Ganjiday')
+    expect(titleWithSite('테스트 페이지', 'ko')).toBe('테스트 페이지 | 간지데이')
+    expect(titleWithSite('테스트 페이지', 'ko')).not.toContain('Ganjiday')
   })
 
   it('认证页标题带站名', () => {
-    expect(titleOf(authPageHead('/login', 'zh-Hant', '登入'))).toBe('登入｜干支日')
-    expect(titleOf(authPageHead('/login', 'ko', '로그인'))).toBe('로그인 | 간지데이')
-    expect(titleOf(authPageHead('/login', 'en', 'Sign in'))).toBe('Sign in | Arcanumber')
+    expect(titleOf(authPageHead('/login', 'zh-Hant', '測試頁'))).toBe('測試頁｜干支日')
+    expect(titleOf(authPageHead('/login', 'ko', '테스트 로그인'))).toBe('테스트 로그인 | 간지데이')
+    expect(titleOf(authPageHead('/login', 'en', 'Test page'))).toBe('Test page | Arcanumber')
   })
 
   it('应用区、账户页、后台与分享页用当前站点的站名：语言不属于本站时改用本站第一个语言', () => {
@@ -66,9 +66,9 @@ describe('页面标题带站名', () => {
       { routeId: '__root__', loaderData: { site: { id, known } } },
     ]
     state.locale = 'zh-Hant'
-    expect(siteTitle('我的報告', matches('east'))).toBe('我的報告｜干支日')
+    expect(siteTitle('測試報告', matches('east'))).toBe('測試報告｜干支日')
     state.locale = 'ko'
-    expect(siteTitle('내 리포트', matches('east'))).toBe('내 리포트 | 간지데이')
+    expect(siteTitle('테스트 리포트', matches('east'))).toBe('테스트 리포트 | 간지데이')
     // 东方站应用区残留西方站语言的 Cookie：仍是东方站站名，不出现 Arcanumber
     state.locale = 'es'
     expect(siteTitle('Lecturas', matches('east'))).toBe('Lecturas｜干支日')
@@ -83,7 +83,7 @@ describe('页面标题带站名', () => {
     state.locale = 'ko'
     expect(siteTitle('Readings', matches('west'))).toBe('Readings | Arcanumber')
     // 未登记的 Host（预览环境）按语言取站名
-    expect(siteTitle('내 리포트', matches('west', false))).toBe('내 리포트 | 간지데이')
+    expect(siteTitle('테스트 리포트', matches('west', false))).toBe('테스트 리포트 | 간지데이')
     state.locale = 'en'
   })
 })
