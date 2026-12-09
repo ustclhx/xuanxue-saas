@@ -3,7 +3,8 @@
 // purgeDeletedUserAiContent、runHoldSweep 与 purgeDeletedPersonalWorkspaceShareCards 随后加入；
 // billing 的 runCreditExpiration、runSubscriptionReconciliation、clearResolvedRefundContacts，
 // 以及 runPendingCompensations、runAnnualGrants、runCreditReconciliation 随后加入；runPendingCaptures 与
-// 经 runBillingSchedule / runBillingJobGroup 运行整组任务须 mock @xuanxue/billing 的规则最后加入）。
+// 经 runBillingSchedule / runBillingJobGroup 运行整组任务须 mock @xuanxue/billing 的规则随后加入；集成测试经 jobs
+// 定时入口（worker.scheduled、runJobsSchedule）运行时组内改动数据的函数须换掉、activateCreditPackMappings 最后加入）。
 // 各包集成测试共用一个库，vitest 并行运行测试文件、turbo 并行运行多个包；不限范围的清理会处理
 // 其他用例刚准备好的数据，让双方断言偶发失败（本地 9 个 worker 时约 20%，CI 3 个 worker 时罕见）。
 // 本检查在 pnpm check 中静态扫描测试文件：下列函数的调用参数里必须字面出现对应的范围选项。
@@ -102,13 +103,11 @@ export function stripComments(text) {
 }
 
 const VI_MOCK = /\bvi\.(?:do)?[mM]ock\(/g
-/** vi.mock('@xuanxue/billing', 工厂) 里真正换掉的函数名：属性或方法定义，值不是原样透传的引用 */
-function billingOverrides(code) {
+/** 本文件各个 vi.mock 工厂里真正换掉的函数名：属性或方法定义，值不是原样透传的引用 */
+function mockOverrides(code) {
   const names = new Set()
   for (const match of code.matchAll(VI_MOCK)) {
     const args = argumentText(code, match.index + match[0].length - 1)
-    const specifier = /^\s*(['"])(.*?)\1/.exec(args)?.[2]
-    if (specifier !== BILLING_PACKAGE) continue
     for (const [, name] of args.matchAll(/[{,]\s*(?:async\s+)?(\w+)\s*[:(]/g)) {
       const passthrough = new RegExp(
         `[{,]\\s*${name}\\s*:\\s*(?:vi\\.fn\\(\\s*)?(?:[\\w$]+\\.)*${name}\\s*\\)?\\s*[,}]`,
@@ -135,7 +134,7 @@ function runnerProblems(text, { jobs, unitTest, lineOf, allowed }) {
       .map((match) => ({ name, match })),
   )
   if (!calls.length) return problems
-  const overrides = billingOverrides(code)
+  const overrides = mockOverrides(code)
   const literalIds = new Set([...code.matchAll(/(['"])([a-z_]+)\1/g)].map((m) => m[2]))
   for (const { name, match } of calls) {
     const line = lineOf(match.index)
@@ -164,6 +163,125 @@ function runnerProblems(text, { jobs, unitTest, lineOf, allowed }) {
           problems.push({ name, option: '', line, reason: 'runner-local-job', detail: job.id })
       } else if (!overrides.has(job.fn))
         problems.push({ name, option: '', line, reason: 'runner-unmocked', detail: job.fn })
+    }
+  }
+  return problems
+}
+
+/**
+ * jobs 的定时入口（worker.scheduled、runJobsSchedule）按触发器跑整组核心任务，组内清理都不传范围。
+ * 集成测试经入口运行时，组内每个会改动共用库数据的函数都须在本文件的 vi.mock 里换掉（替身，或包一层
+ * 再带范围调真实函数）。键为 bulk-job-registry.ts 的核心任务 id，billing 按触发器展开为 BILLING_JOBS。
+ * 新增核心任务时在这里登记（未登记的任务 id 会报错）。单元测试（*.unit.test）不接数据库，不检查。
+ */
+export const CORE_JOB_DATA_FUNCTIONS = {
+  'deletion-cleanup': ['retryDeletionCleanup'],
+  heartbeat: [],
+  billing: null,
+  'files-cleanup': ['cleanupFiles'],
+  'workspace-maintenance': [
+    'purgeDeletedPersonalWorkspaceShareCards',
+    'cleanupExpiredWorkspaces',
+    'purgeDeletedUserAiContent',
+  ],
+  'admin-confirmations-cleanup': ['cleanupAdminPendingActions'],
+  'metrics-daily': [],
+  'operations-heartbeat': [],
+  'paypal-unrecorded-scan': ['scanUnrecordedPayPalPayments'],
+}
+const JOBS_SOURCE = 'apps/jobs/src'
+
+/** 读出触发器常量、核心任务组与 reduced 档的合并触发器 */
+export function parseJobsSchedule(files) {
+  const constants = {}
+  const aliases = {}
+  for (const text of files) {
+    for (const [, name, value] of text.matchAll(/export const (\w+_CRON)\s*=\s*'([^']+)'/g))
+      constants[name] = value
+    for (const [, name, other] of text.matchAll(/export const (\w+_CRON)\s*=\s*(\w+_CRON)\b/g))
+      aliases[name] = other
+  }
+  for (const [name, other] of Object.entries(aliases)) constants[name] ??= constants[other]
+  const registry = files.find((text) => text.includes('export const CORE_TASK_GROUP_JOBS')) ?? ''
+  const block = registry.slice(registry.indexOf('export const CORE_TASK_GROUP_JOBS'))
+  const groups = {}
+  for (const [, cron, list] of block
+    .slice(0, block.indexOf('\n}'))
+    .matchAll(/'([^']+)':\s*\[([^\]]*)\]/g))
+    groups[cron] = [...list.matchAll(/'([^']+)'/g)].map((m) => m[1])
+  const handlers = files.find((text) => text.includes('export const CRON_TASK_GROUPS')) ?? ''
+  const merged = {}
+  for (const [, cron, list] of handlers.matchAll(/\[\s*'([^']+)'\s*,\s*\[([\w\s,]+)\]\s*\]/g))
+    merged[cron] = list
+      .split(',')
+      .map((name) => constants[name.trim()])
+      .filter(Boolean)
+  if (!Object.keys(groups).length) throw new Error('读不出 CORE_TASK_GROUP_JOBS')
+  return { constants, groups, merged }
+}
+
+function walkSources(dir) {
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name)
+    return statSync(path).isDirectory() ? walkSources(path) : name.endsWith('.ts') ? [path] : []
+  })
+}
+let scheduleCache
+function jobsSchedule() {
+  scheduleCache ??= parseJobsSchedule(
+    walkSources(join(ROOT, JOBS_SOURCE)).map((path) => readFileSync(path, 'utf8')),
+  )
+  return scheduleCache
+}
+
+const ENTRY_CALL = /\.scheduled\s*\(|\brunJobsSchedule\s*\(/g
+/** 集成测试经 jobs 定时入口运行时，逐个核对入口会跑的、会改动共用库数据的函数 */
+function entryProblems(text, { jobs, schedule, lineOf, allowed }) {
+  const code = stripComments(text)
+  const problems = []
+  const overrides = mockOverrides(code)
+  for (const match of code.matchAll(ENTRY_CALL)) {
+    const args = argumentText(code, match.index + match[0].length - 1)
+    const scheduled = match[0].startsWith('.')
+    if (scheduled && !args.includes('createScheduledController')) continue
+    const name = scheduled ? 'worker.scheduled' : 'runJobsSchedule'
+    const line = lineOf(match.index)
+    const allow = allowed(line)
+    if (allow === 'ok') continue
+    if (allow === 'no-reason') {
+      problems.push({ name, option: '', line, reason: 'allow-without-reason' })
+      continue
+    }
+    // 触发器参数：引号字面量（可含空格）或常量名
+    const token = (
+      scheduled
+        ? /\bcron\s*:\s*('[^']*'|"[^"]*"|[\w$.]+)/.exec(args)
+        : /^\s*('[^']*'|"[^"]*"|[\w$.]+)/.exec(args)
+    )?.[1]
+    const literal = /^(['"`])(.*)\1$/.exec(token ?? '')?.[2]
+    const value = literal ?? schedule.constants[token]
+    // 认不出的触发器按全部任务组核对；认得出但不在任何组里的触发器会被入口拒绝，不跑任务
+    const crons =
+      value === undefined
+        ? [...new Set([...Object.keys(schedule.groups), ...Object.values(schedule.merged).flat()])]
+        : (schedule.merged[value] ?? [value])
+    for (const cron of crons) {
+      for (const core of schedule.groups[cron] ?? []) {
+        if (!(core in CORE_JOB_DATA_FUNCTIONS)) {
+          problems.push({ name, option: '', line, reason: 'entry-unknown-job', detail: core })
+          continue
+        }
+        const listed = CORE_JOB_DATA_FUNCTIONS[core]
+        const touched = listed
+          ? listed.map((fn) => ({ fn }))
+          : jobs.filter((job) => schedule.constants[job.cron] === cron)
+        for (const job of touched) {
+          if (job.fromBilling === false)
+            problems.push({ name, option: '', line, reason: 'runner-local-job', detail: job.id })
+          else if (!overrides.has(job.fn))
+            problems.push({ name, option: '', line, reason: 'entry-unmocked', detail: job.fn })
+        }
+      }
     }
   }
   return problems
@@ -243,7 +361,10 @@ const ALLOW_WITH_REASON = /cleanup-scope: unscoped-ok\s+\S/
  * 返回 { name, option, line, reason }，reason 为 alias / unscoped / undefined-scope / reference /
  * allow-without-reason / production-scope。
  */
-export function findScopeProblems(text, { test = true, path = '', jobs = billingJobs() } = {}) {
+export function findScopeProblems(
+  text,
+  { test = true, path = '', jobs = billingJobs(), schedule = jobsSchedule() } = {},
+) {
   const lines = text.split('\n')
   const lineOf = (index) => text.slice(0, index).split('\n').length
   const problems = []
@@ -251,15 +372,9 @@ export function findScopeProblems(text, { test = true, path = '', jobs = billing
     const marker = [lines[line - 2] ?? '', lines[line - 1] ?? ''].find((l) => l.includes(ALLOW))
     return !marker ? 'missing' : ALLOW_WITH_REASON.test(marker) ? 'ok' : 'no-reason'
   }
-  if (test)
-    problems.push(
-      ...runnerProblems(text, {
-        jobs,
-        unitTest: /\.unit\.test\.[cm]?[jt]sx?$/.test(path),
-        lineOf,
-        allowed,
-      }),
-    )
+  const unitTest = /\.unit\.test\.[cm]?[jt]sx?$/.test(path)
+  if (test) problems.push(...runnerProblems(text, { jobs, unitTest, lineOf, allowed }))
+  if (test && !unitTest) problems.push(...entryProblems(text, { jobs, schedule, lineOf, allowed }))
   for (const { name, option } of SCOPED_CLEANUPS) {
     const push = (line, reason) => problems.push({ name, option, line, reason })
     if (test) {
@@ -303,9 +418,12 @@ export function checkCleanupScope(root = ROOT) {
       const file = relative(root, path)
       const text = readFileSync(path, 'utf8')
       if (
-        ![...SCOPED_CLEANUPS.map(({ name }) => name), ...BILLING_JOB_RUNNERS].some((name) =>
-          text.includes(name),
-        )
+        ![
+          ...SCOPED_CLEANUPS.map(({ name }) => name),
+          ...BILLING_JOB_RUNNERS,
+          'createScheduledController',
+          'runJobsSchedule',
+        ].some((name) => text.includes(name))
       )
         continue
       for (const problem of findScopeProblems(text, { test: isTestFile(file, text), path: file }))
@@ -330,6 +448,12 @@ const MESSAGES = {
   'runner-local-job': (p) =>
     `测试经 ${p.name} 运行的任务 ${p.detail} 在 jobs 内部实现，mock 不到也传不了范围，会处理共用测试库里别的用例的数据：` +
     `只在不接数据库的 *.unit.test 里经入口运行，集成测试用 runBillingJobGroup 只选被测任务`,
+  'entry-unmocked': (p) =>
+    `集成测试经 jobs 定时入口（${p.name}）运行的任务会调用 ${p.detail}，入口不传范围，会处理共用测试库里别的用例的数据：` +
+    `在本文件 vi.mock 里换掉它（替身，或包一层再带范围调真实函数；原样透传不算），` +
+    `或不经入口直接带范围调用被测函数（或在上一行注明 ${ALLOW} <原因>）`,
+  'entry-unknown-job': (p) =>
+    `核心任务 ${p.detail} 没有登记在 scripts/check-cleanup-scope.mjs 的 CORE_JOB_DATA_FUNCTIONS：写明它会改动共用库数据的函数（没有就写 []）`,
   'runner-unknown-jobs': (p) =>
     `测试调用 ${p.name} 时看不出跑哪些任务：在本文件按字符串写出任务 id（如 job.id === 'pending_captures'）`,
 }

@@ -8,6 +8,7 @@ import {
   findScopeProblems,
   isTestFile,
   parseBillingJobs,
+  parseJobsSchedule,
 } from './check-cleanup-scope.mjs'
 
 const ROOT = resolve(import.meta.dirname, '..')
@@ -527,6 +528,118 @@ test('积分包激活按 planIds 检查', () => {
     ),
     ['production-scope:2'],
   )
+})
+
+const SCHEDULE = parseJobsSchedule([
+  "export const HEARTBEAT_CRON = '*/5 * * * *'",
+  "export const BILLING_RETRY_CRON = '*/10 * * * *'\nexport const BILLING_DAILY_CRON = '0 4 * * *'",
+  "export const WORKSPACE_CLEANUP_CRON = '0 3 * * *'\nexport const METRICS_DAILY_CRON = WORKSPACE_CLEANUP_CRON",
+  [
+    'export const CORE_TASK_GROUP_JOBS = {',
+    "  '*/5 * * * *': ['deletion-cleanup', 'heartbeat'],",
+    "  '*/10 * * * *': ['billing', 'files-cleanup'],",
+    "  '0 3 * * *': [",
+    "    'workspace-maintenance',",
+    "    'metrics-daily',",
+    '  ],',
+    "  '0 4 * * *': ['billing', 'new-cleanup'],",
+    '}',
+  ].join('\n'),
+  [
+    'export const CRON_TASK_GROUPS = {',
+    "  reduced: new Map([['*/30 * * * *', [HEARTBEAT_CRON, BILLING_RETRY_CRON]]]),",
+    '}',
+  ].join('\n'),
+])
+const entry = (...source) =>
+  findScopeProblems(source.join('\n'), {
+    path: 'apps/jobs/test/x.test.ts',
+    jobs: JOBS,
+    schedule: SCHEDULE,
+  }).map((p) => `${p.reason}:${p.line}${p.detail ? `:${p.detail}` : ''}`)
+const scheduled = (cron) =>
+  `await worker.scheduled(createScheduledController({ cron: ${cron} }), env)`
+
+test('集成测试经 jobs 定时入口运行时，组内改动共用库数据的函数都须换掉', () => {
+  // 心跳组的删号清理没换掉；别名常量、字面触发器都能认出
+  assert.deepEqual(entry(scheduled('HEARTBEAT_CRON')), ['entry-unmocked:1:retryDeletionCleanup'])
+  assert.deepEqual(entry(scheduled('METRICS_DAILY_CRON')), [
+    'entry-unmocked:1:purgeDeletedPersonalWorkspaceShareCards',
+    'entry-unmocked:1:cleanupExpiredWorkspaces',
+    'entry-unmocked:1:purgeDeletedUserAiContent',
+  ])
+  // 十分钟组：计费任务按触发器展开，jobs 内部任务在集成测试里不许经入口运行
+  assert.deepEqual(entry(scheduled("'*/10 * * * *'")), [
+    'entry-unmocked:1:runHoldSweep',
+    'runner-local-job:1:delivery_recovery',
+    'entry-unmocked:1:runPendingCaptures',
+    'entry-unmocked:1:cleanupFiles',
+  ])
+  // reduced 档的合并触发器 = 心跳组 + 十分钟组；runJobsSchedule 同样检查
+  assert.equal(entry("await runJobsSchedule('*/30 * * * *', new Date(), env)").length, 5)
+  // 未登记的核心任务报错，要求登记
+  assert.deepEqual(entry(scheduled('BILLING_DAILY_CRON')), [
+    'entry-unmocked:1:runCreditReconciliation',
+    'entry-unknown-job:1:new-cleanup',
+  ])
+  // 不在任何组里的触发器会被入口拒绝，不跑任务
+  assert.deepEqual(entry(scheduled("'0 0 * * *'")), [])
+})
+
+test('定时入口：带范围包装或替身放行，原样透传、只写注释不算，单元测试不检查', () => {
+  const wrapped = [
+    "vi.mock('@xuanxue/auth', async (original) => {",
+    '  const actual = await original()',
+    '  return {',
+    '    ...actual,',
+    '    retryDeletionCleanup: (db, kv, options) =>',
+    '      actual.retryDeletionCleanup(db, kv, { ...options, manifestIds: ids }),',
+    '  }',
+    '})',
+  ]
+  assert.deepEqual(entry(...wrapped, scheduled('HEARTBEAT_CRON')), [])
+  assert.deepEqual(
+    entry(
+      "vi.mock('@xuanxue/auth', async (original) => {",
+      '  const actual = await original()',
+      '  return { ...actual, retryDeletionCleanup: actual.retryDeletionCleanup }',
+      '})',
+      "// vi.mock('@xuanxue/auth', () => ({ retryDeletionCleanup: vi.fn() }))",
+      scheduled('HEARTBEAT_CRON'),
+    ),
+    ['entry-unmocked:6:retryDeletionCleanup'],
+  )
+  assert.deepEqual(
+    entry(
+      '// cleanup-scope: unscoped-ok 去掉了数据库绑定，入口先返回',
+      scheduled('HEARTBEAT_CRON'),
+    ),
+    [],
+  )
+  assert.deepEqual(
+    findScopeProblems(scheduled('HEARTBEAT_CRON'), {
+      path: 'apps/jobs/test/x.unit.test.ts',
+      jobs: JOBS,
+      schedule: SCHEDULE,
+    }),
+    [],
+  )
+})
+
+test('从 jobs 源码读出触发器常量与核心任务组', () => {
+  const sources = [
+    'apps/jobs/src/bulk-job-registry.ts',
+    'apps/jobs/src/handlers.ts',
+    'apps/jobs/src/billing.ts',
+    'apps/jobs/src/cron/heartbeat.ts',
+    'apps/jobs/src/cron/workspace-cleanup.ts',
+    'apps/jobs/src/cron/metrics-daily.ts',
+    'apps/jobs/src/cron/paypal-unrecorded.ts',
+  ].map((path) => readFileSync(join(ROOT, path), 'utf8'))
+  const schedule = parseJobsSchedule(sources)
+  assert.equal(schedule.constants.METRICS_DAILY_CRON, '0 3 * * *')
+  assert.deepEqual(schedule.groups['*/10 * * * *'], ['billing', 'files-cleanup'])
+  assert.deepEqual(schedule.merged['*/30 * * * *'], ['*/5 * * * *', '*/10 * * * *'])
 })
 
 test('仓库当前两个方向都没有问题', () => {
