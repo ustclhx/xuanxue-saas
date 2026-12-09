@@ -6,6 +6,7 @@ import {
   findServerOnlyModules,
   isBundlerRuntime,
   isForwardOnly,
+  isStringConstant,
   sourcePackages,
 } from './check-client-server-only.mjs'
 
@@ -91,6 +92,28 @@ describe('客户端包不得打包服务端依赖', () => {
       { file: join('assets', 'other-runtime-D4.js'), reason: 'missing-sourcemap' },
       { file: join('assets', 'rolldown-runtime-B2.js'), reason: 'missing-sourcemap' },
       { file: join('assets', 'rolldown-runtime-C3.js'), reason: 'missing-sourcemap' },
+    ])
+  })
+
+  it('项目：只放行来源为空的纯字符串常量块（?raw 文本）；带插值、引入或其他语句时照常报出', () => {
+    dir = mkdtempSync(join(tmpdir(), 'client-server-only-'))
+    const raw = 'var e=`## 标题\n\n正文 \\` 与 $5、\\${x}`;export{e as default};'
+    const emptyMap: string[] = []
+    script('assets/sample-A1.js', raw, emptyMap)
+    script(
+      'assets/sample-B2.js',
+      'var e=`${Buffer.allocUnsafe(1)}`;export{e as default};',
+      emptyMap,
+    )
+    script('assets/sample-C3.js', `import"./pg-1.js";${raw}`, emptyMap)
+    script('assets/sample-D4.js', 'var e="a";Buffer.allocUnsafe(1);export{e as default};', emptyMap)
+    expect(isStringConstant(raw)).toBe(true)
+    expect(isStringConstant(`var e="a\\"b";export{e as default}`)).toBe(true)
+    expect(isStringConstant('var e="a";export{f as default};')).toBe(false)
+    expect(findServerOnlyModules(dir)).toEqual([
+      { file: join('assets', 'sample-B2.js'), reason: 'invalid-sourcemap' },
+      { file: join('assets', 'sample-C3.js'), reason: 'invalid-sourcemap' },
+      { file: join('assets', 'sample-D4.js'), reason: 'invalid-sourcemap' },
     ])
   })
 

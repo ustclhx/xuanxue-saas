@@ -51,6 +51,8 @@ export const COPY: YearlyToolCopy = {
     approximate:
       '未填出生时辰。命盘只列年、月、日三柱，起运时间按出生地当天中午估算，结果为近似值。',
     unlockLead: '详批会结合你的命盘解释五行、十神与大运，并含「流年逐年」章节。',
+    unlockLeadAnnual:
+      '2027 年度详批把八字流年、十二流月和紫微流年放在一起看，逐月写出这一年的节奏与行动建议；未填出生时辰时不含紫微部分。',
     ziweiTitle: '2027 紫微流年',
     ziweiLead: '流年命宫落在本命的{palace}。',
     ziweiDecade: '这一年走在{decade}大限。',
@@ -122,4 +124,12 @@ export const COPY: YearlyToolCopy = {
     },
   ],
   linksTitle: '相关',
+  sample: {
+    show: '查看完整示例报告',
+    hide: '收起示例报告',
+    title: '2027 年度详批示例',
+    notice: '以下示例由虚构命盘（1990 年 5 月 15 日 10:30 生于台北，男）生成，不是你的命盘结果。',
+    loading: '正在加载示例报告…',
+    failed: '示例报告加载失败，请稍后再试。',
+  },
 }

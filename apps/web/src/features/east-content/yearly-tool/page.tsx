@@ -14,6 +14,7 @@ import { EastEnArticle, eastEnFaq } from '../../east-en/article.tsx'
 import { ProfileBar } from '../../profiles/profile-bar.tsx'
 import { ReadingUnlock } from '../../readings/unlock-card.tsx'
 import { birthUnlock } from '../../readings/unlock-requests.ts'
+import { useAnnualUnlockKind } from '../../readings/use-annual-unlock-kind.ts'
 import { BirthFields } from '../../tools/bazi/birth-fields.tsx'
 import { KO_TRUE_SOLAR_DEFAULT, toShareInput } from '../../tools/bazi/birth-form-state.ts'
 import {
@@ -46,6 +47,7 @@ import { toolHref } from '../../tools/tool-href.ts'
 import type { ToolLink } from '../../tools/tool-links.tsx'
 import { ToolPage } from '../../tools/tool-page.tsx'
 import { ZODIAC_HUB_PATHS, ZODIAC_HUB_TITLES } from '../zodiac/paths.ts'
+import { AnnualSample, annualSampleLoader } from './annual-sample.tsx'
 import { fill, type YearlyToolCopy } from './copy/types.ts'
 import { natalRelations, pickKeyMonth } from './key-month.ts'
 import { YEARLY_TOOL_YEAR, type YearlyToolLocale } from './paths.ts'
@@ -137,6 +139,9 @@ export function YearlyToolPage({
   })
   usePrefetch(loadBazi)
   const done = tool.state.status === 'done'
+  // 解锁卡挂年度详批还是终身详批由服务端判定（design 决策 4）；读取中不渲染，免得先出终身详批再换
+  const kind = useAnnualUnlockKind()
+  const sample = kind === 'annual-east' ? annualSampleLoader(locale) : null
   return (
     <ToolPage
       tool="yearly-tool"
@@ -205,15 +210,18 @@ export function YearlyToolPage({
     >
       {/* 详批入口在免费结果之后（spec「详批入口」）：结果出现后才带请求，免费结果不被遮挡 */}
       <ReadingSlots tool="yearly-tool">
-        {done && (
+        {done && kind && (
           <p data-testid="yearly-unlock-lead" className="m-0 max-w-180 text-body text-ink-muted">
-            {copy.result.unlockLead}
+            {kind === 'annual-east' ? copy.result.unlockLeadAnnual : copy.result.unlockLead}
           </p>
         )}
-        <ReadingUnlock
-          kind={locale === 'ko' ? 'saju-full' : 'bazi-full'}
-          request={done ? birthUnlock(tool.submitted ?? tool.values) : null}
-        />
+        {kind && (
+          <ReadingUnlock
+            kind={kind}
+            request={done ? birthUnlock(tool.submitted ?? tool.values) : null}
+          />
+        )}
+        {done && sample && <AnnualSample load={sample} copy={copy.sample} />}
       </ReadingSlots>
     </ToolPage>
   )
