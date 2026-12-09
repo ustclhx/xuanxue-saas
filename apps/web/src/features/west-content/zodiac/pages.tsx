@@ -11,6 +11,7 @@ import {
   SeriesNav,
 } from '@xuanxue/ui'
 import { FactTable, PageWidth } from '@xuanxue/ui/project'
+import { ZODIAC_GLYPHS } from '@xuanxue/ui/text-glyph'
 import { type ReactNode, useId, useMemo, useState } from 'react'
 import { MarketingShell } from '../../marketing/marketing-shell.tsx'
 import { RichContent } from '../../marketing/rich-content.tsx'
@@ -134,7 +135,7 @@ function Glyph({ sign, small = false }: { sign: SignFact; small?: boolean }) {
         small ? 'size-16 text-title' : 'size-24 text-display',
       )}
     >
-      {sign.glyph}
+      {ZODIAC_GLYPHS[sign.index]}
     </span>
   )
 }
@@ -187,7 +188,7 @@ export function HubPage({ page }: { page: WesternZodiacPageData }) {
               cell: (sign) => (
                 <span className="inline-flex items-center gap-2">
                   <span aria-hidden="true" className="font-heading text-mark">
-                    {sign.glyph}
+                    {ZODIAC_GLYPHS[sign.index]}
                   </span>
                   <a href={href(signPath(sign.key))} className={inlineLink}>
                     {signName(sign.key)}
@@ -336,7 +337,7 @@ export function SignPage({ page }: { page: WesternZodiacPageData }) {
                     title={item.label}
                     description={
                       other
-                        ? `${other.glyph} ${ELEMENT_LABEL[other.element]} · ${MODALITY_LABEL[other.modality]}`
+                        ? `${ZODIAC_GLYPHS[other.index]} ${ELEMENT_LABEL[other.element]} · ${MODALITY_LABEL[other.modality]}`
                         : undefined
                     }
                     className="w-full"

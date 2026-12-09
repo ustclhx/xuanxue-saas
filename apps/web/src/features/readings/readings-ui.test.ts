@@ -134,4 +134,11 @@ describe('白名单 Markdown', () => {
       { type: 'paragraph', text: '<img src=x onerror=alert(1)> [link](javascript:alert(1))' },
     ])
   })
+
+  it('报告正文里的星座符号补上 U+FE0E，按文字样式显示', () => {
+    expect(parseMarkdown('## \u264C\n\n\u2648 \u2640')).toEqual([
+      { type: 'heading', level: 2, text: '\u264C\uFE0E' },
+      { type: 'paragraph', text: '\u2648\uFE0E \u2640\uFE0E' },
+    ])
+  })
 })

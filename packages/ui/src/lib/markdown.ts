@@ -6,6 +6,7 @@ import type { Options } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import remarkParse from 'remark-parse'
 import { unified } from 'unified'
+import { textGlyphs } from '../text-glyph.ts'
 
 export interface ReaderHeading {
   /** 标题元素的 id，也是目录链接的锚点 */
@@ -88,7 +89,7 @@ export const MARKDOWN_SAFE_OPTIONS = {
   skipHtml: true,
   allowedElements: MARKDOWN_ALLOWED_ELEMENTS,
   unwrapDisallowed: true,
-  remarkPlugins: [remarkGfm],
+  remarkPlugins: [remarkGfm, remarkTextGlyphs],
   urlTransform: safeMarkdownUrl,
 } as const satisfies Options
 
@@ -102,6 +103,17 @@ export function isAllowedImage(src: string, policy: MarkdownImagePolicy): boolea
   if (!src || policy === 'none') return false
   if (policy === 'all') return true
   return !SCHEME.test(src) && !src.startsWith('//')
+}
+
+/** 正文文字里的星座符号补上文字样式选择符（见 text-glyph.ts），代码块与行内代码保持原样 */
+function remarkTextGlyphs() {
+  return (tree: MdastNodes) => {
+    function walk(node: MdastNodes) {
+      if (node.type === 'text') node.value = textGlyphs(node.value)
+      else if ('children' in node) for (const child of node.children) walk(child as MdastNodes)
+    }
+    walk(tree)
+  }
 }
 
 function textOf(node: MdastNodes): string {
@@ -140,7 +152,7 @@ export function extractHeadingSlots(markdown: string): ReaderHeading[] {
     if (node.type === 'footnoteDefinition') return
     if (node.type === 'heading') {
       if (node.depth === 2 || node.depth === 3) {
-        const text = textOf(node).trim()
+        const text = textGlyphs(textOf(node).trim())
         const base = slugify(text)
         let id = base
         for (let n = 2; used.has(id); n += 1) id = `${base}-${n}`
@@ -174,7 +186,7 @@ export function rehypeHeadingIds(slots: readonly ReaderHeading[], title?: string
       if (
         node?.type === 'element' &&
         node.tagName === 'h1' &&
-        hastText(node).trim() === title.trim()
+        hastText(node).trim() === textGlyphs(title.trim())
       ) {
         tree.children.splice(first, 1)
       }
