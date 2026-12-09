@@ -15,21 +15,6 @@
       "file": "packages/auth/test/session-cache-guard.test.ts",
       "text": "Date",
       "reason": "vi.useFakeTimers 要伪造的全局对象名，不是界面文字（项目某语言有文案值恰好是 Date）"
-    },
-    {
-      "file": "apps/web/src/features/east-content/yearly-tool/yearly-tool.test.tsx",
-      "text": "四柱推命",
-      "reason": "2026-12-09 核实的搜索主词（annual-report-2027 design 决策 4 主词表），断言 Title 带上这些搜索词，不是断言界面文字"
-    },
-    {
-      "file": "apps/web/src/features/east-content/yearly-tool/yearly-tool.test.tsx",
-      "text": "無料",
-      "reason": "2026-12-09 核实的搜索主词（annual-report-2027 design 决策 4 主词表），断言 Title 带上这些搜索词，不是断言界面文字"
-    },
-    {
-      "file": "apps/web/src/features/east-content/yearly-tool/yearly-tool.test.tsx",
-      "text": "紫微",
-      "reason": "2026-12-09 核实的搜索主词（annual-report-2027 design 决策 4 主词表），断言 Title 带上这些搜索词，不是断言界面文字"
     }
   ]
 }

@@ -7,7 +7,7 @@ import type {
   MonthlyMonth,
   Stem,
 } from '@xuanxue/bazi'
-import type { Mutagen, ZiweiYear } from '@xuanxue/bazi/ziwei'
+import type { Mutagen, PalaceKey, ZiweiYear } from '@xuanxue/bazi/ziwei'
 import { FactTable } from '@xuanxue/ui/project'
 import { m } from '../../../paraglide/messages.js'
 import { EastEnArticle, eastEnFaq } from '../../east-en/article.tsx'
@@ -433,7 +433,7 @@ export function YearlyResult({
           <p className="m-0 text-body text-ink-muted">{favor}</p>
         </ResultBlock>
       </div>
-      <ZiweiBlock ziwei={result.ziwei} copy={copy} />
+      <ZiweiBlock ziwei={result.ziwei} locale={locale} copy={copy} />
       {result.keyMonth && (
         <KeyMonthBlock
           month={result.keyMonth}
@@ -453,7 +453,15 @@ const MUTAGEN_ORDER: readonly Mutagen[] = ['lu', 'quan', 'ke', 'ji']
  * 紫微流年块（annual-report-2027 决策 4、spec「没有时辰」）：流年命宫落入的本命宫位、所在大限，
  * 以及丁年四化各星在本命盘的宫位。没填时辰不排紫微，只提示补时辰。
  */
-function ZiweiBlock({ ziwei, copy }: { ziwei: ZiweiYear | null; copy: YearlyToolCopy }) {
+function ZiweiBlock({
+  ziwei,
+  locale,
+  copy,
+}: {
+  ziwei: ZiweiYear | null
+  locale: YearlyToolLocale
+  copy: YearlyToolCopy
+}) {
   const text = copy.result
   if (!ziwei)
     return (
@@ -466,6 +474,8 @@ function ZiweiBlock({ ziwei, copy }: { ziwei: ZiweiYear | null; copy: YearlyTool
       </p>
     )
   const terms = copy.ziweiTerms
+  const cjk = locale !== 'ko' && locale !== 'en'
+  const decadePalace = (ziwei.decadePalace as PalaceKey | undefined) ?? null
   const palace = (key: ZiweiYear['soulPalace']) => terms?.palaces?.[key] ?? PALACE_LABEL[key]()
   const star = (key: string) =>
     terms?.stars?.[key as keyof NonNullable<typeof terms.stars>] ?? label(STAR_LABEL, key)
@@ -481,10 +491,12 @@ function ZiweiBlock({ ziwei, copy }: { ziwei: ZiweiYear | null; copy: YearlyTool
       id="ziwei-year"
       index={7}
       title={text.ziweiTitle}
-      description={fill(text.ziweiLead, {
-        palace: palace(ziwei.soulPalace),
-        decade: palace(ziwei.decadePalace),
-      })}
+      description={[
+        fill(text.ziweiLead, { palace: palace(ziwei.soulPalace) }),
+        // 年龄超出命盘大限范围时（如 1900 年生）引擎给不出大限宫位，省略这一句
+        ...(decadePalace ? [fill(text.ziweiDecade, { decade: palace(decadePalace) })] : []),
+        text.ziweiTable,
+      ].join(cjk ? '' : ' ')}
     >
       <FactTable
         caption={text.ziweiTitle}
@@ -502,13 +514,23 @@ function ZiweiBlock({ ziwei, copy }: { ziwei: ZiweiYear | null; copy: YearlyTool
   )
 }
 
-/** 节的时刻按北京时间取公历日期（与流月的 gregorianMonth 同一口径），按页面语言写出「3月6日」「March 6」 */
-function monthDate(startsAt: string, locale: YearlyToolLocale) {
+const MONTH_TIME_ZONE = 'Asia/Shanghai'
+
+/**
+ * 节的时刻按北京时间取公历日期（与流月的 gregorianMonth 同一口径），按页面语言写出「3月6日」「March 6」。
+ * 流年最后一个月（丑月）在次年 1 月交节，落在次年时写出完整年份，免得读成 2027 年 1 月。
+ */
+export function monthDate(startsAt: string, locale: YearlyToolLocale) {
+  const date = new Date(startsAt)
+  const year = Number(
+    new Intl.DateTimeFormat('en', { year: 'numeric', timeZone: MONTH_TIME_ZONE }).format(date),
+  )
   return new Intl.DateTimeFormat(locale, {
+    ...(year !== YEARLY_TOOL_YEAR && { year: 'numeric' }),
     month: 'long',
     day: 'numeric',
-    timeZone: 'Asia/Shanghai',
-  }).format(new Date(startsAt))
+    timeZone: MONTH_TIME_ZONE,
+  }).format(date)
 }
 
 /** 关键月预告：只给一个月的起始日期、干支和与本命各柱的关系，其余月份不在免费区展开 */

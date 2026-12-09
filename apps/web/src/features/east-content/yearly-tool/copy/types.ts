@@ -55,12 +55,19 @@ export interface YearlyToolCopy {
     readonly unlockLead: string
     /** 紫微流年块（annual-report-2027 决策 4）：需要时辰 */
     readonly ziweiTitle: string
-    /** `{palace}` 为流年命宫落入的本命宫位，`{decade}` 为所在大限的本命宫位 */
+    /** `{palace}` 为流年命宫落入的本命宫位 */
     readonly ziweiLead: string
+    /** `{decade}` 为所在大限的本命宫位；年龄超出命盘大限范围时引擎给不出大限，这一句省略 */
+    readonly ziweiDecade: string
+    /** 四化表的说明 */
+    readonly ziweiTable: string
     readonly ziweiCols: readonly [string, string, string]
     /** 没填时辰时代替紫微流年块的提示 */
     readonly ziweiNeedsHour: string
-    /** 关键月预告：`{date}` 为起始节的日期，`{gz}` 为月干支，`{relations}` 为与本命各柱的关系 */
+    /**
+     * 关键月预告：`{date}` 为起始节的日期（落在次年时带年份），`{gz}` 为月干支，`{relations}` 为与本命各柱的关系。
+     * 流年按立春算，十二个月的最后一个在次年 1 月，所以文案说「丁未流年」而不说「2027 年」。
+     */
     readonly keyMonthTitle: string
     readonly keyMonthText: string
     /** 关系列表的一项：`{pillar}` 柱名，`{type}` 关系名 */

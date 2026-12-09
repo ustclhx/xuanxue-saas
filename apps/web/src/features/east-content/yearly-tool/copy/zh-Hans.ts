@@ -5,7 +5,7 @@ export const COPY: YearlyToolCopy = {
   seo: {
     title: '2027运势免费查询：2027流年八字十神与合冲',
     description:
-      '免费查2027运势。输入出生信息排出八字，查看丁未年的十神、与本命各柱及大运的合冲刑、太岁和五行喜忌；填出生时辰还能看紫微流年命宫与丁年四化。不知道时辰也能先用三柱试算。',
+      '2027运势免费查询。输入出生信息排出八字，查看丁未年的十神、与本命各柱及大运的合冲刑、太岁和五行喜忌；填出生时辰还能看紫微流年命宫与丁年四化。不知道时辰也能先用三柱试算。',
   },
   crumb: '2027流年',
   h1: '2027运势：丁未流年与你的八字',
@@ -52,13 +52,14 @@ export const COPY: YearlyToolCopy = {
       '未填出生时辰。命盘只列年、月、日三柱，起运时间按出生地当天中午估算，结果为近似值。',
     unlockLead: '详批会结合你的命盘解释五行、十神与大运，并含「流年逐年」章节。',
     ziweiTitle: '2027 紫微流年',
-    ziweiLead:
-      '流年命宫落在本命的{palace}，这一年走在{decade}大限。下表是丁年四化各自落在你本命盘的哪一宫。',
+    ziweiLead: '流年命宫落在本命的{palace}。',
+    ziweiDecade: '这一年走在{decade}大限。',
+    ziweiTable: '下表是丁年四化各自落在你本命盘的哪一宫。',
     ziweiCols: ['四化', '星曜', '本命宫位'],
     ziweiNeedsHour:
       '紫微流年需要出生时辰才能起命盘。补上时辰再查一次，就能看到 2027 流年命宫和丁年四化落在哪一宫。',
     keyMonthTitle: '关键月份',
-    keyMonthText: '2027 年和你的命盘牵动最多的，是{date}交节起的{gz}月：{relations}。',
+    keyMonthText: '丁未流年里和你的命盘牵动最多的，是{date}交节起的{gz}月：{relations}。',
     keyMonthRelation: '与{pillar}{type}',
   },
   ziweiTerms: {

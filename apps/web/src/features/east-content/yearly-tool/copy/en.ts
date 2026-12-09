@@ -8,7 +8,7 @@ export const COPY: YearlyToolCopy = {
   seo: {
     title: '2027 Chinese Horoscope by Birth Chart: Free BaZi 2027',
     description:
-      'Free 2027 Chinese horoscope from your full BaZi chart, not just your zodiac sign. Compare the Ding Wei Fire Goat year with your Four Pillars and luck pillar, and add your birth time for your Zi Wei annual chart.',
+      '2027 Chinese Horoscope from your full BaZi chart, not just your zodiac sign. Compare the Ding Wei Fire Goat year with your Four Pillars and luck pillar for free, and add your birth time for your Zi Wei annual chart.',
   },
   crumb: 'BaZi 2027',
   h1: '2027 Chinese Horoscope: Your BaZi Chart in the Fire Goat Year',
@@ -63,14 +63,16 @@ export const COPY: YearlyToolCopy = {
     unlockLead:
       'The full reading explains your birth chart and luck pillars and includes a year-by-year chapter.',
     ziweiTitle: '2027 Zi Wei annual chart',
-    ziweiLead:
-      'Your 2027 annual Life palace falls in your natal {palace} palace, during the 10-year cycle of your {decade} palace. The table shows where the 2027 Four Transformations (from the Ding stem) land in your natal chart.',
+    ziweiLead: 'Your 2027 annual Life palace falls in your natal {palace} palace.',
+    ziweiDecade: 'This year is in the 10-year cycle of your {decade} palace.',
+    ziweiTable:
+      'The table shows where the 2027 Four Transformations (from the Ding stem) land in your natal chart.',
     ziweiCols: ['Transformation', 'Star', 'Natal palace'],
     ziweiNeedsHour:
       'The Zi Wei annual chart needs your birth time. Add it and calculate again to see your 2027 annual Life palace and where the four transformations land.',
-    keyMonthTitle: 'Key month in 2027',
+    keyMonthTitle: 'Key month of the Fire Goat year',
     keyMonthText:
-      'In 2027, the month that connects most with your chart is the {gz} month, starting {date}: {relations}.',
+      'In the Ding Wei (Fire Goat) year, the month that connects most with your chart is the {gz} month, starting {date}: {relations}.',
     keyMonthRelation: '{type} with your {pillar}',
   },
   article: {

@@ -60,14 +60,15 @@ export const COPY: YearlyToolCopy = {
     unlockLead:
       '사주 상세 풀이에서는 원국과 대운을 설명하고, ‘연도별 세운’ 항목에서 해마다의 흐름을 살펴봅니다.',
     ziweiTitle: '2027 자미두수 유년',
-    ziweiLead:
-      '유년 명궁은 본명 {palace}에 들고, 2027년은 {decade} 대한에 속합니다. 아래 표는 정미년(丁未年) 사화가 내 명반의 어느 궁에 드는지 보여 드립니다.',
+    ziweiLead: '유년 명궁은 본명 {palace}에 듭니다.',
+    ziweiDecade: '2027년은 {decade} 대한에 속합니다.',
+    ziweiTable: '아래 표는 정미년(丁未年) 사화가 내 명반의 어느 궁에 드는지 보여 드립니다.',
     ziweiCols: ['사화', '별', '본명 궁'],
     ziweiNeedsHour:
       '자미두수 유년은 출생 시간이 있어야 명반을 세울 수 있습니다. 출생 시간을 입력하고 다시 계산하시면 2027년 유년 명궁과 사화가 드는 궁을 확인하실 수 있습니다.',
     keyMonthTitle: '주목할 달',
     keyMonthText:
-      '2027년에 원국과 가장 많이 맞물리는 달은 {date} 절입부터 시작하는 {gz}월입니다({relations}).',
+      '정미년 세운에서 원국과 가장 많이 맞물리는 달은 {date} 절입부터 시작하는 {gz}월입니다({relations}).',
     keyMonthRelation: '{pillar}와 {type}',
   },
   ziweiTerms: {

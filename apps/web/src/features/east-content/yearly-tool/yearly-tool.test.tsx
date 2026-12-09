@@ -16,12 +16,17 @@ import { eastContentRouteOf } from '../routes.ts'
 import { COPY as EN } from './copy/en.ts'
 import { COPY as JA } from './copy/ja.ts'
 import { COPY as KO } from './copy/ko.ts'
-import type { YearlyToolCopy } from './copy/types.ts'
+import { fill, type YearlyToolCopy } from './copy/types.ts'
 import { COPY as HANS } from './copy/zh-Hans.ts'
 import { COPY as HANT } from './copy/zh-Hant.ts'
 import { natalRelations, pickKeyMonth } from './key-month.ts'
-import { YearlyResult, YearlyToolPage, type YearlyToolResult } from './page.tsx'
-import { YEARLY_TOOL_LOCALES, YEARLY_TOOL_PATHS, type YearlyToolLocale } from './paths.ts'
+import { monthDate, YearlyResult, YearlyToolPage, type YearlyToolResult } from './page.tsx'
+import {
+  YEARLY_TOOL_KEYWORDS,
+  YEARLY_TOOL_LOCALES,
+  YEARLY_TOOL_PATHS,
+  type YearlyToolLocale,
+} from './paths.ts'
 import { loadYearlyToolCopy, yearlyToolHead } from './route-data.tsx'
 
 const runtime = vi.hoisted(() => ({ locale: 'zh-Hans' }))
@@ -171,23 +176,26 @@ describe('个人 2027 流年工具：地址与注册表', () => {
     expect(database.calls).toBe(0)
   })
 
-  it('Title 以本语言核实过的主词开头，H1 含主词与干支（annual-report-2027 决策 4）', async () => {
-    // 2026-12-09 核实的主词与需要同时出现在 Title 里的次要词
-    const keywords: Record<YearlyToolLocale, { lead: string; also: readonly string[] }> = {
-      'zh-Hant': { lead: '2027運勢', also: ['2027流年', '八字', '紫微'] },
-      'zh-Hans': { lead: '2027运势', also: ['2027流年'] },
-      ko: { lead: '2027 운세', also: ['2027 사주', '신년운세'] },
-      ja: { lead: '2027年', also: ['運勢', '四柱推命', '無料'] },
-      en: { lead: '2027 Chinese Horoscope', also: ['BaZi 2027'] },
-    }
+  it('Title、H1、描述以本语言核实过的主词开头，页面输出与文案一致（annual-report-2027 决策 4）', async () => {
     for (const locale of YEARLY_TOOL_LOCALES) {
       const copy = await loadYearlyToolCopy(locale)
       expect(copy).toBe(COPIES[locale])
-      const { lead, also } = keywords[locale]
+      const { lead, also } = YEARLY_TOOL_KEYWORDS[locale]
       expect(copy.seo.title.startsWith(lead)).toBe(true)
       for (const word of also) expect(copy.seo.title).toContain(word)
       expect(copy.h1.startsWith(lead)).toBe(true)
-      expect(yearlyToolHead({ locale, copy }).meta[0]?.title).toContain(copy.seo.title)
+      expect(copy.seo.description.startsWith(lead)).toBe(true)
+      // 最终页面：head 的 title 与 description、渲染出的 H1
+      const head = yearlyToolHead({ locale, copy })
+      expect(head.meta[0]?.title?.startsWith(lead)).toBe(true)
+      expect(head.meta).toContainEqual(
+        expect.objectContaining({ name: 'description', content: copy.seo.description }),
+      )
+      runtime.locale = locale
+      birthTool.state = { status: 'idle' }
+      const html = render(<YearlyToolPage locale={locale} copy={copy} />)
+      const h1 = text(html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/)?.[1] ?? '').trim()
+      expect(h1).toBe(copy.h1)
     }
     expect(HANS.h1).toContain('丁未')
     expect(HANT.h1).toContain('丁未')
@@ -258,6 +266,49 @@ describe('个人 2027 流年工具：结果', () => {
     expect(html.match(/data-testid="yearly-key-month"/g)).toHaveLength(1)
     const plain = text(html.slice(html.indexOf('id="key-month"')))
     expect(plain).toContain(`${key.gregorianMonth}月`)
+  })
+
+  it('关键月落在次年 1 月（东京男 1990-08-01 10:30 的癸丑月）时写出完整年份', () => {
+    runtime.locale = 'ja'
+    const result = compute({
+      ...birth({ hour: 10, minute: 30 }),
+      month: 8,
+      day: 1,
+      location: { city: 'tokyo' },
+    })
+    const key = result.keyMonth
+    if (!key) throw new Error('缺少关键月')
+    expect([key.stem, key.branch, key.gregorianMonth]).toEqual(['gui', 'chou', 1])
+    const date = monthDate(key.startsAt, 'ja')
+    expect(date.startsWith('2028')).toBe(true)
+    const html = text(render(<YearlyResult result={result} locale="ja" copy={JA} share={{}} />))
+    expect(html).toContain(date)
+    // 流年内的月份不带年份
+    expect(monthDate('2027-03-05T20:00:00.000Z', 'ja').startsWith('2027')).toBe(false)
+  })
+
+  it('紫微大限缺失（东京男 1900-01-01 10:30）时省略大限一句，流年命宫、四化与八字结果照常', () => {
+    runtime.locale = 'ja'
+    const input: BirthInput = {
+      ...birth({ hour: 10, minute: 30 }),
+      year: 1900,
+      month: 1,
+      day: 1,
+      location: { city: 'tokyo' },
+    }
+    const result = compute(input)
+    const ziwei = result.ziwei
+    if (!ziwei) throw new Error('缺少紫微流年')
+    // 129 虚岁超出命盘十二个大限，引擎给不出大限宫位
+    expect(ziwei.decadePalace).toBeUndefined()
+    const html = render(<YearlyResult result={result} locale="ja" copy={JA} share={{}} />)
+    expect(html).toContain('id="ziwei-year"')
+    expect(html).toContain('id="ten-gods"')
+    const plain = text(html)
+    expect(plain).toContain(fill(JA.result.ziweiLead, { palace: m.bazi_ziwei_palace_siblings() }))
+    expect(plain).toContain(JA.result.ziweiTable)
+    expect(plain).not.toContain(JA.result.ziweiDecade.slice(0, 4))
+    expect(plain).toContain(m.bazi_ziwei_mutagen_ji())
   })
 
   it('紫微流年块：韩语用本页的宫名星名，其他语言用共用文案', () => {
