@@ -21,14 +21,14 @@
 ```
 [2027] 丁未年 · 2 月 4 日立春起          丁未
 2027 流年運勢報告                        ─────────────────────────
-八字與紫微雙盤，逐月看這一年。            壬 癸 甲 乙 丙 丁 戊 己 庚 辛 壬 癸
+八字與紫微雙盤看這一年。            壬 癸 甲 乙 丙 丁 戊 己 庚 辛 壬 癸
 (免費看我的 2027 流年)  2027 生肖運勢 →  寅 卯 辰 巳 午 未 申 酉 戌 亥 子 丑
                                          2月 3月 …            12月 1月
 ```
 
 | 部分 | 取值 |
 |---|---|
-| 容器 | 在 `PageWidth` 内；`bg-inverse text-on-inverse rounded-object`；内边距手机 `p-6`、≥640 `p-8`；≥1024 两栏 `grid-cols-12`，文字 7 份、图形 5 份，栏距 `gap-12`；以下单栏，`gap-6`，文字在上图形在下 |
+| 容器 | 在 `PageWidth` 内；`bg-inverse text-on-inverse rounded-object`；内边距手机 `p-6`、≥640 `p-8`；≥1024 两栏 `grid-cols-12`，文字 7 份、图形 5 份（日语两栏各 6 份：系统日文字体数字偏宽，5 份时两位数月份贴在一起），栏距 `gap-12`；以下单栏，`gap-6`，文字在上图形在下 |
 | 区块 | `<section id="annual" aria-labelledby>`，标题是 `h2`；`scroll-mt-6` |
 | 小标行 | `ToolLabel kind="new"` 写年份 + 一句 `text-caption`（不透明度 72%）；间距 `gap-2` |
 | 标题 | `font-heading text-title`（东 24/32、≥640 28/38；西 26/34、≥640 32/40），`text-balance` |
@@ -59,11 +59,11 @@
 
 | 语言 | 小标后一句 | 标题 | 说明 | 按钮 | 文字链接 | 首屏跳转 |
 |---|---|---|---|---|---|---|
-| 繁中 | 丁未年 · 2 月 4 日立春起 | 2027 流年運勢報告 | 八字與紫微雙盤，逐月看這一年。 | 免費看我的 2027 流年 | 2027 生肖運勢 | 流年運勢報告 ↓ |
-| 简中 | 丁未年 · 2 月 4 日立春起 | 2027 流年运势报告 | 八字与紫微双盘，逐月看这一年。 | 免费看我的 2027 流年 | 2027 生肖运势 | 流年运势报告 ↓ |
-| 韩 | 정미년 · 2월 4일 입춘부터 | 2027 신년운세 리포트 | 사주와 자미두수로 읽는 열두 달. | 내 2027 신년운세 보기 | 2027 토정비결、2027년 띠별 운세 | 신년운세 리포트 ↓ |
-| 日 | 丁未年 · 2月4日の立春から | 2027年の運勢レポート | 四柱推命と紫微斗数で読む、12か月。 | 2027年の運勢を無料で見る | 2027年 干支の運勢 | 運勢レポート ↓ |
-| 英（东） | Year of the Fire Goat · from Feb 4 | Your 2027 Chinese Horoscope | BaZi and Zi Wei charts, read month by month. | See my 2027 horoscope | 2027 Chinese Zodiac | （不加） |
+| 繁中 | 丁未年 · 2 月 4 日立春起 | 2027 流年運勢報告 | 八字與紫微雙盤看這一年。 | 免費看我的 2027 流年 | 2027 生肖運勢 | 流年運勢報告 ↓ |
+| 简中 | 丁未年 · 2 月 4 日立春起 | 2027 流年运势报告 | 八字与紫微双盘看这一年。 | 免费看我的 2027 流年 | 2027 生肖运势 | 流年运势报告 ↓ |
+| 韩 | 정미년 · 2월 4일 입춘부터 | 2027 신년운세 리포트 | 사주와 자미두수로 읽는 2027년. | 내 2027 신년운세 보기 | 2027 토정비결、2027년 띠별 운세 | 신년운세 리포트 ↓ |
+| 日 | 丁未年 · 2月4日の立春から | 2027年の運勢レポート | 四柱推命と紫微斗数で読む2027年。 | 2027年の運勢を無料で見る | 2027年 干支の運勢 | 運勢レポート ↓ |
+| 英（东） | Year of the Fire Goat · from Feb 4 | Your 2027 Chinese Horoscope | BaZi and Zi Wei charts for your year ahead. | See my 2027 horoscope | 2027 Chinese Zodiac | （不加） |
 | 英（西） | Personal year and birth chart | Your 2027 Yearly Forecast | Your personal year and transits, month by month. | See my 2027 forecast | 无 | Yearly Forecast ↓ |
 | 西语 | Año personal y carta natal | Tu pronóstico anual 2027 | Tu año personal y tus tránsitos, mes a mes. | Ver mi pronóstico 2027 | 无 | Pronóstico anual ↓ |
 

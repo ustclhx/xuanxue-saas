@@ -62,7 +62,14 @@ export function LandingPage({
         featured={selected}
         site={site}
         title={m.landing_tools_title()}
-        intro={m.home_hub_tools_intro()}
+        // 韩文按词断行，手机宽度下不在「있습니다」这类词中间换行
+        intro={
+          locale === 'ko' ? (
+            <span className="break-keep">{m.home_hub_tools_intro()}</span>
+          ) : (
+            m.home_hub_tools_intro()
+          )
+        }
         mainVisual={mainVisual}
       />
       {showSample && (

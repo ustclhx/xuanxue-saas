@@ -77,7 +77,7 @@ function bandCopy(site: SiteId, { year }: HubAnnual, calendar?: AnnualCalendar |
     ? {
         eyebrow: eastEyebrow(calendar),
         title: m.annual_band_east_title({ year }),
-        summary: m.annual_band_east_summary(),
+        summary: m.annual_band_east_summary({ year }),
         cta: m.annual_band_east_cta({ year }),
         jump: m.annual_band_east_jump(),
       }
@@ -106,6 +106,9 @@ export function AnnualBand({
 }) {
   // 韩语标题与按钮按词换行
   const keep = getLocale() === 'ko' ? 'break-keep' : ''
+  // 日语系统字体的数字偏宽，图形栏占 5 份时「10月11月12月」贴在一起：日语改成两栏各 6 份，给月份行留出间隔
+  const [textSpan, artSpan] =
+    getLocale() === 'ja' ? ['lg:col-span-6', 'lg:col-span-6'] : ['lg:col-span-7', 'lg:col-span-5']
   const copy = bandCopy(site, annual, calendar)
   return (
     <section
@@ -116,7 +119,7 @@ export function AnnualBand({
     >
       <PageWidth>
         <div className="grid items-center gap-6 rounded-object bg-inverse p-6 text-on-inverse sm:p-8 lg:grid-cols-12 lg:gap-12">
-          <div className="flex min-w-0 flex-col items-start gap-3 lg:col-span-7">
+          <div className={`flex min-w-0 flex-col items-start gap-3 ${textSpan}`}>
             <p className="m-0 flex items-center gap-2 text-caption">
               <ToolLabel kind="new">{annual.year}</ToolLabel>
               {copy.eyebrow && <span className="text-on-inverse/72">{copy.eyebrow}</span>}
@@ -151,7 +154,7 @@ export function AnnualBand({
                 ))}
             </div>
           </div>
-          <div aria-hidden="true" className="flex min-w-0 flex-col gap-4 lg:col-span-5">
+          <div aria-hidden="true" className={`flex min-w-0 flex-col gap-4 ${artSpan}`}>
             {site === 'east' ? (
               annual.mark && (
                 <p className="m-0 font-heading text-display text-on-inverse">{annual.mark}</p>

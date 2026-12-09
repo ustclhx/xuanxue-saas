@@ -2,7 +2,7 @@
   "$schema": "https://inlang.com/schema/inlang-message-format",
   "annual_band_east_eyebrow": "{ganzhi}年 · {month} 月 {day} 日立春起",
   "annual_band_east_title": "{year} 流年運勢報告",
-  "annual_band_east_summary": "八字與紫微雙盤，逐月看這一年。",
+  "annual_band_east_summary": "八字與紫微雙盤看這一年。",
   "annual_band_east_cta": "免費看我的 {year} 運勢",
   "annual_band_east_link_zodiac": "{year} 生肖運勢",
   "annual_band_east_jump": "流年運勢報告",

@@ -200,9 +200,20 @@ export function SiteFooter({
           {freeTools ? m.tools_disclaimer() : m.tools_ai_disclaimer()}
         </p>
         <p className="m-0 text-caption text-ink-subtle">
-          {m.marketing_footer_copyright({ year: BUILD_YEAR, name: brand })}
+          <Copyright text={m.marketing_footer_copyright({ year: BUILD_YEAR, name: brand })} />
         </p>
       </PageWidth>
     </footer>
+  )
+}
+
+/** 版权行：开头的 © 用拉丁字体（font-symbol），日文系统字体里这个符号偏小；文案不以 © 开头时原样输出 */
+function Copyright({ text }: { text: string }) {
+  if (!text.startsWith('©')) return text
+  return (
+    <>
+      <span className="font-symbol">©</span>
+      {text.slice(1)}
+    </>
   )
 }

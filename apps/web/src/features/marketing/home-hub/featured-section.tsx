@@ -30,7 +30,7 @@ export function FeaturedSection({
   featured: HubFeatured
   site: SiteId
   title: string
-  intro: string
+  intro: ReactNode
   mainVisual?: ReactNode
 }) {
   const { main, season, secondary, pinned, hub } = featured

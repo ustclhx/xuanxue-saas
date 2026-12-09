@@ -56,3 +56,8 @@
 @utility break-phrase {
   word-break: auto-phrase;
 }
+
+/* 版权符号用拉丁字体：日文系统字体（Hiragino）里的 © 只有小写字母高的一半，在页脚版权行显得偏小 */
+@utility font-symbol {
+  font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+}
