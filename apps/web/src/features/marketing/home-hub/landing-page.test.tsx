@@ -710,9 +710,10 @@ describe('年度色带', () => {
   })
 
   it('语言不在年度报告列表：窗口内也没有色带，季节位照旧', () => {
-    // 日语流年页上线前不在列表里
     language.locale = 'ja'
-    expect(hubFeatured('east', 'ja', TOOL_ROUTES, IN_SEASON).annual).toBeNull()
+    const ja = hubFeatured('east', 'ja', TOOL_ROUTES, IN_SEASON, NO_ANNUAL)
+    expect(ja.annual).toBeNull()
+    expect(ids(ja).season).toEqual(['year', 'yearly-tool'])
     language.locale = 'zh-Hant'
     const featured = hubFeatured('east', 'zh-Hant', TOOL_ROUTES, IN_SEASON, NO_ANNUAL)
     expect(featured.annual).toBeNull()
@@ -887,6 +888,41 @@ describe('年度色带', () => {
       expect(html.match(new RegExp(`href="/zh-hant/${encodeURI(path)}"`, 'g'))).toHaveLength(1)
     expect(block(html, 'tools')).toContain('data-season="daily"')
     expect(html.match(/<h1\b/g)).toHaveLength(1)
+  })
+
+  it('日语首页：季节位让位给色带，正文只有色带按钮指向流年页，首屏跳转指向 #annual', () => {
+    language.locale = 'ja'
+    const featured = hubFeatured('east', 'ja', TOOL_ROUTES, IN_SEASON)
+    // 日语没有生肖年度页：色带只有按钮，没有文字链接
+    expect(featured.annual).toMatchObject({ year: 2027, mark: '丁未' })
+    expect(annualIds(featured)).toEqual(['yearly-tool'])
+    // 日语没有每日运势页：季节位让出后不渲染（与窗口外的日语首页相同）
+    expect(featured.season).toBeNull()
+    expect(ids(featured).secondary).not.toContain('yearly-tool')
+    const html = render('east', 'ja', { featured })
+    expect(html).not.toContain('data-featured="season"')
+    expect(order(html).slice(0, 3)).toEqual(['hero', 'annual', 'tools'])
+    const report = `href="/ja/${encodeURI('年間運勢')}"`
+    expect(html.match(new RegExp(report, 'g'))).toHaveLength(1)
+    const band = block(html, 'annual')
+    expect(band.match(/<a\b/g)).toHaveLength(1)
+    const cta = band.match(/<a [^>]*data-annual-cta[^>]*>[\s\S]*?<\/a>/)?.[0] ?? ''
+    expect(cta).toContain(report)
+    expect(cta).toContain('data-tool="yearly-tool"')
+    expect(text(cta)).toContain(m.annual_band_east_cta({ year: 2027 }))
+    expect(text(band)).toContain(m.annual_band_east_title({ year: 2027 }))
+    expect(text(band)).toContain(m.annual_band_east_summary())
+    const hero = block(html, 'hero')
+    const jump = hero.match(/<a [^>]*data-annual-jump[^>]*>[\s\S]*?<\/a>/)?.[0] ?? ''
+    expect(jump).toContain('href="#annual"')
+    expect(hero.indexOf('data-annual-jump')).toBeLessThan(hero.indexOf('<h1'))
+    expect(text(jump)).toContain(m.annual_band_east_jump())
+    // 窗口外：色带与跳转都不在
+    const after = render('east', 'ja', {
+      featured: hubFeatured('east', 'ja', TOOL_ROUTES, '2027-03-01'),
+    })
+    expect(order(after)).not.toContain('annual')
+    expect(after).not.toContain('data-annual-jump')
   })
 
   it('窗口外（3 月 1 日构建）：色带与首屏跳转都不渲染', () => {
