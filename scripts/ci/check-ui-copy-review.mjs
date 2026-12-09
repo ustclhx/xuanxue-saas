@@ -22,8 +22,8 @@ export const FIELDS = [
 export const REPO_CONFIG = {
   // 整个文件都是界面文字的路径
   copyFiles: [
-    /^apps\/web\/messages\//,
-    /^plugins\/[^/]+\/messages\//,
+    /^apps\/web\/messages(?:-admin)?\//,
+    /^plugins\/[^/]+\/messages(?:-admin)?\//,
     // 写在 TS 里的文案：features 下的 copy.ts、*-copy.ts 与 copy/ 目录（类型声明除外）
     /^apps\/web\/src\/features\/(?:[^/]+\/)*(?:[\w-]+-)?copy\.ts$/,
     /^apps\/web\/src\/features\/(?:[^/]+\/)*copy\/(?!types\.ts$)[^/]+\.ts$/,
