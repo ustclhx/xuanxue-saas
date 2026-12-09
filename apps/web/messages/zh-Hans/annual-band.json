@@ -1,0 +1,10 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "annual_band_east_eyebrow": "{ganzhi}年 · {month} 月 {day} 日立春起",
+  "annual_band_east_title": "{year} 流年运势报告",
+  "annual_band_east_summary": "八字与紫微双盘，逐月看这一年。",
+  "annual_band_east_cta": "免费看我的 {year} 运势",
+  "annual_band_east_link_zodiac": "{year} 生肖运势",
+  "annual_band_east_jump": "流年运势报告",
+  "annual_band_months": "1月,2月,3月,4月,5月,6月,7月,8月,9月,10月,11月,12月"
+}

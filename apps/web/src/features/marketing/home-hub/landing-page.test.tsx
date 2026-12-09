@@ -1,17 +1,33 @@
+import { yearMonths } from '@xuanxue/bazi'
 import type { SiteId } from '@xuanxue/config'
 import { birthdayNumber, lifePath } from '@xuanxue/numerology'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
+import { resolveAnnualMonths, resolveAnnualYearMark } from '../../../../scripts/annual-months.ts'
 import { m } from '../../../paraglide/messages.js'
+import { EastEnLanding, eastEnFeatured } from '../../east-en/landing.tsx'
+import { EAST_EN_LINKS } from '../../east-en/links.tsx'
 import { readingDefinition } from '../../readings/catalog.ts'
 import { checkCompliance } from '../../readings/compliance.ts'
 import { SiteContext } from '../../site/context.tsx'
+import { BRANCH_HANGUL, BRANCH_HANZI, STEM_HANGUL, STEM_HANZI } from '../../tools/bazi/glyphs.ts'
 import { SAMPLE_BIRTH_DATE } from '../../tools/charts/samples.ts'
 import { directoryGroups, siteTools } from '../../tools/directory.ts'
 import { badgeText } from '../../tools/hub/badge.ts'
 import { TOOL_ROUTES } from '../../tools/registry.ts'
+import { toolHref } from '../../tools/tool-href.ts'
+import { AnnualBand } from './annual-band.tsx'
 import { dailyEntryHref, FEATURED_SECONDARY_LIMIT, hubFeatured } from './data.ts'
-import { FEATURED, featuredNavTools, selectFeatured } from './featured.ts'
+import {
+  ANNUAL_REPORT_LOCALES,
+  type AnnualConfig,
+  FEATURED,
+  featuredNavTools,
+  type SeasonWindow,
+  selectFeatured,
+  YEARLY_TOOL_ID,
+} from './featured.ts'
+import { yearMark } from './featured-data.ts'
 import { LandingPage } from './landing-page.tsx'
 import {
   HUB_SAMPLE_KIND,
@@ -39,6 +55,16 @@ const HOMES = [
 
 /** 季节窗口之前的固定日期：首页渲染与精选测试不随运行当天变化 */
 const BEFORE_SEASON = '2026-11-30'
+/** 两站都没有年度报告页时的精选：季节位照旧（年度色带另见「年度色带」一组） */
+const NO_ANNUAL = { east: [], west: [] } as const
+/** 季节窗口内的固定日期 */
+const IN_SEASON = '2026-12-10'
+/** 构建时由 vite.config.ts 注入的排盘数据（年干支、立春日期、十二个月）：测试里按同样的函数算出后放到全局 */
+function stubBuildData(buildDate: string | null) {
+  vi.stubGlobal('__ANNUAL_MONTHS__', buildDate ? resolveAnnualMonths(buildDate) : undefined)
+  vi.stubGlobal('__ANNUAL_YEAR_MARK__', buildDate ? resolveAnnualYearMark(buildDate) : undefined)
+}
+stubBuildData(IN_SEASON)
 
 function render(site: SiteId, locale: string, props: Parameters<typeof LandingPage>[0] = {}) {
   language.locale = locale
@@ -159,7 +185,7 @@ describe('落地页数据', () => {
     ['2027-03-01', 'daily'],
   ] as const)('季节窗口边界 %s：季节位为 %s', (today, kind) => {
     language.locale = 'zh-Hans'
-    const featured = hubFeatured('east', 'zh-Hans', TOOL_ROUTES, today)
+    const featured = hubFeatured('east', 'zh-Hans', TOOL_ROUTES, today, NO_ANNUAL)
     expect(featured.main?.id).toBe('bazi')
     expect(featured.season?.kind).toBe(kind)
     if (kind === 'year') {
@@ -184,7 +210,7 @@ describe('落地页数据', () => {
     language.locale = 'ko'
     // 韩语没有紫微页：副卡按配置取 사주궁합、띠궁합（第 17 组）、타로，再顺补到띠；季节位按钮为토정비결，
     // 文字链接为신년 사주与 2027년 띠（与其他语言一样链接年度生肖枢纽）
-    const season = hubFeatured('east', 'ko', TOOL_ROUTES, '2026-12-10')
+    const season = hubFeatured('east', 'ko', TOOL_ROUTES, '2026-12-10', NO_ANNUAL)
     expect(ids(season)).toEqual({
       main: 'bazi',
       season: ['year', 'tojeong', 'yearly-tool', 'yearly-2027'],
@@ -198,20 +224,18 @@ describe('落地页数据', () => {
     })
     // 繁中有个人流年与 2027 生肖枢纽（第 9 组）：季节位按钮与文字链接都取本语言的页面
     language.locale = 'zh-Hant'
-    expect(ids(hubFeatured('east', 'zh-Hant', TOOL_ROUTES, '2026-12-10')).season).toEqual([
-      'year',
-      'yearly-tool',
-      'yearly-2027',
-    ])
+    expect(
+      ids(hubFeatured('east', 'zh-Hant', TOOL_ROUTES, '2026-12-10', NO_ANNUAL)).season,
+    ).toEqual(['year', 'yearly-tool', 'yearly-2027'])
     // 日语有常青的个人流年页（annual-report-2027 决策 4），没有生肖年度页：季节位只链个人流年
     language.locale = 'ja'
-    expect(ids(hubFeatured('east', 'ja', TOOL_ROUTES, '2026-12-10')).season).toEqual([
+    expect(ids(hubFeatured('east', 'ja', TOOL_ROUTES, '2026-12-10', NO_ANNUAL)).season).toEqual([
       'year',
       'yearly-tool',
     ])
     // 东方站英文：第 11 组补上 `/chinese-zodiac-2027`，季节位与简中相同（生肖枢纽加个人流年）
     language.locale = 'en'
-    expect(ids(hubFeatured('east', 'en', TOOL_ROUTES, '2026-12-10')).season).toEqual([
+    expect(ids(hubFeatured('east', 'en', TOOL_ROUTES, '2026-12-10', NO_ANNUAL)).season).toEqual([
       'year',
       'yearly-2027',
       'yearly-tool',
@@ -220,7 +244,7 @@ describe('落地页数据', () => {
 
   it('西方站：季节位为月相，副卡 4 张、Birth Chart 居首（B12）；不含东方工具，链接不跨站', () => {
     language.locale = 'en'
-    const season = hubFeatured('west', 'en', TOOL_ROUTES, '2026-12-10')
+    const season = hubFeatured('west', 'en', TOOL_ROUTES, '2026-12-10', NO_ANNUAL)
     // HomeWestB.dc.html：Birth Chart Calculator、Zodiac Compatibility、Life Path、Numerology Calculator
     expect(ids(season)).toEqual({
       main: 'tarot-three-card',
@@ -407,7 +431,7 @@ describe('西方站 personal year 入口', () => {
   })
 
   it('东方站没有固定链接；固定链接不出现在任何精选候选里（selectFeatured 不再去重）', () => {
-    expect(hubFeatured('east', 'ko', TOOL_ROUTES, '2026-12-10').pinned).toEqual([])
+    expect(hubFeatured('east', 'ko', TOOL_ROUTES, '2026-12-10', NO_ANNUAL).pinned).toEqual([])
     for (const config of Object.values(FEATURED)) {
       const candidates = new Set([
         ...config.main,
@@ -449,7 +473,7 @@ describe('落地页', () => {
   it('季节窗口内：季节位显示 2027 入口与小标，今日条照常在样例之后', () => {
     language.locale = 'zh-Hans'
     const html = render('east', 'zh-Hans', {
-      featured: hubFeatured('east', 'zh-Hans', TOOL_ROUTES, '2026-12-10'),
+      featured: hubFeatured('east', 'zh-Hans', TOOL_ROUTES, '2026-12-10', NO_ANNUAL),
     })
     expect(order(html)).toEqual([
       'hero',
@@ -549,7 +573,7 @@ describe('落地页', () => {
     language.locale = 'zh-Hans'
     const today = block(
       render('east', 'zh-Hans', {
-        featured: hubFeatured('east', 'zh-Hans', TOOL_ROUTES, '2026-12-10'),
+        featured: hubFeatured('east', 'zh-Hans', TOOL_ROUTES, '2026-12-10', NO_ANNUAL),
       }),
       'today',
     )
@@ -561,7 +585,9 @@ describe('落地页', () => {
     language.locale = 'en'
     expect(
       block(
-        render('west', 'en', { featured: hubFeatured('west', 'en', TOOL_ROUTES, '2026-12-10') }),
+        render('west', 'en', {
+          featured: hubFeatured('west', 'en', TOOL_ROUTES, '2026-12-10', NO_ANNUAL),
+        }),
         'today',
       ),
     ).toContain('href="/daily-numerology"')
@@ -586,7 +612,7 @@ describe('落地页', () => {
     language.locale = 'zh-Hant'
     const html = render('east', 'zh-Hant', {
       dailyPages: {},
-      featured: { ...hubFeatured('east', 'zh-Hant'), season: null },
+      featured: { ...hubFeatured('east', 'zh-Hant', TOOL_ROUTES, BEFORE_SEASON), season: null },
     })
     expect(order(html)).toEqual(['hero', 'tools', 'sample', 'steps', 'price', 'trust', 'faq'])
     expect(html).not.toContain('data-today')
@@ -641,5 +667,284 @@ describe('落地页', () => {
     const filled = block(render('east', 'zh-Hant', { art: <svg data-art="east" /> }), 'hero')
     expect(filled).toContain('data-art="east"')
     expect(filled.replace(/<svg data-art="east"><\/svg>/, '')).toBe(empty)
+  })
+})
+
+describe('年度色带', () => {
+  const annualIds = (featured: ReturnType<typeof hubFeatured>) =>
+    featured.annual && [featured.annual.report.id, ...featured.annual.links.map((link) => link.id)]
+
+  it('窗口内、语言有年度报告页：色带按钮是个人流年页，季节位换回每日入口，色带里的工具不占副卡', () => {
+    language.locale = 'zh-Hant'
+    const featured = hubFeatured('east', 'zh-Hant', TOOL_ROUTES, IN_SEASON)
+    expect(featured.annual).toMatchObject({ year: 2027, mark: '丁未' })
+    expect(annualIds(featured)).toEqual(['yearly-tool', 'yearly-2027'])
+    expect(featured.annual?.report.href).toBe(`/zh-hant/${encodeURI('2027流年')}`)
+    expect(ids(featured).season).toEqual(['daily', 'daily'])
+    expect(ids(featured).secondary).not.toEqual(
+      expect.arrayContaining(['yearly-tool', 'yearly-2027']),
+    )
+    // 页头下拉仍有年度报告页一行
+    expect(
+      featuredNavTools(selectFeatured('east', 'zh-Hant', TOOL_ROUTES, IN_SEASON)).map(
+        (tool) => tool.id,
+      ),
+    ).toContain('yearly-tool')
+  })
+
+  it('韩语多一条토정비결，排在生肖前面，토정비결不再占副卡；东方站英文的按钮同样是个人流年页', () => {
+    language.locale = 'ko'
+    const ko = hubFeatured('east', 'ko', TOOL_ROUTES, IN_SEASON)
+    expect(annualIds(ko)).toEqual(['yearly-tool', 'tojeong', 'yearly-2027'])
+    expect(ids(ko).secondary).not.toContain('tojeong')
+    language.locale = 'en'
+    const en = hubFeatured('east', 'en', TOOL_ROUTES, IN_SEASON)
+    expect(annualIds(en)).toEqual(['yearly-tool', 'yearly-2027'])
+  })
+
+  it.each(['2026-11-30', '2027-03-01'])('窗口外 %s：没有色带，季节位照旧', (today) => {
+    language.locale = 'zh-Hant'
+    const featured = hubFeatured('east', 'zh-Hant', TOOL_ROUTES, today)
+    expect(featured.annual).toBeNull()
+    expect(ids(featured).season).toEqual(['daily', 'daily'])
+  })
+
+  it('语言不在年度报告列表：窗口内也没有色带，季节位照旧', () => {
+    // 日语流年页上线前不在列表里
+    language.locale = 'ja'
+    expect(hubFeatured('east', 'ja', TOOL_ROUTES, IN_SEASON).annual).toBeNull()
+    language.locale = 'zh-Hant'
+    const featured = hubFeatured('east', 'zh-Hant', TOOL_ROUTES, IN_SEASON, NO_ANNUAL)
+    expect(featured.annual).toBeNull()
+    expect(ids(featured).season).toEqual(['year', 'yearly-tool', 'yearly-2027'])
+    // 西方站第二批上线前列表为空：月相季节位不变
+    language.locale = 'en'
+    const west = hubFeatured('west', 'en', TOOL_ROUTES, IN_SEASON)
+    expect(west.annual).toBeNull()
+    expect(ids(west).season).toEqual(['year', 'moon-phase-today', 'full-moon-calendar'])
+  })
+
+  it('报告页按年份登记：新一年的窗口没有登记该年报告页时不显示色带，不会链到上一年的工具', () => {
+    language.locale = 'zh-Hant'
+    const window2028 = {
+      ...(FEATURED.east.seasonal[0] as SeasonWindow),
+      from: '2027-12-01',
+      until: '2028-02-29',
+      year: 2028,
+      badge: '2028',
+    }
+    // 2027-12-10 构建时注入的是 2028 年的数据
+    stubBuildData('2027-12-10')
+    const config = (reports: Record<number, string>) => ({
+      ...FEATURED,
+      east: {
+        ...FEATURED.east,
+        seasonal: [window2028],
+        annual: { ...(FEATURED.east.annual as AnnualConfig), reports },
+      },
+    })
+    const select = (reports: Record<number, string>) =>
+      selectFeatured(
+        'east',
+        'zh-Hant',
+        TOOL_ROUTES,
+        '2027-12-10',
+        ANNUAL_REPORT_LOCALES,
+        config(reports),
+      ).annual
+    expect(select({ 2027: YEARLY_TOOL_ID })).toBeNull()
+    expect(select({ 2027: YEARLY_TOOL_ID, 2028: YEARLY_TOOL_ID })).toMatchObject({ year: 2028 })
+    expect(yearMark(2028)).toBe('戊申')
+    stubBuildData(IN_SEASON)
+  })
+
+  it('年干支由年份算出，不手填：2027 年得丁未；没有该年的构建数据时不显示大字', () => {
+    expect(resolveAnnualYearMark('2026-12-01')).toEqual({ year: 2027, mark: '丁未' })
+    language.locale = 'zh-Hant'
+    expect(hubFeatured('east', 'zh-Hant', TOOL_ROUTES, IN_SEASON).annual?.mark).toBe('丁未')
+    stubBuildData(null)
+    expect(hubFeatured('east', 'zh-Hant', TOOL_ROUTES, IN_SEASON).annual?.mark).toBeNull()
+    stubBuildData(IN_SEASON)
+  })
+
+  it('构建时注入的立春日期与十二个月取自排盘引擎：12 月 1 日起算下一年，2027 年 2 月 4 日立春、壬寅到癸丑', () => {
+    expect(resolveAnnualMonths('2026-11-30').year).toBe(2026)
+    const { year, months, lichun } = resolveAnnualMonths('2026-12-01')
+    expect(year).toBe(2027)
+    expect(lichun).toEqual({ month: 2, day: 4 })
+    // 换年后日期跟着重新算：2029 年立春在 2 月 3 日
+    expect(resolveAnnualMonths('2028-12-01').lichun).toEqual({ month: 2, day: 3 })
+    expect(months).toEqual(
+      yearMonths(2027).map(({ stem, branch, gregorianMonth }) => ({
+        stem,
+        branch,
+        gregorianMonth,
+      })),
+    )
+    expect(months.map((month) => `${STEM_HANZI[month.stem]}${BRANCH_HANZI[month.branch]}`)).toEqual(
+      [
+        '壬寅',
+        '癸卯',
+        '甲辰',
+        '乙巳',
+        '丙午',
+        '丁未',
+        '戊申',
+        '己酉',
+        '庚戌',
+        '辛亥',
+        '壬子',
+        '癸丑',
+      ],
+    )
+    expect(months.map((month) => month.gregorianMonth)).toEqual([
+      2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 1,
+    ])
+  })
+
+  it('色带渲染：小标、标题、按钮与文字链接，图形栏对读屏隐藏并列出 yearMonths 的十二个月', () => {
+    language.locale = 'zh-Hant'
+    const annual = hubFeatured('east', 'zh-Hant', TOOL_ROUTES, IN_SEASON).annual
+    if (!annual) throw new Error('窗口内应有色带')
+    const html = renderToStaticMarkup(
+      <AnnualBand annual={annual} site="east" calendar={resolveAnnualMonths(IN_SEASON)} />,
+    )
+    expect(html).toContain('<section id="annual" aria-labelledby="annual-title"')
+    expect(html).toContain('bg-inverse')
+    expect(html.match(/<h2\b/g)).toHaveLength(1)
+    expect(text(html)).toContain(m.annual_band_east_title({ year: 2027 }))
+    // 文案里「·」前是不换行空格，text() 把它归一成普通空格
+    // 月份短名按调用时的语言取
+    const eyebrow = (ganzhi: string) =>
+      m.annual_band_east_eyebrow({
+        ganzhi,
+        month: 2,
+        day: 4,
+        monthName: m.annual_band_months().split(',')[1] ?? '',
+        element: m.bazi_element_fire(),
+        animal: m.zodiac_animal_wei(),
+      })
+    expect(text(html)).toContain(text(eyebrow('丁未')))
+    // 点与后半句首词用不换行空格绑定，点前是普通空格，换行时点跟着后半句走
+    expect(eyebrow('丁未')).toMatch(/ ·\u00a0\S/)
+    // 韩语写干支读音，英文写五行加生肖
+    for (const [locale, ganzhi] of [
+      ['ko', `${STEM_HANGUL.ding}${BRANCH_HANGUL.wei}`],
+      ['en', '丁未'],
+    ] as const) {
+      language.locale = locale
+      const localized = hubFeatured('east', locale, TOOL_ROUTES, IN_SEASON).annual
+      if (!localized) throw new Error('窗口内应有色带')
+      const band = renderToStaticMarkup(
+        <AnnualBand annual={localized} site="east" calendar={resolveAnnualMonths(IN_SEASON)} />,
+      )
+      expect(text(band), locale).toContain(text(eyebrow(ganzhi)))
+    }
+    language.locale = 'zh-Hant'
+    expect(text(html)).toContain(m.annual_band_east_summary())
+    // 按钮沿用 data-tool，指向个人流年页；文字链接指向当年生肖运势
+    const cta = html.match(/<a [^>]*data-annual-cta[^>]*>[\s\S]*?<\/a>/)?.[0] ?? ''
+    expect(cta).toContain(`href="/zh-hant/${encodeURI('2027流年')}"`)
+    expect(cta).toContain('data-tool="yearly-tool"')
+    expect(text(cta)).toContain(m.annual_band_east_cta({ year: 2027 }))
+    expect(html).toContain(`href="/zh-hant/${encodeURI('2027生肖運勢')}" data-tool="yearly-2027"`)
+    expect(text(html)).toContain(m.annual_band_east_link_zodiac({ year: 2027 }))
+    const art = html.match(/<div aria-hidden="true"[\s\S]*$/)?.[0] ?? ''
+    expect(text(art)).toContain('丁未')
+    const cells = art.match(/<li\b[\s\S]*?<\/li>/g) ?? []
+    expect(cells).toHaveLength(12)
+    const names = m.annual_band_months().split(',')
+    expect(names).toHaveLength(12)
+    expect(text(cells[0] ?? '')).toContain('壬 寅')
+    expect(text(cells[0] ?? '')).toContain(names[1])
+    expect(text(cells[11] ?? '')).toContain('癸 丑')
+    expect(text(cells[11] ?? '')).toContain(names[0])
+  })
+
+  it('首页：色带在首屏与精选区之间，首屏有页内跳转；色带里的工具在首页只链接一次，不再渲染今日条', () => {
+    language.locale = 'zh-Hant'
+    const html = render('east', 'zh-Hant', {
+      featured: hubFeatured('east', 'zh-Hant', TOOL_ROUTES, IN_SEASON),
+    })
+    expect(order(html)).toEqual([
+      'hero',
+      'annual',
+      'tools',
+      'sample',
+      'steps',
+      'price',
+      'trust',
+      'faq',
+    ])
+    const hero = block(html, 'hero')
+    const jump = hero.match(/<a [^>]*data-annual-jump[^>]*>[\s\S]*?<\/a>/)?.[0] ?? ''
+    expect(jump).toContain('href="#annual"')
+    // 只在 lg 以下显示，排在 H1 之前
+    expect(jump).toContain('lg:hidden')
+    expect(hero.indexOf('data-annual-jump')).toBeLessThan(hero.indexOf('<h1'))
+    expect(text(jump)).toContain(m.annual_band_east_jump())
+    for (const path of ['2027流年', '2027生肖運勢'])
+      expect(html.match(new RegExp(`href="/zh-hant/${encodeURI(path)}"`, 'g'))).toHaveLength(1)
+    expect(block(html, 'tools')).toContain('data-season="daily"')
+    expect(html.match(/<h1\b/g)).toHaveLength(1)
+  })
+
+  it('窗口外（3 月 1 日构建）：色带与首屏跳转都不渲染', () => {
+    language.locale = 'zh-Hant'
+    const html = render('east', 'zh-Hant', {
+      featured: hubFeatured('east', 'zh-Hant', TOOL_ROUTES, '2027-03-01'),
+    })
+    expect(order(html)).not.toContain('annual')
+    expect(html).not.toContain('data-annual-jump')
+    expect(html).not.toContain('id="annual"')
+    expect(block(html, 'tools')).toContain('data-season="daily"')
+  })
+
+  it('西方站色带（第二批点亮）：四角星线描与 1–12 月，没有文字链接', () => {
+    language.locale = 'en'
+    const html = renderToStaticMarkup(
+      <AnnualBand
+        annual={{
+          year: 2027,
+          mark: null,
+          report: { id: 'yearly-forecast', href: '/yearly-forecast' },
+          links: [],
+        }}
+        site="west"
+      />,
+    )
+    expect(text(html)).toContain(m.annual_band_west_title({ year: 2027 }))
+    expect(html.match(/<a\b/g)).toHaveLength(1)
+    expect(html).toContain('<svg')
+    expect(html.match(/<li\b/g)).toHaveLength(12)
+  })
+
+  it('东方站英文首页：只放色带，不加首屏跳转', () => {
+    language.locale = 'en'
+    const html = renderToStaticMarkup(
+      <SiteContext value="east">
+        <EastEnLanding
+          featured={eastEnFeatured(hubFeatured('east', 'en', TOOL_ROUTES, IN_SEASON))}
+        />
+      </SiteContext>,
+    )
+    expect(order(html).slice(0, 3)).toEqual(['hero', 'annual', 'tools'])
+    expect(html).not.toContain('data-annual-jump')
+    expect(text(block(html, 'annual'))).toContain(m.annual_band_east_title({ year: 2027 }))
+    // 色带按钮与长文里的同一目标（个人流年页）只链接一次：色带显示时长文里只留锚文本
+    const report = toolHref(EAST_EN_LINKS['bazi-2027'], 'en')
+    const links = (page: string) => page.match(new RegExp(`href="${report}"`, 'g')) ?? []
+    expect(links(html)).toHaveLength(1)
+    expect(links(block(html, 'annual'))).toHaveLength(1)
+    // 窗口外没有色带，长文里的链接保留
+    const after = renderToStaticMarkup(
+      <SiteContext value="east">
+        <EastEnLanding
+          featured={eastEnFeatured(hubFeatured('east', 'en', TOOL_ROUTES, '2027-03-01'))}
+        />
+      </SiteContext>,
+    )
+    expect(order(after)).not.toContain('annual')
+    expect(links(after)).toHaveLength(1)
   })
 })

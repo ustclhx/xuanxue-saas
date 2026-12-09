@@ -8,6 +8,7 @@ import { InlineLinks } from '../../tools/inline-links.tsx'
 import { numerologyHref } from '../../tools/numerology/href.ts'
 import { isNumerologyLocale } from '../../tools/numerology/routes.ts'
 import { mainToolHref, toolHref } from '../../tools/tool-href.ts'
+import { AnnualBand, AnnualJump } from './annual-band.tsx'
 import { DAILY_PAGES, dailyEntryHref, type HubFeatured, hubFeatured } from './data.ts'
 import { FeaturedSection } from './featured-section.tsx'
 import { LandingHero, SAMPLE_ANCHOR } from './hero.tsx'
@@ -16,7 +17,7 @@ import { TodayStrip } from './today-strip.tsx'
 
 // 两站品牌落地页（openspec separate-landing-homepage design.md D2、D2a，specs/home-hub「品牌落地页结构」；
 // 设计稿副本 docs/design/prototypes/warm-refresh/Main.dc.html、LandingWest.dc.html、LandingKoMobile.dc.html）。
-// 区块顺序：品牌主视觉 → 精选区（主卡、季节位、副卡，content-growth-v2-tools 决策 5）→ 样例报告 → 今日条 → 三步说明 →
+// 区块顺序：品牌主视觉 → 年度色带（季节窗口内、当前语言有年度报告页时，annual-report-2027 决策 5）→ 精选区（主卡、季节位、副卡，content-growth-v2-tools 决策 5）→ 样例报告 → 今日条 → 三步说明 →
 // 定价入口 → 信任说明 → 品牌级 FAQ。
 // 首页不含工具表单、结果区、工具专属 FAQ 与说明长文；每个工具在首页只链接一次。
 // 除今日条在浏览器内填入当日信息外全部为静态内容：构建期预渲染，不查库。
@@ -50,7 +51,13 @@ export function LandingPage({
   const daily = selected.season?.kind === 'daily' ? null : dailyEntryHref(locale, dailyPages)
   return (
     <SectionStack data-landing>
-      <LandingHero toolHref={mainToolHref(locale)} art={art} showSample={showSample} />
+      <LandingHero
+        toolHref={mainToolHref(locale)}
+        art={art}
+        showSample={showSample}
+        jump={selected.annual && <AnnualJump annual={selected.annual} site={site} />}
+      />
+      {selected.annual && <AnnualBand annual={selected.annual} site={site} />}
       <FeaturedSection
         featured={selected}
         site={site}
