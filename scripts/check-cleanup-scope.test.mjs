@@ -1,9 +1,16 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { test } from 'node:test'
-import { checkCleanupScope, findScopeProblems, isTestFile } from './check-cleanup-scope.mjs'
+import {
+  checkCleanupScope,
+  findScopeProblems,
+  isTestFile,
+  parseBillingJobs,
+} from './check-cleanup-scope.mjs'
+
+const ROOT = resolve(import.meta.dirname, '..')
 
 const inTest = (...source) =>
   findScopeProblems(source.join('\n')).map((p) => `${p.reason}:${p.line}`)
@@ -343,6 +350,166 @@ test('billing 的 runPendingCompensations、runAnnualGrants 与 runCreditReconci
     ),
     ['production-scope:2', 'production-scope:4', 'production-scope:6'],
   )
+})
+
+const JOBS = [
+  { id: 'hold_sweep', cron: 'BILLING_RETRY_CRON', fn: 'runHoldSweep', fromBilling: true },
+  {
+    id: 'delivery_recovery',
+    cron: 'BILLING_RETRY_CRON',
+    fn: 'recoverBillingDeliveries',
+    fromBilling: false,
+  },
+  {
+    id: 'pending_captures',
+    cron: 'BILLING_RETRY_CRON',
+    fn: 'runPendingCaptures',
+    fromBilling: true,
+  },
+  {
+    id: 'credit_reconciliation',
+    cron: 'BILLING_DAILY_CRON',
+    fn: 'runCreditReconciliation',
+    fromBilling: true,
+  },
+]
+const runner = (path, ...source) =>
+  findScopeProblems(source.join('\n'), { path, jobs: JOBS }).map(
+    (p) => `${p.reason}:${p.line}${p.detail ? `:${p.detail}` : ''}`,
+  )
+const INTEGRATION = 'apps/jobs/test/x.integration.test.ts'
+const UNIT = 'apps/jobs/test/x.unit.test.ts'
+const SCOPED_MOCK = [
+  "vi.mock('@xuanxue/billing', async (original) => {",
+  '  const actual = await original()',
+  '  return {',
+  '    ...actual,',
+  '    runPendingCaptures: (ctx, now, options) =>',
+  '      actual.runPendingCaptures(ctx, now, { ...options, workspaceIds: [ws] }),',
+  '  }',
+  '})',
+]
+
+test('补收款须带范围', () => {
+  assert.deepEqual(
+    inTest(
+      'await runPendingCaptures(ctx, now)',
+      'await runPendingCaptures(ctx, now, { limit: 2, workspaceIds: [ws] })',
+    ),
+    ['unscoped:1'],
+  )
+  assert.deepEqual(
+    inProduction(
+      'runPendingCaptures({ ...payments(c), enabledProviders }, c.now)',
+      'runPendingCaptures(ctx, c.now, { workspaceIds: [id] })',
+    ),
+    ['production-scope:2'],
+  )
+})
+
+test('经计费入口只跑换掉并限域的任务时放行', () => {
+  assert.deepEqual(
+    runner(
+      INTEGRATION,
+      ...SCOPED_MOCK,
+      "const jobs = BILLING_JOBS.filter((job) => job.id === 'pending_captures')",
+      'await runBillingJobGroup(jobs, env, features)',
+    ),
+    [],
+  )
+  // 单元测试（不接数据库）把整组包内任务都换成替身，jobs 内部任务照常运行
+  assert.deepEqual(
+    runner(
+      UNIT,
+      "vi.mock('@xuanxue/billing', async (original) => ({",
+      '  ...(await original()),',
+      '  runHoldSweep: mocks.hold,',
+      '  runPendingCaptures: mocks.captures,',
+      '}))',
+      'await runBillingSchedule(BILLING_RETRY_CRON, env)',
+    ),
+    [],
+  )
+})
+
+test('原样透传真实模块、只在注释里写声明都不算换掉', () => {
+  // 原样返回真实模块
+  assert.deepEqual(
+    runner(
+      INTEGRATION,
+      "vi.mock('@xuanxue/billing', async (original) => {",
+      '  const actual = await original()',
+      '  return actual',
+      '})',
+      "const jobs = BILLING_JOBS.filter((job) => job.id === 'pending_captures')",
+      'await runBillingJobGroup(jobs, env, features)',
+    ),
+    ['runner-unmocked:6:runPendingCaptures'],
+  )
+  // 属性原样指回真实函数
+  assert.deepEqual(
+    runner(
+      UNIT,
+      "vi.mock('@xuanxue/billing', async (original) => {",
+      '  const actual = await original()',
+      '  return { ...actual, runHoldSweep: actual.runHoldSweep, runPendingCaptures: vi.fn(actual.runPendingCaptures) }',
+      '})',
+      'await runBillingSchedule(BILLING_RETRY_CRON, env)',
+    ),
+    ['runner-unmocked:5:runHoldSweep', 'runner-unmocked:5:runPendingCaptures'],
+  )
+  // 声明只写在注释里
+  assert.deepEqual(
+    runner(
+      INTEGRATION,
+      "// vi.mock('@xuanxue/billing', () => ({ runPendingCaptures: vi.fn() }))",
+      "/* vi.mock('@xuanxue/billing', () => ({ runPendingCaptures: vi.fn() })) */",
+      "const jobs = BILLING_JOBS.filter((job) => job.id === 'pending_captures')",
+      'await runBillingJobGroup(jobs, env, features)',
+    ),
+    ['runner-unmocked:4:runPendingCaptures'],
+  )
+})
+
+test('整组调度漏换的任务、集成测试跑 jobs 内部任务、看不出跑哪些任务都被拦下', () => {
+  assert.deepEqual(
+    runner(INTEGRATION, ...SCOPED_MOCK, 'await runBillingSchedule(BILLING_RETRY_CRON, env)'),
+    ['runner-unmocked:9:runHoldSweep', 'runner-local-job:9:delivery_recovery'],
+  )
+  // 触发器不是常量时按全部任务核对
+  assert.deepEqual(runner(UNIT, ...SCOPED_MOCK, 'await runBillingSchedule(cron, env)'), [
+    'runner-unmocked:9:runHoldSweep',
+    'runner-unmocked:9:runCreditReconciliation',
+  ])
+  assert.deepEqual(
+    runner(INTEGRATION, ...SCOPED_MOCK, 'await runBillingJobGroup(jobs, env, features)'),
+    ['runner-unknown-jobs:9'],
+  )
+  assert.deepEqual(
+    runner(
+      INTEGRATION,
+      '// cleanup-scope: unscoped-ok 任务全是替身',
+      'await runBillingSchedule(BILLING_RETRY_CRON, env)',
+      '// cleanup-scope: unscoped-ok',
+      'await runBillingJobGroup(jobs, env, features)',
+    ),
+    ['allow-without-reason:4'],
+  )
+})
+
+test('从 jobs 源码读出每个计费任务运行的函数与来源', () => {
+  const jobs = parseBillingJobs(readFileSync(join(ROOT, 'apps/jobs/src/billing.ts'), 'utf8'))
+  assert.ok(jobs.length >= 10)
+  assert.deepEqual(
+    jobs.find((job) => job.id === 'pending_captures'),
+    {
+      id: 'pending_captures',
+      cron: 'BILLING_RETRY_CRON',
+      fn: 'runPendingCaptures',
+      fromBilling: true,
+    },
+  )
+  assert.equal(jobs.find((job) => job.id === 'delivery_recovery')?.fromBilling, false)
 })
 
 test('仓库当前两个方向都没有问题', () => {

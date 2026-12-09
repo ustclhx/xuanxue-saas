@@ -2,7 +2,7 @@ import { type AnyColumn, inArray, sql } from 'drizzle-orm'
 
 /**
  * 仅供测试的空间范围（cron.ts 的 runCreditExpiration、runAnnualGrants、runSubscriptionReconciliation、
- * runCreditReconciliation、clearResolvedRefundContacts，以及 compensation.ts 的 runPendingCompensations；
+ * runCreditReconciliation、clearResolvedRefundContacts、runPendingCaptures，以及 compensation.ts 的 runPendingCompensations；
  * 与 runHoldSweep 的同名选项一致）。并行运行的测试文件共用一个库，不限范围时会处理别的用例的行，
  * 或让本用例的行被更早到期的遗留行挤出本轮上限。生产调用（jobs 的 cron）不传，此时候选查询与
  * 未加此选项前逐字相同；区间外探测、时钟检查、上限与报告仍按全库计算。传入时只会少选：只给

@@ -466,17 +466,34 @@ export async function runBillingSchedule(
   if (!features.billing && !features.credits) return
   if (![BILLING_HOURLY_CRON, BILLING_RETRY_CRON, BILLING_DAILY_CRON].includes(cron))
     throw new Error('Unknown billing cron')
+  const enabledProviders: readonly string[] = templateConfig.billing.providers
+  return runBillingJobGroup(
+    BILLING_JOBS.filter(
+      (job) =>
+        job.cron === cron &&
+        job.requires.every((feature) => features[feature]) &&
+        (!job.provider || enabledProviders.includes(job.provider)),
+    ),
+    env,
+    features,
+  )
+}
+
+/**
+ * 按顺序运行一组已选好的计费任务（runBillingSchedule 选出同一触发器的任务后交给这里）。
+ * 单独导出供集成测试只跑被测任务：调度不传空间范围，整组运行会处理共用测试库里别的用例的数据
+ * （scripts/check-cleanup-scope.mjs 要求经这里或 runBillingSchedule 运行任务的测试，把实际会跑的任务逐个换掉或带范围）。
+ */
+export async function runBillingJobGroup(
+  selected: readonly BillingJob[],
+  env: BillingEnv,
+  features: BillingScheduleFeatures,
+) {
   // 只有积分功能时不初始化支付 Provider；关闭的业务也不访问数据库。
   const billing = features.billing ? createBillingContext(env) : undefined
   const alerts = reconciliationAlerts(env.eventsQueue, new Date())
   const shared = { db: billing?.db ?? env.db.business(), billing, alert: alerts.alert }
-  const enabledProviders: readonly string[] = templateConfig.billing.providers
-  const jobs = BILLING_JOBS.filter(
-    (job) =>
-      job.cron === cron &&
-      job.requires.every((feature) => features[feature]) &&
-      (!job.provider || enabledProviders.includes(job.provider)),
-  ).map(
+  const jobs = selected.map(
     (job) =>
       [
         job.id,
