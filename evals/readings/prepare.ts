@@ -19,7 +19,8 @@ import { type ReadingSampleInput, resolveReading } from './prompts.ts'
  */
 
 /** 转换逻辑或 guard.ts 的行为一变就改版本：旧评委录制随之判为过期 */
-export const PREPARE_VERSION = 'guard.v4'
+// guard.v5：ja 简体字形兜底（全部 ja 详批，不看版本门槛）
+export const PREPARE_VERSION = 'guard.v5'
 
 export function prepareReading(
   rawOutput: string,

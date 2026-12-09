@@ -296,7 +296,7 @@ describe('评测后门槛', () => {
   ): EvaluationGroup => ({
     promptVersion,
     source: 'run',
-    prepareVersion: 'guard.v4',
+    prepareVersion: 'guard.v5',
     generator: null,
     judge: null,
     results: ids.map(make),
@@ -632,7 +632,7 @@ describe('西班牙语组合', () => {
     ): EvaluationGroup => ({
       promptVersion,
       source: 'run',
-      prepareVersion: 'guard.v4',
+      prepareVersion: 'guard.v5',
       generator: null,
       judge: null,
       results: esIds.map(make),

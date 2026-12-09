@@ -3,12 +3,15 @@ import { ANNUAL_REPORT_YEAR } from './annual-report.ts'
 import { READING_ANNUAL_YEARS } from './catalog.ts'
 import { HANS_PAIRS } from './hans-chars.ts'
 import { toTraditional } from './hant.ts'
+import { toJapaneseGlyphs } from './ja-glyphs.ts'
 
 /**
  * v4 详批生成后的确定性兜底（readings-prompt-v4-yearly tasks 4.3，使用者已批准）：
  * rev2 评测 48 份中有 2 份硬性失败都是单字笔误——简中报告夹一个繁体「變」、年份标题把 2027 丁未写成丁酉。
  * 提示词已有对应约束，模型仍偶发，因此在保存前按数据做无歧义的修正：
  * - zh-Hans：常用「仅繁体」字换成简体（`hans-chars.ts`，只收无歧义的字）；zh-Hant / ko / en 不做字形转换；
+ * - ja（全部详批，含 v4 以前的塔罗等版本，不看版本门槛）：日语里没有合法用法的简体字形换成日本字形（`ja-glyphs.ts`，
+ *   一一对应、不改词）。annual-report-2027 ja 示例 5 次生成有 2 次混入「关」「书」。繁体 / 旧字形不换（慶應義塾、氣志團是专名）；
  * - ja 八字：中文通变星名换成日本四柱推命的叫法（正印→印綬、七殺→偏官；紫微的主星七殺不动）。2026-11-21 日语真实评测 24 份中
  *   2 份因写了「正印」硬性失败，提示词已明令禁止仍偶发，且两词在日语报告里没有其他含义；
  * - 绑定公历年份的干支（`### 2027 丁未`、`2027年（丁未）`、`### 2027 정미(丁未)`、`2027년 정미년`）
@@ -26,7 +29,7 @@ export interface GuardYear {
 }
 
 export interface GuardReport {
-  /** zh-Hans 中换成简体的繁体字个数 */
+  /** zh-Hans 中换成简体的繁体字个数；ja 中换成日本字形的字数 */
   readonly glyphs: number
   /** 改正的年份干支处数（标题与正文，含补上缺失的标题干支） */
   readonly ganzhi: number
@@ -347,7 +350,7 @@ export function fixYears(
   return { text: lines.join('\n'), ...counter }
 }
 
-/** v4 兜底：zh-Hans 字形、ja 术语 + 年份数据一致；不适用的版本原样返回 */
+/** v4 兜底：zh-Hans 与 ja 字形、ja 术语 + 年份数据一致；v4 以前的版本只做 ja 字形，其余原样返回 */
 export function guardReading(
   text: string,
   options: {
@@ -356,7 +359,12 @@ export function guardReading(
     readonly years: readonly GuardYear[]
   },
 ): GuardResult {
-  if (!guardApplies(options.promptVersion)) return { text, report: EMPTY }
+  // ja 字形不看版本：日语各详批（含 tarot-spread.v3）都可能混入简体字形
+  if (!guardApplies(options.promptVersion)) {
+    if (options.locale !== 'ja') return { text, report: EMPTY }
+    const japanese = toJapaneseGlyphs(text)
+    return { text: japanese.text, report: { ...EMPTY, glyphs: japanese.count } }
+  }
   let current = text
   let glyphs = 0
   let terms = 0
@@ -364,6 +372,11 @@ export function guardReading(
     const simplified = toSimplified(current)
     current = simplified.text
     glyphs = simplified.count
+  }
+  if (options.locale === 'ja') {
+    const japanese = toJapaneseGlyphs(current)
+    current = japanese.text
+    glyphs = japanese.count
   }
   // 只对八字：紫微斗数里「七殺」是主星名，不能换；年度详批含紫微流年，只换「正印」
   if (options.locale === 'ja' && options.promptVersion.startsWith('bazi-full.')) {

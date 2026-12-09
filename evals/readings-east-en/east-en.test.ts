@@ -197,7 +197,7 @@ describe('确定性检查', () => {
     assert.ok(failedErrors(noTerm).includes('terminology'))
   })
 
-  it('年份标题干支与数据不符时检查失败，经线上兜底（guard.v4）改正后通过', async () => {
+  it('年份标题干支与数据不符时检查失败，经线上兜底改正后通过', async () => {
     const wrong = goodReport('bazi-en-03').replace('### 2027 丁未', '### 2027 丁酉')
     assert.ok(failedErrors(await runAll('bazi-en-03', wrong)).includes('dataConsistency'))
     const prepared = prepareReading(
@@ -243,7 +243,7 @@ describe('评测后门槛（逐组合）', () => {
   const group = (make: (id: string) => EvaluationResult): EvaluationGroup => ({
     promptVersion: CANDIDATE_VERSION,
     source: 'run',
-    prepareVersion: 'guard.v4',
+    prepareVersion: 'guard.v5',
     generator: null,
     judge: null,
     results: ids.map(make),

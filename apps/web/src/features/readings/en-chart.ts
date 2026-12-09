@@ -487,6 +487,7 @@ type MonthEntry = {
   branchTenGods: { stem: string; qi: string; tenGod: string }[]
   relations: { with: string; type: string }[]
   favorable: { stem: string; branch: string }
+  outlook: 'smooth' | 'careful' | 'neutral'
 }
 type AnnualEast = BaziAnnual & {
   reportYear: number
@@ -508,6 +509,13 @@ const TERM: Readonly<Record<string, string>> = {
   lidong: 'Li Dong (Start of Winter)',
   daxue: 'Da Xue (Major Snow)',
   xiaohan: 'Xiao Han (Minor Cold)',
+}
+
+/** 流月顺逆标记（monthOutlookOf）：顺畅月、谨慎月只能从带对应标记的月份中挑 */
+const OUTLOOK: Readonly<Record<MonthEntry['outlook'], string>> = {
+  smooth: 'smooth-month candidate',
+  careful: 'careful-month candidate',
+  neutral: 'neither',
 }
 
 const MONTH_NAME = [
@@ -596,6 +604,7 @@ export function annualEastEnChart(result: Record<string, unknown>) {
         'Month branch': `${branchLabel(m.branch)}: its element ${capital(m.elements.branch)} is ${m.favorable.branch}`,
         'Hidden stems in the month branch': hiddenStemLabels(m.branchTenGods),
         Relations: relations.length > 0 ? relations : ['none listed'],
+        Outlook: OUTLOOK[m.outlook],
       }
     }),
     ...(chart.months.approximate

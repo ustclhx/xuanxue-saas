@@ -14,6 +14,8 @@ export type MonthlyMonth = {
   /** 'annual' 为当年流年，与本命年柱 'year' 区分；与流年同支记 type: 'sameBranch' */
   relations: { with: PillarKey | 'annual' | 'decade'; type: AnnualRelationType | 'sameBranch' }[]
   favorable: { stem: ElementRole; branch: ElementRole }
+  /** 顺逆标记（monthOutlookOf），报告的顺畅月、谨慎月只能从这里挑 */
+  outlook: 'smooth' | 'careful' | 'neutral'
 }
 export function monthlyOutlook(chart: BaziChart, year: number): { year: number; months: MonthlyMonth[]; approximate: boolean }
 /** 不需要命盘：首页色带用，只给某年 12 个月的干支与公历月 */
@@ -21,7 +23,12 @@ export function yearMonths(year: number): { stem: Stem; branch: Branch; gregoria
 ```
 
 - 月界取「节」，即立春、惊蛰……小寒。用 tyme4ts 求节气时刻，不自己近似。2027 年的结果应为壬寅到癸丑（规格第 5 节）。
-- `relations` 复用 `annual.ts` 的 `relationsWith` 规则（抽成共用函数）。额外列出与当年流年（`with: 'annual'`，与本命年柱 `year` 区分）的关系，与流年同支记为 `type: 'sameBranch'`，模型据此标出顺畅月和谨慎月。
+- `relations` 复用 `annual.ts` 的 `relationsWith` 规则（抽成共用函数）。额外列出与当年流年（`with: 'annual'`，与本命年柱 `year` 区分）的关系，与流年同支记为 `type: 'sameBranch'`。
+- `outlook` 由服务端按规则算好，模型不自己判断（示例复核 r1 中英文把顺畅、谨慎月挑反，简中挑了四个）：
+  - `careful`：天干、地支五行都是忌神，或与日柱、流年有冲或刑；
+  - `smooth`：天干、地支五行都是喜用，且与日柱、流年没有冲刑；
+  - `neutral`：其余月份。
+  只看日柱（自己）与流年（全年主轴）；与其他柱、大运的冲刑由正文按 relations 说明。
 - `ENGINE_VERSION` 与 `computeChart` 的输出不变。详批记录的版本为 `${ENGINE_VERSION}+annual-east.1`。
 
 ## 决策 2：详批 `annual-east`
@@ -36,11 +43,15 @@ export function yearMonths(year: number): { stem: Stem; branch: Branch; gregoria
   - `annual`：只取报告年这一年；
   - `months`：`monthlyOutlook`；
   - `ziwei`：知道时辰时为 `{ soulPalace, year: ziweiHoroscope(year,1) 的命宫与四化 }`。不知道时辰时省略这一块，不报错，提示词里说明紫微部分需要时辰。
-  - `ja` 再加 `japaneseChartExtras`，与 bazi-full 一致。
-- 章节（以简中为准，其他语言按各自术语表）：2027 总论（八字紫微交叉）、事业与变动、财运与资源、感情与人际、身心作息提示（含就医提示）、十二个月逐月（每月一个三级标题，标出 2–3 个顺畅月和 2–3 个谨慎月）、行动建议。
+  - `ja` 再加 `japaneseChartExtras`，与 bazi-full 一致；另给 `tenchusatsu.months`（月支落在天中殺两支的流月，每项为 `{ index, heading }`；只给 index 时模型把 6、7 读成了 7、8 月），提示词只谈 `years` 与 `months` 列出的年、月，不谈报告年以外的天中殺。
+  - 流年与流月的每条关系附对方柱的干支 `partner: { stem, branch }`（本命该柱、流年或大运）；五种语言的数据一致规则要求柱名照抄 `with`、以 `partner` 的干支为准（r1 中有把年柱写成月柱、把庚午写成庚戌）。
+- 章节（以简中为准，其他语言按各自术语表）：2027 总论（八字紫微交叉）、事业与变动、财运与资源、感情与人际、身心作息提示（含就医提示）、十二个月逐月（开头两行「顺畅月：」「谨慎月：」各从 `outlook` 标记中选 2–3 个，候选不足两个时有几个写几个；每月一个三级标题，每节三到五句）、行动建议。
+  - 五种语言的合规段另有：提到大运时只谈它在这一年的作用，不谈这步大运其余年份或今后几年；数据一致段另有：不自行推演五行生克或某柱帮助日主的原因，只引用身强、同党比例与喜忌。
   - 月份名必须照抄数据里的干支与公历月，由确定性检查校验：报告里出现的每个「X月」与干支都要和数据一致。
   - 检查放在 `annual-months.ts`，分两层。结算前验收只核对结构：逐月章恰好十二个三级标题、与按数据生成的标题逐字相同（不许另加旁注）、每节去掉空白后正文不少于 20 字；不通过时整份不结算、全额释放预扣。正文里公历月与流月干支的配对（交节语境可写上一个流月，本命月柱与带四位年份的月份不算）只在评测里判定，生成后写 warn 日志，不改写、不拒绝——自由文本的语境靠规则判不完，避免误拒正确写法。
   - 合规与字形的公共片段在 `prompts/east-rules.ts`，旧提示词引用它且文本不变；写法示例从报告年数据取得，不写死干支。
+  - 评测另核对（`evals/readings-annual/checks.ts`）：顺畅月、谨慎月两行所列月份都带对应标记且个数合规（error）；逐月每节三到五句（warn）；ja 以 warn 提示中文繁体 / 旧字形（日本专名合法），并核对「天中殺」只写在、且必须写在天中殺流月的小节（否定句不算写到）；ko 拦括注里不在提示词对照表与用语表中的汉字（含简体）。
+  - 生成后兜底（`guard.ts`）对全部 ja 详批（不看版本门槛，含塔罗 v3）把日语里没有合法用法的简体字形换成日本字形（`ja-glyphs.ts`，逐字核对不在 JIS X 0208，一一对应、不改词）；繁体 / 旧字形不替换（慶應義塾、氣志團）。评测转换版本随之改为 `guard.v5`。
 - 提示词文件：`prompts/annual-east.<locale>.v1.ts`，5 种语言。
   - 合规与字形规则沿用 bazi-full v4 / v5 的公共片段。
   - 繁简分写，不用转换。

@@ -14,7 +14,7 @@ import { natalRubric } from './rubric.ts'
 
 /**
  * 出生星盘完整解读评测（content-growth-v2-tools 第 23 组，`pnpm eval:prompts --suite readings-natal`）。
- * 6 个虚构样本，被评正文与线上相同（readings 的 `guard.v4` 转换，星盘版本不做逐年兜底）；
+ * 6 个虚构样本，被评正文与线上相同（readings 的 `guard.v5` 转换，星盘版本不做逐年兜底）；
  * 生成模型与单价同 `readings`。说明、命令与费用见 README.md。
  */
 export default defineSuite({

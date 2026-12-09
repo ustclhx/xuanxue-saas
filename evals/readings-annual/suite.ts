@@ -9,7 +9,7 @@ import { annualRubric } from './rubric.ts'
 /**
  * 年度详批 `annual-east` 评测（annual-report-2027，`pnpm eval:prompts --suite readings-annual`）。
  * 6 个虚构样本：首页样例命盘（1990-05-15 10:30 台北 男）五种语言各一份（标签 `sample-report`，示例报告用），
- * 另一份同日不知道时辰（繁中，验证没有紫微块时的写法）。被评正文与线上相同（readings 的 `guard.v4` 转换，
+ * 另一份同日不知道时辰（繁中，验证没有紫微块时的写法）。被评正文与线上相同（readings 的 `guard.v5` 转换，
  * 不改写月份）；逐月结构检查与线上验收共用 annual-months.ts；生成模型与单价同 `readings`。说明、命令与费用见 README.md。
  */
 export default defineSuite({

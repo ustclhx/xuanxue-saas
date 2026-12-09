@@ -8,7 +8,7 @@ import { eastEnRubric } from './rubric.ts'
 
 /**
  * 东方站根路径英文的八字与紫微详批评测（add-locales-eu-ja tasks 5b.3，`pnpm eval:prompts --suite readings-east-en`）。
- * 16 个虚构样本（2 个组合 × 8），被评正文与线上相同（readings 的 `guard.v4` 转换），
+ * 16 个虚构样本（2 个组合 × 8），被评正文与线上相同（readings 的 `guard.v5` 转换），
  * 生成与评委模型、单价与 `readings` 套件相同。说明、命令与费用估算见 README.md。
  */
 export default defineSuite({
