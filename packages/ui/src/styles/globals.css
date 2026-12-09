@@ -484,6 +484,9 @@
   }
   body {
     @apply bg-background text-foreground antialiased;
+    /* 星座符号（♈–♓、♀ ♂）等有表情变体的字符按文字样式显示，不画成彩色表情；不支持的旧浏览器维持原样。
+       代码里输出的字形另带 U+FE0E（@xuanxue/ui/text-glyph），正文文字不改写 */
+    font-variant-emoji: text;
   }
   /* 选中文字用强调色淡底（Fluid tokens） */
   ::selection {

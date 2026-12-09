@@ -1,4 +1,5 @@
 import type { AspectKey, PointKey, SignKey } from '@xuanxue/astro/chart'
+import { ZODIAC_GLYPHS } from '@xuanxue/ui/text-glyph'
 import type { ElementKey, ModalityKey } from './model.ts'
 import { capitalize, ordinal } from './model.ts'
 
@@ -7,20 +8,7 @@ import { capitalize, ordinal } from './model.ts'
  * 逐页正文与 FAQ 在内容集合 content/natal-chart/en/。公开界面不提人工智能；合规声明沿用西方站措辞（B14）。
  */
 
-export const SIGN_GLYPHS = [
-  '♈',
-  '♉',
-  '♊',
-  '♋',
-  '♌',
-  '♍',
-  '♎',
-  '♏',
-  '♐',
-  '♑',
-  '♒',
-  '♓',
-].map((glyph) => `${glyph}︎`)
+export const SIGN_GLYPHS = ZODIAC_GLYPHS
 
 const POINT_NAMES: Record<PointKey, string> = {
   sun: 'Sun',
@@ -40,8 +28,8 @@ const POINT_GLYPHS: Record<PointKey, string> = {
   sun: '☉',
   moon: '☽',
   mercury: '☿',
-  venus: '♀',
-  mars: '♂',
+  venus: '♀\uFE0E',
+  mars: '♂\uFE0E',
   jupiter: '♃',
   saturn: '♄',
   uranus: '♅',
@@ -242,7 +230,7 @@ export const NATAL_COPY = {
 
 export const signName = (sign: SignKey) => capitalize(sign)
 export const pointName = (key: PointKey) => POINT_NAMES[key]
-export const pointGlyph = (key: PointKey) => `${POINT_GLYPHS[key]}︎`
+export const pointGlyph = (key: PointKey) => POINT_GLYPHS[key]
 export const aspectName = (key: AspectKey) => `${ASPECT_NAMES[key]} (${ASPECT_ANGLES[key]}°)`
 export const elementName = (key: ElementKey) => ELEMENT_NAMES[key]
 export const modalityName = (key: ModalityKey) => MODALITY_NAMES[key]

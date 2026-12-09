@@ -114,3 +114,4 @@
 - 合规声明：结果区底部与页脚的 caption 小字，不用整宽色条；三语文案见 `tool-pages` spec。
 - 动效：只用 transform/opacity；`prefers-reduced-motion` 时改为淡入。
 - 图标：内联描边 SVG（1.5px），不用 emoji。
+- 星座符号（♈–♓）与 ♀ ♂ 按文字样式显示，不画成彩色表情：代码里输出的字形从 `@xuanxue/ui/text-glyph` 取（由 `pnpm check` 的 `scripts/check-text-glyphs.mjs` 检查）；正文不改写文字，由全局样式 `font-variant-emoji: text` 处理。

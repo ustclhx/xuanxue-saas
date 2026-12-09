@@ -39,7 +39,6 @@ export interface SignFact {
   readonly key: SignKey
   /** 黄道序，Aries 为 0 */
   readonly index: number
-  readonly glyph: string
   /** 太阳通常进入与离开本座的日期（月、日）；每年交接时刻有一天左右的出入 */
   readonly start: readonly [number, number]
   readonly end: readonly [number, number]
@@ -54,7 +53,6 @@ export interface SignFact {
 
 const ELEMENTS: readonly Element[] = ['fire', 'earth', 'air', 'water']
 const MODALITIES: readonly Modality[] = ['cardinal', 'fixed', 'mutable']
-const GLYPHS = ['♈', '♉', '♊', '♋', '♌', '♍', '♎', '♏', '♐', '♑', '♒', '♓']
 const DATES: readonly (readonly [readonly [number, number], readonly [number, number]])[] = [
   [
     [3, 21],
@@ -129,7 +127,6 @@ export const SIGNS: readonly SignFact[] = SIGN_KEYS.map((key, index) => {
   return {
     key,
     index,
-    glyph: GLYPHS[index] ?? '',
     start,
     end,
     element: ELEMENTS[index % 4] ?? 'fire',

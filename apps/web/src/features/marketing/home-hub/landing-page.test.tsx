@@ -139,7 +139,8 @@ describe('落地页数据', () => {
       'tarot-three-card',
       ['birth-chart', 'moon-phase-today', 'western-zodiac-compatibility', 'life-path'],
       'daily-numerology',
-      '22☉☾♌1',
+      // 星座符号带 U+FE0E，按文字样式显示（不画成彩色表情）
+      '22☉☾♌\uFE0E1',
     ],
     [
       'west',

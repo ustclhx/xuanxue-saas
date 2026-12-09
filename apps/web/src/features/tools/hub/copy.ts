@@ -1,4 +1,5 @@
 import type { SiteId } from '@xuanxue/config'
+import { ZODIAC_GLYPHS } from '@xuanxue/ui/text-glyph'
 import { m } from '../../../paraglide/messages.js'
 import type { DirectoryEntry } from '../directory.ts'
 import type { ToolDirectoryGroup, ToolFreeLabel } from '../registry.ts'
@@ -110,7 +111,7 @@ const GLYPH_MESSAGE: Readonly<Record<string, () => string>> = {
   'numerology-calculator': m.landing_tool_glyph_numerology_calculator,
 }
 
-/** 不随语言变化的字形（数字与符号） */
+/** 不随语言变化的字形（数字与符号）；星座符号取 ZODIAC_GLYPHS（带文字样式选择符，不画成彩色表情） */
 const GLYPH: Readonly<Record<string, string>> = {
   'tarot-daily': '1',
   'tarot-yes-or-no': '?',
@@ -124,8 +125,8 @@ const GLYPH: Readonly<Record<string, string>> = {
   numerology: '∑',
   'moon-phase-today': '☾',
   'full-moon-calendar': '○',
-  'western-zodiac-signs': '♈',
-  'western-zodiac-compatibility': '♌',
+  'western-zodiac-signs': ZODIAC_GLYPHS[0] ?? '',
+  'western-zodiac-compatibility': ZODIAC_GLYPHS[4] ?? '',
   'angel-numbers': '11',
   'personal-year': '5',
   // 第二批画板 HubWestB：出生星盘为太阳符号，三巨头为上升箭头
