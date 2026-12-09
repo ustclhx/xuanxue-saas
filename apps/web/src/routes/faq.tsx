@@ -78,7 +78,13 @@ function FaqPage() {
   return (
     <MarketingShell>
       <ContentPage>
-        <ContentHead title={eastEn?.h1 ?? m.marketing_faq_title()}>
+        {/* 英文页 H1 用标题主体，与页面标题共用主词（12-10 站点体检，增长官同意）；其他语言的标题本就以 H1 开头 */}
+        <ContentHead
+          title={
+            eastEn?.h1 ??
+            (locale === 'en' ? staticPage('/faq', locale).title : m.marketing_faq_title())
+          }
+        >
           {/* 导语中的空行分段（新语言按本语言习惯组织，不必与源语言逐段对应） */}
           {(eastEn?.intro ?? m.marketing_faq_page_intro()).split(/\n{2,}/).map((paragraph) => (
             <p key={paragraph} className="m-0 text-body text-ink-muted">

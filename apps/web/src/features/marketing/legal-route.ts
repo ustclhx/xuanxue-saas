@@ -34,7 +34,7 @@ export function legalRouteOptions(slug: LegalSlug) {
           path: `/${slug}`,
           locale,
           ...(site === 'east' && locale === 'en' ? { site } : {}),
-          title: loaderData.title,
+          title: loaderData.seoTitle ?? loaderData.title,
           description: loaderData.description,
           // 分享图只为有原文的语言生成
           ...(fallback
