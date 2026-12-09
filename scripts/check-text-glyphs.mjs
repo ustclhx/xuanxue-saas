@@ -13,11 +13,13 @@ const SCOPE =
   /^(?:apps\/[^/]+\/(?:src|messages)|packages\/[^/]+\/src|plugins\/[^/]+\/(?:src|messages))\//
 const SOURCE = /\.(?:ts|tsx|mts|mjs|js|jsx|json)$/
 const TEST = /(?:^|\/)(?:test|tests|__tests__|__fixtures__|e2e)\/|\.test\.[^/]+$/
+// 定义处本身要列出这些符号（Biome 会把 \u 转义写回原字符），不查
+const DEFINITION = 'packages/ui/src/text-glyph.ts'
 // 符号后面既不是 U+FE0E / U+FE0F，也不是源码里的 ︎ 转义
 const BARE_GLYPH = /[♈-♓⛎♀♂](?![︎️]|\\u[fF][eE]0[eE])/g
 
 export function inScope(path) {
-  return SCOPE.test(path) && SOURCE.test(path) && !TEST.test(path)
+  return path !== DEFINITION && SCOPE.test(path) && SOURCE.test(path) && !TEST.test(path)
 }
 
 /** 一个文件里没带文字样式选择符的符号：[{ line, glyph }] */
@@ -37,7 +39,11 @@ export function checkTextGlyphs(root, files) {
 }
 
 if (isMain(import.meta.url)) {
-  const files = execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8' })
+  // 含未提交的新文件：本地跑 pnpm check 时新建的文件也要查
+  const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], {
+    cwd: ROOT,
+    encoding: 'utf8',
+  })
     .split('\n')
     .filter(Boolean)
   const failures = checkTextGlyphs(ROOT, files)
