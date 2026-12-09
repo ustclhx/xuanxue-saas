@@ -6,10 +6,13 @@ import { Route as SingleSegment } from '../../../routes/$slug.tsx'
 import { templateConfig } from '../../../server/template-config.ts'
 import { prerenderEntryPages } from '../../marketing/prerender.ts'
 import { annualFallbackKind, annualUnlockKind } from '../../readings/annual-report.ts'
+import { ANNUAL_WEST_SAMPLE_INPUT, recomputeAnnualWest } from '../../readings/annual-west.ts'
+import { westPlanetName, westSignName } from '../../readings/annual-west-data.ts'
 import { llmsTxt } from '../../seo/crawlers.ts'
 import { SiteContext } from '../../site/context.tsx'
 import { siteTools } from '../../tools/directory.ts'
 import { TOOL_ROUTES } from '../../tools/registry.ts'
+import { ordinal } from '../natal-chart/model.ts'
 import { digitRoot } from '../personal-year/calc.ts'
 import { PERSONAL_YEAR_COPY } from '../personal-year/copy.ts'
 import { westContentRouteOf } from '../routes.ts'
@@ -26,6 +29,7 @@ import {
   YEARLY_FORECAST_TOOL_ROUTES,
 } from './paths.ts'
 import { loadYearlyForecastCopy, yearlyForecastHead } from './route-data.tsx'
+import { forecastSky } from './transits.ts'
 
 const runtime = vi.hoisted(() => ({ locale: 'en' }))
 vi.mock('../../../paraglide/runtime.js', async (original) => {
@@ -155,15 +159,64 @@ describe('西方站年度报告页：免费结果', () => {
     const numbers = yearlyNumbers(parsed.birth)
     if (!numbers) throw new Error('缺少结果')
     runtime.locale = 'en'
-    const html = render(
-      <ForecastResult numbers={numbers} birth={parsed.birth} locale="en" copy={EN} />,
-    )
+    const html = render(<ForecastResult numbers={numbers} sky={null} locale="en" copy={EN} />)
     expect(html).toContain('id="personal-year"')
     expect(html).toContain('id="personal-months"')
     expect(html.match(/<li /g)).toHaveLength(12)
     expect(text(html)).toContain(PERSONAL_YEAR_COPY.en.theme[4])
     expect(html).toContain('href="/personal-year-number/4"')
     expect(html).toContain('data-testid="yearly-forecast-needs-birth"')
+    expect(html).not.toContain('id="transits"')
+  })
+
+  it('填了出生时间与地点：行运块与 annual-west 复算同一组数据（星座段、本命宫位、水逆窗口）', () => {
+    const lisbon = { latitude: 38.7223, longitude: -9.1393, timeZone: 'Europe/Lisbon' }
+    const sky = forecastSky(
+      { year: 1990, month: 5, day: 15 },
+      { hour: 10, minute: 30 },
+      lisbon,
+      2027,
+    )
+    const server = recomputeAnnualWest(ANNUAL_WEST_SAMPLE_INPUT, new Date('2026-12-09'), 'en')
+    // 服务端只给到「上旬 / 中旬 / 下旬」：星座、宫位与段数一致
+    expect(
+      sky.transits.planets.map((p) => p.segments.map((s) => [s.sign, s.houses?.map(ordinal)])),
+    ).toEqual(
+      server.result.slowPlanets.map((p) =>
+        p.signs.map((s) => [s.sign.toLowerCase(), s.houses?.map((h) => h.replace(' house', ''))]),
+      ),
+    )
+    expect(sky.transits.mercuryRetrogrades).toHaveLength(server.result.mercuryRetrogrades.length)
+    expect(sky.highLatitudeFallback).toBe(false)
+    const numbers = yearlyNumbers({ year: 1990, month: 5, day: 15 })
+    if (!numbers) throw new Error('缺少结果')
+    for (const locale of ['en', 'es'] as const) {
+      runtime.locale = locale
+      const copy = COPIES[locale]
+      const html = render(
+        <ForecastResult
+          numbers={numbers}
+          sky={{ name: 'done', sky }}
+          locale={locale}
+          copy={copy}
+        />,
+      )
+      expect(html).not.toContain('yearly-forecast-needs-birth')
+      expect(html).toContain('id="transits"')
+      expect(html).toContain('id="mercury-retrograde"')
+      const body = text(html)
+      // 土星、海王星全年在白羊座
+      expect(body).toContain(westPlanetName(locale, 'saturn'))
+      expect(body).toContain(westSignName(locale, 'aries'))
+      expect(body).toContain(copy.result.allYear)
+      expect(body).toContain(copy.result.skyNote)
+    }
+    runtime.locale = 'en'
+    const loading = render(
+      <ForecastResult numbers={numbers} sky={{ name: 'loading' }} locale="en" copy={EN} />,
+    )
+    expect(loading).toContain('role="status"')
+    expect(loading).not.toContain('id="transits"')
   })
 
   it('表单：日期必填且在 1900 至今天之间；时间可留空，填了须有效', () => {

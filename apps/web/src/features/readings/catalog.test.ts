@@ -284,9 +284,9 @@ describe('样例段落', () => {
     expect(variants).toHaveLength(26)
     for (const { locale, sample } of variants) {
       expect(sample.length).toBeGreaterThan(0)
-      // 正文自身以「示例」开头，解锁卡标题再声明为虚构案例（readings_unlock_sample）
+      // 正文自身以「示例」（繁中「範例」，与流年页「查看完整範例報告」等站内用词一致）开头，解锁卡标题再声明为虚构案例（readings_unlock_sample）
       expect(sample).toMatch(
-        /^(?:示例|예시|In this sample|This sample|En esta carta de muestra|Esta tirada de tres cartas de muestra|サンプル)/,
+        /^(?:示例|範例|예시|In this sample|This sample|En esta carta de muestra|Esta tirada de tres cartas de muestra|サンプル)/,
       )
       const caption = JSON.parse(
         readFileSync(new URL(`../../../messages/${locale}/readings.json`, import.meta.url), 'utf8'),

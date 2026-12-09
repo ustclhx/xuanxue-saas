@@ -39,7 +39,22 @@ export const COPY: YearlyForecastCopy = {
     monthsLead:
       'Each month carries its own personal month number. Read it as the tone of that month within your year.',
     monthCell: '{month}: personal month {value}, {keyword}',
-    skyTitle: 'Your 2027 transits',
+    skyTitle: 'Planets in your chart in 2027',
+    skyLead:
+      'Where Jupiter, Saturn, Uranus, Neptune and Pluto move in 2027, and which houses of your birth chart they pass through. Each house is traditionally linked with an area of life, such as home, work or relationships.',
+    skyCols: ['Planet', 'Sign', 'Dates', 'Houses in your chart'],
+    allYear: 'All year',
+    fromDate: 'From {date}',
+    untilDate: 'Until {date}',
+    dateRange: '{from} to {to}',
+    backByRetrograde: '(returns while retrograde)',
+    retroTitle: 'Mercury retrograde in your chart',
+    retroLead:
+      'The three Mercury retrograde periods of 2027, the signs Mercury appears to move back through, and the houses of your chart where each one starts and ends.',
+    retroCols: ['Dates', 'Signs', 'Houses (start → end)'],
+    skyNote: 'Dates are shown in your device’s time zone. Houses use the Placidus system.',
+    skyNoteHighLatitude:
+      'Dates are shown in your device’s time zone. For birthplaces above 66° latitude, whole-sign houses are used instead of Placidus.',
     skyNeedsBirth:
       'Add both your birth time and place above and calculate again to see which areas (houses) of your chart Jupiter, Saturn and the outer planets cross in 2027, and where Mercury retrograde falls.',
     engineFailed: 'The calculation could not be loaded. Check your connection and try again.',

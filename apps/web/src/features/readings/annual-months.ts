@@ -23,7 +23,8 @@ export const ANNUAL_MONTHS_SECTION_INDEX = 5
 /** 每个流月小节去掉空白后的最少字数：提示词要求三到五句，低于这个数视为空节或被截断 */
 export const MIN_MONTH_BODY_CHARS = 20
 
-function sectionBody(markdown: string, title: string): string {
+/** 某个二级章节的正文（到下一个二级标题为止）；没有该章节时为空字符串 */
+export function sectionBody(markdown: string, title: string): string {
   const lines = markdown.split('\n')
   const start = lines.findIndex((line) => /^##[ \t]/.test(line) && line.includes(title))
   if (start === -1) return ''

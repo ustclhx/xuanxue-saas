@@ -53,6 +53,11 @@ export function yearMonths(year: number): { stem: Stem; branch: Branch; gregoria
   - 评测另核对（`evals/readings-annual/checks.ts`）：顺畅月、谨慎月两行所列月份都带对应标记且个数合规（error）；逐月每节三到五句（warn）；ja 以 warn 提示中文繁体 / 旧字形（日本专名合法），并核对「天中殺」只写在、且必须写在天中殺流月的小节（否定句不算写到）；ko 拦括注里不在提示词对照表与用语表中的汉字（含简体）。
   - 生成后兜底（`guard.ts`）对全部 ja 详批（不看版本门槛，含塔罗 v3）把日语里没有合法用法的简体字形换成日本字形（`ja-glyphs.ts`，逐字核对不在 JIS X 0208，一一对应、不改词）；繁体 / 旧字形不替换（慶應義塾、氣志團）。评测转换版本随之改为 `guard.v5`。
 - 提示词文件：`prompts/annual-east.<locale>.v1.ts`，5 种语言。
+- v2（`prompts/annual-east.<locale>.v2.ts`，数据档 `annual-east.2`，记录版本 `${ENGINE_VERSION}+annual-east.2`）按 r2 复核加：
+  - 数据：`strength.aboveAverage` / `belowAverage`（以平均 20% 为界，按比例降序），流年与每个流月的 `branchMainTenGod`（地支本气十神）；英文命盘文本同步给出。
+  - 提示词：每月写出天干、地支本气两个十神；两个月并谈时分开写各自十神与关系；五行强弱只能依据高于 / 低于平均；正文不写「候选」。
+  - 检查（`annual-text.ts`，评测与生成后 warn 日志共用）：月支本气十神（warn）、英文本气单数写法（error）、中文五行强弱（warn）、「候选」类字样（error）。
+  - v1 保留，代码默认仍为 v1；切到 v2 只改运行时设置 `readings.annual-east.promptVersion=annual-east.v2`。
   - 合规与字形规则沿用 bazi-full v4 / v5 的公共片段。
   - 繁简分写，不用转换。
 - 追问对话、报告页、分享沿用现有详批流程，不改。

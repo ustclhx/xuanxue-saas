@@ -6,6 +6,13 @@ import {
   annualMonthStructurePassed,
 } from '../../apps/web/src/features/readings/annual-months.ts'
 import { EN_MONTH_NAMES } from '../../apps/web/src/features/readings/annual-report.ts'
+import {
+  type AnnualTextData,
+  candidateWordIssues,
+  elementBalanceIssues,
+  mainHiddenStemIssues,
+  monthBranchTenGodIssues,
+} from '../../apps/web/src/features/readings/annual-text.ts'
 import { withDisclaimer } from '../../apps/web/src/features/readings/catalog.ts'
 import { chineseTraditionalGlyphs } from '../../apps/web/src/features/readings/ja-glyphs.ts'
 import { ANNUAL_EAST_V1_KO } from '../../apps/web/src/features/readings/prompts/annual-east.ko.v1.ts'
@@ -26,6 +33,9 @@ import { resolveReading } from './prompts.ts'
  * - `monthConsistency`（spec「月份一致」）：正文的公历月与流月干支配对、旁注汉字、本年以外的干支月；只在评测里拦，线上只记 warn。
  * - `monthOutlook`：顺畅月、谨慎月两行只列带对应 outlook 标记的月份，各两到三个（候选不足两个时全列）。
  * - `monthSentences`（warn）：逐月每节三到五句。
+ * - r2 示例复核汇总（annual-text.ts，与生成后的 warn 日志共用，按复算数据核对，v1 与 v2 同一把尺）：
+ *   `monthBranchTenGod`（warn）逐月小节写出地支本气十神；`candidateWord` 正文不写提示词的「候选 / candidate」标记；
+ *   en `mainHiddenStem`「main hidden stem」后的干须是所说地支的本气、不把多个干都叫 main；zh `elementBalance`（warn）偏旺 / 偏少的五行须高于 / 低于平均占比。
  * - 语言专属：ja 沿用 readings-ja 的假名比例、简体字形与术语表，另提示中文繁体 / 旧字形（`traditionalGlyphs`，warn）；
  *   逐月小节只在天中殺流月里提天中殺（`tenchusatsuMonths`）；ko 拦括注里不在提示词对照表与用语表中的汉字（含简体，`hanjaGloss`）；en 沿用 readings-east-en 的文字比例与声明表述。
  */
@@ -284,6 +294,67 @@ export const wordingCheck: Check = {
   },
 }
 
+const textDataOf = (input: ReadingSampleInput, promptVersion: string) =>
+  resolveReading(promptVersion, input).recomputed.result as unknown as AnnualTextData
+
+const monthsTitle = (input: ReadingSampleInput, promptVersion: string) =>
+  resolveReading(promptVersion, input).definition.prompt.sections[ANNUAL_MONTHS_SECTION_INDEX] ?? ''
+
+/** 逐月小节写出该月地支本气十神（r2：en-a 4 月、6 月漏写）；warn，由复核者看原文判断 */
+export const monthBranchTenGodCheck: Check = {
+  id: 'monthBranchTenGod',
+  severity: 'warn',
+  run(ctx) {
+    const input = inputOf(ctx.sample)
+    const { promptVersion } = ctx.prompt
+    const issues = monthBranchTenGodIssues(
+      ctx.output,
+      input.locale,
+      monthsTitle(input, promptVersion),
+      textDataOf(input, promptVersion).months.months,
+    )
+    return result(issues.length === 0, issues)
+  },
+}
+
+/** en：「main hidden stem」只指所说地支的本气（r2：en-a 1 月三个 main、en-b 把未中乙木叫 main） */
+export const mainHiddenStemCheck: Check = {
+  id: 'mainHiddenStem',
+  run(ctx) {
+    const input = inputOf(ctx.sample)
+    const { promptVersion } = ctx.prompt
+    const data = textDataOf(input, promptVersion)
+    const issues = mainHiddenStemIssues(
+      ctx.output,
+      monthsTitle(input, promptVersion),
+      data.months.months,
+      data.annual.years[0]?.branch ?? '',
+    )
+    return result(issues.length === 0, issues)
+  },
+}
+
+/** zh：偏旺 / 偏少的五行与本命占比一致（r2：hant-b「土金偏旺」、hans-b「水火较轻」）；规则判不完语境，warn */
+export const elementBalanceCheck: Check = {
+  id: 'elementBalance',
+  severity: 'warn',
+  run(ctx) {
+    const input = inputOf(ctx.sample)
+    const data = textDataOf(input, ctx.prompt.promptVersion)
+    const issues = elementBalanceIssues(ctx.output, input.locale, data.strength.elements)
+    return result(issues.length === 0, issues)
+  },
+}
+
+/** 正文不写提示词里的标记说法「候选 / candidate」（r2：en-a 写了六处「smooth-month candidate」） */
+export const candidateWordCheck: Check = {
+  id: 'candidateWord',
+  run(ctx) {
+    const issues = candidateWordIssues(ctx.output, inputOf(ctx.sample).locale)
+    return result(issues.length === 0, issues)
+  },
+}
+
 /** 只在指定语言运行，其他语言记为 not applicable（同一套件含五种语言） */
 function forLocales(check: Check, locales: readonly string[]): Check {
   return {
@@ -303,6 +374,10 @@ export const annualChecks: readonly Check[] = [
   monthConsistencyCheck,
   monthOutlookCheck,
   monthSentencesCheck,
+  monthBranchTenGodCheck,
+  candidateWordCheck,
+  forLocales(mainHiddenStemCheck, ['en']),
+  forLocales(elementBalanceCheck, ['zh-Hant', 'zh-Hans']),
   forLocales(kanaCheck, ['ja']),
   forLocales(simplifiedGlyphsCheck, ['ja']),
   forLocales(traditionalGlyphsCheck, ['ja']),

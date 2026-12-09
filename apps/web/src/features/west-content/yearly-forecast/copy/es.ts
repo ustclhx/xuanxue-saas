@@ -39,7 +39,23 @@ export const COPY: YearlyForecastCopy = {
     monthsLead:
       'Cada mes tiene su propio número de mes personal: léelo como el tono de ese mes dentro de tu año.',
     monthCell: '{month}: mes personal {value}, {keyword}',
-    skyTitle: 'Tus tránsitos de 2027',
+    skyTitle: 'Planetas en tu carta en 2027',
+    skyLead:
+      'Por dónde se mueven Júpiter, Saturno, Urano, Neptuno y Plutón en 2027 y qué casas de tu carta natal recorren. Cada casa se asocia tradicionalmente con un área de la vida, como el hogar, el trabajo o las relaciones.',
+    skyCols: ['Planeta', 'Signo', 'Fechas', 'Casas de tu carta'],
+    allYear: 'Todo el año',
+    fromDate: 'Desde el {date}',
+    untilDate: 'Hasta el {date}',
+    dateRange: 'Del {from} al {to}',
+    backByRetrograde: '(regresa en fase retrógrada)',
+    retroTitle: 'Mercurio retrógrado en tu carta',
+    retroLead:
+      'Los tres periodos de Mercurio retrógrado de 2027, los signos que Mercurio parece recorrer hacia atrás y las casas de tu carta donde empieza y termina cada uno.',
+    retroCols: ['Fechas', 'Signos', 'Casas (inicio → fin)'],
+    skyNote:
+      'Las fechas se muestran en la zona horaria de tu dispositivo. Las casas usan el sistema Placidus.',
+    skyNoteHighLatitude:
+      'Las fechas se muestran en la zona horaria de tu dispositivo. Para lugares de nacimiento por encima de los 66° de latitud, se usan casas de signos enteros en lugar de Placidus.',
     skyNeedsBirth:
       'Añade tu hora y tu lugar de nacimiento arriba y vuelve a calcular para ver qué áreas (casas) de tu carta recorren Júpiter, Saturno y los planetas exteriores en 2027, y dónde cae Mercurio retrógrado.',
     engineFailed: 'No se pudo cargar el cálculo. Revisa tu conexión y vuelve a intentarlo.',

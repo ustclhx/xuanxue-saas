@@ -535,7 +535,7 @@ describe('落地页', () => {
     const html = render('east', 'zh-Hant')
     const sample = block(html, 'sample')
     expect(sample).toContain('data-sample-badge')
-    expect(sample).toContain('示例段落')
+    expect(sample).toContain(m.home_hub_sample_paragraph_label({}, { locale: 'zh-Hant' }))
     expect(sample).toContain('虛構命盤')
     expect(sample).toContain(m.tools_disclaimer())
     expect(sample).not.toMatch(/<a\b/)
