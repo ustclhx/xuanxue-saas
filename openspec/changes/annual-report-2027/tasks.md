@@ -12,7 +12,7 @@
 
 ## 2. 第一批 · 十二流月与 `annual-east`
 
-- [ ] 2.1 `packages/bazi/src/monthly.ts`：`monthlyOutlook`、`yearMonths`，合冲判定抽成与 `annual.ts` 共用。验证：vitest 覆盖 spec 场景（2027 月序、节的时刻、与流年关系、无时辰），并用 `lunar-javascript` 抽样比对月干支
+- [x] 2.1 `packages/bazi/src/monthly.ts`：`monthlyOutlook`、`yearMonths`，合冲判定抽成与 `annual.ts` 共用。验证：vitest 覆盖 spec 场景（2027 月序、节的时刻、与流年关系、无时辰），并用 `lunar-javascript` 抽样比对月干支
 - [ ] 2.2 `READING_KINDS` 加 `annual-east`、`annual-west`；运行时设置默认值（enabled=false、credits=10）与模型沿用；`ANNUAL_REPORT_YEAR` 常量模块；`annual-east` 的复算与 5 种语言 v1 提示词；在确定性检查里加月份与干支一致性。验证：catalog / settings / prompt 测试、`pnpm typecheck`
 - [ ] 2.3 后台详批设置表单显示两种新详批（沿用现有表单）；流年页可用性由服务端给出，支持回退。验证：单测覆盖开关关闭时回退
 - [ ] 2.4 【主控】以真实模型生成 5 种语言示例报告（≤ 3 USD），另开 Claude 子对话按评分标准复核，通过后存入 `annual-samples/`。不过就改提示词重跑
