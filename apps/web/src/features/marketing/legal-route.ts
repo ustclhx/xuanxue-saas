@@ -38,7 +38,13 @@ export function legalRouteOptions(slug: LegalSlug) {
           description: loaderData.description,
           // 分享图只为有原文的语言生成
           ...(fallback
-            ? { cover: ogImagePath({ path: `/${slug}`, locale: loaderData.locale }) }
+            ? {
+                cover: ogImagePath({
+                  path: `/${slug}`,
+                  locale: loaderData.locale,
+                  ...(site === 'east' ? { site } : {}),
+                }),
+              }
             : {}),
         },
         originFromMatches(matches),
