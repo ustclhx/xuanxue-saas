@@ -1406,11 +1406,8 @@
       "常見問題": 1
     },
     "apps/web/src/features/seo/og-sample/og-sample.test.tsx": {
-      "Sample": 1,
-      "예시": 1,
       "命宮": 1,
-      "日主": 1,
-      "示例": 1
+      "日主": 1
     },
     "apps/web/src/features/seo/og-title.test.ts": {
       "Life Path": 2,

@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { brandChartColors } from '../../../../scripts/brand-tokens.ts'
+import { m } from '../../../paraglide/messages.js'
 import { templateConfig } from '../../../server/template-config.ts'
 import { collectText } from '../../share-cards/renderer.ts'
 import {
@@ -129,14 +130,15 @@ describe('样例 OG 模板内容（tasks 8.1）', () => {
 
   it('含标题、站名、域名、当前语言的「示例」角标与样例图形', () => {
     const { text, markup, colors } = render('pillars', 'zh-Hant')
-    for (const part of ['標題', '干支日', 'ganjiday.com', '示例', '庚', '辰', '日主']) {
+    const badge = m.chart_sample_badge({}, { locale: 'zh-Hant' })
+    for (const part of ['標題', '干支日', 'ganjiday.com', badge, '庚', '辰', '日主']) {
       expect(text).toContain(part)
     }
     expect(markup).toContain('data:image/svg+xml;base64,')
     // 颜色来自 brand.css 解析（东方站浅色）
     expect(markup).toContain(`background:${colors.bg}`)
-    expect(render('pillars', 'ko').text).toContain('예시')
-    expect(render('life-path', 'en').text).toContain('Sample')
+    expect(render('pillars', 'ko').text).toContain(m.chart_sample_badge({}, { locale: 'ko' }))
+    expect(render('life-path', 'en').text).toContain(m.chart_sample_badge({}, { locale: 'en' }))
   })
 
   it('嵌入的 SVG 只有线框与色块，文字全部由外层排版（D6 回退）', () => {
