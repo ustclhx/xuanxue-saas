@@ -270,7 +270,7 @@ describe('导流到年度报告页的承接段（annual-report-2027 7.4）', () 
       expect(text(html.match(/<a[\s\S]*<\/a>/)?.[0] ?? '')).toContain(YEARLY_FORECAST_TITLES.en)
       // 正文链接：不标区域（docs/seo-internal-linking.md §3），年份由报告年填入
       expect(html).not.toContain('data-link-zone')
-      expect(html).not.toContain('{year}')
+      expect(html).not.toMatch(/\{\w+\}/)
     }
   })
 
