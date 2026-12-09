@@ -7,8 +7,9 @@ import { defineSetting, type SettingDefinition } from './setting-definition.ts'
 /**
  * 默认关闭的详批：评测与使用者审阅样例之前不开放。natal-full（content-growth-v2-tools 第 23 组）
  * 已由使用者 2026-11-24 审阅样例，随波次 B 改为默认开启；生产不写设置行，直接取这里的代码默认值。
+ * 年度详批（annual-report-2027 design 决策 2）：示例报告复核通过后经 Admin MCP 打开 `enabled`，关掉即回滚。
  */
-const READING_KINDS_OFF_BY_DEFAULT: readonly ReadingKind[] = []
+const READING_KINDS_OFF_BY_DEFAULT: readonly ReadingKind[] = ['annual-east', 'annual-west']
 
 const readingEnabled = z.boolean()
 /**

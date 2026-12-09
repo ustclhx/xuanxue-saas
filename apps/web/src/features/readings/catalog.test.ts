@@ -279,9 +279,12 @@ describe('样例段落', () => {
     })),
   )
 
-  it('六种详批的每种报告语言都有样例；解锁卡标题声明为虚构案例', () => {
-    expect(new Set(variants.map((v) => v.kind))).toEqual(new Set(READING_KINDS))
-    expect(variants).toHaveLength(19)
+  it('已注册的详批在每种报告语言都有样例；解锁卡标题声明为虚构案例', () => {
+    // annual-west 只登记类型、尚无提示词（第二批），因此没有变体
+    expect(new Set(variants.map((v) => v.kind))).toEqual(
+      new Set(READING_KINDS.filter((kind) => kind !== 'annual-west')),
+    )
+    expect(variants).toHaveLength(24)
     for (const { locale, sample } of variants) {
       expect(sample.length).toBeGreaterThan(0)
       // 正文自身以「示例」开头，解锁卡标题再声明为虚构案例（readings_unlock_sample）

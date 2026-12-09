@@ -1,4 +1,6 @@
+import { yearMonths } from '@xuanxue/bazi'
 import { personalYears } from '@xuanxue/numerology'
+import { ANNUAL_REPORT_YEAR, EN_MONTH_NAMES, monthGanzhi } from './annual-report.ts'
 import { READING_ANNUAL_YEARS } from './catalog.ts'
 import { HANS_PAIRS } from './hans-chars.ts'
 import { toTraditional } from './hant.ts'
@@ -35,6 +37,14 @@ export interface GuardReport {
   readonly unresolved: number
   /** ja 中换成日本叫法的中文术语处数 */
   readonly terms: number
+  /** 年度详批：改正的流月干支处数（月份标题与正文「7月（丁未月）」） */
+  readonly months: number
+}
+
+/** 年度详批的流月期望值：公历月 → 干支（十二个节令月的公历月各不相同） */
+export interface GuardMonth {
+  readonly gregorianMonth: number
+  readonly ganzhi: { readonly hanzi: string; readonly hangul: string; readonly pinyin: string }
 }
 
 export interface GuardResult {
@@ -42,7 +52,14 @@ export interface GuardResult {
   readonly report: GuardReport
 }
 
-const EMPTY: GuardReport = { glyphs: 0, ganzhi: 0, personalYear: 0, unresolved: 0, terms: 0 }
+const EMPTY: GuardReport = {
+  glyphs: 0,
+  ganzhi: 0,
+  personalYear: 0,
+  unresolved: 0,
+  terms: 0,
+  months: 0,
+}
 
 /** ja：中文写法 → 日本四柱推命写法（只收一一对应、日语里无其他含义的词） */
 const JA_TERMS: readonly (readonly [string, string])[] = [
@@ -50,10 +67,13 @@ const JA_TERMS: readonly (readonly [string, string])[] = [
   ['七殺', '偏官'],
 ]
 
-function toJapaneseTerms(text: string): { text: string; count: number } {
+function toJapaneseTerms(
+  text: string,
+  table: readonly (readonly [string, string])[] = JA_TERMS,
+): { text: string; count: number } {
   let count = 0
   let result = text
-  for (const [from, to] of JA_TERMS) {
+  for (const [from, to] of table) {
     const parts = result.split(from)
     count += parts.length - 1
     result = parts.join(to)
@@ -83,8 +103,12 @@ export function yearGanzhi(year: number): { hanzi: string; hangul: string } {
   }
 }
 
-/** 兜底只对 v4 起的提示词生效（`<kind>.vN`，N ≥ 4）；新版本沿用 v4 的逐年标题格式 */
+/**
+ * 兜底只对 v4 起的提示词生效（`<kind>.vN`，N ≥ 4）；新版本沿用 v4 的逐年标题格式。
+ * 年度详批（`annual-*`）从 v1 起就按 v4 的规则写成，全部版本生效。
+ */
 export function guardApplies(promptVersion: string | null | undefined): boolean {
+  if (promptVersion?.startsWith('annual-')) return true
   const match = promptVersion?.match(/\.v(\d+)$/)
   return Boolean(match && Number(match[1]) >= 4)
 }
@@ -100,6 +124,9 @@ export function readingGuardYears(
   startYear: number,
   input: Record<string, unknown>,
 ): GuardYear[] {
+  // 年度详批只谈报告年（与复算一致，不取请求时间）
+  if (kind === 'annual-east')
+    return [{ year: ANNUAL_REPORT_YEAR, ganzhi: yearGanzhi(ANNUAL_REPORT_YEAR) }]
   const years = Array.from({ length: READING_ANNUAL_YEARS }, (_, i) => startYear + i)
   if (GANZHI_KINDS.has(kind)) return years.map((year) => ({ year, ganzhi: yearGanzhi(year) }))
   if (kind === 'numerology-full') {
@@ -116,6 +143,15 @@ export function readingGuardYears(
     }
   }
   return []
+}
+
+/** 年度详批的十二流月（与复算同源的 `yearMonths`）；其他详批返回空数组 */
+export function readingGuardMonths(kind: string): GuardMonth[] {
+  if (kind !== 'annual-east') return []
+  return yearMonths(ANNUAL_REPORT_YEAR).map((m) => ({
+    gregorianMonth: m.gregorianMonth,
+    ganzhi: monthGanzhi(m.stem, m.branch),
+  }))
 }
 
 let hansTable: Map<string, string> | undefined
@@ -317,6 +353,141 @@ function fixBody(
   return result
 }
 
+const PINYIN_STEM = '(?:Jia|Yi|Bing|Ding|Wu|Ji|Geng|Xin|Ren|Gui)'
+const PINYIN_BRANCH = '(?:Zi|Chou|Yin|Mao|Chen|Si|Wu|Wei|Shen|You|Xu|Hai)'
+const PINYIN_PAIR = `${PINYIN_STEM} ${PINYIN_BRANCH}`
+const EN_MONTH = `(${EN_MONTH_NAMES.join('|')})`
+/** 公历月前不能紧接数字（「12月」不是「2月」），也不能是「2027年7月」这类年份加月份（「次年1月」可以） */
+const MONTH_BEFORE = '(?<!\\d)(?<!\\d\\s*[年년]\\s*)'
+
+/** 月份标题：`### 7月 丁未月`、`### 次年1月 癸丑月`、`### 7월 정미(丁未)월`、`### July · 丁未 Ding Wei month` */
+function monthHeadingPattern(locale: string): RegExp {
+  if (locale === 'ko') return /^(###[ \t]*(?:이듬해\s*)?)(\d{1,2})(월)(.*)$/
+  if (locale === 'en') return new RegExp(`^(###[ \\t]*)${EN_MONTH}()(.*)$`)
+  return /^(###[ \t]*(?:次年|翌年)?)(\d{1,2})(月)(.*)$/
+}
+
+const monthNumber = (locale: string, text: string) =>
+  locale === 'en'
+    ? EN_MONTH_NAMES.indexOf(text as (typeof EN_MONTH_NAMES)[number]) + 1
+    : Number(text)
+
+/** 标题中唯一的一组干支与期望不一致时改正；有两组以上不同干支时不猜，计入 unresolved */
+function fixMonthHeading(
+  line: string,
+  byMonth: Map<number, GuardMonth>,
+  locale: string,
+  counter: MonthCounter,
+): string {
+  const match = line.match(monthHeadingPattern(locale))
+  if (!match) return line
+  const [, prefix = '', number = '', unit = '', restText = ''] = match
+  const want = byMonth.get(monthNumber(locale, number))
+  if (!want) return line
+  let rest = restText
+  const kinds: [RegExp, string][] = [[new RegExp(HANZI_PAIR, 'g'), want.ganzhi.hanzi]]
+  if (locale === 'ko') kinds.push([new RegExp(HANGUL_PAIR, 'g'), want.ganzhi.hangul])
+  if (locale === 'en') kinds.push([new RegExp(PINYIN_PAIR, 'g'), want.ganzhi.pinyin])
+  for (const [pattern, expected] of kinds) {
+    const found = distinct(rest.match(pattern) ?? [])
+    if (found.length > 1) {
+      counter.unresolved++
+      return line
+    }
+    if (found[0] && found[0] !== expected) {
+      rest = rest.replace(pattern, expected)
+      counter.months++
+    }
+  }
+  return `${prefix}${number}${unit}${rest}`
+}
+
+/** 正文中公历月与流月干支紧挨着的写法：「7月（丁未月）」「丁未月（7月）」「7월(정미월)」「July (Ding Wei)」 */
+function fixMonthBody(
+  line: string,
+  byMonth: Map<number, GuardMonth>,
+  locale: string,
+  counter: MonthCounter,
+): string {
+  const wantOf = (n: string) => byMonth.get(monthNumber(locale, n))?.ganzhi
+  const swap = (found: string, expected: string | undefined) => {
+    if (!expected || found === expected) return found
+    counter.months++
+    return expected
+  }
+  if (locale === 'en')
+    return line.replace(
+      new RegExp(
+        `\\b${EN_MONTH}((?: of the following year)?\\s*\\(\\s*)(${PINYIN_PAIR})((?:\\s+${HANZI_PAIR})?)`,
+        'g',
+      ),
+      (_all, month: string, gap: string, pinyin: string, hanzi: string) => {
+        const want = wantOf(month)
+        const fixedHanzi = hanzi
+          ? hanzi.replace(new RegExp(HANZI_PAIR), (h) => swap(h, want?.hanzi))
+          : ''
+        return `${month}${gap}${swap(pinyin, want?.pinyin)}${fixedHanzi}`
+      },
+    )
+  if (locale === 'ko')
+    return line
+      .replace(
+        new RegExp(
+          `${MONTH_BEFORE}(\\d{1,2})(월\\s*[(（]\\s*)(${HANGUL_PAIR})((?:\\s*[(（]\\s*${HANZI_PAIR}\\s*[)）])?)(?=\\s*월)`,
+          'g',
+        ),
+        (_all, n: string, gap: string, hangul: string, hanzi: string) => {
+          const want = wantOf(n)
+          const fixedHanzi = hanzi.replace(new RegExp(HANZI_PAIR), (h) => swap(h, want?.hanzi))
+          return `${n}${gap}${swap(hangul, want?.hangul)}${fixedHanzi}`
+        },
+      )
+      .replace(
+        new RegExp(
+          `(${HANGUL_PAIR})((?:[(（]${HANZI_PAIR}[)）])?)(월\\s*[(（]\\s*(?:이듬해\\s*)?)(\\d{1,2})(?=월)`,
+          'g',
+        ),
+        (_all, hangul: string, hanzi: string, gap: string, n: string) => {
+          const want = wantOf(n)
+          const fixedHanzi = hanzi.replace(new RegExp(HANZI_PAIR), (h) => swap(h, want?.hanzi))
+          return `${swap(hangul, want?.hangul)}${fixedHanzi}${gap}${n}`
+        },
+      )
+  return line
+    .replace(
+      new RegExp(`${MONTH_BEFORE}(\\d{1,2})(月\\s*[（(]\\s*)(${HANZI_PAIR})(?=月)`, 'g'),
+      (_all, n: string, gap: string, hanzi: string) => `${n}${gap}${swap(hanzi, wantOf(n)?.hanzi)}`,
+    )
+    .replace(
+      new RegExp(`(${HANZI_PAIR})(月\\s*[（(]\\s*(?:次年|翌年)?)(\\d{1,2})(?=月)`, 'g'),
+      (_all, hanzi: string, gap: string, n: string) => `${swap(hanzi, wantOf(n)?.hanzi)}${gap}${n}`,
+    )
+}
+
+interface MonthCounter {
+  months: number
+  unresolved: number
+}
+
+/** 按数据改正流月干支；months 为空时原样返回 */
+export function fixMonths(
+  text: string,
+  months: readonly GuardMonth[],
+  locale: string,
+): { text: string } & MonthCounter {
+  const counter: MonthCounter = { months: 0, unresolved: 0 }
+  if (months.length === 0) return { text, ...counter }
+  const byMonth = new Map(months.map((m) => [m.gregorianMonth, m]))
+  const lines = text
+    .split('\n')
+    .map((line) =>
+      /^###/.test(line)
+        ? fixMonthHeading(line, byMonth, locale, counter)
+        : fixMonthBody(line, byMonth, locale, counter),
+    )
+  return { text: lines.join('\n'), ...counter }
+}
+
 /** 按数据改正年份干支 / 个人年数；years 为空时原样返回 */
 export function fixYears(
   text: string,
@@ -343,6 +514,8 @@ export function guardReading(
     readonly locale: string
     readonly promptVersion: string
     readonly years: readonly GuardYear[]
+    /** 年度详批的十二流月（`readingGuardMonths`）；省略时不做月份兜底 */
+    readonly months?: readonly GuardMonth[]
   },
 ): GuardResult {
   if (!guardApplies(options.promptVersion)) return { text, report: EMPTY }
@@ -354,21 +527,28 @@ export function guardReading(
     current = simplified.text
     glyphs = simplified.count
   }
-  // 只对八字：紫微斗数里「七殺」是主星名，不能换
+  // 只对八字：紫微斗数里「七殺」是主星名，不能换；年度详批含紫微流年，只换「正印」
   if (options.locale === 'ja' && options.promptVersion.startsWith('bazi-full.')) {
     const japanese = toJapaneseTerms(current)
     current = japanese.text
     terms = japanese.count
   }
+  if (options.locale === 'ja' && options.promptVersion.startsWith('annual-east.')) {
+    const japanese = toJapaneseTerms(current, JA_TERMS.slice(0, 1))
+    current = japanese.text
+    terms = japanese.count
+  }
   const fixed = fixYears(current, options.years, options.locale)
+  const months = fixMonths(fixed.text, options.months ?? [], options.locale)
   return {
-    text: fixed.text,
+    text: months.text,
     report: {
       glyphs,
       ganzhi: fixed.ganzhi,
       personalYear: fixed.personalYear,
-      unresolved: fixed.unresolved,
+      unresolved: fixed.unresolved + months.unresolved,
       terms,
+      months: months.months,
     },
   }
 }
@@ -383,11 +563,12 @@ export function deliveredReadingText(
     readonly locale: string
     readonly promptVersion: string
     readonly years: readonly GuardYear[]
+    readonly months?: readonly GuardMonth[]
   },
 ): GuardResult {
   return guardReading(toTraditional(text, options.locale), options)
 }
 
 export function guardChanged(report: GuardReport): boolean {
-  return report.glyphs + report.ganzhi + report.personalYear + report.terms > 0
+  return report.glyphs + report.ganzhi + report.personalYear + report.terms + report.months > 0
 }

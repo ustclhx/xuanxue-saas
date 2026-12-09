@@ -19,6 +19,8 @@ const KIND_SITE: Readonly<Partial<Record<ReadingKind, SiteId>>> = {
   'saju-compat': 'east',
   'numerology-full': 'west',
   'natal-full': 'west',
+  'annual-east': 'east',
+  'annual-west': 'west',
 }
 
 /** 报告所属站点：`POST /api/readings` 的 `site` 必须与之相同；未知语言返回 undefined */

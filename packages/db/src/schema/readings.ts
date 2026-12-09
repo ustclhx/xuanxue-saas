@@ -18,6 +18,10 @@ export const READING_KINDS = [
   'tarot-spread',
   // content-growth-v2-tools 第 23 组：西方站出生星盘完整解读（en；评测通过并经使用者审阅前不开放）
   'natal-full',
+  // annual-report-2027：年度详批。东方站 annual-east（八字 + 紫微流年、十二流月）；
+  // 西方站 annual-west 第二批才注册提示词，注册前 apps/web 的详批注册表没有它，任何入口都不可用
+  'annual-east',
+  'annual-west',
 ] as const
 export type ReadingKind = (typeof READING_KINDS)[number]
 

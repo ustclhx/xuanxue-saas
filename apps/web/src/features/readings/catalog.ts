@@ -8,6 +8,7 @@ import {
   computeCompatibility,
   decadeDetails,
   ENGINE_VERSION,
+  monthlyOutlook,
 } from '@xuanxue/bazi'
 import {
   computeZiwei,
@@ -29,8 +30,14 @@ import { CARD_MEANINGS, CARDS, decodeReading, spreadPositions } from '@xuanxue/t
 import { z } from 'zod'
 import type { AppLocale } from '../i18n/locales.ts'
 import { birthInputSchema } from '../profiles/schema.ts'
+import { ANNUAL_REPORT_YEAR, MONTH_TERMS, monthHeading } from './annual-report.ts'
 import { JA_DATA_VERSION, japaneseChartExtras } from './ja-chart.ts'
 import { recomputeNatal } from './natal-chart.ts'
+import { ANNUAL_EAST_V1_EN } from './prompts/annual-east.en.v1.ts'
+import { ANNUAL_EAST_V1_JA } from './prompts/annual-east.ja.v1.ts'
+import { ANNUAL_EAST_V1_KO } from './prompts/annual-east.ko.v1.ts'
+import { ANNUAL_EAST_V1_ZH_HANS } from './prompts/annual-east.zh-Hans.v1.ts'
+import { ANNUAL_EAST_V1_ZH_HANT } from './prompts/annual-east.zh-Hant.v1.ts'
 import { BAZI_FULL_V4_EN } from './prompts/bazi-full.en.v4.ts'
 import { BAZI_FULL_V5_EN } from './prompts/bazi-full.en.v5.ts'
 import { BAZI_FULL_V2 } from './prompts/bazi-full.v2.ts'
@@ -234,7 +241,11 @@ export const ANNUAL_DATA_VERSION = 'annual.2'
  * v4 八字 / 사주摘要：v3 摘要 + 大运地支十神与喜忌 + 命中的神煞所在柱 + 流年窗口逐年数据。
  * 仍不含出生日期与城市（逐年数据只含年份、干支与关系）。
  */
-export function annualChartSummary(chart: BaziChart, startYear: number) {
+export function annualChartSummary(
+  chart: BaziChart,
+  startYear: number,
+  years: number = READING_ANNUAL_YEARS,
+) {
   const base = chartSummary(chart)
   const details = decadeDetails(chart)
   return {
@@ -252,7 +263,7 @@ export function annualChartSummary(chart: BaziChart, startYear: number) {
     shensha: chart.shensha
       .filter((s) => s.pillars.length > 0)
       .map((s) => ({ key: s.key, basis: s.basis, targets: s.targets, pillars: s.pillars })),
-    annual: annualOutlook(chart, { startYear, years: READING_ANNUAL_YEARS }),
+    annual: annualOutlook(chart, { startYear, years }),
   }
 }
 
@@ -354,6 +365,81 @@ export function ziweiAnnualSummary(
       years: horoscope.years,
     },
   }
+}
+
+/**
+ * 年度详批的数据版本后缀（annual-report-2027 design 决策 1、2），记入 `reading.engine_version`
+ * （`${ENGINE_VERSION}+annual-east.1`，ja 另加 `+jp.1`）；流月或紫微流年数据的算法、字段变化时递增。
+ */
+export const ANNUAL_EAST_DATA_VERSION = 'annual-east.1'
+
+/**
+ * 紫微流年块（知道时辰时）：本命命宫与该年的流年命宫（落在哪个本命宫位与该宫主星）、流年四化。
+ * 空宫给出借对宫的主星，模型不必自行推对宫。
+ */
+export function annualZiwei(
+  chart: ZiweiOkChart,
+  horoscope: Extract<ZiweiHoroscope, { status: 'ok' }>,
+) {
+  const palaces = palacesWithOpposite(chart.palaces)
+  const stars = (key: string) => {
+    const palace = palaces.find((p) => p.key === key)
+    if (!palace) throw new Error(`Missing palace ${key}`)
+    return {
+      majorStars: palace.majorStars.map((s) => ({ star: s.star, brightness: s.brightness })),
+      ...('borrowedStars' in palace ? { borrowedStars: palace.borrowedStars } : {}),
+    }
+  }
+  const year = horoscope.years[0]
+  if (!year) throw new Error('Missing ziwei year')
+  return {
+    soulPalace: { branch: chart.soulPalaceBranch, ...stars('soul') },
+    year: {
+      year: year.year,
+      stem: year.stem,
+      branch: year.branch,
+      soulPalace: { palace: year.soulPalace, ...stars(year.soulPalace) },
+      decadePalace: year.decadePalace,
+      mutagens: year.mutagens,
+    },
+  }
+}
+
+/**
+ * 年度详批 `annual-east` 的复算（design 决策 2）：年份固定为 ANNUAL_REPORT_YEAR，不取请求时间；
+ * 本命摘要 + 报告年一年的流年 + 十二流月（每月带照抄用的小节标题）+ 知道时辰时的紫微流年块；ja 另加十二運星与天中殺。
+ * 流月只给公历月与起始的节，不给节气时刻：报告不写具体日期（compliance.ts 的日期预言规则）。
+ */
+function recomputeAnnualEast(raw: unknown, _now: Date, locale: string): RecomputedReading {
+  const input = parseBirth(raw)
+  const year = ANNUAL_REPORT_YEAR
+  const chart = engine(() => computeChart(input, { referenceYear: year }))
+  const summary = annualChartSummary(chart, year, 1)
+  const outlook = monthlyOutlook(chart, year)
+  const months = {
+    year,
+    approximate: outlook.approximate,
+    months: outlook.months.map(({ startsAt: _startsAt, ...month }) => ({
+      heading: monthHeading(locale, month, month.index),
+      term: MONTH_TERMS[month.index],
+      ...month,
+    })),
+  }
+  let ziwei: ReturnType<typeof annualZiwei> | null = null
+  if (chart.hourKnown) {
+    const natal = engine(() => computeZiwei(input))
+    const horoscope = engine(() => ziweiHoroscope(input, { startYear: year, years: 1 }))
+    if (natal.status === 'ok' && horoscope.status === 'ok') ziwei = annualZiwei(natal, horoscope)
+  }
+  const result = { ...summary, reportYear: year, months, ziwei }
+  const version = `${ENGINE_VERSION}+${ANNUAL_EAST_DATA_VERSION}`
+  if (locale === 'ja')
+    return {
+      input,
+      engineVersion: `${version}+${JA_DATA_VERSION}`,
+      result: { ...result, ...japaneseChartExtras(chart, summary.annual.years) },
+    }
+  return { input, engineVersion: version, result }
 }
 
 /** 궁합：两人分别排盘后计分；摘要沿用八字命盘摘要，不含出生信息 */
@@ -517,6 +603,12 @@ const JA_HEALTH = {
   title: '健康と生活習慣',
   notice: '気になる症状があれば医療機関にご相談ください。',
 }
+
+/**
+ * 已登记类型但尚未注册提示词的详批：`readingDefinition` 返回 undefined，解锁卡、定价页与
+ * `POST /api/readings` 都视为不可用。annual-west 在 annual-report-2027 第二批注册后从这里删去。
+ */
+export const UNREGISTERED_READING_KINDS = ['annual-west'] as const satisfies readonly ReadingKind[]
 
 const entries = {
   'bazi-full': {
@@ -727,7 +819,50 @@ const entries = {
     versions: { 'natal-full.v1': { en: NATAL_FULL_V1_EN } },
     recompute: (raw, now) => recomputeNatal(raw, now),
   },
-} satisfies Record<ReadingKind, ReadingEntry>
+  // annual-report-2027：东方站 2027 年度详批（design 决策 2）。默认关闭（settings.project.ts），
+  // 示例报告复核通过后经 Admin MCP 打开；免责声明与就医提示沿用八字详批
+  'annual-east': {
+    kind: 'annual-east',
+    variants: {
+      'zh-Hant': {
+        prompt: ANNUAL_EAST_V1_ZH_HANT,
+        disclaimer:
+          '本報告依傳統命理推算，僅供參考與自我探索，不構成醫療、法律或投資建議，也不預言任何具體事件。',
+        healthSection: { title: '身心作息提示', notice: ZH_HEALTH.notice },
+        sample: READING_SAMPLES['annual-east']['zh-Hant'],
+      },
+      'zh-Hans': {
+        prompt: ANNUAL_EAST_V1_ZH_HANS,
+        disclaimer:
+          '本报告依传统命理推算，仅供参考与自我探索，不构成医疗、法律或投资建议，也不预言任何具体事件。',
+        healthSection: { title: '身心作息提示', notice: ZH_HEALTH_HANS.notice },
+        sample: READING_SAMPLES['annual-east']['zh-Hans'],
+      },
+      en: {
+        prompt: ANNUAL_EAST_V1_EN,
+        disclaimer:
+          'This report follows the traditional rules of BaZi (Four Pillars) and Zi Wei Dou Shu astrology, with AI-assisted interpretation, and is for reference and self-reflection only. It does not predict the future and is not medical, legal or financial advice.',
+        healthSection: { title: 'Wellbeing and Rhythm', notice: EN_HEALTH.notice },
+        sample: READING_SAMPLES['annual-east'].en,
+      },
+      ko: {
+        prompt: ANNUAL_EAST_V1_KO,
+        disclaimer:
+          '이 풀이는 전통 명리학에 따른 참고 자료이며 의료·법률·투자 조언이 아니고, 구체적인 사건을 예언하지 않습니다.',
+        healthSection: { title: '몸과 마음·생활 리듬', notice: KO_HEALTH.notice },
+        sample: READING_SAMPLES['annual-east'].ko,
+      },
+      ja: {
+        prompt: ANNUAL_EAST_V1_JA,
+        disclaimer:
+          '本鑑定は四柱推命と紫微斗数の伝統的な方法に基づいて算出した参考情報です。医療・法律・投資の助言ではなく、未来を予言するものではありません。',
+        healthSection: { title: '心身と生活リズム', notice: JA_HEALTH.notice },
+        sample: JA_READING_SAMPLES['annual-east'],
+      },
+    },
+    recompute: recomputeAnnualEast,
+  },
+} satisfies Record<Exclude<ReadingKind, (typeof UNREGISTERED_READING_KINDS)[number]>, ReadingEntry>
 
 export type AvailableReadingKind = keyof typeof entries
 

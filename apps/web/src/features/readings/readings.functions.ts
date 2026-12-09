@@ -22,6 +22,8 @@ import { displayPrices } from '../marketing/pricing-data.ts'
 import { siteReadingPricing } from '../marketing/reading-pricing.server.ts'
 import { safeReturnPath } from '../site/return-path.ts'
 import { resolveSite } from '../site/site.ts'
+import { annualFallbackKind } from './annual-report.ts'
+import { annualUnlockKindFor } from './annual-unlock.server.ts'
 import { loadReadingAvailability, textChatAvailable } from './availability.ts'
 import { readingDefinition, readingEvalPassed, resolveReadingDefinition } from './catalog.ts'
 import { deleteReadingWithContent } from './delete.ts'
@@ -267,6 +269,26 @@ export const getReadingOffer = createServerFn({ method: 'GET' })
     } catch (error) {
       log.warn('readings.offer_failed', { kind: data.kind, error })
       return UNAVAILABLE
+    }
+  })
+
+/**
+ * 流年页解锁卡该挂哪种详批（annual-report-2027 design 决策 4）：`annual-east` 可用时返回它，
+ * 关闭、未通过评测或读取失败时回退到 bazi-full（韩语 saju-full）。页面不写死，按此结果渲染 ReadingUnlock。
+ */
+export const getAnnualUnlockKind = createServerFn({ method: 'GET' })
+  .validator(z.object({ locale: z.string().min(2).max(35) }))
+  .handler(async ({ data }): Promise<{ kind: 'annual-east' | 'bazi-full' | 'saju-full' }> => {
+    const fallback = { kind: annualFallbackKind(data.locale) }
+    if (!templateConfig.billing.enabled || !templateConfig.ai.text.enabled) return fallback
+    try {
+      const kind = await annualUnlockKindFor(publicAvailabilityDeps(), data.locale, {
+        adminPreview: await viewerIsPlatformAdmin(),
+      })
+      return { kind }
+    } catch (error) {
+      log.warn('readings.annual_kind_failed', { locale: data.locale, error })
+      return fallback
     }
   })
 

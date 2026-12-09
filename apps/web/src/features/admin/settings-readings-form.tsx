@@ -29,6 +29,8 @@ const KIND_LABELS: Record<Row['kind'], () => string> = {
   'numerology-full': m.admin_reading_kind_numerology_full,
   'tarot-spread': m.admin_reading_kind_tarot_spread,
   'natal-full': m.admin_reading_kind_natal_full,
+  'annual-east': m.annual_admin_reading_kind_east,
+  'annual-west': m.annual_admin_reading_kind_west,
 }
 
 export function ReadingSettingsForm() {

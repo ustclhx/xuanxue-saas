@@ -1,4 +1,4 @@
-import type { annualChartSummary, ziweiAnnualSummary } from './catalog.ts'
+import type { annualChartSummary, annualZiwei, ziweiAnnualSummary } from './catalog.ts'
 
 /**
  * 东方站英文详批 v5 的用户消息数据（add-locales-eu-ja 5b.3）：把 `annual` 数据档的稳定 key
@@ -470,5 +470,149 @@ export function ziweiEnChart(result: Record<string, unknown>) {
         ),
       }
     }),
+  }
+}
+
+// ───────────────────────────── 年度详批 annual-east ─────────────────────────────
+
+type MonthEntry = {
+  heading: string
+  term: string
+  index: number
+  stem: string
+  branch: string
+  gregorianMonth: number
+  elements: { stem: string; branch: string }
+  stemTenGod: string
+  branchTenGods: { stem: string; qi: string; tenGod: string }[]
+  relations: { with: string; type: string }[]
+  favorable: { stem: string; branch: string }
+}
+type AnnualEast = BaziAnnual & {
+  reportYear: number
+  months: { year: number; approximate: boolean; months: MonthEntry[] }
+  ziwei: ReturnType<typeof annualZiwei> | null
+}
+
+const TERM: Readonly<Record<string, string>> = {
+  lichun: 'Li Chun (Start of Spring)',
+  jingzhe: 'Jing Zhe (Awakening of Insects)',
+  qingming: 'Qing Ming (Clear and Bright)',
+  lixia: 'Li Xia (Start of Summer)',
+  mangzhong: 'Mang Zhong (Grain in Ear)',
+  xiaoshu: 'Xiao Shu (Minor Heat)',
+  liqiu: 'Li Qiu (Start of Autumn)',
+  bailu: 'Bai Lu (White Dew)',
+  hanlu: 'Han Lu (Cold Dew)',
+  lidong: 'Li Dong (Start of Winter)',
+  daxue: 'Da Xue (Major Snow)',
+  xiaohan: 'Xiao Han (Minor Cold)',
+}
+
+const MONTH_NAME = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+]
+
+/**
+ * 年度详批英文的用户消息数据（annual-report-2027 design 决策 2）：本命部分沿用 `baziEnChart`，
+ * 报告年的流年改为单独一项，另加十二流月（每月的小节标题、起始的节、公历月、十神与关系都已译好）
+ * 与紫微流年块。只做确定性改写，复算结果、engineVersion、guard 与检查不变。
+ */
+export function annualEastEnChart(result: Record<string, unknown>) {
+  const chart = result as unknown as AnnualEast
+  const { 'Year by year': years, ...natal } = baziEnChart(result)
+  const { Heading: _heading, ...year } = years[0] ?? { Heading: '' }
+  const annual = chart.annual.years[0]
+  const natalStem = (key: string) => chart.pillars[key as 'year' | 'month' | 'day' | 'hour']?.stem
+  const natalBranch = (key: string) =>
+    chart.pillars[key as 'year' | 'month' | 'day' | 'hour']?.branch
+  const decade = annual?.decade ?? null
+
+  const monthRelation = (m: MonthEntry, r: { with: string; type: string }) => {
+    if (r.type === 'sameBranch')
+      return `Same branch as the year: the month branch ${branchName(m.branch)} repeats the ${chart.reportYear} annual branch, so the year's theme is strongest this month`
+    const target =
+      r.with === 'annual'
+        ? r.type === 'stemCombine'
+          ? annual?.stem
+          : annual?.branch
+        : r.with === 'decade'
+          ? r.type === 'stemCombine'
+            ? decade?.stem
+            : decade?.branch
+          : r.type === 'stemCombine'
+            ? natalStem(r.with)
+            : natalBranch(r.with)
+    const owner =
+      r.with === 'annual'
+        ? `the ${chart.reportYear} annual pillar${annual ? ` ${ganzhiLabel(annual.stem, annual.branch)}` : ''}`
+        : r.with === 'decade'
+          ? `the Luck Pillar${decade ? ` ${ganzhiLabel(decade.stem, decade.branch)}` : ''}`
+          : `your ${PILLAR[r.with] ?? r.with}`
+    if (r.type === 'stemCombine')
+      return `Stem combination: the month stem ${stemName(m.stem)} combines with the stem ${target ? stemName(target) : ''} of ${owner}`
+    return `Branch relation: the month branch ${branchName(m.branch)} ${RELATION[r.type] ?? r.type} the branch ${target ? branchName(target) : ''} of ${owner}`
+  }
+
+  const ziwei = chart.ziwei
+  const starWithBrightness = (s: { star: string; brightness: string | null }) =>
+    s.brightness
+      ? `${starName(s.star)} (${BRIGHTNESS[s.brightness] ?? s.brightness})`
+      : starName(s.star)
+  const palaceStars = (p: {
+    majorStars: { star: string; brightness: string | null }[]
+    borrowedStars?: { star: string; brightness: string | null }[]
+  }) =>
+    p.majorStars.length > 0
+      ? listNames(p.majorStars.map(starWithBrightness))
+      : `none (empty palace); it borrows ${listNames((p.borrowedStars ?? []).map(starWithBrightness))} from the opposite palace`
+
+  return {
+    ...natal,
+    'Report year': chart.reportYear,
+    'The year': {
+      'Annual pillar': annual ? ganzhiLabel(annual.stem, annual.branch) : '',
+      ...year,
+    },
+    'Months (in order)': chart.months.months.map((m) => {
+      const relations = m.relations.map((r) => monthRelation(m, r))
+      return {
+        Heading: m.heading,
+        'Begins at': `${TERM[m.term] ?? m.term}, in ${MONTH_NAME[m.gregorianMonth - 1]}${m.index === 11 ? ' of the following year' : ''}`,
+        'Month pillar': ganzhiLabel(m.stem, m.branch),
+        'Month stem': `${stemLabel(m.stem)}: Ten God ${tenGod(m.stemTenGod)}; its element ${capital(m.elements.stem)} is ${m.favorable.stem}`,
+        'Month branch': `${branchLabel(m.branch)}: its element ${capital(m.elements.branch)} is ${m.favorable.branch}`,
+        'Hidden stems in the month branch': hiddenStemLabels(m.branchTenGods),
+        Relations: relations.length > 0 ? relations : ['none listed'],
+      }
+    }),
+    ...(chart.months.approximate
+      ? {
+          'Note on the monthly data':
+            'the birth hour is unknown, so the monthly relations leave out the hour pillar',
+        }
+      : {}),
+    'Zi Wei annual chart': ziwei
+      ? {
+          'Natal Life Palace': `in the ${branchLabelShort(ziwei.soulPalace.branch)} branch; main stars: ${palaceStars(ziwei.soulPalace)}`,
+          [`${chart.reportYear} annual Life Palace`]: `falls in your natal ${palaceName(ziwei.year.soulPalace.palace)}; main stars there: ${palaceStars(ziwei.year.soulPalace)}`,
+          'Major Period this year': `your natal ${palaceName(ziwei.year.decadePalace)}`,
+          [`${chart.reportYear} Four Transformations`]: ziwei.year.mutagens.map(
+            (m) =>
+              `${mutagenName(m.mutagen)}: ${starName(m.star)}, which sits in your natal ${palaceName(m.palace)}`,
+          ),
+        }
+      : 'not available: the birth hour is unknown, so the Zi Wei Dou Shu annual chart cannot be set up',
   }
 }

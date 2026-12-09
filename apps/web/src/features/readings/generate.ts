@@ -40,6 +40,7 @@ import {
   type GuardReport,
   guardApplies,
   guardChanged,
+  readingGuardMonths,
   readingGuardYears,
 } from './guard.ts'
 import { toTraditional } from './hant.ts'
@@ -338,6 +339,8 @@ export async function finalizeReading(
       years: guardApplies(row.promptVersion)
         ? readingGuardYears(row.kind, row.createdAt.getUTCFullYear(), row.input)
         : [],
+      // 年度详批：流月干支按复算数据兜底（annual-report-2027「月份一致」）
+      months: guardApplies(row.promptVersion) ? readingGuardMonths(row.kind) : [],
     })
     logGuard(row, guarded.report)
     const checked = checkCompliance(ensureHealthNotice(guarded.text, definition), row.locale)
@@ -382,6 +385,7 @@ function logGuard(
     personalYear: report.personalYear,
     unresolved: report.unresolved,
     terms: report.terms,
+    months: report.months,
   }
   if (report.unresolved > 0) log.warn('readings.guard_unresolved', fields)
   else if (guardChanged(report)) log.info('readings.guard_corrected', fields)

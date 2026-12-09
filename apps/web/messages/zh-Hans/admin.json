@@ -405,5 +405,7 @@
   "admin_fallback_report_reason": "{param} 的部分取值会跳过此备用模型（{reason}）。",
   "admin_fallback_report_dropped": "只有主模型支持、不会发给此备用模型的参数：{fields}",
   "admin_fallback_report_converted": "会通过标准参数转换：{pairs}",
-  "admin_revoke_remaining_credits_in_batch": "确定撤销批次 {batchId} 中的剩余积分吗？"
+  "admin_revoke_remaining_credits_in_batch": "确定撤销批次 {batchId} 中的剩余积分吗？",
+  "annual_admin_reading_kind_east": "年度详批（东方站）",
+  "annual_admin_reading_kind_west": "年度详批（西方站）"
 }

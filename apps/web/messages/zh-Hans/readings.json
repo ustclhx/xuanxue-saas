@@ -67,5 +67,7 @@
   "readings_unlock_signin_email": "使用邮箱继续",
   "readings_unlock_register_hint": "符合条件的首次注册送 {bonus} 积分（每个邮箱限一次，部分邮箱域名除外）。用密码注册需先验证邮箱才会到账；用 Google 或邮箱验证码注册可立即到账。",
   "readings_unlock_continue": "继续",
-  "readings_unlock_have_account": "已有账号？"
+  "readings_unlock_have_account": "已有账号？",
+  "annual_reading_kind_east": "年度运势详批",
+  "annual_reading_kind_west": "年度运势解读"
 }

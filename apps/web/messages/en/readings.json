@@ -67,5 +67,7 @@
   "readings_unlock_signin_email": "Continue with email",
   "readings_unlock_register_hint": "Eligible first sign‑ups get {bonus} credits (once per email; some email domains excluded). If you sign up with a password, they arrive after you verify your email; sign up with Google or an email code to get them right away.",
   "readings_unlock_continue": "Continue",
-  "readings_unlock_have_account": "Already have an account?"
+  "readings_unlock_have_account": "Already have an account?",
+  "annual_reading_kind_east": "Year-ahead Chinese horoscope reading",
+  "annual_reading_kind_west": "Your full yearly forecast"
 }

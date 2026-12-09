@@ -72,6 +72,36 @@ const TABLE: Readonly<Record<ReadingKind, Readonly<Record<string, Questions>>>> 
       '이 궁합에서 관계를 오래 이어가기 위한 조언이 있을까요?',
     ],
   },
+  // annual-report-2027：年度详批的问题落在今年的节奏与准备上，不问具体日期
+  'annual-east': {
+    'zh-Hant': [
+      '今年流年的十神，對我的工作節奏有什麼提醒？',
+      '報告裡的謹慎月，我可以提前做哪些準備？',
+      '順暢月適合推進哪一類的事情？',
+    ],
+    'zh-Hans': [
+      '今年流年的十神，对我的工作节奏有什么提醒？',
+      '报告里的谨慎月，我可以提前做哪些准备？',
+      '顺畅月适合推进哪一类的事情？',
+    ],
+    ko: [
+      '올해 세운의 십성은 일하는 리듬에 어떤 점을 일깨워 주나요?',
+      '풀이에 나온 신중할 달에는 무엇을 미리 준비하면 좋을까요?',
+      '순조로운 달에는 어떤 일을 밀고 나가면 좋을까요?',
+    ],
+    ja: [
+      '今年の年運の通変星は、仕事のペースについて何を教えてくれますか？',
+      '慎重に進めたい月に向けて、前もって何を準備するとよいですか？',
+      '追い風の月には、どんなことを進めるとよいですか？',
+    ],
+    en: [
+      'What does this year’s Ten God suggest about my working rhythm?',
+      'How can I prepare ahead for the careful months in this reading?',
+      'What kind of plans suit the smooth months best?',
+    ],
+  },
+  // 第二批注册提示词前没有报告，问题随提示词一起补
+  'annual-west': {},
   'natal-full': {
     en: [
       'How do my Sun, Moon and rising sign work together?',

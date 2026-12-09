@@ -51,6 +51,9 @@ export const READING_MODEL_INHERIT: Readonly<Record<ReadingKind, readonly Readin
   'ziwei-full': ['bazi-full', 'saju-full'],
   'saju-full': ['bazi-full', 'ziwei-full'],
   'saju-compat': ['saju-full', 'bazi-full'],
+  // annual-report-2027 design 决策 2：年度详批沿用同站终身详批的模型
+  'annual-east': ['bazi-full', 'ziwei-full', 'saju-full'],
+  'annual-west': ['numerology-full', 'natal-full'],
 }
 
 async function inheritedModelKey(ctx: SettingsContext, kind: ReadingKind): Promise<string> {
