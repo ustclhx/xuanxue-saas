@@ -1,6 +1,12 @@
 import { Solar } from 'lunar-javascript'
 import { describe, expect, it } from 'vitest'
-import { type BirthInput, computeChart, monthlyOutlook, yearMonths } from '../src/index.ts'
+import {
+  type BirthInput,
+  computeChart,
+  monthlyOutlook,
+  monthOutlookOf,
+  yearMonths,
+} from '../src/index.ts'
 
 const STEM_HANZI = '甲乙丙丁戊己庚辛壬癸'
 const BRANCH_HANZI = '子丑寅卯辰巳午未申酉戌亥'
@@ -112,6 +118,37 @@ describe('monthlyOutlook', () => {
     expect(wei && hanzi(wei)).toBe('丁未')
     expect(wei?.relations).toContainEqual({ with: 'day', type: 'clash' })
     expect(wei?.relations).toContainEqual({ with: 'annual', type: 'sameBranch' })
+  })
+
+  it('顺逆标记：冲刑日柱或流年、干支皆忌为 careful；干支皆喜且无冲刑为 smooth', () => {
+    const fav = { stem: 'favorable', branch: 'favorable' } as const
+    const unfav = { stem: 'unfavorable', branch: 'unfavorable' } as const
+    const mixed = { stem: 'favorable', branch: 'unfavorable' } as const
+    expect(monthOutlookOf({ relations: [], favorable: fav })).toBe('smooth')
+    expect(monthOutlookOf({ relations: [], favorable: unfav })).toBe('careful')
+    expect(monthOutlookOf({ relations: [], favorable: mixed })).toBe('neutral')
+    expect(monthOutlookOf({ relations: [{ with: 'day', type: 'punish' }], favorable: fav })).toBe(
+      'careful',
+    )
+    expect(
+      monthOutlookOf({ relations: [{ with: 'annual', type: 'clash' }], favorable: mixed }),
+    ).toBe('careful')
+    // 与其他柱、大运的冲刑不影响标记
+    expect(
+      monthOutlookOf({
+        relations: [
+          { with: 'month', type: 'clash' },
+          { with: 'decade', type: 'punish' },
+        ],
+        favorable: fav,
+      }),
+    ).toBe('smooth')
+    // 首页样例命盘：庚金身强，申、酉月干支皆忌；戌月冲日支辰
+    const months = monthlyOutlook(computeChart(sample, { referenceYear: 2027 }), 2027).months
+    const tags = Object.fromEntries(months.map((m) => [hanzi(m), m.outlook]))
+    expect(tags.戊申).toBe('careful')
+    expect(tags.己酉).toBe('careful')
+    expect(tags.庚戌).toBe('careful')
   })
 
   it('无时辰：照常给出 12 个月，关系不含时柱并标记 approximate', () => {

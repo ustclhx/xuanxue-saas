@@ -9,7 +9,7 @@ design 决策 2、3，tasks 2.2）。契约见 `docs/06-ai.md`「提示词版本
 | 文件 | 内容 |
 |---|---|
 | `prompts.ts` | 候选 `readings-annual@v1` → `annual-east.v1`（五种语言），消息与线上 `readingMessages` 逐字相同 |
-| `checks.ts` | `readings` 的全部检查（逐年两项不适用）+ `monthStructure`（与线上结算前验收相同：逐月章恰好十二个小节、标题与数据逐字相同、每节有正文）+ `monthConsistency`（正文月份与干支配对、旁注汉字、本年以外的干支月；只在评测里拦，线上只记 warn）；ja 加假名比例、简体字形、术语表；en 加文字比例、`hanRuns`（warn）、声明表述 |
+| `checks.ts` | `readings` 的全部检查（逐年两项不适用）+ `monthStructure`（与线上结算前验收相同：逐月章恰好十二个小节、标题与数据逐字相同、每节有正文）+ `monthConsistency`（正文月份与干支配对、旁注汉字、本年以外的干支月；只在评测里拦，线上只记 warn）+ `monthOutlook`（顺畅月、谨慎月两行只列带对应 outlook 标记的月份，各两到三个）+ `monthSentences`（warn，每节三到五句）；ja 加假名比例、简体字形、中文繁体字形（`traditionalGlyphs`）、天中殺只写在 `tenchusatsu.months` 的小节（`tenchusatsuMonths`）、术语表；ko 加括注汉字（`hanjaGloss`，只允许提示词对照表与用语表里的字）；en 加文字比例、`hanRuns`（warn）、声明表述 |
 | `rubric.ts` | `r1-annual.1`：维度同 `readings` r1，写明年度报告的核对口径；供 Claude 子对话复核用 |
 | `gates.ts` | 版本、样本覆盖 ≥ 6、硬性检查 100%、P95 输出 token 与时长；`claude-review` / `user-review` 始终 incomplete |
 | `samples.json` | 6 个虚构样本：首页样例命盘（1990-05-15 10:30 台北 男）五种语言各一份（标签 `sample-report`），繁中不知道时辰一份（`no-hour`）；`data` 为服务端复算结果 |
@@ -17,7 +17,7 @@ design 决策 2、3，tasks 2.2）。契约见 `docs/06-ai.md`「提示词版本
 
 ## 上线流程
 
-1. 真实生成（不开评委，预算 ≤ 3 USD；密钥取自根目录 `.env.local`，不打印）：
+1. 真实生成（不开评委，预算 ≤ 3 USD；密钥取自根目录 `.env.local` 或 `apps/web/.dev.vars`，不打印）：
 
    ```sh
    EVIDENCE_DIR=<私有证据目录> pnpm eval:prompts --suite readings-annual --live --budget-usd 3 --no-judge

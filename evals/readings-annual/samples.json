@@ -347,7 +347,11 @@
               "relations": [
                 {
                   "with": "year",
-                  "type": "sixCombine"
+                  "type": "sixCombine",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "wu"
+                  }
                 }
               ],
               "taiSui": null,
@@ -396,25 +400,42 @@
               "relations": [
                 {
                   "with": "year",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "wu"
+                  }
                 },
                 {
                   "with": "month",
-                  "type": "punish"
+                  "type": "punish",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "hour",
-                  "type": "punish"
+                  "type": "punish",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "annual",
-                  "type": "stemCombine"
+                  "type": "stemCombine",
+                  "partner": {
+                    "stem": "ding",
+                    "branch": "wei"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "favorable",
                 "branch": "favorable"
-              }
+              },
+              "outlook": "smooth"
             },
             {
               "heading": "3月 癸卯月",
@@ -438,17 +459,26 @@
               "relations": [
                 {
                   "with": "annual",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "ding",
+                    "branch": "wei"
+                  }
                 },
                 {
                   "with": "decade",
-                  "type": "clash"
+                  "type": "clash",
+                  "partner": {
+                    "stem": "yi",
+                    "branch": "you"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "favorable",
                 "branch": "favorable"
-              }
+              },
+              "outlook": "smooth"
             },
             {
               "heading": "4月 甲辰月",
@@ -482,17 +512,26 @@
               "relations": [
                 {
                   "with": "day",
-                  "type": "punish"
+                  "type": "punish",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "chen"
+                  }
                 },
                 {
                   "with": "decade",
-                  "type": "sixCombine"
+                  "type": "sixCombine",
+                  "partner": {
+                    "stem": "yi",
+                    "branch": "you"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "favorable",
                 "branch": "unfavorable"
-              }
+              },
+              "outlook": "careful"
             },
             {
               "heading": "5月 乙巳月",
@@ -526,21 +565,34 @@
               "relations": [
                 {
                   "with": "year",
-                  "type": "stemCombine"
+                  "type": "stemCombine",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "wu"
+                  }
                 },
                 {
                   "with": "day",
-                  "type": "stemCombine"
+                  "type": "stemCombine",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "chen"
+                  }
                 },
                 {
                   "with": "decade",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "yi",
+                    "branch": "you"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "favorable",
                 "branch": "favorable"
-              }
+              },
+              "outlook": "smooth"
             },
             {
               "heading": "6月 丙午月",
@@ -569,25 +621,42 @@
               "relations": [
                 {
                   "with": "year",
-                  "type": "punish"
+                  "type": "punish",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "wu"
+                  }
                 },
                 {
                   "with": "month",
-                  "type": "stemCombine"
+                  "type": "stemCombine",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "hour",
-                  "type": "stemCombine"
+                  "type": "stemCombine",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "annual",
-                  "type": "sixCombine"
+                  "type": "sixCombine",
+                  "partner": {
+                    "stem": "ding",
+                    "branch": "wei"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "favorable",
                 "branch": "favorable"
-              }
+              },
+              "outlook": "smooth"
             },
             {
               "heading": "7月 丁未月",
@@ -621,17 +690,26 @@
               "relations": [
                 {
                   "with": "year",
-                  "type": "sixCombine"
+                  "type": "sixCombine",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "wu"
+                  }
                 },
                 {
                   "with": "annual",
-                  "type": "sameBranch"
+                  "type": "sameBranch",
+                  "partner": {
+                    "stem": "ding",
+                    "branch": "wei"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "favorable",
                 "branch": "unfavorable"
-              }
+              },
+              "outlook": "neutral"
             },
             {
               "heading": "8月 戊申月",
@@ -665,29 +743,50 @@
               "relations": [
                 {
                   "with": "month",
-                  "type": "sixCombine"
+                  "type": "sixCombine",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "month",
-                  "type": "punish"
+                  "type": "punish",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "day",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "chen"
+                  }
                 },
                 {
                   "with": "hour",
-                  "type": "sixCombine"
+                  "type": "sixCombine",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "hour",
-                  "type": "punish"
+                  "type": "punish",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "unfavorable",
                 "branch": "unfavorable"
-              }
+              },
+              "outlook": "careful"
             },
             {
               "heading": "9月 己酉月",
@@ -711,25 +810,42 @@
               "relations": [
                 {
                   "with": "month",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "day",
-                  "type": "sixCombine"
+                  "type": "sixCombine",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "chen"
+                  }
                 },
                 {
                   "with": "hour",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "decade",
-                  "type": "punish"
+                  "type": "punish",
+                  "partner": {
+                    "stem": "yi",
+                    "branch": "you"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "unfavorable",
                 "branch": "unfavorable"
-              }
+              },
+              "outlook": "careful"
             },
             {
               "heading": "10月 庚戌月",
@@ -763,25 +879,42 @@
               "relations": [
                 {
                   "with": "year",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "wu"
+                  }
                 },
                 {
                   "with": "day",
-                  "type": "clash"
+                  "type": "clash",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "chen"
+                  }
                 },
                 {
                   "with": "annual",
-                  "type": "punish"
+                  "type": "punish",
+                  "partner": {
+                    "stem": "ding",
+                    "branch": "wei"
+                  }
                 },
                 {
                   "with": "decade",
-                  "type": "stemCombine"
+                  "type": "stemCombine",
+                  "partner": {
+                    "stem": "yi",
+                    "branch": "you"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "unfavorable",
                 "branch": "unfavorable"
-              }
+              },
+              "outlook": "careful"
             },
             {
               "heading": "11月 辛亥月",
@@ -810,21 +943,34 @@
               "relations": [
                 {
                   "with": "month",
-                  "type": "clash"
+                  "type": "clash",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "hour",
-                  "type": "clash"
+                  "type": "clash",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "annual",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "ding",
+                    "branch": "wei"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "unfavorable",
                 "branch": "favorable"
-              }
+              },
+              "outlook": "neutral"
             },
             {
               "heading": "12月 壬子月",
@@ -848,21 +994,34 @@
               "relations": [
                 {
                   "with": "year",
-                  "type": "clash"
+                  "type": "clash",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "wu"
+                  }
                 },
                 {
                   "with": "day",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "chen"
+                  }
                 },
                 {
                   "with": "annual",
-                  "type": "stemCombine"
+                  "type": "stemCombine",
+                  "partner": {
+                    "stem": "ding",
+                    "branch": "wei"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "favorable",
                 "branch": "favorable"
-              }
+              },
+              "outlook": "smooth"
             },
             {
               "heading": "次年1月 癸丑月",
@@ -896,29 +1055,50 @@
               "relations": [
                 {
                   "with": "month",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "hour",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "annual",
-                  "type": "clash"
+                  "type": "clash",
+                  "partner": {
+                    "stem": "ding",
+                    "branch": "wei"
+                  }
                 },
                 {
                   "with": "annual",
-                  "type": "punish"
+                  "type": "punish",
+                  "partner": {
+                    "stem": "ding",
+                    "branch": "wei"
+                  }
                 },
                 {
                   "with": "decade",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "yi",
+                    "branch": "you"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "favorable",
                 "branch": "unfavorable"
-              }
+              },
+              "outlook": "careful"
             }
           ]
         },
@@ -1321,7 +1501,11 @@
               "relations": [
                 {
                   "with": "year",
-                  "type": "sixCombine"
+                  "type": "sixCombine",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "wu"
+                  }
                 }
               ],
               "taiSui": null,
@@ -1370,25 +1554,42 @@
               "relations": [
                 {
                   "with": "year",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "wu"
+                  }
                 },
                 {
                   "with": "month",
-                  "type": "punish"
+                  "type": "punish",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "hour",
-                  "type": "punish"
+                  "type": "punish",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "annual",
-                  "type": "stemCombine"
+                  "type": "stemCombine",
+                  "partner": {
+                    "stem": "ding",
+                    "branch": "wei"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "favorable",
                 "branch": "favorable"
-              }
+              },
+              "outlook": "smooth"
             },
             {
               "heading": "3月 癸卯月",
@@ -1412,17 +1613,26 @@
               "relations": [
                 {
                   "with": "annual",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "ding",
+                    "branch": "wei"
+                  }
                 },
                 {
                   "with": "decade",
-                  "type": "clash"
+                  "type": "clash",
+                  "partner": {
+                    "stem": "yi",
+                    "branch": "you"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "favorable",
                 "branch": "favorable"
-              }
+              },
+              "outlook": "smooth"
             },
             {
               "heading": "4月 甲辰月",
@@ -1456,17 +1666,26 @@
               "relations": [
                 {
                   "with": "day",
-                  "type": "punish"
+                  "type": "punish",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "chen"
+                  }
                 },
                 {
                   "with": "decade",
-                  "type": "sixCombine"
+                  "type": "sixCombine",
+                  "partner": {
+                    "stem": "yi",
+                    "branch": "you"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "favorable",
                 "branch": "unfavorable"
-              }
+              },
+              "outlook": "careful"
             },
             {
               "heading": "5月 乙巳月",
@@ -1500,21 +1719,34 @@
               "relations": [
                 {
                   "with": "year",
-                  "type": "stemCombine"
+                  "type": "stemCombine",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "wu"
+                  }
                 },
                 {
                   "with": "day",
-                  "type": "stemCombine"
+                  "type": "stemCombine",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "chen"
+                  }
                 },
                 {
                   "with": "decade",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "yi",
+                    "branch": "you"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "favorable",
                 "branch": "favorable"
-              }
+              },
+              "outlook": "smooth"
             },
             {
               "heading": "6月 丙午月",
@@ -1543,25 +1775,42 @@
               "relations": [
                 {
                   "with": "year",
-                  "type": "punish"
+                  "type": "punish",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "wu"
+                  }
                 },
                 {
                   "with": "month",
-                  "type": "stemCombine"
+                  "type": "stemCombine",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "hour",
-                  "type": "stemCombine"
+                  "type": "stemCombine",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "annual",
-                  "type": "sixCombine"
+                  "type": "sixCombine",
+                  "partner": {
+                    "stem": "ding",
+                    "branch": "wei"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "favorable",
                 "branch": "favorable"
-              }
+              },
+              "outlook": "smooth"
             },
             {
               "heading": "7月 丁未月",
@@ -1595,17 +1844,26 @@
               "relations": [
                 {
                   "with": "year",
-                  "type": "sixCombine"
+                  "type": "sixCombine",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "wu"
+                  }
                 },
                 {
                   "with": "annual",
-                  "type": "sameBranch"
+                  "type": "sameBranch",
+                  "partner": {
+                    "stem": "ding",
+                    "branch": "wei"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "favorable",
                 "branch": "unfavorable"
-              }
+              },
+              "outlook": "neutral"
             },
             {
               "heading": "8月 戊申月",
@@ -1639,29 +1897,50 @@
               "relations": [
                 {
                   "with": "month",
-                  "type": "sixCombine"
+                  "type": "sixCombine",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "month",
-                  "type": "punish"
+                  "type": "punish",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "day",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "chen"
+                  }
                 },
                 {
                   "with": "hour",
-                  "type": "sixCombine"
+                  "type": "sixCombine",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "hour",
-                  "type": "punish"
+                  "type": "punish",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "unfavorable",
                 "branch": "unfavorable"
-              }
+              },
+              "outlook": "careful"
             },
             {
               "heading": "9月 己酉月",
@@ -1685,25 +1964,42 @@
               "relations": [
                 {
                   "with": "month",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "day",
-                  "type": "sixCombine"
+                  "type": "sixCombine",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "chen"
+                  }
                 },
                 {
                   "with": "hour",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "decade",
-                  "type": "punish"
+                  "type": "punish",
+                  "partner": {
+                    "stem": "yi",
+                    "branch": "you"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "unfavorable",
                 "branch": "unfavorable"
-              }
+              },
+              "outlook": "careful"
             },
             {
               "heading": "10月 庚戌月",
@@ -1737,25 +2033,42 @@
               "relations": [
                 {
                   "with": "year",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "wu"
+                  }
                 },
                 {
                   "with": "day",
-                  "type": "clash"
+                  "type": "clash",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "chen"
+                  }
                 },
                 {
                   "with": "annual",
-                  "type": "punish"
+                  "type": "punish",
+                  "partner": {
+                    "stem": "ding",
+                    "branch": "wei"
+                  }
                 },
                 {
                   "with": "decade",
-                  "type": "stemCombine"
+                  "type": "stemCombine",
+                  "partner": {
+                    "stem": "yi",
+                    "branch": "you"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "unfavorable",
                 "branch": "unfavorable"
-              }
+              },
+              "outlook": "careful"
             },
             {
               "heading": "11月 辛亥月",
@@ -1784,21 +2097,34 @@
               "relations": [
                 {
                   "with": "month",
-                  "type": "clash"
+                  "type": "clash",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "hour",
-                  "type": "clash"
+                  "type": "clash",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "annual",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "ding",
+                    "branch": "wei"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "unfavorable",
                 "branch": "favorable"
-              }
+              },
+              "outlook": "neutral"
             },
             {
               "heading": "12月 壬子月",
@@ -1822,21 +2148,34 @@
               "relations": [
                 {
                   "with": "year",
-                  "type": "clash"
+                  "type": "clash",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "wu"
+                  }
                 },
                 {
                   "with": "day",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "chen"
+                  }
                 },
                 {
                   "with": "annual",
-                  "type": "stemCombine"
+                  "type": "stemCombine",
+                  "partner": {
+                    "stem": "ding",
+                    "branch": "wei"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "favorable",
                 "branch": "favorable"
-              }
+              },
+              "outlook": "smooth"
             },
             {
               "heading": "次年1月 癸丑月",
@@ -1870,29 +2209,50 @@
               "relations": [
                 {
                   "with": "month",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "hour",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "annual",
-                  "type": "clash"
+                  "type": "clash",
+                  "partner": {
+                    "stem": "ding",
+                    "branch": "wei"
+                  }
                 },
                 {
                   "with": "annual",
-                  "type": "punish"
+                  "type": "punish",
+                  "partner": {
+                    "stem": "ding",
+                    "branch": "wei"
+                  }
                 },
                 {
                   "with": "decade",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "yi",
+                    "branch": "you"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "favorable",
                 "branch": "unfavorable"
-              }
+              },
+              "outlook": "careful"
             }
           ]
         },
@@ -2295,7 +2655,11 @@
               "relations": [
                 {
                   "with": "year",
-                  "type": "sixCombine"
+                  "type": "sixCombine",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "wu"
+                  }
                 }
               ],
               "taiSui": null,
@@ -2344,25 +2708,42 @@
               "relations": [
                 {
                   "with": "year",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "wu"
+                  }
                 },
                 {
                   "with": "month",
-                  "type": "punish"
+                  "type": "punish",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "hour",
-                  "type": "punish"
+                  "type": "punish",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "annual",
-                  "type": "stemCombine"
+                  "type": "stemCombine",
+                  "partner": {
+                    "stem": "ding",
+                    "branch": "wei"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "favorable",
                 "branch": "favorable"
-              }
+              },
+              "outlook": "smooth"
             },
             {
               "heading": "3월 계묘(癸卯)월",
@@ -2386,17 +2767,26 @@
               "relations": [
                 {
                   "with": "annual",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "ding",
+                    "branch": "wei"
+                  }
                 },
                 {
                   "with": "decade",
-                  "type": "clash"
+                  "type": "clash",
+                  "partner": {
+                    "stem": "yi",
+                    "branch": "you"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "favorable",
                 "branch": "favorable"
-              }
+              },
+              "outlook": "smooth"
             },
             {
               "heading": "4월 갑진(甲辰)월",
@@ -2430,17 +2820,26 @@
               "relations": [
                 {
                   "with": "day",
-                  "type": "punish"
+                  "type": "punish",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "chen"
+                  }
                 },
                 {
                   "with": "decade",
-                  "type": "sixCombine"
+                  "type": "sixCombine",
+                  "partner": {
+                    "stem": "yi",
+                    "branch": "you"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "favorable",
                 "branch": "unfavorable"
-              }
+              },
+              "outlook": "careful"
             },
             {
               "heading": "5월 을사(乙巳)월",
@@ -2474,21 +2873,34 @@
               "relations": [
                 {
                   "with": "year",
-                  "type": "stemCombine"
+                  "type": "stemCombine",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "wu"
+                  }
                 },
                 {
                   "with": "day",
-                  "type": "stemCombine"
+                  "type": "stemCombine",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "chen"
+                  }
                 },
                 {
                   "with": "decade",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "yi",
+                    "branch": "you"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "favorable",
                 "branch": "favorable"
-              }
+              },
+              "outlook": "smooth"
             },
             {
               "heading": "6월 병오(丙午)월",
@@ -2517,25 +2929,42 @@
               "relations": [
                 {
                   "with": "year",
-                  "type": "punish"
+                  "type": "punish",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "wu"
+                  }
                 },
                 {
                   "with": "month",
-                  "type": "stemCombine"
+                  "type": "stemCombine",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "hour",
-                  "type": "stemCombine"
+                  "type": "stemCombine",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "annual",
-                  "type": "sixCombine"
+                  "type": "sixCombine",
+                  "partner": {
+                    "stem": "ding",
+                    "branch": "wei"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "favorable",
                 "branch": "favorable"
-              }
+              },
+              "outlook": "smooth"
             },
             {
               "heading": "7월 정미(丁未)월",
@@ -2569,17 +2998,26 @@
               "relations": [
                 {
                   "with": "year",
-                  "type": "sixCombine"
+                  "type": "sixCombine",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "wu"
+                  }
                 },
                 {
                   "with": "annual",
-                  "type": "sameBranch"
+                  "type": "sameBranch",
+                  "partner": {
+                    "stem": "ding",
+                    "branch": "wei"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "favorable",
                 "branch": "unfavorable"
-              }
+              },
+              "outlook": "neutral"
             },
             {
               "heading": "8월 무신(戊申)월",
@@ -2613,29 +3051,50 @@
               "relations": [
                 {
                   "with": "month",
-                  "type": "sixCombine"
+                  "type": "sixCombine",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "month",
-                  "type": "punish"
+                  "type": "punish",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "day",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "chen"
+                  }
                 },
                 {
                   "with": "hour",
-                  "type": "sixCombine"
+                  "type": "sixCombine",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "hour",
-                  "type": "punish"
+                  "type": "punish",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "unfavorable",
                 "branch": "unfavorable"
-              }
+              },
+              "outlook": "careful"
             },
             {
               "heading": "9월 기유(己酉)월",
@@ -2659,25 +3118,42 @@
               "relations": [
                 {
                   "with": "month",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "day",
-                  "type": "sixCombine"
+                  "type": "sixCombine",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "chen"
+                  }
                 },
                 {
                   "with": "hour",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "decade",
-                  "type": "punish"
+                  "type": "punish",
+                  "partner": {
+                    "stem": "yi",
+                    "branch": "you"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "unfavorable",
                 "branch": "unfavorable"
-              }
+              },
+              "outlook": "careful"
             },
             {
               "heading": "10월 경술(庚戌)월",
@@ -2711,25 +3187,42 @@
               "relations": [
                 {
                   "with": "year",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "wu"
+                  }
                 },
                 {
                   "with": "day",
-                  "type": "clash"
+                  "type": "clash",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "chen"
+                  }
                 },
                 {
                   "with": "annual",
-                  "type": "punish"
+                  "type": "punish",
+                  "partner": {
+                    "stem": "ding",
+                    "branch": "wei"
+                  }
                 },
                 {
                   "with": "decade",
-                  "type": "stemCombine"
+                  "type": "stemCombine",
+                  "partner": {
+                    "stem": "yi",
+                    "branch": "you"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "unfavorable",
                 "branch": "unfavorable"
-              }
+              },
+              "outlook": "careful"
             },
             {
               "heading": "11월 신해(辛亥)월",
@@ -2758,21 +3251,34 @@
               "relations": [
                 {
                   "with": "month",
-                  "type": "clash"
+                  "type": "clash",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "hour",
-                  "type": "clash"
+                  "type": "clash",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "annual",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "ding",
+                    "branch": "wei"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "unfavorable",
                 "branch": "favorable"
-              }
+              },
+              "outlook": "neutral"
             },
             {
               "heading": "12월 임자(壬子)월",
@@ -2796,21 +3302,34 @@
               "relations": [
                 {
                   "with": "year",
-                  "type": "clash"
+                  "type": "clash",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "wu"
+                  }
                 },
                 {
                   "with": "day",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "chen"
+                  }
                 },
                 {
                   "with": "annual",
-                  "type": "stemCombine"
+                  "type": "stemCombine",
+                  "partner": {
+                    "stem": "ding",
+                    "branch": "wei"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "favorable",
                 "branch": "favorable"
-              }
+              },
+              "outlook": "smooth"
             },
             {
               "heading": "이듬해 1월 계축(癸丑)월",
@@ -2844,29 +3363,50 @@
               "relations": [
                 {
                   "with": "month",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "hour",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "annual",
-                  "type": "clash"
+                  "type": "clash",
+                  "partner": {
+                    "stem": "ding",
+                    "branch": "wei"
+                  }
                 },
                 {
                   "with": "annual",
-                  "type": "punish"
+                  "type": "punish",
+                  "partner": {
+                    "stem": "ding",
+                    "branch": "wei"
+                  }
                 },
                 {
                   "with": "decade",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "yi",
+                    "branch": "you"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "favorable",
                 "branch": "unfavorable"
-              }
+              },
+              "outlook": "careful"
             }
           ]
         },
@@ -3269,7 +3809,11 @@
               "relations": [
                 {
                   "with": "year",
-                  "type": "sixCombine"
+                  "type": "sixCombine",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "wu"
+                  }
                 }
               ],
               "taiSui": null,
@@ -3318,25 +3862,42 @@
               "relations": [
                 {
                   "with": "year",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "wu"
+                  }
                 },
                 {
                   "with": "month",
-                  "type": "punish"
+                  "type": "punish",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "hour",
-                  "type": "punish"
+                  "type": "punish",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "annual",
-                  "type": "stemCombine"
+                  "type": "stemCombine",
+                  "partner": {
+                    "stem": "ding",
+                    "branch": "wei"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "favorable",
                 "branch": "favorable"
-              }
+              },
+              "outlook": "smooth"
             },
             {
               "heading": "3月 癸卯月",
@@ -3360,17 +3921,26 @@
               "relations": [
                 {
                   "with": "annual",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "ding",
+                    "branch": "wei"
+                  }
                 },
                 {
                   "with": "decade",
-                  "type": "clash"
+                  "type": "clash",
+                  "partner": {
+                    "stem": "yi",
+                    "branch": "you"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "favorable",
                 "branch": "favorable"
-              }
+              },
+              "outlook": "smooth"
             },
             {
               "heading": "4月 甲辰月",
@@ -3404,17 +3974,26 @@
               "relations": [
                 {
                   "with": "day",
-                  "type": "punish"
+                  "type": "punish",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "chen"
+                  }
                 },
                 {
                   "with": "decade",
-                  "type": "sixCombine"
+                  "type": "sixCombine",
+                  "partner": {
+                    "stem": "yi",
+                    "branch": "you"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "favorable",
                 "branch": "unfavorable"
-              }
+              },
+              "outlook": "careful"
             },
             {
               "heading": "5月 乙巳月",
@@ -3448,21 +4027,34 @@
               "relations": [
                 {
                   "with": "year",
-                  "type": "stemCombine"
+                  "type": "stemCombine",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "wu"
+                  }
                 },
                 {
                   "with": "day",
-                  "type": "stemCombine"
+                  "type": "stemCombine",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "chen"
+                  }
                 },
                 {
                   "with": "decade",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "yi",
+                    "branch": "you"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "favorable",
                 "branch": "favorable"
-              }
+              },
+              "outlook": "smooth"
             },
             {
               "heading": "6月 丙午月",
@@ -3491,25 +4083,42 @@
               "relations": [
                 {
                   "with": "year",
-                  "type": "punish"
+                  "type": "punish",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "wu"
+                  }
                 },
                 {
                   "with": "month",
-                  "type": "stemCombine"
+                  "type": "stemCombine",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "hour",
-                  "type": "stemCombine"
+                  "type": "stemCombine",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "annual",
-                  "type": "sixCombine"
+                  "type": "sixCombine",
+                  "partner": {
+                    "stem": "ding",
+                    "branch": "wei"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "favorable",
                 "branch": "favorable"
-              }
+              },
+              "outlook": "smooth"
             },
             {
               "heading": "7月 丁未月",
@@ -3543,17 +4152,26 @@
               "relations": [
                 {
                   "with": "year",
-                  "type": "sixCombine"
+                  "type": "sixCombine",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "wu"
+                  }
                 },
                 {
                   "with": "annual",
-                  "type": "sameBranch"
+                  "type": "sameBranch",
+                  "partner": {
+                    "stem": "ding",
+                    "branch": "wei"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "favorable",
                 "branch": "unfavorable"
-              }
+              },
+              "outlook": "neutral"
             },
             {
               "heading": "8月 戊申月",
@@ -3587,29 +4205,50 @@
               "relations": [
                 {
                   "with": "month",
-                  "type": "sixCombine"
+                  "type": "sixCombine",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "month",
-                  "type": "punish"
+                  "type": "punish",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "day",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "chen"
+                  }
                 },
                 {
                   "with": "hour",
-                  "type": "sixCombine"
+                  "type": "sixCombine",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "hour",
-                  "type": "punish"
+                  "type": "punish",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "unfavorable",
                 "branch": "unfavorable"
-              }
+              },
+              "outlook": "careful"
             },
             {
               "heading": "9月 己酉月",
@@ -3633,25 +4272,42 @@
               "relations": [
                 {
                   "with": "month",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "day",
-                  "type": "sixCombine"
+                  "type": "sixCombine",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "chen"
+                  }
                 },
                 {
                   "with": "hour",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "decade",
-                  "type": "punish"
+                  "type": "punish",
+                  "partner": {
+                    "stem": "yi",
+                    "branch": "you"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "unfavorable",
                 "branch": "unfavorable"
-              }
+              },
+              "outlook": "careful"
             },
             {
               "heading": "10月 庚戌月",
@@ -3685,25 +4341,42 @@
               "relations": [
                 {
                   "with": "year",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "wu"
+                  }
                 },
                 {
                   "with": "day",
-                  "type": "clash"
+                  "type": "clash",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "chen"
+                  }
                 },
                 {
                   "with": "annual",
-                  "type": "punish"
+                  "type": "punish",
+                  "partner": {
+                    "stem": "ding",
+                    "branch": "wei"
+                  }
                 },
                 {
                   "with": "decade",
-                  "type": "stemCombine"
+                  "type": "stemCombine",
+                  "partner": {
+                    "stem": "yi",
+                    "branch": "you"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "unfavorable",
                 "branch": "unfavorable"
-              }
+              },
+              "outlook": "careful"
             },
             {
               "heading": "11月 辛亥月",
@@ -3732,21 +4405,34 @@
               "relations": [
                 {
                   "with": "month",
-                  "type": "clash"
+                  "type": "clash",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "hour",
-                  "type": "clash"
+                  "type": "clash",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "annual",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "ding",
+                    "branch": "wei"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "unfavorable",
                 "branch": "favorable"
-              }
+              },
+              "outlook": "neutral"
             },
             {
               "heading": "12月 壬子月",
@@ -3770,21 +4456,34 @@
               "relations": [
                 {
                   "with": "year",
-                  "type": "clash"
+                  "type": "clash",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "wu"
+                  }
                 },
                 {
                   "with": "day",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "chen"
+                  }
                 },
                 {
                   "with": "annual",
-                  "type": "stemCombine"
+                  "type": "stemCombine",
+                  "partner": {
+                    "stem": "ding",
+                    "branch": "wei"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "favorable",
                 "branch": "favorable"
-              }
+              },
+              "outlook": "smooth"
             },
             {
               "heading": "翌年1月 癸丑月",
@@ -3818,29 +4517,50 @@
               "relations": [
                 {
                   "with": "month",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "hour",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "annual",
-                  "type": "clash"
+                  "type": "clash",
+                  "partner": {
+                    "stem": "ding",
+                    "branch": "wei"
+                  }
                 },
                 {
                   "with": "annual",
-                  "type": "punish"
+                  "type": "punish",
+                  "partner": {
+                    "stem": "ding",
+                    "branch": "wei"
+                  }
                 },
                 {
                   "with": "decade",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "yi",
+                    "branch": "you"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "favorable",
                 "branch": "unfavorable"
-              }
+              },
+              "outlook": "careful"
             }
           ]
         },
@@ -3943,7 +4663,17 @@
         "tenchusatsu": {
           "branches": ["shen", "you"],
           "pillars": [],
-          "years": []
+          "years": [],
+          "months": [
+            {
+              "index": 6,
+              "heading": "8月 戊申月"
+            },
+            {
+              "index": 7,
+              "heading": "9月 己酉月"
+            }
+          ]
         }
       }
     }
@@ -4296,7 +5026,11 @@
               "relations": [
                 {
                   "with": "year",
-                  "type": "sixCombine"
+                  "type": "sixCombine",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "wu"
+                  }
                 }
               ],
               "taiSui": null,
@@ -4345,25 +5079,42 @@
               "relations": [
                 {
                   "with": "year",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "wu"
+                  }
                 },
                 {
                   "with": "month",
-                  "type": "punish"
+                  "type": "punish",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "hour",
-                  "type": "punish"
+                  "type": "punish",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "annual",
-                  "type": "stemCombine"
+                  "type": "stemCombine",
+                  "partner": {
+                    "stem": "ding",
+                    "branch": "wei"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "favorable",
                 "branch": "favorable"
-              }
+              },
+              "outlook": "smooth"
             },
             {
               "heading": "March · 癸卯 Gui Mao month",
@@ -4387,17 +5138,26 @@
               "relations": [
                 {
                   "with": "annual",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "ding",
+                    "branch": "wei"
+                  }
                 },
                 {
                   "with": "decade",
-                  "type": "clash"
+                  "type": "clash",
+                  "partner": {
+                    "stem": "yi",
+                    "branch": "you"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "favorable",
                 "branch": "favorable"
-              }
+              },
+              "outlook": "smooth"
             },
             {
               "heading": "April · 甲辰 Jia Chen month",
@@ -4431,17 +5191,26 @@
               "relations": [
                 {
                   "with": "day",
-                  "type": "punish"
+                  "type": "punish",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "chen"
+                  }
                 },
                 {
                   "with": "decade",
-                  "type": "sixCombine"
+                  "type": "sixCombine",
+                  "partner": {
+                    "stem": "yi",
+                    "branch": "you"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "favorable",
                 "branch": "unfavorable"
-              }
+              },
+              "outlook": "careful"
             },
             {
               "heading": "May · 乙巳 Yi Si month",
@@ -4475,21 +5244,34 @@
               "relations": [
                 {
                   "with": "year",
-                  "type": "stemCombine"
+                  "type": "stemCombine",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "wu"
+                  }
                 },
                 {
                   "with": "day",
-                  "type": "stemCombine"
+                  "type": "stemCombine",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "chen"
+                  }
                 },
                 {
                   "with": "decade",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "yi",
+                    "branch": "you"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "favorable",
                 "branch": "favorable"
-              }
+              },
+              "outlook": "smooth"
             },
             {
               "heading": "June · 丙午 Bing Wu month",
@@ -4518,25 +5300,42 @@
               "relations": [
                 {
                   "with": "year",
-                  "type": "punish"
+                  "type": "punish",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "wu"
+                  }
                 },
                 {
                   "with": "month",
-                  "type": "stemCombine"
+                  "type": "stemCombine",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "hour",
-                  "type": "stemCombine"
+                  "type": "stemCombine",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "annual",
-                  "type": "sixCombine"
+                  "type": "sixCombine",
+                  "partner": {
+                    "stem": "ding",
+                    "branch": "wei"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "favorable",
                 "branch": "favorable"
-              }
+              },
+              "outlook": "smooth"
             },
             {
               "heading": "July · 丁未 Ding Wei month",
@@ -4570,17 +5369,26 @@
               "relations": [
                 {
                   "with": "year",
-                  "type": "sixCombine"
+                  "type": "sixCombine",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "wu"
+                  }
                 },
                 {
                   "with": "annual",
-                  "type": "sameBranch"
+                  "type": "sameBranch",
+                  "partner": {
+                    "stem": "ding",
+                    "branch": "wei"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "favorable",
                 "branch": "unfavorable"
-              }
+              },
+              "outlook": "neutral"
             },
             {
               "heading": "August · 戊申 Wu Shen month",
@@ -4614,29 +5422,50 @@
               "relations": [
                 {
                   "with": "month",
-                  "type": "sixCombine"
+                  "type": "sixCombine",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "month",
-                  "type": "punish"
+                  "type": "punish",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "day",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "chen"
+                  }
                 },
                 {
                   "with": "hour",
-                  "type": "sixCombine"
+                  "type": "sixCombine",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "hour",
-                  "type": "punish"
+                  "type": "punish",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "unfavorable",
                 "branch": "unfavorable"
-              }
+              },
+              "outlook": "careful"
             },
             {
               "heading": "September · 己酉 Ji You month",
@@ -4660,25 +5489,42 @@
               "relations": [
                 {
                   "with": "month",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "day",
-                  "type": "sixCombine"
+                  "type": "sixCombine",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "chen"
+                  }
                 },
                 {
                   "with": "hour",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "decade",
-                  "type": "punish"
+                  "type": "punish",
+                  "partner": {
+                    "stem": "yi",
+                    "branch": "you"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "unfavorable",
                 "branch": "unfavorable"
-              }
+              },
+              "outlook": "careful"
             },
             {
               "heading": "October · 庚戌 Geng Xu month",
@@ -4712,25 +5558,42 @@
               "relations": [
                 {
                   "with": "year",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "wu"
+                  }
                 },
                 {
                   "with": "day",
-                  "type": "clash"
+                  "type": "clash",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "chen"
+                  }
                 },
                 {
                   "with": "annual",
-                  "type": "punish"
+                  "type": "punish",
+                  "partner": {
+                    "stem": "ding",
+                    "branch": "wei"
+                  }
                 },
                 {
                   "with": "decade",
-                  "type": "stemCombine"
+                  "type": "stemCombine",
+                  "partner": {
+                    "stem": "yi",
+                    "branch": "you"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "unfavorable",
                 "branch": "unfavorable"
-              }
+              },
+              "outlook": "careful"
             },
             {
               "heading": "November · 辛亥 Xin Hai month",
@@ -4759,21 +5622,34 @@
               "relations": [
                 {
                   "with": "month",
-                  "type": "clash"
+                  "type": "clash",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "hour",
-                  "type": "clash"
+                  "type": "clash",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "annual",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "ding",
+                    "branch": "wei"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "unfavorable",
                 "branch": "favorable"
-              }
+              },
+              "outlook": "neutral"
             },
             {
               "heading": "December · 壬子 Ren Zi month",
@@ -4797,21 +5673,34 @@
               "relations": [
                 {
                   "with": "year",
-                  "type": "clash"
+                  "type": "clash",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "wu"
+                  }
                 },
                 {
                   "with": "day",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "chen"
+                  }
                 },
                 {
                   "with": "annual",
-                  "type": "stemCombine"
+                  "type": "stemCombine",
+                  "partner": {
+                    "stem": "ding",
+                    "branch": "wei"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "favorable",
                 "branch": "favorable"
-              }
+              },
+              "outlook": "smooth"
             },
             {
               "heading": "January (following year) · 癸丑 Gui Chou month",
@@ -4845,29 +5734,50 @@
               "relations": [
                 {
                   "with": "month",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "hour",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "annual",
-                  "type": "clash"
+                  "type": "clash",
+                  "partner": {
+                    "stem": "ding",
+                    "branch": "wei"
+                  }
                 },
                 {
                   "with": "annual",
-                  "type": "punish"
+                  "type": "punish",
+                  "partner": {
+                    "stem": "ding",
+                    "branch": "wei"
+                  }
                 },
                 {
                   "with": "decade",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "yi",
+                    "branch": "you"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "favorable",
                 "branch": "unfavorable"
-              }
+              },
+              "outlook": "careful"
             }
           ]
         },
@@ -5246,7 +6156,11 @@
               "relations": [
                 {
                   "with": "year",
-                  "type": "sixCombine"
+                  "type": "sixCombine",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "wu"
+                  }
                 }
               ],
               "taiSui": null,
@@ -5295,21 +6209,34 @@
               "relations": [
                 {
                   "with": "year",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "wu"
+                  }
                 },
                 {
                   "with": "month",
-                  "type": "punish"
+                  "type": "punish",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "annual",
-                  "type": "stemCombine"
+                  "type": "stemCombine",
+                  "partner": {
+                    "stem": "ding",
+                    "branch": "wei"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "favorable",
                 "branch": "favorable"
-              }
+              },
+              "outlook": "smooth"
             },
             {
               "heading": "3月 癸卯月",
@@ -5333,17 +6260,26 @@
               "relations": [
                 {
                   "with": "annual",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "ding",
+                    "branch": "wei"
+                  }
                 },
                 {
                   "with": "decade",
-                  "type": "clash"
+                  "type": "clash",
+                  "partner": {
+                    "stem": "yi",
+                    "branch": "you"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "favorable",
                 "branch": "favorable"
-              }
+              },
+              "outlook": "smooth"
             },
             {
               "heading": "4月 甲辰月",
@@ -5377,17 +6313,26 @@
               "relations": [
                 {
                   "with": "day",
-                  "type": "punish"
+                  "type": "punish",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "chen"
+                  }
                 },
                 {
                   "with": "decade",
-                  "type": "sixCombine"
+                  "type": "sixCombine",
+                  "partner": {
+                    "stem": "yi",
+                    "branch": "you"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "favorable",
                 "branch": "unfavorable"
-              }
+              },
+              "outlook": "careful"
             },
             {
               "heading": "5月 乙巳月",
@@ -5421,21 +6366,34 @@
               "relations": [
                 {
                   "with": "year",
-                  "type": "stemCombine"
+                  "type": "stemCombine",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "wu"
+                  }
                 },
                 {
                   "with": "day",
-                  "type": "stemCombine"
+                  "type": "stemCombine",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "chen"
+                  }
                 },
                 {
                   "with": "decade",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "yi",
+                    "branch": "you"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "favorable",
                 "branch": "favorable"
-              }
+              },
+              "outlook": "smooth"
             },
             {
               "heading": "6月 丙午月",
@@ -5464,21 +6422,34 @@
               "relations": [
                 {
                   "with": "year",
-                  "type": "punish"
+                  "type": "punish",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "wu"
+                  }
                 },
                 {
                   "with": "month",
-                  "type": "stemCombine"
+                  "type": "stemCombine",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "annual",
-                  "type": "sixCombine"
+                  "type": "sixCombine",
+                  "partner": {
+                    "stem": "ding",
+                    "branch": "wei"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "favorable",
                 "branch": "favorable"
-              }
+              },
+              "outlook": "smooth"
             },
             {
               "heading": "7月 丁未月",
@@ -5512,17 +6483,26 @@
               "relations": [
                 {
                   "with": "year",
-                  "type": "sixCombine"
+                  "type": "sixCombine",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "wu"
+                  }
                 },
                 {
                   "with": "annual",
-                  "type": "sameBranch"
+                  "type": "sameBranch",
+                  "partner": {
+                    "stem": "ding",
+                    "branch": "wei"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "favorable",
                 "branch": "unfavorable"
-              }
+              },
+              "outlook": "neutral"
             },
             {
               "heading": "8月 戊申月",
@@ -5556,21 +6536,34 @@
               "relations": [
                 {
                   "with": "month",
-                  "type": "sixCombine"
+                  "type": "sixCombine",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "month",
-                  "type": "punish"
+                  "type": "punish",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "day",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "chen"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "unfavorable",
                 "branch": "unfavorable"
-              }
+              },
+              "outlook": "careful"
             },
             {
               "heading": "9月 己酉月",
@@ -5594,21 +6587,34 @@
               "relations": [
                 {
                   "with": "month",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "day",
-                  "type": "sixCombine"
+                  "type": "sixCombine",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "chen"
+                  }
                 },
                 {
                   "with": "decade",
-                  "type": "punish"
+                  "type": "punish",
+                  "partner": {
+                    "stem": "yi",
+                    "branch": "you"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "unfavorable",
                 "branch": "unfavorable"
-              }
+              },
+              "outlook": "careful"
             },
             {
               "heading": "10月 庚戌月",
@@ -5642,25 +6648,42 @@
               "relations": [
                 {
                   "with": "year",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "wu"
+                  }
                 },
                 {
                   "with": "day",
-                  "type": "clash"
+                  "type": "clash",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "chen"
+                  }
                 },
                 {
                   "with": "annual",
-                  "type": "punish"
+                  "type": "punish",
+                  "partner": {
+                    "stem": "ding",
+                    "branch": "wei"
+                  }
                 },
                 {
                   "with": "decade",
-                  "type": "stemCombine"
+                  "type": "stemCombine",
+                  "partner": {
+                    "stem": "yi",
+                    "branch": "you"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "unfavorable",
                 "branch": "unfavorable"
-              }
+              },
+              "outlook": "careful"
             },
             {
               "heading": "11月 辛亥月",
@@ -5689,17 +6712,26 @@
               "relations": [
                 {
                   "with": "month",
-                  "type": "clash"
+                  "type": "clash",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "annual",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "ding",
+                    "branch": "wei"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "unfavorable",
                 "branch": "favorable"
-              }
+              },
+              "outlook": "neutral"
             },
             {
               "heading": "12月 壬子月",
@@ -5723,21 +6755,34 @@
               "relations": [
                 {
                   "with": "year",
-                  "type": "clash"
+                  "type": "clash",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "wu"
+                  }
                 },
                 {
                   "with": "day",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "geng",
+                    "branch": "chen"
+                  }
                 },
                 {
                   "with": "annual",
-                  "type": "stemCombine"
+                  "type": "stemCombine",
+                  "partner": {
+                    "stem": "ding",
+                    "branch": "wei"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "favorable",
                 "branch": "favorable"
-              }
+              },
+              "outlook": "smooth"
             },
             {
               "heading": "次年1月 癸丑月",
@@ -5771,25 +6816,42 @@
               "relations": [
                 {
                   "with": "month",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "xin",
+                    "branch": "si"
+                  }
                 },
                 {
                   "with": "annual",
-                  "type": "clash"
+                  "type": "clash",
+                  "partner": {
+                    "stem": "ding",
+                    "branch": "wei"
+                  }
                 },
                 {
                   "with": "annual",
-                  "type": "punish"
+                  "type": "punish",
+                  "partner": {
+                    "stem": "ding",
+                    "branch": "wei"
+                  }
                 },
                 {
                   "with": "decade",
-                  "type": "triad"
+                  "type": "triad",
+                  "partner": {
+                    "stem": "yi",
+                    "branch": "you"
+                  }
                 }
               ],
               "favorable": {
                 "stem": "favorable",
                 "branch": "unfavorable"
-              }
+              },
+              "outlook": "careful"
             }
           ]
         }

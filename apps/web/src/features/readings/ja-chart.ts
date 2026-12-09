@@ -4,7 +4,8 @@ import { type BaziChart, BRANCHES, type Branch, STEMS, type Stem } from '@xuanxu
  * 日语四柱推命详批的附加数据（openspec add-locales-eu-ja design 决策 7、tasks 4.8）：
  * 日本流派常用、但 `annual` 数据档没有的两项，由服务端确定性算出，模型只引用、不自行推算：
  * - 十二運星：日干对各柱地支与各步大運地支的十二运（阳干顺行、阴干逆行；戊同丙、己同丁）；
- * - 天中殺（空亡）：日柱旬空的两支、命中的本命柱与流年窗口中地支落在这两支的年份。
+ * - 天中殺（空亡）：日柱旬空的两支、命中的本命柱与流年窗口中地支落在这两支的年份；
+ *   年度详批另给出月支落在这两支的流月（`months`，annual-report-2027 示例复核时模型把落在天中殺的月运判反了）。
  * 只在 `ja` 报告的复算中加入（catalog.ts recomputeChart），其他语言的数据与版本不变。
  */
 
@@ -67,12 +68,18 @@ export interface JapaneseChartExtras {
     readonly pillars: readonly string[]
     /** 流年窗口中地支落在天中殺两支的年份 */
     readonly years: readonly number[]
+    /**
+     * 年度详批：月支落在天中殺两支的流月，index 与 months.months 相同，heading 为该月小节标题；其他详批没有这个键。
+     * 带标题是因为只给 index 时模型把 index 6、7 读成了 7 月、8 月（r2 自测）
+     */
+    readonly months?: readonly { readonly index: number; readonly heading: string }[]
   }
 }
 
 export function japaneseChartExtras(
   chart: BaziChart,
   annualYears: readonly { readonly year: number; readonly branch: string }[],
+  months?: readonly { readonly index: number; readonly branch: string; readonly heading: string }[],
 ): JapaneseChartExtras {
   const day = chart.dayMaster
   const stage = (pillar: BaziChart['pillars']['year'] | null) =>
@@ -96,6 +103,13 @@ export function japaneseChartExtras(
       years: annualYears
         .filter((y) => (branches as readonly string[]).includes(y.branch))
         .map((y) => y.year),
+      ...(months
+        ? {
+            months: months
+              .filter((m) => (branches as readonly string[]).includes(m.branch))
+              .map((m) => ({ index: m.index, heading: m.heading })),
+          }
+        : {}),
     },
   }
 }

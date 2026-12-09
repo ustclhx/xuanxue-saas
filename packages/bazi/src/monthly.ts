@@ -31,6 +31,28 @@ export type MonthlyRelation = {
   type: MonthlyRelationType
 }
 
+/**
+ * 流月的顺逆标记（annual-report-2027 design 决策 1「顺畅月与谨慎月」），年度详批只能从这里挑顺畅月、谨慎月：
+ * - `careful`：天干、地支五行都是忌神，或与本命日柱、当年流年有冲或刑（先判，冲刑优先于喜用）；
+ * - `smooth`：天干、地支五行都是喜用，且与日柱、流年没有冲刑；
+ * - `neutral`：其余月份。
+ * 只看日柱与流年：日柱代表自己，流年是全年的主轴；与其他柱、大运的冲刑由报告正文按 relations 说明。
+ */
+export type MonthOutlook = 'smooth' | 'careful' | 'neutral'
+
+export function monthOutlookOf(month: {
+  relations: readonly MonthlyRelation[]
+  favorable: { stem: ElementRole; branch: ElementRole }
+}): MonthOutlook {
+  const tense = month.relations.some(
+    (r) => (r.with === 'day' || r.with === 'annual') && (r.type === 'clash' || r.type === 'punish'),
+  )
+  const { stem, branch } = month.favorable
+  if (tense || (stem === 'unfavorable' && branch === 'unfavorable')) return 'careful'
+  if (stem === 'favorable' && branch === 'favorable') return 'smooth'
+  return 'neutral'
+}
+
 export type MonthlyMonth = {
   /** 0–11，寅月为 0 */
   index: number
@@ -45,6 +67,8 @@ export type MonthlyMonth = {
   branchTenGods: { stem: Stem; qi: Qi; tenGod: TenGod }[]
   relations: MonthlyRelation[]
   favorable: { stem: ElementRole; branch: ElementRole }
+  /** 顺逆标记，规则见 `monthOutlookOf` */
+  outlook: MonthOutlook
 }
 
 export type MonthlyOutlook = {
@@ -130,6 +154,7 @@ export function monthlyOutlook(chart: BaziChart, year: number): MonthlyOutlook {
         : []),
       ...(decade ? relationsWith(frame.stem, frame.branch, decade, 'decade' as const) : []),
     ]
+    const favorable = { stem: roleOf(chart, stemEl), branch: roleOf(chart, branchEl) }
     return {
       index,
       stem: frame.stem,
@@ -144,7 +169,8 @@ export function monthlyOutlook(chart: BaziChart, year: number): MonthlyOutlook {
         tenGod: tenGodOf(dayStem, stem),
       })),
       relations,
-      favorable: { stem: roleOf(chart, stemEl), branch: roleOf(chart, branchEl) },
+      favorable,
+      outlook: monthOutlookOf({ relations, favorable }),
     }
   })
   return { year, months, approximate: !chart.hourKnown }

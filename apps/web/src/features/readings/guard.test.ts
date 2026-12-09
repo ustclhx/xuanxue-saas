@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import jaGlossary from '../../../i18n/glossary/ja.json' with { type: 'json' }
 import {
   deliveredReadingText,
   fixYears,
@@ -12,6 +13,13 @@ import {
 } from './guard.ts'
 import { HANS_PAIRS } from './hans-chars.ts'
 import { HANT_PAIRS } from './hant-chars.ts'
+import {
+  chineseTraditionalGlyphs,
+  JA_FROM_SIMPLIFIED,
+  JA_FROM_TRADITIONAL,
+  toJapaneseGlyphs,
+} from './ja-glyphs.ts'
+import { JA_READING_SAMPLES } from './samples-ja.ts'
 
 // readings-prompt-v4-yearly tasks 4.3：v4 生成后兜底（rev2 评测的两处硬性失败与易错写法）
 
@@ -51,6 +59,48 @@ describe('简中繁体字兜底', () => {
     expect([...converted].filter((char) => traditional.has(char))).toEqual([])
     // 不收繁简同形或一繁多简的字
     for (const char of '著乾藉鍊') expect(table.some(([t]) => t === char)).toBe(false)
+  })
+})
+
+describe('日语字形兜底', () => {
+  it('简体与中文繁体字形换成日本字形，包括 annual-east ja 示例中的「关」「书」「穩」', () => {
+    const { text, count } = toJapaneseGlyphs('関係の关、書類の书、穩やか、戰略、氣分')
+    expect(text).toBe('関係の関、書類の書、穏やか、戦略、気分')
+    expect(count).toBe(5)
+  })
+
+  it('覆盖所有 ja 详批，其他语言不动；可重复调用', () => {
+    for (const promptVersion of ['bazi-full.v4', 'ziwei-full.v4', 'annual-east.v1']) {
+      const once = deliveredReadingText('穩やかな关係', { ...V4, promptVersion, locale: 'ja' })
+      expect(once.text).toBe('穏やかな関係')
+      expect(once.report.glyphs).toBe(2)
+      expect(
+        deliveredReadingText(once.text, { ...V4, promptVersion, locale: 'ja' }).report,
+      ).toEqual({ glyphs: 0, ganzhi: 0, personalYear: 0, unresolved: 0, terms: 0 })
+    }
+    expect(guardReading('關係穩定', { ...V4, locale: 'zh-Hant' }).text).toBe('關係穩定')
+  })
+
+  it('对照表一一对应：左边不重复、不与右边相同；覆盖术语表的简体字形（们、这没有对应的日本字形）', () => {
+    for (const table of [JA_FROM_SIMPLIFIED, JA_FROM_TRADITIONAL]) {
+      const rows = pairs(table)
+      const from = rows.map(([f]) => f)
+      expect(new Set(from).size).toBe(rows.length)
+      for (const [f, t] of rows) {
+        expect(f).not.toBe(t)
+        expect(from.includes(t as string), t).toBe(false)
+      }
+    }
+    const banned = (jaGlossary.banned[0]?.regex ?? '').replace(/[[\]]/g, '')
+    const covered = new Set(pairs(JA_FROM_SIMPLIFIED).map(([f]) => f))
+    expect([...banned].filter((char) => !covered.has(char))).toEqual(['们', '这'])
+  })
+
+  it('正常的日语正文不被改动（ja 样例段落）', () => {
+    for (const sample of Object.values(JA_READING_SAMPLES)) {
+      expect(toJapaneseGlyphs(sample).count).toBe(0)
+      expect(chineseTraditionalGlyphs(sample)).toEqual([])
+    }
   })
 })
 

@@ -407,14 +407,33 @@ export function annualZiwei(
 
 /**
  * 年度详批 `annual-east` 的复算（design 决策 2）：年份固定为 ANNUAL_REPORT_YEAR，不取请求时间；
- * 本命摘要 + 报告年一年的流年 + 十二流月（每月带照抄用的小节标题）+ 知道时辰时的紫微流年块（不知道时辰时没有该键）；ja 另加十二運星与天中殺。
+ * 本命摘要 + 报告年一年的流年 + 十二流月（每月带照抄用的小节标题与顺逆标记 outlook）+ 知道时辰时的紫微流年块（不知道时辰时没有该键）；
+ * 流年与流月的每条关系附对方柱的干支 `partner`；ja 另加十二運星与天中殺（含落在天中殺的流月）。
  * 流月只给公历月与起始的节，不给节气时刻：报告不写具体日期（compliance.ts 的日期预言规则）。
  */
 function recomputeAnnualEast(raw: unknown, _now: Date, locale: string): RecomputedReading {
   const input = parseBirth(raw)
   const year = ANNUAL_REPORT_YEAR
   const chart = engine(() => computeChart(input, { referenceYear: year }))
-  const summary = annualChartSummary(chart, year, 1)
+  const base = annualChartSummary(chart, year, 1)
+  const annualYear = base.annual.years[0]
+  // 每条关系附对方柱的干支（示例复核中模型把 with 换成柱名时张冠李戴，如把年柱写成月柱）
+  const pillarOf = (key: string): { stem: string; branch: string } | null => {
+    if (key === 'annual')
+      return annualYear ? { stem: annualYear.stem, branch: annualYear.branch } : null
+    if (key === 'decade') return annualYear?.decade ?? null
+    const pillar = chart.pillars[key as 'year' | 'month' | 'day' | 'hour']
+    return pillar ? { stem: pillar.stem, branch: pillar.branch } : null
+  }
+  const withPartner = <R extends { with: string }>(relations: readonly R[]) =>
+    relations.map((r) => ({ ...r, partner: pillarOf(r.with) }))
+  const summary = {
+    ...base,
+    annual: {
+      ...base.annual,
+      years: base.annual.years.map((y) => ({ ...y, relations: withPartner(y.relations) })),
+    },
+  }
   const outlook = monthlyOutlook(chart, year)
   const months = {
     year,
@@ -423,6 +442,7 @@ function recomputeAnnualEast(raw: unknown, _now: Date, locale: string): Recomput
       heading: monthHeading(locale, month, month.index),
       term: MONTH_TERMS[month.index],
       ...month,
+      relations: withPartner(month.relations),
     })),
   }
   // 不知道时辰时省略紫微块（design 决策 2），提示词按 hourKnown 说明紫微部分需要时辰
@@ -438,7 +458,10 @@ function recomputeAnnualEast(raw: unknown, _now: Date, locale: string): Recomput
     return {
       input,
       engineVersion: `${version}+${JA_DATA_VERSION}`,
-      result: { ...result, ...japaneseChartExtras(chart, summary.annual.years) },
+      result: {
+        ...result,
+        ...japaneseChartExtras(chart, summary.annual.years, months.months),
+      },
     }
   return { input, engineVersion: version, result }
 }
