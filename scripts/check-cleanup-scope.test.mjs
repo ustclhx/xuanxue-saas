@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { test } from 'node:test'
 import {
+  CORE_JOB_DATA_FUNCTIONS,
   checkCleanupScope,
   findScopeProblems,
   isTestFile,
@@ -550,9 +551,21 @@ const SCHEDULE = parseJobsSchedule([
     "  reduced: new Map([['*/30 * * * *', [HEARTBEAT_CRON, BILLING_RETRY_CRON]]]),",
     '}',
   ].join('\n'),
+  [
+    "import { retryDeletionCleanup } from '@xuanxue/auth'",
+    'import {',
+    '  cleanupExpiredWorkspaces,',
+    '  purgeDeletedPersonalWorkspaceShareCards,',
+    '  purgeDeletedUserAiContent,',
+    "} from '@xuanxue/auth'",
+    "import { cleanupFiles } from '@xuanxue/storage'",
+    "import { reportBulkJob } from '../bulk-jobs.ts'",
+  ].join('\n'),
 ])
+const ENTRY_IMPORT = "import worker from '../src/index.ts'"
+// 第 1 行固定是入口导入，用例从第 2 行开始
 const entry = (...source) =>
-  findScopeProblems(source.join('\n'), {
+  findScopeProblems([ENTRY_IMPORT, ...source].join('\n'), {
     path: 'apps/jobs/test/x.test.ts',
     jobs: JOBS,
     schedule: SCHEDULE,
@@ -562,31 +575,65 @@ const scheduled = (cron) =>
 
 test('集成测试经 jobs 定时入口运行时，组内改动共用库数据的函数都须换掉', () => {
   // 心跳组的删号清理没换掉；别名常量、字面触发器都能认出
-  assert.deepEqual(entry(scheduled('HEARTBEAT_CRON')), ['entry-unmocked:1:retryDeletionCleanup'])
+  assert.deepEqual(entry(scheduled('HEARTBEAT_CRON')), ['entry-unmocked:2:retryDeletionCleanup'])
   assert.deepEqual(entry(scheduled('METRICS_DAILY_CRON')), [
-    'entry-unmocked:1:purgeDeletedPersonalWorkspaceShareCards',
-    'entry-unmocked:1:cleanupExpiredWorkspaces',
-    'entry-unmocked:1:purgeDeletedUserAiContent',
+    'entry-unmocked:2:purgeDeletedPersonalWorkspaceShareCards',
+    'entry-unmocked:2:cleanupExpiredWorkspaces',
+    'entry-unmocked:2:purgeDeletedUserAiContent',
   ])
   // 十分钟组：计费任务按触发器展开，jobs 内部任务在集成测试里不许经入口运行
   assert.deepEqual(entry(scheduled("'*/10 * * * *'")), [
-    'entry-unmocked:1:runHoldSweep',
-    'runner-local-job:1:delivery_recovery',
-    'entry-unmocked:1:runPendingCaptures',
-    'entry-unmocked:1:cleanupFiles',
+    'entry-unmocked:2:runHoldSweep',
+    'runner-local-job:2:delivery_recovery',
+    'entry-unmocked:2:runPendingCaptures',
+    'entry-unmocked:2:cleanupFiles',
   ])
   // reduced 档的合并触发器 = 心跳组 + 十分钟组；runJobsSchedule 同样检查
   assert.equal(entry("await runJobsSchedule('*/30 * * * *', new Date(), env)").length, 5)
   // 未登记的核心任务报错，要求登记
   assert.deepEqual(entry(scheduled('BILLING_DAILY_CRON')), [
-    'entry-unmocked:1:runCreditReconciliation',
-    'entry-unknown-job:1:new-cleanup',
+    'entry-unmocked:2:runCreditReconciliation',
+    'entry-unknown-job:2:new-cleanup',
   ])
   // 不在任何组里的触发器会被入口拒绝，不跑任务
   assert.deepEqual(entry(scheduled("'0 0 * * *'")), [])
 })
 
-test('定时入口：带范围包装或替身放行，原样透传、只写注释不算，单元测试不检查', () => {
+test('定时入口：先存控制器再调用同样检查；不是 jobs 入口的 scheduled 不算', () => {
+  assert.deepEqual(
+    entry(
+      'const controller = createScheduledController({',
+      '  scheduledTime: new Date(),',
+      '  cron: HEARTBEAT_CRON,',
+      '})',
+      'await worker.scheduled(controller, env)',
+    ),
+    ['entry-unmocked:6:retryDeletionCleanup'],
+  )
+  // 同名变量在多个用例里各定义一次：按调用前最近的定义（这里是不在任何组里的触发器）
+  assert.deepEqual(
+    entry(
+      'const controller = createScheduledController({ cron: HEARTBEAT_CRON })',
+      'await worker.scheduled(controller, env)',
+      "const controller = createScheduledController({ cron: '0 0 * * *' })",
+      'await worker.scheduled(controller, env)',
+    ),
+    ['entry-unmocked:3:retryDeletionCleanup'],
+  )
+  // 控制器变量认不出触发器时按全部任务组核对
+  assert.ok(entry('await worker.scheduled(makeController(), env)').length > 5)
+  // 别的对象的 scheduled（没有从 jobs 入口导入）不检查
+  assert.deepEqual(
+    findScopeProblems(scheduled('HEARTBEAT_CRON'), {
+      path: 'apps/jobs/test/x.test.ts',
+      jobs: JOBS,
+      schedule: SCHEDULE,
+    }),
+    [],
+  )
+})
+
+test('定时入口：只认对真实导入模块的替身，原样透传、只写注释、无关模块同名替身都不算', () => {
   const wrapped = [
     "vi.mock('@xuanxue/auth', async (original) => {",
     '  const actual = await original()',
@@ -607,7 +654,25 @@ test('定时入口：带范围包装或替身放行，原样透传、只写注�
       "// vi.mock('@xuanxue/auth', () => ({ retryDeletionCleanup: vi.fn() }))",
       scheduled('HEARTBEAT_CRON'),
     ),
-    ['entry-unmocked:6:retryDeletionCleanup'],
+    ['entry-unmocked:7:retryDeletionCleanup'],
+  )
+  // 生产代码从 @xuanxue/auth 导入；在 @xuanxue/db 里写同名替身不起作用
+  assert.deepEqual(
+    entry(
+      "vi.mock('@xuanxue/db', () => ({ retryDeletionCleanup: vi.fn() }))",
+      scheduled('HEARTBEAT_CRON'),
+    ),
+    ['entry-unmocked:3:retryDeletionCleanup'],
+  )
+  // 计费任务同理：须替换 @xuanxue/billing
+  assert.deepEqual(
+    runner(
+      INTEGRATION,
+      "vi.mock('@xuanxue/credits', () => ({ runPendingCaptures: vi.fn() }))",
+      "const jobs = BILLING_JOBS.filter((job) => job.id === 'pending_captures')",
+      'await runBillingJobGroup(jobs, env, features)',
+    ),
+    ['runner-unmocked:3:runPendingCaptures'],
   )
   assert.deepEqual(
     entry(
@@ -617,12 +682,42 @@ test('定时入口：带范围包装或替身放行，原样透传、只写注�
     [],
   )
   assert.deepEqual(
-    findScopeProblems(scheduled('HEARTBEAT_CRON'), {
+    findScopeProblems([ENTRY_IMPORT, scheduled('HEARTBEAT_CRON')].join('\n'), {
       path: 'apps/jobs/test/x.unit.test.ts',
       jobs: JOBS,
       schedule: SCHEDULE,
     }),
     [],
+  )
+})
+
+test('字符串里写的入口调用不算调用', () => {
+  assert.deepEqual(
+    entry(
+      "const doc = 'await worker.scheduled(createScheduledController({ cron: HEARTBEAT_CRON }), env)'",
+      'const tpl = `runJobsSchedule(HEARTBEAT_CRON, now, env)`',
+    ),
+    [],
+  )
+  assert.deepEqual(
+    runner(INTEGRATION, "const hint = 'runBillingSchedule(BILLING_RETRY_CRON, env)'"),
+    [],
+  )
+})
+
+test('报错写明要替换的模块', () => {
+  const [problem] = findScopeProblems([ENTRY_IMPORT, scheduled('HEARTBEAT_CRON')].join('\n'), {
+    path: 'apps/jobs/test/x.test.ts',
+    jobs: JOBS,
+    schedule: SCHEDULE,
+  })
+  assert.equal(problem?.module, '@xuanxue/auth')
+  assert.equal(
+    findScopeProblems(
+      "const jobs = BILLING_JOBS.filter((job) => job.id === 'pending_captures')\nawait runBillingJobGroup(jobs, env, f)",
+      { path: INTEGRATION, jobs: JOBS, schedule: SCHEDULE },
+    )[0]?.module,
+    '@xuanxue/billing',
   )
 })
 
@@ -635,11 +730,17 @@ test('从 jobs 源码读出触发器常量与核心任务组', () => {
     'apps/jobs/src/cron/workspace-cleanup.ts',
     'apps/jobs/src/cron/metrics-daily.ts',
     'apps/jobs/src/cron/paypal-unrecorded.ts',
+    'apps/jobs/src/cron/deletion-cleanup.ts',
+    'apps/jobs/src/cron/files-cleanup.ts',
+    'apps/jobs/src/cron/admin-confirmations-cleanup.ts',
   ].map((path) => readFileSync(join(ROOT, path), 'utf8'))
   const schedule = parseJobsSchedule(sources)
   assert.equal(schedule.constants.METRICS_DAILY_CRON, '0 3 * * *')
   assert.deepEqual(schedule.groups['*/10 * * * *'], ['billing', 'files-cleanup'])
   assert.deepEqual(schedule.merged['*/30 * * * *'], ['*/5 * * * *', '*/10 * * * *'])
+  // 每个登记的数据函数都能找到导入它的包
+  for (const fns of Object.values(CORE_JOB_DATA_FUNCTIONS))
+    for (const fn of fns ?? []) assert.ok(schedule.modules[fn], fn)
 })
 
 test('仓库当前两个方向都没有问题', () => {

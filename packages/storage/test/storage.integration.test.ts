@@ -63,6 +63,17 @@ afterEach(async () => {
 })
 afterAll(() => db.$client.end())
 
+/**
+ * 数据库当前时间往前 ms 毫秒：清理的截止时间按数据库时钟算，夹具也用数据库时间生成，
+ * 不受应用与数据库时钟偏差影响（本地数据库在虚拟机里，时钟可能比应用慢）。
+ */
+async function dbAgo(ms: number) {
+  // 毫秒向下取整，再往前推 ms，结果一定早于数据库当前时间往前 ms
+  const [row] = await db.$client<{ now: number }[]>`
+    select floor(extract(epoch from now()) * 1000)::float8 as now`
+  if (!row) throw new Error('Missing database time')
+  return new Date(row.now - ms)
+}
 async function upload(size: number, actualSize = size, mime = 'image/png') {
   const declaration = await declareUpload(db, storage, { workspaceId: ws, userId, mime, size })
   const row = await scoped(db, ws).findById(file, declaration.fileId)
@@ -199,8 +210,7 @@ describe('file access and sharing', () => {
 describe('file cleanup', () => {
   it('removes abandoned uploads and retained deleted-workspace files, preserving fresh pending and active ready files', async () => {
     const now = new Date()
-    // 截止时间按数据库时钟算：比保留期多留 1 分钟，本地数据库所在虚拟机时钟稍慢时也稳定落在截止之前
-    const old = await fixture({ status: 'pending', createdAt: new Date(now.getTime() - 3_660_000) })
+    const old = await fixture({ status: 'pending', createdAt: await dbAgo(3_600_001) })
     const fresh = await fixture({ status: 'pending' })
     const ready = await fixture({})
     await db
@@ -223,7 +233,7 @@ describe('file cleanup', () => {
   })
 
   it('keeps the database retry anchor when R2 deletion fails and succeeds on the next run', async () => {
-    const row = await fixture({ status: 'pending', createdAt: new Date(Date.now() - 3_660_000) })
+    const row = await fixture({ status: 'pending', createdAt: await dbAgo(3_600_001) })
     const fail = { delete: vi.fn().mockRejectedValue(new Error('object delete failed')) }
     expect(await cleanupFiles(db, fail, { workspaceIds: [ws] })).toMatchObject({
       deleted: 0,

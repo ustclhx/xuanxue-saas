@@ -102,12 +102,41 @@ export function stripComments(text) {
   return out
 }
 
+/** 把字符串与模板字面量的内容换成等长空白（保留引号与位置）：只用来找调用，字符串里的文字不算调用 */
+export function blankStrings(code) {
+  let out = ''
+  let quote = null
+  for (let i = 0; i < code.length; i++) {
+    const ch = code[i]
+    if (quote) {
+      if (ch === '\\') {
+        out += '  '
+        i++
+      } else if (ch === quote) {
+        quote = null
+        out += ch
+      } else out += ch === '\n' ? '\n' : ' '
+      continue
+    }
+    if (ch === "'" || ch === '"' || ch === '`') quote = ch
+    out += ch
+  }
+  return out
+}
+
 const VI_MOCK = /\bvi\.(?:do)?[mM]ock\(/g
-/** 本文件各个 vi.mock 工厂里真正换掉的函数名：属性或方法定义，值不是原样透传的引用 */
+/**
+ * 本文件各个 vi.mock 工厂里真正换掉的函数名，按被替换的模块分开：属性或方法定义，值不是原样透传的引用。
+ * 只有替换的是生产代码实际导入该函数的模块才算（无关模块里的同名替身不起作用）。
+ */
 function mockOverrides(code) {
-  const names = new Set()
+  const byModule = new Map()
   for (const match of code.matchAll(VI_MOCK)) {
     const args = argumentText(code, match.index + match[0].length - 1)
+    const specifier = /^\s*(['"])(.*?)\1/.exec(args)?.[2]
+    if (!specifier) continue
+    const names = byModule.get(specifier) ?? new Set()
+    byModule.set(specifier, names)
     for (const [, name] of args.matchAll(/[{,]\s*(?:async\s+)?(\w+)\s*[:(]/g)) {
       const passthrough = new RegExp(
         `[{,]\\s*${name}\\s*:\\s*(?:vi\\.fn\\(\\s*)?(?:[\\w$]+\\.)*${name}\\s*\\)?\\s*[,}]`,
@@ -115,7 +144,15 @@ function mockOverrides(code) {
       if (!passthrough.test(args)) names.add(name)
     }
   }
-  return names
+  return { has: (module, fn) => Boolean(byModule.get(module)?.has(fn)) }
+}
+
+/** 在去掉字符串内容的代码里找调用，返回匹配位置（定义处 function name( 不算） */
+function callsOf(code, pattern) {
+  const blanked = blankStrings(code)
+  return [...blanked.matchAll(pattern)].filter(
+    (match) => !/\bfunction\s+$/.test(blanked.slice(0, match.index)),
+  )
 }
 
 let billingJobsCache
@@ -129,9 +166,7 @@ function runnerProblems(text, { jobs, unitTest, lineOf, allowed }) {
   const code = stripComments(text)
   const problems = []
   const calls = BILLING_JOB_RUNNERS.flatMap((name) =>
-    [...code.matchAll(new RegExp(`\\b${name}\\s*\\(`, 'g'))]
-      .filter((match) => !/\bfunction\s+$/.test(code.slice(0, match.index)))
-      .map((match) => ({ name, match })),
+    callsOf(code, new RegExp(`\\b${name}\\s*\\(`, 'g')).map((match) => ({ name, match })),
   )
   if (!calls.length) return problems
   const overrides = mockOverrides(code)
@@ -161,8 +196,15 @@ function runnerProblems(text, { jobs, unitTest, lineOf, allowed }) {
       if (!job.fromBilling) {
         if (!unitTest)
           problems.push({ name, option: '', line, reason: 'runner-local-job', detail: job.id })
-      } else if (!overrides.has(job.fn))
-        problems.push({ name, option: '', line, reason: 'runner-unmocked', detail: job.fn })
+      } else if (!overrides.has(BILLING_PACKAGE, job.fn))
+        problems.push({
+          name,
+          option: '',
+          line,
+          reason: 'runner-unmocked',
+          detail: job.fn,
+          module: BILLING_PACKAGE,
+        })
     }
   }
   return problems
@@ -217,7 +259,20 @@ export function parseJobsSchedule(files) {
       .map((name) => constants[name.trim()])
       .filter(Boolean)
   if (!Object.keys(groups).length) throw new Error('读不出 CORE_TASK_GROUP_JOBS')
-  return { constants, groups, merged }
+  // 函数由哪个包导入：测试须替换这个模块里的函数才起作用
+  const modules = {}
+  for (const text of files)
+    for (const [, clause, specifier] of text.matchAll(
+      /import\s*\{([^}]*)\}\s*from\s*'([^'.][^']*)'/g,
+    ))
+      for (const part of clause.split(',')) {
+        const name = part
+          .replace(/^\s*type\s+/, '')
+          .split(/\s+as\s+/)[0]
+          .trim()
+        if (name) modules[name] ??= specifier
+      }
+  return { constants, groups, merged, modules }
 }
 
 function walkSources(dir) {
@@ -234,17 +289,38 @@ function jobsSchedule() {
   return scheduleCache
 }
 
-const ENTRY_CALL = /\.scheduled\s*\(|\brunJobsSchedule\s*\(/g
-/** 集成测试经 jobs 定时入口运行时，逐个核对入口会跑的、会改动共用库数据的函数 */
+const ENTRY_CALL = /\b([\w$]+)\s*\.\s*scheduled\s*\(|\brunJobsSchedule\s*\(/g
+const CRON_ARG = `('[^']*'|"[^"]*"|[\\w$.]+)`
+/**
+ * 集成测试经 jobs 定时入口运行时，逐个核对入口会跑的、会改动共用库数据的函数。
+ * worker.scheduled 的接收者须是从 jobs 入口（src/index.ts）默认导入的对象；控制器可以直接写在调用里，
+ * 也可以先存进变量再传入。
+ */
 function entryProblems(text, { jobs, schedule, lineOf, allowed }) {
   const code = stripComments(text)
   const problems = []
   const overrides = mockOverrides(code)
-  for (const match of code.matchAll(ENTRY_CALL)) {
+  const entries = new Set(
+    [...code.matchAll(/\bimport\s+([\w$]+)\s+from\s*['"][^'"]*\bsrc\/index(?:\.ts)?['"]/g)].map(
+      (m) => m[1],
+    ),
+  )
+  // 同名控制器变量可能在多个用例里各定义一次：取调用之前最近的那个定义
+  const definitions = callsOf(
+    code,
+    /\b(?:const|let|var)\s+([\w$]+)\s*=\s*createScheduledController\s*\(/g,
+  ).map((match) => ({
+    name: match[1],
+    index: match.index,
+    args: argumentText(code, match.index + match[0].length - 1),
+  }))
+  const controllerAt = (name, index) =>
+    definitions.filter((d) => d.name === name && d.index < index).at(-1)?.args
+  for (const match of callsOf(code, ENTRY_CALL)) {
     const args = argumentText(code, match.index + match[0].length - 1)
-    const scheduled = match[0].startsWith('.')
-    if (scheduled && !args.includes('createScheduledController')) continue
-    const name = scheduled ? 'worker.scheduled' : 'runJobsSchedule'
+    const scheduled = match[1] !== undefined
+    if (scheduled && !entries.has(match[1])) continue
+    const name = scheduled ? `${match[1]}.scheduled` : 'runJobsSchedule'
     const line = lineOf(match.index)
     const allow = allowed(line)
     if (allow === 'ok') continue
@@ -252,12 +328,16 @@ function entryProblems(text, { jobs, schedule, lineOf, allowed }) {
       problems.push({ name, option: '', line, reason: 'allow-without-reason' })
       continue
     }
-    // 触发器参数：引号字面量（可含空格）或常量名
-    const token = (
-      scheduled
-        ? /\bcron\s*:\s*('[^']*'|"[^"]*"|[\w$.]+)/.exec(args)
-        : /^\s*('[^']*'|"[^"]*"|[\w$.]+)/.exec(args)
-    )?.[1]
+    let token
+    if (scheduled) {
+      // 第一个参数：直接写的 createScheduledController(...)，或之前存好的控制器变量
+      const first = /^\s*([\w$]+)\s*(\(|,|\))/.exec(args)
+      const controllerArgs =
+        first?.[1] === 'createScheduledController'
+          ? argumentText(args, args.indexOf('(', first.index))
+          : controllerAt(first?.[1], match.index)
+      token = controllerArgs && new RegExp(`\\bcron\\s*:\\s*${CRON_ARG}`).exec(controllerArgs)?.[1]
+    } else token = new RegExp(`^\\s*${CRON_ARG}`).exec(args)?.[1]
     const literal = /^(['"`])(.*)\1$/.exec(token ?? '')?.[2]
     const value = literal ?? schedule.constants[token]
     // 认不出的触发器按全部任务组核对；认得出但不在任何组里的触发器会被入口拒绝，不跑任务
@@ -273,13 +353,30 @@ function entryProblems(text, { jobs, schedule, lineOf, allowed }) {
         }
         const listed = CORE_JOB_DATA_FUNCTIONS[core]
         const touched = listed
-          ? listed.map((fn) => ({ fn }))
-          : jobs.filter((job) => schedule.constants[job.cron] === cron)
+          ? listed.map((fn) => ({ fn, module: schedule.modules[fn] }))
+          : jobs
+              .filter((job) => schedule.constants[job.cron] === cron)
+              .map((job) => ({ ...job, module: BILLING_PACKAGE }))
         for (const job of touched) {
           if (job.fromBilling === false)
             problems.push({ name, option: '', line, reason: 'runner-local-job', detail: job.id })
-          else if (!overrides.has(job.fn))
-            problems.push({ name, option: '', line, reason: 'entry-unmocked', detail: job.fn })
+          else if (!job.module)
+            problems.push({
+              name,
+              option: '',
+              line,
+              reason: 'entry-unknown-module',
+              detail: job.fn,
+            })
+          else if (!overrides.has(job.module, job.fn))
+            problems.push({
+              name,
+              option: '',
+              line,
+              reason: 'entry-unmocked',
+              detail: job.fn,
+              module: job.module,
+            })
         }
       }
     }
@@ -442,16 +539,18 @@ const MESSAGES = {
   'allow-without-reason': () => `${ALLOW} 后面须写明原因`,
   'production-scope': (p) => `${p.option} 只供测试收窄范围，生产代码调用 ${p.name} 不得传入`,
   'runner-unmocked': (p) =>
-    `测试经 ${p.name} 运行的计费任务会调用 ${p.detail}，须在本文件 vi.mock('${BILLING_PACKAGE}') 里换掉它：` +
-    `换成替身，或包一层再带 workspaceIds 调真实函数（原样透传、只写在注释里都不算）；` +
+    `测试经 ${p.name} 运行的计费任务会调用 ${p.detail}，须在本文件 vi.mock('${p.module}') 里换掉它：` +
+    `换成替身，或包一层再带 workspaceIds 调真实函数（原样透传、只写在注释里、在别的模块里写同名替身都不算）；` +
     `能只跑被测任务时用 runBillingJobGroup（或在上一行注明 ${ALLOW} <原因>）`,
   'runner-local-job': (p) =>
     `测试经 ${p.name} 运行的任务 ${p.detail} 在 jobs 内部实现，mock 不到也传不了范围，会处理共用测试库里别的用例的数据：` +
     `只在不接数据库的 *.unit.test 里经入口运行，集成测试用 runBillingJobGroup 只选被测任务`,
   'entry-unmocked': (p) =>
     `集成测试经 jobs 定时入口（${p.name}）运行的任务会调用 ${p.detail}，入口不传范围，会处理共用测试库里别的用例的数据：` +
-    `在本文件 vi.mock 里换掉它（替身，或包一层再带范围调真实函数；原样透传不算），` +
+    `在本文件 vi.mock('${p.module}') 里换掉它（替身，或包一层再带范围调真实函数；原样透传、在别的模块里写同名替身都不算），` +
     `或不经入口直接带范围调用被测函数（或在上一行注明 ${ALLOW} <原因>）`,
+  'entry-unknown-module': (p) =>
+    `CORE_JOB_DATA_FUNCTIONS 登记的 ${p.detail} 在 jobs 源码里找不到从哪个包导入：核对函数名是否写对`,
   'entry-unknown-job': (p) =>
     `核心任务 ${p.detail} 没有登记在 scripts/check-cleanup-scope.mjs 的 CORE_JOB_DATA_FUNCTIONS：写明它会改动共用库数据的函数（没有就写 []）`,
   'runner-unknown-jobs': (p) =>
