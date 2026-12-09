@@ -34,11 +34,17 @@ export const COPY: YearlyForecastCopy = {
   result: {
     yearTitle: 'Tu año personal {year}',
     yearRing: 'Año personal {value}',
+    yearRingMaster: 'Año personal {master}, leído como {value}',
+    yearMasterNote:
+      '{label} muestra ambos números: {master} es un número maestro que algunos numerólogos leen aparte, pero este pronóstico lo lee por su raíz de una cifra, año personal {value}.',
     yearTheme: 'Tema: {theme}',
     monthsTitle: 'Tu 2027 mes a mes',
     monthsLead:
       'Cada mes tiene su propio número de mes personal: léelo como el tono de ese mes dentro de tu año.',
     monthCell: '{month}: mes personal {value}, {keyword}',
+    monthCellMaster: '{month}: mes personal {master} (leído como {value}), {keyword}',
+    monthsMasterNote:
+      'Los meses marcados como 11/2 o 22/4 muestran un número maestro junto a la raíz de una cifra usada para su palabra clave.',
     skyTitle: 'Planetas en tu carta en 2027',
     skyLead:
       'Por dónde se mueven Júpiter, Saturno, Urano, Neptuno y Plutón en 2027 y qué casas de tu carta natal recorren. Cada casa se asocia tradicionalmente con un área de la vida, como el hogar, el trabajo o las relaciones.',
@@ -70,7 +76,7 @@ export const COPY: YearlyForecastCopy = {
     sections: [
       {
         heading: 'Tu año personal 2027',
-        body: 'En numerología, el año personal sale del mes y el día de tu nacimiento y del año del calendario. Cada parte se reduce a una cifra, se suman las tres y se vuelve a reducir. El resultado indica en qué punto de un ciclo de nueve años cae 2027 para ti. Va del 1 al 9; si la suma da 11, 22 o 33, se muestra como número maestro y se lee por su raíz (22 como 4): el 1 se asocia tradicionalmente con los comienzos, el 5 con los cambios y el 9 con los cierres.\n\nEl año de nacimiento no cuenta, así que quienes cumplen años el mismo día comparten el mismo año personal. En este sitio, el año personal va del 1 de enero al 31 de diciembre.',
+        body: 'En numerología, el año personal sale del mes y el día de tu nacimiento y del año del calendario. Cada parte se reduce a una cifra, se suman las tres y se vuelve a reducir. El resultado indica en qué punto de un ciclo de nueve años cae 2027 para ti. Va del 1 al 9: el 1 se asocia tradicionalmente con los comienzos, el 5 con los cambios y el 9 con los cierres. Si la suma da 11, 22 o 33, es un número maestro: se muestra junto a su raíz de una cifra (por ejemplo, 22/4) y se lee por esa raíz.\n\nEl año de nacimiento no cuenta, así que quienes cumplen años el mismo día comparten el mismo año personal. En este sitio, el año personal va del 1 de enero al 31 de diciembre.',
       },
       {
         heading: 'Los meses personales: el pulso del año',

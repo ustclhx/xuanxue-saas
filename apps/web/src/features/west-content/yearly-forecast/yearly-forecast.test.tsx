@@ -21,7 +21,7 @@ import { COPY as ES } from './copy/es.ts'
 import { parseForecastForm, shareOfBirth, unlockInput } from './form.ts'
 import { YearlyForecastLead, type YearlyLeadSource } from './lead.tsx'
 import { yearlyNumbers } from './model.ts'
-import { ForecastResult, YearlyForecastPage } from './page.tsx'
+import { ForecastResult, numberLabel, YearlyForecastPage } from './page.tsx'
 import {
   YEARLY_FORECAST_LOCALES,
   YEARLY_FORECAST_PATHS,
@@ -167,6 +167,76 @@ describe('西方站年度报告页：免费结果', () => {
     expect(html).toContain('href="/personal-year-number/4"')
     expect(html).toContain('data-testid="yearly-forecast-needs-birth"')
     expect(html).not.toContain('id="transits"')
+  })
+
+  it('主数写成「主数/约简数」：个人年 22 显示 22/4，个人月 11 显示 11/2，主题、关键词与链接按约简数', () => {
+    expect(numberLabel(22, 4)).toBe('22/4')
+    expect(numberLabel(11, 2)).toBe('11/2')
+    expect(numberLabel(4, 4)).toBe('4')
+    const numbers = yearlyNumbers({ year: 1990, month: 5, day: 15 })
+    if (!numbers) throw new Error('缺少结果')
+    expect(numbers.year.engine.value).toBe(22)
+    const master = numbers.months.filter((cell) => cell.engine === 11)
+    expect(master.length).toBeGreaterThan(0)
+    for (const locale of ['en', 'es'] as const) {
+      runtime.locale = locale
+      const copy = COPIES[locale]
+      const py = PERSONAL_YEAR_COPY[locale]
+      const html = render(
+        <ForecastResult numbers={numbers} sky={null} locale={locale} copy={copy} />,
+      )
+      const year = html.match(
+        /<span[^>]*data-testid="yearly-forecast-year"[^>]*>([\s\S]*?)<\/span><\/span>/,
+      )
+      expect(text(year?.[1] ?? '').trim()).toBe('22/4')
+      // 读屏名不念斜杠（会被读成日期或分数）
+      expect(html).toContain(
+        `aria-label="${copy.result.yearRingMaster.replace('{master}', '22').replace('{value}', '4')}"`,
+      )
+      expect(html).not.toMatch(/aria-label="[^"]*\d\/\d/)
+      // 说明文字解释 22/4 两个数的关系
+      expect(text(html)).toContain(
+        copy.result.yearMasterNote
+          .replace('{label}', '22/4')
+          .replace('{master}', '22')
+          .replace('{value}', '4'),
+      )
+      expect(text(html)).toContain(copy.result.monthsMasterNote)
+      expect(text(html)).toContain(py.theme[4])
+      const cells = [...html.matchAll(/<li [\s\S]*?<\/li>/g)].map((match) => text(match[0]).trim())
+      expect(cells).toHaveLength(12)
+      for (const cell of numbers.months) {
+        const month = py.months[cell.month - 1]
+        const shown =
+          cell.engine === cell.value ? String(cell.value) : `${cell.engine}/${cell.value}`
+        expect(cells[cell.month - 1]).toBe(`${month} ${shown} ${py.keyword[cell.value]}`)
+      }
+      for (const cell of master) expect(cells[cell.month - 1]).toContain(`11/2 ${py.keyword[2]}`)
+    }
+  })
+
+  it('没有主数时只写数字本身，不出现主数说明', () => {
+    // 个人年与 12 个个人月都不是主数的生日
+    const birth = Array.from({ length: 28 }, (_, i) => ({ year: 1991, month: 3, day: i + 1 })).find(
+      (candidate) => {
+        const result = yearlyNumbers(candidate)
+        return (
+          result &&
+          result.year.engine.value === result.year.value &&
+          result.months.every((cell) => cell.engine === cell.value)
+        )
+      },
+    )
+    if (!birth) throw new Error('缺少没有主数的生日')
+    const numbers = yearlyNumbers(birth)
+    if (!numbers) throw new Error('缺少结果')
+    runtime.locale = 'en'
+    const html = render(<ForecastResult numbers={numbers} sky={null} locale="en" copy={EN} />)
+    expect(html).toContain(
+      `aria-label="${EN.result.yearRing.replace('{value}', String(numbers.year.value))}"`,
+    )
+    expect(html).not.toContain('yearly-forecast-master-note')
+    expect(html).not.toContain('yearly-forecast-months-master')
   })
 
   it('填了出生时间与地点：行运块与 annual-west 复算同一组数据（星座段、本命宫位、水逆窗口）', () => {

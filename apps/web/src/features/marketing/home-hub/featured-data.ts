@@ -118,7 +118,12 @@ export function yearMark(year: number): string | null {
   return data?.year === year ? data.mark : null
 }
 
-function hubSeason(season: FeaturedSeason, site: SiteId, locale: string): HubSeason | null {
+function hubSeason(
+  season: FeaturedSeason,
+  site: SiteId,
+  locale: string,
+  withAnnual: boolean,
+): HubSeason | null {
   const [first, ...rest] = season.links
   if (!first) return null
   const link = (tool: DirectoryEntry, label: string): HubSeasonLink => ({
@@ -140,7 +145,8 @@ function hubSeason(season: FeaturedSeason, site: SiteId, locale: string): HubSea
   const title = toolTitle(first, site, locale)
   return {
     kind: 'year',
-    badge: season.badge,
+    // 色带在时季节位不再挂年份小标：色带已经写了年份，「2027」和月相卡的标题对不上（设计师 2026-12-09）
+    badge: withAnnual ? null : season.badge,
     mark: site === 'east' ? yearMark(season.year) : null,
     title: site === 'east' ? m.tools_hub_season_east_title() : title,
     summary:
@@ -180,7 +186,8 @@ export function hubFeatured(
   return {
     main: selection.main && hubTool(selection.main, site, locale),
     annual: selection.annual && hubAnnual(selection.annual, site, locale),
-    season: selection.season && hubSeason(selection.season, site, locale),
+    season:
+      selection.season && hubSeason(selection.season, site, locale, selection.annual !== null),
     secondary: selection.secondary.map((tool) => hubTool(tool, site, locale)),
     pinned: selection.pinned.map((tool) => ({
       id: tool.id,

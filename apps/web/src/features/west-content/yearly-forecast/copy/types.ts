@@ -36,12 +36,20 @@ export interface YearlyForecastCopy {
     readonly yearTitle: string
     /** 个人年数字环的读屏名：`{value}` */
     readonly yearRing: string
+    /** 个人年为主数时的读屏名（不念斜杠，免得被读成日期或分数）：`{master}`、`{value}` */
+    readonly yearRingMaster: string
+    /** 大数字写成「22/4」时的说明：`{label}`（22/4）、`{master}`、`{value}` */
+    readonly yearMasterNote: string
     /** 主题行：`{theme}` */
     readonly yearTheme: string
     readonly monthsTitle: string
     readonly monthsLead: string
     /** 个人月格子的读屏名：`{month}`、`{value}`、`{keyword}` */
     readonly monthCell: string
+    /** 个人月为主数时的读屏名：`{month}`、`{master}`、`{value}`、`{keyword}` */
+    readonly monthCellMaster: string
+    /** 月份格子里出现主数（11/2、22/4）时格子下的一行提示 */
+    readonly monthsMasterNote: string
     readonly skyTitle: string
     /** 慢行星行运块的说明 */
     readonly skyLead: string

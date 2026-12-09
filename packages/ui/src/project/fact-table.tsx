@@ -4,7 +4,8 @@ import { cn } from '../lib/utils.ts'
 // 事实表（设计稿 docs/design/prototypes/content-growth-phase2 的 `.tblbox` + `table.dt`，使用者 2026-11-22 确认新增）：
 // 引擎算出的逐行事实（生肖年份、地支关系、逐日黄历等）。surface 底、圆角盒，表头 caption 字号，
 // 首列为键（正文色、中等字重），干支等字形列用标题字体加粗；当前行（本年、今天）用 surface-2 底标出。
-// 宽表在自身容器内横向滚动；`stack` 时手机（< 640px）每行改成两列小卡，不横向滚动。
+// 宽表在自身容器内横向滚动；`stack` 时手机（< 640px）每行改成两列小卡，不横向滚动；
+// `stack="single"` 时每行改成一栏：键列单独一行加粗，其余每列一行「列名 值」，值不折行（设计师 2026-12-09 验收意见）。
 
 export interface FactColumn<Row> {
   /** 列标识（React key） */
@@ -40,8 +41,11 @@ export interface FactTableProps<Row> {
    * （如「本年没有逆行」）；返回 null 或 undefined 时按列正常渲染。
    */
   rowNote?: (row: Row) => ReactNode
-  /** 手机上每行改成两列小卡（设计稿「stack」），否则在容器内横向滚动 */
-  stack?: boolean
+  /**
+   * 手机上每行改成两列小卡（设计稿「stack」），否则在容器内横向滚动。
+   * `'single'`：字段值较长、两列放不下时用一栏，键列一行加粗，其余每列一行「列名 值」，值不折行
+   */
+  stack?: boolean | 'single'
   /** 限宽为正文宽度（720px），用于列数少的表 */
   narrow?: boolean
   className?: string
@@ -68,6 +72,7 @@ export function FactTable<Row>({
   className,
   containerProps,
 }: FactTableProps<Row>) {
+  const single = stack === 'single'
   return (
     <div
       {...containerProps}
@@ -109,8 +114,11 @@ export function FactTable<Row>({
                 className={cn(
                   'border-line border-b last:border-b-0',
                   current && 'bg-surface-2',
+                  stack && 'max-sm:gap-y-0.5 max-sm:px-4 max-sm:py-3.5',
                   stack &&
-                    'max-sm:grid max-sm:grid-cols-2 max-sm:gap-x-3 max-sm:gap-y-0.5 max-sm:px-4 max-sm:py-3.5',
+                    (single
+                      ? 'max-sm:flex max-sm:flex-col'
+                      : 'max-sm:grid max-sm:grid-cols-2 max-sm:gap-x-3'),
                 )}
               >
                 {(noted ? columns.slice(0, 1) : columns).map((column) => (
@@ -120,16 +128,29 @@ export function FactTable<Row>({
                       'px-3 py-2.5 align-top text-ink-muted sm:px-5 sm:py-3',
                       cellKind[column.kind ?? 'text'],
                       column.desktopOnly && 'max-sm:hidden',
-                      stack && 'max-sm:block max-sm:whitespace-normal max-sm:p-0',
-                      stack && column.stacked === 'full' && 'max-sm:col-span-2',
+                      stack && 'max-sm:whitespace-normal max-sm:p-0',
+                      stack && !single && 'max-sm:block',
+                      stack && !single && column.stacked === 'full' && 'max-sm:col-span-2',
+                      single && 'max-sm:flex max-sm:items-baseline max-sm:gap-2',
+                      single && column.kind === 'key' && 'max-sm:font-bold',
                     )}
                   >
                     {stack && column.stacked === 'label' ? (
-                      <span aria-hidden="true" className="text-caption text-ink-subtle sm:hidden">
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          'text-caption text-ink-subtle sm:hidden',
+                          single && 'shrink-0',
+                        )}
+                      >
                         {column.stackLabel ?? column.header}{' '}
                       </span>
                     ) : null}
-                    {column.cell(row)}
+                    {single && column.kind !== 'key' ? (
+                      <span className="max-sm:whitespace-nowrap">{column.cell(row)}</span>
+                    ) : (
+                      column.cell(row)
+                    )}
                   </td>
                 ))}
                 {noted ? (
