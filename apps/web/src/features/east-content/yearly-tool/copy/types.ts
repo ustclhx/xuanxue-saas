@@ -53,6 +53,8 @@ export interface YearlyToolCopy {
     readonly approximate: string
     /** 详批按钮之前的一句：说明详批含流年逐年章节 */
     readonly unlockLead: string
+    /** 解锁卡挂年度详批（annual-east）时的引导语 */
+    readonly unlockLeadAnnual: string
     /** 紫微流年块（annual-report-2027 决策 4）：需要时辰 */
     readonly ziweiTitle: string
     /** `{palace}` 为流年命宫落入的本命宫位 */
@@ -90,6 +92,15 @@ export interface YearlyToolCopy {
   }
   readonly faq: readonly { readonly q: string; readonly a: string }[]
   readonly linksTitle: string
+  /** 「查看完整示例报告」（annual-report-2027 决策 3）：notice 写明是虚构样例命盘生成的示例 */
+  readonly sample: {
+    readonly show: string
+    readonly hide: string
+    readonly title: string
+    readonly notice: string
+    readonly loading: string
+    readonly failed: string
+  }
 }
 
 /** 把 `{key}` 换成对应值；未提供的键保持原样，便于测试发现遗漏 */

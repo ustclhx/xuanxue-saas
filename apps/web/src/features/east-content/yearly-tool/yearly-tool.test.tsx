@@ -48,6 +48,23 @@ vi.mock('../../readings/unlock-card.tsx', () => ({
   ),
 }))
 vi.mock('../../profiles/profile-bar.tsx', () => ({ ProfileBar: () => null }))
+// 解锁卡类型由服务端判定（annual-report-2027 决策 4）；null 为读取中
+const unlockKind = vi.hoisted(() => ({
+  value: null as 'annual-east' | 'bazi-full' | 'saju-full' | null,
+}))
+vi.mock('../../readings/use-annual-unlock-kind.ts', () => ({
+  useAnnualUnlockKind: () => unlockKind.value,
+}))
+// 示例报告文件由协调者另行提交：这里控制「该语言有没有示例文件」
+const sampleFiles = vi.hoisted(() => ({ locales: [] as string[] }))
+vi.mock('./annual-sample.tsx', async (original) => {
+  const actual = await original<typeof import('./annual-sample.tsx')>()
+  return {
+    ...actual,
+    annualSampleLoader: (locale: string) =>
+      sampleFiles.locales.includes(locale) ? async () => '## sample' : null,
+  }
+})
 const birthTool = vi.hoisted(() => ({
   state: { status: 'idle' } as { status: string; result?: unknown },
 }))
@@ -354,7 +371,8 @@ describe('个人 2027 流年工具：结果', () => {
     expect(text(html)).toContain(KO.result.ziweiNeedsHour)
   })
 
-  it('详批入口在免费结果之后、说明长文之前；ko 接사주详批，其余接八字详批', () => {
+  it('详批入口在免费结果之后、说明长文之前；年度详批开放时挂 annual-east', () => {
+    unlockKind.value = 'annual-east'
     for (const locale of YEARLY_TOOL_LOCALES) {
       runtime.locale = locale
       birthTool.state = { status: 'idle' }
@@ -376,10 +394,69 @@ describe('个人 2027 流年工具：结果', () => {
       expect(lead).toBeGreaterThan(tenGods)
       expect(unlock).toBeGreaterThan(lead)
       expect(article).toBeGreaterThan(unlock)
-      expect(html).toContain(`data-kind="${locale === 'ko' ? 'saju-full' : 'bazi-full'}"`)
+      expect(html).toContain('data-kind="annual-east"')
       expect(html).toContain('data-ready="yes"')
+      expect(text(html)).toContain(COPIES[locale].result.unlockLeadAnnual)
     }
     birthTool.state = { status: 'idle' }
+    unlockKind.value = null
+  })
+
+  it('年度详批关闭时回退：ko 接사주详批，其余接八字详批，引导语用终身详批的', () => {
+    birthTool.state = { status: 'done', result: compute(birth({ hour: 10, minute: 30 })) }
+    sampleFiles.locales = [...YEARLY_TOOL_LOCALES]
+    for (const locale of YEARLY_TOOL_LOCALES) {
+      runtime.locale = locale
+      unlockKind.value = locale === 'ko' ? 'saju-full' : 'bazi-full'
+      const html = render(<YearlyToolPage locale={locale} copy={COPIES[locale]} />)
+      expect(html).toContain(`data-kind="${unlockKind.value}"`)
+      expect(text(html)).toContain(COPIES[locale].result.unlockLead)
+      expect(text(html)).not.toContain(COPIES[locale].result.unlockLeadAnnual)
+      // 示例报告是年度详批的，回退到终身详批时不显示
+      expect(html).not.toContain('data-testid="annual-sample"')
+    }
+    birthTool.state = { status: 'idle' }
+    sampleFiles.locales = []
+    unlockKind.value = null
+  })
+
+  it('解锁类型读取中：不渲染解锁卡与引导语，不先闪出终身详批', () => {
+    unlockKind.value = null
+    birthTool.state = { status: 'done', result: compute(birth({ hour: 10, minute: 30 })) }
+    for (const locale of YEARLY_TOOL_LOCALES) {
+      runtime.locale = locale
+      const html = render(<YearlyToolPage locale={locale} copy={COPIES[locale]} />)
+      expect(html).toContain('id="ten-gods"')
+      expect(html).not.toContain('data-testid="unlock"')
+      expect(html).not.toContain('yearly-unlock-lead')
+      expect(html).not.toContain('data-testid="annual-sample"')
+    }
+    birthTool.state = { status: 'idle' }
+  })
+
+  it('示例报告入口：年度详批开放、有结果且该语言有示例文件时才显示，排在解锁卡之后', () => {
+    unlockKind.value = 'annual-east'
+    sampleFiles.locales = ['zh-Hant']
+    birthTool.state = { status: 'done', result: compute(birth({ hour: 10, minute: 30 })) }
+    for (const locale of YEARLY_TOOL_LOCALES) {
+      runtime.locale = locale
+      const html = render(<YearlyToolPage locale={locale} copy={COPIES[locale]} />)
+      if (locale === 'zh-Hant') {
+        expect(html.indexOf('data-testid="annual-sample"')).toBeGreaterThan(
+          html.indexOf('data-testid="unlock"'),
+        )
+        expect(text(html)).toContain(COPIES[locale].sample.show)
+        // 正文按需加载：渲染时只有按钮，没有示例正文
+        expect(html).not.toContain('annual-sample-notice')
+      } else expect(html).not.toContain('data-testid="annual-sample"')
+    }
+    birthTool.state = { status: 'idle' }
+    runtime.locale = 'zh-Hant'
+    expect(render(<YearlyToolPage locale="zh-Hant" copy={HANT} />)).not.toContain(
+      'data-testid="annual-sample"',
+    )
+    sampleFiles.locales = []
+    unlockKind.value = null
   })
 
   it('正文内链 2–5 条，均为东方站同语言页面', () => {

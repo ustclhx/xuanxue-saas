@@ -62,6 +62,8 @@ export const COPY: YearlyToolCopy = {
       'Approximate result. The chart uses your year, month and day pillars. The calculator estimates when the luck pillars begin using local noon on your birth date.',
     unlockLead:
       'The full reading explains your birth chart and luck pillars and includes a year-by-year chapter.',
+    unlockLeadAnnual:
+      'The 2027 year-ahead reading combines the 2027 BaZi annual pillar, the twelve monthly pillars and your Zi Wei annual chart, then walks through the year month by month with practical suggestions. Without a birth time, the Zi Wei section is omitted.',
     ziweiTitle: '2027 Zi Wei annual chart',
     ziweiLead: 'Your 2027 annual Life palace falls in your natal {palace} palace.',
     ziweiDecade: 'This year is in the 10-year cycle of your {decade} palace.',
@@ -131,4 +133,13 @@ export const COPY: YearlyToolCopy = {
     },
   ],
   linksTitle: 'Related',
+  sample: {
+    show: 'View full sample report',
+    hide: 'Hide sample report',
+    title: 'Sample 2027 year-ahead reading',
+    notice:
+      'This sample is based on a fictional chart (May 15, 1990, 10:30, Taipei, male). It is not your reading.',
+    loading: 'Loading sample report…',
+    failed: "Couldn't load the sample report. Please try again later.",
+  },
 }

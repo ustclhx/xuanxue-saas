@@ -15,7 +15,7 @@
 - [x] 2.1 `packages/bazi/src/monthly.ts`：`monthlyOutlook`、`yearMonths`，合冲判定抽成与 `annual.ts` 共用。验证：vitest 覆盖 spec 场景（2027 月序、节的时刻、与流年关系、无时辰），并用 `lunar-javascript` 抽样比对月干支
 - [x] 2.2 `READING_KINDS` 加 `annual-east`、`annual-west`；运行时设置默认值（enabled=false、credits=10）与模型沿用；`ANNUAL_REPORT_YEAR` 常量模块；`annual-east` 的复算与 5 种语言 v1 提示词；在确定性检查里加月份与干支一致性。验证：catalog / settings / prompt 测试、`pnpm typecheck`
 - [x] 2.3 后台详批设置表单显示两种新详批（沿用现有表单）；流年页可用性由服务端给出，支持回退。验证：单测覆盖开关关闭时回退
-- [ ] 2.4 【主控】以真实模型生成 5 种语言示例报告（≤ 3 USD），另开 Claude 子对话按评分标准复核，通过后存入 `annual-samples/`。不过就改提示词重跑
+- [ ] 2.4 【主控】以真实模型生成 5 种语言示例报告（≤ 3 USD），另开 Claude 子对话按评分标准复核，通过后存入 `apps/web/src/features/readings/annual-samples/annual-east.<locale>.ts`（`export default` 一个 Markdown 字符串）。不过就改提示词重跑
 
 ## 3. 第一批 · 流年页
 
@@ -23,7 +23,7 @@
 - [x] 3.2 日语页 `/ja/年間運勢`：路由、copy、工具目录、站点地图、`llms.txt`、hreflang
 - [x] 3.3 五种语言标题、H1、描述按 design 决策 4 调整
 - [x] 3.4 12 个 2027 生肖页与繁中太岁页加导流段
-- [ ] 3.5 解锁卡改挂 `annual-east`，并加「查看完整示例报告」（依赖 2.2、2.4）
+- [x] 3.5 解锁卡改挂 `annual-east`，并加「查看完整示例报告」（依赖 2.2、2.4）
 
 ## 4. 第一批 · 东方站首页色带
 

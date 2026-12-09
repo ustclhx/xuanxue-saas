@@ -53,6 +53,8 @@ export const COPY: YearlyToolCopy = {
     ruleNote: '這張表是對照用的索引。解讀時可一併參考日主強弱和五行喜忌。',
     approximate: '這次先用年、月、日三柱排盤，時柱留空。大運起算時間採估算，這次的結果為近似值。',
     unlockLead: '完整八字詳批按照你的命盤整理五行、十神與大運，另有「流年逐年」章節。',
+    unlockLeadAnnual:
+      '2027 年度詳批將八字流年、十二流月與紫微流年一併對照，逐月整理這一年的節奏並提供行動建議；未填出生時辰時不含紫微部分。',
     ziweiTitle: '2027 紫微流年',
     ziweiLead: '流年命宮落在本命的{palace}。',
     ziweiDecade: '這一年走在{decade}大限。',
@@ -116,4 +118,12 @@ export const COPY: YearlyToolCopy = {
     },
   ],
   linksTitle: '延伸閱讀',
+  sample: {
+    show: '查看完整範例報告',
+    hide: '收起範例報告',
+    title: '2027 年度詳批範例',
+    notice: '這份範例由虛構命盤（1990 年 5 月 15 日 10:30 生於台北，男）產生，並非你的命盤結果。',
+    loading: '正在載入範例報告…',
+    failed: '無法載入範例報告，請稍後再試。',
+  },
 }
