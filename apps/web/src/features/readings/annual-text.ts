@@ -139,6 +139,7 @@ const BRANCH_PINYIN: Readonly<Record<string, string>> = {
   Xu: '戌',
   Hai: '亥',
 }
+const BRANCH_PINYIN_ALL = 'Zi|Chou|Yin|Mao|Chen|Si|Wu|Wei|Shen|You|Xu|Hai'
 const STEM_TOKEN = new RegExp(
   `\\b(${STEM_PINYIN.join('|')})\\b(?:\\s*([${STEMS}${BRANCHES}]))?|([${STEMS}])`,
   'g',
@@ -152,17 +153,35 @@ export interface MainHiddenStemIssue {
   readonly expected: readonly string[]
 }
 
-/** 「main hidden stem(s)」后面紧跟的干（汉字）；遇到地支汉字的同音拼音（Wu 午）与四化的 Hua Ji 跳过 */
+/**
+ * 「main hidden stem(s)」后面紧跟的干（汉字）。跳过：地支汉字的同音拼音（Wu 午）、四化的 Hua Ji，
+ * 以及后接地支的柱名（「the Yi You branch」「May (Yi Si)」是大运、流月的干支，不是藏干）
+ */
 function stemsAfter(after: string): string[] {
   const found: string[] = []
   for (const m of after.matchAll(STEM_TOKEN)) {
-    // 紫微四化的 Hua Ji（化忌）不是天干
-    if (/\bHua\s+$/.test(after.slice(0, m.index ?? 0))) continue
+    const at = m.index ?? 0
+    if (/\bHua\s+$/.test(after.slice(0, at))) continue
+    const rest = after.slice(at + m[0].length)
+    if (new RegExp(`^\\s*(?:(?:${BRANCH_PINYIN_ALL})\\b|[${BRANCHES}])`).test(rest) && !m[2])
+      continue
     if (m[3]) found.push(m[3])
     else if (m[2] && BRANCHES.includes(m[2])) continue
     else found.push(m[2] ?? STEMS[STEM_PINYIN.indexOf(m[1] ?? '')] ?? '')
   }
   return found
+}
+
+/** 逗号后紧接（可带 also 等）的干：「main hidden stem of Wei 未, Ji 己」「… in the year's Wei branch, also Yi 乙」 */
+const COMMA_STEM =
+  /^\s*(?:(?:also|namely|that is|which is)\s+)?(?:[A-Z][a-z]+\s*)?[甲乙丙丁戊己庚辛壬癸]/
+/** 单数写法只看到第一个逗号、分号、破折号或括号为止，逗号后紧接的干仍算 */
+function singularWindow(after: string): string {
+  const cut = after.search(/[,;—–(]/)
+  if (cut === -1) return after
+  const head = after.slice(0, cut)
+  const lead = after[cut] === ',' ? after.slice(cut + 1).match(COMMA_STEM)?.[0] : undefined
+  return lead ? `${head},${lead}` : head
 }
 
 /** 句中地支的提及位置：汉字、拼音（不含 Wu、You），以及「annual / year branch」指流年地支、「month branch」指本月地支 */
@@ -207,13 +226,13 @@ export function mainHiddenStemIssues(
       for (const m of sentence.matchAll(/\bmain hidden stem(s)?\b/gi)) {
         const start = (m.index ?? 0) + m[0].length
         const after = sentence.slice(start, start + 60)
-        const stems = stemsAfter(after)
-        if (stems.length === 0) continue
-        if (m[1] && stems.length >= 2) {
-          issues.push({ text: m[0] + after, kind: 'plural', found: stems.join(''), expected: [] })
+        const listed = stemsAfter(after)
+        if (m[1] && listed.length >= 2) {
+          issues.push({ text: m[0] + after, kind: 'plural', found: listed.join(''), expected: [] })
           continue
         }
-        const stem = stems[0] as string
+        const stem = stemsAfter(singularWindow(after))[0]
+        if (!stem) continue
         const at = m.index ?? 0
         const mentions = branchMentions(sentence, annual, month)
         const branch =
@@ -255,8 +274,10 @@ const ELEMENT_CLAIM = new RegExp(
   'gu',
 )
 
-const TIME_CONTEXT =
-  /\d{1,2}\s*月|流月|流年|大[運运]|幾個月|几个月|月份|這個月|这个月|此月|該月|该月|當月|当月/u
+/** 句中前文写到某个月、流年、大运或年份时，说的是那段时间干支的五行（「謹慎月則多落在土金偏旺」） */
+const TIME_CONTEXT = /月(?![柱令])|流年|大[運运]|年份|這一年|这一年/u
+/** 后接条件或时间语境（「土與金偏多時」「土与金偏多则节奏沉重」「土、金偏旺宜少一点」「土金偏旺的年份」）说的是忌神多了会怎样，不是本命比例 */
+const TIME_AFTER = /^(?:時|时|的時候|的时候|的年份|的月份|的月|之月|之年|則|则|就|便|宜)/u
 
 export interface ElementBalanceIssue {
   readonly text: string
@@ -282,7 +303,7 @@ export function elementBalanceIssues(
         .slice(Math.max(0, index - 40), index)
         .split(/[。！？\n]/)
         .pop() ?? ''
-    if (TIME_CONTEXT.test(clause)) continue
+    if (TIME_CONTEXT.test(clause) || TIME_AFTER.test(text.slice(index + m[0].length))) continue
     const claim = new RegExp(`^(?:${HIGH})$`).test(m[2] ?? '') ? 'high' : 'low'
     const wrong = [...new Set([...(m[1] ?? '')].flatMap((c) => ELEMENT_HANZI[c] ?? []))].filter(
       (key) => {

@@ -92,6 +92,9 @@ describe('en：main hidden stem 只指本气', () => {
       'a Xu 戌 branch of unfavorable Earth whose main hidden stem Wu 戊 is an Indirect Resource.',
       "The annual branch's main hidden stem Ji 己 is a Direct Resource, and August (Wu Shen) is a careful month.",
       'The You 酉 branch carries a Rob Wealth as its main hidden stem, and the Zi Wei chart places Hua Ji in the Friends Palace.',
+      // 后接地支的是大运、流月的干支，不是藏干（v2 自测第 1 轮的误报）
+      'The main hidden stem of the Yi You branch is Rob Wealth too.',
+      "The year branch's main hidden stem is a Direct Resource, May (Yi Si) leans on Fire.",
     ]
     for (const line of ok) expect(check(line), line).toEqual([])
   })
@@ -120,6 +123,14 @@ describe('zh：五行偏旺偏弱', () => {
       ),
     ).toEqual([])
     expect(elementBalanceIssues('五行上火與金較高、水與木偏少。', 'zh-Hant', elements)).toEqual([])
+    // 说月份、年份或条件时不算本命比例（v2 自测第 1 轮的误报）
+    for (const line of [
+      '謹慎月則多落在土金偏旺、且與本命關係較緊的時段。',
+      '飲食方面，土金偏旺的年份宜清淡。',
+      '喜用在水、木、火，土與金偏多時反而容易施展不開。',
+      '喜用五行為水、木、火，土、金偏旺宜少一點。',
+    ])
+      expect(elementBalanceIssues(line, 'zh-Hant', elements), line).toEqual([])
     expect(elementBalanceIssues('本命土金偏旺。', 'ja', elements)).toEqual([])
   })
 })
