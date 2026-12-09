@@ -140,7 +140,7 @@ export function YearlyToolPage({
   usePrefetch(loadBazi)
   const done = tool.state.status === 'done'
   // 解锁卡挂年度详批还是终身详批由服务端判定（design 决策 4）；读取中不渲染，免得先出终身详批再换
-  const { kind, onResumeEnd } = useAnnualUnlockKind()
+  const kind = useAnnualUnlockKind()
   const sample = kind === 'annual-east' ? annualSampleLoader(locale) : null
   return (
     <ToolPage
@@ -216,12 +216,9 @@ export function YearlyToolPage({
           </p>
         )}
         {kind && (
-          // 类型变了就重挂：报价、付款状态与在途回调不跨类型沿用
           <ReadingUnlock
-            key={kind}
             kind={kind}
             request={done ? birthUnlock(tool.submitted ?? tool.values) : null}
-            onResumeEnd={onResumeEnd}
           />
         )}
         {done && sample && <AnnualSample load={sample} copy={copy.sample} />}

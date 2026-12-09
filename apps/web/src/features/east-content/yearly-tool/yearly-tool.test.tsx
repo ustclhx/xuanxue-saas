@@ -53,7 +53,7 @@ const unlockKind = vi.hoisted(() => ({
   value: null as 'annual-east' | 'bazi-full' | 'saju-full' | null,
 }))
 vi.mock('../../readings/use-annual-unlock-kind.ts', () => ({
-  useAnnualUnlockKind: () => ({ kind: unlockKind.value, onResumeEnd: () => {} }),
+  useAnnualUnlockKind: () => unlockKind.value,
 }))
 // 示例报告文件由协调者另行提交：这里控制「该语言有没有示例文件」
 const sampleFiles = vi.hoisted(() => ({ locales: [] as string[] }))

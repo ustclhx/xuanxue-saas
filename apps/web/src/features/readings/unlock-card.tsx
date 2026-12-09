@@ -153,11 +153,6 @@ type ReadingUnlockProps = {
    * 购买前的附加说明，显示在通用说明之上（合盘：对方资料随报告保存，content-growth-v2-tools 决策 7）
    */
   note?: string
-  /**
-   * 登录 / 支付回跳的自动续接结束时调用（地址带 `?unlock=` 才会有）：`report` 表示已进入生成，卡片正显示这次的报告；
-   * `other` 表示没有生成（停在积分包、付款确认、出错或令牌不匹配）。流年页据此决定何时解除回跳期间锁定的详批类型。
-   */
-  onResumeEnd?: (outcome: 'report' | 'other') => void
 }
 
 /**
@@ -186,7 +181,6 @@ function ReadingUnlockCard({
   previewOffer,
   note,
   onOffer,
-  onResumeEnd,
 }: ReadingUnlockProps & { onOffer?: (offer: ReadingOffer) => void }) {
   const hostSite = useSiteId()
   const locale = getLocale()
@@ -202,10 +196,6 @@ function ReadingUnlockCard({
   // 父组件每次渲染传入新函数；经 ref 调用，避免报价重复读取
   const notifyOffer = useRef(onOffer)
   notifyOffer.current = onOffer
-  // 报告已开始输出：回跳续接结束时据此告诉页面卡片上正显示这次的报告（不能换类型重挂）
-  const streamStarted = useRef(false)
-  const notifyResumeEnd = useRef(onResumeEnd)
-  notifyResumeEnd.current = onResumeEnd
   const track = useToolEvents(kind)
 
   // 积分不足、展示积分包即为付费墙曝光（含登录 / 支付回跳后直接进入该步骤）
@@ -305,7 +295,6 @@ function ReadingUnlockCard({
     const emailed = response.headers.get(EMAIL_DELIVERY_HEADER) === 'queued'
     // 拿到报告 id 才算开始生成：401 / 402 与重复请求不计入
     trackEvent('generate_start')
-    streamStarted.current = true
     setPhase({ name: 'streaming', id, text: '' })
     const result = await readReadingStream(response.body, (progress) =>
       setPhase({ name: 'streaming', id, text: progress.text }),
@@ -380,8 +369,7 @@ function ReadingUnlockCard({
     if (!token) return
     const params = cleanUnlockParams()
     const pending = takePending()
-    if (!pending || pending.token !== token || pending.kind !== kind)
-      return notifyResumeEnd.current?.('other')
+    if (!pending || pending.token !== token || pending.kind !== kind) return
     void run(async () => {
       setPhase({ name: 'busy', label: m.readings_generating() })
       const payload = await openReadingUnlock({ data: { token } })
@@ -417,7 +405,7 @@ function ReadingUnlockCard({
       }
       // 没有 checkout 参数即登录回跳（支付回跳由 billing-return 追加 checkout）
       return generate(pending.input, current.viewer.slug, checkout === null)
-    }).finally(() => notifyResumeEnd.current?.(streamStarted.current ? 'report' : 'other'))
+    })
   }, [])
 
   const generating = phase.name === 'streaming' || phase.name === 'done'

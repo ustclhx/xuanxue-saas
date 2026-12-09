@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { getLocale } from '../../paraglide/runtime.js'
 import { annualFallbackKind } from './annual-report.ts'
 import { getAnnualUnlockKind } from './annual-unlock.functions.ts'
@@ -19,27 +19,18 @@ export function resumeAnnualKind(): AnnualUnlockKind | null {
   return kind && KINDS.includes(kind) ? (kind as AnnualUnlockKind) : null
 }
 
-type Resume = { readonly kind: AnnualUnlockKind; readonly locked: boolean }
-
 /**
- * 流年页解锁卡的详批类型（annual-report-2027 design 决策 4）：客户端挂载后读取服务端判定。
- * 读取中 kind 为 null，页面先不渲染解锁卡，避免先挂终身详批再换成年度详批；读取失败时回退到终身详批。
- *
- * 回跳时先锁定令牌里的类型，直到卡片报告续接结束（`onResumeEnd`）；期间服务端判定晚到也不改类型。
- * 续接已开始输出报告（`report`）时一直保持该类型；没有生成（`other`，含续接中服务调用失败）时解锁，
- * 改用服务端判定（服务端还没返回时先沿用令牌类型）。类型变了由页面按 kind 作 key 重挂卡片。
+ * 流年页解锁卡的详批类型（annual-report-2027 design 决策 4）。
+ * - 带令牌的登录 / 支付回跳：固定为令牌里的类型，直到离开页面都不切换（续接成功、失败、付款确认超时、判定晚到都一样），
+ *   不读服务端判定。该类型若已被后台关闭，由服务端在生成与报价时照常拒绝，卡片显示现有的不可用状态，不换成另一类型。
+ * - 普通访问：客户端挂载后读取服务端判定；读取中为 null，页面先不渲染解锁卡，避免先挂终身详批再换；读取失败回退终身详批。
  */
-export function useAnnualUnlockKind(): {
-  kind: AnnualUnlockKind | null
-  onResumeEnd: (outcome: 'report' | 'other') => void
-} {
+export function useAnnualUnlockKind(): AnnualUnlockKind | null {
   const locale = getLocale()
-  const [resume, setResume] = useState<Resume | null>(() => {
-    const kind = resumeAnnualKind()
-    return kind ? { kind, locked: true } : null
-  })
+  const [resume] = useState(resumeAnnualKind)
   const [served, setServed] = useState<AnnualUnlockKind | null>(null)
   useEffect(() => {
+    if (resume) return
     let active = true
     getAnnualUnlockKind({ data: { locale } })
       .then((result) => {
@@ -51,10 +42,6 @@ export function useAnnualUnlockKind(): {
     return () => {
       active = false
     }
-  }, [locale])
-  const onResumeEnd = useCallback((outcome: 'report' | 'other') => {
-    if (outcome === 'other') setResume((current) => current && { ...current, locked: false })
-  }, [])
-  const kind = resume?.locked ? resume.kind : (served ?? resume?.kind ?? null)
-  return { kind, onResumeEnd }
+  }, [locale, resume])
+  return resume ?? served
 }

@@ -31,7 +31,7 @@ function deferred() {
 
 let container: HTMLDivElement
 let root: Root
-let latest: ReturnType<typeof useAnnualUnlockKind>
+let latest: ReturnType<typeof useAnnualUnlockKind> = null
 function Probe() {
   latest = useAnnualUnlockKind()
   return null
@@ -69,67 +69,34 @@ describe('流年页解锁类型：登录 / 支付回跳', () => {
   })
 })
 
-describe('useAnnualUnlockKind：回跳期间锁定类型', () => {
+describe('useAnnualUnlockKind：回跳固定令牌类型，普通访问用服务端判定', () => {
   it('普通访问：读取中为 null，服务端判定返回后用它；读取失败回退终身详批', async () => {
     const first = deferred()
     vi.mocked(getAnnualUnlockKind).mockReturnValueOnce(first.promise as never)
     mount()
-    expect(latest.kind).toBeNull()
+    expect(latest).toBeNull()
     first.resolve('annual-east')
     await settle()
-    expect(latest.kind).toBe('annual-east')
+    expect(latest).toBe('annual-east')
 
     act(() => root.unmount())
     root = createRoot(container)
     vi.mocked(getAnnualUnlockKind).mockRejectedValueOnce(new Error('offline'))
     mount()
     await settle()
-    expect(latest.kind).toBe('bazi-full')
+    expect(latest).toBe('bazi-full')
   })
 
-  it('判定在续接结束前返回：续接期间不改类型；没有生成（other）时再换成服务端判定', async () => {
+  it('回跳：首次渲染即为令牌类型，不读服务端判定，之后一直不变', async () => {
+    vi.mocked(getAnnualUnlockKind).mockClear()
     window.history.replaceState(null, '', `/?unlock=${token('annual-east')}`)
-    const served = deferred()
-    vi.mocked(getAnnualUnlockKind).mockReturnValueOnce(served.promise as never)
     mount()
-    expect(latest.kind).toBe('annual-east')
-    served.resolve('bazi-full')
+    expect(latest).toBe('annual-east')
     await settle()
-    expect(latest.kind).toBe('annual-east')
-    act(() => latest.onResumeEnd('other'))
-    expect(latest.kind).toBe('bazi-full')
-  })
-
-  it('续接先结束、判定后到：先沿用令牌类型（卡片不卸载），判定返回后再换', async () => {
-    window.history.replaceState(null, '', `/?unlock=${token('annual-east')}`)
-    const served = deferred()
-    vi.mocked(getAnnualUnlockKind).mockReturnValueOnce(served.promise as never)
+    expect(getAnnualUnlockKind).not.toHaveBeenCalled()
+    // 卡片续接时会清掉地址里的令牌；之后重渲染仍保持令牌类型
+    window.history.replaceState(null, '', '/')
     mount()
-    act(() => latest.onResumeEnd('other'))
-    expect(latest.kind).toBe('annual-east')
-    served.resolve('bazi-full')
-    await settle()
-    expect(latest.kind).toBe('bazi-full')
-  })
-
-  it('续接已输出报告（report）：之后的判定无论先到后到都不改类型', async () => {
-    window.history.replaceState(null, '', `/?unlock=${token('annual-east')}`)
-    const served = deferred()
-    vi.mocked(getAnnualUnlockKind).mockReturnValueOnce(served.promise as never)
-    mount()
-    act(() => latest.onResumeEnd('report'))
-    served.resolve('bazi-full')
-    await settle()
-    expect(latest.kind).toBe('annual-east')
-  })
-
-  it('续接中判定读取失败：续接结束（other）后回退终身详批', async () => {
-    window.history.replaceState(null, '', `/?unlock=${token('annual-east')}`)
-    vi.mocked(getAnnualUnlockKind).mockRejectedValueOnce(new Error('offline'))
-    mount()
-    await settle()
-    expect(latest.kind).toBe('annual-east')
-    act(() => latest.onResumeEnd('other'))
-    expect(latest.kind).toBe('bazi-full')
+    expect(latest).toBe('annual-east')
   })
 })
