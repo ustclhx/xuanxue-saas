@@ -482,7 +482,7 @@ export async function runBillingSchedule(
 /**
  * 按顺序运行一组已选好的计费任务（runBillingSchedule 选出同一触发器的任务后交给这里）。
  * 单独导出供集成测试只跑被测任务：调度不传空间范围，整组运行会处理共用测试库里别的用例的数据
- * （scripts/check-cleanup-scope.mjs 要求经这里或 runBillingSchedule 运行任务的测试 mock @xuanxue/billing）。
+ * （scripts/check-cleanup-scope.mjs 要求经这里或 runBillingSchedule 运行任务的测试，把实际会跑的任务逐个换掉或带范围）。
  */
 export async function runBillingJobGroup(
   selected: readonly BillingJob[],

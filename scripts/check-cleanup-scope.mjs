@@ -36,13 +36,137 @@ export const SCOPED_CLEANUPS = [
 
 /**
  * 运行整组计费任务的入口：任务在入口内部调用上表函数且不传范围（生产代码不得传），调用处看不出来。
- * 测试经它们运行任务时，同一文件须 mock @xuanxue/billing，把要真跑的任务换成带范围的版本、其余换成替身。
+ * 测试经它们运行任务时，实际会跑的每个任务都须在同一文件的 vi.mock('@xuanxue/billing') 里换掉
+ * （替身，或包一层再带 workspaceIds 调真实函数；原样透传不算）。jobs 自己的任务（如 delivery_recovery
+ * 的 recoverBillingDeliveries）mock 不到也传不了范围，只能在不接数据库的 *.unit.test 里经入口运行。
+ * 会跑哪些任务：runBillingSchedule 按第一个参数里的触发器常量（不是常量时按全部任务）；
+ * runBillingJobGroup 按文件里以字符串字面写出的任务 id。注释里的内容不算。
  */
 export const BILLING_JOB_RUNNERS = ['runBillingSchedule', 'runBillingJobGroup']
 const BILLING_PACKAGE = '@xuanxue/billing'
-const VI_MOCK = /\bvi\.(?:do)?[mM]ock\(\s*(['"])(.*?)\1/g
-const mocksBilling = (text) =>
-  [...text.matchAll(VI_MOCK)].some(([, , specifier]) => specifier === BILLING_PACKAGE)
+const BILLING_SOURCE = 'apps/jobs/src/billing.ts'
+
+/** 从 BILLING_JOBS 读出每个任务的 id、触发器常量、运行的函数，以及该函数是否来自 @xuanxue/billing */
+export function parseBillingJobs(source) {
+  const start = source.indexOf('export const BILLING_JOBS')
+  if (start < 0) throw new Error(`${BILLING_SOURCE} 里找不到 BILLING_JOBS`)
+  const body = source.slice(start)
+  const importClause = new RegExp(`import\\s*\\{([^}]*)\\}\\s*from\\s*'${BILLING_PACKAGE}'`).exec(
+    source,
+  )
+  const imported = new Set(
+    (importClause?.[1] ?? '').split(',').map((part) => part.replace(/^\s*type\s+/, '').trim()),
+  )
+  const ids = [...body.matchAll(/\bid:\s*'([a-z_]+)'/g)]
+  return ids.map((match, index) => {
+    const entry = body.slice(match.index, ids[index + 1]?.index ?? body.length)
+    const fn = /\brun:\s*\(\w+\)\s*=>\s*(\w+)\(/.exec(entry)?.[1]
+    const cron = /\bcron:\s*(\w+)/.exec(entry)?.[1]
+    if (!fn || !cron) throw new Error(`${BILLING_SOURCE} 的任务 ${match[1]} 读不出 run 或 cron`)
+    return { id: match[1], cron, fn, fromBilling: imported.has(fn) }
+  })
+}
+
+/** 把注释换成等长空白（保留换行与位置），字符串与模板字面量原样保留 */
+export function stripComments(text) {
+  let out = ''
+  let quote = null
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]
+    if (quote) {
+      out += ch
+      if (ch === '\\') out += text[++i] ?? ''
+      else if (ch === quote) quote = null
+      continue
+    }
+    if (ch === '/' && text[i + 1] === '/') {
+      while (i < text.length && text[i] !== '\n') {
+        out += ' '
+        i++
+      }
+      out += text[i] ?? ''
+      continue
+    }
+    if (ch === '/' && text[i + 1] === '*') {
+      const end = text.indexOf('*/', i + 2)
+      const stop = end < 0 ? text.length : end + 2
+      out += text.slice(i, stop).replace(/[^\n]/g, ' ')
+      i = stop - 1
+      continue
+    }
+    if (ch === "'" || ch === '"' || ch === '`') quote = ch
+    out += ch
+  }
+  return out
+}
+
+const VI_MOCK = /\bvi\.(?:do)?[mM]ock\(/g
+/** vi.mock('@xuanxue/billing', 工厂) 里真正换掉的函数名：属性或方法定义，值不是原样透传的引用 */
+function billingOverrides(code) {
+  const names = new Set()
+  for (const match of code.matchAll(VI_MOCK)) {
+    const args = argumentText(code, match.index + match[0].length - 1)
+    const specifier = /^\s*(['"])(.*?)\1/.exec(args)?.[2]
+    if (specifier !== BILLING_PACKAGE) continue
+    for (const [, name] of args.matchAll(/[{,]\s*(?:async\s+)?(\w+)\s*[:(]/g)) {
+      const passthrough = new RegExp(
+        `[{,]\\s*${name}\\s*:\\s*(?:vi\\.fn\\(\\s*)?(?:[\\w$]+\\.)*${name}\\s*\\)?\\s*[,}]`,
+      )
+      if (!passthrough.test(args)) names.add(name)
+    }
+  }
+  return names
+}
+
+let billingJobsCache
+function billingJobs() {
+  billingJobsCache ??= parseBillingJobs(readFileSync(join(ROOT, BILLING_SOURCE), 'utf8'))
+  return billingJobsCache
+}
+
+/** 测试文件经计费入口运行任务时，逐个核对实际会跑的任务；返回 { name, line, reason, detail } */
+function runnerProblems(text, { jobs, unitTest, lineOf, allowed }) {
+  const code = stripComments(text)
+  const problems = []
+  const calls = BILLING_JOB_RUNNERS.flatMap((name) =>
+    [...code.matchAll(new RegExp(`\\b${name}\\s*\\(`, 'g'))]
+      .filter((match) => !/\bfunction\s+$/.test(code.slice(0, match.index)))
+      .map((match) => ({ name, match })),
+  )
+  if (!calls.length) return problems
+  const overrides = billingOverrides(code)
+  const literalIds = new Set([...code.matchAll(/(['"])([a-z_]+)\1/g)].map((m) => m[2]))
+  for (const { name, match } of calls) {
+    const line = lineOf(match.index)
+    const allow = allowed(line)
+    if (allow === 'ok') continue
+    if (allow === 'no-reason') {
+      problems.push({ name, option: '', line, reason: 'allow-without-reason' })
+      continue
+    }
+    let selected
+    if (name === 'runBillingSchedule') {
+      const cron = /^\s*(\w+)\s*,/.exec(argumentText(code, match.index + match[0].length - 1))?.[1]
+      selected = jobs.some((job) => job.cron === cron)
+        ? jobs.filter((job) => job.cron === cron)
+        : jobs
+    } else {
+      selected = jobs.filter((job) => literalIds.has(job.id))
+      if (!selected.length) {
+        problems.push({ name, option: '', line, reason: 'runner-unknown-jobs' })
+        continue
+      }
+    }
+    for (const job of selected) {
+      if (!job.fromBilling) {
+        if (!unitTest)
+          problems.push({ name, option: '', line, reason: 'runner-local-job', detail: job.id })
+      } else if (!overrides.has(job.fn))
+        problems.push({ name, option: '', line, reason: 'runner-unmocked', detail: job.fn })
+    }
+  }
+  return problems
+}
 
 const SCAN_DIRS = ['apps', 'packages', 'plugins']
 const SKIP_DIRS = new Set(['node_modules', 'dist', '.wrangler', '.output', '.turbo'])
@@ -118,7 +242,7 @@ const ALLOW_WITH_REASON = /cleanup-scope: unscoped-ok\s+\S/
  * 返回 { name, option, line, reason }，reason 为 alias / unscoped / undefined-scope / reference /
  * allow-without-reason / production-scope。
  */
-export function findScopeProblems(text, { test = true } = {}) {
+export function findScopeProblems(text, { test = true, path = '', jobs = billingJobs() } = {}) {
   const lines = text.split('\n')
   const lineOf = (index) => text.slice(0, index).split('\n').length
   const problems = []
@@ -126,19 +250,15 @@ export function findScopeProblems(text, { test = true } = {}) {
     const marker = [lines[line - 2] ?? '', lines[line - 1] ?? ''].find((l) => l.includes(ALLOW))
     return !marker ? 'missing' : ALLOW_WITH_REASON.test(marker) ? 'ok' : 'no-reason'
   }
-  if (test && !mocksBilling(text)) {
-    for (const name of BILLING_JOB_RUNNERS) {
-      for (const match of text.matchAll(new RegExp(`\\b${name}\\s*\\(`, 'g'))) {
-        if (/\bfunction\s+$/.test(text.slice(0, match.index))) continue
-        const line = lineOf(match.index)
-        const allow = allowed(line)
-        if (allow === 'missing')
-          problems.push({ name, option: '', line, reason: 'runner-unmocked' })
-        else if (allow === 'no-reason')
-          problems.push({ name, option: '', line, reason: 'allow-without-reason' })
-      }
-    }
-  }
+  if (test)
+    problems.push(
+      ...runnerProblems(text, {
+        jobs,
+        unitTest: /\.unit\.test\.[cm]?[jt]sx?$/.test(path),
+        lineOf,
+        allowed,
+      }),
+    )
   for (const { name, option } of SCOPED_CLEANUPS) {
     const push = (line, reason) => problems.push({ name, option, line, reason })
     if (test) {
@@ -187,7 +307,7 @@ export function checkCleanupScope(root = ROOT) {
         )
       )
         continue
-      for (const problem of findScopeProblems(text, { test: isTestFile(file, text) }))
+      for (const problem of findScopeProblems(text, { test: isTestFile(file, text), path: file }))
         problems.push({ file, ...problem })
     }
   }
@@ -203,8 +323,14 @@ const MESSAGES = {
   'allow-without-reason': () => `${ALLOW} 后面须写明原因`,
   'production-scope': (p) => `${p.option} 只供测试收窄范围，生产代码调用 ${p.name} 不得传入`,
   'runner-unmocked': (p) =>
-    `测试经 ${p.name} 运行计费任务须在本文件 vi.mock('@xuanxue/billing')：任务不带范围，会处理共用测试库里别的用例的数据。` +
-    `把真跑的任务包一层传 workspaceIds，其余换成替身；能只跑被测任务时用 runBillingJobGroup（或在上一行注明 ${ALLOW} <原因>）`,
+    `测试经 ${p.name} 运行的计费任务会调用 ${p.detail}，须在本文件 vi.mock('${BILLING_PACKAGE}') 里换掉它：` +
+    `换成替身，或包一层再带 workspaceIds 调真实函数（原样透传、只写在注释里都不算）；` +
+    `能只跑被测任务时用 runBillingJobGroup（或在上一行注明 ${ALLOW} <原因>）`,
+  'runner-local-job': (p) =>
+    `测试经 ${p.name} 运行的任务 ${p.detail} 在 jobs 内部实现，mock 不到也传不了范围，会处理共用测试库里别的用例的数据：` +
+    `只在不接数据库的 *.unit.test 里经入口运行，集成测试用 runBillingJobGroup 只选被测任务`,
+  'runner-unknown-jobs': (p) =>
+    `测试调用 ${p.name} 时看不出跑哪些任务：在本文件按字符串写出任务 id（如 job.id === 'pending_captures'）`,
 }
 
 if (isMain(import.meta.url)) {
