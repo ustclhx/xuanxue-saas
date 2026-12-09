@@ -35,10 +35,15 @@ import { ANNUAL_WEST_DATA_VERSION, recomputeAnnualWest } from './annual-west.ts'
 import { JA_DATA_VERSION, japaneseChartExtras } from './ja-chart.ts'
 import { NATAL_ENGINE_VERSION, recomputeNatal } from './natal-chart.ts'
 import { ANNUAL_EAST_V1_EN } from './prompts/annual-east.en.v1.ts'
+import { ANNUAL_EAST_V2_EN } from './prompts/annual-east.en.v2.ts'
 import { ANNUAL_EAST_V1_JA } from './prompts/annual-east.ja.v1.ts'
+import { ANNUAL_EAST_V2_JA } from './prompts/annual-east.ja.v2.ts'
 import { ANNUAL_EAST_V1_KO } from './prompts/annual-east.ko.v1.ts'
+import { ANNUAL_EAST_V2_KO } from './prompts/annual-east.ko.v2.ts'
 import { ANNUAL_EAST_V1_ZH_HANS } from './prompts/annual-east.zh-Hans.v1.ts'
+import { ANNUAL_EAST_V2_ZH_HANS } from './prompts/annual-east.zh-Hans.v2.ts'
 import { ANNUAL_EAST_V1_ZH_HANT } from './prompts/annual-east.zh-Hant.v1.ts'
+import { ANNUAL_EAST_V2_ZH_HANT } from './prompts/annual-east.zh-Hant.v2.ts'
 import { ANNUAL_WEST_V1_EN } from './prompts/annual-west.en.v1.ts'
 import { ANNUAL_WEST_V1_ES } from './prompts/annual-west.es.v1.ts'
 import { BAZI_FULL_V4_EN } from './prompts/bazi-full.en.v4.ts'
@@ -94,7 +99,11 @@ export interface ReadingPrompt {
   readonly formatChart?: (result: Record<string, unknown>) => unknown
 }
 
-export type ReadingDataProfile = 'base' | 'annual'
+/**
+ * `annual-east.2`：年度详批 v2 的数据档（流年与流月另给地支本气十神 `branchMainTenGod`，
+ * 本命五行另给高于、低于平均占比的五行 `strength.aboveAverage` / `belowAverage`）；只有 annual-east 使用
+ */
+export type ReadingDataProfile = 'base' | 'annual' | 'annual-east.2'
 
 export interface RecomputedReading {
   /** 规范化后的原始输入，存入 `reading.input` 并参与幂等哈希 */
@@ -375,6 +384,17 @@ export function ziweiAnnualSummary(
  * （`${ENGINE_VERSION}+annual-east.1`，ja 另加 `+jp.1`）；流月或紫微流年数据的算法、字段变化时递增。
  */
 export const ANNUAL_EAST_DATA_VERSION = 'annual-east.1'
+/**
+ * v2 数据档（提示词 annual-east.v2）：流年与流月加地支本气十神 `branchMainTenGod`（r2 复核英文 4 月、6 月漏写本气十神、
+ * 把中气余气叫作 main），本命五行加高于 / 低于平均占比（20%）的五行（r2 复核中文把土金并称偏旺，土只有 13.5%）
+ */
+export const ANNUAL_EAST_DATA_VERSION_2 = 'annual-east.2'
+
+/** 五行平均占比（五种五行均分）：高于它的才可说偏旺、较多，低于它的才可说偏少、偏弱 */
+export const ELEMENT_EVEN_SHARE = 20
+
+const mainTenGod = (list: readonly { qi: string; tenGod: string }[]) =>
+  list.find((h) => h.qi === 'main')?.tenGod ?? null
 
 /**
  * 紫微流年块（知道时辰时）：本命命宫与该年的流年命宫（落在哪个本命宫位与该宫主星）、流年四化。
@@ -414,7 +434,13 @@ export function annualZiwei(
  * 流年与流月的每条关系附对方柱的干支 `partner`；ja 另加十二運星与天中殺（含落在天中殺的流月）。
  * 流月只给公历月与起始的节，不给节气时刻：报告不写具体日期（compliance.ts 的日期预言规则）。
  */
-function recomputeAnnualEast(raw: unknown, _now: Date, locale: string): RecomputedReading {
+function recomputeAnnualEast(
+  raw: unknown,
+  _now: Date,
+  locale: string,
+  profile: ReadingDataProfile,
+): RecomputedReading {
+  const v2 = profile === 'annual-east.2'
   const input = parseBirth(raw)
   const year = ANNUAL_REPORT_YEAR
   const chart = engine(() => computeChart(input, { referenceYear: year }))
@@ -434,8 +460,28 @@ function recomputeAnnualEast(raw: unknown, _now: Date, locale: string): Recomput
     ...base,
     annual: {
       ...base.annual,
-      years: base.annual.years.map((y) => ({ ...y, relations: withPartner(y.relations) })),
+      years: base.annual.years.map((y) => ({
+        ...y,
+        ...(v2 ? { branchMainTenGod: mainTenGod(y.branchTenGods) } : {}),
+        relations: withPartner(y.relations),
+      })),
     },
+    ...(v2
+      ? {
+          strength: {
+            ...base.strength,
+            // 按占比从高到低；等于平均占比的不列（既不偏旺也不偏少）
+            aboveAverage: [...base.strength.elements]
+              .sort((a, b) => b.percent - a.percent)
+              .filter((e) => e.percent > ELEMENT_EVEN_SHARE)
+              .map((e) => e.element),
+            belowAverage: [...base.strength.elements]
+              .sort((a, b) => b.percent - a.percent)
+              .filter((e) => e.percent < ELEMENT_EVEN_SHARE)
+              .map((e) => e.element),
+          },
+        }
+      : {}),
   }
   const outlook = monthlyOutlook(chart, year)
   const months = {
@@ -445,6 +491,7 @@ function recomputeAnnualEast(raw: unknown, _now: Date, locale: string): Recomput
       heading: monthHeading(locale, month, month.index),
       term: MONTH_TERMS[month.index],
       ...month,
+      ...(v2 ? { branchMainTenGod: mainTenGod(month.branchTenGods) } : {}),
       relations: withPartner(month.relations),
     })),
   }
@@ -456,7 +503,7 @@ function recomputeAnnualEast(raw: unknown, _now: Date, locale: string): Recomput
     if (natal.status === 'ok' && horoscope.status === 'ok') ziwei = annualZiwei(natal, horoscope)
   }
   const result = { ...summary, reportYear: year, months, ...(ziwei ? { ziwei } : {}) }
-  const version = `${ENGINE_VERSION}+${ANNUAL_EAST_DATA_VERSION}`
+  const version = `${ENGINE_VERSION}+${v2 ? ANNUAL_EAST_DATA_VERSION_2 : ANNUAL_EAST_DATA_VERSION}`
   if (locale === 'ja')
     return {
       input,
@@ -899,6 +946,17 @@ const entries = {
           '本鑑定は四柱推命と紫微斗数の伝統的な方法に基づいて算出した参考情報です。医療・法律・投資の助言ではなく、未来を予言するものではありません。',
         healthSection: { title: '心身と生活リズム', notice: JA_HEALTH.notice },
         sample: JA_READING_SAMPLES['annual-east'],
+      },
+    },
+    // v2：r2 示例复核汇总的改进（branchMainTenGod、五行高低、合写两个月分开写各月十神、不写 candidate）。
+    // 代码默认仍为 v1，经运行时设置 readings.annual-east.promptVersion 切换
+    versions: {
+      'annual-east.v2': {
+        'zh-Hant': ANNUAL_EAST_V2_ZH_HANT,
+        'zh-Hans': ANNUAL_EAST_V2_ZH_HANS,
+        en: ANNUAL_EAST_V2_EN,
+        ko: ANNUAL_EAST_V2_KO,
+        ja: ANNUAL_EAST_V2_JA,
       },
     },
     recompute: recomputeAnnualEast,

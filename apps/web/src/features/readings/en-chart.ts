@@ -629,3 +629,65 @@ export function annualEastEnChart(result: Record<string, unknown>) {
       : {}),
   }
 }
+
+/** v2 的顺逆标记：不再用 candidate 一词（r2 复核英文把「smooth-month candidate」原样写进正文） */
+const OUTLOOK_V2: Readonly<Record<MonthEntry['outlook'], string>> = {
+  smooth: 'smooth (may be named on the "Smooth months" line)',
+  careful: 'careful (may be named on the "Careful months" line)',
+  neutral: 'neither',
+}
+
+const mainHiddenTenGod = (list: readonly { qi: string; tenGod: string }[]) =>
+  tenGod(list.find((h) => h.qi === 'main')?.tenGod)
+
+/**
+ * 年度详批英文 v2（数据档 annual-east.2，提示词 annual-east.en.v2）：在 v1 的基础上，流年与每个流月的地支一行写明本气十神，
+ * 顺逆标记不再用 candidate，本命另列高于、低于平均占比（20%）的五行。v1 的呈现不变（回滚与评测回放）。
+ */
+export function annualEastEnChartV2(result: Record<string, unknown>) {
+  const chart = result as unknown as AnnualEast & {
+    strength: { aboveAverage?: string[]; belowAverage?: string[] }
+  }
+  const v1 = annualEastEnChart(result)
+  const annual = chart.annual.years[0]
+  const entries = Object.entries(v1).flatMap(([key, value]): [string, unknown][] => {
+    if (key === 'Weakest element (scarce, not absent unless 0%)')
+      return [
+        [key, value],
+        [
+          'Elements above an even share (over 20%)',
+          (chart.strength.aboveAverage ?? []).map(capital),
+        ],
+        [
+          'Elements below an even share (under 20%)',
+          (chart.strength.belowAverage ?? []).map(capital),
+        ],
+      ]
+    if (key === 'The year' && annual)
+      return [
+        [
+          key,
+          {
+            ...(value as Record<string, unknown>),
+            'Year branch': `${branchLabel(annual.branch)}: Ten God of its main hidden stem ${mainHiddenTenGod(annual.branchTenGods)}; its element ${capital(annual.elements.branch)} is ${annual.favorable.branch}`,
+          },
+        ],
+      ]
+    if (key === 'Months (in order)')
+      return [
+        [
+          key,
+          (value as Record<string, unknown>[]).map((entry, i) => {
+            const m = chart.months.months[i] as MonthEntry
+            return {
+              ...entry,
+              'Month branch': `${branchLabel(m.branch)}: Ten God of its main hidden stem ${mainHiddenTenGod(m.branchTenGods)}; its element ${capital(m.elements.branch)} is ${m.favorable.branch}`,
+              Outlook: OUTLOOK_V2[m.outlook],
+            }
+          }),
+        ],
+      ]
+    return [[key, value]]
+  })
+  return Object.fromEntries(entries)
+}

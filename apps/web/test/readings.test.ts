@@ -63,6 +63,19 @@ import { deleteStepUpSessions, stepUpSession } from './step-up-fixtures.ts'
 
 // iztro 在 vitest workers 池的 CJS 回退加载下取不到 lunar-typescript 的导出（vite dev 与构建产物正常），
 // 集成测试改用固定的紫微命盘；复算本身由 catalog.test.ts 在 Node 中对照真实引擎验证。
+// 生成后的年度正文检查出错不能打断交付（PR #409 审查）：用开关让检查抛错
+const annualTextCheck = vi.hoisted(() => ({ fail: false }))
+vi.mock('../src/features/readings/annual-text.ts', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../src/features/readings/annual-text.ts')>()
+  return {
+    ...original,
+    annualTextIssues: (...args: Parameters<typeof original.annualTextIssues>) => {
+      if (annualTextCheck.fail) throw new Error('annual text check failed')
+      return original.annualTextIssues(...args)
+    },
+  }
+})
+
 vi.mock('@xuanxue/bazi/ziwei', () => ({
   computeZiwei: (input: { time: unknown }) =>
     input.time === null
@@ -1029,6 +1042,57 @@ describe('其余详批类型（tasks.md 2.4）', () => {
       const [saved] = await readings(who.workspaceId)
       expect(saved).toMatchObject({ status: 'ready' })
       expect(saved?.content).toContain(`### ${headings[11]}`)
+    })
+
+    const warnings = async (run: () => Promise<void>) => {
+      const spy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      try {
+        await run()
+        return spy.mock.calls.map((call) => String(call[0]))
+      } finally {
+        spy.mockRestore()
+      }
+    }
+
+    it('生成后的正文检查出错：报告照常保存交付，只记一条 warn', async () => {
+      const who = await member(100)
+      annualTextCheck.fail = true
+      try {
+        const lines = await warnings(async () => {
+          const run = deps(reportModel(report(headings)), await textModel(), enabled)
+          const response = await post(who, unlockAnnual, run.deps)
+          await response.text()
+          await run.settled()
+        })
+        expect(lines.some((line) => line.includes('readings.annual_text_check_failed'))).toBe(true)
+      } finally {
+        annualTextCheck.fail = false
+      }
+      expect((await getCreditBalance(db, who.workspaceId)).available).toBe(0)
+      const [saved] = await readings(who.workspaceId)
+      expect(saved).toMatchObject({ status: 'ready' })
+      expect(saved?.content).toContain(`### ${headings[11]}`)
+    })
+
+    it('正文检查的 warn 日志只有检查名与数量，不含报告正文', async () => {
+      const who = await member(100)
+      // 候选字样与配错的流月各命中一次检查；句子本身不应出现在日志里
+      const extra = '7月是戊申月，屬於順暢月候選。'
+      const lines = await warnings(async () => {
+        const run = deps(reportModel(report(headings, extra)), await textModel(), enabled)
+        const response = await post(who, unlockAnnual, run.deps)
+        await response.text()
+        await run.settled()
+      })
+      const textIssues = lines.filter((line) => line.includes('readings.annual_text_issues'))
+      const pairs = lines.filter((line) => line.includes('readings.annual_month_pairs'))
+      expect(textIssues).toHaveLength(1)
+      expect(textIssues[0]).toContain('candidateWord')
+      expect(pairs).toHaveLength(1)
+      for (const line of [...textIssues, ...pairs]) {
+        for (const fragment of ['候選', '戊申', '順暢月', BODY.slice(0, 8)])
+          expect(line).not.toContain(fragment)
+      }
     })
 
     it.each([

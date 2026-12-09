@@ -16,6 +16,7 @@
 - [x] 2.2 `READING_KINDS` 加 `annual-east`、`annual-west`；运行时设置默认值（enabled=false、credits=10）与模型沿用；`ANNUAL_REPORT_YEAR` 常量模块；`annual-east` 的复算与 5 种语言 v1 提示词；在确定性检查里加月份与干支一致性。验证：catalog / settings / prompt 测试、`pnpm typecheck`
 - [x] 2.3 后台详批设置表单显示两种新详批（沿用现有表单）；流年页可用性由服务端给出，支持回退。验证：单测覆盖开关关闭时回退
 - [x] 2.4 【主控】以真实模型生成 5 种语言示例报告（≤ 3 USD），另开 Claude 子对话按评分标准复核，通过后存入 `apps/web/src/features/readings/annual-samples/annual-east.<locale>.ts`（`export default` 一个 Markdown 字符串）。不过就改提示词重跑
+- [x] 2.5 按 r2 示例复核建议出 `annual-east.v2`（五种语言）：服务端补「高于 / 低于平均的五行」与年支、月支本气十神，能机械判断的写成评测检查并在生成后记 warn 日志（不改写、不拒绝）；保留 v1，代码默认仍为 v1，由运行时设置 `readings.annual-east.promptVersion` 切换。验证：vitest、评测离线测试，v2 真实生成五种语言至少两轮（≤ 1 USD）
 
 ## 3. 第一批 · 流年页
 
@@ -45,6 +46,6 @@
 - [x] 7.1 `packages/astro`：`yearTransits(chart, year)`。验证：与 Swiss Ephemeris 停滞夹具、同一引擎逐日结果、公开星历进座日期交叉核对
 - [x] 7.2 `annual-west` 复算与 en / es v1 提示词、结算前结构检查、`readings-annual-west` 评测套件（默认关闭、10 积分）
 - [x] 7.2b 【主控】`annual-west` 以真实模型生成 en / es 示例报告，另开 Claude 子对话复核，通过后存入 `annual-samples/annual-west.<locale>.ts`
-- [ ] 7.3 `/yearly-forecast`、`/es/pronostico-anual` 页面与注册
+- [x] 7.3 `/yearly-forecast`、`/es/pronostico-anual` 页面与注册
 - [ ] 7.4 西方站色带点亮、页脚加年运报告、personal year 各页 / 出生星盘 / 水逆日历 / 12 星座页导流
 - [ ] 7.5 【主控】预发截图交设计师（西方站部分），上线、核实、回报

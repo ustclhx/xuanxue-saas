@@ -34,33 +34,47 @@ for (const [label, time] of CLOCKS)
       route.fulfill({ status: 200, contentType: 'text/javascript', body: '' }),
     )
     await context.clock.setFixedTime(new Date(time))
-    // 各页同时打开、一起观察 10 秒：冒烟总时限有限，不逐页等待
-    const opened = await Promise.all(
-      PAGES.map(async ([host, path]) => {
-        const page = await context.newPage()
-        const url = `${base.protocol}//${host}:${base.port}${path}`
-        const errors: string[] = []
-        page.on('pageerror', (error) => errors.push(`pageerror: ${error.message.slice(0, 300)}`))
-        page.on('console', (message) => {
-          if (message.type() === 'error' && !DEV_ONLY.test(message.text()))
-            errors.push(`console: ${message.text().slice(0, 300)}`)
-        })
-        const response = await page.goto(url, { waitUntil: 'load' })
-        expect(response?.status(), url).toBe(200)
-        await expect
-          .poll(
-            () =>
-              page.evaluate(() => {
-                const main = document.querySelector('main')
-                return !!main && Object.keys(main).some((key) => key.startsWith('__reactFiber'))
-              }),
-            { timeout: 30_000 },
-          )
-          .toBe(true)
-        return { page, url, errors }
-      }),
-    )
-    await opened[0]?.page.waitForTimeout(10_000)
+    const open = async ([host, path]: (typeof PAGES)[number]) => {
+      const page = await context.newPage()
+      const url = `${base.protocol}//${host}:${base.port}${path}`
+      const errors: string[] = []
+      page.on('pageerror', (error) => errors.push(`pageerror: ${error.message.slice(0, 300)}`))
+      page.on('console', (message) => {
+        if (message.type() === 'error' && !DEV_ONLY.test(message.text()))
+          errors.push(`console: ${message.text().slice(0, 300)}`)
+      })
+      // 控制台的「Failed to load resource」不带地址：另记出错响应的方法、地址与响应体开头，失败时一并打印
+      page.on('response', async (response) => {
+        if (response.status() < 400) return
+        const body = await response.text().catch(() => '')
+        errors.push(
+          `response ${response.status()}: ${response.request().method()} ${response.url()} ${body.slice(0, 500)}`,
+        )
+      })
+      const response = await page.goto(url, { waitUntil: 'load' })
+      expect(response?.status(), url).toBe(200)
+      await expect
+        .poll(
+          () =>
+            page.evaluate(() => {
+              const main = document.querySelector('main')
+              return !!main && Object.keys(main).some((key) => key.startsWith('__reactFiber'))
+            }),
+          { timeout: 30_000 },
+        )
+        .toBe(true)
+      return { page, url, errors }
+    }
+    // 先单独打开第一页并等它的后台请求（页头的访客读取服务端函数）全部返回，再同时打开其余各页。
+    // 冒烟跑在 vite dev 上，服务端函数模块在第一次调用时才加载；几页同时第一次调用同一个服务端函数时，
+    // Vite 模块运行器可能把还没执行完的模块交给后到的请求（vite module-runner cachedRequest 的循环引用判断），
+    // 框架取到的函数为空，返回 500「Cannot read properties of undefined (reading 'method')」。
+    // 生产构建的服务端函数是打包好的静态模块，不经这条路径，与时钟无关（跨月用例在模块已加载后从不出现）。
+    const first = await open(PAGES[0])
+    await first.page.waitForLoadState('networkidle')
+    // 其余各页同时打开、一起观察 10 秒：冒烟总时限有限，不逐页等待
+    const opened = [first, ...(await Promise.all(PAGES.slice(1).map(open)))]
+    await first.page.waitForTimeout(10_000)
     for (const { page, url, errors } of opened) {
       // 页脚仍是服务端输出的构建年份，没有被首帧改写
       await expect(page.locator('footer').getByText(`© ${NEXT_YEAR - 1}`), url).toBeVisible()

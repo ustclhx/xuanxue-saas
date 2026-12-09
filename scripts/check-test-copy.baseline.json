@@ -1245,8 +1245,7 @@
       "New": 1,
       "만세력": 1,
       "八字排盘": 1,
-      "八字排盤": 1,
-      "示例段落": 1
+      "八字排盤": 1
     },
     "apps/web/src/features/marketing/pricing-page.test.tsx": {
       "5 credits each day you sign in (up to 10 days a month)": 1,
@@ -1407,11 +1406,8 @@
       "常見問題": 1
     },
     "apps/web/src/features/seo/og-sample/og-sample.test.tsx": {
-      "Sample": 1,
-      "예시": 1,
       "命宮": 1,
-      "日主": 1,
-      "示例": 1
+      "日主": 1
     },
     "apps/web/src/features/seo/og-title.test.ts": {
       "Life Path": 2,
