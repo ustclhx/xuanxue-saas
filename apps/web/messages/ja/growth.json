@@ -2,6 +2,7 @@
   "$schema": "https://inlang.com/schema/inlang-message-format",
   "growth_newsletter_title": "ニュースレターを購読する",
   "growth_newsletter_intro": "自分を見つめ直すための占術ツールやガイドについて、ときどきお知らせをお届けします。",
+  "growth_newsletter_description": "自分を見つめ直すための占術ツールやガイドについて、ときどきお知らせをお届けします。",
   "growth_waitlist_title": "ウェイトリストに登録する",
   "growth_email_label": "メールアドレス",
   "growth_newsletter_submit": "購読する",

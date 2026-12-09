@@ -2,6 +2,7 @@
   "$schema": "https://inlang.com/schema/inlang-message-format",
   "growth_newsletter_title": "Subscribe to our newsletter",
   "growth_newsletter_intro": "Get occasional updates on our divination tools and guides for self-reflection.",
+  "growth_newsletter_description": "Get occasional updates on our divination tools and guides for self-reflection.",
   "growth_waitlist_title": "Join the waitlist",
   "growth_email_label": "Email address",
   "growth_newsletter_submit": "Subscribe",
