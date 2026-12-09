@@ -992,11 +992,12 @@ describe('其余详批类型（tasks.md 2.4）', () => {
     if (!definition) throw new Error('annual-east missing')
     const monthTitle = definition.prompt.sections[ANNUAL_MONTHS_SECTION_INDEX] as string
     const headings = yearMonths(ANNUAL_REPORT_YEAR).map((m, i) => monthHeading('zh-Hant', m, i))
-    const report = (months: readonly string[], extra = '') =>
+    const BODY = '這個月的天干十神與地支本氣都屬喜用，宜把握節奏推進手上的計畫。'
+    const report = (months: readonly string[], extra = '', body = BODY) =>
       definition.prompt.sections
         .map((title) =>
           title === monthTitle
-            ? `## ${title}\n\n${months.map((h) => `### ${h}\n\n節奏平穩。${extra}`).join('\n\n')}`
+            ? `## ${title}\n\n${months.map((h) => `### ${h}\n\n${body}${extra}`).join('\n\n')}`
             : `## ${title}\n\n${title} …`,
         )
         .join('\n\n')
@@ -1009,13 +1010,13 @@ describe('其余详批类型（tasks.md 2.4）', () => {
     }
     const enabled = { 'readings.annual-east.enabled': true }
 
-    it('十二节齐全、配对正确：结算并保存', async () => {
+    // 结算只核对结构；正文月份配错只在评测与 warn 日志里报，不退款
+    it.each([
+      ['配对正确', '7月（丁未月）宜放慢。'],
+      ['正文把公历月配错流月', '7月是戊申月。'],
+    ])('十二节齐全、%s：结算并保存', async (_label, extra) => {
       const who = await member(100)
-      const run = deps(
-        reportModel(report(headings, '7月（丁未月）宜放慢。')),
-        await textModel(),
-        enabled,
-      )
+      const run = deps(reportModel(report(headings, extra)), await textModel(), enabled)
       const response = await post(who, unlockAnnual, run.deps)
       expect(response.status).toBe(200)
       await response.text()
@@ -1029,7 +1030,8 @@ describe('其余详批类型（tasks.md 2.4）', () => {
     it.each([
       ['缺一个流月小节', report(headings.slice(0, 11))],
       ['流月顺序颠倒', report([headings[1], headings[0], ...headings.slice(2)] as string[])],
-      ['正文把公历月配错流月', report(headings, '7月是戊申月。')],
+      ['标题另加旁注', report(headings.map((h, i) => (i === 5 ? `${h}（實為戊申月）` : h)))],
+      ['每节没有正文', report(headings, '', '')],
     ])('%s：预扣全额退回，报告标记失败', async (_label, text) => {
       const who = await member(100)
       const run = deps(reportModel(text), await textModel(), enabled)

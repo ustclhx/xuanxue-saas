@@ -24,8 +24,9 @@ import { startWorkspaceChat, type WorkspaceChatDeps } from '../ai/chat.ts'
 import { siteOrigin } from '../site/site.ts'
 import {
   ANNUAL_MONTHS_SECTION_INDEX,
-  annualMonthIssues,
-  annualMonthsPassed,
+  annualMonthPairs,
+  annualMonthStructure,
+  annualMonthStructurePassed,
 } from './annual-months.ts'
 import { ANNUAL_EAST_KIND } from './annual-report.ts'
 import { loadReadingAvailability } from './availability.ts'
@@ -277,8 +278,9 @@ async function startReading(request: Request, deps: ReadingDeps): Promise<Respon
 }
 
 /**
- * 结算前的验收：章节齐全；年度详批另须十二个流月小节按序、标题照抄、公历月与流月干支一致
- * （annual-report-2027 spec「月份一致」）。不通过时全额释放预扣、报告标记失败。
+ * 结算前的验收：章节齐全；年度详批另须逐月章恰好十二个小节、标题与数据生成的逐字相同、每节有正文
+ * （annual-report-2027 spec「月份一致」）。不通过时全额释放预扣、报告标记失败。正文里的月份与干支不参与结算：
+ * 自由文本的语境靠规则判不完，会误拒正确写法，只在生成后记 warn 日志并由评测核对（annual-months.ts）。
  */
 export function readingOutputAccepted(
   definition: ReadingDefinition,
@@ -288,7 +290,26 @@ export function readingOutputAccepted(
   if (missingSections(text, definition.prompt.sections).length > 0) return false
   if (definition.kind !== ANNUAL_EAST_KIND) return true
   const title = definition.prompt.sections[ANNUAL_MONTHS_SECTION_INDEX] ?? ''
-  return annualMonthsPassed(annualMonthIssues(text, locale, title))
+  return annualMonthStructurePassed(annualMonthStructure(text, locale, title))
+}
+
+/** 年度详批正文的月份配对疑点只记 warn，不改写、不拒绝（已结算的报告照常交付） */
+function logAnnualMonthPairs(
+  row: Pick<Reading, 'id' | 'locale' | 'promptVersion'>,
+  definition: ReadingDefinition,
+  text: string,
+) {
+  const title = definition.prompt.sections[ANNUAL_MONTHS_SECTION_INDEX] ?? ''
+  const issues = annualMonthPairs(text, row.locale, title)
+  if (issues.length === 0) return
+  log.warn('readings.annual_month_pairs', {
+    readingId: row.id,
+    locale: row.locale,
+    promptVersion: row.promptVersion,
+    count: issues.length,
+    kinds: [...new Set(issues.map((issue) => issue.kind))],
+    issues: issues.slice(0, 5).map(({ kind, found, expected }) => ({ kind, found, expected })),
+  })
 }
 
 function maxOutputTokens(model: Pick<AiModel, 'paramsSchema'>): number {
@@ -360,6 +381,7 @@ export async function finalizeReading(
         : [],
     })
     logGuard(row, guarded.report)
+    if (row.kind === ANNUAL_EAST_KIND) logAnnualMonthPairs(row, definition, guarded.text)
     const checked = checkCompliance(ensureHealthNotice(guarded.text, definition), row.locale)
     if (checked.violations.length > 0)
       log.warn('readings.compliance_replaced', {

@@ -1,8 +1,9 @@
 import type { Check, CheckResult } from '@xuanxue/evals'
 import {
   ANNUAL_MONTHS_SECTION_INDEX,
-  annualMonthIssues,
-  annualMonthsPassed,
+  annualMonthPairs,
+  annualMonthStructure,
+  annualMonthStructurePassed,
 } from '../../apps/web/src/features/readings/annual-months.ts'
 import { withDisclaimer } from '../../apps/web/src/features/readings/catalog.ts'
 import { createReadingChecks } from '../readings/checks.ts'
@@ -18,8 +19,8 @@ import { resolveReading } from './prompts.ts'
 /**
  * 年度详批的确定性检查：`readings` 的全部检查（章节、顺序、合规、字形、就医提示、长度等；
  * 年度详批没有「流年逐年」章，逐年两项记为 not applicable）按本套件版本分派，另加：
- * - `monthConsistency`（spec「月份一致」）：与线上结算前的验收同一函数（annual-months.ts）：逐月章恰好十二个小节、
- *   按序照抄标题；公历月与流月干支的配对一致（交节语境可写上一个流月）；逐月章内的干支月都是本年前后的流月（本命月柱除外）。
+ * - `monthStructure`：与线上结算前的验收同一函数（annual-months.ts）：逐月章恰好十二个小节、标题与数据逐字相同、每节有正文。
+ * - `monthConsistency`（spec「月份一致」）：正文的公历月与流月干支配对、旁注汉字、本年以外的干支月；只在评测里拦，线上只记 warn。
  * - 语言专属：ja 沿用 readings-ja 的假名比例、简体字形与术语表；en 沿用 readings-east-en 的文字比例与声明表述。
  */
 
@@ -28,15 +29,30 @@ const result = (pass: boolean, detail?: unknown): CheckResult =>
 
 const inputOf = (sample: { input: unknown }) => sample.input as ReadingSampleInput
 
-/** 与生成结算前的验收共用 annual-months.ts（只报告、不改写），评测与线上判定一致 */
+/** 逐月章结构：与线上结算前的验收同一函数（不通过的报告线上不会交付） */
+export const monthStructureCheck: Check = {
+  id: 'monthStructure',
+  run(ctx) {
+    const input = inputOf(ctx.sample)
+    const { definition } = resolveReading(ctx.prompt.promptVersion, input)
+    const title = definition.prompt.sections[ANNUAL_MONTHS_SECTION_INDEX] ?? ''
+    const structure = annualMonthStructure(ctx.output, input.locale, title)
+    return result(annualMonthStructurePassed(structure), structure)
+  },
+}
+
+/**
+ * 正文月份与干支配对（只在评测里拦，线上只记 warn）：配错的公历月与流月、旁注汉字不一致、逐月章内本年以外的干支月。
+ * 规则判不完自由文本的语境，误报时由复核者看原文判断（已知情形见 annual-months.test.ts）。
+ */
 export const monthConsistencyCheck: Check = {
   id: 'monthConsistency',
   run(ctx) {
     const input = inputOf(ctx.sample)
     const { definition } = resolveReading(ctx.prompt.promptVersion, input)
     const title = definition.prompt.sections[ANNUAL_MONTHS_SECTION_INDEX] ?? ''
-    const issues = annualMonthIssues(ctx.output, input.locale, title)
-    return result(annualMonthsPassed(issues), issues)
+    const issues = annualMonthPairs(ctx.output, input.locale, title)
+    return result(issues.length === 0, issues)
   },
 }
 
@@ -65,6 +81,7 @@ function forLocales(check: Check, locales: readonly string[]): Check {
 export const annualChecks: readonly Check[] = [
   // `readings` 的 script 检查要求英文零汉字；年度详批英文保留月份标题与术语注释，改用按比例的英文检查
   ...createReadingChecks(resolveReading).filter((check) => check.id !== 'script'),
+  monthStructureCheck,
   monthConsistencyCheck,
   forLocales(kanaCheck, ['ja']),
   forLocales(simplifiedGlyphsCheck, ['ja']),

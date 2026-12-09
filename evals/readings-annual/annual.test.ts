@@ -111,17 +111,20 @@ describe('检查', () => {
       assert.deepEqual(failedErrors(await runAll(s.id, goodReport(s.id))), [], s.id)
   })
 
-  it('月份检查与线上验收同一函数：少一节、改标题、配错流月时失败，交节语境不误判', async () => {
+  it('逐月结构与线上验收同一函数；正文配对只在评测里拦，交节前语境不误判', async () => {
     const base = goodReport('annual-hant-01')
     const first = monthsOf('annual-hant-01')[0]?.heading as string
-    const failsMonths = async (output: string) =>
-      failedErrors(await runAll('annual-hant-01', output)).some((f) =>
-        f.startsWith('monthConsistency'),
-      )
-    assert.equal(await failsMonths(base.replace(`### ${first}\n`, '')), true)
-    assert.equal(await failsMonths(base.replace(`### ${first}`, '### 2月 癸卯月')), true)
-    assert.equal(await failsMonths(`${base}\n\n7月是戊申月。`), true)
-    assert.equal(await failsMonths(`${base}\n\n8月（丁未月末，至立秋才轉入戊申月）較順。`), false)
+    const failed = async (output: string) => failedErrors(await runAll('annual-hant-01', output))
+    const fails = async (output: string, id: string) =>
+      (await failed(output)).some((f) => f.startsWith(`${id} `))
+    assert.equal(await fails(base.replace(`### ${first}\n`, ''), 'monthStructure'), true)
+    assert.equal(
+      await fails(base.replace(`### ${first}`, `### ${first}（旁注）`), 'monthStructure'),
+      true,
+    )
+    assert.equal(await fails(`${base}\n\n7月是戊申月。`, 'monthConsistency'), true)
+    assert.equal(await fails(`${base}\n\n7月是戊申月。`, 'monthStructure'), false)
+    assert.deepEqual(await failed(`${base}\n\n8月（丁未月末，至立秋才轉入戊申月）較順。`), [])
   })
 
   it('语言专属检查只在对应语言运行', async () => {
