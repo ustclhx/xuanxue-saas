@@ -13,7 +13,6 @@ import { withWorkspace } from '../../server/middleware.ts'
 import { getWebRuntime } from '../../server/runtime.ts'
 import { templateConfig } from '../../server/template-config.ts'
 import { resolveDefaultWorkspace } from '../../server/workspace-context.ts'
-import { isPlatformAdmin } from '../admin/guard.ts'
 import { customerCatalog } from '../billing/customer-data.ts'
 import { type SignupBonusReason, signupBonusState } from '../billing/signup-eligibility.ts'
 import { checkDailyCredits } from '../credits/daily.server.ts'
@@ -29,7 +28,9 @@ import { finalizeRecordedReading } from './generate.ts'
 import { publicAvailabilityDeps } from './public-deps.server.ts'
 import { SAMPLES_APPROVED } from './samples.ts'
 import { freeSignupBonus } from './signup-offer.ts'
+import { readingTitle } from './title.ts'
 import { signUnlockToken, unlockPayloadSchema, verifyUnlockToken } from './unlock.ts'
+import { viewerIsPlatformAdmin } from './viewer-admin.server.ts'
 
 /**
  * 前台详批的 Server Functions：结果页解锁卡的报价与意图令牌（tasks.md 3.1），
@@ -98,17 +99,6 @@ const UNAVAILABLE: ReadingOffer = {
   packs: [],
   plans: [],
   viewer: null,
-}
-
-/** 平台管理员可在 `enabled` 关闭时实测详批；未登录或读取失败一律视为非管理员。 */
-async function viewerIsPlatformAdmin(): Promise<boolean> {
-  const { db, auth } = getWebRuntime()
-  try {
-    const { user } = await readRequestSession({ auth, db, headers: getRequest().headers })
-    return isPlatformAdmin(user.role)
-  } catch {
-    return false
-  }
 }
 
 /** 原因只是说明：读取失败时不显示，不影响报价 */
@@ -353,6 +343,8 @@ export interface ReadingView {
   readonly kind: Reading['kind']
   readonly status: Reading['status']
   readonly locale: string
+  /** 报告标题，服务端按报告语言算好：报告页路由的 head 直接用它，不必把各类型标题文案带进首页入口 */
+  readonly title: string
   readonly createdAt: string
   /** ready 为保存的正文；generating 为目前已生成的部分 */
   readonly content: string
@@ -394,6 +386,7 @@ export const getReading = createServerFn({ method: 'GET' })
       kind: row.kind,
       status: row.status,
       locale: row.locale,
+      title: readingTitle(row.kind, row.locale),
       createdAt: row.createdAt.toISOString(),
       content,
     }

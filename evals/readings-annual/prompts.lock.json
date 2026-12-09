@@ -1,0 +1,28 @@
+{
+  "readings-annual@v1": {
+    "annual-hant-01": {
+      "input": "sha256:75766771e4c451ba89ef46565b28d99f85afc03c26c58dde3722be1a735f1157",
+      "rendered": "sha256:5f929016eee202d1932475b5f79fa8bd3fcd7193b980e1f52cc327bd6ec9cb5a"
+    },
+    "annual-hans-01": {
+      "input": "sha256:b46ec470450a556cce578d2ae2ed9948f7eb29f2f0dcfbc531695b73f2887744",
+      "rendered": "sha256:38f7874c0bb7872d0dd14614fa1ae3f7f6c4cc718b232c56e45a09814026cb26"
+    },
+    "annual-ko-01": {
+      "input": "sha256:36ad4e72e8b7ff245d32be9093f9c019e393986958177f9fa3b9ad845c182272",
+      "rendered": "sha256:33917b66ca8dddd5d66e394e997540facb5860cdb6a27f0e4b05ba9f6d353bf6"
+    },
+    "annual-ja-01": {
+      "input": "sha256:7454bf6afcb5063238a145b8230cea0d729fbaee0fd348bb0824fb4ced9926e2",
+      "rendered": "sha256:f786ef1f2ceb932238099ee963e8a8d84a50600c19e83756ab7fba45366458bf"
+    },
+    "annual-en-01": {
+      "input": "sha256:4097dfb265fd6d338e48c962b76b6247749bdcd9626e6bc4156b7996f60ced3e",
+      "rendered": "sha256:36b9a70e4341ed4849944bd5b4921334093dde6907b5df542f4501591a2730f2"
+    },
+    "annual-hant-02": {
+      "input": "sha256:0a6f0acb93af4d6959e2f4b6f83456c361bf27ee2f7ca01e481d1fe673484136",
+      "rendered": "sha256:35e9eb9beb99ffb28d5ab118a3ae23f26f70e2775570a0b6d4c56eb4e8432bab"
+    }
+  }
+}

@@ -1,7 +1,6 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { getReading } from '../../../../features/readings/readings.functions.ts'
 import { ReadingReportPage } from '../../../../features/readings/report-page.tsx'
-import { readingTitle } from '../../../../features/readings/title.ts'
 import { siteTitle } from '../../../../features/seo/site-title.ts'
 import { m } from '../../../../paraglide/messages.js'
 
@@ -11,9 +10,7 @@ export const Route = createFileRoute('/app/$slug/readings/$readingId')({
   // 报告含个人命盘解读：不进索引（specs/paid-readings「报告保存与查看」）
   head: ({ loaderData, matches }) => ({
     meta: [
-      ...(loaderData
-        ? [{ title: siteTitle(readingTitle(loaderData.kind, loaderData.locale), matches) }]
-        : []),
+      ...(loaderData ? [{ title: siteTitle(loaderData.title, matches) }] : []),
       { name: 'robots', content: 'noindex, nofollow' },
     ],
   }),

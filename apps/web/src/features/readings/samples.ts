@@ -60,6 +60,18 @@ export const READING_SAMPLES = {
   'natal-full': {
     en: 'In this sample chart, a fictional morning birth in Lisbon, the Sun sits at 24° Taurus in the 11th house, the Moon at 25° Capricorn in the 7th, and Cancer rises at 22°. Tradition reads the earthy Sun and Moon as a preference for steady, practical progress, and a Cancer Ascendant as a protective first manner. The Moon meets Saturn within one degree, and both form a trine to the Sun, a pattern astrologers link with patience.',
   },
+  // annual-report-2027：同一张虚构命盘的 2027 年（丁未）数据。流年、流月、紫微流年取自引擎复算
+  // （catalog.ts recomputeAnnualEast）；完整示例报告另见 annual-samples/（design 决策 3）
+  'annual-east': {
+    'zh-Hant':
+      '示例命盤日主庚金、身強，喜用水、木、火。2027 丁未年天干丁火是正官、屬喜用，地支本氣己土是正印，又交入乙酉大運，主題是在責任中站穩位置。紫微流年命宮落在本命疾厄宮，主星天梁。逐月來看，6月（丙午月）干支皆屬喜用，適合推進；10月（庚戌月）與日支相沖，宜放慢腳步、多核對細節。',
+    'zh-Hans':
+      '示例命盘日主庚金、身强，喜用水、木、火。2027 丁未年天干丁火是正官、属喜用，地支本气己土是正印，又交入乙酉大运，主题是在责任中站稳位置。紫微流年命宫落在本命疾厄宫，主星天梁。逐月来看，6月（丙午月）干支皆属喜用，适合推进；10月（庚戌月）与日支相冲，宜放慢脚步、多核对细节。',
+    en: 'In this sample chart a strong Geng 庚 (Yang Metal) Day Master favors Water, Wood and Fire. In 2027, the Ding Wei 丁未 year, the year stem is a favorable Direct Officer and the Yi You Luck Pillar begins: a year about finding your footing within new responsibilities. The Zi Wei annual Life Palace falls in the Health Palace with Tian Liang. June (Bing Wu) is a good month to push ahead; October (Geng Xu) clashes with the day branch, so slow down and double-check details.',
+    ko: '예시 명식은 경금(庚金) 일간의 신강 사주로, 희용은 수·목·화입니다. 2027년은 정미(丁未)년으로 천간 정화가 정관이자 희용이고, 을유(乙酉) 대운이 시작되어 자리를 다지는 해입니다. 자미두수 유년 명궁은 질액궁에 들고 주성은 천량입니다. 6월(병오월)은 밀고 나가기 좋고, 10월(경술월)은 일지와 충하니 세부를 확인하세요.',
+  },
+  // 第二批（annual-report-2027 决策 7）注册提示词时补上样例
+  'annual-west': {},
 } as const satisfies Record<ReadingKind, Readonly<Record<string, string>>>
 
 export type ReadingSampleKind = keyof typeof READING_SAMPLES

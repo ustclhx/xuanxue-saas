@@ -1,0 +1,5799 @@
+[
+  {
+    "id": "annual-hant-01",
+    "tags": ["annual-east", "zh-Hant", "annual-east.zh-Hant", "sample-report"],
+    "input": {
+      "kind": "annual-east",
+      "locale": "zh-Hant",
+      "requestDate": "2026-12-09T08:00:00Z",
+      "request": {
+        "calendar": "solar",
+        "year": 1990,
+        "month": 5,
+        "day": 15,
+        "gender": "male",
+        "location": {
+          "city": "taipei"
+        },
+        "time": {
+          "hour": 10,
+          "minute": 30
+        }
+      },
+      "data": {
+        "engineVersion": "1.0.0",
+        "gender": "male",
+        "hourKnown": true,
+        "pillars": {
+          "year": {
+            "stem": "geng",
+            "branch": "wu",
+            "tenGod": "biJian",
+            "hiddenStems": [
+              {
+                "stem": "ding",
+                "qi": "main",
+                "tenGod": "zhengGuan"
+              },
+              {
+                "stem": "ji",
+                "qi": "middle",
+                "tenGod": "zhengYin"
+              }
+            ]
+          },
+          "month": {
+            "stem": "xin",
+            "branch": "si",
+            "tenGod": "jieCai",
+            "hiddenStems": [
+              {
+                "stem": "bing",
+                "qi": "main",
+                "tenGod": "qiSha"
+              },
+              {
+                "stem": "geng",
+                "qi": "middle",
+                "tenGod": "biJian"
+              },
+              {
+                "stem": "wu",
+                "qi": "residual",
+                "tenGod": "pianYin"
+              }
+            ]
+          },
+          "day": {
+            "stem": "geng",
+            "branch": "chen",
+            "tenGod": null,
+            "hiddenStems": [
+              {
+                "stem": "wu",
+                "qi": "main",
+                "tenGod": "pianYin"
+              },
+              {
+                "stem": "yi",
+                "qi": "middle",
+                "tenGod": "zhengCai"
+              },
+              {
+                "stem": "gui",
+                "qi": "residual",
+                "tenGod": "shangGuan"
+              }
+            ]
+          },
+          "hour": {
+            "stem": "xin",
+            "branch": "si",
+            "tenGod": "jieCai",
+            "hiddenStems": [
+              {
+                "stem": "bing",
+                "qi": "main",
+                "tenGod": "qiSha"
+              },
+              {
+                "stem": "geng",
+                "qi": "middle",
+                "tenGod": "biJian"
+              },
+              {
+                "stem": "wu",
+                "qi": "residual",
+                "tenGod": "pianYin"
+              }
+            ]
+          }
+        },
+        "dayMaster": "geng",
+        "strength": {
+          "verdict": "strong",
+          "supportPercent": 69.4,
+          "elements": [
+            {
+              "element": "wood",
+              "count": 0,
+              "percent": 3.5
+            },
+            {
+              "element": "fire",
+              "count": 3,
+              "percent": 25.9
+            },
+            {
+              "element": "earth",
+              "count": 1,
+              "percent": 13.5
+            },
+            {
+              "element": "metal",
+              "count": 4,
+              "percent": 55.9
+            },
+            {
+              "element": "water",
+              "count": 0,
+              "percent": 1.2
+            }
+          ]
+        },
+        "useful": {
+          "favorable": ["water", "wood", "fire"],
+          "unfavorable": ["earth", "metal"]
+        },
+        "fortune": {
+          "forward": true,
+          "approximate": false,
+          "decades": [
+            {
+              "index": 0,
+              "stem": "ren",
+              "branch": "wu",
+              "tenGod": "shiShen",
+              "startYear": 1997,
+              "endYear": 2006,
+              "startAge": 8,
+              "endAge": 17,
+              "branchTenGod": "zhengGuan",
+              "favorable": {
+                "stem": "favorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "index": 1,
+              "stem": "gui",
+              "branch": "wei",
+              "tenGod": "shangGuan",
+              "startYear": 2007,
+              "endYear": 2016,
+              "startAge": 18,
+              "endAge": 27,
+              "branchTenGod": "zhengYin",
+              "favorable": {
+                "stem": "favorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "index": 2,
+              "stem": "jia",
+              "branch": "shen",
+              "tenGod": "pianCai",
+              "startYear": 2017,
+              "endYear": 2026,
+              "startAge": 28,
+              "endAge": 37,
+              "branchTenGod": "biJian",
+              "favorable": {
+                "stem": "favorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "index": 3,
+              "stem": "yi",
+              "branch": "you",
+              "tenGod": "zhengCai",
+              "startYear": 2027,
+              "endYear": 2036,
+              "startAge": 38,
+              "endAge": 47,
+              "branchTenGod": "jieCai",
+              "favorable": {
+                "stem": "favorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "index": 4,
+              "stem": "bing",
+              "branch": "xu",
+              "tenGod": "qiSha",
+              "startYear": 2037,
+              "endYear": 2046,
+              "startAge": 48,
+              "endAge": 57,
+              "branchTenGod": "pianYin",
+              "favorable": {
+                "stem": "favorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "index": 5,
+              "stem": "ding",
+              "branch": "hai",
+              "tenGod": "zhengGuan",
+              "startYear": 2047,
+              "endYear": 2056,
+              "startAge": 58,
+              "endAge": 67,
+              "branchTenGod": "shiShen",
+              "favorable": {
+                "stem": "favorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "index": 6,
+              "stem": "wu",
+              "branch": "zi",
+              "tenGod": "pianYin",
+              "startYear": 2057,
+              "endYear": 2066,
+              "startAge": 68,
+              "endAge": 77,
+              "branchTenGod": "shangGuan",
+              "favorable": {
+                "stem": "unfavorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "index": 7,
+              "stem": "ji",
+              "branch": "chou",
+              "tenGod": "zhengYin",
+              "startYear": 2067,
+              "endYear": 2076,
+              "startAge": 78,
+              "endAge": 87,
+              "branchTenGod": "zhengYin",
+              "favorable": {
+                "stem": "unfavorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "index": 8,
+              "stem": "geng",
+              "branch": "yin",
+              "tenGod": "biJian",
+              "startYear": 2077,
+              "endYear": 2086,
+              "startAge": 88,
+              "endAge": 97,
+              "branchTenGod": "pianCai",
+              "favorable": {
+                "stem": "unfavorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "index": 9,
+              "stem": "xin",
+              "branch": "mao",
+              "tenGod": "jieCai",
+              "startYear": 2087,
+              "endYear": 2096,
+              "startAge": 98,
+              "endAge": 107,
+              "branchTenGod": "zhengCai",
+              "favorable": {
+                "stem": "unfavorable",
+                "branch": "favorable"
+              }
+            }
+          ]
+        },
+        "currentYear": {
+          "year": 2027,
+          "stem": "ding",
+          "branch": "wei",
+          "tenGod": "zhengGuan",
+          "decadeIndex": 3
+        },
+        "shensha": [],
+        "annual": {
+          "startYear": 2027,
+          "years": [
+            {
+              "year": 2027,
+              "stem": "ding",
+              "branch": "wei",
+              "elements": {
+                "stem": "fire",
+                "branch": "earth"
+              },
+              "stemTenGod": "zhengGuan",
+              "branchTenGods": [
+                {
+                  "stem": "ji",
+                  "qi": "main",
+                  "tenGod": "zhengYin"
+                },
+                {
+                  "stem": "ding",
+                  "qi": "middle",
+                  "tenGod": "zhengGuan"
+                },
+                {
+                  "stem": "yi",
+                  "qi": "residual",
+                  "tenGod": "zhengCai"
+                }
+              ],
+              "decadeIndex": 3,
+              "decade": {
+                "stem": "yi",
+                "branch": "you"
+              },
+              "decadeStart": true,
+              "relations": [
+                {
+                  "with": "year",
+                  "type": "sixCombine"
+                }
+              ],
+              "taiSui": null,
+              "favorable": {
+                "stem": "favorable",
+                "branch": "unfavorable"
+              }
+            }
+          ],
+          "approximate": false
+        },
+        "reportYear": 2027,
+        "months": {
+          "year": 2027,
+          "approximate": false,
+          "months": [
+            {
+              "heading": "2月 壬寅月",
+              "term": "lichun",
+              "index": 0,
+              "stem": "ren",
+              "branch": "yin",
+              "gregorianMonth": 2,
+              "elements": {
+                "stem": "water",
+                "branch": "wood"
+              },
+              "stemTenGod": "shiShen",
+              "branchTenGods": [
+                {
+                  "stem": "jia",
+                  "qi": "main",
+                  "tenGod": "pianCai"
+                },
+                {
+                  "stem": "bing",
+                  "qi": "middle",
+                  "tenGod": "qiSha"
+                },
+                {
+                  "stem": "wu",
+                  "qi": "residual",
+                  "tenGod": "pianYin"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "year",
+                  "type": "triad"
+                },
+                {
+                  "with": "month",
+                  "type": "punish"
+                },
+                {
+                  "with": "hour",
+                  "type": "punish"
+                },
+                {
+                  "with": "annual",
+                  "type": "stemCombine"
+                }
+              ],
+              "favorable": {
+                "stem": "favorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "heading": "3月 癸卯月",
+              "term": "jingzhe",
+              "index": 1,
+              "stem": "gui",
+              "branch": "mao",
+              "gregorianMonth": 3,
+              "elements": {
+                "stem": "water",
+                "branch": "wood"
+              },
+              "stemTenGod": "shangGuan",
+              "branchTenGods": [
+                {
+                  "stem": "yi",
+                  "qi": "main",
+                  "tenGod": "zhengCai"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "annual",
+                  "type": "triad"
+                },
+                {
+                  "with": "decade",
+                  "type": "clash"
+                }
+              ],
+              "favorable": {
+                "stem": "favorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "heading": "4月 甲辰月",
+              "term": "qingming",
+              "index": 2,
+              "stem": "jia",
+              "branch": "chen",
+              "gregorianMonth": 4,
+              "elements": {
+                "stem": "wood",
+                "branch": "earth"
+              },
+              "stemTenGod": "pianCai",
+              "branchTenGods": [
+                {
+                  "stem": "wu",
+                  "qi": "main",
+                  "tenGod": "pianYin"
+                },
+                {
+                  "stem": "yi",
+                  "qi": "middle",
+                  "tenGod": "zhengCai"
+                },
+                {
+                  "stem": "gui",
+                  "qi": "residual",
+                  "tenGod": "shangGuan"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "day",
+                  "type": "punish"
+                },
+                {
+                  "with": "decade",
+                  "type": "sixCombine"
+                }
+              ],
+              "favorable": {
+                "stem": "favorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "heading": "5月 乙巳月",
+              "term": "lixia",
+              "index": 3,
+              "stem": "yi",
+              "branch": "si",
+              "gregorianMonth": 5,
+              "elements": {
+                "stem": "wood",
+                "branch": "fire"
+              },
+              "stemTenGod": "zhengCai",
+              "branchTenGods": [
+                {
+                  "stem": "bing",
+                  "qi": "main",
+                  "tenGod": "qiSha"
+                },
+                {
+                  "stem": "geng",
+                  "qi": "middle",
+                  "tenGod": "biJian"
+                },
+                {
+                  "stem": "wu",
+                  "qi": "residual",
+                  "tenGod": "pianYin"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "year",
+                  "type": "stemCombine"
+                },
+                {
+                  "with": "day",
+                  "type": "stemCombine"
+                },
+                {
+                  "with": "decade",
+                  "type": "triad"
+                }
+              ],
+              "favorable": {
+                "stem": "favorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "heading": "6月 丙午月",
+              "term": "mangzhong",
+              "index": 4,
+              "stem": "bing",
+              "branch": "wu",
+              "gregorianMonth": 6,
+              "elements": {
+                "stem": "fire",
+                "branch": "fire"
+              },
+              "stemTenGod": "qiSha",
+              "branchTenGods": [
+                {
+                  "stem": "ding",
+                  "qi": "main",
+                  "tenGod": "zhengGuan"
+                },
+                {
+                  "stem": "ji",
+                  "qi": "middle",
+                  "tenGod": "zhengYin"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "year",
+                  "type": "punish"
+                },
+                {
+                  "with": "month",
+                  "type": "stemCombine"
+                },
+                {
+                  "with": "hour",
+                  "type": "stemCombine"
+                },
+                {
+                  "with": "annual",
+                  "type": "sixCombine"
+                }
+              ],
+              "favorable": {
+                "stem": "favorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "heading": "7月 丁未月",
+              "term": "xiaoshu",
+              "index": 5,
+              "stem": "ding",
+              "branch": "wei",
+              "gregorianMonth": 7,
+              "elements": {
+                "stem": "fire",
+                "branch": "earth"
+              },
+              "stemTenGod": "zhengGuan",
+              "branchTenGods": [
+                {
+                  "stem": "ji",
+                  "qi": "main",
+                  "tenGod": "zhengYin"
+                },
+                {
+                  "stem": "ding",
+                  "qi": "middle",
+                  "tenGod": "zhengGuan"
+                },
+                {
+                  "stem": "yi",
+                  "qi": "residual",
+                  "tenGod": "zhengCai"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "year",
+                  "type": "sixCombine"
+                },
+                {
+                  "with": "annual",
+                  "type": "sameBranch"
+                }
+              ],
+              "favorable": {
+                "stem": "favorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "heading": "8月 戊申月",
+              "term": "liqiu",
+              "index": 6,
+              "stem": "wu",
+              "branch": "shen",
+              "gregorianMonth": 8,
+              "elements": {
+                "stem": "earth",
+                "branch": "metal"
+              },
+              "stemTenGod": "pianYin",
+              "branchTenGods": [
+                {
+                  "stem": "geng",
+                  "qi": "main",
+                  "tenGod": "biJian"
+                },
+                {
+                  "stem": "ren",
+                  "qi": "middle",
+                  "tenGod": "shiShen"
+                },
+                {
+                  "stem": "wu",
+                  "qi": "residual",
+                  "tenGod": "pianYin"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "month",
+                  "type": "sixCombine"
+                },
+                {
+                  "with": "month",
+                  "type": "punish"
+                },
+                {
+                  "with": "day",
+                  "type": "triad"
+                },
+                {
+                  "with": "hour",
+                  "type": "sixCombine"
+                },
+                {
+                  "with": "hour",
+                  "type": "punish"
+                }
+              ],
+              "favorable": {
+                "stem": "unfavorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "heading": "9月 己酉月",
+              "term": "bailu",
+              "index": 7,
+              "stem": "ji",
+              "branch": "you",
+              "gregorianMonth": 9,
+              "elements": {
+                "stem": "earth",
+                "branch": "metal"
+              },
+              "stemTenGod": "zhengYin",
+              "branchTenGods": [
+                {
+                  "stem": "xin",
+                  "qi": "main",
+                  "tenGod": "jieCai"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "month",
+                  "type": "triad"
+                },
+                {
+                  "with": "day",
+                  "type": "sixCombine"
+                },
+                {
+                  "with": "hour",
+                  "type": "triad"
+                },
+                {
+                  "with": "decade",
+                  "type": "punish"
+                }
+              ],
+              "favorable": {
+                "stem": "unfavorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "heading": "10月 庚戌月",
+              "term": "hanlu",
+              "index": 8,
+              "stem": "geng",
+              "branch": "xu",
+              "gregorianMonth": 10,
+              "elements": {
+                "stem": "metal",
+                "branch": "earth"
+              },
+              "stemTenGod": "biJian",
+              "branchTenGods": [
+                {
+                  "stem": "wu",
+                  "qi": "main",
+                  "tenGod": "pianYin"
+                },
+                {
+                  "stem": "xin",
+                  "qi": "middle",
+                  "tenGod": "jieCai"
+                },
+                {
+                  "stem": "ding",
+                  "qi": "residual",
+                  "tenGod": "zhengGuan"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "year",
+                  "type": "triad"
+                },
+                {
+                  "with": "day",
+                  "type": "clash"
+                },
+                {
+                  "with": "annual",
+                  "type": "punish"
+                },
+                {
+                  "with": "decade",
+                  "type": "stemCombine"
+                }
+              ],
+              "favorable": {
+                "stem": "unfavorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "heading": "11月 辛亥月",
+              "term": "lidong",
+              "index": 9,
+              "stem": "xin",
+              "branch": "hai",
+              "gregorianMonth": 11,
+              "elements": {
+                "stem": "metal",
+                "branch": "water"
+              },
+              "stemTenGod": "jieCai",
+              "branchTenGods": [
+                {
+                  "stem": "ren",
+                  "qi": "main",
+                  "tenGod": "shiShen"
+                },
+                {
+                  "stem": "jia",
+                  "qi": "middle",
+                  "tenGod": "pianCai"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "month",
+                  "type": "clash"
+                },
+                {
+                  "with": "hour",
+                  "type": "clash"
+                },
+                {
+                  "with": "annual",
+                  "type": "triad"
+                }
+              ],
+              "favorable": {
+                "stem": "unfavorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "heading": "12月 壬子月",
+              "term": "daxue",
+              "index": 10,
+              "stem": "ren",
+              "branch": "zi",
+              "gregorianMonth": 12,
+              "elements": {
+                "stem": "water",
+                "branch": "water"
+              },
+              "stemTenGod": "shiShen",
+              "branchTenGods": [
+                {
+                  "stem": "gui",
+                  "qi": "main",
+                  "tenGod": "shangGuan"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "year",
+                  "type": "clash"
+                },
+                {
+                  "with": "day",
+                  "type": "triad"
+                },
+                {
+                  "with": "annual",
+                  "type": "stemCombine"
+                }
+              ],
+              "favorable": {
+                "stem": "favorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "heading": "次年1月 癸丑月",
+              "term": "xiaohan",
+              "index": 11,
+              "stem": "gui",
+              "branch": "chou",
+              "gregorianMonth": 1,
+              "elements": {
+                "stem": "water",
+                "branch": "earth"
+              },
+              "stemTenGod": "shangGuan",
+              "branchTenGods": [
+                {
+                  "stem": "ji",
+                  "qi": "main",
+                  "tenGod": "zhengYin"
+                },
+                {
+                  "stem": "gui",
+                  "qi": "middle",
+                  "tenGod": "shangGuan"
+                },
+                {
+                  "stem": "xin",
+                  "qi": "residual",
+                  "tenGod": "jieCai"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "month",
+                  "type": "triad"
+                },
+                {
+                  "with": "hour",
+                  "type": "triad"
+                },
+                {
+                  "with": "annual",
+                  "type": "clash"
+                },
+                {
+                  "with": "annual",
+                  "type": "punish"
+                },
+                {
+                  "with": "decade",
+                  "type": "triad"
+                }
+              ],
+              "favorable": {
+                "stem": "favorable",
+                "branch": "unfavorable"
+              }
+            }
+          ]
+        },
+        "ziwei": {
+          "soulPalace": {
+            "branch": "zi",
+            "majorStars": [
+              {
+                "star": "pojun",
+                "brightness": "miao"
+              }
+            ]
+          },
+          "year": {
+            "year": 2027,
+            "stem": "ding",
+            "branch": "wei",
+            "soulPalace": {
+              "palace": "health",
+              "majorStars": [
+                {
+                  "star": "tianliang",
+                  "brightness": "wang"
+                }
+              ]
+            },
+            "decadePalace": "property",
+            "mutagens": [
+              {
+                "star": "taiyin",
+                "mutagen": "lu",
+                "palace": "property"
+              },
+              {
+                "star": "tiantong",
+                "mutagen": "quan",
+                "palace": "children"
+              },
+              {
+                "star": "tianji",
+                "mutagen": "ke",
+                "palace": "parents"
+              },
+              {
+                "star": "jumen",
+                "mutagen": "ji",
+                "palace": "friends"
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "annual-hans-01",
+    "tags": ["annual-east", "zh-Hans", "annual-east.zh-Hans", "sample-report"],
+    "input": {
+      "kind": "annual-east",
+      "locale": "zh-Hans",
+      "requestDate": "2026-12-09T08:00:00Z",
+      "request": {
+        "calendar": "solar",
+        "year": 1990,
+        "month": 5,
+        "day": 15,
+        "gender": "male",
+        "location": {
+          "city": "taipei"
+        },
+        "time": {
+          "hour": 10,
+          "minute": 30
+        }
+      },
+      "data": {
+        "engineVersion": "1.0.0",
+        "gender": "male",
+        "hourKnown": true,
+        "pillars": {
+          "year": {
+            "stem": "geng",
+            "branch": "wu",
+            "tenGod": "biJian",
+            "hiddenStems": [
+              {
+                "stem": "ding",
+                "qi": "main",
+                "tenGod": "zhengGuan"
+              },
+              {
+                "stem": "ji",
+                "qi": "middle",
+                "tenGod": "zhengYin"
+              }
+            ]
+          },
+          "month": {
+            "stem": "xin",
+            "branch": "si",
+            "tenGod": "jieCai",
+            "hiddenStems": [
+              {
+                "stem": "bing",
+                "qi": "main",
+                "tenGod": "qiSha"
+              },
+              {
+                "stem": "geng",
+                "qi": "middle",
+                "tenGod": "biJian"
+              },
+              {
+                "stem": "wu",
+                "qi": "residual",
+                "tenGod": "pianYin"
+              }
+            ]
+          },
+          "day": {
+            "stem": "geng",
+            "branch": "chen",
+            "tenGod": null,
+            "hiddenStems": [
+              {
+                "stem": "wu",
+                "qi": "main",
+                "tenGod": "pianYin"
+              },
+              {
+                "stem": "yi",
+                "qi": "middle",
+                "tenGod": "zhengCai"
+              },
+              {
+                "stem": "gui",
+                "qi": "residual",
+                "tenGod": "shangGuan"
+              }
+            ]
+          },
+          "hour": {
+            "stem": "xin",
+            "branch": "si",
+            "tenGod": "jieCai",
+            "hiddenStems": [
+              {
+                "stem": "bing",
+                "qi": "main",
+                "tenGod": "qiSha"
+              },
+              {
+                "stem": "geng",
+                "qi": "middle",
+                "tenGod": "biJian"
+              },
+              {
+                "stem": "wu",
+                "qi": "residual",
+                "tenGod": "pianYin"
+              }
+            ]
+          }
+        },
+        "dayMaster": "geng",
+        "strength": {
+          "verdict": "strong",
+          "supportPercent": 69.4,
+          "elements": [
+            {
+              "element": "wood",
+              "count": 0,
+              "percent": 3.5
+            },
+            {
+              "element": "fire",
+              "count": 3,
+              "percent": 25.9
+            },
+            {
+              "element": "earth",
+              "count": 1,
+              "percent": 13.5
+            },
+            {
+              "element": "metal",
+              "count": 4,
+              "percent": 55.9
+            },
+            {
+              "element": "water",
+              "count": 0,
+              "percent": 1.2
+            }
+          ]
+        },
+        "useful": {
+          "favorable": ["water", "wood", "fire"],
+          "unfavorable": ["earth", "metal"]
+        },
+        "fortune": {
+          "forward": true,
+          "approximate": false,
+          "decades": [
+            {
+              "index": 0,
+              "stem": "ren",
+              "branch": "wu",
+              "tenGod": "shiShen",
+              "startYear": 1997,
+              "endYear": 2006,
+              "startAge": 8,
+              "endAge": 17,
+              "branchTenGod": "zhengGuan",
+              "favorable": {
+                "stem": "favorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "index": 1,
+              "stem": "gui",
+              "branch": "wei",
+              "tenGod": "shangGuan",
+              "startYear": 2007,
+              "endYear": 2016,
+              "startAge": 18,
+              "endAge": 27,
+              "branchTenGod": "zhengYin",
+              "favorable": {
+                "stem": "favorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "index": 2,
+              "stem": "jia",
+              "branch": "shen",
+              "tenGod": "pianCai",
+              "startYear": 2017,
+              "endYear": 2026,
+              "startAge": 28,
+              "endAge": 37,
+              "branchTenGod": "biJian",
+              "favorable": {
+                "stem": "favorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "index": 3,
+              "stem": "yi",
+              "branch": "you",
+              "tenGod": "zhengCai",
+              "startYear": 2027,
+              "endYear": 2036,
+              "startAge": 38,
+              "endAge": 47,
+              "branchTenGod": "jieCai",
+              "favorable": {
+                "stem": "favorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "index": 4,
+              "stem": "bing",
+              "branch": "xu",
+              "tenGod": "qiSha",
+              "startYear": 2037,
+              "endYear": 2046,
+              "startAge": 48,
+              "endAge": 57,
+              "branchTenGod": "pianYin",
+              "favorable": {
+                "stem": "favorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "index": 5,
+              "stem": "ding",
+              "branch": "hai",
+              "tenGod": "zhengGuan",
+              "startYear": 2047,
+              "endYear": 2056,
+              "startAge": 58,
+              "endAge": 67,
+              "branchTenGod": "shiShen",
+              "favorable": {
+                "stem": "favorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "index": 6,
+              "stem": "wu",
+              "branch": "zi",
+              "tenGod": "pianYin",
+              "startYear": 2057,
+              "endYear": 2066,
+              "startAge": 68,
+              "endAge": 77,
+              "branchTenGod": "shangGuan",
+              "favorable": {
+                "stem": "unfavorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "index": 7,
+              "stem": "ji",
+              "branch": "chou",
+              "tenGod": "zhengYin",
+              "startYear": 2067,
+              "endYear": 2076,
+              "startAge": 78,
+              "endAge": 87,
+              "branchTenGod": "zhengYin",
+              "favorable": {
+                "stem": "unfavorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "index": 8,
+              "stem": "geng",
+              "branch": "yin",
+              "tenGod": "biJian",
+              "startYear": 2077,
+              "endYear": 2086,
+              "startAge": 88,
+              "endAge": 97,
+              "branchTenGod": "pianCai",
+              "favorable": {
+                "stem": "unfavorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "index": 9,
+              "stem": "xin",
+              "branch": "mao",
+              "tenGod": "jieCai",
+              "startYear": 2087,
+              "endYear": 2096,
+              "startAge": 98,
+              "endAge": 107,
+              "branchTenGod": "zhengCai",
+              "favorable": {
+                "stem": "unfavorable",
+                "branch": "favorable"
+              }
+            }
+          ]
+        },
+        "currentYear": {
+          "year": 2027,
+          "stem": "ding",
+          "branch": "wei",
+          "tenGod": "zhengGuan",
+          "decadeIndex": 3
+        },
+        "shensha": [],
+        "annual": {
+          "startYear": 2027,
+          "years": [
+            {
+              "year": 2027,
+              "stem": "ding",
+              "branch": "wei",
+              "elements": {
+                "stem": "fire",
+                "branch": "earth"
+              },
+              "stemTenGod": "zhengGuan",
+              "branchTenGods": [
+                {
+                  "stem": "ji",
+                  "qi": "main",
+                  "tenGod": "zhengYin"
+                },
+                {
+                  "stem": "ding",
+                  "qi": "middle",
+                  "tenGod": "zhengGuan"
+                },
+                {
+                  "stem": "yi",
+                  "qi": "residual",
+                  "tenGod": "zhengCai"
+                }
+              ],
+              "decadeIndex": 3,
+              "decade": {
+                "stem": "yi",
+                "branch": "you"
+              },
+              "decadeStart": true,
+              "relations": [
+                {
+                  "with": "year",
+                  "type": "sixCombine"
+                }
+              ],
+              "taiSui": null,
+              "favorable": {
+                "stem": "favorable",
+                "branch": "unfavorable"
+              }
+            }
+          ],
+          "approximate": false
+        },
+        "reportYear": 2027,
+        "months": {
+          "year": 2027,
+          "approximate": false,
+          "months": [
+            {
+              "heading": "2月 壬寅月",
+              "term": "lichun",
+              "index": 0,
+              "stem": "ren",
+              "branch": "yin",
+              "gregorianMonth": 2,
+              "elements": {
+                "stem": "water",
+                "branch": "wood"
+              },
+              "stemTenGod": "shiShen",
+              "branchTenGods": [
+                {
+                  "stem": "jia",
+                  "qi": "main",
+                  "tenGod": "pianCai"
+                },
+                {
+                  "stem": "bing",
+                  "qi": "middle",
+                  "tenGod": "qiSha"
+                },
+                {
+                  "stem": "wu",
+                  "qi": "residual",
+                  "tenGod": "pianYin"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "year",
+                  "type": "triad"
+                },
+                {
+                  "with": "month",
+                  "type": "punish"
+                },
+                {
+                  "with": "hour",
+                  "type": "punish"
+                },
+                {
+                  "with": "annual",
+                  "type": "stemCombine"
+                }
+              ],
+              "favorable": {
+                "stem": "favorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "heading": "3月 癸卯月",
+              "term": "jingzhe",
+              "index": 1,
+              "stem": "gui",
+              "branch": "mao",
+              "gregorianMonth": 3,
+              "elements": {
+                "stem": "water",
+                "branch": "wood"
+              },
+              "stemTenGod": "shangGuan",
+              "branchTenGods": [
+                {
+                  "stem": "yi",
+                  "qi": "main",
+                  "tenGod": "zhengCai"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "annual",
+                  "type": "triad"
+                },
+                {
+                  "with": "decade",
+                  "type": "clash"
+                }
+              ],
+              "favorable": {
+                "stem": "favorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "heading": "4月 甲辰月",
+              "term": "qingming",
+              "index": 2,
+              "stem": "jia",
+              "branch": "chen",
+              "gregorianMonth": 4,
+              "elements": {
+                "stem": "wood",
+                "branch": "earth"
+              },
+              "stemTenGod": "pianCai",
+              "branchTenGods": [
+                {
+                  "stem": "wu",
+                  "qi": "main",
+                  "tenGod": "pianYin"
+                },
+                {
+                  "stem": "yi",
+                  "qi": "middle",
+                  "tenGod": "zhengCai"
+                },
+                {
+                  "stem": "gui",
+                  "qi": "residual",
+                  "tenGod": "shangGuan"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "day",
+                  "type": "punish"
+                },
+                {
+                  "with": "decade",
+                  "type": "sixCombine"
+                }
+              ],
+              "favorable": {
+                "stem": "favorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "heading": "5月 乙巳月",
+              "term": "lixia",
+              "index": 3,
+              "stem": "yi",
+              "branch": "si",
+              "gregorianMonth": 5,
+              "elements": {
+                "stem": "wood",
+                "branch": "fire"
+              },
+              "stemTenGod": "zhengCai",
+              "branchTenGods": [
+                {
+                  "stem": "bing",
+                  "qi": "main",
+                  "tenGod": "qiSha"
+                },
+                {
+                  "stem": "geng",
+                  "qi": "middle",
+                  "tenGod": "biJian"
+                },
+                {
+                  "stem": "wu",
+                  "qi": "residual",
+                  "tenGod": "pianYin"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "year",
+                  "type": "stemCombine"
+                },
+                {
+                  "with": "day",
+                  "type": "stemCombine"
+                },
+                {
+                  "with": "decade",
+                  "type": "triad"
+                }
+              ],
+              "favorable": {
+                "stem": "favorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "heading": "6月 丙午月",
+              "term": "mangzhong",
+              "index": 4,
+              "stem": "bing",
+              "branch": "wu",
+              "gregorianMonth": 6,
+              "elements": {
+                "stem": "fire",
+                "branch": "fire"
+              },
+              "stemTenGod": "qiSha",
+              "branchTenGods": [
+                {
+                  "stem": "ding",
+                  "qi": "main",
+                  "tenGod": "zhengGuan"
+                },
+                {
+                  "stem": "ji",
+                  "qi": "middle",
+                  "tenGod": "zhengYin"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "year",
+                  "type": "punish"
+                },
+                {
+                  "with": "month",
+                  "type": "stemCombine"
+                },
+                {
+                  "with": "hour",
+                  "type": "stemCombine"
+                },
+                {
+                  "with": "annual",
+                  "type": "sixCombine"
+                }
+              ],
+              "favorable": {
+                "stem": "favorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "heading": "7月 丁未月",
+              "term": "xiaoshu",
+              "index": 5,
+              "stem": "ding",
+              "branch": "wei",
+              "gregorianMonth": 7,
+              "elements": {
+                "stem": "fire",
+                "branch": "earth"
+              },
+              "stemTenGod": "zhengGuan",
+              "branchTenGods": [
+                {
+                  "stem": "ji",
+                  "qi": "main",
+                  "tenGod": "zhengYin"
+                },
+                {
+                  "stem": "ding",
+                  "qi": "middle",
+                  "tenGod": "zhengGuan"
+                },
+                {
+                  "stem": "yi",
+                  "qi": "residual",
+                  "tenGod": "zhengCai"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "year",
+                  "type": "sixCombine"
+                },
+                {
+                  "with": "annual",
+                  "type": "sameBranch"
+                }
+              ],
+              "favorable": {
+                "stem": "favorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "heading": "8月 戊申月",
+              "term": "liqiu",
+              "index": 6,
+              "stem": "wu",
+              "branch": "shen",
+              "gregorianMonth": 8,
+              "elements": {
+                "stem": "earth",
+                "branch": "metal"
+              },
+              "stemTenGod": "pianYin",
+              "branchTenGods": [
+                {
+                  "stem": "geng",
+                  "qi": "main",
+                  "tenGod": "biJian"
+                },
+                {
+                  "stem": "ren",
+                  "qi": "middle",
+                  "tenGod": "shiShen"
+                },
+                {
+                  "stem": "wu",
+                  "qi": "residual",
+                  "tenGod": "pianYin"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "month",
+                  "type": "sixCombine"
+                },
+                {
+                  "with": "month",
+                  "type": "punish"
+                },
+                {
+                  "with": "day",
+                  "type": "triad"
+                },
+                {
+                  "with": "hour",
+                  "type": "sixCombine"
+                },
+                {
+                  "with": "hour",
+                  "type": "punish"
+                }
+              ],
+              "favorable": {
+                "stem": "unfavorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "heading": "9月 己酉月",
+              "term": "bailu",
+              "index": 7,
+              "stem": "ji",
+              "branch": "you",
+              "gregorianMonth": 9,
+              "elements": {
+                "stem": "earth",
+                "branch": "metal"
+              },
+              "stemTenGod": "zhengYin",
+              "branchTenGods": [
+                {
+                  "stem": "xin",
+                  "qi": "main",
+                  "tenGod": "jieCai"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "month",
+                  "type": "triad"
+                },
+                {
+                  "with": "day",
+                  "type": "sixCombine"
+                },
+                {
+                  "with": "hour",
+                  "type": "triad"
+                },
+                {
+                  "with": "decade",
+                  "type": "punish"
+                }
+              ],
+              "favorable": {
+                "stem": "unfavorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "heading": "10月 庚戌月",
+              "term": "hanlu",
+              "index": 8,
+              "stem": "geng",
+              "branch": "xu",
+              "gregorianMonth": 10,
+              "elements": {
+                "stem": "metal",
+                "branch": "earth"
+              },
+              "stemTenGod": "biJian",
+              "branchTenGods": [
+                {
+                  "stem": "wu",
+                  "qi": "main",
+                  "tenGod": "pianYin"
+                },
+                {
+                  "stem": "xin",
+                  "qi": "middle",
+                  "tenGod": "jieCai"
+                },
+                {
+                  "stem": "ding",
+                  "qi": "residual",
+                  "tenGod": "zhengGuan"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "year",
+                  "type": "triad"
+                },
+                {
+                  "with": "day",
+                  "type": "clash"
+                },
+                {
+                  "with": "annual",
+                  "type": "punish"
+                },
+                {
+                  "with": "decade",
+                  "type": "stemCombine"
+                }
+              ],
+              "favorable": {
+                "stem": "unfavorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "heading": "11月 辛亥月",
+              "term": "lidong",
+              "index": 9,
+              "stem": "xin",
+              "branch": "hai",
+              "gregorianMonth": 11,
+              "elements": {
+                "stem": "metal",
+                "branch": "water"
+              },
+              "stemTenGod": "jieCai",
+              "branchTenGods": [
+                {
+                  "stem": "ren",
+                  "qi": "main",
+                  "tenGod": "shiShen"
+                },
+                {
+                  "stem": "jia",
+                  "qi": "middle",
+                  "tenGod": "pianCai"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "month",
+                  "type": "clash"
+                },
+                {
+                  "with": "hour",
+                  "type": "clash"
+                },
+                {
+                  "with": "annual",
+                  "type": "triad"
+                }
+              ],
+              "favorable": {
+                "stem": "unfavorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "heading": "12月 壬子月",
+              "term": "daxue",
+              "index": 10,
+              "stem": "ren",
+              "branch": "zi",
+              "gregorianMonth": 12,
+              "elements": {
+                "stem": "water",
+                "branch": "water"
+              },
+              "stemTenGod": "shiShen",
+              "branchTenGods": [
+                {
+                  "stem": "gui",
+                  "qi": "main",
+                  "tenGod": "shangGuan"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "year",
+                  "type": "clash"
+                },
+                {
+                  "with": "day",
+                  "type": "triad"
+                },
+                {
+                  "with": "annual",
+                  "type": "stemCombine"
+                }
+              ],
+              "favorable": {
+                "stem": "favorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "heading": "次年1月 癸丑月",
+              "term": "xiaohan",
+              "index": 11,
+              "stem": "gui",
+              "branch": "chou",
+              "gregorianMonth": 1,
+              "elements": {
+                "stem": "water",
+                "branch": "earth"
+              },
+              "stemTenGod": "shangGuan",
+              "branchTenGods": [
+                {
+                  "stem": "ji",
+                  "qi": "main",
+                  "tenGod": "zhengYin"
+                },
+                {
+                  "stem": "gui",
+                  "qi": "middle",
+                  "tenGod": "shangGuan"
+                },
+                {
+                  "stem": "xin",
+                  "qi": "residual",
+                  "tenGod": "jieCai"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "month",
+                  "type": "triad"
+                },
+                {
+                  "with": "hour",
+                  "type": "triad"
+                },
+                {
+                  "with": "annual",
+                  "type": "clash"
+                },
+                {
+                  "with": "annual",
+                  "type": "punish"
+                },
+                {
+                  "with": "decade",
+                  "type": "triad"
+                }
+              ],
+              "favorable": {
+                "stem": "favorable",
+                "branch": "unfavorable"
+              }
+            }
+          ]
+        },
+        "ziwei": {
+          "soulPalace": {
+            "branch": "zi",
+            "majorStars": [
+              {
+                "star": "pojun",
+                "brightness": "miao"
+              }
+            ]
+          },
+          "year": {
+            "year": 2027,
+            "stem": "ding",
+            "branch": "wei",
+            "soulPalace": {
+              "palace": "health",
+              "majorStars": [
+                {
+                  "star": "tianliang",
+                  "brightness": "wang"
+                }
+              ]
+            },
+            "decadePalace": "property",
+            "mutagens": [
+              {
+                "star": "taiyin",
+                "mutagen": "lu",
+                "palace": "property"
+              },
+              {
+                "star": "tiantong",
+                "mutagen": "quan",
+                "palace": "children"
+              },
+              {
+                "star": "tianji",
+                "mutagen": "ke",
+                "palace": "parents"
+              },
+              {
+                "star": "jumen",
+                "mutagen": "ji",
+                "palace": "friends"
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "annual-ko-01",
+    "tags": ["annual-east", "ko", "annual-east.ko", "sample-report"],
+    "input": {
+      "kind": "annual-east",
+      "locale": "ko",
+      "requestDate": "2026-12-09T08:00:00Z",
+      "request": {
+        "calendar": "solar",
+        "year": 1990,
+        "month": 5,
+        "day": 15,
+        "gender": "male",
+        "location": {
+          "city": "taipei"
+        },
+        "time": {
+          "hour": 10,
+          "minute": 30
+        }
+      },
+      "data": {
+        "engineVersion": "1.0.0",
+        "gender": "male",
+        "hourKnown": true,
+        "pillars": {
+          "year": {
+            "stem": "geng",
+            "branch": "wu",
+            "tenGod": "biJian",
+            "hiddenStems": [
+              {
+                "stem": "ding",
+                "qi": "main",
+                "tenGod": "zhengGuan"
+              },
+              {
+                "stem": "ji",
+                "qi": "middle",
+                "tenGod": "zhengYin"
+              }
+            ]
+          },
+          "month": {
+            "stem": "xin",
+            "branch": "si",
+            "tenGod": "jieCai",
+            "hiddenStems": [
+              {
+                "stem": "bing",
+                "qi": "main",
+                "tenGod": "qiSha"
+              },
+              {
+                "stem": "geng",
+                "qi": "middle",
+                "tenGod": "biJian"
+              },
+              {
+                "stem": "wu",
+                "qi": "residual",
+                "tenGod": "pianYin"
+              }
+            ]
+          },
+          "day": {
+            "stem": "geng",
+            "branch": "chen",
+            "tenGod": null,
+            "hiddenStems": [
+              {
+                "stem": "wu",
+                "qi": "main",
+                "tenGod": "pianYin"
+              },
+              {
+                "stem": "yi",
+                "qi": "middle",
+                "tenGod": "zhengCai"
+              },
+              {
+                "stem": "gui",
+                "qi": "residual",
+                "tenGod": "shangGuan"
+              }
+            ]
+          },
+          "hour": {
+            "stem": "xin",
+            "branch": "si",
+            "tenGod": "jieCai",
+            "hiddenStems": [
+              {
+                "stem": "bing",
+                "qi": "main",
+                "tenGod": "qiSha"
+              },
+              {
+                "stem": "geng",
+                "qi": "middle",
+                "tenGod": "biJian"
+              },
+              {
+                "stem": "wu",
+                "qi": "residual",
+                "tenGod": "pianYin"
+              }
+            ]
+          }
+        },
+        "dayMaster": "geng",
+        "strength": {
+          "verdict": "strong",
+          "supportPercent": 69.4,
+          "elements": [
+            {
+              "element": "wood",
+              "count": 0,
+              "percent": 3.5
+            },
+            {
+              "element": "fire",
+              "count": 3,
+              "percent": 25.9
+            },
+            {
+              "element": "earth",
+              "count": 1,
+              "percent": 13.5
+            },
+            {
+              "element": "metal",
+              "count": 4,
+              "percent": 55.9
+            },
+            {
+              "element": "water",
+              "count": 0,
+              "percent": 1.2
+            }
+          ]
+        },
+        "useful": {
+          "favorable": ["water", "wood", "fire"],
+          "unfavorable": ["earth", "metal"]
+        },
+        "fortune": {
+          "forward": true,
+          "approximate": false,
+          "decades": [
+            {
+              "index": 0,
+              "stem": "ren",
+              "branch": "wu",
+              "tenGod": "shiShen",
+              "startYear": 1997,
+              "endYear": 2006,
+              "startAge": 8,
+              "endAge": 17,
+              "branchTenGod": "zhengGuan",
+              "favorable": {
+                "stem": "favorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "index": 1,
+              "stem": "gui",
+              "branch": "wei",
+              "tenGod": "shangGuan",
+              "startYear": 2007,
+              "endYear": 2016,
+              "startAge": 18,
+              "endAge": 27,
+              "branchTenGod": "zhengYin",
+              "favorable": {
+                "stem": "favorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "index": 2,
+              "stem": "jia",
+              "branch": "shen",
+              "tenGod": "pianCai",
+              "startYear": 2017,
+              "endYear": 2026,
+              "startAge": 28,
+              "endAge": 37,
+              "branchTenGod": "biJian",
+              "favorable": {
+                "stem": "favorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "index": 3,
+              "stem": "yi",
+              "branch": "you",
+              "tenGod": "zhengCai",
+              "startYear": 2027,
+              "endYear": 2036,
+              "startAge": 38,
+              "endAge": 47,
+              "branchTenGod": "jieCai",
+              "favorable": {
+                "stem": "favorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "index": 4,
+              "stem": "bing",
+              "branch": "xu",
+              "tenGod": "qiSha",
+              "startYear": 2037,
+              "endYear": 2046,
+              "startAge": 48,
+              "endAge": 57,
+              "branchTenGod": "pianYin",
+              "favorable": {
+                "stem": "favorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "index": 5,
+              "stem": "ding",
+              "branch": "hai",
+              "tenGod": "zhengGuan",
+              "startYear": 2047,
+              "endYear": 2056,
+              "startAge": 58,
+              "endAge": 67,
+              "branchTenGod": "shiShen",
+              "favorable": {
+                "stem": "favorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "index": 6,
+              "stem": "wu",
+              "branch": "zi",
+              "tenGod": "pianYin",
+              "startYear": 2057,
+              "endYear": 2066,
+              "startAge": 68,
+              "endAge": 77,
+              "branchTenGod": "shangGuan",
+              "favorable": {
+                "stem": "unfavorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "index": 7,
+              "stem": "ji",
+              "branch": "chou",
+              "tenGod": "zhengYin",
+              "startYear": 2067,
+              "endYear": 2076,
+              "startAge": 78,
+              "endAge": 87,
+              "branchTenGod": "zhengYin",
+              "favorable": {
+                "stem": "unfavorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "index": 8,
+              "stem": "geng",
+              "branch": "yin",
+              "tenGod": "biJian",
+              "startYear": 2077,
+              "endYear": 2086,
+              "startAge": 88,
+              "endAge": 97,
+              "branchTenGod": "pianCai",
+              "favorable": {
+                "stem": "unfavorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "index": 9,
+              "stem": "xin",
+              "branch": "mao",
+              "tenGod": "jieCai",
+              "startYear": 2087,
+              "endYear": 2096,
+              "startAge": 98,
+              "endAge": 107,
+              "branchTenGod": "zhengCai",
+              "favorable": {
+                "stem": "unfavorable",
+                "branch": "favorable"
+              }
+            }
+          ]
+        },
+        "currentYear": {
+          "year": 2027,
+          "stem": "ding",
+          "branch": "wei",
+          "tenGod": "zhengGuan",
+          "decadeIndex": 3
+        },
+        "shensha": [],
+        "annual": {
+          "startYear": 2027,
+          "years": [
+            {
+              "year": 2027,
+              "stem": "ding",
+              "branch": "wei",
+              "elements": {
+                "stem": "fire",
+                "branch": "earth"
+              },
+              "stemTenGod": "zhengGuan",
+              "branchTenGods": [
+                {
+                  "stem": "ji",
+                  "qi": "main",
+                  "tenGod": "zhengYin"
+                },
+                {
+                  "stem": "ding",
+                  "qi": "middle",
+                  "tenGod": "zhengGuan"
+                },
+                {
+                  "stem": "yi",
+                  "qi": "residual",
+                  "tenGod": "zhengCai"
+                }
+              ],
+              "decadeIndex": 3,
+              "decade": {
+                "stem": "yi",
+                "branch": "you"
+              },
+              "decadeStart": true,
+              "relations": [
+                {
+                  "with": "year",
+                  "type": "sixCombine"
+                }
+              ],
+              "taiSui": null,
+              "favorable": {
+                "stem": "favorable",
+                "branch": "unfavorable"
+              }
+            }
+          ],
+          "approximate": false
+        },
+        "reportYear": 2027,
+        "months": {
+          "year": 2027,
+          "approximate": false,
+          "months": [
+            {
+              "heading": "2월 임인(壬寅)월",
+              "term": "lichun",
+              "index": 0,
+              "stem": "ren",
+              "branch": "yin",
+              "gregorianMonth": 2,
+              "elements": {
+                "stem": "water",
+                "branch": "wood"
+              },
+              "stemTenGod": "shiShen",
+              "branchTenGods": [
+                {
+                  "stem": "jia",
+                  "qi": "main",
+                  "tenGod": "pianCai"
+                },
+                {
+                  "stem": "bing",
+                  "qi": "middle",
+                  "tenGod": "qiSha"
+                },
+                {
+                  "stem": "wu",
+                  "qi": "residual",
+                  "tenGod": "pianYin"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "year",
+                  "type": "triad"
+                },
+                {
+                  "with": "month",
+                  "type": "punish"
+                },
+                {
+                  "with": "hour",
+                  "type": "punish"
+                },
+                {
+                  "with": "annual",
+                  "type": "stemCombine"
+                }
+              ],
+              "favorable": {
+                "stem": "favorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "heading": "3월 계묘(癸卯)월",
+              "term": "jingzhe",
+              "index": 1,
+              "stem": "gui",
+              "branch": "mao",
+              "gregorianMonth": 3,
+              "elements": {
+                "stem": "water",
+                "branch": "wood"
+              },
+              "stemTenGod": "shangGuan",
+              "branchTenGods": [
+                {
+                  "stem": "yi",
+                  "qi": "main",
+                  "tenGod": "zhengCai"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "annual",
+                  "type": "triad"
+                },
+                {
+                  "with": "decade",
+                  "type": "clash"
+                }
+              ],
+              "favorable": {
+                "stem": "favorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "heading": "4월 갑진(甲辰)월",
+              "term": "qingming",
+              "index": 2,
+              "stem": "jia",
+              "branch": "chen",
+              "gregorianMonth": 4,
+              "elements": {
+                "stem": "wood",
+                "branch": "earth"
+              },
+              "stemTenGod": "pianCai",
+              "branchTenGods": [
+                {
+                  "stem": "wu",
+                  "qi": "main",
+                  "tenGod": "pianYin"
+                },
+                {
+                  "stem": "yi",
+                  "qi": "middle",
+                  "tenGod": "zhengCai"
+                },
+                {
+                  "stem": "gui",
+                  "qi": "residual",
+                  "tenGod": "shangGuan"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "day",
+                  "type": "punish"
+                },
+                {
+                  "with": "decade",
+                  "type": "sixCombine"
+                }
+              ],
+              "favorable": {
+                "stem": "favorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "heading": "5월 을사(乙巳)월",
+              "term": "lixia",
+              "index": 3,
+              "stem": "yi",
+              "branch": "si",
+              "gregorianMonth": 5,
+              "elements": {
+                "stem": "wood",
+                "branch": "fire"
+              },
+              "stemTenGod": "zhengCai",
+              "branchTenGods": [
+                {
+                  "stem": "bing",
+                  "qi": "main",
+                  "tenGod": "qiSha"
+                },
+                {
+                  "stem": "geng",
+                  "qi": "middle",
+                  "tenGod": "biJian"
+                },
+                {
+                  "stem": "wu",
+                  "qi": "residual",
+                  "tenGod": "pianYin"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "year",
+                  "type": "stemCombine"
+                },
+                {
+                  "with": "day",
+                  "type": "stemCombine"
+                },
+                {
+                  "with": "decade",
+                  "type": "triad"
+                }
+              ],
+              "favorable": {
+                "stem": "favorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "heading": "6월 병오(丙午)월",
+              "term": "mangzhong",
+              "index": 4,
+              "stem": "bing",
+              "branch": "wu",
+              "gregorianMonth": 6,
+              "elements": {
+                "stem": "fire",
+                "branch": "fire"
+              },
+              "stemTenGod": "qiSha",
+              "branchTenGods": [
+                {
+                  "stem": "ding",
+                  "qi": "main",
+                  "tenGod": "zhengGuan"
+                },
+                {
+                  "stem": "ji",
+                  "qi": "middle",
+                  "tenGod": "zhengYin"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "year",
+                  "type": "punish"
+                },
+                {
+                  "with": "month",
+                  "type": "stemCombine"
+                },
+                {
+                  "with": "hour",
+                  "type": "stemCombine"
+                },
+                {
+                  "with": "annual",
+                  "type": "sixCombine"
+                }
+              ],
+              "favorable": {
+                "stem": "favorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "heading": "7월 정미(丁未)월",
+              "term": "xiaoshu",
+              "index": 5,
+              "stem": "ding",
+              "branch": "wei",
+              "gregorianMonth": 7,
+              "elements": {
+                "stem": "fire",
+                "branch": "earth"
+              },
+              "stemTenGod": "zhengGuan",
+              "branchTenGods": [
+                {
+                  "stem": "ji",
+                  "qi": "main",
+                  "tenGod": "zhengYin"
+                },
+                {
+                  "stem": "ding",
+                  "qi": "middle",
+                  "tenGod": "zhengGuan"
+                },
+                {
+                  "stem": "yi",
+                  "qi": "residual",
+                  "tenGod": "zhengCai"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "year",
+                  "type": "sixCombine"
+                },
+                {
+                  "with": "annual",
+                  "type": "sameBranch"
+                }
+              ],
+              "favorable": {
+                "stem": "favorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "heading": "8월 무신(戊申)월",
+              "term": "liqiu",
+              "index": 6,
+              "stem": "wu",
+              "branch": "shen",
+              "gregorianMonth": 8,
+              "elements": {
+                "stem": "earth",
+                "branch": "metal"
+              },
+              "stemTenGod": "pianYin",
+              "branchTenGods": [
+                {
+                  "stem": "geng",
+                  "qi": "main",
+                  "tenGod": "biJian"
+                },
+                {
+                  "stem": "ren",
+                  "qi": "middle",
+                  "tenGod": "shiShen"
+                },
+                {
+                  "stem": "wu",
+                  "qi": "residual",
+                  "tenGod": "pianYin"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "month",
+                  "type": "sixCombine"
+                },
+                {
+                  "with": "month",
+                  "type": "punish"
+                },
+                {
+                  "with": "day",
+                  "type": "triad"
+                },
+                {
+                  "with": "hour",
+                  "type": "sixCombine"
+                },
+                {
+                  "with": "hour",
+                  "type": "punish"
+                }
+              ],
+              "favorable": {
+                "stem": "unfavorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "heading": "9월 기유(己酉)월",
+              "term": "bailu",
+              "index": 7,
+              "stem": "ji",
+              "branch": "you",
+              "gregorianMonth": 9,
+              "elements": {
+                "stem": "earth",
+                "branch": "metal"
+              },
+              "stemTenGod": "zhengYin",
+              "branchTenGods": [
+                {
+                  "stem": "xin",
+                  "qi": "main",
+                  "tenGod": "jieCai"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "month",
+                  "type": "triad"
+                },
+                {
+                  "with": "day",
+                  "type": "sixCombine"
+                },
+                {
+                  "with": "hour",
+                  "type": "triad"
+                },
+                {
+                  "with": "decade",
+                  "type": "punish"
+                }
+              ],
+              "favorable": {
+                "stem": "unfavorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "heading": "10월 경술(庚戌)월",
+              "term": "hanlu",
+              "index": 8,
+              "stem": "geng",
+              "branch": "xu",
+              "gregorianMonth": 10,
+              "elements": {
+                "stem": "metal",
+                "branch": "earth"
+              },
+              "stemTenGod": "biJian",
+              "branchTenGods": [
+                {
+                  "stem": "wu",
+                  "qi": "main",
+                  "tenGod": "pianYin"
+                },
+                {
+                  "stem": "xin",
+                  "qi": "middle",
+                  "tenGod": "jieCai"
+                },
+                {
+                  "stem": "ding",
+                  "qi": "residual",
+                  "tenGod": "zhengGuan"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "year",
+                  "type": "triad"
+                },
+                {
+                  "with": "day",
+                  "type": "clash"
+                },
+                {
+                  "with": "annual",
+                  "type": "punish"
+                },
+                {
+                  "with": "decade",
+                  "type": "stemCombine"
+                }
+              ],
+              "favorable": {
+                "stem": "unfavorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "heading": "11월 신해(辛亥)월",
+              "term": "lidong",
+              "index": 9,
+              "stem": "xin",
+              "branch": "hai",
+              "gregorianMonth": 11,
+              "elements": {
+                "stem": "metal",
+                "branch": "water"
+              },
+              "stemTenGod": "jieCai",
+              "branchTenGods": [
+                {
+                  "stem": "ren",
+                  "qi": "main",
+                  "tenGod": "shiShen"
+                },
+                {
+                  "stem": "jia",
+                  "qi": "middle",
+                  "tenGod": "pianCai"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "month",
+                  "type": "clash"
+                },
+                {
+                  "with": "hour",
+                  "type": "clash"
+                },
+                {
+                  "with": "annual",
+                  "type": "triad"
+                }
+              ],
+              "favorable": {
+                "stem": "unfavorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "heading": "12월 임자(壬子)월",
+              "term": "daxue",
+              "index": 10,
+              "stem": "ren",
+              "branch": "zi",
+              "gregorianMonth": 12,
+              "elements": {
+                "stem": "water",
+                "branch": "water"
+              },
+              "stemTenGod": "shiShen",
+              "branchTenGods": [
+                {
+                  "stem": "gui",
+                  "qi": "main",
+                  "tenGod": "shangGuan"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "year",
+                  "type": "clash"
+                },
+                {
+                  "with": "day",
+                  "type": "triad"
+                },
+                {
+                  "with": "annual",
+                  "type": "stemCombine"
+                }
+              ],
+              "favorable": {
+                "stem": "favorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "heading": "이듬해 1월 계축(癸丑)월",
+              "term": "xiaohan",
+              "index": 11,
+              "stem": "gui",
+              "branch": "chou",
+              "gregorianMonth": 1,
+              "elements": {
+                "stem": "water",
+                "branch": "earth"
+              },
+              "stemTenGod": "shangGuan",
+              "branchTenGods": [
+                {
+                  "stem": "ji",
+                  "qi": "main",
+                  "tenGod": "zhengYin"
+                },
+                {
+                  "stem": "gui",
+                  "qi": "middle",
+                  "tenGod": "shangGuan"
+                },
+                {
+                  "stem": "xin",
+                  "qi": "residual",
+                  "tenGod": "jieCai"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "month",
+                  "type": "triad"
+                },
+                {
+                  "with": "hour",
+                  "type": "triad"
+                },
+                {
+                  "with": "annual",
+                  "type": "clash"
+                },
+                {
+                  "with": "annual",
+                  "type": "punish"
+                },
+                {
+                  "with": "decade",
+                  "type": "triad"
+                }
+              ],
+              "favorable": {
+                "stem": "favorable",
+                "branch": "unfavorable"
+              }
+            }
+          ]
+        },
+        "ziwei": {
+          "soulPalace": {
+            "branch": "zi",
+            "majorStars": [
+              {
+                "star": "pojun",
+                "brightness": "miao"
+              }
+            ]
+          },
+          "year": {
+            "year": 2027,
+            "stem": "ding",
+            "branch": "wei",
+            "soulPalace": {
+              "palace": "health",
+              "majorStars": [
+                {
+                  "star": "tianliang",
+                  "brightness": "wang"
+                }
+              ]
+            },
+            "decadePalace": "property",
+            "mutagens": [
+              {
+                "star": "taiyin",
+                "mutagen": "lu",
+                "palace": "property"
+              },
+              {
+                "star": "tiantong",
+                "mutagen": "quan",
+                "palace": "children"
+              },
+              {
+                "star": "tianji",
+                "mutagen": "ke",
+                "palace": "parents"
+              },
+              {
+                "star": "jumen",
+                "mutagen": "ji",
+                "palace": "friends"
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "annual-ja-01",
+    "tags": ["annual-east", "ja", "annual-east.ja", "sample-report"],
+    "input": {
+      "kind": "annual-east",
+      "locale": "ja",
+      "requestDate": "2026-12-09T08:00:00Z",
+      "request": {
+        "calendar": "solar",
+        "year": 1990,
+        "month": 5,
+        "day": 15,
+        "gender": "male",
+        "location": {
+          "city": "taipei"
+        },
+        "time": {
+          "hour": 10,
+          "minute": 30
+        }
+      },
+      "data": {
+        "engineVersion": "1.0.0",
+        "gender": "male",
+        "hourKnown": true,
+        "pillars": {
+          "year": {
+            "stem": "geng",
+            "branch": "wu",
+            "tenGod": "biJian",
+            "hiddenStems": [
+              {
+                "stem": "ding",
+                "qi": "main",
+                "tenGod": "zhengGuan"
+              },
+              {
+                "stem": "ji",
+                "qi": "middle",
+                "tenGod": "zhengYin"
+              }
+            ]
+          },
+          "month": {
+            "stem": "xin",
+            "branch": "si",
+            "tenGod": "jieCai",
+            "hiddenStems": [
+              {
+                "stem": "bing",
+                "qi": "main",
+                "tenGod": "qiSha"
+              },
+              {
+                "stem": "geng",
+                "qi": "middle",
+                "tenGod": "biJian"
+              },
+              {
+                "stem": "wu",
+                "qi": "residual",
+                "tenGod": "pianYin"
+              }
+            ]
+          },
+          "day": {
+            "stem": "geng",
+            "branch": "chen",
+            "tenGod": null,
+            "hiddenStems": [
+              {
+                "stem": "wu",
+                "qi": "main",
+                "tenGod": "pianYin"
+              },
+              {
+                "stem": "yi",
+                "qi": "middle",
+                "tenGod": "zhengCai"
+              },
+              {
+                "stem": "gui",
+                "qi": "residual",
+                "tenGod": "shangGuan"
+              }
+            ]
+          },
+          "hour": {
+            "stem": "xin",
+            "branch": "si",
+            "tenGod": "jieCai",
+            "hiddenStems": [
+              {
+                "stem": "bing",
+                "qi": "main",
+                "tenGod": "qiSha"
+              },
+              {
+                "stem": "geng",
+                "qi": "middle",
+                "tenGod": "biJian"
+              },
+              {
+                "stem": "wu",
+                "qi": "residual",
+                "tenGod": "pianYin"
+              }
+            ]
+          }
+        },
+        "dayMaster": "geng",
+        "strength": {
+          "verdict": "strong",
+          "supportPercent": 69.4,
+          "elements": [
+            {
+              "element": "wood",
+              "count": 0,
+              "percent": 3.5
+            },
+            {
+              "element": "fire",
+              "count": 3,
+              "percent": 25.9
+            },
+            {
+              "element": "earth",
+              "count": 1,
+              "percent": 13.5
+            },
+            {
+              "element": "metal",
+              "count": 4,
+              "percent": 55.9
+            },
+            {
+              "element": "water",
+              "count": 0,
+              "percent": 1.2
+            }
+          ]
+        },
+        "useful": {
+          "favorable": ["water", "wood", "fire"],
+          "unfavorable": ["earth", "metal"]
+        },
+        "fortune": {
+          "forward": true,
+          "approximate": false,
+          "decades": [
+            {
+              "index": 0,
+              "stem": "ren",
+              "branch": "wu",
+              "tenGod": "shiShen",
+              "startYear": 1997,
+              "endYear": 2006,
+              "startAge": 8,
+              "endAge": 17,
+              "branchTenGod": "zhengGuan",
+              "favorable": {
+                "stem": "favorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "index": 1,
+              "stem": "gui",
+              "branch": "wei",
+              "tenGod": "shangGuan",
+              "startYear": 2007,
+              "endYear": 2016,
+              "startAge": 18,
+              "endAge": 27,
+              "branchTenGod": "zhengYin",
+              "favorable": {
+                "stem": "favorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "index": 2,
+              "stem": "jia",
+              "branch": "shen",
+              "tenGod": "pianCai",
+              "startYear": 2017,
+              "endYear": 2026,
+              "startAge": 28,
+              "endAge": 37,
+              "branchTenGod": "biJian",
+              "favorable": {
+                "stem": "favorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "index": 3,
+              "stem": "yi",
+              "branch": "you",
+              "tenGod": "zhengCai",
+              "startYear": 2027,
+              "endYear": 2036,
+              "startAge": 38,
+              "endAge": 47,
+              "branchTenGod": "jieCai",
+              "favorable": {
+                "stem": "favorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "index": 4,
+              "stem": "bing",
+              "branch": "xu",
+              "tenGod": "qiSha",
+              "startYear": 2037,
+              "endYear": 2046,
+              "startAge": 48,
+              "endAge": 57,
+              "branchTenGod": "pianYin",
+              "favorable": {
+                "stem": "favorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "index": 5,
+              "stem": "ding",
+              "branch": "hai",
+              "tenGod": "zhengGuan",
+              "startYear": 2047,
+              "endYear": 2056,
+              "startAge": 58,
+              "endAge": 67,
+              "branchTenGod": "shiShen",
+              "favorable": {
+                "stem": "favorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "index": 6,
+              "stem": "wu",
+              "branch": "zi",
+              "tenGod": "pianYin",
+              "startYear": 2057,
+              "endYear": 2066,
+              "startAge": 68,
+              "endAge": 77,
+              "branchTenGod": "shangGuan",
+              "favorable": {
+                "stem": "unfavorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "index": 7,
+              "stem": "ji",
+              "branch": "chou",
+              "tenGod": "zhengYin",
+              "startYear": 2067,
+              "endYear": 2076,
+              "startAge": 78,
+              "endAge": 87,
+              "branchTenGod": "zhengYin",
+              "favorable": {
+                "stem": "unfavorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "index": 8,
+              "stem": "geng",
+              "branch": "yin",
+              "tenGod": "biJian",
+              "startYear": 2077,
+              "endYear": 2086,
+              "startAge": 88,
+              "endAge": 97,
+              "branchTenGod": "pianCai",
+              "favorable": {
+                "stem": "unfavorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "index": 9,
+              "stem": "xin",
+              "branch": "mao",
+              "tenGod": "jieCai",
+              "startYear": 2087,
+              "endYear": 2096,
+              "startAge": 98,
+              "endAge": 107,
+              "branchTenGod": "zhengCai",
+              "favorable": {
+                "stem": "unfavorable",
+                "branch": "favorable"
+              }
+            }
+          ]
+        },
+        "currentYear": {
+          "year": 2027,
+          "stem": "ding",
+          "branch": "wei",
+          "tenGod": "zhengGuan",
+          "decadeIndex": 3
+        },
+        "shensha": [],
+        "annual": {
+          "startYear": 2027,
+          "years": [
+            {
+              "year": 2027,
+              "stem": "ding",
+              "branch": "wei",
+              "elements": {
+                "stem": "fire",
+                "branch": "earth"
+              },
+              "stemTenGod": "zhengGuan",
+              "branchTenGods": [
+                {
+                  "stem": "ji",
+                  "qi": "main",
+                  "tenGod": "zhengYin"
+                },
+                {
+                  "stem": "ding",
+                  "qi": "middle",
+                  "tenGod": "zhengGuan"
+                },
+                {
+                  "stem": "yi",
+                  "qi": "residual",
+                  "tenGod": "zhengCai"
+                }
+              ],
+              "decadeIndex": 3,
+              "decade": {
+                "stem": "yi",
+                "branch": "you"
+              },
+              "decadeStart": true,
+              "relations": [
+                {
+                  "with": "year",
+                  "type": "sixCombine"
+                }
+              ],
+              "taiSui": null,
+              "favorable": {
+                "stem": "favorable",
+                "branch": "unfavorable"
+              }
+            }
+          ],
+          "approximate": false
+        },
+        "reportYear": 2027,
+        "months": {
+          "year": 2027,
+          "approximate": false,
+          "months": [
+            {
+              "heading": "2月 壬寅月",
+              "term": "lichun",
+              "index": 0,
+              "stem": "ren",
+              "branch": "yin",
+              "gregorianMonth": 2,
+              "elements": {
+                "stem": "water",
+                "branch": "wood"
+              },
+              "stemTenGod": "shiShen",
+              "branchTenGods": [
+                {
+                  "stem": "jia",
+                  "qi": "main",
+                  "tenGod": "pianCai"
+                },
+                {
+                  "stem": "bing",
+                  "qi": "middle",
+                  "tenGod": "qiSha"
+                },
+                {
+                  "stem": "wu",
+                  "qi": "residual",
+                  "tenGod": "pianYin"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "year",
+                  "type": "triad"
+                },
+                {
+                  "with": "month",
+                  "type": "punish"
+                },
+                {
+                  "with": "hour",
+                  "type": "punish"
+                },
+                {
+                  "with": "annual",
+                  "type": "stemCombine"
+                }
+              ],
+              "favorable": {
+                "stem": "favorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "heading": "3月 癸卯月",
+              "term": "jingzhe",
+              "index": 1,
+              "stem": "gui",
+              "branch": "mao",
+              "gregorianMonth": 3,
+              "elements": {
+                "stem": "water",
+                "branch": "wood"
+              },
+              "stemTenGod": "shangGuan",
+              "branchTenGods": [
+                {
+                  "stem": "yi",
+                  "qi": "main",
+                  "tenGod": "zhengCai"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "annual",
+                  "type": "triad"
+                },
+                {
+                  "with": "decade",
+                  "type": "clash"
+                }
+              ],
+              "favorable": {
+                "stem": "favorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "heading": "4月 甲辰月",
+              "term": "qingming",
+              "index": 2,
+              "stem": "jia",
+              "branch": "chen",
+              "gregorianMonth": 4,
+              "elements": {
+                "stem": "wood",
+                "branch": "earth"
+              },
+              "stemTenGod": "pianCai",
+              "branchTenGods": [
+                {
+                  "stem": "wu",
+                  "qi": "main",
+                  "tenGod": "pianYin"
+                },
+                {
+                  "stem": "yi",
+                  "qi": "middle",
+                  "tenGod": "zhengCai"
+                },
+                {
+                  "stem": "gui",
+                  "qi": "residual",
+                  "tenGod": "shangGuan"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "day",
+                  "type": "punish"
+                },
+                {
+                  "with": "decade",
+                  "type": "sixCombine"
+                }
+              ],
+              "favorable": {
+                "stem": "favorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "heading": "5月 乙巳月",
+              "term": "lixia",
+              "index": 3,
+              "stem": "yi",
+              "branch": "si",
+              "gregorianMonth": 5,
+              "elements": {
+                "stem": "wood",
+                "branch": "fire"
+              },
+              "stemTenGod": "zhengCai",
+              "branchTenGods": [
+                {
+                  "stem": "bing",
+                  "qi": "main",
+                  "tenGod": "qiSha"
+                },
+                {
+                  "stem": "geng",
+                  "qi": "middle",
+                  "tenGod": "biJian"
+                },
+                {
+                  "stem": "wu",
+                  "qi": "residual",
+                  "tenGod": "pianYin"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "year",
+                  "type": "stemCombine"
+                },
+                {
+                  "with": "day",
+                  "type": "stemCombine"
+                },
+                {
+                  "with": "decade",
+                  "type": "triad"
+                }
+              ],
+              "favorable": {
+                "stem": "favorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "heading": "6月 丙午月",
+              "term": "mangzhong",
+              "index": 4,
+              "stem": "bing",
+              "branch": "wu",
+              "gregorianMonth": 6,
+              "elements": {
+                "stem": "fire",
+                "branch": "fire"
+              },
+              "stemTenGod": "qiSha",
+              "branchTenGods": [
+                {
+                  "stem": "ding",
+                  "qi": "main",
+                  "tenGod": "zhengGuan"
+                },
+                {
+                  "stem": "ji",
+                  "qi": "middle",
+                  "tenGod": "zhengYin"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "year",
+                  "type": "punish"
+                },
+                {
+                  "with": "month",
+                  "type": "stemCombine"
+                },
+                {
+                  "with": "hour",
+                  "type": "stemCombine"
+                },
+                {
+                  "with": "annual",
+                  "type": "sixCombine"
+                }
+              ],
+              "favorable": {
+                "stem": "favorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "heading": "7月 丁未月",
+              "term": "xiaoshu",
+              "index": 5,
+              "stem": "ding",
+              "branch": "wei",
+              "gregorianMonth": 7,
+              "elements": {
+                "stem": "fire",
+                "branch": "earth"
+              },
+              "stemTenGod": "zhengGuan",
+              "branchTenGods": [
+                {
+                  "stem": "ji",
+                  "qi": "main",
+                  "tenGod": "zhengYin"
+                },
+                {
+                  "stem": "ding",
+                  "qi": "middle",
+                  "tenGod": "zhengGuan"
+                },
+                {
+                  "stem": "yi",
+                  "qi": "residual",
+                  "tenGod": "zhengCai"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "year",
+                  "type": "sixCombine"
+                },
+                {
+                  "with": "annual",
+                  "type": "sameBranch"
+                }
+              ],
+              "favorable": {
+                "stem": "favorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "heading": "8月 戊申月",
+              "term": "liqiu",
+              "index": 6,
+              "stem": "wu",
+              "branch": "shen",
+              "gregorianMonth": 8,
+              "elements": {
+                "stem": "earth",
+                "branch": "metal"
+              },
+              "stemTenGod": "pianYin",
+              "branchTenGods": [
+                {
+                  "stem": "geng",
+                  "qi": "main",
+                  "tenGod": "biJian"
+                },
+                {
+                  "stem": "ren",
+                  "qi": "middle",
+                  "tenGod": "shiShen"
+                },
+                {
+                  "stem": "wu",
+                  "qi": "residual",
+                  "tenGod": "pianYin"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "month",
+                  "type": "sixCombine"
+                },
+                {
+                  "with": "month",
+                  "type": "punish"
+                },
+                {
+                  "with": "day",
+                  "type": "triad"
+                },
+                {
+                  "with": "hour",
+                  "type": "sixCombine"
+                },
+                {
+                  "with": "hour",
+                  "type": "punish"
+                }
+              ],
+              "favorable": {
+                "stem": "unfavorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "heading": "9月 己酉月",
+              "term": "bailu",
+              "index": 7,
+              "stem": "ji",
+              "branch": "you",
+              "gregorianMonth": 9,
+              "elements": {
+                "stem": "earth",
+                "branch": "metal"
+              },
+              "stemTenGod": "zhengYin",
+              "branchTenGods": [
+                {
+                  "stem": "xin",
+                  "qi": "main",
+                  "tenGod": "jieCai"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "month",
+                  "type": "triad"
+                },
+                {
+                  "with": "day",
+                  "type": "sixCombine"
+                },
+                {
+                  "with": "hour",
+                  "type": "triad"
+                },
+                {
+                  "with": "decade",
+                  "type": "punish"
+                }
+              ],
+              "favorable": {
+                "stem": "unfavorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "heading": "10月 庚戌月",
+              "term": "hanlu",
+              "index": 8,
+              "stem": "geng",
+              "branch": "xu",
+              "gregorianMonth": 10,
+              "elements": {
+                "stem": "metal",
+                "branch": "earth"
+              },
+              "stemTenGod": "biJian",
+              "branchTenGods": [
+                {
+                  "stem": "wu",
+                  "qi": "main",
+                  "tenGod": "pianYin"
+                },
+                {
+                  "stem": "xin",
+                  "qi": "middle",
+                  "tenGod": "jieCai"
+                },
+                {
+                  "stem": "ding",
+                  "qi": "residual",
+                  "tenGod": "zhengGuan"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "year",
+                  "type": "triad"
+                },
+                {
+                  "with": "day",
+                  "type": "clash"
+                },
+                {
+                  "with": "annual",
+                  "type": "punish"
+                },
+                {
+                  "with": "decade",
+                  "type": "stemCombine"
+                }
+              ],
+              "favorable": {
+                "stem": "unfavorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "heading": "11月 辛亥月",
+              "term": "lidong",
+              "index": 9,
+              "stem": "xin",
+              "branch": "hai",
+              "gregorianMonth": 11,
+              "elements": {
+                "stem": "metal",
+                "branch": "water"
+              },
+              "stemTenGod": "jieCai",
+              "branchTenGods": [
+                {
+                  "stem": "ren",
+                  "qi": "main",
+                  "tenGod": "shiShen"
+                },
+                {
+                  "stem": "jia",
+                  "qi": "middle",
+                  "tenGod": "pianCai"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "month",
+                  "type": "clash"
+                },
+                {
+                  "with": "hour",
+                  "type": "clash"
+                },
+                {
+                  "with": "annual",
+                  "type": "triad"
+                }
+              ],
+              "favorable": {
+                "stem": "unfavorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "heading": "12月 壬子月",
+              "term": "daxue",
+              "index": 10,
+              "stem": "ren",
+              "branch": "zi",
+              "gregorianMonth": 12,
+              "elements": {
+                "stem": "water",
+                "branch": "water"
+              },
+              "stemTenGod": "shiShen",
+              "branchTenGods": [
+                {
+                  "stem": "gui",
+                  "qi": "main",
+                  "tenGod": "shangGuan"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "year",
+                  "type": "clash"
+                },
+                {
+                  "with": "day",
+                  "type": "triad"
+                },
+                {
+                  "with": "annual",
+                  "type": "stemCombine"
+                }
+              ],
+              "favorable": {
+                "stem": "favorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "heading": "翌年1月 癸丑月",
+              "term": "xiaohan",
+              "index": 11,
+              "stem": "gui",
+              "branch": "chou",
+              "gregorianMonth": 1,
+              "elements": {
+                "stem": "water",
+                "branch": "earth"
+              },
+              "stemTenGod": "shangGuan",
+              "branchTenGods": [
+                {
+                  "stem": "ji",
+                  "qi": "main",
+                  "tenGod": "zhengYin"
+                },
+                {
+                  "stem": "gui",
+                  "qi": "middle",
+                  "tenGod": "shangGuan"
+                },
+                {
+                  "stem": "xin",
+                  "qi": "residual",
+                  "tenGod": "jieCai"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "month",
+                  "type": "triad"
+                },
+                {
+                  "with": "hour",
+                  "type": "triad"
+                },
+                {
+                  "with": "annual",
+                  "type": "clash"
+                },
+                {
+                  "with": "annual",
+                  "type": "punish"
+                },
+                {
+                  "with": "decade",
+                  "type": "triad"
+                }
+              ],
+              "favorable": {
+                "stem": "favorable",
+                "branch": "unfavorable"
+              }
+            }
+          ]
+        },
+        "ziwei": {
+          "soulPalace": {
+            "branch": "zi",
+            "majorStars": [
+              {
+                "star": "pojun",
+                "brightness": "miao"
+              }
+            ]
+          },
+          "year": {
+            "year": 2027,
+            "stem": "ding",
+            "branch": "wei",
+            "soulPalace": {
+              "palace": "health",
+              "majorStars": [
+                {
+                  "star": "tianliang",
+                  "brightness": "wang"
+                }
+              ]
+            },
+            "decadePalace": "property",
+            "mutagens": [
+              {
+                "star": "taiyin",
+                "mutagen": "lu",
+                "palace": "property"
+              },
+              {
+                "star": "tiantong",
+                "mutagen": "quan",
+                "palace": "children"
+              },
+              {
+                "star": "tianji",
+                "mutagen": "ke",
+                "palace": "parents"
+              },
+              {
+                "star": "jumen",
+                "mutagen": "ji",
+                "palace": "friends"
+              }
+            ]
+          }
+        },
+        "twelveStages": {
+          "year": "muYu",
+          "month": "changSheng",
+          "day": "yang",
+          "hour": "changSheng"
+        },
+        "decadeTwelveStages": [
+          {
+            "index": 0,
+            "twelveStage": "muYu"
+          },
+          {
+            "index": 1,
+            "twelveStage": "guanDai"
+          },
+          {
+            "index": 2,
+            "twelveStage": "jianLu"
+          },
+          {
+            "index": 3,
+            "twelveStage": "diWang"
+          },
+          {
+            "index": 4,
+            "twelveStage": "shuai"
+          },
+          {
+            "index": 5,
+            "twelveStage": "bing"
+          },
+          {
+            "index": 6,
+            "twelveStage": "si"
+          },
+          {
+            "index": 7,
+            "twelveStage": "mu"
+          },
+          {
+            "index": 8,
+            "twelveStage": "jue"
+          },
+          {
+            "index": 9,
+            "twelveStage": "tai"
+          }
+        ],
+        "tenchusatsu": {
+          "branches": ["shen", "you"],
+          "pillars": [],
+          "years": []
+        }
+      }
+    }
+  },
+  {
+    "id": "annual-en-01",
+    "tags": ["annual-east", "en", "annual-east.en", "sample-report"],
+    "input": {
+      "kind": "annual-east",
+      "locale": "en",
+      "requestDate": "2026-12-09T08:00:00Z",
+      "request": {
+        "calendar": "solar",
+        "year": 1990,
+        "month": 5,
+        "day": 15,
+        "gender": "male",
+        "location": {
+          "city": "taipei"
+        },
+        "time": {
+          "hour": 10,
+          "minute": 30
+        }
+      },
+      "data": {
+        "engineVersion": "1.0.0",
+        "gender": "male",
+        "hourKnown": true,
+        "pillars": {
+          "year": {
+            "stem": "geng",
+            "branch": "wu",
+            "tenGod": "biJian",
+            "hiddenStems": [
+              {
+                "stem": "ding",
+                "qi": "main",
+                "tenGod": "zhengGuan"
+              },
+              {
+                "stem": "ji",
+                "qi": "middle",
+                "tenGod": "zhengYin"
+              }
+            ]
+          },
+          "month": {
+            "stem": "xin",
+            "branch": "si",
+            "tenGod": "jieCai",
+            "hiddenStems": [
+              {
+                "stem": "bing",
+                "qi": "main",
+                "tenGod": "qiSha"
+              },
+              {
+                "stem": "geng",
+                "qi": "middle",
+                "tenGod": "biJian"
+              },
+              {
+                "stem": "wu",
+                "qi": "residual",
+                "tenGod": "pianYin"
+              }
+            ]
+          },
+          "day": {
+            "stem": "geng",
+            "branch": "chen",
+            "tenGod": null,
+            "hiddenStems": [
+              {
+                "stem": "wu",
+                "qi": "main",
+                "tenGod": "pianYin"
+              },
+              {
+                "stem": "yi",
+                "qi": "middle",
+                "tenGod": "zhengCai"
+              },
+              {
+                "stem": "gui",
+                "qi": "residual",
+                "tenGod": "shangGuan"
+              }
+            ]
+          },
+          "hour": {
+            "stem": "xin",
+            "branch": "si",
+            "tenGod": "jieCai",
+            "hiddenStems": [
+              {
+                "stem": "bing",
+                "qi": "main",
+                "tenGod": "qiSha"
+              },
+              {
+                "stem": "geng",
+                "qi": "middle",
+                "tenGod": "biJian"
+              },
+              {
+                "stem": "wu",
+                "qi": "residual",
+                "tenGod": "pianYin"
+              }
+            ]
+          }
+        },
+        "dayMaster": "geng",
+        "strength": {
+          "verdict": "strong",
+          "supportPercent": 69.4,
+          "elements": [
+            {
+              "element": "wood",
+              "count": 0,
+              "percent": 3.5
+            },
+            {
+              "element": "fire",
+              "count": 3,
+              "percent": 25.9
+            },
+            {
+              "element": "earth",
+              "count": 1,
+              "percent": 13.5
+            },
+            {
+              "element": "metal",
+              "count": 4,
+              "percent": 55.9
+            },
+            {
+              "element": "water",
+              "count": 0,
+              "percent": 1.2
+            }
+          ]
+        },
+        "useful": {
+          "favorable": ["water", "wood", "fire"],
+          "unfavorable": ["earth", "metal"]
+        },
+        "fortune": {
+          "forward": true,
+          "approximate": false,
+          "decades": [
+            {
+              "index": 0,
+              "stem": "ren",
+              "branch": "wu",
+              "tenGod": "shiShen",
+              "startYear": 1997,
+              "endYear": 2006,
+              "startAge": 8,
+              "endAge": 17,
+              "branchTenGod": "zhengGuan",
+              "favorable": {
+                "stem": "favorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "index": 1,
+              "stem": "gui",
+              "branch": "wei",
+              "tenGod": "shangGuan",
+              "startYear": 2007,
+              "endYear": 2016,
+              "startAge": 18,
+              "endAge": 27,
+              "branchTenGod": "zhengYin",
+              "favorable": {
+                "stem": "favorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "index": 2,
+              "stem": "jia",
+              "branch": "shen",
+              "tenGod": "pianCai",
+              "startYear": 2017,
+              "endYear": 2026,
+              "startAge": 28,
+              "endAge": 37,
+              "branchTenGod": "biJian",
+              "favorable": {
+                "stem": "favorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "index": 3,
+              "stem": "yi",
+              "branch": "you",
+              "tenGod": "zhengCai",
+              "startYear": 2027,
+              "endYear": 2036,
+              "startAge": 38,
+              "endAge": 47,
+              "branchTenGod": "jieCai",
+              "favorable": {
+                "stem": "favorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "index": 4,
+              "stem": "bing",
+              "branch": "xu",
+              "tenGod": "qiSha",
+              "startYear": 2037,
+              "endYear": 2046,
+              "startAge": 48,
+              "endAge": 57,
+              "branchTenGod": "pianYin",
+              "favorable": {
+                "stem": "favorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "index": 5,
+              "stem": "ding",
+              "branch": "hai",
+              "tenGod": "zhengGuan",
+              "startYear": 2047,
+              "endYear": 2056,
+              "startAge": 58,
+              "endAge": 67,
+              "branchTenGod": "shiShen",
+              "favorable": {
+                "stem": "favorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "index": 6,
+              "stem": "wu",
+              "branch": "zi",
+              "tenGod": "pianYin",
+              "startYear": 2057,
+              "endYear": 2066,
+              "startAge": 68,
+              "endAge": 77,
+              "branchTenGod": "shangGuan",
+              "favorable": {
+                "stem": "unfavorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "index": 7,
+              "stem": "ji",
+              "branch": "chou",
+              "tenGod": "zhengYin",
+              "startYear": 2067,
+              "endYear": 2076,
+              "startAge": 78,
+              "endAge": 87,
+              "branchTenGod": "zhengYin",
+              "favorable": {
+                "stem": "unfavorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "index": 8,
+              "stem": "geng",
+              "branch": "yin",
+              "tenGod": "biJian",
+              "startYear": 2077,
+              "endYear": 2086,
+              "startAge": 88,
+              "endAge": 97,
+              "branchTenGod": "pianCai",
+              "favorable": {
+                "stem": "unfavorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "index": 9,
+              "stem": "xin",
+              "branch": "mao",
+              "tenGod": "jieCai",
+              "startYear": 2087,
+              "endYear": 2096,
+              "startAge": 98,
+              "endAge": 107,
+              "branchTenGod": "zhengCai",
+              "favorable": {
+                "stem": "unfavorable",
+                "branch": "favorable"
+              }
+            }
+          ]
+        },
+        "currentYear": {
+          "year": 2027,
+          "stem": "ding",
+          "branch": "wei",
+          "tenGod": "zhengGuan",
+          "decadeIndex": 3
+        },
+        "shensha": [],
+        "annual": {
+          "startYear": 2027,
+          "years": [
+            {
+              "year": 2027,
+              "stem": "ding",
+              "branch": "wei",
+              "elements": {
+                "stem": "fire",
+                "branch": "earth"
+              },
+              "stemTenGod": "zhengGuan",
+              "branchTenGods": [
+                {
+                  "stem": "ji",
+                  "qi": "main",
+                  "tenGod": "zhengYin"
+                },
+                {
+                  "stem": "ding",
+                  "qi": "middle",
+                  "tenGod": "zhengGuan"
+                },
+                {
+                  "stem": "yi",
+                  "qi": "residual",
+                  "tenGod": "zhengCai"
+                }
+              ],
+              "decadeIndex": 3,
+              "decade": {
+                "stem": "yi",
+                "branch": "you"
+              },
+              "decadeStart": true,
+              "relations": [
+                {
+                  "with": "year",
+                  "type": "sixCombine"
+                }
+              ],
+              "taiSui": null,
+              "favorable": {
+                "stem": "favorable",
+                "branch": "unfavorable"
+              }
+            }
+          ],
+          "approximate": false
+        },
+        "reportYear": 2027,
+        "months": {
+          "year": 2027,
+          "approximate": false,
+          "months": [
+            {
+              "heading": "February · 壬寅 Ren Yin month",
+              "term": "lichun",
+              "index": 0,
+              "stem": "ren",
+              "branch": "yin",
+              "gregorianMonth": 2,
+              "elements": {
+                "stem": "water",
+                "branch": "wood"
+              },
+              "stemTenGod": "shiShen",
+              "branchTenGods": [
+                {
+                  "stem": "jia",
+                  "qi": "main",
+                  "tenGod": "pianCai"
+                },
+                {
+                  "stem": "bing",
+                  "qi": "middle",
+                  "tenGod": "qiSha"
+                },
+                {
+                  "stem": "wu",
+                  "qi": "residual",
+                  "tenGod": "pianYin"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "year",
+                  "type": "triad"
+                },
+                {
+                  "with": "month",
+                  "type": "punish"
+                },
+                {
+                  "with": "hour",
+                  "type": "punish"
+                },
+                {
+                  "with": "annual",
+                  "type": "stemCombine"
+                }
+              ],
+              "favorable": {
+                "stem": "favorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "heading": "March · 癸卯 Gui Mao month",
+              "term": "jingzhe",
+              "index": 1,
+              "stem": "gui",
+              "branch": "mao",
+              "gregorianMonth": 3,
+              "elements": {
+                "stem": "water",
+                "branch": "wood"
+              },
+              "stemTenGod": "shangGuan",
+              "branchTenGods": [
+                {
+                  "stem": "yi",
+                  "qi": "main",
+                  "tenGod": "zhengCai"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "annual",
+                  "type": "triad"
+                },
+                {
+                  "with": "decade",
+                  "type": "clash"
+                }
+              ],
+              "favorable": {
+                "stem": "favorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "heading": "April · 甲辰 Jia Chen month",
+              "term": "qingming",
+              "index": 2,
+              "stem": "jia",
+              "branch": "chen",
+              "gregorianMonth": 4,
+              "elements": {
+                "stem": "wood",
+                "branch": "earth"
+              },
+              "stemTenGod": "pianCai",
+              "branchTenGods": [
+                {
+                  "stem": "wu",
+                  "qi": "main",
+                  "tenGod": "pianYin"
+                },
+                {
+                  "stem": "yi",
+                  "qi": "middle",
+                  "tenGod": "zhengCai"
+                },
+                {
+                  "stem": "gui",
+                  "qi": "residual",
+                  "tenGod": "shangGuan"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "day",
+                  "type": "punish"
+                },
+                {
+                  "with": "decade",
+                  "type": "sixCombine"
+                }
+              ],
+              "favorable": {
+                "stem": "favorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "heading": "May · 乙巳 Yi Si month",
+              "term": "lixia",
+              "index": 3,
+              "stem": "yi",
+              "branch": "si",
+              "gregorianMonth": 5,
+              "elements": {
+                "stem": "wood",
+                "branch": "fire"
+              },
+              "stemTenGod": "zhengCai",
+              "branchTenGods": [
+                {
+                  "stem": "bing",
+                  "qi": "main",
+                  "tenGod": "qiSha"
+                },
+                {
+                  "stem": "geng",
+                  "qi": "middle",
+                  "tenGod": "biJian"
+                },
+                {
+                  "stem": "wu",
+                  "qi": "residual",
+                  "tenGod": "pianYin"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "year",
+                  "type": "stemCombine"
+                },
+                {
+                  "with": "day",
+                  "type": "stemCombine"
+                },
+                {
+                  "with": "decade",
+                  "type": "triad"
+                }
+              ],
+              "favorable": {
+                "stem": "favorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "heading": "June · 丙午 Bing Wu month",
+              "term": "mangzhong",
+              "index": 4,
+              "stem": "bing",
+              "branch": "wu",
+              "gregorianMonth": 6,
+              "elements": {
+                "stem": "fire",
+                "branch": "fire"
+              },
+              "stemTenGod": "qiSha",
+              "branchTenGods": [
+                {
+                  "stem": "ding",
+                  "qi": "main",
+                  "tenGod": "zhengGuan"
+                },
+                {
+                  "stem": "ji",
+                  "qi": "middle",
+                  "tenGod": "zhengYin"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "year",
+                  "type": "punish"
+                },
+                {
+                  "with": "month",
+                  "type": "stemCombine"
+                },
+                {
+                  "with": "hour",
+                  "type": "stemCombine"
+                },
+                {
+                  "with": "annual",
+                  "type": "sixCombine"
+                }
+              ],
+              "favorable": {
+                "stem": "favorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "heading": "July · 丁未 Ding Wei month",
+              "term": "xiaoshu",
+              "index": 5,
+              "stem": "ding",
+              "branch": "wei",
+              "gregorianMonth": 7,
+              "elements": {
+                "stem": "fire",
+                "branch": "earth"
+              },
+              "stemTenGod": "zhengGuan",
+              "branchTenGods": [
+                {
+                  "stem": "ji",
+                  "qi": "main",
+                  "tenGod": "zhengYin"
+                },
+                {
+                  "stem": "ding",
+                  "qi": "middle",
+                  "tenGod": "zhengGuan"
+                },
+                {
+                  "stem": "yi",
+                  "qi": "residual",
+                  "tenGod": "zhengCai"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "year",
+                  "type": "sixCombine"
+                },
+                {
+                  "with": "annual",
+                  "type": "sameBranch"
+                }
+              ],
+              "favorable": {
+                "stem": "favorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "heading": "August · 戊申 Wu Shen month",
+              "term": "liqiu",
+              "index": 6,
+              "stem": "wu",
+              "branch": "shen",
+              "gregorianMonth": 8,
+              "elements": {
+                "stem": "earth",
+                "branch": "metal"
+              },
+              "stemTenGod": "pianYin",
+              "branchTenGods": [
+                {
+                  "stem": "geng",
+                  "qi": "main",
+                  "tenGod": "biJian"
+                },
+                {
+                  "stem": "ren",
+                  "qi": "middle",
+                  "tenGod": "shiShen"
+                },
+                {
+                  "stem": "wu",
+                  "qi": "residual",
+                  "tenGod": "pianYin"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "month",
+                  "type": "sixCombine"
+                },
+                {
+                  "with": "month",
+                  "type": "punish"
+                },
+                {
+                  "with": "day",
+                  "type": "triad"
+                },
+                {
+                  "with": "hour",
+                  "type": "sixCombine"
+                },
+                {
+                  "with": "hour",
+                  "type": "punish"
+                }
+              ],
+              "favorable": {
+                "stem": "unfavorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "heading": "September · 己酉 Ji You month",
+              "term": "bailu",
+              "index": 7,
+              "stem": "ji",
+              "branch": "you",
+              "gregorianMonth": 9,
+              "elements": {
+                "stem": "earth",
+                "branch": "metal"
+              },
+              "stemTenGod": "zhengYin",
+              "branchTenGods": [
+                {
+                  "stem": "xin",
+                  "qi": "main",
+                  "tenGod": "jieCai"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "month",
+                  "type": "triad"
+                },
+                {
+                  "with": "day",
+                  "type": "sixCombine"
+                },
+                {
+                  "with": "hour",
+                  "type": "triad"
+                },
+                {
+                  "with": "decade",
+                  "type": "punish"
+                }
+              ],
+              "favorable": {
+                "stem": "unfavorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "heading": "October · 庚戌 Geng Xu month",
+              "term": "hanlu",
+              "index": 8,
+              "stem": "geng",
+              "branch": "xu",
+              "gregorianMonth": 10,
+              "elements": {
+                "stem": "metal",
+                "branch": "earth"
+              },
+              "stemTenGod": "biJian",
+              "branchTenGods": [
+                {
+                  "stem": "wu",
+                  "qi": "main",
+                  "tenGod": "pianYin"
+                },
+                {
+                  "stem": "xin",
+                  "qi": "middle",
+                  "tenGod": "jieCai"
+                },
+                {
+                  "stem": "ding",
+                  "qi": "residual",
+                  "tenGod": "zhengGuan"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "year",
+                  "type": "triad"
+                },
+                {
+                  "with": "day",
+                  "type": "clash"
+                },
+                {
+                  "with": "annual",
+                  "type": "punish"
+                },
+                {
+                  "with": "decade",
+                  "type": "stemCombine"
+                }
+              ],
+              "favorable": {
+                "stem": "unfavorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "heading": "November · 辛亥 Xin Hai month",
+              "term": "lidong",
+              "index": 9,
+              "stem": "xin",
+              "branch": "hai",
+              "gregorianMonth": 11,
+              "elements": {
+                "stem": "metal",
+                "branch": "water"
+              },
+              "stemTenGod": "jieCai",
+              "branchTenGods": [
+                {
+                  "stem": "ren",
+                  "qi": "main",
+                  "tenGod": "shiShen"
+                },
+                {
+                  "stem": "jia",
+                  "qi": "middle",
+                  "tenGod": "pianCai"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "month",
+                  "type": "clash"
+                },
+                {
+                  "with": "hour",
+                  "type": "clash"
+                },
+                {
+                  "with": "annual",
+                  "type": "triad"
+                }
+              ],
+              "favorable": {
+                "stem": "unfavorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "heading": "December · 壬子 Ren Zi month",
+              "term": "daxue",
+              "index": 10,
+              "stem": "ren",
+              "branch": "zi",
+              "gregorianMonth": 12,
+              "elements": {
+                "stem": "water",
+                "branch": "water"
+              },
+              "stemTenGod": "shiShen",
+              "branchTenGods": [
+                {
+                  "stem": "gui",
+                  "qi": "main",
+                  "tenGod": "shangGuan"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "year",
+                  "type": "clash"
+                },
+                {
+                  "with": "day",
+                  "type": "triad"
+                },
+                {
+                  "with": "annual",
+                  "type": "stemCombine"
+                }
+              ],
+              "favorable": {
+                "stem": "favorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "heading": "January (following year) · 癸丑 Gui Chou month",
+              "term": "xiaohan",
+              "index": 11,
+              "stem": "gui",
+              "branch": "chou",
+              "gregorianMonth": 1,
+              "elements": {
+                "stem": "water",
+                "branch": "earth"
+              },
+              "stemTenGod": "shangGuan",
+              "branchTenGods": [
+                {
+                  "stem": "ji",
+                  "qi": "main",
+                  "tenGod": "zhengYin"
+                },
+                {
+                  "stem": "gui",
+                  "qi": "middle",
+                  "tenGod": "shangGuan"
+                },
+                {
+                  "stem": "xin",
+                  "qi": "residual",
+                  "tenGod": "jieCai"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "month",
+                  "type": "triad"
+                },
+                {
+                  "with": "hour",
+                  "type": "triad"
+                },
+                {
+                  "with": "annual",
+                  "type": "clash"
+                },
+                {
+                  "with": "annual",
+                  "type": "punish"
+                },
+                {
+                  "with": "decade",
+                  "type": "triad"
+                }
+              ],
+              "favorable": {
+                "stem": "favorable",
+                "branch": "unfavorable"
+              }
+            }
+          ]
+        },
+        "ziwei": {
+          "soulPalace": {
+            "branch": "zi",
+            "majorStars": [
+              {
+                "star": "pojun",
+                "brightness": "miao"
+              }
+            ]
+          },
+          "year": {
+            "year": 2027,
+            "stem": "ding",
+            "branch": "wei",
+            "soulPalace": {
+              "palace": "health",
+              "majorStars": [
+                {
+                  "star": "tianliang",
+                  "brightness": "wang"
+                }
+              ]
+            },
+            "decadePalace": "property",
+            "mutagens": [
+              {
+                "star": "taiyin",
+                "mutagen": "lu",
+                "palace": "property"
+              },
+              {
+                "star": "tiantong",
+                "mutagen": "quan",
+                "palace": "children"
+              },
+              {
+                "star": "tianji",
+                "mutagen": "ke",
+                "palace": "parents"
+              },
+              {
+                "star": "jumen",
+                "mutagen": "ji",
+                "palace": "friends"
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "annual-hant-02",
+    "tags": ["annual-east", "zh-Hant", "annual-east.zh-Hant", "no-hour"],
+    "input": {
+      "kind": "annual-east",
+      "locale": "zh-Hant",
+      "requestDate": "2026-12-09T08:00:00Z",
+      "request": {
+        "calendar": "solar",
+        "year": 1990,
+        "month": 5,
+        "day": 15,
+        "gender": "male",
+        "location": {
+          "city": "taipei"
+        },
+        "time": null
+      },
+      "data": {
+        "engineVersion": "1.0.0",
+        "gender": "male",
+        "hourKnown": false,
+        "pillars": {
+          "year": {
+            "stem": "geng",
+            "branch": "wu",
+            "tenGod": "biJian",
+            "hiddenStems": [
+              {
+                "stem": "ding",
+                "qi": "main",
+                "tenGod": "zhengGuan"
+              },
+              {
+                "stem": "ji",
+                "qi": "middle",
+                "tenGod": "zhengYin"
+              }
+            ]
+          },
+          "month": {
+            "stem": "xin",
+            "branch": "si",
+            "tenGod": "jieCai",
+            "hiddenStems": [
+              {
+                "stem": "bing",
+                "qi": "main",
+                "tenGod": "qiSha"
+              },
+              {
+                "stem": "geng",
+                "qi": "middle",
+                "tenGod": "biJian"
+              },
+              {
+                "stem": "wu",
+                "qi": "residual",
+                "tenGod": "pianYin"
+              }
+            ]
+          },
+          "day": {
+            "stem": "geng",
+            "branch": "chen",
+            "tenGod": null,
+            "hiddenStems": [
+              {
+                "stem": "wu",
+                "qi": "main",
+                "tenGod": "pianYin"
+              },
+              {
+                "stem": "yi",
+                "qi": "middle",
+                "tenGod": "zhengCai"
+              },
+              {
+                "stem": "gui",
+                "qi": "residual",
+                "tenGod": "shangGuan"
+              }
+            ]
+          },
+          "hour": null
+        },
+        "dayMaster": "geng",
+        "strength": {
+          "verdict": "strong",
+          "supportPercent": 69.2,
+          "elements": [
+            {
+              "element": "wood",
+              "count": 0,
+              "percent": 4.6
+            },
+            {
+              "element": "fire",
+              "count": 2,
+              "percent": 24.6
+            },
+            {
+              "element": "earth",
+              "count": 1,
+              "percent": 16.2
+            },
+            {
+              "element": "metal",
+              "count": 3,
+              "percent": 53.1
+            },
+            {
+              "element": "water",
+              "count": 0,
+              "percent": 1.5
+            }
+          ]
+        },
+        "useful": {
+          "favorable": ["water", "wood", "fire"],
+          "unfavorable": ["earth", "metal"]
+        },
+        "fortune": {
+          "forward": true,
+          "approximate": true,
+          "decades": [
+            {
+              "index": 0,
+              "stem": "ren",
+              "branch": "wu",
+              "tenGod": "shiShen",
+              "startYear": 1997,
+              "endYear": 2006,
+              "startAge": 8,
+              "endAge": 17,
+              "branchTenGod": "zhengGuan",
+              "favorable": {
+                "stem": "favorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "index": 1,
+              "stem": "gui",
+              "branch": "wei",
+              "tenGod": "shangGuan",
+              "startYear": 2007,
+              "endYear": 2016,
+              "startAge": 18,
+              "endAge": 27,
+              "branchTenGod": "zhengYin",
+              "favorable": {
+                "stem": "favorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "index": 2,
+              "stem": "jia",
+              "branch": "shen",
+              "tenGod": "pianCai",
+              "startYear": 2017,
+              "endYear": 2026,
+              "startAge": 28,
+              "endAge": 37,
+              "branchTenGod": "biJian",
+              "favorable": {
+                "stem": "favorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "index": 3,
+              "stem": "yi",
+              "branch": "you",
+              "tenGod": "zhengCai",
+              "startYear": 2027,
+              "endYear": 2036,
+              "startAge": 38,
+              "endAge": 47,
+              "branchTenGod": "jieCai",
+              "favorable": {
+                "stem": "favorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "index": 4,
+              "stem": "bing",
+              "branch": "xu",
+              "tenGod": "qiSha",
+              "startYear": 2037,
+              "endYear": 2046,
+              "startAge": 48,
+              "endAge": 57,
+              "branchTenGod": "pianYin",
+              "favorable": {
+                "stem": "favorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "index": 5,
+              "stem": "ding",
+              "branch": "hai",
+              "tenGod": "zhengGuan",
+              "startYear": 2047,
+              "endYear": 2056,
+              "startAge": 58,
+              "endAge": 67,
+              "branchTenGod": "shiShen",
+              "favorable": {
+                "stem": "favorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "index": 6,
+              "stem": "wu",
+              "branch": "zi",
+              "tenGod": "pianYin",
+              "startYear": 2057,
+              "endYear": 2066,
+              "startAge": 68,
+              "endAge": 77,
+              "branchTenGod": "shangGuan",
+              "favorable": {
+                "stem": "unfavorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "index": 7,
+              "stem": "ji",
+              "branch": "chou",
+              "tenGod": "zhengYin",
+              "startYear": 2067,
+              "endYear": 2076,
+              "startAge": 78,
+              "endAge": 87,
+              "branchTenGod": "zhengYin",
+              "favorable": {
+                "stem": "unfavorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "index": 8,
+              "stem": "geng",
+              "branch": "yin",
+              "tenGod": "biJian",
+              "startYear": 2077,
+              "endYear": 2086,
+              "startAge": 88,
+              "endAge": 97,
+              "branchTenGod": "pianCai",
+              "favorable": {
+                "stem": "unfavorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "index": 9,
+              "stem": "xin",
+              "branch": "mao",
+              "tenGod": "jieCai",
+              "startYear": 2087,
+              "endYear": 2096,
+              "startAge": 98,
+              "endAge": 107,
+              "branchTenGod": "zhengCai",
+              "favorable": {
+                "stem": "unfavorable",
+                "branch": "favorable"
+              }
+            }
+          ]
+        },
+        "currentYear": {
+          "year": 2027,
+          "stem": "ding",
+          "branch": "wei",
+          "tenGod": "zhengGuan",
+          "decadeIndex": 3
+        },
+        "shensha": [],
+        "annual": {
+          "startYear": 2027,
+          "years": [
+            {
+              "year": 2027,
+              "stem": "ding",
+              "branch": "wei",
+              "elements": {
+                "stem": "fire",
+                "branch": "earth"
+              },
+              "stemTenGod": "zhengGuan",
+              "branchTenGods": [
+                {
+                  "stem": "ji",
+                  "qi": "main",
+                  "tenGod": "zhengYin"
+                },
+                {
+                  "stem": "ding",
+                  "qi": "middle",
+                  "tenGod": "zhengGuan"
+                },
+                {
+                  "stem": "yi",
+                  "qi": "residual",
+                  "tenGod": "zhengCai"
+                }
+              ],
+              "decadeIndex": 3,
+              "decade": {
+                "stem": "yi",
+                "branch": "you"
+              },
+              "decadeStart": true,
+              "relations": [
+                {
+                  "with": "year",
+                  "type": "sixCombine"
+                }
+              ],
+              "taiSui": null,
+              "favorable": {
+                "stem": "favorable",
+                "branch": "unfavorable"
+              }
+            }
+          ],
+          "approximate": true
+        },
+        "reportYear": 2027,
+        "months": {
+          "year": 2027,
+          "approximate": true,
+          "months": [
+            {
+              "heading": "2月 壬寅月",
+              "term": "lichun",
+              "index": 0,
+              "stem": "ren",
+              "branch": "yin",
+              "gregorianMonth": 2,
+              "elements": {
+                "stem": "water",
+                "branch": "wood"
+              },
+              "stemTenGod": "shiShen",
+              "branchTenGods": [
+                {
+                  "stem": "jia",
+                  "qi": "main",
+                  "tenGod": "pianCai"
+                },
+                {
+                  "stem": "bing",
+                  "qi": "middle",
+                  "tenGod": "qiSha"
+                },
+                {
+                  "stem": "wu",
+                  "qi": "residual",
+                  "tenGod": "pianYin"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "year",
+                  "type": "triad"
+                },
+                {
+                  "with": "month",
+                  "type": "punish"
+                },
+                {
+                  "with": "annual",
+                  "type": "stemCombine"
+                }
+              ],
+              "favorable": {
+                "stem": "favorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "heading": "3月 癸卯月",
+              "term": "jingzhe",
+              "index": 1,
+              "stem": "gui",
+              "branch": "mao",
+              "gregorianMonth": 3,
+              "elements": {
+                "stem": "water",
+                "branch": "wood"
+              },
+              "stemTenGod": "shangGuan",
+              "branchTenGods": [
+                {
+                  "stem": "yi",
+                  "qi": "main",
+                  "tenGod": "zhengCai"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "annual",
+                  "type": "triad"
+                },
+                {
+                  "with": "decade",
+                  "type": "clash"
+                }
+              ],
+              "favorable": {
+                "stem": "favorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "heading": "4月 甲辰月",
+              "term": "qingming",
+              "index": 2,
+              "stem": "jia",
+              "branch": "chen",
+              "gregorianMonth": 4,
+              "elements": {
+                "stem": "wood",
+                "branch": "earth"
+              },
+              "stemTenGod": "pianCai",
+              "branchTenGods": [
+                {
+                  "stem": "wu",
+                  "qi": "main",
+                  "tenGod": "pianYin"
+                },
+                {
+                  "stem": "yi",
+                  "qi": "middle",
+                  "tenGod": "zhengCai"
+                },
+                {
+                  "stem": "gui",
+                  "qi": "residual",
+                  "tenGod": "shangGuan"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "day",
+                  "type": "punish"
+                },
+                {
+                  "with": "decade",
+                  "type": "sixCombine"
+                }
+              ],
+              "favorable": {
+                "stem": "favorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "heading": "5月 乙巳月",
+              "term": "lixia",
+              "index": 3,
+              "stem": "yi",
+              "branch": "si",
+              "gregorianMonth": 5,
+              "elements": {
+                "stem": "wood",
+                "branch": "fire"
+              },
+              "stemTenGod": "zhengCai",
+              "branchTenGods": [
+                {
+                  "stem": "bing",
+                  "qi": "main",
+                  "tenGod": "qiSha"
+                },
+                {
+                  "stem": "geng",
+                  "qi": "middle",
+                  "tenGod": "biJian"
+                },
+                {
+                  "stem": "wu",
+                  "qi": "residual",
+                  "tenGod": "pianYin"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "year",
+                  "type": "stemCombine"
+                },
+                {
+                  "with": "day",
+                  "type": "stemCombine"
+                },
+                {
+                  "with": "decade",
+                  "type": "triad"
+                }
+              ],
+              "favorable": {
+                "stem": "favorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "heading": "6月 丙午月",
+              "term": "mangzhong",
+              "index": 4,
+              "stem": "bing",
+              "branch": "wu",
+              "gregorianMonth": 6,
+              "elements": {
+                "stem": "fire",
+                "branch": "fire"
+              },
+              "stemTenGod": "qiSha",
+              "branchTenGods": [
+                {
+                  "stem": "ding",
+                  "qi": "main",
+                  "tenGod": "zhengGuan"
+                },
+                {
+                  "stem": "ji",
+                  "qi": "middle",
+                  "tenGod": "zhengYin"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "year",
+                  "type": "punish"
+                },
+                {
+                  "with": "month",
+                  "type": "stemCombine"
+                },
+                {
+                  "with": "annual",
+                  "type": "sixCombine"
+                }
+              ],
+              "favorable": {
+                "stem": "favorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "heading": "7月 丁未月",
+              "term": "xiaoshu",
+              "index": 5,
+              "stem": "ding",
+              "branch": "wei",
+              "gregorianMonth": 7,
+              "elements": {
+                "stem": "fire",
+                "branch": "earth"
+              },
+              "stemTenGod": "zhengGuan",
+              "branchTenGods": [
+                {
+                  "stem": "ji",
+                  "qi": "main",
+                  "tenGod": "zhengYin"
+                },
+                {
+                  "stem": "ding",
+                  "qi": "middle",
+                  "tenGod": "zhengGuan"
+                },
+                {
+                  "stem": "yi",
+                  "qi": "residual",
+                  "tenGod": "zhengCai"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "year",
+                  "type": "sixCombine"
+                },
+                {
+                  "with": "annual",
+                  "type": "sameBranch"
+                }
+              ],
+              "favorable": {
+                "stem": "favorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "heading": "8月 戊申月",
+              "term": "liqiu",
+              "index": 6,
+              "stem": "wu",
+              "branch": "shen",
+              "gregorianMonth": 8,
+              "elements": {
+                "stem": "earth",
+                "branch": "metal"
+              },
+              "stemTenGod": "pianYin",
+              "branchTenGods": [
+                {
+                  "stem": "geng",
+                  "qi": "main",
+                  "tenGod": "biJian"
+                },
+                {
+                  "stem": "ren",
+                  "qi": "middle",
+                  "tenGod": "shiShen"
+                },
+                {
+                  "stem": "wu",
+                  "qi": "residual",
+                  "tenGod": "pianYin"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "month",
+                  "type": "sixCombine"
+                },
+                {
+                  "with": "month",
+                  "type": "punish"
+                },
+                {
+                  "with": "day",
+                  "type": "triad"
+                }
+              ],
+              "favorable": {
+                "stem": "unfavorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "heading": "9月 己酉月",
+              "term": "bailu",
+              "index": 7,
+              "stem": "ji",
+              "branch": "you",
+              "gregorianMonth": 9,
+              "elements": {
+                "stem": "earth",
+                "branch": "metal"
+              },
+              "stemTenGod": "zhengYin",
+              "branchTenGods": [
+                {
+                  "stem": "xin",
+                  "qi": "main",
+                  "tenGod": "jieCai"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "month",
+                  "type": "triad"
+                },
+                {
+                  "with": "day",
+                  "type": "sixCombine"
+                },
+                {
+                  "with": "decade",
+                  "type": "punish"
+                }
+              ],
+              "favorable": {
+                "stem": "unfavorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "heading": "10月 庚戌月",
+              "term": "hanlu",
+              "index": 8,
+              "stem": "geng",
+              "branch": "xu",
+              "gregorianMonth": 10,
+              "elements": {
+                "stem": "metal",
+                "branch": "earth"
+              },
+              "stemTenGod": "biJian",
+              "branchTenGods": [
+                {
+                  "stem": "wu",
+                  "qi": "main",
+                  "tenGod": "pianYin"
+                },
+                {
+                  "stem": "xin",
+                  "qi": "middle",
+                  "tenGod": "jieCai"
+                },
+                {
+                  "stem": "ding",
+                  "qi": "residual",
+                  "tenGod": "zhengGuan"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "year",
+                  "type": "triad"
+                },
+                {
+                  "with": "day",
+                  "type": "clash"
+                },
+                {
+                  "with": "annual",
+                  "type": "punish"
+                },
+                {
+                  "with": "decade",
+                  "type": "stemCombine"
+                }
+              ],
+              "favorable": {
+                "stem": "unfavorable",
+                "branch": "unfavorable"
+              }
+            },
+            {
+              "heading": "11月 辛亥月",
+              "term": "lidong",
+              "index": 9,
+              "stem": "xin",
+              "branch": "hai",
+              "gregorianMonth": 11,
+              "elements": {
+                "stem": "metal",
+                "branch": "water"
+              },
+              "stemTenGod": "jieCai",
+              "branchTenGods": [
+                {
+                  "stem": "ren",
+                  "qi": "main",
+                  "tenGod": "shiShen"
+                },
+                {
+                  "stem": "jia",
+                  "qi": "middle",
+                  "tenGod": "pianCai"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "month",
+                  "type": "clash"
+                },
+                {
+                  "with": "annual",
+                  "type": "triad"
+                }
+              ],
+              "favorable": {
+                "stem": "unfavorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "heading": "12月 壬子月",
+              "term": "daxue",
+              "index": 10,
+              "stem": "ren",
+              "branch": "zi",
+              "gregorianMonth": 12,
+              "elements": {
+                "stem": "water",
+                "branch": "water"
+              },
+              "stemTenGod": "shiShen",
+              "branchTenGods": [
+                {
+                  "stem": "gui",
+                  "qi": "main",
+                  "tenGod": "shangGuan"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "year",
+                  "type": "clash"
+                },
+                {
+                  "with": "day",
+                  "type": "triad"
+                },
+                {
+                  "with": "annual",
+                  "type": "stemCombine"
+                }
+              ],
+              "favorable": {
+                "stem": "favorable",
+                "branch": "favorable"
+              }
+            },
+            {
+              "heading": "次年1月 癸丑月",
+              "term": "xiaohan",
+              "index": 11,
+              "stem": "gui",
+              "branch": "chou",
+              "gregorianMonth": 1,
+              "elements": {
+                "stem": "water",
+                "branch": "earth"
+              },
+              "stemTenGod": "shangGuan",
+              "branchTenGods": [
+                {
+                  "stem": "ji",
+                  "qi": "main",
+                  "tenGod": "zhengYin"
+                },
+                {
+                  "stem": "gui",
+                  "qi": "middle",
+                  "tenGod": "shangGuan"
+                },
+                {
+                  "stem": "xin",
+                  "qi": "residual",
+                  "tenGod": "jieCai"
+                }
+              ],
+              "relations": [
+                {
+                  "with": "month",
+                  "type": "triad"
+                },
+                {
+                  "with": "annual",
+                  "type": "clash"
+                },
+                {
+                  "with": "annual",
+                  "type": "punish"
+                },
+                {
+                  "with": "decade",
+                  "type": "triad"
+                }
+              ],
+              "favorable": {
+                "stem": "favorable",
+                "branch": "unfavorable"
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+]

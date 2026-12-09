@@ -67,5 +67,7 @@
   "readings_unlock_signin_email": "Continuar con correo",
   "readings_unlock_register_hint": "Si cumples los requisitos, con tu primer registro recibes {bonus} créditos (una vez por correo; se excluyen algunos dominios). Si te registras con contraseña, llegan después de verificar tu correo; regístrate con Google o con un código por correo para recibirlos de inmediato.",
   "readings_unlock_continue": "Continuar",
-  "readings_unlock_have_account": "¿Ya tienes cuenta?"
+  "readings_unlock_have_account": "¿Ya tienes cuenta?",
+  "annual_reading_kind_east": "Lectura anual completa de BaZi",
+  "annual_reading_kind_west": "Tu lectura anual completa"
 }

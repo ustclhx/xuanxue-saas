@@ -22,6 +22,13 @@ import { resolveDefaultWorkspace } from '../../server/workspace-context.ts'
 import { isPlatformAdmin } from '../admin/guard.ts'
 import { startWorkspaceChat, type WorkspaceChatDeps } from '../ai/chat.ts'
 import { siteOrigin } from '../site/site.ts'
+import {
+  ANNUAL_MONTHS_SECTION_INDEX,
+  annualMonthPairs,
+  annualMonthStructure,
+  annualMonthStructurePassed,
+} from './annual-months.ts'
+import { ANNUAL_EAST_KIND } from './annual-report.ts'
 import { loadReadingAvailability } from './availability.ts'
 import {
   ensureHealthNotice,
@@ -221,8 +228,7 @@ async function startReading(request: Request, deps: ReadingDeps): Promise<Respon
           limits: { maxOutputTokens: maxOutputTokens(model) },
         },
         acceptOutput: (text) =>
-          missingSections(toTraditional(text, body.locale), definition.prompt.sections).length ===
-          0,
+          readingOutputAccepted(definition, toTraditional(text, body.locale), body.locale),
       },
       {
         ...deps,
@@ -268,6 +274,41 @@ async function startReading(request: Request, deps: ReadingDeps): Promise<Respon
   return started.result.toUIMessageStreamResponse({
     metadata: started.metadata,
     headers: { 'x-reading-id': created.id, [EMAIL_DELIVERY_HEADER]: emailDelivery },
+  })
+}
+
+/**
+ * 结算前的验收：章节齐全；年度详批另须逐月章恰好十二个小节、标题与数据生成的逐字相同、每节有正文
+ * （annual-report-2027 spec「月份一致」）。不通过时全额释放预扣、报告标记失败。正文里的月份与干支不参与结算：
+ * 自由文本的语境靠规则判不完，会误拒正确写法，只在生成后记 warn 日志并由评测核对（annual-months.ts）。
+ */
+export function readingOutputAccepted(
+  definition: ReadingDefinition,
+  text: string,
+  locale: string,
+): boolean {
+  if (missingSections(text, definition.prompt.sections).length > 0) return false
+  if (definition.kind !== ANNUAL_EAST_KIND) return true
+  const title = definition.prompt.sections[ANNUAL_MONTHS_SECTION_INDEX] ?? ''
+  return annualMonthStructurePassed(annualMonthStructure(text, locale, title))
+}
+
+/** 年度详批正文的月份配对疑点只记 warn，不改写、不拒绝（已结算的报告照常交付） */
+function logAnnualMonthPairs(
+  row: Pick<Reading, 'id' | 'locale' | 'promptVersion'>,
+  definition: ReadingDefinition,
+  text: string,
+) {
+  const title = definition.prompt.sections[ANNUAL_MONTHS_SECTION_INDEX] ?? ''
+  const issues = annualMonthPairs(text, row.locale, title)
+  if (issues.length === 0) return
+  log.warn('readings.annual_month_pairs', {
+    readingId: row.id,
+    locale: row.locale,
+    promptVersion: row.promptVersion,
+    count: issues.length,
+    kinds: [...new Set(issues.map((issue) => issue.kind))],
+    issues: issues.slice(0, 5).map(({ kind, found, expected }) => ({ kind, found, expected })),
   })
 }
 
@@ -340,6 +381,7 @@ export async function finalizeReading(
         : [],
     })
     logGuard(row, guarded.report)
+    if (row.kind === ANNUAL_EAST_KIND) logAnnualMonthPairs(row, definition, guarded.text)
     const checked = checkCompliance(ensureHealthNotice(guarded.text, definition), row.locale)
     if (checked.violations.length > 0)
       log.warn('readings.compliance_replaced', {

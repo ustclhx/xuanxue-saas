@@ -113,6 +113,7 @@ const view = (status: ReadingView['status']): ReadingView => ({
   kind: 'bazi-full',
   status,
   locale: 'zh-Hant',
+  title: 'bazi-full',
   createdAt: '2026-11-14T00:00:00.000Z',
   content: status === 'ready' ? '## 總論\n\n日主庚金。' : '',
 })

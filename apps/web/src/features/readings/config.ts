@@ -51,10 +51,20 @@ export const READING_MODEL_INHERIT: Readonly<Record<ReadingKind, readonly Readin
   'ziwei-full': ['bazi-full', 'saju-full'],
   'saju-full': ['bazi-full', 'ziwei-full'],
   'saju-compat': ['saju-full', 'bazi-full'],
+  // annual-report-2027 design 决策 2：年度详批沿用同站终身详批的模型
+  'annual-east': ['bazi-full', 'ziwei-full', 'saju-full'],
+  'annual-west': ['numerology-full', 'natal-full'],
 }
 
+/**
+ * 年度详批只从终身详批沿用模型，反过来不行：终身详批的候选（含「再全部」）不含年度类型，
+ * 否则只给关闭中的年度详批选了模型时，终身详批会悄悄换成它。
+ */
+const ANNUAL_KINDS: ReadonlySet<ReadingKind> = new Set(['annual-east', 'annual-west'])
+const LIFETIME_KINDS = READING_KINDS.filter((kind) => !ANNUAL_KINDS.has(kind))
+
 async function inheritedModelKey(ctx: SettingsContext, kind: ReadingKind): Promise<string> {
-  const order = [...READING_MODEL_INHERIT[kind], ...READING_KINDS]
+  const order = [...READING_MODEL_INHERIT[kind], ...LIFETIME_KINDS]
   for (const other of order) {
     if (other === kind) continue
     const key = await getSetting(ctx, `readings.${other}.modelKey`)

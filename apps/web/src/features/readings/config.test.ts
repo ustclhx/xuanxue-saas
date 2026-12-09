@@ -53,4 +53,24 @@ describe('readingConfig model inheritance', () => {
     ).toBe('east-model')
     expect((await readingConfig(ctxWith({}), 'natal-full')).modelKey).toBe('')
   })
+
+  it('never lends an annual reading model to a lifetime reading', async () => {
+    // 只给关闭中的年度详批选了模型：终身详批仍为空（不可用），不能悄悄换成年度详批的模型
+    for (const kind of ['bazi-full', 'saju-full', 'numerology-full', 'natal-full'] as const) {
+      const only = ctxWith({
+        'readings.annual-west.modelKey': 'annual-model',
+        'readings.annual-east.modelKey': 'annual-model',
+      })
+      expect((await readingConfig(only, kind)).modelKey).toBe('')
+    }
+  })
+
+  it('lets an annual reading reuse the same-site lifetime model first', async () => {
+    const rows = {
+      'readings.numerology-full.modelKey': 'west-model',
+      'readings.bazi-full.modelKey': 'east-model',
+    } as const
+    expect((await readingConfig(ctxWith(rows), 'annual-east')).modelKey).toBe('east-model')
+    expect((await readingConfig(ctxWith(rows), 'annual-west')).modelKey).toBe('west-model')
+  })
 })

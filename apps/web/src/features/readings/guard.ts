@@ -1,4 +1,5 @@
 import { personalYears } from '@xuanxue/numerology'
+import { ANNUAL_REPORT_YEAR } from './annual-report.ts'
 import { READING_ANNUAL_YEARS } from './catalog.ts'
 import { HANS_PAIRS } from './hans-chars.ts'
 import { toTraditional } from './hant.ts'
@@ -50,10 +51,13 @@ const JA_TERMS: readonly (readonly [string, string])[] = [
   ['七殺', '偏官'],
 ]
 
-function toJapaneseTerms(text: string): { text: string; count: number } {
+function toJapaneseTerms(
+  text: string,
+  table: readonly (readonly [string, string])[] = JA_TERMS,
+): { text: string; count: number } {
   let count = 0
   let result = text
-  for (const [from, to] of JA_TERMS) {
+  for (const [from, to] of table) {
     const parts = result.split(from)
     count += parts.length - 1
     result = parts.join(to)
@@ -83,8 +87,12 @@ export function yearGanzhi(year: number): { hanzi: string; hangul: string } {
   }
 }
 
-/** 兜底只对 v4 起的提示词生效（`<kind>.vN`，N ≥ 4）；新版本沿用 v4 的逐年标题格式 */
+/**
+ * 兜底只对 v4 起的提示词生效（`<kind>.vN`，N ≥ 4）；新版本沿用 v4 的逐年标题格式。
+ * 年度详批（`annual-*`）从 v1 起就按 v4 的规则写成，全部版本生效。
+ */
 export function guardApplies(promptVersion: string | null | undefined): boolean {
+  if (promptVersion?.startsWith('annual-')) return true
   const match = promptVersion?.match(/\.v(\d+)$/)
   return Boolean(match && Number(match[1]) >= 4)
 }
@@ -100,6 +108,9 @@ export function readingGuardYears(
   startYear: number,
   input: Record<string, unknown>,
 ): GuardYear[] {
+  // 年度详批只谈报告年（与复算一致，不取请求时间）
+  if (kind === 'annual-east')
+    return [{ year: ANNUAL_REPORT_YEAR, ganzhi: yearGanzhi(ANNUAL_REPORT_YEAR) }]
   const years = Array.from({ length: READING_ANNUAL_YEARS }, (_, i) => startYear + i)
   if (GANZHI_KINDS.has(kind)) return years.map((year) => ({ year, ganzhi: yearGanzhi(year) }))
   if (kind === 'numerology-full') {
@@ -354,9 +365,14 @@ export function guardReading(
     current = simplified.text
     glyphs = simplified.count
   }
-  // 只对八字：紫微斗数里「七殺」是主星名，不能换
+  // 只对八字：紫微斗数里「七殺」是主星名，不能换；年度详批含紫微流年，只换「正印」
   if (options.locale === 'ja' && options.promptVersion.startsWith('bazi-full.')) {
     const japanese = toJapaneseTerms(current)
+    current = japanese.text
+    terms = japanese.count
+  }
+  if (options.locale === 'ja' && options.promptVersion.startsWith('annual-east.')) {
+    const japanese = toJapaneseTerms(current, JA_TERMS.slice(0, 1))
     current = japanese.text
     terms = japanese.count
   }

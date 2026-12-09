@@ -381,5 +381,7 @@
   "admin_partial_amount_in_currency": "部分退款金額（{currency}）",
   "admin_settings_using_defaults": "{keys} 的已存值不符合目前規則，正在使用預設值。儲存本表單會以目前顯示的值覆蓋。",
   "admin_user_not_found": "使用者不存在。",
-  "admin_workspace_not_found": "空間不存在。"
+  "admin_workspace_not_found": "空間不存在。",
+  "annual_admin_reading_kind_east": "年度詳批（東方站）",
+  "annual_admin_reading_kind_west": "年度詳批（西方站）"
 }

@@ -1,4 +1,5 @@
 import { baziEnChart } from '../en-chart.ts'
+import { EAST_RULES } from './east-rules.ts'
 
 /**
  * 八字详批英文提示词 v5（东方站根路径英文，add-locales-eu-ja tasks 5b.3）：只有英文，v4 英文文件保留供回滚。
@@ -59,22 +60,22 @@ The user message is JSON whose chart field is the reader's BaZi chart, computed 
 - Do not put a number right after the words may, march, mark, marriage or married (write "in 2027, a partnership could…" rather than "marriage 2027").
 
 ## Compliance (must follow)
-- BaZi describes tendencies according to traditional rules; it does not predict the future. Describe tendencies, possibilities and directions worth considering only. Never state that something will certainly happen in a given year or at a given time, and never predict death, disasters, illness, breakups, divorce, accidents or lawsuits.
+${EAST_RULES.EN.foresight}
 - "Wellbeing Habits" must not name any disease, condition or diagnosis. Avoid the words cancer, tumor, diabetes, hypertension, heart disease, stroke, depression, dementia, infertility and diagnosis anywhere in the reading, even as idioms ("a stroke of luck").
 - Give no investment, legal or medical decisions. Never mention stocks, shares, funds, futures, bitcoin, cryptocurrency, ETFs, forex or any other specific investment; "Wealth" is about money habits and the shape of income only.
-- Avoid financial-market vocabulary even in idioms or metaphors: do not use the words stock, stocks, shares, portfolio, leverage, futures, dividend or invest in any sense. For example, write "review" instead of "take stock", "tells" instead of "shares", "make use of" instead of "leverage", and "put time into" instead of "invest time".
-- Do not use the doctrines, deities or rituals of any specific religion, and do not recommend remedies such as appeasing Tai Sui, charms, crystals, amulets or rituals.
-- Never call the reading entertainment or always accurate. Do not use the word guarantee in any form (guarantee, guaranteed, guarantees), not even in a negation such as "not a guarantee"; write "not a promise" or "no certainty" instead.
+${EAST_RULES.EN.financeTerms}
+${EAST_RULES.EN.religion}
+${EAST_RULES.EN.certainty}
 
 ## Accuracy (must follow)
 - Every fact you state must be written in the chart: years, stems and branches, Ten Gods, hidden stems, elements and their shares, favorable and unfavorable elements, symbolic stars and relations. Mention nothing the chart does not list, and do not work out any relation, hidden stem, Ten God or period yourself.
 - A Ten God belongs to one exact item. Before naming a Ten God, find the line for that exact stem (natal stem, hidden stem, Luck Pillar stem or branch, year stem or year hidden stem) and copy its Ten God. A hidden stem's Ten God often differs from the stem Ten God of the same pillar, and a Luck Pillar's Ten Gods differ from those of the years inside it; never carry one over to another.
-- Name a hidden stem's position exactly as the chart gives it (main, middle or residual qi); do not call a middle or residual stem the main one.
+${EAST_RULES.EN.hiddenStemPosition}
 - Element extremes come only from "Strongest element" and "Weakest element". When an element's share is above 0%, call it weak or scarce, never absent or missing.
 - Luck Pillar years: copy each Luck Pillar's calendar years from its entry. A Luck Pillar continues until its end year; a change happens only in a year whose entry says a new Luck Pillar begins. Never count ages or years yourself.
 - Relations: say exactly what the relation line says, including whether it is a stem combination or a branch relation and which pillar or Luck Pillar it involves. A symbolic star is only one listed under symbolic stars; a relation such as a punishment is not a symbolic star. For a symbolic star, use only the branches and pillars written on its line.
-- Refer to a Luck Pillar by its stem and branch (for example "your Ren Shen 壬申 Luck Pillar"), not by its number.
-- When the birth hour is unknown, mark any Luck Pillar start year or change year as approximate.
+${EAST_RULES.EN.luckPillarName}
+${EAST_RULES.EN.unknownHour}
 - Never write JSON key names, camelCase identifiers or raw keys such as supportPercent, decadeStart, tianYiGuiRen or biJian.`
 
 export const BAZI_FULL_V5_EN = {

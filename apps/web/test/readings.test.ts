@@ -1,5 +1,6 @@
 import { AI_PROVIDER_NOT_CONFIGURED } from '@xuanxue/ai'
 import { createAuth } from '@xuanxue/auth'
+import { yearMonths } from '@xuanxue/bazi'
 import { defineTemplateConfig } from '@xuanxue/config'
 import { getCreditBalance, grant } from '@xuanxue/credits'
 import {
@@ -34,6 +35,8 @@ import {
 import { startSubjectConversation } from '../src/features/ai/subject-chat.server.ts'
 import { formValuesOf } from '../src/features/profiles/prefill.ts'
 import { createProfile, deleteProfile, updateProfile } from '../src/features/profiles/service.ts'
+import { ANNUAL_MONTHS_SECTION_INDEX } from '../src/features/readings/annual-months.ts'
+import { ANNUAL_REPORT_YEAR, monthHeading } from '../src/features/readings/annual-report.ts'
 import { readingDefinition } from '../src/features/readings/catalog.ts'
 import { readingConfig } from '../src/features/readings/config.ts'
 import { listedConversation } from '../src/features/readings/conversation-visibility.ts'
@@ -982,6 +985,66 @@ describe('其余详批类型（tasks.md 2.4）', () => {
     expect(row?.prompt_version).toBe('natal-full.v2')
     expect(JSON.stringify(row?.input)).not.toContain('Tampered')
     expect(row?.engine_version).toBeTruthy()
+  })
+
+  describe('annual-east：结算前核对十二个流月小节（annual-report-2027「月份一致」）', () => {
+    const definition = readingDefinition('annual-east', 'zh-Hant')
+    if (!definition) throw new Error('annual-east missing')
+    const monthTitle = definition.prompt.sections[ANNUAL_MONTHS_SECTION_INDEX] as string
+    const headings = yearMonths(ANNUAL_REPORT_YEAR).map((m, i) => monthHeading('zh-Hant', m, i))
+    const BODY = '這個月的天干十神與地支本氣都屬喜用，宜把握節奏推進手上的計畫。'
+    const report = (months: readonly string[], extra = '', body = BODY) =>
+      definition.prompt.sections
+        .map((title) =>
+          title === monthTitle
+            ? `## ${title}\n\n${months.map((h) => `### ${h}\n\n${body}${extra}`).join('\n\n')}`
+            : `## ${title}\n\n${title} …`,
+        )
+        .join('\n\n')
+    // 不知道时辰：不排紫微（workers 池没有 iztro），也覆盖省略紫微块的写法
+    const unlockAnnual = {
+      kind: 'annual-east',
+      input: { ...BIRTH, time: null },
+      locale: 'zh-Hant',
+      site: 'east',
+    }
+    const enabled = { 'readings.annual-east.enabled': true }
+
+    // 结算只核对结构；正文月份配错只在评测与 warn 日志里报，不退款
+    it.each([
+      ['配对正确', '7月（丁未月）宜放慢。'],
+      ['正文把公历月配错流月', '7月是戊申月。'],
+    ])('十二节齐全、%s：结算并保存', async (_label, extra) => {
+      const who = await member(100)
+      const run = deps(reportModel(report(headings, extra)), await textModel(), enabled)
+      const response = await post(who, unlockAnnual, run.deps)
+      expect(response.status).toBe(200)
+      await response.text()
+      await run.settled()
+      expect((await getCreditBalance(db, who.workspaceId)).available).toBe(0)
+      const [saved] = await readings(who.workspaceId)
+      expect(saved).toMatchObject({ status: 'ready' })
+      expect(saved?.content).toContain(`### ${headings[11]}`)
+    })
+
+    it.each([
+      ['缺一个流月小节', report(headings.slice(0, 11))],
+      ['流月顺序颠倒', report([headings[1], headings[0], ...headings.slice(2)] as string[])],
+      ['标题另加旁注', report(headings.map((h, i) => (i === 5 ? `${h}（實為戊申月）` : h)))],
+      ['每节没有正文', report(headings, '', '')],
+    ])('%s：预扣全额退回，报告标记失败', async (_label, text) => {
+      const who = await member(100)
+      const run = deps(reportModel(text), await textModel(), enabled)
+      const response = await post(who, unlockAnnual, run.deps)
+      await response.text()
+      await run.settled()
+      expect((await getCreditBalance(db, who.workspaceId)).available).toBe(100)
+      expect(await holds(who.workspaceId)).toEqual([
+        { status: 'released', amount: 100, captured_amount: 0 },
+      ])
+      expect((await readings(who.workspaceId)).map((r) => r.status)).toEqual(['failed'])
+      expect(run.sent).toEqual([])
+    })
   })
 
   it('塔罗：牌义来自服务端，问题作为数据传给模型；单张牌阵返回 400', async () => {

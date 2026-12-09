@@ -67,5 +67,7 @@
   "readings_unlock_signin_email": "メールで続ける",
   "readings_unlock_register_hint": "条件を満たす初回登録で{bonus}クレジット付与（メールアドレスごとに一度だけ、一部のドメインは対象外）。パスワードで登録した場合はメール認証後に付与されます。Googleかメールのコードで登録するとすぐに付与されます。",
   "readings_unlock_continue": "続ける",
-  "readings_unlock_have_account": "すでにアカウントをお持ちの方"
+  "readings_unlock_have_account": "すでにアカウントをお持ちの方",
+  "annual_reading_kind_east": "年間運勢の詳しい鑑定",
+  "annual_reading_kind_west": "年間運勢の詳しい解説"
 }

@@ -1,7 +1,7 @@
 import type { JsonValue } from '@xuanxue/db'
 import { describe, expect, it } from 'vitest'
 import { subjectSystemContextSchema, subjectSystemText } from '../ai/subject-context.ts'
-import { readingDefinition } from './catalog.ts'
+import { readingDefinition, UNREGISTERED_READING_KINDS } from './catalog.ts'
 import { checkCompliance } from './compliance.ts'
 import {
   FOLLOW_UP_QUESTION_TABLE,
@@ -30,7 +30,10 @@ const definition = (kind: string, locale?: string) => {
 }
 
 describe('followUpQuestions', () => {
-  const kinds = Object.keys(FOLLOW_UP_QUESTION_TABLE)
+  // 尚未注册提示词的类型（annual-west）没有定义，也没有追问
+  const kinds = Object.keys(FOLLOW_UP_QUESTION_TABLE).filter(
+    (kind) => !(UNREGISTERED_READING_KINDS as readonly string[]).includes(kind),
+  )
 
   it('详批注册表中每个 kind × locale 都有 3 条、≤ 200 字且通过合规检查的问题', () => {
     for (const kind of kinds) {

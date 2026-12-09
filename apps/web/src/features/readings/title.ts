@@ -10,6 +10,8 @@ const KIND_TITLE: Record<string, typeof m.readings_kind_bazi_full> = {
   'numerology-full': m.readings_kind_numerology_full,
   'tarot-spread': m.readings_kind_tarot_spread,
   'natal-full': m.readings_kind_natal_full,
+  'annual-east': m.annual_reading_kind_east,
+  'annual-west': m.annual_reading_kind_west,
 }
 
 export function readingTitle(kind: string, locale: string = getLocale()): string {
