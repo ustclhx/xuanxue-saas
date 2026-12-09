@@ -21,6 +21,7 @@ import { useSharedInput } from '../../tools/numerology/use-shared-input.ts'
 import { encodeShareInput, SHARE_PARAM } from '../../tools/share.ts'
 import { toolHref } from '../../tools/tool-href.ts'
 import { useToolEvents } from '../../tools/use-tool-events.ts'
+import { YearlyForecastLead } from '../yearly-forecast/lead.tsx'
 import {
   chainText,
   exampleFor,
@@ -480,6 +481,7 @@ function CalculatorBody({ payload }: { payload: PersonalYearPayload }) {
       {payload.sections.map((section) => (
         <ProseSection key={section.title} title={section.title} html={section.html} />
       ))}
+      <YearlyForecastLead from="personal-year" locale={locale} />
       <NumberGrid
         locale={locale}
         title={copy.allNumbersTitle}
@@ -614,6 +616,7 @@ export function NumberPage({ payload }: { payload: PersonalYearPayload }) {
         <ProseSection key={section.title} title={section.title} html={section.html} />
       ))}
       <Questions title={copy.questionsTitle} items={payload.questions} />
+      <YearlyForecastLead from="personal-year-number" locale={locale} />
       <SeriesNav
         label={copy.seriesLabel}
         previous={{ ...link(previous), label: copy.previous }}

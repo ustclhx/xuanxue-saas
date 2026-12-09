@@ -24,7 +24,7 @@ const footerLink =
 /**
  * 页脚两栏工具（openspec annual-report-2027 决策 6，增长官提案第二节第 3 条）：只放本站一级工具与年度页，
  * 按工具注册表的 id 与站点取路径和导航名；当前语言没有的条目跳过（如韩语没有紫微、繁中没有生肖配对）。
- * 不跨站、不放子页（月份、单个生肖等）。西方站「2027 年运报告」在第二批年度报告页上线时加入第一栏。
+ * 不跨站、不放子页（月份、单个生肖等）。西方站年度报告页（`yearly-forecast`）排在第一栏的 personal year 之后。
  */
 export const FOOTER_TOOL_GROUPS = {
   east: [
@@ -51,6 +51,7 @@ export const FOOTER_TOOL_GROUPS = {
         'tarot-yes-or-no',
         'life-path',
         'personal-year',
+        'yearly-forecast',
         'angel-numbers',
         'numerology-calculator',
       ],

@@ -420,4 +420,15 @@ describe('分类页脚（openspec annual-report-2027 决策 6，specs/marketing-
             `${site}/${id}`,
           ).toBe(true)
   })
+  it('西方站页脚第一栏有年度报告页，英、西语各链本语言的页面（annual-report-2027 7.4）', () => {
+    const first = (locale: string) => footerToolGroups('west', locale)[0]?.tools ?? []
+    expect(first('en').find((tool) => tool.id === 'yearly-forecast')?.path).toBe('/yearly-forecast')
+    expect(first('es').find((tool) => tool.id === 'yearly-forecast')?.path).toBe(
+      '/pronostico-anual',
+    )
+    // 东方站页脚没有西方站的年度报告页
+    expect(
+      footerToolGroups('east', 'en').flatMap(({ tools }) => tools.map((tool) => tool.id)),
+    ).not.toContain('yearly-forecast')
+  })
 })

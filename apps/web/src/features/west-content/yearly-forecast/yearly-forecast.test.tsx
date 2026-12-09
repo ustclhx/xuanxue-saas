@@ -19,11 +19,13 @@ import { westContentRouteOf } from '../routes.ts'
 import { COPY as EN } from './copy/en.ts'
 import { COPY as ES } from './copy/es.ts'
 import { parseForecastForm, shareOfBirth, unlockInput } from './form.ts'
+import { YearlyForecastLead, type YearlyLeadSource } from './lead.tsx'
 import { yearlyNumbers } from './model.ts'
 import { ForecastResult, YearlyForecastPage } from './page.tsx'
 import {
   YEARLY_FORECAST_LOCALES,
   YEARLY_FORECAST_PATHS,
+  YEARLY_FORECAST_TITLES,
   YEARLY_FORECAST_TOOL_ROUTES,
 } from './paths.ts'
 import { loadYearlyForecastCopy, yearlyForecastHead } from './route-data.tsx'
@@ -300,5 +302,38 @@ describe('西方站年度报告页：解锁卡', () => {
     expect(html).toContain('data-ready="no"')
     const h1 = text(html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/)?.[1] ?? '').trim()
     expect(h1).toBe(ES.h1)
+  })
+})
+
+describe('导流到年度报告页的承接段（annual-report-2027 7.4）', () => {
+  const sources: YearlyLeadSource[] = [
+    'personal-year',
+    'personal-year-number',
+    'birth-chart',
+    'retrograde-calendar',
+    'zodiac-sign',
+  ]
+  const hrefs = (html: string) => [...html.matchAll(/href="([^"]+)"/g)].map((match) => match[1])
+
+  it('en 五类来源页各一段，只有一个正文链接，指向 /yearly-forecast，锚文本为年度报告页主词', () => {
+    for (const from of sources) {
+      const html = renderToStaticMarkup(<YearlyForecastLead from={from} locale="en" />)
+      expect(hrefs(html), from).toEqual(['/yearly-forecast'])
+      expect(html).toContain(`data-yearly-lead="${from}"`)
+      expect(text(html.match(/<a[\s\S]*<\/a>/)?.[0] ?? '')).toContain(YEARLY_FORECAST_TITLES.en)
+      // 正文链接：不标区域（docs/seo-internal-linking.md §3），年份由报告年填入
+      expect(html).not.toContain('data-link-zone')
+      expect(html).not.toMatch(/\{\w+\}/)
+    }
+  })
+
+  it('es 只有 personal year 两类页（其余来源页没有西语版），链接本语言的 /es/pronostico-anual', () => {
+    for (const from of sources) {
+      const html = renderToStaticMarkup(<YearlyForecastLead from={from} locale="es" />)
+      if (from === 'personal-year' || from === 'personal-year-number') {
+        expect(hrefs(html), from).toEqual(['/es/pronostico-anual'])
+        expect(text(html)).toContain(YEARLY_FORECAST_TITLES.es)
+      } else expect(html, from).toBe('')
+    }
   })
 })

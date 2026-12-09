@@ -22,6 +22,7 @@ import { Disclaimer } from '../../tools/disclaimer.tsx'
 import { ToolFaq } from '../../tools/faq.tsx'
 import { toolHref } from '../../tools/tool-href.ts'
 import { useToolEvents } from '../../tools/use-tool-events.ts'
+import { YearlyForecastLead } from '../yearly-forecast/lead.tsx'
 import {
   ASPECT_LABEL,
   ZODIAC_COPY as C,
@@ -275,6 +276,7 @@ export function SignPage({ page }: { page: WesternZodiacPageData }) {
       {page.sections.map((section) => (
         <ProseSection key={section.title} title={section.title} html={section.html} />
       ))}
+      <YearlyForecastLead from="zodiac-sign" locale={LOCALE} />
       {/* 12 行配对一览：引擎数据与链接列表，组内相似度只报告；链接属于相关区块 */}
       <section data-table-section aria-labelledby={rowId} className="flex flex-col gap-5">
         <h2 id={rowId} className={h2}>
