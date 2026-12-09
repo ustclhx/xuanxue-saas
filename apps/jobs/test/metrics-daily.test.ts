@@ -2,9 +2,37 @@ import { createScheduledController } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { createDb } from '@xuanxue/db'
 import { newId } from '@xuanxue/shared'
-import { afterAll, beforeAll, expect, it } from 'vitest'
+import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import { METRICS_DAILY_CRON, summarizeDailyMetrics } from '../src/cron/metrics-daily.ts'
 import worker from '../src/index.ts'
+
+// 定时入口不传范围：各包集成测试并行共用一个库，真跑整组清理会删掉别的用例刚造的空间、AI 内容与后台确认。
+// 本文件只验证入口路由与日志，清理函数照常运行但只处理空范围；后台确认清理没有范围选项，换成替身。
+vi.mock('@xuanxue/auth', async (original) => {
+  const actual = await original<typeof import('@xuanxue/auth')>()
+  return {
+    ...actual,
+    cleanupExpiredWorkspaces: (
+      ...[db, options]: Parameters<typeof actual.cleanupExpiredWorkspaces>
+    ) => actual.cleanupExpiredWorkspaces(db, { ...options, workspaceIds: [] }),
+    purgeDeletedUserAiContent: (
+      ...[db, options]: Parameters<typeof actual.purgeDeletedUserAiContent>
+    ) => actual.purgeDeletedUserAiContent(db, { ...options, userIds: [] }),
+    purgeDeletedPersonalWorkspaceShareCards: (
+      ...[db, cleanup, workspaceId, options]: Parameters<
+        typeof actual.purgeDeletedPersonalWorkspaceShareCards
+      >
+    ) =>
+      actual.purgeDeletedPersonalWorkspaceShareCards(db, cleanup, workspaceId, {
+        ...options,
+        workspaceIds: [],
+      }),
+  }
+})
+vi.mock('@xuanxue/db', async (original) => ({
+  ...(await original<typeof import('@xuanxue/db')>()),
+  cleanupAdminPendingActions: async () => ({ expired: 0, deleted: 0 }),
+}))
 
 const db = createDb(env.HYPERDRIVE)
 const day = '2001-02-03'

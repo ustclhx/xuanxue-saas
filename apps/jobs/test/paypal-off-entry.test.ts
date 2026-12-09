@@ -32,6 +32,7 @@ it('PayPal off: the daily unrecorded-payment trigger ends before error monitorin
   } as unknown as Cloudflare.Env
   const ctx = createExecutionContext()
   await expect(
+    // cleanup-scope: unscoped-ok PayPal 关闭且去掉了数据库绑定，入口在访问数据库前返回（下方断言无日志、无网络）
     worker.scheduled(createScheduledController({ cron: PAYPAL_UNRECORDED_CRON }), monitored, ctx),
   ).resolves.toBeUndefined()
   await waitOnExecutionContext(ctx)

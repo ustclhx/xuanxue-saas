@@ -88,7 +88,8 @@ describe('safe media persistence', () => {
   it('reclaims a persisted output soft-deleted by cancellation in an active workspace', async () => {
     await copy()
     await scoped(db, ws).updateById(aiTask, taskId, { status: 'canceled' })
-    await scoped(db, ws).update(file, { deletedAt: new Date() }, eq(file.sourceTaskId, taskId))
+    // 与真实取消一致用数据库时间（packages/ai/src/media/tasks.ts）：清理按数据库时钟判断到期
+    await scoped(db, ws).update(file, { deletedAt: sql`now()` }, eq(file.sourceTaskId, taskId))
     expect(await getStorageUsage(db, ws)).toBe(0)
     expect(await env.FILES.head(key(0))).not.toBeNull()
     // 并行测试文件共用一个库：只处理本用例的空间

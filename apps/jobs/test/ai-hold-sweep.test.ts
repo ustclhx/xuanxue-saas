@@ -1,5 +1,5 @@
-import { createScheduledController } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
+import { runHoldSweep } from '@xuanxue/billing'
 import { getCreditBalance, grant, hold } from '@xuanxue/credits'
 import {
   type AiPricingJson,
@@ -14,8 +14,8 @@ import {
 } from '@xuanxue/db'
 import { newId } from '@xuanxue/shared'
 import { afterAll, expect, it, vi } from 'vitest'
-import { BILLING_RETRY_CRON } from '../src/billing.ts'
-import worker from '../src/index.ts'
+// jobs 入口在加载时按功能注册 ai_message 处理器（src/index.ts）
+import '../src/index.ts'
 
 // 用例验证文字对话（ai_message）预扣的回收：处理器只在开启文字对话时注册（src/index.ts），
 // 生成的项目可能关掉它，这里固定按开启验证处理器本身
@@ -28,6 +28,8 @@ vi.mock('../../../template.config.ts', async (importOriginal) => {
 
 // tasks.md 2.6：jobs 启动时注册的 `ai_message` 兜底处理器，经 BILLING_RETRY_CRON 的 hold sweep
 // 结算超时未结算的对话预扣：有正文按检查点，无正文（包括仅 reasoning）全额释放。
+// 直接运行限定本文件空间的 hold sweep，不经整个十分钟触发器：那一组还有不限范围的文件清理与其他计费
+// 任务，各包集成测试并行共用一个库，会删掉别的用例刚造的文件、结算别的用例的预扣。
 
 const db = createDb(env.HYPERDRIVE)
 const sql = db.$client
@@ -140,17 +142,7 @@ it('BILLING_RETRY_CRON 的 hold sweep 找到 ai_message 处理器，按正文检
     inputTokens: 20,
   })
 
-  // 同一次 Cron 中的其他任务在测试环境可能失败（缺少支付配置），不影响 hold sweep
-  vi.spyOn(console, 'log').mockImplementation(() => {})
-  await worker
-    .scheduled(createScheduledController({ cron: BILLING_RETRY_CRON }), env)
-    .catch(() => {})
-  vi.restoreAllMocks()
-
-  const failures = await sql<{ target_id: string }[]>`
-    select target_id from audit_log where action = 'billing.cron.hold_sweep.failed'
-      and workspace_id in ${sql(workspaces)}`
-  expect(failures).toEqual([])
+  expect((await runHoldSweep(db, undefined, { workspaceIds: workspaces })).failures).toEqual([])
 
   expect(await state(withCheckpoint)).toMatchObject({
     message: { status: 'failed', parts: [{ type: 'text', text: 'partial reply' }], credits: 31 },
@@ -226,11 +218,7 @@ it('发布前发起的详批（检查点仍是旧的 no-visible-output）超时�
   const chatReply = await staleReply({ pricing, holdAmount: 100, inputTokens: 20, checkpoint })
   await pastFreeFailures(chatReply.ws, 3)
 
-  vi.spyOn(console, 'log').mockImplementation(() => {})
-  await worker
-    .scheduled(createScheduledController({ cron: BILLING_RETRY_CRON }), env)
-    .catch(() => {})
-  vi.restoreAllMocks()
+  expect((await runHoldSweep(db, undefined, { workspaceIds: workspaces })).failures).toEqual([])
 
   expect(await state(readingReply)).toMatchObject({
     message: { status: 'failed', credits: 0 },

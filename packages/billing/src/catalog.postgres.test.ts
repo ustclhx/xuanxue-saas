@@ -4,7 +4,7 @@ import { readLocalEnv } from '@xuanxue/db/worktree-env'
 import { DEFAULT_FREE_FEATURES } from '@xuanxue/entitlements'
 import { and, eq, inArray, ne } from 'drizzle-orm'
 import { afterAll, describe, expect, it, vi } from 'vitest'
-import { activateCreditPackMappings, seedCatalog, syncCatalog } from './catalog.ts'
+import { activateCreditPackMappings, EXAMPLE_CATALOG, seedCatalog, syncCatalog } from './catalog.ts'
 import { creditPackId } from './paypal/metadata.ts'
 import type { PaymentProvider, PlanSyncInput } from './provider.ts'
 
@@ -43,7 +43,14 @@ describe('catalog on isolated PostgreSQL', () => {
       await expect(
         db.transaction(async (tx) => {
           const fixture = tx as unknown as typeof db
-          const packs = await tx.select().from(plan).where(eq(plan.type, 'credit_pack'))
+          // 只看目录播种的积分包：并行用例会在同一个库里造自己的积分包与 PayPal 价格
+          const packs = (await tx.select().from(plan).where(eq(plan.type, 'credit_pack'))).filter(
+            (row) =>
+              EXAMPLE_CATALOG.some(
+                (entry) => entry.type === 'credit_pack' && entry.key === row.key,
+              ),
+          )
+          const planIds = packs.map((pack) => pack.id)
           const single = packs.find((row) => row.key === 'reading_single')
           const five = packs.find((row) => row.key === 'reading_five')
           if (!single || !five) throw new Error('Missing seeded packs')
@@ -59,10 +66,11 @@ describe('catalog on isolated PostgreSQL', () => {
             currency: 'USD',
             active: true,
           })
-          const before = await tx.select().from(planPrice).orderBy(planPrice.id)
-          expect(await activateCreditPackMappings(fixture, 'paypal')).toBe(2)
-          expect(await activateCreditPackMappings(fixture, 'paypal')).toBe(0)
-          const activated = await tx.select().from(planPrice).orderBy(planPrice.id)
+          const own = inArray(planPrice.planId, [...planIds, pro.id])
+          const before = await tx.select().from(planPrice).where(own).orderBy(planPrice.id)
+          expect(await activateCreditPackMappings(fixture, 'paypal', { planIds })).toBe(2)
+          expect(await activateCreditPackMappings(fixture, 'paypal', { planIds })).toBe(0)
+          const activated = await tx.select().from(planPrice).where(own).orderBy(planPrice.id)
           for (const row of activated) {
             if (row.provider === 'paypal' && packs.some((pack) => pack.id === row.planId)) {
               expect(row.providerPriceId).toBe(creditPackId(row.id))
@@ -83,14 +91,14 @@ describe('catalog on isolated PostgreSQL', () => {
             })
             .returning()
           if (!replacement) throw new Error('Missing replacement price')
-          expect(await activateCreditPackMappings(fixture, 'paypal')).toBe(2)
+          expect(await activateCreditPackMappings(fixture, 'paypal', { planIds })).toBe(2)
           expect(
             (await tx.select().from(planPrice).where(eq(planPrice.id, old.id)))[0],
           ).toMatchObject({ active: false, providerPriceId: old.providerPriceId })
           expect(
             (await tx.select().from(planPrice).where(eq(planPrice.id, replacement.id)))[0],
           ).toMatchObject({ active: true, providerPriceId: creditPackId(replacement.id) })
-          expect(await activateCreditPackMappings(fixture, 'paypal')).toBe(0)
+          expect(await activateCreditPackMappings(fixture, 'paypal', { planIds })).toBe(0)
           expect(network).not.toHaveBeenCalled()
           throw rollback
         }),
@@ -194,10 +202,26 @@ describe('catalog on isolated PostgreSQL', () => {
 
   it('runs the confirmed CLI against this isolated database without HTTP calls or URL output', async () => {
     await seedCatalog(db)
-    const prices = await db.select().from(planPrice)
+    // 命令不限范围、会停用并锁住它看得到的所有积分包价格。各包集成测试并行共用一个库，所以给它一个
+    // 独占的 schema：只放目录播种的积分包与价格副本，连接串的 search_path 只指向这个 schema。
+    const schema = `activate_cli_${crypto.randomUUID().replaceAll('-', '')}`
+    const migrator = createDb({ connectionString: migrationUrl }).$client
+    const keys = EXAMPLE_CATALOG.filter((entry) => entry.type === 'credit_pack').map(
+      (entry) => entry.key,
+    )
+    const shared = () =>
+      db
+        .select({ price: planPrice })
+        .from(planPrice)
+        .innerJoin(plan, eq(plan.id, planPrice.planId))
+        .where(inArray(plan.key, keys))
+        .orderBy(planPrice.id)
+    const before = await shared()
+    const isolated = new URL(url)
+    isolated.searchParams.set('search_path', schema)
     const env = {
       ...process.env,
-      CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE: url,
+      CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE: isolated.toString(),
       BILLING_ACTIVATE_CONFIRM: decodeURIComponent(app.pathname.slice(1)),
     }
     const run = () =>
@@ -212,14 +236,32 @@ describe('catalog on isolated PostgreSQL', () => {
         { cwd: new URL('../', import.meta.url), env, encoding: 'utf8' },
       )
     try {
-      expect(run()).toMatch(/^Activated \d+ credit pack price mapping changes\.\n$/)
+      await migrator.unsafe(`create schema "${schema}"`)
+      await migrator.unsafe(`create table "${schema}".plan (like public.plan including all)`)
+      await migrator.unsafe(
+        `create table "${schema}".plan_price (like public.plan_price including all)`,
+      )
+      await migrator`insert into ${migrator(schema)}.plan
+        select * from public.plan where key in ${migrator(keys)}`
+      await migrator`insert into ${migrator(schema)}.plan_price
+        select p.* from public.plan_price p join public.plan on plan.id = p.plan_id
+        where plan.key in ${migrator(keys)}`
+      const role = decodeURIComponent(app.username)
+      await migrator.unsafe(`grant usage on schema "${schema}" to "${role}"`)
+      await migrator.unsafe(`grant select, update on all tables in schema "${schema}" to "${role}"`)
+
+      expect(run()).toMatch(/^Activated [1-9]\d* credit pack price mapping changes\.\n$/)
       expect(run()).toBe('Activated 0 credit pack price mapping changes.\n')
+      const [copied] = await migrator.unsafe(
+        `select count(*)::int as active from "${schema}".plan_price
+          where provider = 'paypal' and provider_price_id like 'paypal:credit_pack:%'`,
+      )
+      expect(copied?.active).toBeGreaterThan(0)
+      // 共用库里的积分包价格没有被命令改动
+      expect(await shared()).toEqual(before)
     } finally {
-      for (const price of prices)
-        await db
-          .update(planPrice)
-          .set({ providerPriceId: price.providerPriceId, active: price.active })
-          .where(eq(planPrice.id, price.id))
+      await migrator.unsafe(`drop schema if exists "${schema}" cascade`)
+      await migrator.end()
     }
   })
 
