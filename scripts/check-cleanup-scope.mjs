@@ -2,7 +2,8 @@
 // 测试中的全库清理调用必须限定范围（fix/ai-cleanup-test-isolation；cleanupFiles 与 retryDeletionCleanup、
 // purgeDeletedUserAiContent、runHoldSweep 与 purgeDeletedPersonalWorkspaceShareCards 随后加入；
 // billing 的 runCreditExpiration、runSubscriptionReconciliation、clearResolvedRefundContacts，
-// 以及 runPendingCompensations、runAnnualGrants、runCreditReconciliation 最后加入）。
+// 以及 runPendingCompensations、runAnnualGrants、runCreditReconciliation 随后加入；runPendingCaptures 与
+// 经 runBillingSchedule / runBillingJobGroup 运行整组任务须 mock @xuanxue/billing 的规则最后加入）。
 // 各包集成测试共用一个库，vitest 并行运行测试文件、turbo 并行运行多个包；不限范围的清理会处理
 // 其他用例刚准备好的数据，让双方断言偶发失败（本地 9 个 worker 时约 20%，CI 3 个 worker 时罕见）。
 // 本检查在 pnpm check 中静态扫描测试文件：下列函数的调用参数里必须字面出现对应的范围选项。
@@ -30,7 +31,18 @@ export const SCOPED_CLEANUPS = [
   { name: 'runAnnualGrants', option: 'workspaceIds' },
   { name: 'runCreditReconciliation', option: 'workspaceIds' },
   { name: 'scanUnrecordedPayPalPayments', option: 'workspaceIds' },
+  { name: 'runPendingCaptures', option: 'workspaceIds' },
 ]
+
+/**
+ * 运行整组计费任务的入口：任务在入口内部调用上表函数且不传范围（生产代码不得传），调用处看不出来。
+ * 测试经它们运行任务时，同一文件须 mock @xuanxue/billing，把要真跑的任务换成带范围的版本、其余换成替身。
+ */
+export const BILLING_JOB_RUNNERS = ['runBillingSchedule', 'runBillingJobGroup']
+const BILLING_PACKAGE = '@xuanxue/billing'
+const VI_MOCK = /\bvi\.(?:do)?[mM]ock\(\s*(['"])(.*?)\1/g
+const mocksBilling = (text) =>
+  [...text.matchAll(VI_MOCK)].some(([, , specifier]) => specifier === BILLING_PACKAGE)
 
 const SCAN_DIRS = ['apps', 'packages', 'plugins']
 const SKIP_DIRS = new Set(['node_modules', 'dist', '.wrangler', '.output', '.turbo'])
@@ -110,6 +122,23 @@ export function findScopeProblems(text, { test = true } = {}) {
   const lines = text.split('\n')
   const lineOf = (index) => text.slice(0, index).split('\n').length
   const problems = []
+  const allowed = (line) => {
+    const marker = [lines[line - 2] ?? '', lines[line - 1] ?? ''].find((l) => l.includes(ALLOW))
+    return !marker ? 'missing' : ALLOW_WITH_REASON.test(marker) ? 'ok' : 'no-reason'
+  }
+  if (test && !mocksBilling(text)) {
+    for (const name of BILLING_JOB_RUNNERS) {
+      for (const match of text.matchAll(new RegExp(`\\b${name}\\s*\\(`, 'g'))) {
+        if (/\bfunction\s+$/.test(text.slice(0, match.index))) continue
+        const line = lineOf(match.index)
+        const allow = allowed(line)
+        if (allow === 'missing')
+          problems.push({ name, option: '', line, reason: 'runner-unmocked' })
+        else if (allow === 'no-reason')
+          problems.push({ name, option: '', line, reason: 'allow-without-reason' })
+      }
+    }
+  }
   for (const { name, option } of SCOPED_CLEANUPS) {
     const push = (line, reason) => problems.push({ name, option, line, reason })
     if (test) {
@@ -138,9 +167,9 @@ export function findScopeProblems(text, { test = true } = {}) {
           push(line, 'undefined-scope')
         continue
       }
-      const marker = [lines[line - 2] ?? '', lines[line - 1] ?? ''].find((l) => l.includes(ALLOW))
-      if (!marker) push(line, 'unscoped')
-      else if (!ALLOW_WITH_REASON.test(marker)) push(line, 'allow-without-reason')
+      const allow = allowed(line)
+      if (allow === 'missing') push(line, 'unscoped')
+      else if (allow === 'no-reason') push(line, 'allow-without-reason')
     }
   }
   return problems
@@ -152,7 +181,12 @@ export function checkCleanupScope(root = ROOT) {
     for (const path of walk(join(root, dir))) {
       const file = relative(root, path)
       const text = readFileSync(path, 'utf8')
-      if (!SCOPED_CLEANUPS.some(({ name }) => text.includes(name))) continue
+      if (
+        ![...SCOPED_CLEANUPS.map(({ name }) => name), ...BILLING_JOB_RUNNERS].some((name) =>
+          text.includes(name),
+        )
+      )
+        continue
       for (const problem of findScopeProblems(text, { test: isTestFile(file, text) }))
         problems.push({ file, ...problem })
     }
@@ -168,6 +202,9 @@ const MESSAGES = {
   reference: (p) => `测试中只能直接调用 ${p.name}，不要赋值、作为属性值或经 call/apply/bind 调用`,
   'allow-without-reason': () => `${ALLOW} 后面须写明原因`,
   'production-scope': (p) => `${p.option} 只供测试收窄范围，生产代码调用 ${p.name} 不得传入`,
+  'runner-unmocked': (p) =>
+    `测试经 ${p.name} 运行计费任务须在本文件 vi.mock('@xuanxue/billing')：任务不带范围，会处理共用测试库里别的用例的数据。` +
+    `把真跑的任务包一层传 workspaceIds，其余换成替身；能只跑被测任务时用 runBillingJobGroup（或在上一行注明 ${ALLOW} <原因>）`,
 }
 
 if (isMain(import.meta.url)) {

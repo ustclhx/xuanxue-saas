@@ -199,7 +199,7 @@ describe('pending PayPal captures on PostgreSQL', () => {
   it('captures approved orders, skips completed ones and never grants credits locally', async () => {
     const approved = await seedPurchase(minutes(30), 'APPROVED')
     const completed = await seedPurchase(minutes(30), 'COMPLETED')
-    const result = await runPendingCaptures(ctx, now)
+    const result = await runPendingCaptures(ctx, now, { workspaceIds: [ws] })
     expect(result).toMatchObject({ captured: 1, failedPurchases: 0, failures: [] })
     expect(captures.map((call) => call.orderId)).toEqual([approved.orderId])
     // 入账只由付款回调完成：capture 后购买仍待付款，COMPLETED 订单也只刷新轮转时间
@@ -212,7 +212,7 @@ describe('pending PayPal captures on PostgreSQL', () => {
   it('shares one PayPal-Request-Id with a concurrent return-page capture', async () => {
     const approved = await seedPurchase(minutes(15), 'APPROVED')
     await Promise.all([
-      runPendingCaptures(ctx, now),
+      runPendingCaptures(ctx, now, { workspaceIds: [ws] }),
       confirmCheckout(ctx, {
         workspaceId: ws,
         userId: uid,
@@ -233,7 +233,7 @@ describe('pending PayPal captures on PostgreSQL', () => {
     const fresh = await seedPurchase(minutes(60), 'CREATED')
     const expired = await seedPurchase(minutes(73 * 60), 'APPROVED')
     const young = await seedPurchase(minutes(5), 'APPROVED')
-    const result = await runPendingCaptures(ctx, now)
+    const result = await runPendingCaptures(ctx, now, { workspaceIds: [ws] })
     expect(result.failures).toEqual([])
     expect(result.failedPurchases).toBe(5)
     for (const row of [voided, missing, stale, action, expired])
@@ -255,7 +255,7 @@ describe('pending PayPal captures on PostgreSQL', () => {
         await db.update(purchase).set({ status: 'paid' }).where(eq(purchase.id, racing.purchaseId))
       },
     })
-    const result = await runPendingCaptures(ctx, now)
+    const result = await runPendingCaptures(ctx, now, { workspaceIds: [ws] })
     expect(result.failedPurchases).toBe(0)
     expect(gets).toEqual([racing.orderId])
     expect(await statusOf(racing.purchaseId)).toBe('paid')
@@ -269,17 +269,23 @@ describe('pending PayPal captures on PostgreSQL', () => {
       await seedPurchase(minutes(30), 'COMPLETED'),
       await seedPurchase(minutes(20), 'COMPLETED'),
     ]
-    const first = await runPendingCaptures(ctx, now, { limit: 2 })
+    const first = await runPendingCaptures(ctx, now, { limit: 2, workspaceIds: [ws] })
     expect(gets).toEqual([rows[0]?.orderId, rows[1]?.orderId])
     // 取满一轮上限：结果标出还有剩余，交给下一轮
     expect(first.guard).toMatchObject({ processed: 2, capReached: true })
-    const second = await runPendingCaptures(ctx, new Date(now.getTime() + 600_000), { limit: 2 })
+    const second = await runPendingCaptures(ctx, new Date(now.getTime() + 600_000), {
+      limit: 2,
+      workspaceIds: [ws],
+    })
     // 上一轮已检查的订单刷新了 updated_at，未检查的订单排在下一轮最前
     expect(gets[2]).toBe(rows[2]?.orderId)
     expect(gets).toHaveLength(4)
     expect(second.guard).toMatchObject({ capReached: true })
     // 上限够用时不算提前结束
-    const roomy = await runPendingCaptures(ctx, new Date(now.getTime() + 1_200_000), { limit: 5 })
+    const roomy = await runPendingCaptures(ctx, new Date(now.getTime() + 1_200_000), {
+      limit: 5,
+      workspaceIds: [ws],
+    })
     expect(roomy.guard).toMatchObject({ processed: 3, capReached: false })
   })
 
@@ -299,14 +305,14 @@ describe('pending PayPal captures on PostgreSQL', () => {
         retryUrl: `https://www.sandbox.paypal.com/checkoutnow?token=${declined.orderId}`,
       },
     })
-    const result = await runPendingCaptures(ctx, now)
+    const result = await runPendingCaptures(ctx, now, { workspaceIds: [ws] })
     expect(result.failures).toEqual([])
     expect(await statusOf(declined.purchaseId)).toBe('pending')
   })
 
   it('restores a scan-failed purchase to paid when the verified capture arrives, granting once', async () => {
     const late = await seedPurchase(minutes(73 * 60), 'COMPLETED')
-    await runPendingCaptures(ctx, now)
+    await runPendingCaptures(ctx, now, { workspaceIds: [ws] })
     expect(await statusOf(late.purchaseId)).toBe('failed')
     const event: NormalizedEvent = {
       provider: 'paypal',
@@ -359,7 +365,9 @@ describe('pending PayPal captures on PostgreSQL', () => {
 
   it('does nothing when PayPal is not an enabled provider', async () => {
     await seedPurchase(minutes(20), 'APPROVED')
-    const result = await runPendingCaptures({ ...ctx, enabledProviders: ['stripe'] }, now)
+    const result = await runPendingCaptures({ ...ctx, enabledProviders: ['stripe'] }, now, {
+      workspaceIds: [ws],
+    })
     expect(result).toMatchObject({ processed: 0, captured: 0, failures: [] })
     expect(gets).toEqual([])
   })

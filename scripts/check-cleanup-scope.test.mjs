@@ -345,6 +345,40 @@ test('billing 的 runPendingCompensations、runAnnualGrants 与 runCreditReconci
   )
 })
 
+test('补收款须带范围；测试经调度入口运行计费任务须 mock @xuanxue/billing', () => {
+  assert.deepEqual(
+    inTest(
+      'await runPendingCaptures(ctx, now)',
+      'await runPendingCaptures(ctx, now, { limit: 2, workspaceIds: [ws] })',
+      'await runBillingSchedule(BILLING_RETRY_CRON, env)',
+      'await runBillingJobGroup(jobs, env, features)',
+      '// cleanup-scope: unscoped-ok 任务全是替身',
+      'await runBillingSchedule(BILLING_RETRY_CRON, env)',
+      '// cleanup-scope: unscoped-ok',
+      'await runBillingJobGroup(jobs, env, features)',
+    ),
+    ['runner-unmocked:3', 'runner-unmocked:4', 'allow-without-reason:8', 'unscoped:1'],
+  )
+  assert.deepEqual(
+    inTest(
+      "vi.mock('@xuanxue/billing', async (original) => ({ ...(await original()) }))",
+      'await runBillingSchedule(BILLING_RETRY_CRON, env)',
+      'await runBillingJobGroup(jobs, env, features)',
+    ),
+    [],
+  )
+  // 生产调度调用两个入口、补收款都不传范围
+  assert.deepEqual(
+    inProduction(
+      'runPendingCaptures({ ...payments(c), enabledProviders }, c.now)',
+      'runPendingCaptures(ctx, c.now, { workspaceIds: [id] })',
+      'return runBillingJobGroup(selected, env, features)',
+      'export async function runBillingJobGroup(selected, env, features) {}',
+    ),
+    ['production-scope:2'],
+  )
+})
+
 test('仓库当前两个方向都没有问题', () => {
   assert.deepEqual(checkCleanupScope(), [])
 })
