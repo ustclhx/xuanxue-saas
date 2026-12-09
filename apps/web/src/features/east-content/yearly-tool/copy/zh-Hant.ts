@@ -6,12 +6,12 @@ import type { YearlyToolCopy } from './types.ts'
  */
 export const COPY: YearlyToolCopy = {
   seo: {
-    title: '2027流年免費排盤：丁未年對照你的八字命盤',
+    title: '2027運勢免費排盤：2027流年八字與紫微一起看',
     description:
-      '免費排2027年八字流年。用國曆或農曆生日排出命盤，查丁未年的十神、與四柱和大運的合沖刑，以及太歲與五行喜忌。還沒查到出生時辰，也可以先用年、月、日三柱試算。',
+      '免費查2027運勢。用國曆或農曆生日排出八字，看丁未年的十神、與四柱和大運的合沖刑、太歲與五行喜忌；填上出生時辰，再看紫微流年命宮與丁年四化。不知道時辰也能先用三柱試算。',
   },
   crumb: '2027流年',
-  h1: '2027流年：丁未年對照你的八字',
+  h1: '2027運勢：丁未流年對照你的八字與紫微',
   intro:
     '填好出生資料，就能把 2027 丁未流年和自己的八字命盤擺在一起看。可用國曆或農曆生日，也可在不知道時辰時先排三柱。',
   submit: '免費排流年',
@@ -53,6 +53,31 @@ export const COPY: YearlyToolCopy = {
     ruleNote: '這張表是對照用的索引。解讀時可一併參考日主強弱和五行喜忌。',
     approximate: '這次先用年、月、日三柱排盤，時柱留空。大運起算時間採估算，這次的結果為近似值。',
     unlockLead: '完整八字詳批按照你的命盤整理五行、十神與大運，另有「流年逐年」章節。',
+    ziweiTitle: '2027 紫微流年',
+    ziweiLead:
+      '流年命宮落在本命的{palace}，這一年走在{decade}大限。下表是丁年四化分別落在你本命盤的哪一宮。',
+    ziweiCols: ['四化', '星曜', '本命宮位'],
+    ziweiNeedsHour:
+      '紫微流年要用出生時辰起命盤。補上時辰再查一次，就能看到 2027 流年命宮和丁年四化落在哪一宮。',
+    keyMonthTitle: '關鍵月份',
+    keyMonthText: '2027 年和你的命盤牽動最多的，是{date}交節起的{gz}月：{relations}。',
+    keyMonthRelation: '與{pillar}{type}',
+  },
+  ziweiTerms: {
+    palaces: {
+      soul: '命宮',
+      siblings: '兄弟宮',
+      spouse: '夫妻宮',
+      children: '子女宮',
+      wealth: '財帛宮',
+      health: '疾厄宮',
+      surface: '遷移宮',
+      friends: '交友宮',
+      career: '官祿宮',
+      property: '田宅宮',
+      spirit: '福德宮',
+      parents: '父母宮',
+    },
   },
   article: {
     title: '丁未流年怎麼排、怎麼讀',

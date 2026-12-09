@@ -6,12 +6,12 @@ import type { YearlyToolCopy } from './types.ts'
  */
 export const COPY: YearlyToolCopy = {
   seo: {
-    title: 'BaZi 2027: Your Chart in the Fire Goat Year',
+    title: '2027 Chinese Horoscope by Birth Chart: Free BaZi 2027',
     description:
-      'Free BaZi 2027 calculator for the Fire Goat year. Compare Ding Wei with your Four Pillars and luck pillar. See your Ten Gods, Tai Sui and favorable elements.',
+      'Free 2027 Chinese horoscope from your full BaZi chart, not just your zodiac sign. Compare the Ding Wei Fire Goat year with your Four Pillars and luck pillar, and add your birth time for your Zi Wei annual chart.',
   },
   crumb: 'BaZi 2027',
-  h1: 'BaZi 2027: Your Chart for the Fire Goat Year',
+  h1: '2027 Chinese Horoscope: Your BaZi Chart in the Fire Goat Year',
   intro:
     'Enter your birth details for a free BaZi 2027 chart comparison. See how Ding Wei (丁未), the Fire Goat year, relates to your Day Master, your Four Pillars and the luck pillar that covers 2027.',
   submit: 'Compare my chart with 2027',
@@ -62,6 +62,16 @@ export const COPY: YearlyToolCopy = {
       'Approximate result. The chart uses your year, month and day pillars. The calculator estimates when the luck pillars begin using local noon on your birth date.',
     unlockLead:
       'The full reading explains your birth chart and luck pillars and includes a year-by-year chapter.',
+    ziweiTitle: '2027 Zi Wei annual chart',
+    ziweiLead:
+      'Your 2027 annual Life palace falls in your natal {palace} palace, during the 10-year cycle of your {decade} palace. The table shows where the 2027 Four Transformations (from the Ding stem) land in your natal chart.',
+    ziweiCols: ['Transformation', 'Star', 'Natal palace'],
+    ziweiNeedsHour:
+      'The Zi Wei annual chart needs your birth time. Add it and calculate again to see your 2027 annual Life palace and where the four transformations land.',
+    keyMonthTitle: 'Key month in 2027',
+    keyMonthText:
+      'In 2027, the month that connects most with your chart is the {gz} month, starting {date}: {relations}.',
+    keyMonthRelation: '{type} with your {pillar}',
   },
   article: {
     title: 'A guide to your BaZi 2027 results',

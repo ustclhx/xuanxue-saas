@@ -15,7 +15,7 @@ export interface YearlyToolPayload {
 }
 
 // 每种语言的文案各成一个 chunk，loader 只加载当前语言（与页面数据一同序列化，不进其他语言的包）
-const copies = import.meta.glob<{ COPY: YearlyToolCopy }>('./copy/{zh-Hans,zh-Hant,ko,en}.ts')
+const copies = import.meta.glob<{ COPY: YearlyToolCopy }>('./copy/{zh-Hans,zh-Hant,ko,ja,en}.ts')
 
 export async function loadYearlyToolCopy(locale: YearlyToolLocale): Promise<YearlyToolCopy> {
   const importCopy = copies[`./copy/${locale}.ts`]
@@ -24,7 +24,7 @@ export async function loadYearlyToolCopy(locale: YearlyToolLocale): Promise<Year
 }
 
 /**
- * head：canonical 自指，hreflang 由注册表四种语言的地址生成（seo `alternateLinks` 按 TOOL_ROUTES 查找）；
+ * head：canonical 自指，hreflang 由注册表五种语言的地址生成（seo `alternateLinks` 按 TOOL_ROUTES 查找）；
  * 结构化数据为 WebApplication、面包屑「首页 › 2027流年」与 FAQPage（与页面可见 FAQ 同一组文案）。
  * 页面不查数据库，构建期预渲染。
  */

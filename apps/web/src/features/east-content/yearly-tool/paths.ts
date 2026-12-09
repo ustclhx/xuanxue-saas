@@ -4,18 +4,19 @@ import type { EastContentRoute } from '../routes.ts'
 
 /**
  * 个人 2027 流年工具的地址（openspec content-growth-v2-tools design 决策 2、6；第 7 组）。
- * 四种语言各一页，结果在浏览器计算、不改变地址。不引用运行时模块：注册表、东方内容路由映射与
+ * 五种语言各一页（ja 为常青地址，annual-report-2027 design 决策 4），结果在浏览器计算、不改变地址。不引用运行时模块：注册表、东方内容路由映射与
  * 东方站英文的地址表都从这里读取。
  */
 export const YEARLY_TOOL_YEAR = 2027
 
-export const YEARLY_TOOL_LOCALES = ['zh-Hans', 'zh-Hant', 'ko', 'en'] as const
+export const YEARLY_TOOL_LOCALES = ['zh-Hans', 'zh-Hant', 'ko', 'ja', 'en'] as const
 export type YearlyToolLocale = (typeof YEARLY_TOOL_LOCALES)[number]
 
 export const YEARLY_TOOL_PATHS: Readonly<Record<YearlyToolLocale, `/${string}`>> = {
   'zh-Hans': '/2027流年',
   'zh-Hant': '/2027流年',
   ko: '/2027-신년-사주',
+  ja: '/年間運勢',
   en: '/bazi-2027',
 }
 
@@ -24,6 +25,7 @@ export const YEARLY_TOOL_TITLES: Readonly<Record<YearlyToolLocale, string>> = {
   'zh-Hans': '2027流年',
   'zh-Hant': '2027流年',
   ko: '2027 신년 사주',
+  ja: '2027年の運勢',
   en: 'BaZi 2027',
 }
 
@@ -31,9 +33,9 @@ export function isYearlyToolLocale(locale: string): locale is YearlyToolLocale {
   return (YEARLY_TOOL_LOCALES as readonly string[]).includes(locale)
 }
 
-/** 东方内容分发：中日韩三种语言走 `features/east-content/routes.ts` */
+/** 东方内容分发：中日韩四种语言走 `features/east-content/routes.ts` */
 export const YEARLY_TOOL_CONTENT_ROUTES: readonly EastContentRoute[] = (
-  ['zh-Hans', 'zh-Hant', 'ko'] as const
+  ['zh-Hans', 'zh-Hant', 'ko', 'ja'] as const
 ).map((locale) => ({
   locale,
   path: YEARLY_TOOL_PATHS[locale],
@@ -70,6 +72,7 @@ export const YEARLY_TOOL_ROUTES: readonly RegisteredToolRoute[] = [
       'zh-Hans': '输入生日，查看丁未年对日主的十神、与四柱和大运的合冲、太岁与喜忌。',
       'zh-Hant': '填入生日，對照丁未年的十神、合沖刑、所在大運、太歲與喜忌。',
       ko: '생년월일시로 정미년 세운의 십신, 원국·대운과의 합충, 태세와 희기를 정리합니다.',
+      ja: '生年月日から2027年（丁未年）の年運を四柱推命で無料計算。通変星・干合と冲・大運との関係を表示します。',
       en: 'See how the 2027 Ding Wei year meets your Day Master, pillars and luck pillar.',
     }),
   },
