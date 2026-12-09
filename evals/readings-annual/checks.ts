@@ -192,7 +192,7 @@ export const monthSentencesCheck: Check = {
     const { definition } = resolveReading(ctx.prompt.promptVersion, input)
     const title = definition.prompt.sections[ANNUAL_MONTHS_SECTION_INDEX] ?? ''
     const parts = monthsSection(ctx.output, title)
-      .split(/^###[ \t]*/m)
+      .split(/^###[ \t]+/m)
       .slice(1)
     const off = parts.flatMap((part, index) => {
       const newline = part.indexOf('\n')
@@ -220,7 +220,7 @@ export function tenchusatsuMonthIssues(
   months: readonly number[],
 ): { wrong: number[]; missing: number[] } {
   const mentions = monthsSection(text, title)
-    .split(/^###[ \t]*/m)
+    .split(/^###[ \t]+/m)
     .slice(1)
     .map((part) => part.replace(NOT_TENCHUSATSU, '').includes('天中殺'))
   return {

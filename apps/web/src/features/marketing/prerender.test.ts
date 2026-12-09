@@ -14,6 +14,7 @@ import { MOON_TOOL_ROUTES } from '../west-content/moon/paths.ts'
 import { NATAL_TOOL_ROUTES } from '../west-content/natal-chart/paths.ts'
 import { PERSONAL_YEAR_TOOL_ROUTES } from '../west-content/personal-year/paths.ts'
 import { RETROGRADE_TOOL_ROUTES } from '../west-content/retrograde-calendar/paths.ts'
+import { YEARLY_FORECAST_TOOL_ROUTES } from '../west-content/yearly-forecast/paths.ts'
 import { WESTERN_ZODIAC_TOOL_ROUTES } from '../west-content/zodiac/paths.ts'
 import { isPrerenderedPath, prerenderEntryPages } from './prerender.ts'
 
@@ -85,6 +86,8 @@ describe('预渲染范围（tasks.md 3.1、3.3）', () => {
         !NATAL_TOOL_ROUTES.includes(tool) &&
         // 逆行日历由 west-content/retrograde-calendar/retrograde.test.tsx 验证
         !RETROGRADE_TOOL_ROUTES.includes(tool) &&
+        // 西方站年度报告页由 west-content/yearly-forecast/yearly-forecast.test.tsx 验证
+        !YEARLY_FORECAST_TOOL_ROUTES.includes(tool) &&
         // 「全部工具」枢纽页由 tools/hub/hub.test.tsx 验证
         tool.id !== TOOLS_HUB_ID,
     )

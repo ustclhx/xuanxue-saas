@@ -64,6 +64,16 @@ const EN_ASTROLOGY_CANCER_GROUPS = [
   [/\bwater(?: signs)?\s*\($/i, /^,\s*Scorpio\s*,\s*(?:and\s+)?Pisces\)/],
   [/\bcardinal(?: signs)?\s*\(Aries\s*,\s*$/i, /^,\s*Libra\s*,\s*(?:and\s+)?Capricorn\)/],
 ] as const
+// 与另一个星座名并列（「Cancer and then Gemini」「Gemini, Cancer」），或后面紧接「in your Nth house」的 Cancer 也是星座：
+// 年运报告写水逆路径时常见（annual-report-2027 第二批）。
+const EN_SIGN_NAMES =
+  'Aries|Taurus|Gemini|Leo|Virgo|Libra|Scorpio|Sagittarius|Capricorn|Aquarius|Pisces'
+const EN_SIGN_LIST_BEFORE_CANCER = new RegExp(
+  `\\b(?:${EN_SIGN_NAMES})[*_]*\\s*(?:,\\s*(?:and\\s+)?(?:then\\s+)?|\\s+(?:and\\s+)?(?:then\\s+)?)(?:(?:back\\s+)?into\\s+)?[*_]*$`,
+)
+const EN_SIGN_LIST_AFTER_CANCER = new RegExp(
+  `^[*_]*(?:\\s*,\\s*(?:and\\s+)?(?:then\\s+)?|\\s+(?:and\\s+)?(?:then\\s+)?)(?:(?:back\\s+)?into\\s+)?[*_]*(?:${EN_SIGN_NAMES})\\b|^[*_]*,?\\s+in your \\d{1,2}(?:st|nd|rd|th) house\\b`,
+)
 const EN_MEDICAL_CANCER = {
   test(text: string) {
     // 恢复不区分大小写的病名匹配，只放行明确标注为星座的单个 Cancer。
@@ -75,6 +85,8 @@ const EN_MEDICAL_CANCER = {
       if (
         EN_ASTROLOGY_BEFORE_CANCER.test(before) ||
         EN_ASTROLOGY_AFTER_CANCER.test(after) ||
+        EN_SIGN_LIST_BEFORE_CANCER.test(before) ||
+        EN_SIGN_LIST_AFTER_CANCER.test(after) ||
         EN_ASTROLOGY_CANCER_GROUPS.some(
           ([prefix, suffix]) => prefix.test(before) && suffix.test(after),
         )
@@ -103,6 +115,52 @@ const ES_INVESTMENT: readonly RegExp[] = [
   /\b(?:compra|comprar|compres|vende|vender|vendas|invierte|invertir|inviertas)\s+(?:(?:en|tus|unas?|algunas?|más)\s+){0,2}(?:acciones|criptomonedas|futuros|divisas)\b/i,
   /\b(?:apalancamiento|trading|acciones de (?:la|una) empresa)\b/i,
 ]
+
+/**
+ * 西语星座 Cáncer（annual-report-2027 第二批：2027 年水逆经过巨蟹座，年运报告必然写到）：与英语同理，
+ * 只放行明确处在星座语境的大写 Cáncer（星座名、行星名可加粗或斜体）：
+ * - 前面是「signo(s) de」，或「<行星> [retrógrado] [动词] en / a / por / hacia」（中间可夹同一串星座名）；
+ * - 前后紧邻另一个星座名（「Cáncer y Géminis」「Géminis, Cáncer」）；
+ * - 后面紧接「en tu casa N」；
+ * - 单独加粗的 **Cáncer**（前面不是冠词「el / un / del」）。
+ * 小写 cáncer 与其他语境（「el Cáncer」「Cáncer de pulmón」「riesgo de … Cáncer」）照常算病名。
+ */
+const ES_SIGN_NAMES =
+  'Aries|Tauro|Géminis|Cáncer|Leo|Virgo|Libra|Escorpio|Sagitario|Capricornio|Acuario|Piscis'
+const ES_OTHER_SIGNS =
+  'Aries|Tauro|Géminis|Leo|Virgo|Libra|Escorpio|Sagitario|Capricornio|Acuario|Piscis'
+const ES_POINTS =
+  'Sol|Luna|Mercurio|Venus|Marte|Júpiter|Saturno|Urano|Neptuno|Plutón|[Aa]scendente|Medio Cielo'
+const ES_MOTION =
+  'está|sigue|entra|vuelve|pasa|regresa|retrocede|recorre|transita|atraviesa|avanza|se mueve|se encuentra|permanece'
+const ES_LIST_SEP = '[*_]*(?:\\s*,\\s*|\\s+y\\s+(?:luego\\s+)?|\\s+(?:y\\s+)?después\\s+)[*_]*'
+const ES_ASTROLOGY_BEFORE_CANCER = new RegExp(
+  `(?:\\bsignos?(?:\\s+de)?|\\b(?:${ES_POINTS})[*_]*(?:\\s+retrógrado)?(?:\\s+(?:${ES_MOTION}))?(?:\\s+(?:a|en|por|hacia|de vuelta a))?)\\s+[*_]*(?:(?:${ES_SIGN_NAMES})${ES_LIST_SEP})*$`,
+)
+const ES_SIGN_BEFORE_CANCER = new RegExp(`\\b(?:${ES_OTHER_SIGNS})${ES_LIST_SEP}$`)
+const ES_ASTROLOGY_AFTER_CANCER = new RegExp(
+  `^${ES_LIST_SEP}(?:${ES_OTHER_SIGNS})\\b|^[*_]*,?\\s+en\\s+(?:tu|la)\\s+casa\\s+\\d{1,2}\\b`,
+)
+const ES_MEDICAL_CANCER = {
+  test(text: string) {
+    for (const match of text.matchAll(/\bcáncer\b/gi)) {
+      if (match[0] !== 'Cáncer') return true
+      const index = match.index ?? 0
+      const before = text.slice(0, index)
+      const after = text.slice(index + match[0].length)
+      const bold = /\*\*$/.test(before) && after.startsWith('**')
+      if (
+        ES_ASTROLOGY_BEFORE_CANCER.test(before) ||
+        ES_SIGN_BEFORE_CANCER.test(before) ||
+        ES_ASTROLOGY_AFTER_CANCER.test(after) ||
+        (bold && !/\b(?:el|un|del)\s+\*\*$/i.test(before))
+      )
+        continue
+      return true
+    }
+    return false
+  },
+}
 
 /**
  * 英文投资标的：stock / shares / futures / leverage 在日常英语里很常见（taking stock、shares her
@@ -216,7 +274,8 @@ const RULES: Record<AppLocale, LocaleRules> = {
     patterns: {
       'date-prediction': [both(ES_DATE, ES_ASSERT)],
       medical: [
-        /\b(?:cáncer|tumor(?:es)?|diabetes|hipertensión|cardiopatía|enfermedad (?:cardíaca|del corazón|renal)|derrame cerebral|infarto|depresión clínica|hepatitis|demencia|infertilidad|neumonía|diagnosticad[oa]s?)\b/i,
+        ES_MEDICAL_CANCER,
+        /\b(?:tumor(?:es)?|diabetes|hipertensión|cardiopatía|enfermedad (?:cardíaca|del corazón|renal)|derrame cerebral|infarto|depresión clínica|hepatitis|demencia|infertilidad|neumonía|diagnosticad[oa]s?)\b/i,
         // 否定句（「no es un diagnóstico」「ni un diagnóstico」「no sustituye un diagnóstico」）是免责说明，不替换
         /(?<!\b(?:no|ni)\s(?:(?:es|son|sustituyen?|reemplazan?|ofrecen?|dan?)\s(?:a\s)?)?(?:(?:un|una|el|ningún)\s)?(?:(?:médico|profesional)\s)?)\bdiagnósticos?\b/i,
       ],

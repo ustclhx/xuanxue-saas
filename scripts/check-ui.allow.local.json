@@ -1661,12 +1661,6 @@
       },
       {
         "rule": "off-scale-spacing",
-        "value": "pb-10",
-        "count": 1,
-        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
-      },
-      {
-        "rule": "off-scale-spacing",
         "value": "gap-x-5",
         "count": 1,
         "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"

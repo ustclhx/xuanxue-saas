@@ -1,4 +1,5 @@
 import type { ReadingKind } from '@xuanxue/db'
+import { annualWestSample } from './annual-west.ts'
 
 /**
  * 详批样例段落（product-improve-ai-content-20261030 tasks 3.2 / D11）：人工撰写，不调用模型、不引用访客数据。
@@ -70,8 +71,16 @@ export const READING_SAMPLES = {
     en: 'In this sample chart a strong Geng 庚 (Yang Metal) Day Master favors Water, Wood and Fire. In 2027, the Ding Wei 丁未 year, the year stem is a favorable Direct Officer and the Yi You Luck Pillar begins: a year about finding your footing within new responsibilities. The Zi Wei annual Life Palace falls in the Health Palace with Tian Liang. June (Bing Wu) is a good month to push ahead; October (Geng Xu) clashes with the day branch, so slow down and double-check details.',
     ko: '예시 명식은 경금(庚金) 일간의 신강 사주로, 희용은 수·목·화입니다. 2027년은 정미(丁未)년으로 천간 정화가 정관이자 희용이고, 을유(乙酉) 대운이 시작되어 자리를 다지는 해입니다. 자미두수 유년 명궁은 질액궁에 들고 주성은 천량입니다. 6월(병오월)은 밀고 나가기 좋고, 10월(경술월)은 일지와 충하니 세부를 확인하세요.',
   },
-  // 第二批（annual-report-2027 决策 7）注册提示词时补上样例
-  'annual-west': {},
+  // annual-report-2027 第二批：西方站年运详批。段落按报告年复算生成（annual-west.ts 的 `annualWestSample`），
+  // 换报告年时个人年、顺畅月、水逆窗口与土星落宫随之更新，不写死年份与数据
+  'annual-west': {
+    get en() {
+      return annualWestSample('en')
+    },
+    get es() {
+      return annualWestSample('es')
+    },
+  },
 } as const satisfies Record<ReadingKind, Readonly<Record<string, string>>>
 
 export type ReadingSampleKind = keyof typeof READING_SAMPLES

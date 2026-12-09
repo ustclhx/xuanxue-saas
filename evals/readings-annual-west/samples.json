@@ -1,0 +1,998 @@
+[
+  {
+    "id": "annual-west-en-01",
+    "tags": ["annual-west", "en", "annual-west.en", "sample-report"],
+    "input": {
+      "kind": "annual-west",
+      "locale": "en",
+      "requestDate": "2026-12-09T08:00:00Z",
+      "request": {
+        "year": 1990,
+        "month": 5,
+        "day": 15,
+        "hour": 10,
+        "minute": 30,
+        "latitude": 38.7223,
+        "longitude": -9.1393,
+        "timeZone": "Europe/Lisbon",
+        "houseSystem": "placidus"
+      },
+      "data": {
+        "reportYear": 2027,
+        "lifePath": {
+          "value": 3,
+          "master": false
+        },
+        "personalYear": {
+          "value": 22,
+          "master": true,
+          "root": 4
+        },
+        "birthTimeAndPlaceKnown": true,
+        "houseSystem": "Placidus",
+        "houseSystemNote": null,
+        "months": [
+          {
+            "heading": "January · Personal Month 5",
+            "month": "January",
+            "personalMonth": {
+              "value": 5,
+              "master": false,
+              "root": 5
+            },
+            "mercuryRetrograde": "none",
+            "outlook": "neither"
+          },
+          {
+            "heading": "February · Personal Month 6",
+            "month": "February",
+            "personalMonth": {
+              "value": 6,
+              "master": false,
+              "root": 6
+            },
+            "mercuryRetrograde": "20 days of Mercury retrograde",
+            "outlook": "careful-month candidate"
+          },
+          {
+            "heading": "March · Personal Month 7",
+            "month": "March",
+            "personalMonth": {
+              "value": 7,
+              "master": false,
+              "root": 7
+            },
+            "mercuryRetrograde": "3 days of Mercury retrograde",
+            "outlook": "careful-month candidate"
+          },
+          {
+            "heading": "April · Personal Month 8",
+            "month": "April",
+            "personalMonth": {
+              "value": 8,
+              "master": false,
+              "root": 8
+            },
+            "mercuryRetrograde": "none",
+            "outlook": "smooth-month candidate"
+          },
+          {
+            "heading": "May · Personal Month 9",
+            "month": "May",
+            "personalMonth": {
+              "value": 9,
+              "master": false,
+              "root": 9
+            },
+            "mercuryRetrograde": "none",
+            "outlook": "neither"
+          },
+          {
+            "heading": "June · Personal Month 1",
+            "month": "June",
+            "personalMonth": {
+              "value": 1,
+              "master": false,
+              "root": 1
+            },
+            "mercuryRetrograde": "21 days of Mercury retrograde",
+            "outlook": "careful-month candidate"
+          },
+          {
+            "heading": "July · Personal Month 11",
+            "month": "July",
+            "personalMonth": {
+              "value": 11,
+              "master": true,
+              "root": 2
+            },
+            "mercuryRetrograde": "4 days of Mercury retrograde",
+            "outlook": "neither"
+          },
+          {
+            "heading": "August · Personal Month 3",
+            "month": "August",
+            "personalMonth": {
+              "value": 3,
+              "master": false,
+              "root": 3
+            },
+            "mercuryRetrograde": "none",
+            "outlook": "smooth-month candidate"
+          },
+          {
+            "heading": "September · Personal Month 4",
+            "month": "September",
+            "personalMonth": {
+              "value": 4,
+              "master": false,
+              "root": 4
+            },
+            "mercuryRetrograde": "none",
+            "outlook": "neither"
+          },
+          {
+            "heading": "October · Personal Month 5",
+            "month": "October",
+            "personalMonth": {
+              "value": 5,
+              "master": false,
+              "root": 5
+            },
+            "mercuryRetrograde": "22 days of Mercury retrograde",
+            "outlook": "careful-month candidate"
+          },
+          {
+            "heading": "November · Personal Month 6",
+            "month": "November",
+            "personalMonth": {
+              "value": 6,
+              "master": false,
+              "root": 6
+            },
+            "mercuryRetrograde": "none",
+            "outlook": "neither"
+          },
+          {
+            "heading": "December · Personal Month 7",
+            "month": "December",
+            "personalMonth": {
+              "value": 7,
+              "master": false,
+              "root": 7
+            },
+            "mercuryRetrograde": "none",
+            "outlook": "neither"
+          }
+        ],
+        "slowPlanets": [
+          {
+            "planet": "Jupiter",
+            "signs": [
+              {
+                "sign": "Leo",
+                "from": "already there at the start of the year",
+                "to": "late July",
+                "houses": ["2nd house"]
+              },
+              {
+                "sign": "Virgo",
+                "from": "late July",
+                "to": "still there at the end of the year",
+                "houses": ["2nd house", "3rd house"]
+              }
+            ]
+          },
+          {
+            "planet": "Saturn",
+            "signs": [
+              {
+                "sign": "Aries",
+                "from": "already there at the start of the year",
+                "to": "still there at the end of the year",
+                "houses": ["10th house"]
+              }
+            ]
+          },
+          {
+            "planet": "Uranus",
+            "signs": [
+              {
+                "sign": "Gemini",
+                "from": "already there at the start of the year",
+                "to": "still there at the end of the year",
+                "houses": ["11th house"]
+              }
+            ]
+          },
+          {
+            "planet": "Neptune",
+            "signs": [
+              {
+                "sign": "Aries",
+                "from": "already there at the start of the year",
+                "to": "still there at the end of the year",
+                "houses": ["9th house"]
+              }
+            ]
+          },
+          {
+            "planet": "Pluto",
+            "signs": [
+              {
+                "sign": "Aquarius",
+                "from": "already there at the start of the year",
+                "to": "still there at the end of the year",
+                "houses": ["7th house"]
+              }
+            ]
+          }
+        ],
+        "mercuryRetrogrades": [
+          {
+            "from": "early February",
+            "to": "early March",
+            "signs": ["Pisces", "Aquarius"],
+            "houses": ["8th house"]
+          },
+          {
+            "from": "early June",
+            "to": "early July",
+            "signs": ["Cancer", "Gemini"],
+            "houses": ["12th house"]
+          },
+          {
+            "from": "early October",
+            "to": "late October",
+            "signs": ["Scorpio", "Libra"],
+            "houses": ["4th house"]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": "annual-west-es-01",
+    "tags": ["annual-west", "es", "annual-west.es", "sample-report"],
+    "input": {
+      "kind": "annual-west",
+      "locale": "es",
+      "requestDate": "2026-12-09T08:00:00Z",
+      "request": {
+        "year": 1990,
+        "month": 5,
+        "day": 15,
+        "hour": 10,
+        "minute": 30,
+        "latitude": 38.7223,
+        "longitude": -9.1393,
+        "timeZone": "Europe/Lisbon",
+        "houseSystem": "placidus"
+      },
+      "data": {
+        "reportYear": 2027,
+        "lifePath": {
+          "value": 3,
+          "master": false
+        },
+        "personalYear": {
+          "value": 22,
+          "master": true,
+          "root": 4
+        },
+        "birthTimeAndPlaceKnown": true,
+        "houseSystem": "Placidus",
+        "houseSystemNote": null,
+        "months": [
+          {
+            "heading": "Enero · Mes personal 5",
+            "month": "Enero",
+            "personalMonth": {
+              "value": 5,
+              "master": false,
+              "root": 5
+            },
+            "mercuryRetrograde": "ninguno",
+            "outlook": "ninguno"
+          },
+          {
+            "heading": "Febrero · Mes personal 6",
+            "month": "Febrero",
+            "personalMonth": {
+              "value": 6,
+              "master": false,
+              "root": 6
+            },
+            "mercuryRetrograde": "20 días de Mercurio retrógrado",
+            "outlook": "candidato a mes de más atención"
+          },
+          {
+            "heading": "Marzo · Mes personal 7",
+            "month": "Marzo",
+            "personalMonth": {
+              "value": 7,
+              "master": false,
+              "root": 7
+            },
+            "mercuryRetrograde": "3 días de Mercurio retrógrado",
+            "outlook": "candidato a mes de más atención"
+          },
+          {
+            "heading": "Abril · Mes personal 8",
+            "month": "Abril",
+            "personalMonth": {
+              "value": 8,
+              "master": false,
+              "root": 8
+            },
+            "mercuryRetrograde": "ninguno",
+            "outlook": "candidato a mes más fluido"
+          },
+          {
+            "heading": "Mayo · Mes personal 9",
+            "month": "Mayo",
+            "personalMonth": {
+              "value": 9,
+              "master": false,
+              "root": 9
+            },
+            "mercuryRetrograde": "ninguno",
+            "outlook": "ninguno"
+          },
+          {
+            "heading": "Junio · Mes personal 1",
+            "month": "Junio",
+            "personalMonth": {
+              "value": 1,
+              "master": false,
+              "root": 1
+            },
+            "mercuryRetrograde": "21 días de Mercurio retrógrado",
+            "outlook": "candidato a mes de más atención"
+          },
+          {
+            "heading": "Julio · Mes personal 11",
+            "month": "Julio",
+            "personalMonth": {
+              "value": 11,
+              "master": true,
+              "root": 2
+            },
+            "mercuryRetrograde": "4 días de Mercurio retrógrado",
+            "outlook": "ninguno"
+          },
+          {
+            "heading": "Agosto · Mes personal 3",
+            "month": "Agosto",
+            "personalMonth": {
+              "value": 3,
+              "master": false,
+              "root": 3
+            },
+            "mercuryRetrograde": "ninguno",
+            "outlook": "candidato a mes más fluido"
+          },
+          {
+            "heading": "Septiembre · Mes personal 4",
+            "month": "Septiembre",
+            "personalMonth": {
+              "value": 4,
+              "master": false,
+              "root": 4
+            },
+            "mercuryRetrograde": "ninguno",
+            "outlook": "ninguno"
+          },
+          {
+            "heading": "Octubre · Mes personal 5",
+            "month": "Octubre",
+            "personalMonth": {
+              "value": 5,
+              "master": false,
+              "root": 5
+            },
+            "mercuryRetrograde": "22 días de Mercurio retrógrado",
+            "outlook": "candidato a mes de más atención"
+          },
+          {
+            "heading": "Noviembre · Mes personal 6",
+            "month": "Noviembre",
+            "personalMonth": {
+              "value": 6,
+              "master": false,
+              "root": 6
+            },
+            "mercuryRetrograde": "ninguno",
+            "outlook": "ninguno"
+          },
+          {
+            "heading": "Diciembre · Mes personal 7",
+            "month": "Diciembre",
+            "personalMonth": {
+              "value": 7,
+              "master": false,
+              "root": 7
+            },
+            "mercuryRetrograde": "ninguno",
+            "outlook": "ninguno"
+          }
+        ],
+        "slowPlanets": [
+          {
+            "planet": "Júpiter",
+            "signs": [
+              {
+                "sign": "Leo",
+                "from": "ya está ahí al comenzar el año",
+                "to": "finales de julio",
+                "houses": ["casa 2"]
+              },
+              {
+                "sign": "Virgo",
+                "from": "finales de julio",
+                "to": "sigue ahí al terminar el año",
+                "houses": ["casa 2", "casa 3"]
+              }
+            ]
+          },
+          {
+            "planet": "Saturno",
+            "signs": [
+              {
+                "sign": "Aries",
+                "from": "ya está ahí al comenzar el año",
+                "to": "sigue ahí al terminar el año",
+                "houses": ["casa 10"]
+              }
+            ]
+          },
+          {
+            "planet": "Urano",
+            "signs": [
+              {
+                "sign": "Géminis",
+                "from": "ya está ahí al comenzar el año",
+                "to": "sigue ahí al terminar el año",
+                "houses": ["casa 11"]
+              }
+            ]
+          },
+          {
+            "planet": "Neptuno",
+            "signs": [
+              {
+                "sign": "Aries",
+                "from": "ya está ahí al comenzar el año",
+                "to": "sigue ahí al terminar el año",
+                "houses": ["casa 9"]
+              }
+            ]
+          },
+          {
+            "planet": "Plutón",
+            "signs": [
+              {
+                "sign": "Acuario",
+                "from": "ya está ahí al comenzar el año",
+                "to": "sigue ahí al terminar el año",
+                "houses": ["casa 7"]
+              }
+            ]
+          }
+        ],
+        "mercuryRetrogrades": [
+          {
+            "from": "principios de febrero",
+            "to": "principios de marzo",
+            "signs": ["Piscis", "Acuario"],
+            "houses": ["casa 8"]
+          },
+          {
+            "from": "principios de junio",
+            "to": "principios de julio",
+            "signs": ["Cáncer", "Géminis"],
+            "houses": ["casa 12"]
+          },
+          {
+            "from": "principios de octubre",
+            "to": "finales de octubre",
+            "signs": ["Escorpio", "Libra"],
+            "houses": ["casa 4"]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": "annual-west-en-02",
+    "tags": ["annual-west", "en", "annual-west.en", "birthday-only"],
+    "input": {
+      "kind": "annual-west",
+      "locale": "en",
+      "requestDate": "2026-12-09T08:00:00Z",
+      "request": {
+        "year": 1990,
+        "month": 5,
+        "day": 15
+      },
+      "data": {
+        "reportYear": 2027,
+        "lifePath": {
+          "value": 3,
+          "master": false
+        },
+        "personalYear": {
+          "value": 22,
+          "master": true,
+          "root": 4
+        },
+        "birthTimeAndPlaceKnown": false,
+        "houseSystem": null,
+        "houseSystemNote": "No birth time and place: houses are unknown, so transits are given by sign only.",
+        "months": [
+          {
+            "heading": "January · Personal Month 5",
+            "month": "January",
+            "personalMonth": {
+              "value": 5,
+              "master": false,
+              "root": 5
+            },
+            "mercuryRetrograde": "none",
+            "outlook": "neither"
+          },
+          {
+            "heading": "February · Personal Month 6",
+            "month": "February",
+            "personalMonth": {
+              "value": 6,
+              "master": false,
+              "root": 6
+            },
+            "mercuryRetrograde": "20 days of Mercury retrograde",
+            "outlook": "careful-month candidate"
+          },
+          {
+            "heading": "March · Personal Month 7",
+            "month": "March",
+            "personalMonth": {
+              "value": 7,
+              "master": false,
+              "root": 7
+            },
+            "mercuryRetrograde": "3 days of Mercury retrograde",
+            "outlook": "careful-month candidate"
+          },
+          {
+            "heading": "April · Personal Month 8",
+            "month": "April",
+            "personalMonth": {
+              "value": 8,
+              "master": false,
+              "root": 8
+            },
+            "mercuryRetrograde": "none",
+            "outlook": "smooth-month candidate"
+          },
+          {
+            "heading": "May · Personal Month 9",
+            "month": "May",
+            "personalMonth": {
+              "value": 9,
+              "master": false,
+              "root": 9
+            },
+            "mercuryRetrograde": "none",
+            "outlook": "neither"
+          },
+          {
+            "heading": "June · Personal Month 1",
+            "month": "June",
+            "personalMonth": {
+              "value": 1,
+              "master": false,
+              "root": 1
+            },
+            "mercuryRetrograde": "21 days of Mercury retrograde",
+            "outlook": "careful-month candidate"
+          },
+          {
+            "heading": "July · Personal Month 11",
+            "month": "July",
+            "personalMonth": {
+              "value": 11,
+              "master": true,
+              "root": 2
+            },
+            "mercuryRetrograde": "4 days of Mercury retrograde",
+            "outlook": "neither"
+          },
+          {
+            "heading": "August · Personal Month 3",
+            "month": "August",
+            "personalMonth": {
+              "value": 3,
+              "master": false,
+              "root": 3
+            },
+            "mercuryRetrograde": "none",
+            "outlook": "smooth-month candidate"
+          },
+          {
+            "heading": "September · Personal Month 4",
+            "month": "September",
+            "personalMonth": {
+              "value": 4,
+              "master": false,
+              "root": 4
+            },
+            "mercuryRetrograde": "none",
+            "outlook": "neither"
+          },
+          {
+            "heading": "October · Personal Month 5",
+            "month": "October",
+            "personalMonth": {
+              "value": 5,
+              "master": false,
+              "root": 5
+            },
+            "mercuryRetrograde": "22 days of Mercury retrograde",
+            "outlook": "careful-month candidate"
+          },
+          {
+            "heading": "November · Personal Month 6",
+            "month": "November",
+            "personalMonth": {
+              "value": 6,
+              "master": false,
+              "root": 6
+            },
+            "mercuryRetrograde": "none",
+            "outlook": "neither"
+          },
+          {
+            "heading": "December · Personal Month 7",
+            "month": "December",
+            "personalMonth": {
+              "value": 7,
+              "master": false,
+              "root": 7
+            },
+            "mercuryRetrograde": "none",
+            "outlook": "neither"
+          }
+        ],
+        "slowPlanets": [
+          {
+            "planet": "Jupiter",
+            "signs": [
+              {
+                "sign": "Leo",
+                "from": "already there at the start of the year",
+                "to": "late July",
+                "houses": null
+              },
+              {
+                "sign": "Virgo",
+                "from": "late July",
+                "to": "still there at the end of the year",
+                "houses": null
+              }
+            ]
+          },
+          {
+            "planet": "Saturn",
+            "signs": [
+              {
+                "sign": "Aries",
+                "from": "already there at the start of the year",
+                "to": "still there at the end of the year",
+                "houses": null
+              }
+            ]
+          },
+          {
+            "planet": "Uranus",
+            "signs": [
+              {
+                "sign": "Gemini",
+                "from": "already there at the start of the year",
+                "to": "still there at the end of the year",
+                "houses": null
+              }
+            ]
+          },
+          {
+            "planet": "Neptune",
+            "signs": [
+              {
+                "sign": "Aries",
+                "from": "already there at the start of the year",
+                "to": "still there at the end of the year",
+                "houses": null
+              }
+            ]
+          },
+          {
+            "planet": "Pluto",
+            "signs": [
+              {
+                "sign": "Aquarius",
+                "from": "already there at the start of the year",
+                "to": "still there at the end of the year",
+                "houses": null
+              }
+            ]
+          }
+        ],
+        "mercuryRetrogrades": [
+          {
+            "from": "early February",
+            "to": "early March",
+            "signs": ["Pisces", "Aquarius"],
+            "houses": null
+          },
+          {
+            "from": "early June",
+            "to": "early July",
+            "signs": ["Cancer", "Gemini"],
+            "houses": null
+          },
+          {
+            "from": "early October",
+            "to": "late October",
+            "signs": ["Scorpio", "Libra"],
+            "houses": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": "annual-west-es-02",
+    "tags": ["annual-west", "es", "annual-west.es", "birthday-only"],
+    "input": {
+      "kind": "annual-west",
+      "locale": "es",
+      "requestDate": "2026-12-09T08:00:00Z",
+      "request": {
+        "year": 1990,
+        "month": 5,
+        "day": 15
+      },
+      "data": {
+        "reportYear": 2027,
+        "lifePath": {
+          "value": 3,
+          "master": false
+        },
+        "personalYear": {
+          "value": 22,
+          "master": true,
+          "root": 4
+        },
+        "birthTimeAndPlaceKnown": false,
+        "houseSystem": null,
+        "houseSystemNote": "Sin hora y lugar de nacimiento: las casas no se conocen, así que los tránsitos se dan solo por signo.",
+        "months": [
+          {
+            "heading": "Enero · Mes personal 5",
+            "month": "Enero",
+            "personalMonth": {
+              "value": 5,
+              "master": false,
+              "root": 5
+            },
+            "mercuryRetrograde": "ninguno",
+            "outlook": "ninguno"
+          },
+          {
+            "heading": "Febrero · Mes personal 6",
+            "month": "Febrero",
+            "personalMonth": {
+              "value": 6,
+              "master": false,
+              "root": 6
+            },
+            "mercuryRetrograde": "20 días de Mercurio retrógrado",
+            "outlook": "candidato a mes de más atención"
+          },
+          {
+            "heading": "Marzo · Mes personal 7",
+            "month": "Marzo",
+            "personalMonth": {
+              "value": 7,
+              "master": false,
+              "root": 7
+            },
+            "mercuryRetrograde": "3 días de Mercurio retrógrado",
+            "outlook": "candidato a mes de más atención"
+          },
+          {
+            "heading": "Abril · Mes personal 8",
+            "month": "Abril",
+            "personalMonth": {
+              "value": 8,
+              "master": false,
+              "root": 8
+            },
+            "mercuryRetrograde": "ninguno",
+            "outlook": "candidato a mes más fluido"
+          },
+          {
+            "heading": "Mayo · Mes personal 9",
+            "month": "Mayo",
+            "personalMonth": {
+              "value": 9,
+              "master": false,
+              "root": 9
+            },
+            "mercuryRetrograde": "ninguno",
+            "outlook": "ninguno"
+          },
+          {
+            "heading": "Junio · Mes personal 1",
+            "month": "Junio",
+            "personalMonth": {
+              "value": 1,
+              "master": false,
+              "root": 1
+            },
+            "mercuryRetrograde": "21 días de Mercurio retrógrado",
+            "outlook": "candidato a mes de más atención"
+          },
+          {
+            "heading": "Julio · Mes personal 11",
+            "month": "Julio",
+            "personalMonth": {
+              "value": 11,
+              "master": true,
+              "root": 2
+            },
+            "mercuryRetrograde": "4 días de Mercurio retrógrado",
+            "outlook": "ninguno"
+          },
+          {
+            "heading": "Agosto · Mes personal 3",
+            "month": "Agosto",
+            "personalMonth": {
+              "value": 3,
+              "master": false,
+              "root": 3
+            },
+            "mercuryRetrograde": "ninguno",
+            "outlook": "candidato a mes más fluido"
+          },
+          {
+            "heading": "Septiembre · Mes personal 4",
+            "month": "Septiembre",
+            "personalMonth": {
+              "value": 4,
+              "master": false,
+              "root": 4
+            },
+            "mercuryRetrograde": "ninguno",
+            "outlook": "ninguno"
+          },
+          {
+            "heading": "Octubre · Mes personal 5",
+            "month": "Octubre",
+            "personalMonth": {
+              "value": 5,
+              "master": false,
+              "root": 5
+            },
+            "mercuryRetrograde": "22 días de Mercurio retrógrado",
+            "outlook": "candidato a mes de más atención"
+          },
+          {
+            "heading": "Noviembre · Mes personal 6",
+            "month": "Noviembre",
+            "personalMonth": {
+              "value": 6,
+              "master": false,
+              "root": 6
+            },
+            "mercuryRetrograde": "ninguno",
+            "outlook": "ninguno"
+          },
+          {
+            "heading": "Diciembre · Mes personal 7",
+            "month": "Diciembre",
+            "personalMonth": {
+              "value": 7,
+              "master": false,
+              "root": 7
+            },
+            "mercuryRetrograde": "ninguno",
+            "outlook": "ninguno"
+          }
+        ],
+        "slowPlanets": [
+          {
+            "planet": "Júpiter",
+            "signs": [
+              {
+                "sign": "Leo",
+                "from": "ya está ahí al comenzar el año",
+                "to": "finales de julio",
+                "houses": null
+              },
+              {
+                "sign": "Virgo",
+                "from": "finales de julio",
+                "to": "sigue ahí al terminar el año",
+                "houses": null
+              }
+            ]
+          },
+          {
+            "planet": "Saturno",
+            "signs": [
+              {
+                "sign": "Aries",
+                "from": "ya está ahí al comenzar el año",
+                "to": "sigue ahí al terminar el año",
+                "houses": null
+              }
+            ]
+          },
+          {
+            "planet": "Urano",
+            "signs": [
+              {
+                "sign": "Géminis",
+                "from": "ya está ahí al comenzar el año",
+                "to": "sigue ahí al terminar el año",
+                "houses": null
+              }
+            ]
+          },
+          {
+            "planet": "Neptuno",
+            "signs": [
+              {
+                "sign": "Aries",
+                "from": "ya está ahí al comenzar el año",
+                "to": "sigue ahí al terminar el año",
+                "houses": null
+              }
+            ]
+          },
+          {
+            "planet": "Plutón",
+            "signs": [
+              {
+                "sign": "Acuario",
+                "from": "ya está ahí al comenzar el año",
+                "to": "sigue ahí al terminar el año",
+                "houses": null
+              }
+            ]
+          }
+        ],
+        "mercuryRetrogrades": [
+          {
+            "from": "principios de febrero",
+            "to": "principios de marzo",
+            "signs": ["Piscis", "Acuario"],
+            "houses": null
+          },
+          {
+            "from": "principios de junio",
+            "to": "principios de julio",
+            "signs": ["Cáncer", "Géminis"],
+            "houses": null
+          },
+          {
+            "from": "principios de octubre",
+            "to": "finales de octubre",
+            "signs": ["Escorpio", "Libra"],
+            "houses": null
+          }
+        ]
+      }
+    }
+  }
+]

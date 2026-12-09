@@ -57,4 +57,11 @@ describe('年度详批解锁类型', () => {
   it('没有年度详批定义的语言直接回退', async () => {
     expect(await annualUnlockKindFor(deps(on), 'es')).toBe('bazi-full')
   })
+
+  it('西方站：annual-west 提示词注册前一律回退到 numerology-full，不受东方站开关影响', async () => {
+    expect(await annualUnlockKindFor(deps(on), 'en', { site: 'west' })).toBe('numerology-full')
+    expect(await annualUnlockKindFor(deps(on), 'es', { site: 'west', adminPreview: true })).toBe(
+      'numerology-full',
+    )
+  })
 })

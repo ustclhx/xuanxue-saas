@@ -35,7 +35,11 @@ import {
 import { startSubjectConversation } from '../src/features/ai/subject-chat.server.ts'
 import { formValuesOf } from '../src/features/profiles/prefill.ts'
 import { createProfile, deleteProfile, updateProfile } from '../src/features/profiles/service.ts'
-import { ANNUAL_MONTHS_SECTION_INDEX } from '../src/features/readings/annual-months.ts'
+import {
+  ANNUAL_MONTHS_SECTION_INDEX,
+  ANNUAL_WEST_MONTHS_SECTION_INDEX,
+  westMonthHeadings,
+} from '../src/features/readings/annual-months.ts'
 import { ANNUAL_REPORT_YEAR, monthHeading } from '../src/features/readings/annual-report.ts'
 import { readingDefinition } from '../src/features/readings/catalog.ts'
 import { readingConfig } from '../src/features/readings/config.ts'
@@ -1108,6 +1112,53 @@ describe('其余详批类型（tasks.md 2.4）', () => {
       ])
       expect((await readings(who.workspaceId)).map((r) => r.status)).toEqual(['failed'])
       expect(run.sent).toEqual([])
+    })
+  })
+
+  describe('annual-west：结算前核对十二个个人月小节（annual-report-2027 7.2）', () => {
+    const definition = readingDefinition('annual-west', 'en')
+    if (!definition) throw new Error('annual-west missing')
+    const unlockWest = {
+      kind: 'annual-west',
+      input: { year: 1990, month: 5, day: 15 },
+      locale: 'en',
+      site: 'west',
+    }
+    // 小标题由复算数据给出（不写死界面文字）；与接口复算用同一份输入
+    const headings = westMonthHeadings(definition.recompute(unlockWest.input, new Date()).result)
+    const monthTitle = definition.prompt.sections[ANNUAL_WEST_MONTHS_SECTION_INDEX] as string
+    const report = (months: readonly string[]) =>
+      definition.prompt.sections
+        .map((title) =>
+          title === monthTitle
+            ? `## ${title}\n\n${months.map((h) => `### ${h}\n\nA steady month for review.`).join('\n\n')}`
+            : `## ${title}\n\n${title} …`,
+        )
+        .join('\n\n')
+    const enabled = { 'readings.annual-west.enabled': true }
+
+    it('十二节齐全：结算并保存', async () => {
+      expect(headings).toHaveLength(12)
+      const who = await member(100)
+      const run = deps(reportModel(report(headings)), await textModel(), enabled)
+      const response = await post(who, unlockWest, run.deps)
+      expect(response.status).toBe(200)
+      await response.text()
+      await run.settled()
+      expect((await getCreditBalance(db, who.workspaceId)).available).toBe(0)
+      const [saved] = await readings(who.workspaceId)
+      expect(saved).toMatchObject({ status: 'ready' })
+      expect(saved?.content).toContain(`### ${headings[11]}`)
+    })
+
+    it('缺一个个人月小节：预扣全额退回，报告标记失败', async () => {
+      const who = await member(100)
+      const run = deps(reportModel(report(headings.slice(0, 11))), await textModel(), enabled)
+      const response = await post(who, unlockWest, run.deps)
+      await response.text()
+      await run.settled()
+      expect((await getCreditBalance(db, who.workspaceId)).available).toBe(100)
+      expect((await readings(who.workspaceId)).map((r) => r.status)).toEqual(['failed'])
     })
   })
 

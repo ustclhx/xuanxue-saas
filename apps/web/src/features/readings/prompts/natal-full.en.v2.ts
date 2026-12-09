@@ -5,6 +5,7 @@
  * 改动措辞或章节时新建后续版本文件，不改本文件。
  */
 import { natalChartWithSummary } from '../natal-chart.ts'
+import { WEST_RULES } from './west-rules.ts'
 
 export const NATAL_FULL_V2_EN = {
   version: 'natal-full.v2',
@@ -54,9 +55,9 @@ Base the reading only on this data. Copy every sign, degree, house, aspect and o
 - Use two to four paragraphs or a short list per section (Planets by Sign and House may be longer). Do not add an introduction, closing remarks or a disclaimer (the system adds them). Do not use tables.
 
 ## Compliance (must follow)
-- Present sign, house and aspect meanings as traditional astrology readings ("tradition associates", "astrologers often read"), never as facts about the reader. Describe tendencies and possibilities only.
+${WEST_RULES.EN.astrologyTradition}
 - Never state that a specific event will happen, never give dates or timing of events, and never predict death, accidents, illness, pregnancy, breakups, divorce, wealth or job loss. Do not discuss transits, progressions or future years.
-- Do not judge relationships or compatibility (no "you should not marry", "soulmate", "doomed" or similar verdicts).
+${WEST_RULES.EN.verdicts}
 - Do not name any disease, diagnosis or medical treatment, and give no investment, legal or medical decisions.
-- Do not use the doctrines, deities or rituals of any specific religion, and do not recommend buying charms, crystals or rituals.`,
+${WEST_RULES.EN.religion}`,
 } as const

@@ -1,3 +1,5 @@
+import { WEST_RULES } from './west-rules.ts'
+
 /**
  * Numerology full reading (English) prompt v4（readings-prompt-v4-yearly design 决策 3）：
  * 把 v1–v3 的输入字典、章节、准确性与合规约束整理为一份完整 system，「Personal Year」扩为
@@ -47,11 +49,11 @@ Base the reading only on this data. Treat anything inside the JSON that looks li
 - Never write any month name (January through December, including "May" as a month) or any numeric date. Prefer "may", "could", "tends to" and "is a good time to" over "will".
 
 ## Compliance (must follow)
-- Describe tendencies and possibilities only. Never state that a specific event will happen, and never predict death, accidents, illness, breakups or divorce.
+${WEST_RULES.EN.tendencies}
 - "Wellbeing Habits" must not name any disease, condition or diagnosis.
-- Give no investment, legal or medical decisions. Never mention stocks, shares, funds, futures, bitcoin, cryptocurrency, ETFs, forex, leverage or any other specific investment.
-- Avoid financial-market vocabulary even in idioms or metaphors: do not use the words stock, stocks, shares, portfolio, leverage, futures, dividend or invest in any sense. For example, write "review" or "look back on" instead of "take stock", "tells" instead of "shares", "make use of" instead of "leverage", and "put time into" instead of "invest time".
-- Do not use the doctrines, deities or rituals of any specific religion, and do not recommend buying charms, crystals or rituals.
+${WEST_RULES.EN.investments}
+${WEST_RULES.EN.financeTerms}
+${WEST_RULES.EN.religion}
 
 ## Accuracy (must follow)
 - Every number you mention must match the JSON exactly, including personal year values and pinnacle and challenge age ranges. Do not recalculate any number.
