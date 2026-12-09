@@ -9,5 +9,10 @@
   "site_nav_tools_menu": "排盘工具",
   "site_nav_calendar_group": "历法与生肖",
   "site_nav_menu": "菜单",
-  "site_footer_nav": "页脚"
+  "site_footer_nav": "页脚",
+  "footer_group_chart": "排盘与年运",
+  "footer_group_more": "更多工具",
+  "footer_group_tarot": "塔罗与灵数",
+  "footer_group_astrology": "占星与月相",
+  "footer_group_site": "网站与条款"
 }

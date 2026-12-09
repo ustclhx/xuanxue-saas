@@ -49,7 +49,11 @@ vi.mock('../i18n/preference.functions.ts', () => ({
 vi.mock('../site/account-menu.tsx', () => ({ AccountMenu: () => null }))
 
 const { SiteHeader } = await import('./site-header.tsx')
-const { SiteFooter } = await import('./site-footer.tsx')
+const { SiteFooter, footerToolGroups, FOOTER_TOOL_GROUPS } = await import('./site-footer.tsx')
+const { m } = await import('../../paraglide/messages.js')
+const { toolHref } = await import('../tools/tool-href.ts')
+const { TOOL_ROUTES } = await import('../tools/registry.ts')
+const { templateConfig } = await import('../../server/template-config.ts')
 
 function render(site: SiteId, node: ReactNode) {
   return renderToString(<SiteContext value={site}>{node}</SiteContext>)
@@ -341,5 +345,79 @@ describe('页脚设置行', () => {
     // 设置行不再只在手机端显示（refresh-visual-system-warm D4）
     for (const html of [east, west])
       expect(html).not.toMatch(/md:hidden[^"]*"[^>]*>\s*<span[^>]*>[^<]*<\/span><fieldset/)
+  })
+})
+
+describe('分类页脚（openspec annual-report-2027 决策 6，specs/marketing-site「分类页脚」）', () => {
+  const escapeHtml = (text: string) => text.replaceAll('&', '&amp;')
+  const footerNav = (html: string) => html.match(/<nav[\s\S]*?<\/nav>/)?.[0] ?? ''
+  const cases = [
+    ['east', 'zh-Hant'],
+    ['east', 'zh-Hans'],
+    ['east', 'ko'],
+    ['east', 'ja'],
+    ['east', 'en'],
+    ['west', 'en'],
+    ['west', 'es'],
+  ] as const
+
+  it.each(cases)(
+    '%s 站 %s：两栏工具链本站当前语言的工具页，全部页脚链接不超过上限',
+    (site, locale) => {
+      state.locale = locale
+      state.pathname = locale === 'en' ? '/' : `/${locale.toLowerCase()}`
+      state.blogLocales = [locale]
+      const html = render(site, <SiteFooter />)
+      const nav = hrefs(footerNav(html))
+      const groups = footerToolGroups(site, locale)
+      expect(groups.length).toBeGreaterThan(0)
+      for (const { tools } of groups)
+        for (const tool of tools) {
+          const route = TOOL_ROUTES.find((item) => item.id === tool.id && item.site === site)
+          expect(route?.paths[locale]).toBe(tool.path)
+          expect(nav).toContain(toolHref(tool.path, locale))
+        }
+      // 分组标题按当前语言渲染
+      const titles = {
+        chart: m.footer_group_chart,
+        more: m.footer_group_more,
+        tarot: m.footer_group_tarot,
+        astrology: m.footer_group_astrology,
+      }
+      for (const { label } of groups)
+        expect(html).toContain(escapeHtml(titles[label]({}, { locale })))
+      expect(html).toContain(escapeHtml(m.footer_group_site({}, { locale })))
+      // 页脚链接图上限（含设置行的语言链接）与 template.config.ts 一致
+      expect(templateConfig.seo.linking.thresholds.footerLinksMax).toBe(25)
+      expect(hrefs(html).length).toBeLessThanOrEqual(25)
+      expect(nav.length).toBeGreaterThanOrEqual(10)
+      // 不跨站：西方站页脚没有东方站工具，反之亦然
+      const otherSite = site === 'east' ? 'west' : 'east'
+      const own = new Set(groups.flatMap(({ tools }) => tools.map((tool) => tool.id)))
+      for (const route of TOOL_ROUTES) {
+        const path = route.paths[locale]
+        if (route.site !== otherSite || !path || own.has(route.id)) continue
+        if (TOOL_ROUTES.some((item) => item.site === site && item.paths[locale] === path)) continue
+        expect(nav, route.id).not.toContain(toolHref(path, locale))
+      }
+    },
+  )
+
+  it('当前语言没有的页面不出现：韩语没有紫微，繁中没有生肖配对但有太岁，韩语有토정비결', () => {
+    const ids = (locale: string) =>
+      footerToolGroups('east', locale).flatMap(({ tools }) => tools.map((tool) => tool.id))
+    expect(ids('ko')).not.toContain('ziwei')
+    expect(ids('ko')).toContain('tojeong')
+    expect(ids('zh-Hant')).not.toContain('zodiac-pair')
+    expect(ids('zh-Hant')).toContain('tai-sui-2027')
+    expect(ids('zh-Hans')).not.toContain('tai-sui-2027')
+    // 清单里的每个 id 都在注册表本站登记（改名或删工具时这里报错）
+    for (const [site, groups] of Object.entries(FOOTER_TOOL_GROUPS))
+      for (const { ids: list } of groups)
+        for (const id of list)
+          expect(
+            TOOL_ROUTES.some((route) => route.id === id && route.site === site),
+            `${site}/${id}`,
+          ).toBe(true)
   })
 })

@@ -176,6 +176,8 @@ export default defineTemplateConfig({
         // content-growth-v2-tools 第 23 组：出生星盘（design 决策 15 钱页）
         '/birth-chart',
       ],
+      // 分类页脚（openspec annual-report-2027 决策 6）：两栏工具加一栏站点与法律，连同设置行的语言链接每站约 20 个
+      thresholds: { footerLinksMax: 25 },
     },
   },
   // 界面主题：preset 'neutral' | 'blue' | 'violet' | 'green'；shape 'sharp' | 'rounded' | 'pill'；

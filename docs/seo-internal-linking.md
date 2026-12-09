@@ -144,6 +144,7 @@ seo: {
 ```
 
 默认阈值：`headerLinksMin` 3、`headerLinksMax` 7、`groupBodyLinksMin` 2、`maxDepth` 3、`moneyInlinksMin` 3、`footerLinksMax` 10。
+本项目覆盖 `footerLinksMax` 为 25（`template.config.ts`，两站分类页脚，openspec annual-report-2027 决策 6），其余取默认值。
 配置写错（未知 mode、负数阈值、带查询参数的地址、带协议的域名、重复的系列、站点分组中重复或未启用的语言、
 站点 `defaultLocale` 不属于该站点、带协议或端口以及跨站点重复的 `hosts`、`xDefaultLocales` 中重复或未启用的语言、不是属性名的 `promptMarkers`）时构建与检查都直接报错。
 
