@@ -90,6 +90,8 @@ export async function fulfillWithProviderAvailable(route: Route, providerId: 'pa
     for (const provider of catalog.providers)
       if (provider.id === providerId) provider.available = true
   }
+  // 账单页退款区：至少一个渠道可用时开放提交（refund.functions.ts 的 canSubmit）
+  if ('canSubmit' in result) result.canSubmit = true
   if ('rows' in result)
     for (const row of result.rows as { provider: string; providerAvailable: boolean }[])
       if (row.provider === providerId) row.providerAvailable = true

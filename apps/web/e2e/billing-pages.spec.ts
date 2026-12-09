@@ -113,9 +113,10 @@ test('PayPal return captures once automatically and routes each result', async (
 
   await test.step('subscription and canceled returns never capture', async () => {
     for (const [query, text] of [
+      // 从账单页发起的订阅回跳按订阅编号查到账（模板 #671，v0.16.0 同步），先显示「正在确认」
       [
         'provider=paypal&subscription_id=I-SUBSCRIPTION&ba_token=BA-TOKEN&token=8F-TOKEN',
-        'Your credits update after the payment is verified.',
+        message('billing_return_checking'),
       ],
     ] as const) {
       await page.goto(`${workspacePath}/billing-return?${query}`)
@@ -127,7 +128,8 @@ test('PayPal return captures once automatically and routes each result', async (
       `${workspacePath}/billing-return?provider=paypal&token=ORDER-TOKEN&canceled=true`,
     )
     await expect(page).toHaveURL(/\/billing\?checkout=canceled$/)
-    await expect(notice).toContainText('Checkout was canceled.')
+    // 账单页的退款区在本地无支付凭据时也有一条状态提示（模板 #666），按文案取取消提示
+    await expect(notice.filter({ hasText: message('billing_checkout_canceled') })).toBeVisible()
     await page.goto(
       `${workspacePath}/billing-return?provider=paypal&token=ORDER-TOKEN&canceled=true&returnTo=${encodeURIComponent('/ko/pricing')}`,
     )

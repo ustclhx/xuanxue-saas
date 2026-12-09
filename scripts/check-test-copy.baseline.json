@@ -368,7 +368,7 @@
     "apps/web/e2e/billing-actions.spec.ts": {
       "Admin sections": 1,
       "Approve partial refund": 1,
-      "Billing": 2,
+      "Billing": 1,
       "Contact email": 1,
       "Payment": 1,
       "Reason": 1,
@@ -380,7 +380,6 @@
     "apps/web/e2e/billing-pages.spec.ts": {
       "Active": 1,
       "Billing": 2,
-      "Checkout was canceled.": 1,
       "Choose a plan or credit pack": 1,
       "Continue to checkout": 1,
       "Credits": 1,
@@ -390,7 +389,6 @@
       "Starter Pack": 1,
       "Usage": 1,
       "Value Pack": 1,
-      "Your credits update after the payment is verified.": 1,
       "결제": 1,
       "결제를 확인하지 못했습니다": 1,
       "다시 시도": 1,
