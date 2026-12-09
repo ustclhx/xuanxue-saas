@@ -542,7 +542,8 @@ export interface PendingCaptureResult extends CronResult {
 export async function runPendingCaptures(
   ctx: BillingServiceContext,
   now = new Date(),
-  options: CronOptions & { limit?: number } = {},
+  // workspaceIds 见 CronScope：范围外的购买不标记失败、不读取远端、不补 capture
+  options: CronOptions & CronScope & { limit?: number } = {},
 ): Promise<PendingCaptureResult> {
   const result: PendingCaptureResult = {
     processed: 0,
@@ -571,6 +572,7 @@ export async function runPendingCaptures(
         eq(purchase.provider, 'paypal'),
         eq(purchase.status, 'pending'),
         lt(purchase.createdAt, oldest),
+        workspaceScope(purchase.workspaceId, options.workspaceIds),
       ),
     )
     .returning({ id: purchase.id })
@@ -584,6 +586,7 @@ export async function runPendingCaptures(
         eq(purchase.status, 'pending'),
         gte(purchase.createdAt, oldest),
         lte(purchase.createdAt, new Date(now.getTime() - PENDING_CAPTURE_MIN_AGE_MS)),
+        workspaceScope(purchase.workspaceId, options.workspaceIds),
       ),
     )
     .orderBy(asc(purchase.updatedAt), asc(purchase.id))
