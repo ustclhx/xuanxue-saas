@@ -6,6 +6,7 @@ import { cloudflare } from '@cloudflare/vite-plugin'
 import { defineConfig, loadEnv } from 'vite'
 import { syncLocalPaymentEnv } from '../../scripts/local-payment-env.mjs'
 import templateConfig from '../../template.config.ts'
+import { resolveAnnualMonths } from './scripts/annual-months.ts'
 import { resolveBuildDate } from './scripts/build-date.ts'
 import { marketingPerformanceOptions } from './scripts/client-template-config.ts'
 import { ogImages } from './scripts/og-images.ts'
@@ -85,6 +86,8 @@ export default defineConfig(({ command }) => {
       // 首页季节位与「新」「2027」小标按构建日期取舍（content-growth-v2-tools 决策 5）：服务端与客户端用同一个值，
       // 预渲染页面水合时不会因访客当天的日期不同而不一致
       __BUILD_DATE__: JSON.stringify(buildDate),
+      // 首页年度色带的十二个月（annual-report-2027 决策 5）：构建时用排盘引擎算好，首页不下载历法库
+      __ANNUAL_MONTHS__: JSON.stringify(resolveAnnualMonths(buildDate)),
     },
     plugins: [
       ogImages({ buildDate }),

@@ -1,0 +1,16 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "annual_band_east_eyebrow_2027": "Year of the Fire Goat · from Feb 4",
+  "annual_band_east_title": "Your {year} Chinese Horoscope",
+  "annual_band_east_summary": "BaZi and Zi Wei charts, read month by month.",
+  "annual_band_east_cta": "See my {year} horoscope",
+  "annual_band_east_link_zodiac": "{year} Chinese Zodiac",
+  "annual_band_east_link_tojeong": "{year} Tojeong Bigyeol",
+  "annual_band_east_jump": "Horoscope report",
+  "annual_band_west_eyebrow": "Personal year and birth chart",
+  "annual_band_west_title": "Your {year} Yearly Forecast",
+  "annual_band_west_summary": "Your personal year and transits, month by month.",
+  "annual_band_west_cta": "See my {year} forecast",
+  "annual_band_west_jump": "Yearly Forecast",
+  "annual_band_months": "Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec"
+}

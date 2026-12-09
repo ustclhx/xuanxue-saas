@@ -1,5 +1,6 @@
 import { PageWidth, Section, SectionStack } from '@xuanxue/ui/project'
 import type { ReactNode } from 'react'
+import { AnnualBand } from '../marketing/home-hub/annual-band.tsx'
 import { type HubFeatured, type HubTool, hubFeatured } from '../marketing/home-hub/featured-data.ts'
 import { FeaturedSection } from '../marketing/home-hub/featured-section.tsx'
 import { Disclaimer } from '../tools/disclaimer.tsx'
@@ -83,6 +84,8 @@ export function EastEnLanding({
           </div>
         </PageWidth>
       </section>
+      {/* 年度色带（annual-report-2027 决策 5）：本页首屏结构不同，只放色带，不加首屏跳转 */}
+      {featured.annual && <AnnualBand annual={featured.annual} site="east" />}
       <FeaturedSection
         featured={featured}
         site="east"

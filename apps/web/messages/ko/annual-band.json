@@ -1,0 +1,11 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "annual_band_east_eyebrow_2027": "정미년 · 2월 4일 입춘부터",
+  "annual_band_east_title": "{year} 신년운세 리포트",
+  "annual_band_east_summary": "사주와 자미두수로 읽는 열두 달.",
+  "annual_band_east_cta": "{year} 운세 무료 보기",
+  "annual_band_east_link_zodiac": "{year}년 띠별 운세",
+  "annual_band_east_link_tojeong": "{year} 토정비결",
+  "annual_band_east_jump": "신년운세 리포트",
+  "annual_band_months": "1월,2월,3월,4월,5월,6월,7월,8월,9월,10월,11월,12월"
+}
