@@ -1,6 +1,7 @@
 import { PageWidth } from '@xuanxue/ui/project'
 import type { ReactNode } from 'react'
 import { m } from '../../../paraglide/messages.js'
+import { getLocale } from '../../../paraglide/runtime.js'
 
 /** 首屏次要链接与样例报告区块共用的锚点 */
 export const SAMPLE_ANCHOR = 'sample'
@@ -29,7 +30,11 @@ export function LandingHero({
       <PageWidth className="flex flex-col-reverse gap-6 pt-6 lg:flex-row lg:items-center lg:justify-between lg:gap-16 lg:pt-18">
         <div className="flex max-w-150 flex-col gap-4 lg:gap-5">
           {jump}
-          <h1 id="landing-title" className="m-0 text-balance font-heading text-display text-ink">
+          {/* 韩文按词断行，手机宽度下不在「만세력」这类词中间换行 */}
+          <h1
+            id="landing-title"
+            className={`m-0 text-balance font-heading text-display text-ink${getLocale() === 'ko' ? ' break-keep' : ''}`}
+          >
             {m.landing_h1()}
           </h1>
           <p className="m-0 text-ink-muted text-lead">{m.landing_subtitle()}</p>

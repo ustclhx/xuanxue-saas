@@ -842,7 +842,7 @@ describe('年度色带', () => {
       expect(text(band), locale).toContain(text(eyebrow(ganzhi)))
     }
     language.locale = 'zh-Hant'
-    expect(text(html)).toContain(m.annual_band_east_summary())
+    expect(text(html)).toContain(m.annual_band_east_summary({ year: 2027 }))
     // 按钮沿用 data-tool，指向个人流年页；文字链接指向当年生肖运势
     const cta = html.match(/<a [^>]*data-annual-cta[^>]*>[\s\S]*?<\/a>/)?.[0] ?? ''
     expect(cta).toContain(`href="/zh-hant/${encodeURI('2027流年')}"`)
@@ -911,7 +911,7 @@ describe('年度色带', () => {
     expect(cta).toContain('data-tool="yearly-tool"')
     expect(text(cta)).toContain(m.annual_band_east_cta({ year: 2027 }))
     expect(text(band)).toContain(m.annual_band_east_title({ year: 2027 }))
-    expect(text(band)).toContain(m.annual_band_east_summary())
+    expect(text(band)).toContain(m.annual_band_east_summary({ year: 2027 }))
     const hero = block(html, 'hero')
     const jump = hero.match(/<a [^>]*data-annual-jump[^>]*>[\s\S]*?<\/a>/)?.[0] ?? ''
     expect(jump).toContain('href="#annual"')
@@ -982,5 +982,25 @@ describe('年度色带', () => {
     )
     expect(order(after)).not.toContain('annual')
     expect(links(after)).toHaveLength(1)
+  })
+})
+
+describe('韩文按词断行（设计师 2026-12-09 验收）', () => {
+  it('首屏大标题、工具区副标题与各卡说明只在韩语加 break-keep', () => {
+    for (const locale of ['ko', 'ja', 'zh-Hant', 'en']) {
+      const html = render('east', locale)
+      const h1 = html.match(/<h1 [^>]*>/)?.[0] ?? ''
+      const intro = html.match(/<section id="tools"[\s\S]*?<p [^>]*>([\s\S]*?)<\/p>/)?.[1] ?? ''
+      expect(h1.includes('break-keep'), locale).toBe(locale === 'ko')
+      expect(intro.includes('break-keep'), locale).toBe(locale === 'ko')
+      expect(text(intro), locale).toContain(m.home_hub_tools_intro())
+      // 主卡、季节位、副卡的说明各一处，加上副标题
+      const tools = html.match(/<section id="tools"[\s\S]*?<\/section>/)?.[0] ?? ''
+      const kept = tools.match(/<p [^>]*><span class="break-keep">/g)?.length ?? 0
+      const cards = tools.match(/data-tool=/g)?.length ?? 0
+      if (locale === 'ko') expect(kept, locale).toBeGreaterThanOrEqual(4)
+      else expect(kept, locale).toBe(0)
+      expect(cards, locale).toBeGreaterThan(0)
+    }
   })
 })
