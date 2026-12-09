@@ -11,7 +11,8 @@ export type MonthlyMonth = {
   elements: { stem: Element; branch: Element }
   stemTenGod: TenGod
   branchTenGods: { stem: Stem; qi: Qi; tenGod: TenGod }[]
-  relations: { with: PillarKey | 'year' | 'decade'; type: AnnualRelationType }[]
+  /** 'annual' 为当年流年，与本命年柱 'year' 区分；与流年同支记 type: 'sameBranch' */
+  relations: { with: PillarKey | 'annual' | 'decade'; type: AnnualRelationType | 'sameBranch' }[]
   favorable: { stem: ElementRole; branch: ElementRole }
 }
 export function monthlyOutlook(chart: BaziChart, year: number): { year: number; months: MonthlyMonth[]; approximate: boolean }
@@ -20,7 +21,7 @@ export function yearMonths(year: number): { stem: Stem; branch: Branch; gregoria
 ```
 
 - 月界取「节」，即立春、惊蛰……小寒。用 tyme4ts 求节气时刻，不自己近似。2027 年的结果应为壬寅到癸丑（规格第 5 节）。
-- `relations` 复用 `annual.ts` 的 `relationsWith` 规则（抽成共用函数）。额外列出与当年流年（`with: 'year'`）的关系，模型据此标出顺畅月和谨慎月。
+- `relations` 复用 `annual.ts` 的 `relationsWith` 规则（抽成共用函数）。额外列出与当年流年（`with: 'annual'`，与本命年柱 `year` 区分）的关系，与流年同支记为 `type: 'sameBranch'`，模型据此标出顺畅月和谨慎月。
 - `ENGINE_VERSION` 与 `computeChart` 的输出不变。详批记录的版本为 `${ENGINE_VERSION}+annual-east.1`。
 
 ## 决策 2：详批 `annual-east`

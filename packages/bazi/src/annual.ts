@@ -70,16 +70,18 @@ export type DecadeDetail = {
 
 const ANNUAL_BRANCH_TYPES = new Set<AnnualRelationType>(['sixCombine', 'clash', 'punish', 'triad'])
 
-function roleOf(chart: BaziChart, element: Element): ElementRole {
+/** 五行喜忌，流月（monthly.ts）共用 */
+export function roleOf(chart: BaziChart, element: Element): ElementRole {
   return chart.useful.favorable.includes(element) ? 'favorable' : 'unfavorable'
 }
 
-function relationsWith(
+/** 合冲刑判定，流年与流月（monthly.ts）共用同一规则 */
+export function relationsWith<W extends string>(
   stem: Stem,
   branch: Branch,
   target: { stem: Stem; branch: Branch },
-  label: AnnualRelation['with'],
-): AnnualRelation[] {
+  label: W,
+): { with: W; type: AnnualRelationType }[] {
   const types = [
     ...stemRelations(stem, target.stem),
     ...branchRelations(branch, target.branch).filter((t) =>

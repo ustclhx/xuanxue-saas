@@ -61,6 +61,15 @@ export {
   MIN_YEAR,
   validateInput,
 } from './input.ts'
+export {
+  type MonthlyMonth,
+  type MonthlyOutlook,
+  type MonthlyRelation,
+  type MonthlyRelationType,
+  monthlyOutlook,
+  type YearMonth,
+  yearMonths,
+} from './monthly.ts'
 export type { HiddenStem, Pillar, Pillars, Qi } from './pillars.ts'
 export {
   type BranchRelationType,
