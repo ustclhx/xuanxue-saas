@@ -91,7 +91,7 @@ Task spec 模板：
 完成标准：pnpm check、pnpm typecheck、pnpm check:deps、相关测试通过；只勾选上述编号；推送分支 wt/<名称> 并开 PR 到 main（描述含验证结果与未完成验收），然后把状态改为 in-review。
 ```
 
-协调者按用户全局约定监控：每约 45 秒 `orca terminal read`，连续两次尾部不再出现 `Working (` / `esc to interrupt` 即视为停止，再检查 PR 与终端尾部并答复。合并后同时确认 main 的 CI 与部署流水线成功。
+worker 用 `orca orchestration worker-start` 开，做完发回执叫醒协调者；协调者每次被叫醒先 `orca orchestration worker-list` 查名下没收尾的 worker，答复或审阅后再处理新活（见 AGENTS.md「子对话（worker）怎么开」）。合并后同时确认 main 的 CI 与部署流水线成功。
 
 ## 5. 不在 v1
 
