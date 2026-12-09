@@ -94,7 +94,7 @@ export const COPY: YearlyForecastCopy = {
     hide: 'Hide sample report',
     title: 'Sample 2027 report',
     notice:
-      'This sample was generated from fictional birth details (May 15, 1990, Lisbon) and reviewed by hand. It is not your report: yours is generated from your own birth details.',
+      'This sample was generated from fictional birth details (May 15, 1990, 10:30, Lisbon) and reviewed by hand. It is not your report; yours is generated from your own birth details.',
     loading: 'Loading the sample…',
     failed: 'The sample could not be loaded. Try again later.',
   },

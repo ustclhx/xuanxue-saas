@@ -94,7 +94,7 @@ export const COPY: YearlyForecastCopy = {
     hide: 'Ocultar el informe de ejemplo',
     title: 'Informe 2027 de ejemplo',
     notice:
-      'Este ejemplo se generó con datos de nacimiento ficticios (15 de mayo de 1990, Lisboa) y fue revisado manualmente. No es tu informe: el tuyo se genera con tus propios datos.',
+      'Este ejemplo se generó con datos de nacimiento ficticios (15 de mayo de 1990, 10:30, Lisboa) y fue revisado manualmente. No es tu informe: el tuyo se genera con tus propios datos.',
     loading: 'Cargando el ejemplo…',
     failed: 'No se pudo cargar el ejemplo. Inténtalo más tarde.',
   },
