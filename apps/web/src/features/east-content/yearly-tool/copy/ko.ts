@@ -6,12 +6,12 @@ import type { YearlyToolCopy } from './types.ts'
  */
 export const COPY: YearlyToolCopy = {
   seo: {
-    title: '2027 신년 사주: 내 사주로 보는 정미년 흐름',
+    title: '2027 운세·2027 사주: 내 사주로 보는 정미년 신년운세',
     description:
-      '2027 신년 사주를 무료로 계산합니다. 생년월일로 사주를 세우고 정미년 십신, 원국·대운의 합충, 태세와 희기를 확인합니다. 출생 시간을 모르면 세 기둥으로 계산합니다.',
+      '2027 운세를 내 사주로 무료로 확인합니다. 생년월일로 사주를 세우고 정미년 십신, 원국·대운과의 합충, 태세와 희기를 봅니다. 출생 시간을 입력하면 자미두수 유년 명궁과 사화도 확인하실 수 있습니다.',
   },
   crumb: '2027 신년 사주',
-  h1: '2027 신년 사주: 정미년 세운과 내 사주',
+  h1: '2027 운세: 내 사주로 보는 정미년 세운',
   intro:
     '출생 정보를 입력하면 정미년 세운을 내 사주에 대조합니다. 일간을 기준으로 십신을 구하고, 원국과 대운에서 어떤 합·충·형이 성립하는지 보여 드립니다.',
   submit: '무료로 신년 사주 보기',
@@ -59,6 +59,54 @@ export const COPY: YearlyToolCopy = {
       '출생 시간을 모르는 경우의 근삿값입니다. 시주를 제외한 세 기둥을 사용했으며, 대운이 시작되는 시점은 추정한 값입니다.',
     unlockLead:
       '사주 상세 풀이에서는 원국과 대운을 설명하고, ‘연도별 세운’ 항목에서 해마다의 흐름을 살펴봅니다.',
+    ziweiTitle: '2027 자미두수 유년',
+    ziweiLead: '유년 명궁은 본명 {palace}에 듭니다.',
+    ziweiDecade: '2027년은 {decade} 대한에 속합니다.',
+    ziweiTable: '아래 표는 정미년(丁未年) 사화가 내 명반의 어느 궁에 드는지 보여 드립니다.',
+    ziweiCols: ['사화', '별', '본명 궁'],
+    ziweiNeedsHour:
+      '자미두수 유년은 출생 시간이 있어야 명반을 세울 수 있습니다. 출생 시간을 입력하고 다시 계산하시면 2027년 유년 명궁과 사화가 드는 궁을 확인하실 수 있습니다.',
+    keyMonthTitle: '주목할 달',
+    keyMonthText:
+      '정미년 세운에서 원국과 가장 많이 맞물리는 달은 {date} 절입부터 시작하는 {gz}월입니다({relations}).',
+    keyMonthRelation: '{pillar}와 {type}',
+  },
+  ziweiTerms: {
+    palaces: {
+      soul: '명궁',
+      siblings: '형제궁',
+      spouse: '부처궁',
+      children: '자녀궁',
+      wealth: '재백궁',
+      health: '질액궁',
+      surface: '천이궁',
+      friends: '노복궁',
+      career: '관록궁',
+      property: '전택궁',
+      spirit: '복덕궁',
+      parents: '부모궁',
+    },
+    stars: {
+      ziwei: '자미',
+      tianji: '천기',
+      taiyang: '태양',
+      wuqu: '무곡',
+      tiantong: '천동',
+      lianzhen: '염정',
+      tianfu: '천부',
+      taiyin: '태음',
+      tanlang: '탐랑',
+      jumen: '거문',
+      tianxiang: '천상',
+      tianliang: '천량',
+      qisha: '칠살',
+      pojun: '파군',
+      wenchang: '문창',
+      wenqu: '문곡',
+      zuofu: '좌보',
+      youbi: '우필',
+    },
+    mutagens: { lu: '화록', quan: '화권', ke: '화과', ji: '화기' },
   },
   article: {
     title: '2027 신년 사주, 이렇게 계산하고 이렇게 읽습니다',
