@@ -83,8 +83,8 @@ beforeAll(async () => {
     ['early', at(OLD)],
     ['media', at('1997-06-01')],
   ] as const) {
-    await sql`insert into "user" (id,name,email,created_at) values (${users[key]},'Late',${`${users[key]}@late.test`},${createdAt})`
-    await sql`insert into organization (id,name,slug,created_at) values (${spaces[key]},'Late',${spaces[key]},${at('1997-01-01')})`
+    await sql`insert into "user" (site,id,name,email,created_at) values ('west',${users[key]},'Late',${`${users[key]}@late.test`},${createdAt})`
+    await sql`insert into organization (site,id,name,slug,created_at) values ('west',${spaces[key]},'Late',${spaces[key]},${at('1997-01-01')})`
     await sql`insert into member (id,organization_id,user_id,role) values (${newId()},${spaces[key]},${users[key]},'owner')`
   }
   await sql`insert into plan (id,key,name,type,credits,features) values (${planId},${planId},'Late','one_time',100,'{}')`

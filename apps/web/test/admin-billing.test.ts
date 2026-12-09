@@ -24,6 +24,7 @@ const adminId = newId()
 const spaces = [newId(), newId()]
 /** 本地编号与平台编号互不相同的空间（PayPal 退款回调、按本地付款编号搜索、各排序列） */
 const distinct = { workspaceId: newId(), userId: newId() }
+const eastPayer = { workspaceId: newId(), userId: newId(), purchaseId: newId(), paymentId: newId() }
 const plans: string[] = []
 const webhookIds: string[] = []
 const context = {
@@ -76,6 +77,8 @@ async function fixture() {
 }
 
 afterAll(async () => {
+  await db.$client`delete from payment where workspace_id=${eastPayer.workspaceId}`
+  await db.$client`delete from purchase where workspace_id=${eastPayer.workspaceId}`
   await db.$client`delete from refund_request where workspace_id=${distinct.workspaceId}`
   await db.$client`delete from payment where workspace_id=${distinct.workspaceId}`
   await db.$client`delete from purchase where workspace_id=${distinct.workspaceId}`
@@ -93,9 +96,9 @@ afterAll(async () => {
   }
   if (webhookIds.length)
     await db.$client`delete from webhook_event where id in ${db.$client(webhookIds)}`
-  await db.$client`delete from organization where id in ${db.$client([...spaces, distinct.workspaceId] as string[])}`
+  await db.$client`delete from organization where id in ${db.$client([...spaces, distinct.workspaceId, eastPayer.workspaceId] as string[])}`
   await deleteStepUpSessions(db)
-  await db.$client`delete from "user" where id in ${db.$client([adminId, distinct.userId])}`
+  await db.$client`delete from "user" where id in ${db.$client([adminId, distinct.userId, eastPayer.userId])}`
   await Promise.all([db.$client.end(), migrator.$client.end()])
 })
 
@@ -226,8 +229,8 @@ describe('后台积分调整与账务列表', () => {
     await fixture()
     const { workspaceId, userId } = distinct
     const email = `${userId}@admin-billing-distinct.example`
-    await db.$client`insert into "user"(id,name,email) values(${userId},'Payer',${email})`
-    await db.$client`insert into organization(id,name,slug) values(${workspaceId},'Distinct',${workspaceId})`
+    await db.$client`insert into "user" (site,id,name,email) values ('west',${userId},'Payer',${email})`
+    await db.$client`insert into organization (site,id,name,slug) values ('west',${workspaceId},'Distinct',${workspaceId})`
     const plan = plans[0] as string
     const [found] = await db.$client`select id from plan_price where plan_id=${plan}`
     const price = String(found?.id)
@@ -253,6 +256,8 @@ describe('后台积分调整与账务列表', () => {
     const refundEvent = newId()
     webhookIds.push(refundEvent)
     await db.$client`insert into webhook_event(id,provider,provider_event_id,type,payload,status) values(${refundEvent},'paypal',${refundEvent},'PAYMENT.CAPTURE.REFUNDED',${JSON.stringify(payload)}::jsonb,'processed')`
+    // 同回调管线：落库后按载荷登记关联空间与站点
+    await db.transaction((tx) => attributeWebhookEvent(tx, refundEvent))
 
     const event = (await listAdminWebhooks(db, { offset: 0, q: email }, null)).rows
     expect(event.map((row) => row.id)).toEqual([refundEvent])
@@ -287,5 +292,45 @@ describe('后台积分调整与账务列表', () => {
     expect(
       await ids(listAdminSubscriptions(db, { offset: 0, workspaceId, sort: 'end.desc' }, null)),
     ).toEqual([subscriptions[0], subscriptions[1]])
+  })
+
+  it('回调付款人只取已登记关联空间的账务：西方站视图不带出东方站付款人，归属未定的回调只在全部站点视图显示', async () => {
+    await fixture()
+    const { workspaceId, userId, purchaseId, paymentId } = eastPayer
+    const email = `${userId}@admin-billing-east.example`
+    await db.$client`insert into "user" (site,id,name,email) values ('east',${userId},'East payer',${email})`
+    await db.$client`insert into organization (site,id,name,slug) values ('east',${workspaceId},'East',${workspaceId})`
+    const plan = plans[0] as string
+    const [found] = await db.$client`select id from plan_price where plan_id=${plan}`
+    await db.$client`insert into purchase(id,workspace_id,user_id,plan_id,plan_price_id,provider,provider_order_id,status,amount,currency) values(${purchaseId},${workspaceId},${userId},${plan},${String(found?.id)},'stripe',${`ORDER-${purchaseId}`},'paid',500,'USD')`
+    await db.$client`insert into payment(id,workspace_id,provider,provider_payment_id,purchase_id,kind,amount,currency,paid_at) values(${paymentId},${workspaceId},'stripe',${`pi_${paymentId}`},${purchaseId},'one_time',500,'USD',now())`
+    const westSpace = spaces[0] as string
+    // 已登记到西方站空间、载荷里却带着东方站付款编号的回调
+    const westEvent = newId()
+    // 归属未定（管线没能登记任何空间）、载荷里带东方站付款编号的回调
+    const pendingEvent = newId()
+    webhookIds.push(westEvent, pendingEvent)
+    const payload = JSON.stringify({ data: { object: { payment_intent: `pi_${paymentId}` } } })
+    await db.$client`insert into webhook_event(id,provider,provider_event_id,type,payload,workspace_ids,sites) values(${westEvent},'stripe',${westEvent},'fixture',${payload}::jsonb,${`{${westSpace}}`}::uuid[],'{west}'::text[])`
+    await db.$client`insert into webhook_event(id,provider,provider_event_id,type,payload) values(${pendingEvent},'stripe',${pendingEvent},'fixture',${payload}::jsonb)`
+
+    const west = await listAdminWebhooks(db, { offset: 0, workspaceId: westSpace }, 'west')
+    expect(west.rows.find((row) => row.id === westEvent)).toMatchObject({
+      payerEmail: null,
+      payerWorkspaceId: null,
+    })
+    const byEmail = (site: 'west' | null, view?: 'all') =>
+      listAdminWebhooks(db, { offset: 0, q: email, ...(view && { site: view }) }, site)
+    expect((await byEmail('west')).rows.map((row) => row.id)).toEqual([])
+    const westAll = (await listAdminWebhooks(db, { offset: 0 }, 'west')).rows
+    expect(westAll.find((row) => row.id === pendingEvent)).toMatchObject({
+      payerEmail: null,
+      payerWorkspaceId: null,
+    })
+
+    // 全部站点视图（只读）：归属未定的回调仍按载荷编号带出付款人并可按邮箱搜到；已登记到西方站的仍不带出东方站付款人
+    const all = await byEmail('west', 'all')
+    expect(all.rows.map((row) => row.id)).toEqual([pendingEvent])
+    expect(all.rows[0]).toMatchObject({ payerEmail: email, payerWorkspaceId: workspaceId })
   })
 })

@@ -284,24 +284,40 @@ const webhookPayloadIds = sql`(
   )`
 
 /**
- * 回调的付款人：载荷里出现的平台编号（付款、订单、订阅）对上本地账务后取付款人邮箱与空间，口径同各订单列表。
- * 只展开本页回调载荷，再按 (provider, 平台编号) 唯一索引查，不扫账务表。
+ * 账务所在空间须是回调已登记的关联空间（`workspace_ids`，由回调管线按验签后的载荷写入）：载荷里的编号只用来在
+ * 已登记的空间里找账务，不能把另一站的账务带进当前站点视图。归属未定（`workspace_ids` 为空）的回调只在
+ * 只读的全部站点视图里按载荷编号匹配，站点视图不显示其付款人邮箱与空间编号，也不能按邮箱搜到。
+ */
+const registeredWorkspace = (column: SQL, allSites: boolean) =>
+  allSites
+    ? sql`(${column} = any("webhook_event"."workspace_ids") or cardinality("webhook_event"."workspace_ids") = 0)`
+    : sql`${column} = any("webhook_event"."workspace_ids")`
+
+/**
+ * 回调的付款人：载荷里出现的平台编号（付款、订单、订阅）对上本地账务后取付款人邮箱与空间，口径同各订单列表；
+ * 账务空间按 registeredWorkspace 约束。只展开本页回调载荷，再按 (provider, 平台编号) 唯一索引查，不扫账务表。
  * 列名全部写明表名（同 ownerEmail 的说明）。
  */
-const webhookPayer = sql<{ email: string | null; workspaceId: string } | null>`(
+const webhookPayer = (allSites: boolean) => sql<{
+  email: string | null
+  workspaceId: string
+} | null>`(
   select jsonb_build_object('email', email, 'workspaceId', workspace_id) from (
     select ${paymentPayerEmail} as email, "payment"."workspace_id", 1 as rank from "payment"
       where "payment"."provider" = "webhook_event"."provider"
         and "payment"."provider_payment_id" in ${webhookPayloadIds}
+        and ${registeredWorkspace(sql`"payment"."workspace_id"`, allSites)}
     union all
     select "wp_u"."email", "wp"."workspace_id", 2 from "purchase" "wp"
       join "user" "wp_u" on "wp_u"."id" = "wp"."user_id"
       where "wp"."provider" = "webhook_event"."provider"
         and "wp"."provider_order_id" in ${webhookPayloadIds}
+        and ${registeredWorkspace(sql`"wp"."workspace_id"`, allSites)}
     union all
     select ${ownerEmail('subscription')}, "subscription"."workspace_id", 3 from "subscription"
       where "subscription"."provider" = "webhook_event"."provider"
         and "subscription"."provider_subscription_id" in ${webhookPayloadIds}
+        and ${registeredWorkspace(sql`"subscription"."workspace_id"`, allSites)}
   ) found order by email is null, rank limit 1)`
 
 /**
@@ -309,7 +325,8 @@ const webhookPayer = sql<{ email: string | null; workspaceId: string } | null>`(
  * 筛选走 GIN 索引并先于分页。当前站点视图列出只关联当前站点的事件与无法关联任何站点的事件（空数组；
  * 两站后台都可重放后者，见 admin-writes.ts）；关联到另一站的事件只在只读的全部站点视图中出现。
  * 搜索框（模板 0.17.0）：空间编号按 `workspace_ids` 匹配；订单号（本地或平台的付款、订单、订阅编号）与付款人邮箱
- * 先找到本地账务，再按其平台编号关联回调；另可按平台事件编号精确匹配。
+ * 先找到本地账务，再按其平台编号关联回调，账务空间须是回调已登记的关联空间（registeredWorkspace）；
+ * 另可按平台事件编号精确匹配。
  */
 export async function listAdminWebhooks(
   db: Database,
@@ -323,17 +340,18 @@ export async function listAdminWebhooks(
   const record =
     q && !data.workspaceId
       ? sql`exists (select 1 from (
-      select ${payment.provider} as provider, ${payment.providerPaymentId} as provider_id from ${payment}
+      select ${payment.provider} as provider, ${payment.providerPaymentId} as provider_id, ${payment.workspaceId} as workspace_id from ${payment}
         where ${payment.providerPaymentId} = ${q} or ${payment.id}::text = ${q} or ${ilike(paymentPayerEmail, contains(q))}
       union all
-      select ${purchase.provider}, ${purchase.providerOrderId} from ${purchase}
+      select ${purchase.provider}, ${purchase.providerOrderId}, ${purchase.workspaceId} from ${purchase}
         join ${user} on ${user.id} = ${purchase.userId}
         where ${purchase.providerOrderId} = ${q} or ${purchase.id}::text = ${q} or ${ilike(user.email, contains(q))}
       union all
-      select ${subscription.provider}, ${subscription.providerSubscriptionId} from ${subscription}
+      select ${subscription.provider}, ${subscription.providerSubscriptionId}, ${subscription.workspaceId} from ${subscription}
         where ${subscription.providerSubscriptionId} = ${q} or ${subscription.id}::text = ${q}
           or ${ilike(ownerEmail('subscription'), contains(q))}
-    ) x where x.provider = ${webhookEvent.provider} and x.provider_id in ${webhookPayloadIds})`
+    ) x where x.provider = ${webhookEvent.provider} and x.provider_id in ${webhookPayloadIds}
+      and ${registeredWorkspace(sql`x.workspace_id`, !scope)})`
       : undefined
   const rows = await db
     .select({
@@ -347,7 +365,7 @@ export async function listAdminWebhooks(
       processedAt: webhookEvent.processedAt,
       error: webhookEvent.error,
       sites: webhookEvent.sites,
-      payer: webhookPayer,
+      payer: webhookPayer(!scope),
     })
     .from(webhookEvent)
     .where(

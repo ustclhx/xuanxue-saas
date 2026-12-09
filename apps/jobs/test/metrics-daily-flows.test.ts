@@ -39,7 +39,7 @@ beforeAll(async () => {
     [users.u4, at(D)],
   ]
   for (const [id, createdAt] of registered)
-    await sql`insert into "user" (id,name,email,created_at) values (${id},'Flows',${`${id}@flows.test`},${createdAt})`
+    await sql`insert into "user" (site,id,name,email,created_at) values ('west',${id},'Flows',${`${id}@flows.test`},${createdAt})`
   const owners: [string, string][] = [
     [spaces.w1, users.u1],
     [spaces.w2, users.u2],
@@ -47,7 +47,7 @@ beforeAll(async () => {
     [spaces.w4, users.u4],
   ]
   for (const [space, owner] of owners) {
-    await sql`insert into organization (id,name,slug,created_at) values (${space},'Flows',${space},${at('1999-01-01')})`
+    await sql`insert into organization (site,id,name,slug,created_at) values ('west',${space},'Flows',${space},${at('1999-01-01')})`
     await sql`insert into member (id,organization_id,user_id,role) values (${newId()},${space},${owner},'owner')`
   }
   await sql`insert into plan (id,key,name,type,credits,features) values (${planId},${planId},'Flows','subscription',100,'{}')`

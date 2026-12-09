@@ -2,6 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { siteTitle } from '../features/seo/site-title.ts'
 import { getSharePage } from '../features/share-cards/page.functions.ts'
 import { SharePage, SharePageGone } from '../features/share-cards/share-page.tsx'
+import { withShareTitle } from '../features/share-cards/share-title.ts'
 
 // 分享页不进索引、但跟随页内链接（openspec seo-fix-tdk-links 决策 2）；robots.txt 不变
 const noindex = { name: 'robots', content: 'noindex, follow' }
@@ -20,12 +21,12 @@ export const Route = createFileRoute('/s/$type/$token')({
     },
   },
   loader: ({ params }) => getSharePage({ data: { type: params.type, token: params.token } }),
-  head: ({ loaderData, matches }) =>
-    loaderData?.status === 'ok'
-      ? {
-          meta: [{ title: siteTitle(loaderData.title, matches) }, ...loaderData.meta],
-        }
-      : { meta: [noindex] },
+  head: ({ loaderData, matches }) => {
+    if (loaderData?.status !== 'ok') return { meta: [noindex] }
+    // 浏览器标题与社交预览标题同一个：按当前站点加站名，超过显示宽度时只用页面标题
+    const title = siteTitle(loaderData.title, matches)
+    return { meta: [{ title }, ...withShareTitle(loaderData.meta, title)] }
+  },
   component: SharePageRoute,
   notFoundComponent: ({ data }) => (
     <SharePageGone

@@ -36,11 +36,11 @@ const context = { db, admin: { id: adminId }, ip: '203.0.113.9' }
 
 beforeAll(async () => {
   const sql = db.$client
-  await sql`insert into "user" (id,name,email,role) values (${adminId},'Admin',${`admin.${fixture}@export.test`},'admin')`
-  await sql`insert into "user" (id,name,email,created_at) values (${payerId},'Payer',${payerEmail},'2004-01-01T00:00:00Z')`
-  await sql`insert into "user" (id,name,email,created_at) values (${formulaId},'=1+1',${`formula.${fixture}@export.test`},'2004-01-02T00:00:00Z')`
+  await sql`insert into "user" (site,id,name,email,role) values ('west',${adminId},'Admin',${`admin.${fixture}@export.test`},'admin')`
+  await sql`insert into "user" (site,id,name,email,created_at) values ('west',${payerId},'Payer',${payerEmail},'2004-01-01T00:00:00Z')`
+  await sql`insert into "user" (site,id,name,email,created_at) values ('west',${formulaId},'=1+1',${`formula.${fixture}@export.test`},'2004-01-02T00:00:00Z')`
   for (const id of [workspaceId, bulkWorkspaceId])
-    await sql`insert into organization (id,name,slug) values (${id},'Export',${id})`
+    await sql`insert into organization (site,id,name,slug) values ('west',${id},'Export',${id})`
   await sql`insert into member (id,organization_id,user_id,role) values (${newId()},${workspaceId},${payerId},'owner')`
   await sql`insert into plan (id,key,name,type,credits,features) values (${planId},${planId},'Export','credit_pack',1,'{}')`
   await sql`insert into plan_price (id,plan_id,provider,provider_price_id,amount,currency) values (${priceId},${planId},'stripe',${priceId},500,'USD')`

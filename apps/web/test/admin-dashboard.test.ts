@@ -40,8 +40,8 @@ beforeAll(async () => {
     ('2003-05-26',1,4,2,${now.toISOString()}), ('2003-05-26',2,4,1,${now.toISOString()}),
     ('2003-05-26',3,4,1,${now.toISOString()}), ('2003-05-26',4,4,2,${now.toISOString()})`
   // 付款人数现算：06-24 一笔净实付的一次性购买
-  await sql`insert into "user" (id,name,email) values (${userId},'Dashboard',${`${userId}@dashboard.test`})`
-  await sql`insert into organization (id,name,slug) values (${workspaceId},'Dashboard',${workspaceId})`
+  await sql`insert into "user" (site,id,name,email) values ('west',${userId},'Dashboard',${`${userId}@dashboard.test`})`
+  await sql`insert into organization (site,id,name,slug) values ('west',${workspaceId},'Dashboard',${workspaceId})`
   await sql`insert into plan (id,key,name,type,credits,features) values (${planId},${planId},'Dashboard','credit_pack',1,'{}')`
   await sql`insert into plan_price (id,plan_id,provider,provider_price_id,amount,currency) values (${priceId},${planId},'stripe',${priceId},1000,'USD')`
   await sql`insert into purchase (id,workspace_id,user_id,plan_id,plan_price_id,provider,provider_order_id,status,amount,currency) values (${purchaseId},${workspaceId},${userId},${planId},${priceId},'stripe',${purchaseId},'paid',1000,'USD')`
