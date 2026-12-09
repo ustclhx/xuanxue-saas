@@ -7,12 +7,20 @@ export interface AnnualMonth {
   readonly gregorianMonth: number
 }
 
+/** 色带用到的某年历法数据 */
+export interface AnnualCalendar {
+  /** 该年立春的公历日期（北京时间），小标后一句用 */
+  readonly lichun: { readonly month: number; readonly day: number }
+  /** 寅月到丑月的十二个月 */
+  readonly months: readonly AnnualMonth[]
+}
+
 /**
- * 某年从寅月到丑月的十二个月。构建产物中是 vite.config.ts 用 `yearMonths` 算好注入的常量
+ * 某年的立春日期与十二个月。构建产物中是 vite.config.ts 用排盘引擎算好注入的常量
  * （scripts/annual-months.ts，只含构建日期对应的目标年份），首页不加载排盘引擎；
- * 单元测试与 Node 脚本中未定义，需要月份的测试把 `yearMonths(year)` 的结果作为参数传入。
+ * 单元测试与 Node 脚本中未定义（返回 null），需要的测试把 `resolveAnnualMonths` 的结果作为参数传入。
  */
-export function annualMonths(year: number): readonly AnnualMonth[] {
-  if (typeof __ANNUAL_MONTHS__ === 'undefined' || __ANNUAL_MONTHS__.year !== year) return []
-  return __ANNUAL_MONTHS__.months
+export function annualCalendar(year: number): AnnualCalendar | null {
+  if (typeof __ANNUAL_MONTHS__ === 'undefined' || __ANNUAL_MONTHS__.year !== year) return null
+  return __ANNUAL_MONTHS__
 }

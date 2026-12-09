@@ -1,6 +1,6 @@
 {
   "$schema": "https://inlang.com/schema/inlang-message-format",
-  "annual_band_east_eyebrow_2027": "정미년 · 2월 4일 입춘부터",
+  "annual_band_east_eyebrow": "{ganzhi}년 · {month}월 {day}일 입춘부터",
   "annual_band_east_title": "{year} 신년운세 리포트",
   "annual_band_east_summary": "사주와 자미두수로 읽는 열두 달.",
   "annual_band_east_cta": "{year} 운세 무료 보기",

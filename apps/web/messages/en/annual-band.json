@@ -1,6 +1,6 @@
 {
   "$schema": "https://inlang.com/schema/inlang-message-format",
-  "annual_band_east_eyebrow_2027": "Year of the Fire Goat · from Feb 4",
+  "annual_band_east_eyebrow": "Year of the {element} {animal} · from {monthName} {day}",
   "annual_band_east_title": "Your {year} Chinese Horoscope",
   "annual_band_east_summary": "BaZi and Zi Wei charts, read month by month.",
   "annual_band_east_cta": "See my {year} horoscope",

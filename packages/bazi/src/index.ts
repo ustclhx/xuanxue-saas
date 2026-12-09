@@ -69,6 +69,7 @@ export {
   monthlyOutlook,
   type YearMonth,
   yearMonths,
+  yearStartsAt,
 } from './monthly.ts'
 export type { HiddenStem, Pillar, Pillars, Qi } from './pillars.ts'
 export {

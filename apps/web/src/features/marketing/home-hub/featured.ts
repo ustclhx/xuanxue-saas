@@ -34,7 +34,7 @@ export interface SeasonWindow {
   readonly linksByLocale?: Readonly<Partial<Record<string, readonly string[]>>>
 }
 
-interface FeaturedConfig {
+export interface FeaturedConfig {
   /** 主卡候选，取第一个有页面的 */
   readonly main: readonly string[]
   /** 副卡候选，按顺序取前几个有页面的 */
@@ -49,9 +49,12 @@ interface FeaturedConfig {
   readonly annual?: AnnualConfig
 }
 
-interface AnnualConfig {
-  /** 色带按钮：个人年度报告页 */
-  readonly report: string
+export interface AnnualConfig {
+  /**
+   * 色带按钮：各年份的个人年度报告页。按年份登记，换年时没有登记该年报告页就不显示色带，
+   * 不会把新一年的色带链到上一年的工具
+   */
+  readonly reports: Readonly<Partial<Record<number, string>>>
   /** 色带里的文字链接（最多 ANNUAL_LINK_LIMIT 个），按年份生成；当前语言没有页面的跳过 */
   readonly links: (year: number) => readonly string[]
   readonly linksByLocale?: Readonly<Partial<Record<string, (year: number) => readonly string[]>>>
@@ -95,9 +98,8 @@ function yearWindow(year: number) {
 }
 
 /**
- * 当季年份与该年干支。换年时除了在这里加一行，还要同时补年度色带小标后那一句的文案键
- * （含该年立春日期，逐年一条：messages/<语言>/annual-band.json 的 `annual_band_east_eyebrow_<年份>`，
- * 并登记到 annual-band.tsx 的 EAST_EYEBROW）；没补时色带照常显示，只少这一句。
+ * 当季年份与该年干支。换年时在这里加一行，并在各站 `annual.reports` 登记该年的年度报告页（没登记就不显示色带）；
+ * 色带小标里的干支与立春日期、十二个月都按年份在构建时算出，不用改文案。
  */
 const SEASON_YEARS: readonly (readonly [number, string])[] = [[2027, '丁未']]
 
@@ -135,7 +137,8 @@ export const FEATURED: Readonly<Record<SiteId, FeaturedConfig>> = {
     })),
     offSeason: ['daily'],
     annual: {
-      report: YEARLY_TOOL_ID,
+      // 个人流年工具目前是 2027 丁未年的页面（yearly-tool/paths.ts）
+      reports: { 2027: YEARLY_TOOL_ID },
       links: (year) => [yearlyHubId(year)],
       // 韩语多一条토정비결，排在生肖前面
       linksByLocale: { ko: (year) => ['tojeong', yearlyHubId(year)] },
@@ -194,7 +197,7 @@ export interface FeaturedSelection {
 /**
  * 按站点、语言与构建日期选出主卡、年度色带、季节位与副卡。只取登记在本站、当前语言有页面的工具，链接不跨站；
  * 色带与季节位用到的工具不再占副卡，每个工具在首页只出现一次。
- * 色带出现时（季节窗口内、当前语言在 `annualLocales` 里且报告页已登记）东方站季节位换回每日入口，西方站月相不变。
+ * 色带出现时（季节窗口内、当前语言在 `annualLocales` 里、该年的报告页已登记且本语言有页面）东方站季节位换回每日入口，西方站月相不变。
  */
 export function selectFeatured(
   site: SiteId,
@@ -202,8 +205,9 @@ export function selectFeatured(
   routes: readonly ToolRoute[] = TOOL_ROUTES,
   today: string = BUILD_DATE,
   annualLocales: Readonly<Record<SiteId, readonly string[]>> = ANNUAL_REPORT_LOCALES,
+  featured: Readonly<Record<SiteId, FeaturedConfig>> = FEATURED,
 ): FeaturedSelection {
-  const config = FEATURED[site]
+  const config = featured[site]
   const tools = siteTools(site, locale, routes, today)
   const pick = (ids: readonly string[]) =>
     ids.flatMap((id) => {
@@ -241,7 +245,8 @@ export function selectFeatured(
 
   function selectAnnual(): FeaturedAnnual | null {
     if (!window || !config.annual || !annualLocales[site].includes(locale)) return null
-    const report = pick([config.annual.report])[0]
+    const reportId = config.annual.reports[window.year]
+    const report = reportId ? pick([reportId])[0] : undefined
     if (!report) return null
     const links = (config.annual.linksByLocale?.[locale] ?? config.annual.links)(window.year)
     return {

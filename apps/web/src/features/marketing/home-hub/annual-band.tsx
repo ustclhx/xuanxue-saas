@@ -1,22 +1,67 @@
+import type { Branch, Stem } from '@xuanxue/bazi'
 import type { SiteId } from '@xuanxue/config'
 import { PageWidth, ToolLabel } from '@xuanxue/ui/project'
 import { m } from '../../../paraglide/messages.js'
 import { getLocale } from '../../../paraglide/runtime.js'
-import { BRANCH_HANZI, STEM_HANZI } from '../../tools/bazi/glyphs.ts'
-import { type AnnualMonth, annualMonths } from './annual-months.ts'
+import { BRANCH_HANGUL, BRANCH_HANZI, STEM_HANGUL, STEM_HANZI } from '../../tools/bazi/glyphs.ts'
+import { type AnnualCalendar, type AnnualMonth, annualCalendar } from './annual-months.ts'
 import type { HubAnnual } from './featured-data.ts'
 
 // 首页年度色带（openspec annual-report-2027 design 决策 5；设计稿 docs/design/prototypes/annual-2027-entry/SPEC.md）：
 // 首屏与精选区之间一条整行的反色块，是首页唯一的反色块。按钮是个人年度报告页，文字链接是当年生肖运势
 // （韩语多一条토정비결）；这些工具在色带出现期间不进季节位与副卡，每个工具在首页仍只链接一次。
-// 年份、干支来自季节窗口（featured.ts 的 SEASON_YEARS），十二个月由 `@xuanxue/bazi` 的 yearMonths 在构建时算出。
+// 年份、干支来自季节窗口（featured.ts 的 SEASON_YEARS），立春日期与十二个月由 `@xuanxue/bazi` 在构建时算出，
+// 小标、标题、按钮里的年份与日期都随之换年，文案里不写死。
 
 /** 色带与首屏页内跳转共用的锚点 */
 export const ANNUAL_ANCHOR = 'annual'
 
-/** 小标后的一句（东方站）：写的是该年立春的日期，逐年一条；没有登记的年份不显示这一句 */
-const EAST_EYEBROW: Readonly<Record<number, () => string>> = {
-  2027: m.annual_band_east_eyebrow_2027,
+/** 东方站英文小标里的年名（「Year of the Fire Goat」）：天干五行加生肖，与 en 流年页的写法一致 */
+const EN_STEM_ELEMENT: Readonly<Record<Stem, string>> = {
+  jia: 'Wood',
+  yi: 'Wood',
+  bing: 'Fire',
+  ding: 'Fire',
+  wu: 'Earth',
+  ji: 'Earth',
+  geng: 'Metal',
+  xin: 'Metal',
+  ren: 'Water',
+  gui: 'Water',
+}
+const EN_BRANCH_ANIMAL: Readonly<Record<Branch, string>> = {
+  zi: 'Rat',
+  chou: 'Ox',
+  yin: 'Tiger',
+  mao: 'Rabbit',
+  chen: 'Dragon',
+  si: 'Snake',
+  wu: 'Horse',
+  wei: 'Goat',
+  shen: 'Monkey',
+  you: 'Rooster',
+  xu: 'Dog',
+  hai: 'Pig',
+}
+
+/**
+ * 小标后的一句（东方站）：该年干支与立春日期（「丁未年 · 2 月 4 日立春起」），都按年份算出。
+ * 干支字来自季节窗口，韩语换成读音、英文换成五行加生肖；缺干支或立春日期时不显示这一句。
+ */
+function eastEyebrow(mark: string | null, lichun: AnnualCalendar['lichun'] | undefined) {
+  const stem = (Object.keys(STEM_HANZI) as Stem[]).find((key) => STEM_HANZI[key] === mark?.[0])
+  const branch = (Object.keys(BRANCH_HANZI) as Branch[]).find(
+    (key) => BRANCH_HANZI[key] === mark?.[1],
+  )
+  if (!mark || !stem || !branch || !lichun) return undefined
+  return m.annual_band_east_eyebrow({
+    ganzhi: getLocale() === 'ko' ? `${STEM_HANGUL[stem]}${BRANCH_HANGUL[branch]}` : mark,
+    month: lichun.month,
+    day: lichun.day,
+    monthName: monthNames()[lichun.month - 1] ?? '',
+    element: EN_STEM_ELEMENT[stem],
+    animal: EN_BRANCH_ANIMAL[branch],
+  })
 }
 
 /** 东方站文字链接的锚文本（含目标页主词）；年度生肖枢纽的 id 随年份生成，其余按 id */
@@ -26,10 +71,10 @@ function eastLinkLabel(id: string, year: number): string {
     : m.annual_band_east_link_zodiac({ year })
 }
 
-function bandCopy(site: SiteId, year: number) {
+function bandCopy(site: SiteId, { year, mark }: HubAnnual, calendar?: AnnualCalendar | null) {
   return site === 'east'
     ? {
-        eyebrow: EAST_EYEBROW[year]?.(),
+        eyebrow: eastEyebrow(mark, calendar?.lichun),
         title: m.annual_band_east_title({ year }),
         summary: m.annual_band_east_summary(),
         cta: m.annual_band_east_cta({ year }),
@@ -51,16 +96,16 @@ const focusRing =
 export function AnnualBand({
   annual,
   site,
-  months = annualMonths(annual.year),
+  calendar = annualCalendar(annual.year),
 }: {
   annual: HubAnnual
   site: SiteId
-  /** 寅月到丑月的十二个月；默认取构建时算好的数据，测试传入 `yearMonths(year)` */
-  months?: readonly AnnualMonth[]
+  /** 该年立春日期与十二个月；默认取构建时算好的数据，测试传入 `resolveAnnualMonths` 的结果 */
+  calendar?: AnnualCalendar | null
 }) {
   // 韩语标题与按钮按词换行
   const keep = getLocale() === 'ko' ? 'break-keep' : ''
-  const copy = bandCopy(site, annual.year)
+  const copy = bandCopy(site, annual, calendar)
   return (
     <section
       id={ANNUAL_ANCHOR}
@@ -113,7 +158,7 @@ export function AnnualBand({
             ) : (
               <FourPointStar />
             )}
-            {site === 'east' ? <EastMonths months={months} /> : <WestMonths />}
+            {site === 'east' ? <EastMonths months={calendar?.months ?? []} /> : <WestMonths />}
           </div>
         </div>
       </PageWidth>
@@ -205,7 +250,7 @@ export function AnnualJump({ annual, site }: { annual: HubAnnual; site: SiteId }
     >
       <ToolLabel kind="new">{annual.year}</ToolLabel>
       <span>
-        {bandCopy(site, annual.year).jump}
+        {bandCopy(site, annual).jump}
         <span aria-hidden="true"> ↓</span>
       </span>
     </a>
