@@ -74,6 +74,7 @@ export function yearMonths(year: number): { stem: Stem; branch: Branch; gregoria
   - 复核点名的个别句子按复核给出的写法人工改正（只改点名的句子，改动记录放 `EVIDENCE_DIR`），再走线上保存报告的同一流程（生成后兜底、就医提示、合规替换、首尾免责声明）；页面说明写明示例经人工校对。
   - 用 TypeScript 模块而不是 `.md?raw`：按需分包的 sourcemap 能对应到源文件，客户端包检查（`check-client-server-only`）照常严格核对来源。
 - 流年页解锁卡旁放「查看完整示例报告」，点开后按需加载并渲染全文，不进首屏脚本，也不新建可索引的地址。
+  - 展开后的面板开头只有一块说明：示例说明与正文首段免责声明（引用块）合并显示，不再各自带底色（设计师 2026-12-09）。
 - 生成原始输出与复核记录放 `EVIDENCE_DIR`。
 
 ## 决策 4：流年页
@@ -175,6 +176,7 @@ export function yearTransits(chart: { houses: { cusps: readonly number[] } } | n
   与「<月> (Personal Month N)」的个人月配对一起由 `annual-months.ts` 的 `westMonthPairs` 判定，评测 `personalNumbers` 判失败，
   线上生成后写 `readings.annual_month_pairs` warn 日志（同 annual-east）。三级标题按 Markdown 规则要求「### 」后有空格（东西两版结构检查相同）。
 - 解锁卡示例段落按报告年复算生成（`annualWestSample`，首次读取时计算并缓存），换报告年不用改文案。
+- 免费区的主数写成「主数/约简数」（22/4、11/2），主题、关键词与链接按约简数，与付费报告里的主数一致（设计师 2026-12-09 验收后协调者定）；读屏名称写成「22, read as 4」，不念斜杠。
 - 免费区（另一任务的页面）直接调用 `annualWestYear(birth, yearTransits(chart | null, ANNUAL_REPORT_YEAR))`（`annual-west-data.ts`，不含提示词），
   与服务端复算同一函数；只有生日时不显示行运块。
 - 评测套件 `evals/readings-annual-west`（另逐项核对逐月章开头的每个水逆窗口：起止、星座与宫位）：样本为 1990-05-15 10:30 里斯本的 en、es，及同一生日只给日期的 en、es。示例报告流程同决策 3。

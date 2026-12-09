@@ -4,7 +4,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import FIXTURE from './__fixtures__/annual-east.sample.ts'
-import { AnnualSample, annualSampleLoader } from './annual-sample.tsx'
+import { AnnualSample, annualSampleLoader, splitLeadingQuote } from './annual-sample.tsx'
 import { COPY as HANT } from './copy/zh-Hant.ts'
 
 // annual-report-2027 tasks 3.5：示例报告按需加载并沿用报告的白名单 Markdown 渲染；正文用测试夹具，
@@ -46,6 +46,7 @@ describe('年度详批示例报告', () => {
     expect(button().getAttribute('aria-expanded')).toBe('true')
     expect(button().textContent).toBe(HANT.sample.hide)
     const notice = container.querySelector('[data-testid="annual-sample-notice"]')
+    // 夹具正文没有开头的免责声明：说明块只有示例说明一段
     expect(notice?.textContent).toBe(HANT.sample.notice)
     const region = container.querySelector('section')
     expect(region?.getAttribute('aria-label')).toBe(HANT.sample.title)
@@ -78,6 +79,23 @@ describe('年度详批示例报告', () => {
     await settled()
     expect(container.querySelector('[role="alert"]')).toBeNull()
     expect(container.querySelector('h3')?.textContent).toBe('2月（壬寅月）')
+  })
+
+  it('正文开头的免责声明并入示例说明，同一块里不再有带底色的引用块', async () => {
+    const disclaimer = '免责声明 **一句**。'
+    const load = vi.fn(async () => `> ${disclaimer}\n\n${FIXTURE}\n\n> 结尾声明。`)
+    act(() => root.render(<AnnualSample load={load} copy={HANT.sample} />))
+    act(() => button().click())
+    await settled()
+    const notice = container.querySelector('[data-testid="annual-sample-notice"]')
+    expect([...(notice?.querySelectorAll('p') ?? [])].map((p) => p.textContent)).toEqual([
+      HANT.sample.notice,
+      '免责声明 一句。',
+    ])
+    expect(notice?.querySelector('blockquote')).toBeNull()
+    // 只并入开头那一段：正文里其余引用块照常渲染
+    expect(container.querySelectorAll('blockquote')).toHaveLength(1)
+    expect(splitLeadingQuote(FIXTURE)).toEqual({ quote: '', rest: FIXTURE })
   })
 
   it('入口按构建时的示例文件判定：没有文件的语言不给加载函数', () => {

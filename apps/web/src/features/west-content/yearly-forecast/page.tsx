@@ -283,6 +283,11 @@ function unlockRequest(kind: string, birth: BirthData): UnlockRequest {
   }
 }
 
+/** 主数写成「主数/约简数」（22/4、11/2），其余只写数字本身 */
+export function numberLabel(engine: number, root: number): string {
+  return engine === root ? String(root) : `${engine}/${root}`
+}
+
 export function ForecastResult({
   numbers,
   sky,
@@ -296,8 +301,9 @@ export function ForecastResult({
 }) {
   const py = PERSONAL_YEAR_COPY[locale]
   const value = numbers.year.value
-  // 显示引擎原值（主数 11、22、33 照原样），主题与年份数页按数字根
-  const shown = numbers.year.engine.value
+  // 主数写成「22/4」（主数/约简数，与付费报告的主数一致），主题、说明与年份数页按约简数
+  const engine = numbers.year.engine.value
+  const shown = numberLabel(engine, value)
   const text = copy.result
   return (
     <>
@@ -309,7 +315,11 @@ export function ForecastResult({
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-8">
           <span
             role="img"
-            aria-label={fill(text.yearRing, { value: String(shown) })}
+            aria-label={
+              engine === value
+                ? fill(text.yearRing, { value: shown })
+                : fill(text.yearRingMaster, { master: String(engine), value: String(value) })
+            }
             className="font-bold font-heading text-display text-ink"
             data-testid="yearly-forecast-year"
           >
@@ -320,7 +330,15 @@ export function ForecastResult({
               {fill(text.yearTheme, { theme: py.theme[value] })}
             </p>
             <p className={muted}>{py.summary[value]}</p>
-            {shown !== value && <p className={muted}>{py.masterNote(shown, value)}</p>}
+            {engine !== value && (
+              <p className={muted} data-testid="yearly-forecast-master-note">
+                {fill(text.yearMasterNote, {
+                  label: shown,
+                  master: String(engine),
+                  value: String(value),
+                })}
+              </p>
+            )}
             <a
               href={toolHref(personalYearNumberPath(locale, value), locale)}
               className={inlineLink}
@@ -343,17 +361,27 @@ export function ForecastResult({
           {numbers.months.map((cell) => {
             const month = py.months[cell.month - 1] ?? String(cell.month)
             const keyword = py.keyword[cell.value]
+            const label = numberLabel(cell.engine, cell.value)
             return (
               <li
                 key={cell.month}
-                aria-label={fill(text.monthCell, { month, value: String(cell.engine), keyword })}
+                aria-label={
+                  cell.engine === cell.value
+                    ? fill(text.monthCell, { month, value: label, keyword })
+                    : fill(text.monthCellMaster, {
+                        month,
+                        master: String(cell.engine),
+                        value: String(cell.value),
+                        keyword,
+                      })
+                }
                 className="flex min-h-18 min-w-0 flex-col items-center justify-center rounded-field bg-surface-2 px-1 py-2 text-center"
               >
                 <span aria-hidden="true" className="text-caption text-ink-muted">
                   {month}
                 </span>
                 <span aria-hidden="true" className="font-bold font-heading text-body text-ink">
-                  {cell.engine}
+                  {label}
                 </span>
                 <span aria-hidden="true" className="text-caption text-ink-muted">
                   {keyword}
@@ -362,6 +390,11 @@ export function ForecastResult({
             )
           })}
         </ol>
+        {numbers.months.some((cell) => cell.engine !== cell.value) && (
+          <p className={caption} data-testid="yearly-forecast-months-master">
+            {text.monthsMasterNote}
+          </p>
+        )}
       </ResultBlock>
       <SkyBlocks sky={sky} locale={locale} copy={copy} />
     </>
@@ -421,10 +454,9 @@ function SkyBlocks({
         key: `${planet}-${i}`,
         planet: westPlanetName(locale, planet),
         sign: westSignName(locale, segment.sign),
-        dates:
-          segment.enteredInYear && segment.enteredRetrograde
-            ? `${dates} ${text.backByRetrograde}`
-            : dates,
+        dates,
+        // 逆行退回的说明在手机一栏布局里另起一行（值不折行）
+        back: segment.enteredInYear && segment.enteredRetrograde,
         houses: arrow((segment.houses ?? []).map(house)),
       }
     }),
@@ -447,13 +479,25 @@ function SkyBlocks({
         <FactTable
           caption={text.skyTitle}
           narrow
-          stack
+          stack="single"
           rows={planetRows}
           rowKey={(row) => row.key}
           columns={[
             { key: 'planet', header: text.skyCols[0], cell: (row) => row.planet, kind: 'key' },
             { key: 'sign', header: text.skyCols[1], cell: (row) => row.sign, stacked: 'label' },
-            { key: 'dates', header: text.skyCols[2], cell: (row) => row.dates, stacked: 'label' },
+            {
+              key: 'dates',
+              header: text.skyCols[2],
+              cell: (row) =>
+                row.back ? (
+                  <>
+                    {row.dates} <span className="max-sm:block">{text.backByRetrograde}</span>
+                  </>
+                ) : (
+                  row.dates
+                ),
+              stacked: 'label',
+            },
             { key: 'houses', header: text.skyCols[3], cell: (row) => row.houses, stacked: 'label' },
           ]}
         />
@@ -467,7 +511,7 @@ function SkyBlocks({
         <FactTable
           caption={text.retroTitle}
           narrow
-          stack
+          stack="single"
           rows={retroRows}
           rowKey={(row) => row.key}
           columns={[

@@ -34,11 +34,17 @@ export const COPY: YearlyForecastCopy = {
   result: {
     yearTitle: 'Your {year} personal year',
     yearRing: 'Personal year {value}',
+    yearRingMaster: 'Personal year {master}, read as {value}',
+    yearMasterNote:
+      '{label} shows both numbers: {master} is a master number that some numerologists read on its own, while this forecast reads it through its single-digit root, Personal Year {value}.',
     yearTheme: 'Theme: {theme}',
     monthsTitle: 'Your 2027 month by month',
     monthsLead:
       'Each month carries its own personal month number. Read it as the tone of that month within your year.',
     monthCell: '{month}: personal month {value}, {keyword}',
+    monthCellMaster: '{month}: personal month {master} (read as {value}), {keyword}',
+    monthsMasterNote:
+      'Months marked 11/2 or 22/4 show a master number with the single-digit root used for its keyword.',
     skyTitle: 'Planets in your chart in 2027',
     skyLead:
       'Where Jupiter, Saturn, Uranus, Neptune and Pluto move in 2027, and which houses of your birth chart they pass through. Each house is traditionally linked with an area of life, such as home, work or relationships.',
@@ -69,7 +75,7 @@ export const COPY: YearlyForecastCopy = {
     sections: [
       {
         heading: 'Your 2027 personal year number',
-        body: 'In numerology, your personal year comes from your birth month, your birth day and the calendar year. Each part is reduced to a single digit and the three are added and reduced again. The result marks where 2027 sits in a nine-year cycle. It runs from 1 to 9; a total of 11, 22 or 33 is shown as a master number and read through its root (22 as 4): 1 is traditionally linked with beginnings, 5 with change and 9 with completion.\n\nThe year of birth is not used, so everyone who shares your birthday (month and day) has the same personal year. Your personal year runs from January 1 to December 31 on this site.',
+        body: 'In numerology, your personal year comes from your birth month, your birth day and the calendar year. Each part is reduced to a single digit and the three are added and reduced again. The result marks where 2027 sits in a nine-year cycle. It runs from 1 to 9: 1 is traditionally linked with beginnings, 5 with change and 9 with completion. A total of 11, 22 or 33 is a master number, shown with its single-digit root (such as 22/4) and read through that root.\n\nThe year of birth is not used, so everyone who shares your birthday (month and day) has the same personal year. Your personal year runs from January 1 to December 31 on this site.',
       },
       {
         heading: 'Personal months: the rhythm inside the year',

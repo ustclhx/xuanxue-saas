@@ -24,8 +24,24 @@ export function annualSampleLoader(
 }
 
 type Loaded = {
+  /** 正文开头的免责声明（引用块）：并入示例说明，不再单独成一块 */
+  readonly disclaimer: string
   readonly source: string
-  readonly Markdown: typeof import('../../readings/markdown.tsx').Markdown
+  readonly markdown: typeof import('../../readings/markdown.tsx')
+}
+
+/** 拆出正文开头的引用块（线上保存报告时加的首段免责声明）；没有时原样返回 */
+export function splitLeadingQuote(source: string): { quote: string; rest: string } {
+  const lines = source.replace(/\r\n?/g, '\n').split('\n')
+  let end = 0
+  while (end < lines.length && /^>/.test(lines[end] ?? '')) end += 1
+  if (end === 0) return { quote: '', rest: source }
+  const quote = lines
+    .slice(0, end)
+    .map((line) => line.replace(/^>[ \t]?/, '').trim())
+    .filter(Boolean)
+    .join(' ')
+  return { quote, rest: lines.slice(end).join('\n').replace(/^\n+/, '') }
 }
 type State =
   | { readonly name: 'closed' }
@@ -45,8 +61,9 @@ export function AnnualSample({ load, copy }: { load: SampleLoader; copy: AnnualS
     if (cache) return setState({ name: 'open', loaded: cache })
     setState({ name: 'loading' })
     Promise.all([load(), import('../../readings/markdown.tsx')]).then(
-      ([source, module]) => {
-        const loaded = { source, Markdown: module.Markdown }
+      ([raw, markdown]) => {
+        const { quote, rest } = splitLeadingQuote(raw)
+        const loaded = { disclaimer: quote, source: rest, markdown }
         setCache(loaded)
         setState((current) => (current.name === 'loading' ? { name: 'open', loaded } : current))
       },
@@ -81,14 +98,20 @@ export function AnnualSample({ load, copy }: { load: SampleLoader; copy: AnnualS
             aria-label={copy.title}
             className="flex flex-col gap-6 rounded-object bg-surface p-6 sm:p-8"
           >
-            <p
+            {/* 示例说明与正文开头的免责声明合成一块，面板已有底色，里面不再叠一层（设计师 2026-12-09） */}
+            <div
               role="note"
               data-testid="annual-sample-notice"
-              className="m-0 rounded-field bg-surface-2 px-4 py-3 text-body text-ink"
+              className="flex flex-col gap-2 border-line border-b pb-6 text-body"
             >
-              {copy.notice}
-            </p>
-            <state.loaded.Markdown source={state.loaded.source} />
+              <p className="m-0 text-ink">{copy.notice}</p>
+              {state.loaded.disclaimer && (
+                <p className="m-0 text-ink-muted">
+                  {state.loaded.markdown.renderInline(state.loaded.disclaimer)}
+                </p>
+              )}
+            </div>
+            <state.loaded.markdown.Markdown source={state.loaded.source} />
           </section>
         )}
       </div>
