@@ -34,6 +34,9 @@ function localHeaders(headers: Record<string, string>, host: string, localOrigin
  */
 async function routeSite(page: Page, host: string, local: URL, unproxied: string[]) {
   const localHost = `${LOCAL_SITE[host]}.localhost${local.port ? `:${local.port}` : ''}`
+  // 浏览器上下文层兜底：页面代理撤掉之后（收尾时）还发出的正式域名请求一律中断，任何时刻都不直连正式站点。
+  // 撤页面路由时仍在途的请求也会交到这里，但它已由页面代理应答，abort 报「already handled」，忽略即可
+  await page.context().route(`https://${host}/**`, (route) => route.abort().catch(() => {}))
   await page.route(`https://${host}/**`, async (route) => {
     const request = route.request()
     const url = new URL(request.url())
@@ -70,9 +73,10 @@ async function routeSite(page: Page, host: string, local: URL, unproxied: string
 }
 
 /**
- * 代理只经这里的 test 提供（夹具 `proxySite(host, unproxied)`），不导出裸函数：夹具在用例结束、页面关闭前撤掉全部路由
- * 并丢弃仍在途的代理请求。页面的后台请求（服务端函数、统计脚本）在断言结束时可能还在代理里，用例收尾后它们的
- * route.fetch / route.fulfill 会报「Test ended」「Fetch response has been disposed」，把已通过的用例判成失败。
+ * 代理只经这里的 test 提供（夹具 `proxySite(host, unproxied)`），不导出裸函数。页面的后台请求（服务端函数、统计脚本）
+ * 在断言结束时可能还在代理里，用例收尾后它们的 route.fetch / route.fulfill 会报「Test ended」
+ * 「Fetch response has been disposed」，把已通过的用例判成失败。所以收尾时先撤页面路由并丢弃在途回调的报错，
+ * 此后的正式域名请求由上下文层的中断路由接住；页面关闭、不再发请求后才撤上下文路由。
  */
 export const test = base.extend<{
   proxySite: (host: string, unproxied: string[]) => Promise<void>
@@ -81,5 +85,7 @@ export const test = base.extend<{
     const local = new URL(baseURL ?? 'http://localhost:3000')
     await use((host, unproxied) => routeSite(page, host, local, unproxied))
     await page.unrouteAll({ behavior: 'ignoreErrors' })
+    await page.close()
+    await page.context().unrouteAll({ behavior: 'ignoreErrors' })
   },
 })

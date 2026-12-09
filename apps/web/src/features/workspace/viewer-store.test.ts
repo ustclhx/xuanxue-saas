@@ -5,9 +5,7 @@ vi.mock('./viewer.functions.ts', () => viewer)
 
 const { loadViewer, resetViewer } = await import('./viewer-store.ts')
 
-const SIGNED_OUT = { signedIn: false, name: '', spaces: [] }
-
-describe('loadViewer 读取失败时按未登录处理', () => {
+describe('loadViewer 读取失败时返回空、允许重读', () => {
   beforeEach(() => {
     resetViewer()
     viewer.getViewerSpaces.mockReset()
@@ -18,9 +16,9 @@ describe('loadViewer 读取失败时按未登录处理', () => {
     ['请求失败', () => viewer.getViewerSpaces.mockRejectedValueOnce(new Error('500'))],
     ['解析成 undefined', () => viewer.getViewerSpaces.mockResolvedValueOnce(undefined)],
     ['返回报错体', () => viewer.getViewerSpaces.mockResolvedValueOnce({ error: { code: 'x' } })],
-  ])('%s：返回未登录，下次重新读取', async (_name, fail) => {
+  ])('%s：返回 undefined，下次重新读取', async (_name, fail) => {
     fail()
-    await expect(loadViewer()).resolves.toEqual(SIGNED_OUT)
+    await expect(loadViewer()).resolves.toBeUndefined()
     const signedIn = { signedIn: true, name: 'A', spaces: [] }
     viewer.getViewerSpaces.mockResolvedValueOnce(signedIn)
     await expect(loadViewer()).resolves.toEqual(signedIn)
