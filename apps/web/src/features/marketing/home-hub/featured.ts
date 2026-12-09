@@ -94,7 +94,11 @@ function yearWindow(year: number) {
   }
 }
 
-/** 当季年份与该年干支 */
+/**
+ * 当季年份与该年干支。换年时除了在这里加一行，还要同时补年度色带小标后那一句的文案键
+ * （含该年立春日期，逐年一条：messages/<语言>/annual-band.json 的 `annual_band_east_eyebrow_<年份>`，
+ * 并登记到 annual-band.tsx 的 EAST_EYEBROW）；没补时色带照常显示，只少这一句。
+ */
 const SEASON_YEARS: readonly (readonly [number, string])[] = [[2027, '丁未']]
 
 /**
