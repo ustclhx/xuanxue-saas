@@ -16,15 +16,19 @@ export function LandingHero({
   toolHref,
   art,
   showSample,
+  jump,
 }: {
   toolHref: string
   art?: ReactNode
   showSample: boolean
+  /** 标题上方的页内跳转（年度色带出现时由首页传入 AnnualJump，自带只在 lg 以下显示） */
+  jump?: ReactNode
 }) {
   return (
     <section aria-labelledby="landing-title" data-landing-block="hero">
       <PageWidth className="flex flex-col-reverse gap-6 pt-6 lg:flex-row lg:items-center lg:justify-between lg:gap-16 lg:pt-18">
         <div className="flex max-w-150 flex-col gap-4 lg:gap-5">
+          {jump}
           <h1 id="landing-title" className="m-0 text-balance font-heading text-display text-ink">
             {m.landing_h1()}
           </h1>

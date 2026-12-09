@@ -1,11 +1,11 @@
-import { expect, type Page, test } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 import { mainToolHref, toolHref } from '../src/features/tools/tool-href.ts'
 import {
   collectHydrationErrors,
   HYDRATION_ERROR_CODES,
   isHydrationError,
 } from './hydration-errors.ts'
-import { proxySite } from './proxy-site.ts'
+import { test } from './proxy-site.ts'
 
 /**
  * 首页与主工具页水合不报错（React 全部水合相关错误码与开发版消息，见 hydration-errors.ts）。
@@ -50,9 +50,9 @@ async function visit(page: Page, url: string) {
 }
 
 for (const [host, locale, site] of PAGES)
-  test(`首页与主工具页水合无报错（${host} ${locale}）`, async ({ page, baseURL }) => {
+  test(`首页与主工具页水合无报错（${host} ${locale}）`, async ({ page, proxySite }) => {
     await page.route(THIRD_PARTY, (route) => route.abort())
-    await proxySite(page, host, new URL(baseURL ?? 'http://localhost:3000'), unproxied)
+    await proxySite(host, unproxied)
     const errors = collectHydrationErrors(page)
     for (const path of new Set([toolHref('/', locale), mainToolHref(locale, site)])) {
       const url = `https://${host}${path}`

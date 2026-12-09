@@ -90,6 +90,25 @@ const TOOL_SCOPES: readonly ToolScope[] = [
   { tool: 'zodiac', open: () => new Set(Object.keys(ZODIAC_HUB_PATHS)), feature: /^zodiac$/ },
   { tool: 'zodiac-pair', open: () => new Set(ZODIAC_PAIR_PUBLISHED), feature: /^zodiac-pair$/ },
   { tool: 'yearly', open: () => new Set(YEARLY_LOCALES), feature: /^yearly$/ },
+  // 首页年度色带（annual-report-2027 决策 5）：两站各写一套文案，只要求本站语言齐全；토정비결链接只有韩语首页有
+  {
+    tool: 'annual-band-tojeong',
+    open: () => new Set(['ko']),
+    feature: /^annual-band$/,
+    keys: /^annual_band_east_link_tojeong$/,
+  },
+  {
+    tool: 'annual-band-east',
+    open: () => new Set(templateConfig.sites.east.locales),
+    feature: /^annual-band$/,
+    keys: /^annual_band_east_/,
+  },
+  {
+    tool: 'annual-band-west',
+    open: () => new Set(templateConfig.sites.west.locales),
+    feature: /^annual-band$/,
+    keys: /^annual_band_west_/,
+  },
   {
     tool: 'ai-entry',
     // 营销页悬浮 AI 入口（features/marketing/site.ts）：模板配置关闭时各语言都不显示

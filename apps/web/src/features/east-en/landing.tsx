@@ -1,5 +1,6 @@
 import { PageWidth, Section, SectionStack } from '@xuanxue/ui/project'
 import type { ReactNode } from 'react'
+import { AnnualBand } from '../marketing/home-hub/annual-band.tsx'
 import { type HubFeatured, type HubTool, hubFeatured } from '../marketing/home-hub/featured-data.ts'
 import { FeaturedSection } from '../marketing/home-hub/featured-section.tsx'
 import { Disclaimer } from '../tools/disclaimer.tsx'
@@ -12,6 +13,15 @@ import { EAST_EN_LINKS, EastEnText } from './links.tsx'
 
 /** 工具卡片已链接的目标：正文段落里只保留锚文本，控制首页正文链接数（每页 2–5 条） */
 const CARD_TARGETS = ['bazi', 'ziwei', 'spreads', 'feelings'] as const satisfies readonly LinkKey[]
+
+/** 年度色带已链接的目标（按地址比对）：色带显示时正文里同一目标只保留锚文本，每个工具在首页只链接一次 */
+function annualTargets(annual: HubFeatured['annual']): LinkKey[] {
+  if (!annual) return []
+  const hrefs = new Set([annual.report, ...annual.links].map((link) => link.href))
+  return (Object.keys(EAST_EN_LINKS) as LinkKey[]).filter((key) =>
+    hrefs.has(toolHref(EAST_EN_LINKS[key], 'en')),
+  )
+}
 
 /** 精选区的工具 id → 本页文案的条目：名称、说明与主卡按钮文字用东方站英文自己的写法 */
 const CARD_COPY: Readonly<Record<string, (typeof CARD_TARGETS)[number]>> = {
@@ -53,6 +63,7 @@ export function EastEnLanding({
   mainVisual?: ReactNode
   featured?: HubFeatured
 }) {
+  const plain = [...CARD_TARGETS, ...annualTargets(featured.annual)]
   return (
     <SectionStack data-landing>
       <section aria-labelledby="landing-title" data-landing-block="hero">
@@ -83,6 +94,8 @@ export function EastEnLanding({
           </div>
         </PageWidth>
       </section>
+      {/* 年度色带（annual-report-2027 决策 5）：本页首屏结构不同，只放色带，不加首屏跳转 */}
+      {featured.annual && <AnnualBand annual={featured.annual} site="east" />}
       <FeaturedSection
         featured={featured}
         site="east"
@@ -100,7 +113,7 @@ export function EastEnLanding({
           <div className="flex max-w-180 flex-col gap-4">
             {section.paragraphs.map((paragraph) => (
               <p key={paragraph} className="m-0 text-body text-ink-muted">
-                <EastEnText text={paragraph} plain={CARD_TARGETS} />
+                <EastEnText text={paragraph} plain={plain} />
               </p>
             ))}
           </div>

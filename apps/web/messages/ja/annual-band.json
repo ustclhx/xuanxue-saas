@@ -1,0 +1,10 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "annual_band_east_eyebrow": "{ganzhi}年 · {month}月{day}日の立春から",
+  "annual_band_east_title": "{year}年の運勢レポート",
+  "annual_band_east_summary": "四柱推命と紫微斗数で読む、12か月。",
+  "annual_band_east_cta": "{year}年の運勢を無料で見る",
+  "annual_band_east_link_zodiac": "{year}年 干支の運勢",
+  "annual_band_east_jump": "運勢レポート",
+  "annual_band_months": "1月,2月,3月,4月,5月,6月,7月,8月,9月,10月,11月,12月"
+}

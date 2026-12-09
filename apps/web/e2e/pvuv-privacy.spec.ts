@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test'
-import { proxySite } from './proxy-site.ts'
+import { expect } from '@playwright/test'
+import { test } from './proxy-site.ts'
 import {
   capturePvuv,
   countFjs,
@@ -28,9 +28,12 @@ test.beforeEach(() => {
 
 for (const host of ['arcanumber.com', 'ganjiday.com'])
   for (const scenario of PVUV_SCENARIOS)
-    test(`pvuv 上报不含令牌与出生数据（${host}）：${scenario.name}`, async ({ page, baseURL }) => {
+    test(`pvuv 上报不含令牌与出生数据（${host}）：${scenario.name}`, async ({
+      page,
+      proxySite,
+    }) => {
       const origin = `https://${host}`
-      await proxySite(page, host, new URL(baseURL ?? 'http://localhost:3000'), unproxied)
+      await proxySite(host, unproxied)
       const fake = fakeValues()
       const captured = await capturePvuv(page)
       const fjsRequests = await countFjs(page)
@@ -57,9 +60,9 @@ for (const host of ['arcanumber.com', 'ganjiday.com'])
  * 计数本身的防回归：没有提交的导航（返回 204）不换文档。旧文档里之后再出现的第二份 f.js（即使元素随后被删掉）
  * 必须记在同一个文档上，expectSingleFjs 要失败；按「发出过导航请求」分段计数会把它记到新段而漏报。
  */
-test('f.js 计数按实际文档归集：204 导航后同一文档的第二份不会漏报', async ({ page, baseURL }) => {
+test('f.js 计数按实际文档归集：204 导航后同一文档的第二份不会漏报', async ({ page, proxySite }) => {
   const host = 'arcanumber.com'
-  await proxySite(page, host, new URL(baseURL ?? 'http://localhost:3000'), unproxied)
+  await proxySite(host, unproxied)
   await capturePvuv(page)
   const counter = await countFjs(page)
   try {

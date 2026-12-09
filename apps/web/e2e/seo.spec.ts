@@ -159,12 +159,13 @@ test('地图发布过滤、robots 与 构建期 PNG 输出', async ({ request })
   // 样例图随注册表挂到主工具页（separate-landing-homepage OQ8），首页沿用默认分享图。
   // 渲染器有并发上限（超出时返回 500「renderer is busy」）：逐个请求
   for (const path of [
-    '/og/en/terms.png',
-    '/og/en/privacy.png',
-    '/og/en/index.png',
-    '/og/zh-hant/index.png',
-    '/og/en/life-path-number.png',
-    `/og/zh-hant/${encodeURIComponent('八字排盤')}.png`,
+    '/og/west/en/terms.png',
+    '/og/west/en/privacy.png',
+    '/og/west/en/index.png',
+    '/og/east/en/index.png',
+    '/og/east/zh-hant/index.png',
+    '/og/west/en/life-path-number.png',
+    `/og/east/zh-hant/${encodeURIComponent('八字排盤')}.png`,
   ]) {
     const image = await request.get(path)
     expect(image.status(), path).toBe(200)
@@ -174,5 +175,5 @@ test('地图发布过滤、robots 与 构建期 PNG 输出', async ({ request })
     expect(data.readUInt32BE(16)).toBe(1200)
     expect(data.readUInt32BE(20)).toBe(630)
   }
-  expect((await request.get(`/og/${defaultLocale}/blog/draft-example.png`)).status()).toBe(404)
+  expect((await request.get(`/og/west/${defaultLocale}/blog/draft-example.png`)).status()).toBe(404)
 })

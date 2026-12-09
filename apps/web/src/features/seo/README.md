@@ -38,7 +38,7 @@ EAST_URL=https://east.example.com WEST_URL=https://west.example.com pnpm build
 ## 分享图片
 
 使用 `cf-workers-og@3.0.1` 的 Node 入口（satori + resvg-wasm）在构建期为每个公开页面、各语言版本生成
-1200×630 PNG，包含定价、候补名单和通讯等未预渲染路由。图片输出到 `dist/client/og/`，
+1200×630 PNG，包含定价、候补名单和通讯等未预渲染路由。图片按站点分目录输出到 `dist/client/og/<站点>/<语言>/`（`ogImagePath`；同一文件写两次或站点不符时构建失败），
 页面 `og:image` 指向静态资源；`_headers` 配置一天的公共缓存，不需要 Worker 运行时生成与 Cache API。
 草稿与未到发布时间的文章不生成图片，定时文章到期后需要重新部署以更新预渲染列表、分享图与内容。
 本地开发使用同一生成器，仅对清单中的公开页面响应图片。

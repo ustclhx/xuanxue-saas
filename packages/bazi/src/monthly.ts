@@ -131,6 +131,11 @@ export function yearMonths(year: number): YearMonth[] {
   }))
 }
 
+/** 不需要命盘：某年立春（该年干支起点）的时刻（UTC ISO），首页色带小标的日期用 */
+export function yearStartsAt(year: number): string {
+  return (monthFrames(year)[0] as MonthFrame).startsAt
+}
+
 export function monthlyOutlook(chart: BaziChart, year: number): MonthlyOutlook {
   assertYear(year)
   const dayStem = STEMS.indexOf(chart.dayMaster)

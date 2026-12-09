@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import { test as base, type Page, type Route } from '@playwright/test'
 
 /**
  * 把正式域名（arcanumber.com / ganjiday.com）的请求转给本地 dev 服务器上对应的 `<站点>.localhost`，
@@ -32,9 +32,30 @@ function localHeaders(headers: Record<string, string>, host: string, localOrigin
  * 所以页面导航的跳转改由一段本地 HTML 执行 `location.replace`，资源请求在服务端跟随；
  * 每个响应带标记头，未经代理的站点响应记进 `unproxied`，由用例断言为空，防止误连生产。
  */
-export async function proxySite(page: Page, host: string, local: URL, unproxied: string[]) {
+async function routeSite(
+  page: Page,
+  host: string,
+  local: URL,
+  unproxied: string[],
+  state: { closing: boolean },
+) {
   const localHost = `${LOCAL_SITE[host]}.localhost${local.port ? `:${local.port}` : ''}`
+  // 浏览器上下文层兜底：没有被页面代理接住的正式域名请求一律中断，任何时刻都不直连正式站点。
+  // 已由页面代理应答的请求交到这里时 abort 报「already handled」，忽略即可
+  await page.context().route(`https://${host}/**`, (route) => route.abort().catch(() => {}))
   await page.route(`https://${host}/**`, async (route) => {
+    // 用例已进入收尾：不再转发，直接中断（请求不会落到浏览器网络、连正式站点）
+    const stop = () => route.abort().catch(() => {})
+    if (state.closing) return stop()
+    try {
+      await proxy(route)
+    } catch (error) {
+      // 收尾关闭页面后，在途的 route.fetch / route.fulfill 会报「Test ended」「Target closed」等，丢弃；收尾前的错误照常失败
+      if (state.closing) return stop()
+      throw error
+    }
+  })
+  async function proxy(route: Route) {
     const request = route.request()
     const url = new URL(request.url())
     const document = request.resourceType() === 'document'
@@ -61,10 +82,31 @@ export async function proxySite(page: Page, host: string, local: URL, unproxied:
       })
       return
     }
+    if (state.closing) return route.abort().catch(() => {})
     await route.fulfill({ response, headers })
-  })
+  }
   page.on('response', (response) => {
     if (new URL(response.url()).host === host && !response.headers()[PROXIED])
       unproxied.push(response.url())
   })
 }
+
+/**
+ * 代理只经这里的 test 提供（夹具 `proxySite(host, unproxied)`），不导出裸函数。页面的后台请求（服务端函数、统计脚本）
+ * 在断言结束时可能还在代理里，用例收尾后它们的 route.fetch / route.fulfill 会报「Test ended」
+ * 「Fetch response has been disposed」，把已通过的用例判成失败。所以收尾时先标记「收尾中」（代理回调不再转发、
+ * 直接中断，在途回调的报错丢弃），再关闭页面，页面不再发请求后才撤路由；全程不会有请求落到浏览器网络连正式站点。
+ */
+export const test = base.extend<{
+  proxySite: (host: string, unproxied: string[]) => Promise<void>
+}>({
+  proxySite: async ({ page, baseURL }, use) => {
+    const local = new URL(baseURL ?? 'http://localhost:3000')
+    const state = { closing: false }
+    await use((host, unproxied) => routeSite(page, host, local, unproxied, state))
+    state.closing = true
+    // 页面路由随页面关闭一起失效；在途回调此后的报错由 closing 标记丢弃
+    await page.close()
+    await page.context().unrouteAll({ behavior: 'ignoreErrors' })
+  },
+})

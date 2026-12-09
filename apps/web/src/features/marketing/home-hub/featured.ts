@@ -22,17 +22,17 @@ export interface SeasonWindow {
   /** 起止日期（含），YYYY-MM-DD，与构建日期比较 */
   readonly from: string
   readonly until: string
+  /** 当季年份 */
+  readonly year: number
   /** 季节位左上角的小标 */
   readonly badge: string
-  /** 装饰用的大字（该年干支），对读屏隐藏 */
-  readonly mark?: string
   /** 季节位的链接：有页面的第一个为按钮，其后（最多 SEASON_LINK_LIMIT 个）为文字链接 */
   readonly links: readonly string[]
   /** 个别语言的链接顺序 */
   readonly linksByLocale?: Readonly<Partial<Record<string, readonly string[]>>>
 }
 
-interface FeaturedConfig {
+export interface FeaturedConfig {
   /** 主卡候选，取第一个有页面的 */
   readonly main: readonly string[]
   /** 副卡候选，按顺序取前几个有页面的 */
@@ -43,6 +43,33 @@ interface FeaturedConfig {
   readonly offSeason: readonly string[]
   /** 精选区下方「全部工具」一行全年固定的文字链接（不随季节切换） */
   readonly pinned?: readonly string[]
+  /** 年度色带（annual-report-2027 决策 5）：没有年度报告页的站点不配 */
+  readonly annual?: AnnualConfig
+}
+
+export interface AnnualConfig {
+  /**
+   * 色带按钮：各年份的个人年度报告页。按年份登记，换年时没有登记该年报告页就不显示色带，
+   * 不会把新一年的色带链到上一年的工具
+   */
+  readonly reports: Readonly<Partial<Record<number, string>>>
+  /** 色带里的文字链接（最多 ANNUAL_LINK_LIMIT 个），按年份生成；当前语言没有页面的跳过 */
+  readonly links: (year: number) => readonly string[]
+  readonly linksByLocale?: Readonly<Partial<Record<string, (year: number) => readonly string[]>>>
+  /** 色带出现期间季节位换回每日入口；false 时季节位照旧（西方站月相） */
+  readonly seasonYields: boolean
+}
+
+/** 色带里的文字链接上限（设计稿 annual-2027-entry SPEC §2） */
+export const ANNUAL_LINK_LIMIT = 2
+
+/**
+ * 已有年度报告页的语言（annual-report-2027 决策 5）：色带与首屏跳转只在季节窗口内、且当前语言在列表里时渲染。
+ * 东方站五种语言的流年页都已上线（日语为 `/ja/年間運勢`）；西方站第二批年度报告页上线时加 `en`、`es`。
+ */
+export const ANNUAL_REPORT_LOCALES: Readonly<Record<SiteId, readonly string[]>> = {
+  east: ['zh-Hant', 'zh-Hans', 'ko', 'ja', 'en'],
+  west: [],
 }
 
 /** 季节位链接上限：1 个按钮 + 最多 2 个文字链接 */
@@ -63,12 +90,17 @@ function yearWindow(year: number) {
   return {
     from: `${year - 1}-12-01`,
     until: `${year}-02-${leap ? 29 : 28}`,
+    year,
     badge: String(year),
   }
 }
 
-/** 当季年份与该年干支 */
-const SEASON_YEARS: readonly (readonly [number, string])[] = [[2027, '丁未']]
+/**
+ * 当季年份。换年时在这里加一个年份，并在各站 `annual.reports` 登记该年的年度报告页（没登记就不显示色带）；
+ * 年干支（季节位与色带的大字，featured-data.ts 的 yearMark）、色带小标里的立春日期与十二个月都按年份在构建时由排盘引擎算出
+ * （scripts/annual-months.ts），不用手填。本文件进全站页头，只管选择，不带这些数据。
+ */
+const SEASON_YEARS: readonly number[] = [2027]
 
 /**
  * 精选配置（design 决策 5 的表）。东方站：主卡八字排盘 / 만세력 / 四柱推命 / BaZi Calculator；
@@ -92,9 +124,8 @@ export const FEATURED: Readonly<Record<SiteId, FeaturedConfig>> = {
     secondaryByLocale: {
       en: ['saju-gunghap', 'zodiac-pair', 'ziwei', 'tarot-three-card', 'tarot-card-index'],
     },
-    seasonal: SEASON_YEARS.map(([year, mark]) => ({
+    seasonal: SEASON_YEARS.map((year) => ({
       ...yearWindow(year),
-      mark,
       links: [YEARLY_TOOL_ID, yearlyHubId(year)],
       linksByLocale: {
         // 韩语季节位按钮为토정비결，文字链接为신년 사주与 2027년 띠（与其他语言一样链接年度生肖枢纽）
@@ -103,6 +134,14 @@ export const FEATURED: Readonly<Record<SiteId, FeaturedConfig>> = {
       },
     })),
     offSeason: ['daily'],
+    annual: {
+      // 个人流年工具目前是 2027 丁未年的页面（yearly-tool/paths.ts），日语走常青地址 `/ja/年間運勢`
+      reports: { 2027: YEARLY_TOOL_ID },
+      links: (year) => [yearlyHubId(year)],
+      // 韩语多一条토정비결，排在生肖前面
+      linksByLocale: { ko: (year) => ['tojeong', yearlyHubId(year)] },
+      seasonYields: true,
+    },
   },
   west: {
     main: ['tarot-three-card', 'life-path'],
@@ -114,7 +153,7 @@ export const FEATURED: Readonly<Record<SiteId, FeaturedConfig>> = {
       'numerology-calculator',
       'life-path-compatibility',
     ],
-    seasonal: SEASON_YEARS.map(([year]) => ({
+    seasonal: SEASON_YEARS.map((year) => ({
       ...yearWindow(year),
       links: ['moon-phase-today', 'full-moon-calendar'],
     })),
@@ -128,13 +167,24 @@ export type FeaturedSeason =
   | {
       readonly kind: 'year'
       readonly badge: string
-      readonly mark: string | undefined
+      /** 当季年份（东方站季节位的装饰大字按它取该年干支） */
+      readonly year: number
       readonly links: readonly DirectoryEntry[]
     }
   | { readonly kind: 'daily'; readonly links: readonly [DirectoryEntry] }
 
+export interface FeaturedAnnual {
+  readonly year: number
+  /** 按钮：个人年度报告页 */
+  readonly report: DirectoryEntry
+  /** 文字链接 */
+  readonly links: readonly DirectoryEntry[]
+}
+
 export interface FeaturedSelection {
   readonly main: DirectoryEntry | null
+  /** 年度色带；窗口外、当前语言没有年度报告页时为 null */
+  readonly annual: FeaturedAnnual | null
   readonly season: FeaturedSeason | null
   readonly secondary: readonly DirectoryEntry[]
   /** 全年固定的文字链接 */
@@ -142,16 +192,19 @@ export interface FeaturedSelection {
 }
 
 /**
- * 按站点、语言与构建日期选出主卡、季节位与副卡。只取登记在本站、当前语言有页面的工具，链接不跨站；
- * 季节位用到的工具不再占副卡，每个工具在首页只出现一次。
+ * 按站点、语言与构建日期选出主卡、年度色带、季节位与副卡。只取登记在本站、当前语言有页面的工具，链接不跨站；
+ * 色带与季节位用到的工具不再占副卡，每个工具在首页只出现一次。
+ * 色带出现时（季节窗口内、当前语言在 `annualLocales` 里、该年的报告页已登记且本语言有页面）东方站季节位换回每日入口，西方站月相不变。
  */
 export function selectFeatured(
   site: SiteId,
   locale: string,
   routes: readonly ToolRoute[] = TOOL_ROUTES,
   today: string = BUILD_DATE,
+  annualLocales: Readonly<Record<SiteId, readonly string[]>> = ANNUAL_REPORT_LOCALES,
+  featured: Readonly<Record<SiteId, FeaturedConfig>> = FEATURED,
 ): FeaturedSelection {
-  const config = FEATURED[site]
+  const config = featured[site]
   const tools = siteTools(site, locale, routes, today)
   const pick = (ids: readonly string[]) =>
     ids.flatMap((id) => {
@@ -161,29 +214,49 @@ export function selectFeatured(
 
   const main = pick(config.main)[0] ?? null
   const window = config.seasonal.find((entry) => entry.from <= today && today <= entry.until)
-  const yearLinks = window
-    ? pick(window.linksByLocale?.[locale] ?? window.links)
-        .filter((tool) => tool.id !== main?.id)
-        .slice(0, SEASON_LINK_LIMIT)
-    : []
+  const annual = selectAnnual()
+  const yearLinks =
+    window && !(annual && config.annual?.seasonYields)
+      ? pick(window.linksByLocale?.[locale] ?? window.links)
+          .filter((tool) => tool.id !== main?.id)
+          .slice(0, SEASON_LINK_LIMIT)
+      : []
   const daily = pick(config.offSeason)[0]
   const season: FeaturedSeason | null =
     window && yearLinks.length > 0
-      ? { kind: 'year', badge: window.badge, mark: window.mark, links: yearLinks }
+      ? { kind: 'year', badge: window.badge, year: window.year, links: yearLinks }
       : daily
         ? { kind: 'daily', links: [daily] }
         : null
 
-  const used = new Set([main?.id, ...(season?.links ?? []).map((tool) => tool.id)])
+  const used = new Set([
+    main?.id,
+    ...(annual ? [annual.report, ...annual.links] : []).map((tool) => tool.id),
+    ...(season?.links ?? []).map((tool) => tool.id),
+  ])
   const secondary = pick(config.secondaryByLocale?.[locale] ?? config.secondary)
     .filter((tool) => !used.has(tool.id))
     .slice(0, FEATURED_SECONDARY_LIMIT[site])
   // 固定链接的工具不在精选候选里（配置约定），这里不再去重
-  return { main, season, secondary, pinned: pick(config.pinned ?? []) }
+  return { main, annual, season, secondary, pinned: pick(config.pinned ?? []) }
+
+  function selectAnnual(): FeaturedAnnual | null {
+    if (!window || !config.annual || !annualLocales[site].includes(locale)) return null
+    const reportId = config.annual.reports[window.year]
+    const report = reportId ? pick([reportId])[0] : undefined
+    if (!report) return null
+    const links = (config.annual.linksByLocale?.[locale] ?? config.annual.links)(window.year)
+    return {
+      year: window.year,
+      report,
+      links: pick(links).slice(0, ANNUAL_LINK_LIMIT),
+    }
+  }
 }
 
 /**
  * 页头工具下拉里的精选工具（Nav.dc.html、NavWestB.dc.html）：主卡、季节位的年度内容、副卡，最多 5 项。
+ * 首页出现年度色带时，季节位让出的那一行由色带的年度报告页补上（下拉里仍是「2027 流年」）。
  * 季节位只取按钮那一项（画板上季节位在下拉里只占一行，如「2027 流年」「Moon Phase Today」），文字链接不进下拉；
  * 西方站出生星盘上线后下拉为 Three-Card Tarot、Birth Chart、Moon Phase Today、Zodiac Compatibility、Life Path
  * （默认 B13：Birth Chart 替换 Numerology Calculator）。
@@ -192,6 +265,7 @@ export function selectFeatured(
 export function featuredNavTools(selection: FeaturedSelection): DirectoryEntry[] {
   return [
     ...(selection.main ? [selection.main] : []),
+    ...(selection.annual ? [selection.annual.report] : []),
     ...(selection.season?.kind === 'year' ? selection.season.links.slice(0, 1) : []),
     ...selection.secondary,
   ]

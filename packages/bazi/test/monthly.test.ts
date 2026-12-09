@@ -6,6 +6,7 @@ import {
   monthlyOutlook,
   monthOutlookOf,
   yearMonths,
+  yearStartsAt,
 } from '../src/index.ts'
 
 const STEM_HANZI = '甲乙丙丁戊己庚辛壬癸'
@@ -24,6 +25,15 @@ const sample: BirthInput = {
   gender: 'male',
   location: { city: 'taipei' },
 }
+
+describe('yearStartsAt', () => {
+  it('给出该年立春的时刻：2027 年在北京时间 2 月 4 日，与流月第一个月的起点相同', () => {
+    const beijing = new Date(Date.parse(yearStartsAt(2027)) + 8 * 3600_000)
+    expect([beijing.getUTCFullYear(), beijing.getUTCMonth() + 1, beijing.getUTCDate()]).toEqual([
+      2027, 2, 4,
+    ])
+  })
+})
 
 describe('yearMonths', () => {
   it('2027 年月序为壬寅到癸丑，公历 2 月到次年 1 月', () => {
