@@ -168,7 +168,8 @@ export function SiteFooter({
                 </ul>
               </div>
             ))}
-            <div>
+            {/* 手机上站点与法律在第二行占满两栏，长名称（如西语法律页）不必折行 */}
+            <div className="col-span-2 md:col-span-1">
               <p className={groupHeading}>{m.footer_group_site()}</p>
               <ul className="m-0 flex list-none flex-col p-0">
                 {pricing && <li>{link('/pricing', m.marketing_nav_pricing())}</li>}
