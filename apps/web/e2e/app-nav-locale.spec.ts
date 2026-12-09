@@ -176,15 +176,26 @@ test('登录状态接口的响应一律 private, no-store（已登录与未登�
       return out
     }
   }
+  // 页头在水合后才读登录状态：networkidle 可能早于这次请求（2026-12-08 nightly），显式等它返回
+  const viewerResponse = () =>
+    page.waitForResponse(
+      async (response) =>
+        new URL(response.url()).pathname.startsWith('/_serverFn/') &&
+        (await response.text()).includes('signedIn'),
+    )
   const signedOut = viewerResponses()
+  const firstViewer = viewerResponse()
   await page.goto(`${origin}/ja`, { waitUntil: 'networkidle' })
+  await firstViewer
   const before = await signedOut()
   expect(before.length).toBeGreaterThan(0)
   for (const value of before) expect(value).toBe('private, no-store')
   await signUp(page)
   page.removeAllListeners('response')
   const signedIn = viewerResponses()
+  const secondViewer = viewerResponse()
   await page.goto(`${origin}/ja`, { waitUntil: 'networkidle' })
+  await secondViewer
   await expect(page.locator('summary[aria-label="アカウント"]').first()).toBeVisible()
   const after = await signedIn()
   expect(after.length).toBeGreaterThan(0)

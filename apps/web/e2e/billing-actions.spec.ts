@@ -24,6 +24,7 @@ import {
   user,
 } from '@xuanxue/db'
 import { eq } from 'drizzle-orm'
+import templateConfig from '../../../template.config.ts'
 import { actionDb, actor, offlineProviderTransport } from './billing-actions-helper.ts'
 import { message, register, simulateClientIp } from './fixtures.ts'
 import { chooseOption } from './select.ts'
@@ -80,7 +81,7 @@ async function closeCatalog(db: ReturnType<typeof actionDb>, planId: string) {
 for (const realSubmission of [true, false])
   test(
     realSubmission
-      ? 'real customer refund submission saves contact and rejects duplicates'
+      ? 'customer refund closes without providers; submission saves contact and rejects duplicates'
       : 'offline partial admin approval preserves money until callback',
     async ({ page }) => {
       const db = actionDb()
@@ -127,7 +128,40 @@ for (const realSubmission of [true, false])
           amount: 100,
         })
         if (realSubmission) {
-          await page.locator('aside').getByRole('link', { name: 'Billing', exact: true }).click()
+          // 本地没有任何支付凭据：真实服务端按收款关闭处理（模板 #666，v0.16.0 同步），
+          // 退款区不出表单，只给本站客服邮箱；提交同样按 503 拒绝（payment-entrypoints.test.ts）
+          const supportEmail = templateConfig.sites.west.supportEmail
+          await page
+            .locator('aside')
+            .getByRole('link', { name: message('app_billing'), exact: true })
+            .click()
+          await expect(
+            page.getByRole('main').getByRole('link', { name: supportEmail }),
+          ).toHaveAttribute('href', `mailto:${supportEmail}`)
+          await expect(page.getByRole('form', { name: message('refund_title') })).toHaveCount(0)
+          // 渠道可用时：页面数据只把渠道状态改为可用，提交交给真实的退款服务（离线渠道）
+          const submissions: Record<string, unknown>[] = []
+          await offlineProviderTransport(page, async (data) => {
+            submissions.push(data)
+            const saved = await submitRefundRequest(
+              { db, providers: {}, config: { refundWindowDays: 30 }, notify: async () => {} },
+              {
+                ...owner,
+                paymentId: String(data.paymentId),
+                reason: String(data.reason),
+                contactEmail: String(data.contactEmail),
+              },
+            )
+            return { ok: true, id: saved.id }
+          })
+          await page
+            .locator('aside')
+            .getByRole('link', { name: message('app_usage'), exact: true })
+            .click()
+          await page
+            .locator('aside')
+            .getByRole('link', { name: message('app_billing'), exact: true })
+            .click()
           const form = page.getByRole('form', { name: message('refund_title') })
           await chooseOption(form.getByRole('combobox', { name: 'Payment', exact: true }), {
             value: paymentId,
@@ -136,33 +170,38 @@ for (const realSubmission of [true, false])
             .getByLabel('Reason', { exact: true })
             .fill('Please return part of this payment')
           await form.getByLabel('Contact email').fill('retained-contact@example.com')
-          const submission = page.waitForRequest(
-            (request) => request.method() === 'POST' && request.url().includes('/_serverFn/'),
-          )
           await form.getByRole('button', { name: message('refund_submit') }).click()
-          const submitted = await submission
-          expect(submitted.postData()).toContain(paymentId)
           await expect(page.getByText(message('refund_submitted'))).toBeVisible()
-          await expect(page.getByText(message('refund_no_eligible_payments'))).toBeVisible()
+          expect(submissions).toEqual([
+            expect.objectContaining({
+              paymentId,
+              reason: 'Please return part of this payment',
+              contactEmail: 'retained-contact@example.com',
+            }),
+          ])
           const requests = await db
             .select()
             .from(refundRequest)
             .where(eq(refundRequest.paymentId, paymentId))
           expect(requests).toHaveLength(1)
-          const request = requests[0]
-          if (!request) throw new Error('Missing saved request')
-          expect(request).toMatchObject({
+          expect(requests[0]).toMatchObject({
             status: 'pending',
             contactEmail: 'retained-contact@example.com',
             reason: 'Please return part of this payment',
             userId: owner.userId,
           })
-          // Replay the actual authenticated browser submission: the real server rejects duplicates.
-          const duplicate = await page.context().request.post(submitted.url(), {
-            headers: submitted.headers(),
-            data: submitted.postData() ?? '',
-          })
-          expect(await duplicate.text()).toContain('REFUND_ALREADY_PENDING')
+          // 同一笔付款已有待审申请时退款服务拒绝重复提交
+          await expect(
+            submitRefundRequest(
+              { db, providers: {}, config: { refundWindowDays: 30 }, notify: async () => {} },
+              {
+                ...owner,
+                paymentId,
+                reason: 'Again',
+                contactEmail: 'retained-contact@example.com',
+              },
+            ),
+          ).rejects.toMatchObject({ code: 'REFUND_ALREADY_PENDING' })
           expect(
             await db.select().from(refundRequest).where(eq(refundRequest.paymentId, paymentId)),
           ).toHaveLength(1)
