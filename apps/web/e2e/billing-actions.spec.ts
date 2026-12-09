@@ -23,9 +23,17 @@ import {
   subscription,
   user,
 } from '@xuanxue/db'
+import { AppError } from '@xuanxue/shared'
 import { eq } from 'drizzle-orm'
 import templateConfig from '../../../template.config.ts'
-import { actionDb, actor, offlineProviderTransport } from './billing-actions-helper.ts'
+import {
+  actionDb,
+  actor,
+  fulfillWithProviderAvailable,
+  offlineProviderTransport,
+  reply,
+  requestData,
+} from './billing-actions-helper.ts'
 import { message, register, simulateClientIp } from './fixtures.ts'
 import { chooseOption } from './select.ts'
 import { stubTurnstile } from './turnstile.ts'
@@ -35,6 +43,12 @@ import { stubTurnstile } from './turnstile.ts'
 test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: 'ignoreErrors' })
 })
+
+/** Server Function 路径段是 base64url 编码的 `{file, export}` */
+function serverFnId(url: string): string {
+  const segment = new URL(url).pathname.split('/').at(-1) ?? ''
+  return Buffer.from(segment, 'base64url').toString('utf8')
+}
 
 async function catalog(db: ReturnType<typeof actionDb>, planId: string, subscriptionPlan = false) {
   const priceId = randomUUID()
@@ -139,20 +153,31 @@ for (const realSubmission of [true, false])
             page.getByRole('main').getByRole('link', { name: supportEmail }),
           ).toHaveAttribute('href', `mailto:${supportEmail}`)
           await expect(page.getByRole('form', { name: message('refund_title') })).toHaveCount(0)
-          // 渠道可用时：页面数据只把渠道状态改为可用，提交交给真实的退款服务（离线渠道）
+          // 渠道可用时：只把页面数据里的渠道状态改为可用；退款提交这一个入口交给真实的退款服务（离线渠道），
+          // 按处理器同样的方式把业务错误转成 { ok: false, error }，其余请求照常发往服务端
           const submissions: Record<string, unknown>[] = []
-          await offlineProviderTransport(page, async (data) => {
+          await page.route('**/_serverFn/**', async (route) => {
+            const request = route.request()
+            if (request.method() !== 'POST') return fulfillWithProviderAvailable(route, 'paypal')
+            if (!serverFnId(request.url()).includes('requestCustomerRefund'))
+              return route.continue()
+            const data = requestData(route)
             submissions.push(data)
-            const saved = await submitRefundRequest(
-              { db, providers: {}, config: { refundWindowDays: 30 }, notify: async () => {} },
-              {
-                ...owner,
-                paymentId: String(data.paymentId),
-                reason: String(data.reason),
-                contactEmail: String(data.contactEmail),
-              },
-            )
-            return { ok: true, id: saved.id }
+            try {
+              const saved = await submitRefundRequest(
+                { db, providers: {}, config: { refundWindowDays: 30 }, notify: async () => {} },
+                {
+                  ...owner,
+                  paymentId: String(data.paymentId),
+                  reason: String(data.reason),
+                  contactEmail: String(data.contactEmail),
+                },
+              )
+              await reply(route, { ok: true, id: saved.id })
+            } catch (error) {
+              if (!(error instanceof AppError)) throw error
+              await reply(route, { ok: false, error: error.code })
+            }
           })
           await page
             .locator('aside')
@@ -170,8 +195,16 @@ for (const realSubmission of [true, false])
             .getByLabel('Reason', { exact: true })
             .fill('Please return part of this payment')
           await form.getByLabel('Contact email').fill('retained-contact@example.com')
+          const submission = page.waitForRequest(
+            (request) =>
+              request.method() === 'POST' &&
+              serverFnId(request.url()).includes('requestCustomerRefund'),
+          )
           await form.getByRole('button', { name: message('refund_submit') }).click()
+          const submitted = await submission
           await expect(page.getByText(message('refund_submitted'))).toBeVisible()
+          // 已有待审申请的付款不再出现在可退款列表里
+          await expect(page.getByText(message('refund_no_eligible_payments'))).toBeVisible()
           expect(submissions).toEqual([
             expect.objectContaining({
               paymentId,
@@ -190,18 +223,17 @@ for (const realSubmission of [true, false])
             reason: 'Please return part of this payment',
             userId: owner.userId,
           })
-          // 同一笔付款已有待审申请时退款服务拒绝重复提交
-          await expect(
-            submitRefundRequest(
-              { db, providers: {}, config: { refundWindowDays: 30 }, notify: async () => {} },
-              {
-                ...owner,
-                paymentId,
-                reason: 'Again',
-                contactEmail: 'retained-contact@example.com',
-              },
-            ),
-          ).rejects.toMatchObject({ code: 'REFUND_ALREADY_PENDING' })
+          // 在页面里原样重放这次提交：已有待审申请时拒绝重复提交
+          const duplicate = await page.evaluate(
+            ({ url, headers, body }) =>
+              fetch(url, { method: 'POST', headers, body }).then((response) => response.text()),
+            {
+              url: submitted.url(),
+              headers: submitted.headers(),
+              body: submitted.postData() ?? '',
+            },
+          )
+          expect(duplicate).toContain('REFUND_ALREADY_PENDING')
           expect(
             await db.select().from(refundRequest).where(eq(refundRequest.paymentId, paymentId)),
           ).toHaveLength(1)
