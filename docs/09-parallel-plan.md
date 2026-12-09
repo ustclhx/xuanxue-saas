@@ -135,17 +135,18 @@ P0 实现时必须遵守的约定（setup 脚本依赖它们）：
 
 子对话一律用 `orca orchestration worker-start` 开（规则见 AGENTS.md「子对话（worker）怎么开」），不用 `orca agent launch`、`orca terminal create` 或脚本直接开终端：
 
-1. 新子工作区：
+1. 新子工作区（Codex 换成 `--agent codex`）：
    ```
-   orca orchestration worker-start --spec-file <spec 路径> --task-title <名称> --worktree new-child --repo path:<本仓库> --name <名称> --base-branch origin/main --setup run --agent claude|codex --model <模型 id> --json
+   orca orchestration worker-start --spec-file "<spec 路径>" --task-title "<名称>" --worktree new-child --repo "path:<本仓库>" --name "<名称>" --base-branch origin/main --setup run --agent claude --model <模型 id> --json
    ```
-   已有工作区换成 `--worktree <选择器>`（不带创建参数）。重试失败的任务时用 `--task <task_id> --retry-of <dispatch_id>`，且必须是该任务**最新**一次已结束的 dispatch（用 `orca orchestration dispatch-show --task <task_id>` 查）；之前的 dispatch 若为 `reclaimable`，先 `worker-release`。
-2. 给已开的 worker 补活或答复：`orca orchestration send --to dispatch:<dispatch_id>`；读输出用 `orca orchestration worker-read`。
+   已有工作区换成 `--worktree <选择器>`（不带创建参数）。本仓库的 setup（`pnpm install`、建库）会拉长就绪时间；启动超时就按回执里的提示恢复，不另开终端。
+   重试失败的任务：把 `--spec-file` 换成 `--task <task_id>`，加 `--retry-of <dispatch_id>`，且必须是该任务**最新**一次已结束的 dispatch（用 `orca orchestration dispatch-show --task <task_id>` 查）；之前的 dispatch 若为 `reclaimable`，先 `worker-release`。
+2. 给已开的 worker 补活：`orca orchestration send --to dispatch:<dispatch_id> --subject "<标题>" --body "<内容>"`；答复它的提问：`orca orchestration reply --id <消息编号> --body "<答复>"`；读它的输出：`orca orchestration worker-read --dispatch <dispatch_id>`。
 3. worker 做完发 `worker_done` 回执叫醒协调者；协调者每次被叫醒先 `orca orchestration worker-list`、`orca worktree ps` 查名下没收尾的 worker，处理完交回结果、待答问题和停下的，再处理新来的活。
 4. **让用户看到进度**：task spec 中要求 worker 在每个检查点执行
-   `orca worktree set --worktree path:<worktree 路径> --workspace-status in-progress|in-review --comment "<一句中文进度>"`，进度显示在工作区卡片上；阻塞时写 `阻塞：<原因>`，开完 PR 后改为 `in-review`。
+   `orca worktree set --worktree path:<worktree 路径> --workspace-status in-progress|in-review --comment "<一句中文进度>"`，进度显示在工作区卡片上；阻塞时写 `阻塞：<原因>`，开完 PR 后改为 `in-review`。要现场看某个 worker 时 `orca worktree activate --worktree <选择器>` 打开它的工作区。
 5. **使用 Codex 作为 worker**：`--agent codex --model <模型 id>`。Codex 不支持 `/opsx:apply` 斜杠命令，spec 中改为「按 `.agents/skills/openspec-apply-change/SKILL.md` 的流程实施」。
-6. macOS 默认 shell 为 zsh：批量启动脚本用 `bash` 执行——zsh 中 `for n in $NAMES` 不按空格拆分，`$B:apps/...` 会被当成路径修饰符。
+6. 批量启动也只循环调用 `worker-start`。macOS 默认 shell 为 zsh，批量脚本用 `bash` 执行——zsh 中 `for n in $NAMES` 不按空格拆分，`$B:apps/...` 会被当成路径修饰符。
 
 **合并流程**（协调者执行，一次只合并一个分支）：
 1. 分支 rebase 到最新 `origin/main`，冲突按 §3 处理。
