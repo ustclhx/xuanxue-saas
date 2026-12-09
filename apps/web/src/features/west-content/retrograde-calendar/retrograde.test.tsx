@@ -218,6 +218,9 @@ describe('逆行日历页', () => {
     expect(html).toContain('Dates are in UTC.')
     expect(html).toContain('do not predict the future')
     expect(html).toContain('href="/birth-chart"')
+    // 正文末尾导流到年度报告页（annual-report-2027 7.4）：只有这一处链接
+    expect(html).toContain('data-yearly-lead="retrograde-calendar"')
+    expect(html.match(/href="\/yearly-forecast"/g)).toHaveLength(1)
     expect(html).not.toContain('{mercury-now}')
     expect(html).not.toMatch(/\bAI\b/)
     // 结构化数据中的 FAQ 答案同样已按参考时刻填好

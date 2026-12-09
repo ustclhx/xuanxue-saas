@@ -138,7 +138,7 @@ export const COPY: YearlyToolCopy = {
     hide: 'Hide sample report',
     title: 'Sample 2027 year-ahead reading',
     notice:
-      'This sample is based on a fictional chart (May 15, 1990, 10:30, Taipei, male) and has been manually reviewed. It is not your reading.',
+      'This sample was generated from a fictional chart (May 15, 1990, 10:30, Taipei, male), then checked against the chart data and corrected. It is not your reading.',
     loading: 'Loading sample report…',
     failed: "Couldn't load the sample report. Please try again later.",
   },

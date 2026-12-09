@@ -71,7 +71,7 @@ export function yearMonths(year: number): { stem: Stem; branch: Branch; gregoria
   - 可读性；
   - 章节完整。
 - 通过后的正文存入 `apps/web/src/features/readings/annual-samples/annual-east.<locale>.ts`，文件只有 `export default` 一个 Markdown 字符串。不过就改提示词重跑。
-  - 复核点名的个别句子按复核给出的写法人工改正（只改点名的句子，改动记录放 `EVIDENCE_DIR`），再走线上保存报告的同一流程（生成后兜底、就医提示、合规替换、首尾免责声明）；页面说明写明示例经人工校对。
+  - 复核点名的个别句子按复核给出的写法改正（只改点名的句子，改动记录放 `EVIDENCE_DIR`），再走线上保存报告的同一流程（生成后兜底、就医提示、合规替换、首尾免责声明）；页面说明写明示例已对照排盘数据核对修正（改正由代理按 Claude 复核完成，不写「人工校对」）。
   - 用 TypeScript 模块而不是 `.md?raw`：按需分包的 sourcemap 能对应到源文件，客户端包检查（`check-client-server-only`）照常严格核对来源。
 - 流年页解锁卡旁放「查看完整示例报告」，点开后按需加载并渲染全文，不进首屏脚本，也不新建可索引的地址。
   - 展开后的面板开头只有一块说明：示例说明与正文首段免责声明（引用块）合并显示，不再各自带底色（设计师 2026-12-09）。
@@ -179,6 +179,15 @@ export function yearTransits(chart: { houses: { cusps: readonly number[] } } | n
 - 免费区的主数写成「主数/约简数」（22/4、11/2），主题、关键词与链接按约简数，与付费报告里的主数一致（设计师 2026-12-09 验收后协调者定）；读屏名称写成「22, read as 4」，不念斜杠。
 - 免费区（另一任务的页面）直接调用 `annualWestYear(birth, yearTransits(chart | null, ANNUAL_REPORT_YEAR))`（`annual-west-data.ts`，不含提示词），
   与服务端复算同一函数；只有生日时不显示行运块。
+### 7.4 色带、页脚与导流
+
+- `ANNUAL_REPORT_LOCALES.west = ['en', 'es']`，`FEATURED.west.annual` 登记 2027 的报告页 `yearly-forecast`，没有文字链接，`seasonYields: false`（季节位仍是月相）。
+- 西方站季节位不让位，页头下拉也照旧（NavWestB 的五项）：`featuredNavTools` 只在季节位让位时把年度报告页补进下拉，西方站的年度报告页从色带、页脚与「全部工具」进入。
+- 色带说明句不写逐月（与东方站 4.3 相同），按钮含报告页主词；单测对两站各语言的说明句做机械检查。
+- 页脚第一栏在 personal year 之后加 `yearly-forecast`（en 22 条、es 以实际页面为准，均不超过 25）。
+- 导流：`west-content/yearly-forecast/lead.tsx` 的 `YearlyForecastLead`，放在 personal year 计算器与 1–9 年份数页（en、es）、出生星盘、逆行日历、12 个星座档案页（en）的正文末尾，
+  一段承接加一个正文链接，锚文本为报告页主词（与页脚同一写法，全站同一目标不超过两种表述）；不改这些页的标题、地址与正文结构。
+
 - 评测套件 `evals/readings-annual-west`（另逐项核对逐月章开头的每个水逆窗口：起止、星座与宫位）：样本为 1990-05-15 10:30 里斯本的 en、es，及同一生日只给日期的 en、es。示例报告流程同决策 3。
 - 页面 `/yearly-forecast`、`/es/pronostico-anual` 进西方站工具注册表（任务 7.3）。
 

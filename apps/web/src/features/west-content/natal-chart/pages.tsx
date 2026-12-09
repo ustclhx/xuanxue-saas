@@ -21,6 +21,7 @@ import type { ShareInput } from '../../tools/share.ts'
 import { toolHref } from '../../tools/tool-href.ts'
 import { ToolPage } from '../../tools/tool-page.tsx'
 import { useShareFragment } from '../../tools/use-share-fragment.ts'
+import { YearlyForecastLead } from '../yearly-forecast/lead.tsx'
 import {
   aspectName,
   aspectReading,
@@ -359,9 +360,14 @@ export function NatalPage({ payload }: { payload: NatalPayload }) {
         form={formEl}
         result={resultEl}
         faq={payload.faq.map(({ q, a }) => ({ question: q, answer: a }))}
-        article={payload.sections.map((section) => (
-          <ProseSection key={section.title} title={section.title} html={section.html} />
-        ))}
+        article={
+          <>
+            {payload.sections.map((section) => (
+              <ProseSection key={section.title} title={section.title} html={section.html} />
+            ))}
+            {chartPage && <YearlyForecastLead from="birth-chart" locale={NATAL_LOCALE} />}
+          </>
+        }
         nav={<Related items={payload.related} />}
       >
         {chartPage && result ? unlockOpen ? null : <ReadingComingSoon kind="natal-full" /> : null}
