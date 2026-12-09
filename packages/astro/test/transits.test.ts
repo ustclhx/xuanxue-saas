@@ -158,6 +158,29 @@ describe('yearTransits', () => {
     ])
   })
 
+  it('同一天先过宫头、再换星座：旧星座段也列出离开前进入的宫位', () => {
+    // 1990-05-15 09:01 UTC 里斯本：2027 年木星离开狮子座的同一天先从第 2 宫进第 3 宫，再进处女座
+    const chart = natalChart({ utcMs: Date.UTC(1990, 4, 15, 9, 1), ...LISBON })
+    const jupiter = yearTransits(chart, 2027).planets.find((p) => p.planet === 'jupiter')
+    const leo = jupiter?.segments.find((s) => s.sign === 'leo' && s.leftInYear)
+    expect(leo).toBeDefined()
+    if (!leo) return
+    const before = chartPositions(leo.endMs - 2_000).jupiter.longitude
+    expect(houseOf(before, chart.houses.cusps)).toBe(3)
+    expect(leo.houses).toEqual([2, 3])
+    // 每段的宫位列表都以段首宫位开头、以离开前一刻的宫位结尾
+    for (const { planet, segments } of yearTransits(chart, 2027).planets)
+      for (const segment of segments) {
+        const at = (ms: number) =>
+          houseOf(
+            chartPositions(ms)[planet as keyof ReturnType<typeof chartPositions>].longitude,
+            chart.houses.cusps,
+          )
+        expect(segment.houses?.[0], planet).toBe(at(segment.startMs))
+        expect(segment.houses?.at(-1), planet).toBe(at(segment.endMs - 2_000))
+      }
+  })
+
   it('gives natal houses for Mercury retrograde start and end', () => {
     for (const m of yearTransits(lisbon, 2027).mercuryRetrogrades) {
       expect(m.houses).not.toBeNull()

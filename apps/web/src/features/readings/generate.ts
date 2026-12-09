@@ -28,6 +28,7 @@ import {
   annualMonthPairs,
   annualMonthStructure,
   annualMonthStructurePassed,
+  westMonthPairs,
   westMonthStructure,
 } from './annual-months.ts'
 import { ANNUAL_EAST_KIND } from './annual-report.ts'
@@ -327,6 +328,33 @@ function logAnnualMonthPairs(
   })
 }
 
+/**
+ * `annual-west` 正文个人月 / 个人年数与复算数据不符时只告警（同 annual-east 的正文配对，不改写、不退款）。
+ * 复算用保存的输入与报告创建时间，与生成请求一致；输入已在生成前校验，复算失败时不记。
+ */
+function logWestMonthPairs(
+  row: Pick<Reading, 'id' | 'locale' | 'promptVersion' | 'input' | 'createdAt'>,
+  definition: ReadingDefinition,
+  text: string,
+) {
+  let result: Record<string, unknown>
+  try {
+    result = definition.recompute(row.input, row.createdAt).result
+  } catch {
+    return
+  }
+  const issues = westMonthPairs(text, row.locale, result)
+  if (issues.length === 0) return
+  log.warn('readings.annual_month_pairs', {
+    readingId: row.id,
+    locale: row.locale,
+    promptVersion: row.promptVersion,
+    count: issues.length,
+    kinds: [...new Set(issues.map((issue) => issue.kind))],
+    issues: issues.slice(0, 5).map(({ kind, found, expected }) => ({ kind, found, expected })),
+  })
+}
+
 function maxOutputTokens(model: Pick<AiModel, 'paramsSchema'>): number {
   return Math.min(READING_MAX_OUTPUT_TOKENS, textModelConfig(model).maxOutputTokens)
 }
@@ -397,6 +425,7 @@ export async function finalizeReading(
     })
     logGuard(row, guarded.report)
     if (row.kind === ANNUAL_EAST_KIND) logAnnualMonthPairs(row, definition, guarded.text)
+    if (row.kind === ANNUAL_WEST_KIND) logWestMonthPairs(row, definition, guarded.text)
     const checked = checkCompliance(ensureHealthNotice(guarded.text, definition), row.locale)
     if (checked.violations.length > 0)
       log.warn('readings.compliance_replaced', {

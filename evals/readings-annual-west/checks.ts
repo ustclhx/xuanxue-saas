@@ -2,6 +2,7 @@ import type { Check, CheckResult } from '@xuanxue/evals'
 import {
   ANNUAL_WEST_MONTHS_SECTION_INDEX,
   annualMonthStructurePassed,
+  westMonthPairs,
   westMonthStructure,
 } from '../../apps/web/src/features/readings/annual-months.ts'
 import { EN_MONTH_NAMES } from '../../apps/web/src/features/readings/annual-report.ts'
@@ -21,6 +22,7 @@ import { resolveReading } from './prompts.ts'
  * - `monthOutlook`：顺畅月、谨慎月两行只列带对应 outlook 标记的月份，各两到三个（候选不足两个时全列）。
  * - `transits`：「<行星> in <星座>」「<planeta> en <signo>」只写该行星当年在的星座；宫位只在有出生时间与地点时出现，
  *   且「<行星> in the Nth house」「<planeta> en la casa N」是该行星当年经过的宫位。
+ * - `retrogradeWindows`：逐月章开头按顺序写到数据里的每个水逆窗口：起点、终点、经过的星座，以及有宫位时的宫位。
  * - `westOnly`：不混入八字、紫微等东方体系（站点主题边界）。
  * - `wording`：交付正文（加上声明后）含「传统方法 / 仅供参考 / 不预测未来」三类表述，模型原文不提 AI、不用娱乐定位与「保证」。
  * - `monthSentences`（warn）：逐月每节三到五句。
@@ -32,7 +34,7 @@ type WestData = {
   birthTimeAndPlaceKnown: boolean
   months: { heading: string; month: string; personalMonth: Labeled; outlook: string }[]
   slowPlanets: { planet: string; signs: { sign: string; houses: string[] | null }[] }[]
-  mercuryRetrogrades: { signs: string[]; houses: string[] | null }[]
+  mercuryRetrogrades: { from: string; to: string; signs: string[]; houses: string[] | null }[]
 }
 
 const result = (pass: boolean, detail?: unknown): CheckResult =>
@@ -80,35 +82,11 @@ export const monthStructureCheck: Check = {
   },
 }
 
-const PERSONAL_MONTH: Record<string, string> = {
-  en: 'Personal Month',
-  es: 'mes personal',
-}
-const PERSONAL_YEAR: Record<string, string> = {
-  en: 'Personal Year',
-  es: 'año personal',
-}
-
-/** 正文中个人月、个人年数与数据不符之处（标题行不查，标题由 monthStructure 逐字核对） */
+/** 正文中个人月、个人年数与数据不符之处：与线上生成后 warn 日志同一函数（annual-months.ts 的 `westMonthPairs`） */
 export function personalNumberIssues(text: string, locale: string, data: WestData): string[] {
-  const names = monthNames(locale)
-  const pm = PERSONAL_MONTH[locale] ?? PERSONAL_MONTH.en
-  const py = PERSONAL_YEAR[locale] ?? PERSONAL_YEAR.en
-  const issues: string[] = []
-  const body = text
-    .split('\n')
-    .filter((line) => !/^#{1,3}[ \t]/.test(line))
-    .join('\n')
-  const pair = new RegExp(`\\b(${names.join('|')})\\s*\\(\\s*${pm}\\s+(\\d{1,2})\\s*\\)`, 'gi')
-  for (const match of body.matchAll(pair)) {
-    const month = names.findIndex((n) => n.toLowerCase() === (match[1] ?? '').toLowerCase())
-    const want = data.months[month]?.personalMonth.value
-    if (Number(match[2]) !== want) issues.push(`${match[0]} (data: ${want})`)
-  }
-  for (const match of body.matchAll(new RegExp(`\\b${py}\\s+(\\d{1,2})\\b`, 'gi')))
-    if (Number(match[1]) !== data.personalYear.value)
-      issues.push(`${match[0]} (data: ${data.personalYear.value})`)
-  return issues
+  return westMonthPairs(text, locale, data as unknown as Record<string, unknown>).map(
+    (issue) => `${issue.text} (data: ${issue.expected})`,
+  )
 }
 
 export const personalNumbersCheck: Check = {
@@ -253,6 +231,58 @@ export const transitsCheck: Check = {
   },
 }
 
+/**
+ * 逐月章开头的水逆窗口逐项核对：数据里的每个窗口按顺序出现（以起点「early February」「principios de febrero」定位），
+ * 该窗口的文字（到下一个窗口起点为止）写到终点、经过的每个星座，以及有宫位时的每个宫位。
+ */
+export function retrogradeWindowIssues(
+  text: string,
+  locale: string,
+  title: string,
+  data: WestData,
+): string[] {
+  const intro = (sectionOf(text, title).split(/^###[ \t]/m)[0] ?? '').toLowerCase()
+  const houseRe = (label: string) => {
+    const n = label.match(/\d+/)?.[0] ?? ''
+    return locale === 'es'
+      ? new RegExp(`\\bcasas?\\s+(?:\\d{1,2}\\s*(?:,|y)\\s*)*${n}\\b`)
+      : new RegExp(`\\b${n}(?:st|nd|rd|th)\\b[^.]{0,40}?\\bhouses?\\b`)
+  }
+  const issues: string[] = []
+  let cursor = 0
+  const starts: number[] = []
+  for (const w of data.mercuryRetrogrades) {
+    const at = intro.indexOf(w.from.toLowerCase(), cursor)
+    starts.push(at)
+    if (at !== -1) cursor = at + w.from.length
+  }
+  data.mercuryRetrogrades.forEach((w, i) => {
+    const at = starts[i] ?? -1
+    const label = `${w.from} – ${w.to}`
+    if (at === -1) {
+      issues.push(`${label}: missing`)
+      return
+    }
+    const next = starts.slice(i + 1).find((n) => n !== -1)
+    const part = intro.slice(at, next ?? at + 400)
+    if (!part.includes(w.to.toLowerCase())) issues.push(`${label}: end missing`)
+    for (const sign of w.signs)
+      if (!part.includes(sign.toLowerCase())) issues.push(`${label}: sign ${sign} missing`)
+    for (const house of w.houses ?? [])
+      if (!houseRe(house).test(part)) issues.push(`${label}: ${house} missing`)
+  })
+  return issues
+}
+
+export const retrogradeWindowsCheck: Check = {
+  id: 'retrogradeWindows',
+  run(ctx) {
+    const { input, data, title } = resolved(ctx)
+    const issues = retrogradeWindowIssues(ctx.output, input.locale, title, data)
+    return result(issues.length === 0, issues)
+  },
+}
+
 /** 站点主题边界：西方站年运不写东方体系 */
 export const EAST_TERMS =
   /\b(?:BaZi|Ba Zi|Zi ?Wei|Four Pillars|Day Master|Chinese (?:astrology|zodiac|horoscope)|astrolog[ií]a china|horóscopo chino|zodíaco chino|Tai Sui|Heavenly Stems?|Earthly Branch(?:es)?|feng shui)\b/i
@@ -317,7 +347,7 @@ export const monthSentencesCheck: Check = {
   run(ctx) {
     const { title } = resolved(ctx)
     const parts = sectionOf(ctx.output, title)
-      .split(/^###[ \t]*/m)
+      .split(/^###[ \t]+/m)
       .slice(1)
     const off = parts.flatMap((part, index) => {
       const newline = part.indexOf('\n')
@@ -334,6 +364,7 @@ export const annualWestChecks: readonly Check[] = [
   personalNumbersCheck,
   monthOutlookCheck,
   transitsCheck,
+  retrogradeWindowsCheck,
   westOnlyCheck,
   wordingCheck,
   monthSentencesCheck,

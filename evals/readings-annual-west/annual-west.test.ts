@@ -19,6 +19,7 @@ const sample = (id: string) => samples.find((s) => s.id === id) as WestSample
 type Month = { heading: string; month: string; personalMonth: { value: number }; outlook: string }
 type Data = {
   personalYear: { value: number }
+  mercuryRetrogrades: { from: string; to: string; signs: string[]; houses: string[] | null }[]
   birthTimeAndPlaceKnown: boolean
   months: Month[]
 }
@@ -53,8 +54,32 @@ function outlookLines(id: string, pick?: { smooth?: number[]; careful?: number[]
   ].join('\n')
 }
 
-/** 按样本数据拼一份合格的报告：五章齐全、逐月章有两行候选月、十二个小节照抄标题 */
-function goodReport(id: string, intro: string = outlookLines(id), extra = ''): string {
+/** 逐月章开头的水逆段：按数据逐个窗口写起止、星座与宫位 */
+function windowsParagraph(id: string, skip = -1): string {
+  const es = sample(id).input.locale === 'es'
+  return dataOf(id)
+    .mercuryRetrogrades.filter((_, i) => i !== skip)
+    .map((w) => {
+      const houses = w.houses?.length
+        ? es
+          ? `, en tu ${w.houses.join(' y ')}`
+          : `, in your ${w.houses.join(' and ')}`
+        : ''
+      return es
+        ? `Mercurio retrógrado va de ${w.from} a ${w.to}, por ${w.signs.join(' y ')}${houses}.`
+        : `Mercury retrograde runs from ${w.from} to ${w.to}, through ${w.signs.join(' and ')}${houses}.`
+    })
+    .join(' ')
+}
+
+/** 按样本数据拼一份合格的报告：五章齐全、逐月章有水逆段与两行候选月、十二个小节照抄标题 */
+function goodReport(
+  id: string,
+  outlook: string = outlookLines(id),
+  extra = '',
+  windows: string = windowsParagraph(id),
+): string {
+  const intro = `${windows}\n\n${outlook}`
   const { definition } = resolveReading(CANDIDATE_VERSION, sample(id).input)
   const filler = FILLER[sample(id).input.locale] as string
   return definition.prompt.sections
@@ -192,6 +217,33 @@ describe('检查', () => {
     const bare = 'annual-west-es-02'
     const anyHouse = goodReport(bare, undefined, ' Saturno en Aries recorre la casa 10.')
     assert.deepEqual(await failedIds(bare, anyHouse), ['transits'])
+  })
+
+  it('水逆窗口逐项核对：漏一个窗口、终点、星座或宫位即不通过', async () => {
+    for (const id of ['annual-west-en-01', 'annual-west-es-01', 'annual-west-en-02']) {
+      const windows = dataOf(id).mercuryRetrogrades
+      assert.equal(windows.length, 3, id)
+      // 漏掉任意一个窗口
+      for (let i = 0; i < windows.length; i++) {
+        const missing = goodReport(id, undefined, '', windowsParagraph(id, i))
+        assert.deepEqual(await failedIds(id, missing), ['retrogradeWindows'], `${id} #${i}`)
+      }
+    }
+    const id = 'annual-west-en-01'
+    const [first] = dataOf(id).mercuryRetrogrades
+    const full = windowsParagraph(id)
+    const cut = (from: string, to: string) => goodReport(id, undefined, '', full.replace(from, to))
+    // 终点、星座、宫位各缺一项
+    assert.deepEqual(await failedIds(id, cut(`to ${first?.to}`, 'to later')), ['retrogradeWindows'])
+    assert.deepEqual(await failedIds(id, cut(` and ${first?.signs[1]}`, '')), ['retrogradeWindows'])
+    assert.deepEqual(await failedIds(id, cut(`, in your ${first?.houses?.[0]}`, '')), [
+      'retrogradeWindows',
+    ])
+    // 只有生日：没有宫位也通过
+    assert.deepEqual(
+      failedErrors(await runAll('annual-west-es-02', goodReport('annual-west-es-02'))),
+      [],
+    )
   })
 
   it('不混入东方体系；声明表述与禁用词', async () => {

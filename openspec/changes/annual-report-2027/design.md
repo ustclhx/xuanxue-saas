@@ -165,10 +165,14 @@ export function yearTransits(chart: { houses: { cusps: readonly number[] } } | n
   逐月章开头列出全部水逆窗口，再写「Smooth months: / Careful months:」（es「Meses más fluidos: / Meses que piden más atención:」）两行，各从对应标记中选 2–3 个。没有健康章节。
 - 提示词 `prompts/annual-west.<locale>.v1.ts`：合规与语言规则来自 `prompts/west-rules.ts`（逐字取自 numerology-full v4 / v6 与 natal-full v2，旧提示词改为引用它且文本不变，评测锁核对）；
   只用西方数字命理与占星，不提八字、紫微等东方体系。
-- 生成后兜底按报告年与生日核对「Personal Year N / Año personal N」（`guard.ts`）。
+- 个人数核对：紧跟四位年份的「2027 … Personal Year N / año personal N」指向明确，生成后兜底按报告年与生日改正（`guard.ts`）；
+  独立写法（「Personal Year 4」「año personal 4」）可能是在讲九年周期的一般含义，按数据改写会把正确讲解改错，因此只报不改：
+  与「<月> (Personal Month N)」的个人月配对一起由 `annual-months.ts` 的 `westMonthPairs` 判定，评测 `personalNumbers` 判失败，
+  线上生成后写 `readings.annual_month_pairs` warn 日志（同 annual-east）。三级标题按 Markdown 规则要求「### 」后有空格（东西两版结构检查相同）。
+- 解锁卡示例段落按报告年复算生成（`annualWestSample`，首次读取时计算并缓存），换报告年不用改文案。
 - 免费区（另一任务的页面）直接调用 `annualWestYear(birth, yearTransits(chart | null, ANNUAL_REPORT_YEAR))`（`annual-west-data.ts`，不含提示词），
   与服务端复算同一函数；只有生日时不显示行运块。
-- 评测套件 `evals/readings-annual-west`：样本为 1990-05-15 10:30 里斯本的 en、es，及同一生日只给日期的 en、es。示例报告流程同决策 3。
+- 评测套件 `evals/readings-annual-west`（另逐项核对逐月章开头的每个水逆窗口：起止、星座与宫位）：样本为 1990-05-15 10:30 里斯本的 en、es，及同一生日只给日期的 en、es。示例报告流程同决策 3。
 - 页面 `/yearly-forecast`、`/es/pronostico-anual` 进西方站工具注册表（任务 7.3）。
 
 ## 并行与共享文件

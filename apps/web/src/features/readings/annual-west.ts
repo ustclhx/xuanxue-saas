@@ -250,3 +250,78 @@ export function recomputeAnnualWest(raw: unknown, now: Date, locale: string) {
     result: annualWestResult(locale === 'es' ? 'es' : 'en', data, transits, houses),
   }
 }
+
+/**
+ * 解锁卡示例段落的虚构命盘：生日 1990-05-15，时间与地点同出生星盘样例（10:30 里斯本）。
+ * 段落里的个人年、顺畅月、水逆窗口与土星落宫都按报告年（`ANNUAL_REPORT_YEAR`）复算生成，换年时随之更新。
+ */
+export const ANNUAL_WEST_SAMPLE_INPUT = {
+  year: 1990,
+  month: 5,
+  day: 15,
+  hour: 10,
+  minute: 30,
+  latitude: 38.7223,
+  longitude: -9.1393,
+  timeZone: 'Europe/Lisbon',
+} as const
+
+const listOf = (items: readonly string[], and: string) =>
+  items.length < 2 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} ${and} ${items.at(-1)}`
+
+const sampleCache = new Map<string, string>()
+
+/** `annual-west` 解锁卡的示例段落（en / es），首次读取时复算一次并缓存 */
+export function annualWestSample(locale: 'en' | 'es'): string {
+  const cached = sampleCache.get(locale)
+  if (cached) return cached
+  const { result } = recomputeAnnualWest(
+    ANNUAL_WEST_SAMPLE_INPUT,
+    new Date(Date.UTC(ANNUAL_REPORT_YEAR, 0, 1)),
+    locale,
+  )
+  const l = LABELS[locale]
+  const es = locale === 'es'
+  const py = result.personalYear
+  const root = 'root' in py ? py.root : py.value
+  const smooth = result.months
+    .filter((m) => m.outlook === l.outlook.smooth)
+    .slice(0, 2)
+    .map((m, i) =>
+      es
+        ? `${i === 0 ? m.month : m.month.toLowerCase()} (mes personal ${m.personalMonth.value})`
+        : `${m.month} (Personal Month ${m.personalMonth.value})`,
+    )
+  const windows = result.mercuryRetrogrades.map((w) =>
+    es ? `de ${w.from} a ${w.to}` : `from ${w.from} to ${w.to}`,
+  )
+  const saturn = result.slowPlanets.find((p) => p.planet === l.planet('saturn'))?.signs[0]
+  const parts = es
+    ? [
+        `En esta carta de muestra (nacimiento ficticio: 15 de mayo de 1990), ${result.reportYear} es un año personal ${py.value}${py.master ? `, número maestro que se reduce a ${root}` : ''}.`,
+        smooth.length === 0
+          ? ''
+          : smooth.length === 1
+            ? `${smooth[0]} destaca como mes más fluido.`
+            : `${listOf(smooth, 'y')} destacan como meses más fluidos.`,
+        `Mercurio retrógrado va ${listOf(windows, 'y')}: semanas para confirmar planes.`,
+        saturn?.houses?.[0]
+          ? `Con hora y lugar de nacimiento (aquí, Lisboa), Saturno en ${saturn.sign} recorre la ${saturn.houses[0]}.`
+          : '',
+      ]
+    : [
+        `In this sample chart, a fictional birth date of May 15, 1990 brings a Personal Year ${py.value} in ${result.reportYear}${py.master ? `, a master number that reduces to ${root}` : ''}.`,
+        smooth.length === 0
+          ? ''
+          : smooth.length === 1
+            ? `${smooth[0]} stands out as a smoother month.`
+            : `${listOf(smooth, 'and')} stand out as smoother months.`,
+        `Mercury retrograde runs ${listOf(windows, 'and')}, weeks for double-checking plans.`,
+        saturn?.houses?.[0]
+          ? `With a birth time and place (here, Lisbon), Saturn in ${saturn.sign} moves through the ${saturn.houses[0]}.`
+          : '',
+      ]
+  const text = parts.filter(Boolean).join(' ')
+  sampleCache.set(locale, text)
+  return text
+}

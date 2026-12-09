@@ -913,14 +913,20 @@ const entries = {
         disclaimer:
           'This report is based on traditional numerology and Western astrology, with AI-assisted interpretation and planetary positions calculated by standard astronomical methods. It is for reference and self-reflection only. It does not predict the future and is not medical, legal or financial advice.',
         healthSection: null,
-        sample: READING_SAMPLES['annual-west'].en,
+        // 按报告年复算生成，首次读取时才计算（不拖慢冷启动）
+        get sample() {
+          return READING_SAMPLES['annual-west'].en
+        },
       },
       es: {
         prompt: ANNUAL_WEST_V1_ES,
         disclaimer:
           'Este informe se elabora según métodos tradicionales de numerología y astrología occidental, con interpretación asistida por IA y posiciones planetarias obtenidas mediante cálculos astronómicos estándar. Se ofrece solo como referencia para la reflexión personal; no predice el futuro ni constituye asesoría médica, legal o financiera.',
         healthSection: null,
-        sample: READING_SAMPLES['annual-west'].es,
+        // 按报告年复算生成，首次读取时才计算（不拖慢冷启动）
+        get sample() {
+          return READING_SAMPLES['annual-west'].es
+        },
       },
     },
     recompute: recomputeAnnualWestReading,

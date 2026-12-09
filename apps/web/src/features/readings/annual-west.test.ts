@@ -1,13 +1,16 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { yearTransits } from '@xuanxue/astro/transits'
 import { describe, expect, it } from 'vitest'
 import { personalYearOf } from '../west-content/personal-year/calc.ts'
 import {
   ANNUAL_WEST_MONTHS_SECTION_INDEX,
   annualMonthStructurePassed,
+  westMonthPairs,
   westMonthStructure,
 } from './annual-months.ts'
 import { ANNUAL_REPORT_YEAR } from './annual-report.ts'
-import { recomputeAnnualWest } from './annual-west.ts'
+import { ANNUAL_WEST_SAMPLE_INPUT, annualWestSample, recomputeAnnualWest } from './annual-west.ts'
 import {
   annualWestYear,
   retrogradeDaysIn,
@@ -16,7 +19,7 @@ import {
 } from './annual-west-data.ts'
 import { readingDefinition } from './catalog.ts'
 import { checkCompliance } from './compliance.ts'
-import { readingGuardYears } from './guard.ts'
+import { deliveredReadingText, readingGuardYears } from './guard.ts'
 
 // 西方站年度详批 annual-west 的复算与年运数据（annual-report-2027 design 决策 7、tasks 7.2）
 
@@ -180,10 +183,69 @@ describe('recomputeAnnualWest', () => {
     expect(annualMonthStructurePassed(westMonthStructure(text, title, recomputed.result))).toBe(
       true,
     )
+    // Markdown 三级标题要求「### 」后有空格：「###January …」是普通文本，不算一个月的小节
+    const glued = text.replace(`### ${months[0]?.heading}`, `###${months[0]?.heading}`)
+    expect(annualMonthStructurePassed(westMonthStructure(glued, title, recomputed.result))).toBe(
+      false,
+    )
+    const allGlued = text.replaceAll('### ', '###')
+    expect(westMonthStructure(allGlued, title, recomputed.result).count).toBe(0)
     const shifted = text.replace(months[0]?.heading ?? '', 'January · Personal Month 6')
     expect(annualMonthStructurePassed(westMonthStructure(shifted, title, recomputed.result))).toBe(
       false,
     )
+  })
+
+  it('正文个人数配对：紧跟年份的个人年数按数据改正，独立写法只报不改', () => {
+    const { result } = recomputeAnnualWest(BIRTH, NOW, 'en')
+    const years = readingGuardYears('annual-west', 2026, BIRTH)
+    const guard = (text: string, locale: string) =>
+      deliveredReadingText(text, { locale, promptVersion: 'annual-west.v1', years }).text
+    // 紧跟四位年份：指向明确，兜底改成数据里的 22
+    expect(guard(`${ANNUAL_REPORT_YEAR} is a Personal Year 4.`, 'en')).toBe(
+      `${ANNUAL_REPORT_YEAR} is a Personal Year 22.`,
+    )
+    // 独立写法：可能在讲周期的一般含义，不改写，但评测与日志按数据报出
+    for (const [text, locale] of [
+      ['This Personal Year 4 asks for structure.', 'en'],
+      ['Este año personal 4 pide estructura.', 'es'],
+    ] as const) {
+      expect(guard(text, locale)).toBe(text)
+      expect(westMonthPairs(text, locale, result)).toEqual([
+        { kind: 'personal-year', text: text.match(/\S+ \S+ 4/)?.[0], found: 4, expected: 22 },
+      ])
+    }
+    expect(westMonthPairs('Personal Year 22, often written 22/4.', 'en', result)).toEqual([])
+    expect(westMonthPairs('Personal Year 22/4 rewards patience.', 'en', result)).toEqual([])
+    // 月份配对：四月个人月是 8；标题行不查（由结构检查逐字核对）
+    const april = result.months[3]
+    expect(westMonthPairs(`${april?.month} (Personal Month 8) is open.`, 'en', result)).toEqual([])
+    expect(westMonthPairs(`${april?.month} (Personal Month 5) is open.`, 'en', result)).toEqual([
+      { kind: 'personal-month', text: `${april?.month} (Personal Month 5)`, found: 5, expected: 8 },
+    ])
+    expect(westMonthPairs(`### ${april?.month} (Personal Month 5)`, 'en', result)).toEqual([])
+  })
+
+  it('解锁卡示例段落按报告年数据生成，不写死年份与数据', () => {
+    for (const locale of ['en', 'es'] as const) {
+      const text = annualWestSample(locale)
+      const { result } = recomputeAnnualWest(ANNUAL_WEST_SAMPLE_INPUT, NOW, locale)
+      expect(text).toContain(String(result.reportYear))
+      expect(text).toContain(` ${result.personalYear.value}`)
+      for (const w of result.mercuryRetrogrades) {
+        expect(text).toContain(w.from)
+        expect(text).toContain(w.to)
+      }
+      // 年份只出现虚构生日 1990 与报告年
+      expect(new Set(text.match(/\b\d{4}\b/g))).toEqual(
+        new Set(['1990', String(ANNUAL_REPORT_YEAR)]),
+      )
+      expect(checkCompliance(text, locale).violations).toEqual([])
+    }
+    // 源码不写死报告年：样例段落与生成函数里没有四位数年份字面量（虚构生日 1990 除外）
+    const source = readFileSync(join(__dirname, 'samples.ts'), 'utf8')
+    const west = source.slice(source.indexOf("'annual-west': {"))
+    expect(west.match(/\b20\d{2}\b/g)).toBeNull()
   })
 
   it('生成后兜底按报告年与生日核对个人年数', () => {

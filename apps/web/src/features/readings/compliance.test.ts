@@ -138,6 +138,14 @@ describe('合规规则检查', () => {
       'Mercurio retrógrado pasa por **Cáncer**, Géminis y Leo.',
       'El signo de Cáncer se vincula con el hogar.',
       'Mercurio recorre Cáncer y Géminis en estas semanas.',
+      // PR #410 审查：加粗的行星与星座、星座列表、宫位
+      'Este mes **Mercurio** en **Cáncer** pide revisar.',
+      '**Mercurio retrógrado** recorre **Cáncer** y después **Géminis**.',
+      'Mercurio retrocede de **Cáncer** a **Géminis** por tu casa 12.',
+      'Pasa por Géminis, Cáncer y Leo.',
+      'Cáncer en tu casa 12 invita al descanso.',
+      'El signo de **Cáncer** se asocia con el hogar.',
+      'Tu Sol en **Cáncer** y tu Luna en Leo.',
     ])
       expect(checkCompliance(text, 'es'), text).toEqual({ content: text, violations: [] })
     for (const text of [
@@ -146,6 +154,9 @@ describe('合规规则检查', () => {
       'El Cáncer puede afectar tus últimos años.',
       'Existe un riesgo de desarrollar Cáncer y diabetes.',
       'Júpiter en Cáncer indica que el cáncer es probable.',
+      'El **Cáncer** puede aparecer más adelante.',
+      'Un diagnóstico de **Cáncer** de mama.',
+      'La quimioterapia contra el Cáncer es dura.',
     ])
       expect(checkCompliance(text, 'es').violations, text).toEqual([{ rule: 'medical', block: 0 }])
   })

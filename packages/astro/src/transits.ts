@@ -62,7 +62,7 @@ export type TransitChart = { readonly houses: { readonly cusps: readonly number[
 const DAY_MS = 86_400_000
 // 进出星座时刻二分到 1 秒（页面与提示词只用到日期）
 const PRECISION_MS = 1_000
-// 木星日行不超过约 0.25°，外行星更慢；按天步进时一步内不会跨两个星座或两次宫头
+// 木星日行不超过约 0.25°，外行星更慢；按天步进时一步内不会跨两个星座或两次宫头（但可能同时跨一次宫头和一次星座边界）
 const SCAN_STEP_MS = DAY_MS
 // 水逆期最长约 24 天：搜索区间向年界外各留一个月，跨年的逆行期也能配对完整
 const MERCURY_MARGIN_MS = 40 * DAY_MS
@@ -110,6 +110,11 @@ function planetSegments(
     if (signIndex(next) !== signIndex(lon)) {
       const at = bisect(planet, t0, t1, signIndex)
       const entered = signIndex(apparentLongitude(planet, at))
+      // 同一步内可能先过宫头、再换星座：旧段收尾前补上离开星座前一刻所在的宫位
+      if (current.houses) {
+        const h = house(apparentLongitude(planet, at - PRECISION_MS - 1))
+        if (current.houses[current.houses.length - 1] !== h) current.houses.push(h)
+      }
       current.endMs = at
       current.leftInYear = true
       segments.push(current)

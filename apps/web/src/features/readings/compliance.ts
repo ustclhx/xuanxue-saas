@@ -118,26 +118,44 @@ const ES_INVESTMENT: readonly RegExp[] = [
 
 /**
  * 西语星座 Cáncer（annual-report-2027 第二批：2027 年水逆经过巨蟹座，年运报告必然写到）：与英语同理，
- * 只放行明确处在星座语境的大写 Cáncer——前面是「signo(s) de」或「<行星> en」（中间可夹同一串星座名），
- * 或后面紧接「y / ,」与另一个星座名；小写 cáncer 与其他语境照常算病名。
+ * 只放行明确处在星座语境的大写 Cáncer（星座名、行星名可加粗或斜体）：
+ * - 前面是「signo(s) de」，或「<行星> [retrógrado] [动词] en / a / por / hacia」（中间可夹同一串星座名）；
+ * - 前后紧邻另一个星座名（「Cáncer y Géminis」「Géminis, Cáncer」）；
+ * - 后面紧接「en tu casa N」；
+ * - 单独加粗的 **Cáncer**（前面不是冠词「el / un / del」）。
+ * 小写 cáncer 与其他语境（「el Cáncer」「Cáncer de pulmón」「riesgo de … Cáncer」）照常算病名。
  */
 const ES_SIGN_NAMES =
   'Aries|Tauro|Géminis|Cáncer|Leo|Virgo|Libra|Escorpio|Sagitario|Capricornio|Acuario|Piscis'
+const ES_OTHER_SIGNS =
+  'Aries|Tauro|Géminis|Leo|Virgo|Libra|Escorpio|Sagitario|Capricornio|Acuario|Piscis'
 const ES_POINTS =
   'Sol|Luna|Mercurio|Venus|Marte|Júpiter|Saturno|Urano|Neptuno|Plutón|[Aa]scendente|Medio Cielo'
+const ES_MOTION =
+  'está|sigue|entra|vuelve|pasa|regresa|retrocede|recorre|transita|atraviesa|avanza|se mueve|se encuentra|permanece'
+const ES_LIST_SEP = '[*_]*(?:\\s*,\\s*|\\s+y\\s+(?:luego\\s+)?|\\s+(?:y\\s+)?después\\s+)[*_]*'
 const ES_ASTROLOGY_BEFORE_CANCER = new RegExp(
-  `(?:\\bsignos?(?:\\s+de)?|\\b(?:${ES_POINTS})(?:\\s+retrógrado)?(?:\\s+(?:está|sigue|entra|vuelve|pasa))?\\s+(?:a\\s+|en\\s+|por\\s+))\\s*[*_]*(?:(?:${ES_SIGN_NAMES})[*_]*(?:\\s*,\\s*|\\s+y\\s+)[*_]*)*$`,
+  `(?:\\bsignos?(?:\\s+de)?|\\b(?:${ES_POINTS})[*_]*(?:\\s+retrógrado)?(?:\\s+(?:${ES_MOTION}))?(?:\\s+(?:a|en|por|hacia|de vuelta a))?)\\s+[*_]*(?:(?:${ES_SIGN_NAMES})${ES_LIST_SEP})*$`,
 )
+const ES_SIGN_BEFORE_CANCER = new RegExp(`\\b(?:${ES_OTHER_SIGNS})${ES_LIST_SEP}$`)
 const ES_ASTROLOGY_AFTER_CANCER = new RegExp(
-  `^[*_]*(?:\\s*,\\s*|\\s+y\\s+)[*_]*(?:${ES_SIGN_NAMES})\\b`,
+  `^${ES_LIST_SEP}(?:${ES_OTHER_SIGNS})\\b|^[*_]*,?\\s+en\\s+(?:tu|la)\\s+casa\\s+\\d{1,2}\\b`,
 )
 const ES_MEDICAL_CANCER = {
   test(text: string) {
-    for (const match of text.matchAll(/\bc[aá]ncer(?:es|oso|osa)?\b/giu)) {
+    for (const match of text.matchAll(/\bcáncer\b/gi)) {
       if (match[0] !== 'Cáncer') return true
-      const before = text.slice(0, match.index)
-      const after = text.slice(match.index + match[0].length)
-      if (ES_ASTROLOGY_BEFORE_CANCER.test(before) || ES_ASTROLOGY_AFTER_CANCER.test(after)) continue
+      const index = match.index ?? 0
+      const before = text.slice(0, index)
+      const after = text.slice(index + match[0].length)
+      const bold = /\*\*$/.test(before) && after.startsWith('**')
+      if (
+        ES_ASTROLOGY_BEFORE_CANCER.test(before) ||
+        ES_SIGN_BEFORE_CANCER.test(before) ||
+        ES_ASTROLOGY_AFTER_CANCER.test(after) ||
+        (bold && !/\b(?:el|un|del)\s+\*\*$/i.test(before))
+      )
+        continue
       return true
     }
     return false

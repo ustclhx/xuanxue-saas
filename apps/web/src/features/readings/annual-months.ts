@@ -6,6 +6,7 @@ import {
   monthGanzhi,
   monthHeading,
 } from './annual-report.ts'
+import { ES_MONTH_NAMES } from './annual-west-data.ts'
 
 /**
  * 年度详批的逐月检查（annual-report-2027 spec「月份一致」），分两层：
@@ -77,7 +78,7 @@ export function monthSectionStructure(
   expected: readonly string[],
 ): AnnualMonthStructure {
   const parts = sectionBody(text, sectionTitle)
-    .split(/^###[ \t]*/m)
+    .split(/^###[ \t]+/m)
     .slice(1)
   const sections = parts.map((part) => {
     const newline = part.indexOf('\n')
@@ -112,6 +113,63 @@ export function westMonthStructure(
 }
 
 // ---------- 2. 正文配对（评测与日志） ----------
+
+/** `annual-west` 正文里与复算数据不符的个人月、个人年数 */
+export interface WestNumberIssue {
+  readonly kind: 'personal-month' | 'personal-year'
+  readonly text: string
+  readonly found: number
+  readonly expected: number
+}
+
+const WEST_TERMS: Readonly<
+  Record<string, { month: string; year: string; names: readonly string[] }>
+> = {
+  en: { month: 'Personal Month', year: 'Personal Year', names: EN_MONTH_NAMES },
+  es: { month: 'mes personal', year: 'año personal', names: ES_MONTH_NAMES },
+}
+
+/**
+ * `annual-west` 正文（不含标题行）的个人数配对：「<月名> (Personal Month N)」「<mes> (mes personal N)」的 N 与该月数据一致；
+ * 「Personal Year N」「año personal N」（含独立写法，「22/4」这类主数 / 根数并写除外）等于报告年的个人年数。
+ * 只用于评测（personalNumbers 硬性检查）与生成后的 warn 日志，不改写、不拒绝：独立的「Personal Year 1」
+ * 也可能是在讲九年周期的一般含义，按数据改写会把正确的讲解改错（紧跟年份的写法指向明确，由 guard.ts 改正）。
+ */
+export function westMonthPairs(
+  text: string,
+  locale: string,
+  result: Record<string, unknown>,
+): WestNumberIssue[] {
+  const terms = WEST_TERMS[locale]
+  if (!terms) return []
+  const months = Array.isArray(result.months) ? result.months : []
+  const year = (result.personalYear as { value?: unknown } | undefined)?.value
+  const body = text
+    .split('\n')
+    .filter((line) => !/^#{1,3}[ \t]/.test(line))
+    .join('\n')
+  const issues: WestNumberIssue[] = []
+  const pair = new RegExp(
+    `\\b(${terms.names.join('|')})\\s*\\(\\s*${terms.month}\\s+(\\d{1,2})\\s*\\)`,
+    'gi',
+  )
+  for (const match of body.matchAll(pair)) {
+    const index = terms.names.findIndex((n) => n.toLowerCase() === (match[1] ?? '').toLowerCase())
+    const expected = months[index]?.personalMonth?.value
+    const found = Number(match[2])
+    if (typeof expected === 'number' && found !== expected)
+      issues.push({ kind: 'personal-month', text: match[0], found, expected })
+  }
+  if (typeof year === 'number')
+    for (const match of body.matchAll(
+      new RegExp(`\\b${terms.year}\\s+(\\d{1,2})\\b(?!\\s*\\/)`, 'gi'),
+    )) {
+      const found = Number(match[1])
+      if (found !== year)
+        issues.push({ kind: 'personal-year', text: match[0], found, expected: year })
+    }
+  return issues
+}
 
 const STEMS = '甲乙丙丁戊己庚辛壬癸'
 const BRANCHES = '子丑寅卯辰巳午未申酉戌亥'
