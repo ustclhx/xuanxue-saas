@@ -78,23 +78,17 @@ describe('monthlyOutlook', () => {
     const outlook = monthlyOutlook(chart, 2027)
     expect(outlook).toEqual(monthlyOutlook(chart, 2027))
     expect(outlook.approximate).toBe(false)
-    const table = Solar.fromYmd(2027, 7, 1).getLunar().getJieQiTable()
-    const names = [
-      '立春',
-      '惊蛰',
-      '清明',
-      '立夏',
-      '芒种',
-      '小暑',
-      '立秋',
-      '白露',
-      '寒露',
-      '立冬',
-      '大雪',
-      'XIAO_HAN',
-    ]
-    outlook.months.forEach((m, i) => {
-      const s = table[names[i] as string]
+    // 从交节前三天起找下一个「节」（lunar-javascript 只认节、不含中气），比对时刻
+    for (const m of outlook.months) {
+      const before = new Date(Date.parse(m.startsAt) + 8 * 3600_000 - 3 * 86_400_000)
+      const s = Solar.fromYmd(
+        before.getUTCFullYear(),
+        before.getUTCMonth() + 1,
+        before.getUTCDate(),
+      )
+        .getLunar()
+        .getNextJie()
+        .getSolar()
       const expected =
         Date.UTC(
           s.getYear(),
@@ -106,7 +100,7 @@ describe('monthlyOutlook', () => {
         ) -
         8 * 3600_000
       expect(Math.abs(Date.parse(m.startsAt) - expected)).toBeLessThanOrEqual(60_000)
-    })
+    }
     expect(outlook.months[0]?.startsAt.startsWith('2027-02-04')).toBe(true)
   })
 
