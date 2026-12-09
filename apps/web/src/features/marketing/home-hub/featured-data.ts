@@ -109,6 +109,15 @@ export interface HubFeatured {
   readonly hub: { readonly href: string; readonly label: string } | null
 }
 
+/**
+ * 某年干支的字形（「丁未」，东方站季节位与色带的装饰大字）：构建时由排盘引擎算好注入的常量
+ * （scripts/annual-months.ts 的 resolveAnnualYearMark），没有该年数据时为 null。
+ */
+export function yearMark(year: number): string | null {
+  const data = typeof __ANNUAL_YEAR_MARK__ === 'undefined' ? undefined : __ANNUAL_YEAR_MARK__
+  return data?.year === year ? data.mark : null
+}
+
 function hubSeason(season: FeaturedSeason, site: SiteId, locale: string): HubSeason | null {
   const [first, ...rest] = season.links
   if (!first) return null
@@ -132,7 +141,7 @@ function hubSeason(season: FeaturedSeason, site: SiteId, locale: string): HubSea
   return {
     kind: 'year',
     badge: season.badge,
-    mark: season.mark ?? null,
+    mark: site === 'east' ? yearMark(season.year) : null,
     title: site === 'east' ? m.tools_hub_season_east_title() : title,
     summary:
       site === 'east' ? m.tools_hub_season_east_summary() : m.tools_hub_season_west_summary(),
@@ -141,11 +150,11 @@ function hubSeason(season: FeaturedSeason, site: SiteId, locale: string): HubSea
   }
 }
 
-function hubAnnual(annual: FeaturedAnnual, locale: string): HubAnnual {
+function hubAnnual(annual: FeaturedAnnual, site: SiteId, locale: string): HubAnnual {
   const link = (tool: DirectoryEntry) => ({ id: tool.id, href: toolHref(tool.path, locale) })
   return {
     year: annual.year,
-    mark: annual.mark ?? null,
+    mark: site === 'east' ? yearMark(annual.year) : null,
     report: link(annual.report),
     links: annual.links.map(link),
   }
@@ -170,7 +179,7 @@ export function hubFeatured(
     : undefined
   return {
     main: selection.main && hubTool(selection.main, site, locale),
-    annual: selection.annual && hubAnnual(selection.annual, locale),
+    annual: selection.annual && hubAnnual(selection.annual, site, locale),
     season: selection.season && hubSeason(selection.season, site, locale),
     secondary: selection.secondary.map((tool) => hubTool(tool, site, locale)),
     pinned: selection.pinned.map((tool) => ({

@@ -28,8 +28,8 @@ export function resolveAnnualMonths(buildDate: string) {
 }
 
 /**
- * 目标年份的年干支字形（「丁未」），由 vite.config.ts 单独注入（`__ANNUAL_YEAR_MARK__`，featured.ts 读取）：
- * 季节位与色带的大字用它；featured.ts 进全站页头，只带这两个字。
+ * 目标年份的年干支字形（「丁未」），由 vite.config.ts 注入（`__ANNUAL_YEAR_MARK__`，
+ * home-hub/featured-data.ts 读取）：季节位与色带的大字用它。
  */
 export function resolveAnnualYearMark(buildDate: string) {
   const { year, pillar } = resolveAnnualMonths(buildDate)

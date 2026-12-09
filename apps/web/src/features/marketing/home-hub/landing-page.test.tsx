@@ -27,6 +27,7 @@ import {
   selectFeatured,
   YEARLY_TOOL_ID,
 } from './featured.ts'
+import { yearMark } from './featured-data.ts'
 import { LandingPage } from './landing-page.tsx'
 import {
   HUB_SAMPLE_KIND,
@@ -752,19 +753,17 @@ describe('年度色带', () => {
         config(reports),
       ).annual
     expect(select({ 2027: YEARLY_TOOL_ID })).toBeNull()
-    expect(select({ 2027: YEARLY_TOOL_ID, 2028: YEARLY_TOOL_ID })).toMatchObject({
-      year: 2028,
-      mark: '戊申',
-    })
+    expect(select({ 2027: YEARLY_TOOL_ID, 2028: YEARLY_TOOL_ID })).toMatchObject({ year: 2028 })
+    expect(yearMark(2028)).toBe('戊申')
     stubBuildData(IN_SEASON)
   })
 
   it('年干支由年份算出，不手填：2027 年得丁未；没有该年的构建数据时不显示大字', () => {
     expect(resolveAnnualYearMark('2026-12-01')).toEqual({ year: 2027, mark: '丁未' })
     language.locale = 'zh-Hant'
-    expect(selectFeatured('east', 'zh-Hant', TOOL_ROUTES, IN_SEASON).annual?.mark).toBe('丁未')
+    expect(hubFeatured('east', 'zh-Hant', TOOL_ROUTES, IN_SEASON).annual?.mark).toBe('丁未')
     stubBuildData(null)
-    expect(selectFeatured('east', 'zh-Hant', TOOL_ROUTES, IN_SEASON).annual?.mark).toBeUndefined()
+    expect(hubFeatured('east', 'zh-Hant', TOOL_ROUTES, IN_SEASON).annual?.mark).toBeNull()
     stubBuildData(IN_SEASON)
   })
 

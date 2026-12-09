@@ -26,8 +26,6 @@ export interface SeasonWindow {
   readonly year: number
   /** 季节位左上角的小标 */
   readonly badge: string
-  /** 是否显示装饰用的大字（该年干支，由构建时的排盘数据给出），对读屏隐藏 */
-  readonly yearMark?: boolean
   /** 季节位的链接：有页面的第一个为按钮，其后（最多 SEASON_LINK_LIMIT 个）为文字链接 */
   readonly links: readonly string[]
   /** 个别语言的链接顺序 */
@@ -99,19 +97,10 @@ function yearWindow(year: number) {
 
 /**
  * 当季年份。换年时在这里加一个年份，并在各站 `annual.reports` 登记该年的年度报告页（没登记就不显示色带）；
- * 年干支、色带小标里的立春日期与十二个月都按年份在构建时由排盘引擎算出（scripts/annual-months.ts），不用手填。
+ * 年干支（季节位与色带的大字，featured-data.ts 的 yearMark）、色带小标里的立春日期与十二个月都按年份在构建时由排盘引擎算出
+ * （scripts/annual-months.ts），不用手填。本文件进全站页头，只管选择，不带这些数据。
  */
 const SEASON_YEARS: readonly number[] = [2027]
-
-/**
- * 某年干支的字形（「丁未」）：构建时由排盘引擎算好注入的常量（scripts/annual-months.ts 的 resolveAnnualYearMark），
- * 没有该年数据时为 undefined。本文件进全站页头，所以单独注入这两个字，不引用字形表与色带的整份历法数据。
- */
-function yearMark(year: number): string | undefined {
-  return typeof __ANNUAL_YEAR_MARK__ !== 'undefined' && __ANNUAL_YEAR_MARK__.year === year
-    ? __ANNUAL_YEAR_MARK__.mark
-    : undefined
-}
 
 /**
  * 精选配置（design 决策 5 的表）。东方站：主卡八字排盘 / 만세력 / 四柱推命 / BaZi Calculator；
@@ -137,7 +126,6 @@ export const FEATURED: Readonly<Record<SiteId, FeaturedConfig>> = {
     },
     seasonal: SEASON_YEARS.map((year) => ({
       ...yearWindow(year),
-      yearMark: true,
       links: [YEARLY_TOOL_ID, yearlyHubId(year)],
       linksByLocale: {
         // 韩语季节位按钮为토정비결，文字链接为신년 사주与 2027년 띠（与其他语言一样链接年度生肖枢纽）
@@ -179,15 +167,14 @@ export type FeaturedSeason =
   | {
       readonly kind: 'year'
       readonly badge: string
-      readonly mark: string | undefined
+      /** 当季年份（东方站季节位的装饰大字按它取该年干支） */
+      readonly year: number
       readonly links: readonly DirectoryEntry[]
     }
   | { readonly kind: 'daily'; readonly links: readonly [DirectoryEntry] }
 
 export interface FeaturedAnnual {
   readonly year: number
-  /** 该年干支（东方站色带的大字）；西方站没有 */
-  readonly mark: string | undefined
   /** 按钮：个人年度报告页 */
   readonly report: DirectoryEntry
   /** 文字链接 */
@@ -227,7 +214,6 @@ export function selectFeatured(
 
   const main = pick(config.main)[0] ?? null
   const window = config.seasonal.find((entry) => entry.from <= today && today <= entry.until)
-  const mark = window?.yearMark ? yearMark(window.year) : undefined
   const annual = selectAnnual()
   const yearLinks =
     window && !(annual && config.annual?.seasonYields)
@@ -238,7 +224,7 @@ export function selectFeatured(
   const daily = pick(config.offSeason)[0]
   const season: FeaturedSeason | null =
     window && yearLinks.length > 0
-      ? { kind: 'year', badge: window.badge, mark, links: yearLinks }
+      ? { kind: 'year', badge: window.badge, year: window.year, links: yearLinks }
       : daily
         ? { kind: 'daily', links: [daily] }
         : null
@@ -262,7 +248,6 @@ export function selectFeatured(
     const links = (config.annual.linksByLocale?.[locale] ?? config.annual.links)(window.year)
     return {
       year: window.year,
-      mark,
       report,
       links: pick(links).slice(0, ANNUAL_LINK_LIMIT),
     }
