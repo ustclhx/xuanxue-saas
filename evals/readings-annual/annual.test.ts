@@ -14,7 +14,13 @@ import {
   sentenceCount,
   tenchusatsuMonthIssues,
 } from './checks.ts'
-import { CANDIDATE_VERSION, realVersion, renderReading, resolveReading } from './prompts.ts'
+import {
+  CANDIDATE_VERSION,
+  realVersion,
+  renderReading,
+  resolveReading,
+  V1_VERSION,
+} from './prompts.ts'
 import suite from './suite.ts'
 
 // readings-annual 套件的离线单测（annual-report-2027 2.2）：`pnpm test:evals`，不发起模型调用
@@ -137,16 +143,17 @@ describe('样本与提示词', () => {
     assert.equal('ziwei' in (samples[0]?.input.data ?? {}), true)
   })
 
-  it('样本 data 与服务端复算一致（复核用）', () => {
+  it('样本 data 与服务端复算一致（复核用，v1 数据档）', () => {
     for (const s of samples) {
-      const { recomputed } = resolveReading(CANDIDATE_VERSION, s.input)
+      const { recomputed } = resolveReading(V1_VERSION, s.input)
       assert.deepEqual(recomputed.result, s.input.data, s.id)
     }
   })
 
   it('消息与线上 readingMessages 相同；未知版本报错', () => {
     const s = sample('annual-hant-01')
-    assert.equal(realVersion(CANDIDATE_VERSION, s.input), 'annual-east.v1')
+    assert.equal(realVersion(CANDIDATE_VERSION, s.input), 'annual-east.v2')
+    assert.equal(realVersion(V1_VERSION, s.input), 'annual-east.v1')
     assert.throws(() => realVersion('readings-annual@v0', s.input))
     const { definition, recomputed } = resolveReading(CANDIDATE_VERSION, s.input)
     const [system, user] = readingMessages(definition, recomputed)
@@ -349,5 +356,45 @@ describe('检查', () => {
       ),
     )
     assert.ok(failedErrors(en).some((f) => f.startsWith('script')))
+  })
+})
+
+describe('r2 复核汇总的检查（annual-text.ts）', () => {
+  const outcome = async (id: string, output: string, check: string) =>
+    (await runAll(id, output)).find((c) => c.id === check)
+
+  it('candidateWord 与 en mainHiddenStem 为 error，命中即失败；合格写法通过', async () => {
+    const en = goodReport('annual-en-01')
+    assert.equal((await outcome('annual-en-01', en, 'candidateWord'))?.pass, true)
+    assert.equal(
+      (
+        await outcome(
+          'annual-en-01',
+          `${en}\n\nMarch is a smooth-month candidate.`,
+          'candidateWord',
+        )
+      )?.pass,
+      false,
+    )
+    const wrong = `${en}\n\nThe branch Wei 未's main hidden stem Yi 乙 is a Direct Wealth.`
+    const right = `${en}\n\nThe branch Wei 未's main hidden stem Ji 己 is a Direct Resource.`
+    assert.equal((await outcome('annual-en-01', wrong, 'mainHiddenStem'))?.pass, false)
+    assert.equal((await outcome('annual-en-01', right, 'mainHiddenStem'))?.pass, true)
+    assert.ok(
+      failedErrors(await runAll('annual-en-01', wrong)).some((f) =>
+        f.startsWith('mainHiddenStem '),
+      ),
+    )
+  })
+
+  it('elementBalance（zh）与 monthBranchTenGod 为 warn', async () => {
+    const hant = goodReport('annual-hant-01')
+    const balance = await outcome('annual-hant-01', `${hant}\n\n本命土金偏旺。`, 'elementBalance')
+    assert.equal(balance?.severity, 'warn')
+    assert.equal(balance?.pass, false)
+    // 合格报告的逐月小节没写本气十神（只有 filler），warn 报出
+    const tenGod = await outcome('annual-hant-01', hant, 'monthBranchTenGod')
+    assert.equal(tenGod?.severity, 'warn')
+    assert.equal(tenGod?.pass, false)
   })
 })

@@ -24,7 +24,7 @@ export const SAMPLES_APPROVED = true
 export const READING_SAMPLES = {
   'bazi-full': {
     'zh-Hant':
-      '示例命盤四柱為庚午、辛巳、庚辰、辛巳，日主庚金生於巳月。年干庚金比肩，月干與時干兩見辛金劫財，金約佔五行的五成六，綜合判為身強；月令巳火藏丙火七殺，像爐火鍛金，壓力同時也是成形的力量。喜用取水、木、火，原局缺水、缺木，代表表達與財星都需要主動經營，才能把一身硬底子轉成看得見的成果。',
+      '範例命盤四柱為庚午、辛巳、庚辰、辛巳，日主庚金生於巳月。年干庚金比肩，月干與時干兩見辛金劫財，金約佔五行的五成六，綜合判為身強；月令巳火藏丙火七殺，像爐火鍛金，壓力同時也是成形的力量。喜用取水、木、火，原局缺水、缺木，代表表達與財星都需要主動經營，才能把一身硬底子轉成看得見的成果。',
     'zh-Hans':
       '示例命盘四柱为庚午、辛巳、庚辰、辛巳，日主庚金生于巳月。年干庚金比肩，月干与时干两见辛金劫财，金约占五行的五成六，综合判为身强；月令巳火藏丙火七杀，像炉火锻金，压力同时也是成形的力量。喜用取水、木、火，原局缺水、缺木，代表表达与财星都需要主动经营，才能把一身硬底子转成看得见的成果。',
     // 东方站英文（add-locales-eu-ja 5b.3）：同一张虚构命盘；水 1.2%、木 3.5%，按提示词规则写「scarce」而非「missing」
@@ -35,7 +35,7 @@ export const READING_SAMPLES = {
   },
   'ziwei-full': {
     'zh-Hant':
-      '示例命盤命宮在子，破軍居廟坐命；身宮落在戌位夫妻宮，武曲居廟並化權，五行局為火六局。破軍重開創，不甘於舊有格局；武曲化權把這股衝勁導向務實與擔當，一破一立，形成先拆解、再重建的做事節奏。年干庚引太陽化祿入兄弟宮、天同化忌入子女宮，提示同輩人脈是可借的資源，對晚輩與創作的投入則宜拿捏分寸。',
+      '範例命盤命宮在子，破軍居廟坐命；身宮落在戌位夫妻宮，武曲居廟並化權，五行局為火六局。破軍重開創，不甘於舊有格局；武曲化權把這股衝勁導向務實與擔當，一破一立，形成先拆解、再重建的做事節奏。年干庚引太陽化祿入兄弟宮、天同化忌入子女宮，提示同輩人脈是可借的資源，對晚輩與創作的投入則宜拿捏分寸。',
     'zh-Hans':
       '示例命盘命宫在子，破军居庙坐命；身宫落在戌位夫妻宫，武曲居庙并化权，五行局为火六局。破军重开创，不甘于旧有格局；武曲化权把这股冲劲导向务实与担当，一破一立，形成先拆解、再重建的做事节奏。年干庚引太阳化禄入兄弟宫、天同化忌入子女宫，提示同辈人脉是可借的资源，对晚辈与创作的投入则宜拿捏分寸。',
     en: 'In this sample chart the Life Palace sits in Zi 子 with a brilliant Po Jun, and the Body Palace falls in the Spouse Palace, where a brilliant Wu Qu carries Hua Quan; the chart belongs to the Fire 6 bureau. Po Jun clears old patterns, while Wu Qu turns that drive into practical responsibility. The Geng year stem places Hua Lu on Tai Yang in the Siblings Palace and Hua Ji on Tian Tong in the Children Palace: peers are a resource, and creative projects call for measured effort.',
@@ -50,7 +50,7 @@ export const READING_SAMPLES = {
   'tarot-spread': {
     en: 'This sample three-card spread asks about career direction. The Hermit upright sits in the Past, the Eight of Pentacles upright in the Present, and the Ace of Wands upright in the Future. Together they trace a clear line: a stretch of inward reflection, then patient practice that refines a craft, and finally a fresh spark of initiative. The Future card is a direction to consider, not a forecast; it suggests that a new idea deserves a real first step once the groundwork feels solid.',
     'zh-Hant':
-      '示例牌陣以「職涯方向」為題：過去位置是隱者正位，現在是錢幣八正位，未來是權杖王牌正位。三張牌串起一條清楚的線：先有一段向內沉澱、釐清自己要什麼的時期，接著以練習與勤勉把手上的技藝磨細；權杖王牌落在「可思考的方向」，提醒新的靈感值得認真跨出第一步，而不是一個保證的結果。',
+      '範例牌陣以「職涯方向」為題：過去位置是隱者正位，現在是錢幣八正位，未來是權杖王牌正位。三張牌串起一條清楚的線：先有一段向內沉澱、釐清自己要什麼的時期，接著以練習與勤勉把手上的技藝磨細；權杖王牌落在「可思考的方向」，提醒新的靈感值得認真跨出第一步，而不是一個保證的結果。',
     'zh-Hans':
       '示例牌阵以“职涯方向”为题：过去位置是隐者正位，现在是钱币八正位，未来是权杖王牌正位。三张牌串起一条清楚的线：先有一段向内沉淀、厘清自己要什么的时期，接着以练习与勤勉把手上的技艺磨细；权杖王牌落在“可思考的方向”，提醒新的灵感值得认真迈出第一步，而不是一个保证的结果。',
     ko: '예시 스프레드의 질문은 진로 방향입니다. 과거에 은둔자, 현재에 펜타클 8, 미래에 완드 에이스가 모두 정방향으로 놓였습니다. 세 장을 이어 보면 먼저 안으로 물러나 원하는 바를 정리한 시기가 있었고, 지금은 연습과 성실함으로 기술을 다듬는 단계입니다. 완드 에이스는 예측이 아닌 생각해 볼 방향으로, 새 영감에 첫걸음을 내디뎌 볼 만하다는 신호입니다.',
@@ -65,7 +65,7 @@ export const READING_SAMPLES = {
   // （catalog.ts recomputeAnnualEast）；完整示例报告另见 annual-samples/（design 决策 3）
   'annual-east': {
     'zh-Hant':
-      '示例命盤日主庚金、身強，喜用水、木、火。2027 丁未年天干丁火是正官、屬喜用，地支本氣己土是正印，又交入乙酉大運，主題是在責任中站穩位置。紫微流年命宮落在本命疾厄宮，主星天梁。逐月來看，6月（丙午月）干支皆屬喜用，適合推進；10月（庚戌月）與日支相沖，宜放慢腳步、多核對細節。',
+      '範例命盤日主庚金、身強，喜用水、木、火。2027 丁未年天干丁火是正官、屬喜用，地支本氣己土是正印，又交入乙酉大運，主題是在責任中站穩位置。紫微流年命宮落在本命疾厄宮，主星天梁。逐月來看，6月（丙午月）干支皆屬喜用，適合推進；10月（庚戌月）與日支相沖，宜放慢腳步、多核對細節。',
     'zh-Hans':
       '示例命盘日主庚金、身强，喜用水、木、火。2027 丁未年天干丁火是正官、属喜用，地支本气己土是正印，又交入乙酉大运，主题是在责任中站稳位置。紫微流年命宫落在本命疾厄宫，主星天梁。逐月来看，6月（丙午月）干支皆属喜用，适合推进；10月（庚戌月）与日支相冲，宜放慢脚步、多核对细节。',
     en: 'In this sample chart a strong Geng 庚 (Yang Metal) Day Master favors Water, Wood and Fire. In 2027, the Ding Wei 丁未 year, the year stem is a favorable Direct Officer and the Yi You Luck Pillar begins: a year about finding your footing within new responsibilities. The Zi Wei annual Life Palace falls in the Health Palace with Tian Liang. June (Bing Wu) is a good month to push ahead; October (Geng Xu) clashes with the day branch, so slow down and double-check details.',
