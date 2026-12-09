@@ -6,7 +6,6 @@
 import { defineCollection, defineConfig, type Meta } from '@content-collections/core'
 import { compileMDX } from '@content-collections/mdx'
 import { CARDS } from '@xuanxue/tarot'
-import { textGlyphs } from '@xuanxue/ui/text-glyph'
 import * as React from 'react'
 import * as jsxRuntime from 'react/jsx-runtime'
 import * as ReactDOM from 'react-dom'
@@ -31,28 +30,26 @@ function localeAndSlug(meta: Meta): { locale: string; slug: string } {
 
 type CompileContext = Parameters<typeof compileMDX>[0]
 
-/** MDX → 静态 HTML（构建期在 Node 中执行）；正文里的星座符号补上文字样式选择符，不画成彩色表情 */
+/** MDX → 静态 HTML（构建期在 Node 中执行） */
 async function renderMdx(context: CompileContext, document: { _meta: Meta; content: string }) {
   const code = await compileMDX(context, document, { remarkPlugins: [remarkGfm] })
   const scope = { React, ReactDOM, _jsx_runtime: jsxRuntime }
   const Component = new Function(...Object.keys(scope), code)(...Object.values(scope)).default
-  return textGlyphs(
-    renderToStaticMarkup(
-      React.createElement(Component, {
-        components: {
-          // 保留原生表格语义；宽表只在自身容器内滚动，并允许键盘聚焦滚动。
-          table: ({ children, ...props }: React.ComponentProps<'table'>) =>
-            React.createElement(
-              'div',
-              { className: 'rich-table-scroll', tabIndex: 0, role: 'group' },
-              React.createElement('table', props, children),
-            ),
-          // 代码块（如数字学算例）在窄屏横向滚动：同样允许键盘聚焦后滚动（axe scrollable-region-focusable）
-          pre: (props: React.ComponentProps<'pre'>) =>
-            React.createElement('pre', { ...props, tabIndex: 0 }),
-        },
-      }),
-    ),
+  return renderToStaticMarkup(
+    React.createElement(Component, {
+      components: {
+        // 保留原生表格语义；宽表只在自身容器内滚动，并允许键盘聚焦滚动。
+        table: ({ children, ...props }: React.ComponentProps<'table'>) =>
+          React.createElement(
+            'div',
+            { className: 'rich-table-scroll', tabIndex: 0, role: 'group' },
+            React.createElement('table', props, children),
+          ),
+        // 代码块（如数字学算例）在窄屏横向滚动：同样允许键盘聚焦后滚动（axe scrollable-region-focusable）
+        pre: (props: React.ComponentProps<'pre'>) =>
+          React.createElement('pre', { ...props, tabIndex: 0 }),
+      },
+    }),
   )
 }
 

@@ -1,4 +1,3 @@
-import { textGlyphs } from '@xuanxue/ui/text-glyph'
 import { Fragment, type ReactNode } from 'react'
 
 /**
@@ -21,7 +20,6 @@ const QUOTE = /^>[ \t]?(.*)$/
 const RULE = /^[ \t]*(?:-{3,}|\*{3,}|_{3,})[ \t]*$/
 
 export function parseMarkdown(markdown: string): MarkdownBlock[] {
-  // 模型输出里的星座符号补上文字样式选择符，与站内线条字形一致
   const blocks: MarkdownBlock[] = []
   let paragraph: string[] = []
   let quote: string[] = []
@@ -34,7 +32,7 @@ export function parseMarkdown(markdown: string): MarkdownBlock[] {
     quote = []
     list = null
   }
-  for (const raw of textGlyphs(markdown).replace(/\r\n?/g, '\n').split('\n')) {
+  for (const raw of markdown.replace(/\r\n?/g, '\n').split('\n')) {
     const line = raw.trimEnd()
     if (!line.trim()) {
       flush()
