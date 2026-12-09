@@ -199,7 +199,8 @@ describe('file access and sharing', () => {
 describe('file cleanup', () => {
   it('removes abandoned uploads and retained deleted-workspace files, preserving fresh pending and active ready files', async () => {
     const now = new Date()
-    const old = await fixture({ status: 'pending', createdAt: new Date(now.getTime() - 3_600_001) })
+    // 截止时间按数据库时钟算：比保留期多留 1 分钟，本地数据库所在虚拟机时钟稍慢时也稳定落在截止之前
+    const old = await fixture({ status: 'pending', createdAt: new Date(now.getTime() - 3_660_000) })
     const fresh = await fixture({ status: 'pending' })
     const ready = await fixture({})
     await db
@@ -222,7 +223,7 @@ describe('file cleanup', () => {
   })
 
   it('keeps the database retry anchor when R2 deletion fails and succeeds on the next run', async () => {
-    const row = await fixture({ status: 'pending', createdAt: new Date(Date.now() - 3_600_001) })
+    const row = await fixture({ status: 'pending', createdAt: new Date(Date.now() - 3_660_000) })
     const fail = { delete: vi.fn().mockRejectedValue(new Error('object delete failed')) }
     expect(await cleanupFiles(db, fail, { workspaceIds: [ws] })).toMatchObject({
       deleted: 0,

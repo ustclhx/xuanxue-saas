@@ -1,7 +1,7 @@
 import { type Database, type Plan, type PlanPrice, plan, planPrice } from '@xuanxue/db'
 import { DEFAULT_FREE_FEATURES } from '@xuanxue/entitlements'
 import { newId } from '@xuanxue/shared'
-import { and, eq, isNull, sql } from 'drizzle-orm'
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { assertMinorAmount, type EnabledCurrency, providerSettlesIn } from './currency.ts'
 import { creditPackId } from './paypal/metadata.ts'
 import { type CatalogPrice, tablePrices } from './price-table.ts'
@@ -335,10 +335,26 @@ export async function seedCatalog(db: Database): Promise<void> {
 export async function activateCreditPackMappings(
   db: Database,
   provider: 'paypal',
+  options: {
+    /**
+     * 仅供测试：只处理给定的积分包。并行运行的测试文件共用一个库，不限范围时会把别的用例造的
+     * 积分包（带 PayPal 价格）一并停用、计入变更条数，并锁住它们直到本用例回滚。生产脚本
+     * （activate-credit-packs）不传，此时查询与未加此选项前逐字相同。
+     * 测试中的调用必须传入（scripts/check-cleanup-scope.mjs 检查）。
+     */
+    planIds?: readonly string[]
+  } = {},
 ): Promise<number> {
+  const { planIds } = options
+  // drizzle 的 and() 忽略 undefined：不传 planIds 时查询文本与参数不变
+  const scope = planIds ? (planIds.length ? inArray(plan.id, [...planIds]) : sql`false`) : undefined
   return db.transaction(async (tx) => {
     let changed = 0
-    const packs = await tx.select().from(plan).where(eq(plan.type, 'credit_pack')).for('update')
+    const packs = await tx
+      .select()
+      .from(plan)
+      .where(and(eq(plan.type, 'credit_pack'), scope))
+      .for('update')
     for (const pack of packs) {
       const example = EXAMPLE_CATALOG.find(
         (entry) => entry.type === 'credit_pack' && entry.key === pack.key,

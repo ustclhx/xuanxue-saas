@@ -8,6 +8,18 @@ import templateConfig from '../../../template.config.ts'
 import { HEARTBEAT_CRON } from '../src/cron/heartbeat.ts'
 import worker from '../src/index.ts'
 
+// 心跳触发器还会重试删号后的凭据清理，定时入口不传范围：各包集成测试并行共用一个库，真跑会处理别的用例的
+// 删号清单。清理照常运行，只处理本文件用例登记的清单。
+const { manifests } = vi.hoisted(() => ({ manifests: [] as string[] }))
+vi.mock('@xuanxue/auth', async (original) => {
+  const actual = await original<typeof import('@xuanxue/auth')>()
+  return {
+    ...actual,
+    retryDeletionCleanup: (...[db, kv, options]: Parameters<typeof actual.retryDeletionCleanup>) =>
+      actual.retryDeletionCleanup(db, kv, { ...options, manifestIds: manifests }),
+  }
+})
+
 const mediaTest = it.runIf(Boolean(templateConfig.plugins.media))
 
 describe('apps/jobs', () => {
@@ -173,6 +185,7 @@ describe('apps/jobs', () => {
 it('heartbeat retries committed deletion invalidation using the shared CACHE binding', async () => {
   const db = createDb(env.HYPERDRIVE)
   const id = crypto.randomUUID()
+  manifests.push(id)
   const key = `revoked-${id}`
   vi.spyOn(console, 'log').mockImplementation(() => {})
   // jobs 没有请求 Host：按清单行记录的站点删除对应命名空间的键，另一站同名键不受影响
@@ -197,6 +210,7 @@ it('heartbeat retries committed deletion invalidation using the shared CACHE bin
 it('心跳里的删号清理遇到缓存连续删除失败：任务照常报错，经事件队列只发一条 cache.failing', async () => {
   const db = createDb(env.HYPERDRIVE)
   const id = crypto.randomUUID()
+  manifests.push(id)
   const keys = Array.from({ length: 5 }, (_, i) => `revoked-${id}-${i}`)
   vi.spyOn(console, 'log').mockImplementation(() => {})
   vi.spyOn(console, 'warn').mockImplementation(() => {})

@@ -4,7 +4,7 @@ import { readLocalEnv } from '@xuanxue/db/worktree-env'
 import { DEFAULT_FREE_FEATURES } from '@xuanxue/entitlements'
 import { and, eq, inArray, ne } from 'drizzle-orm'
 import { afterAll, describe, expect, it, vi } from 'vitest'
-import { activateCreditPackMappings, seedCatalog, syncCatalog } from './catalog.ts'
+import { activateCreditPackMappings, EXAMPLE_CATALOG, seedCatalog, syncCatalog } from './catalog.ts'
 import { creditPackId } from './paypal/metadata.ts'
 import type { PaymentProvider, PlanSyncInput } from './provider.ts'
 
@@ -43,7 +43,14 @@ describe('catalog on isolated PostgreSQL', () => {
       await expect(
         db.transaction(async (tx) => {
           const fixture = tx as unknown as typeof db
-          const packs = await tx.select().from(plan).where(eq(plan.type, 'credit_pack'))
+          // 只看目录播种的积分包：并行用例会在同一个库里造自己的积分包与 PayPal 价格
+          const packs = (await tx.select().from(plan).where(eq(plan.type, 'credit_pack'))).filter(
+            (row) =>
+              EXAMPLE_CATALOG.some(
+                (entry) => entry.type === 'credit_pack' && entry.key === row.key,
+              ),
+          )
+          const planIds = packs.map((pack) => pack.id)
           const single = packs.find((row) => row.key === 'reading_single')
           const five = packs.find((row) => row.key === 'reading_five')
           if (!single || !five) throw new Error('Missing seeded packs')
@@ -59,10 +66,11 @@ describe('catalog on isolated PostgreSQL', () => {
             currency: 'USD',
             active: true,
           })
-          const before = await tx.select().from(planPrice).orderBy(planPrice.id)
-          expect(await activateCreditPackMappings(fixture, 'paypal')).toBe(2)
-          expect(await activateCreditPackMappings(fixture, 'paypal')).toBe(0)
-          const activated = await tx.select().from(planPrice).orderBy(planPrice.id)
+          const own = inArray(planPrice.planId, [...planIds, pro.id])
+          const before = await tx.select().from(planPrice).where(own).orderBy(planPrice.id)
+          expect(await activateCreditPackMappings(fixture, 'paypal', { planIds })).toBe(2)
+          expect(await activateCreditPackMappings(fixture, 'paypal', { planIds })).toBe(0)
+          const activated = await tx.select().from(planPrice).where(own).orderBy(planPrice.id)
           for (const row of activated) {
             if (row.provider === 'paypal' && packs.some((pack) => pack.id === row.planId)) {
               expect(row.providerPriceId).toBe(creditPackId(row.id))
@@ -83,14 +91,14 @@ describe('catalog on isolated PostgreSQL', () => {
             })
             .returning()
           if (!replacement) throw new Error('Missing replacement price')
-          expect(await activateCreditPackMappings(fixture, 'paypal')).toBe(2)
+          expect(await activateCreditPackMappings(fixture, 'paypal', { planIds })).toBe(2)
           expect(
             (await tx.select().from(planPrice).where(eq(planPrice.id, old.id)))[0],
           ).toMatchObject({ active: false, providerPriceId: old.providerPriceId })
           expect(
             (await tx.select().from(planPrice).where(eq(planPrice.id, replacement.id)))[0],
           ).toMatchObject({ active: true, providerPriceId: creditPackId(replacement.id) })
-          expect(await activateCreditPackMappings(fixture, 'paypal')).toBe(0)
+          expect(await activateCreditPackMappings(fixture, 'paypal', { planIds })).toBe(0)
           expect(network).not.toHaveBeenCalled()
           throw rollback
         }),

@@ -345,6 +345,23 @@ test('billing 的 runPendingCompensations、runAnnualGrants 与 runCreditReconci
   )
 })
 
+test('积分包激活按 planIds 检查', () => {
+  assert.deepEqual(
+    inTest(
+      "await activateCreditPackMappings(fixture, 'paypal')",
+      "await activateCreditPackMappings(fixture, 'paypal', { planIds })",
+    ),
+    ['unscoped:1'],
+  )
+  assert.deepEqual(
+    inProduction(
+      "await activateCreditPackMappings(db, 'paypal')",
+      "await activateCreditPackMappings(db, 'paypal', { planIds: [id] })",
+    ),
+    ['production-scope:2'],
+  )
+})
+
 test('仓库当前两个方向都没有问题', () => {
   assert.deepEqual(checkCleanupScope(), [])
 })

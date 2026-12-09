@@ -30,6 +30,7 @@ export const SCOPED_CLEANUPS = [
   { name: 'runAnnualGrants', option: 'workspaceIds' },
   { name: 'runCreditReconciliation', option: 'workspaceIds' },
   { name: 'scanUnrecordedPayPalPayments', option: 'workspaceIds' },
+  { name: 'activateCreditPackMappings', option: 'planIds' },
 ]
 
 const SCAN_DIRS = ['apps', 'packages', 'plugins']
