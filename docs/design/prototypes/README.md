@@ -112,3 +112,4 @@
 - 画布副本在 `warm-refresh/`：各画板 `*.dc.html`、布局索引 `canvas.json`、全部画板共用的样式 `site.css`（四套主题的 token、六个字号角色与组件样式都在这里）、设计系统 token 副本 `ds/xuanxueds/tokens.json`。深色与手机画板通过 `dc-import` 引用对应的浅色桌面画板并传入主题 / 设备参数，对照时读被引用的基础画板与 `site.css`。
 - 设计系统：https://claude.ai/artifact/Vq91QmAGachtxReBdSH5oc ；色彩方向研究（方向 C 的出处）：https://claude.ai/artifact/2BrLjMQvgSp7Hva7cZydky 。取值表见 `openspec/changes/refresh-visual-system-warm/design.md` D14。
 - 未单独出稿、套用上述模式的页面：`/ko/만세력`、`/ko/사주궁합`、紫微斗數、应用区今日面板。第 7、9 组画板（2026-11-19）另引用 `warm-refresh/pages.css`；简体中文画板通过 `.hans` 使用 Noto Sans SC。
+| 首页年度色带与首屏页内跳转（两站，7 种语言，桌面 / 手机，深浅色） | — | 2026-12-09 | 设计师：首页局部入口，不动首屏标题与主按钮，按设计规范 §8.2 由设计师确认；无新颜色、字号与间距档位 | annual-2027-entry/SPEC.md、annual-2027-entry/mock/index.html、annual-2027-entry/png/ | annual-report-2027 |
