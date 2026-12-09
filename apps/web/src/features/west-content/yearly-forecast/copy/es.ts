@@ -4,7 +4,7 @@ export const COPY: YearlyForecastCopy = {
   seo: {
     title: 'Horóscopo 2027: tus predicciones y año personal gratis',
     description:
-      'Predicciones 2027 gratis con tu fecha de nacimiento: tu año personal y el tono de cada mes; con hora y lugar, en qué áreas de tu carta caen los tránsitos clave y Mercurio retrógrado.',
+      'Predicciones 2027 gratis con tu fecha de nacimiento: tu año personal y el tono de cada mes; con hora y lugar, tránsitos clave y Mercurio retrógrado en tu carta.',
   },
   crumb: 'Horóscopo 2027',
   h1: 'Horóscopo 2027: tus predicciones para el año',
