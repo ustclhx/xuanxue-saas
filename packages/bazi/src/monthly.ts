@@ -14,6 +14,7 @@ import {
   type TenGod,
 } from './constants.ts'
 import { yearFortune } from './fortune.ts'
+import { MAX_YEAR, MIN_YEAR } from './input.ts'
 import { hiddenStemsOf, type Qi, tenGodOf } from './pillars.ts'
 
 /**
@@ -61,8 +62,14 @@ const BEIJING_OFFSET_MS = 8 * 3600_000
 
 type MonthFrame = YearMonth & { startsAt: string }
 
+/** 流月年份与排盘输入同一范围（1900–2100）；超出时 tyme4ts 会把年份解释成别的年代，直接拒绝 */
+function assertYear(year: number) {
+  if (!Number.isInteger(year) || year < MIN_YEAR || year > MAX_YEAR)
+    throw new RangeError(`Year must be an integer between ${MIN_YEAR} and ${MAX_YEAR}`)
+}
+
 function monthFrames(year: number): MonthFrame[] {
-  if (!Number.isInteger(year)) throw new RangeError('Invalid year')
+  assertYear(year)
   const lichun = SolarTerm.fromIndex(year, LICHUN_INDEX)
   return Array.from({ length: 12 }, (_, i) => {
     // tyme4ts 的节气时刻为北京时间
@@ -101,6 +108,7 @@ export function yearMonths(year: number): YearMonth[] {
 }
 
 export function monthlyOutlook(chart: BaziChart, year: number): MonthlyOutlook {
+  assertYear(year)
   const dayStem = STEMS.indexOf(chart.dayMaster)
   const pillars = (['year', 'month', 'day', 'hour'] as const).flatMap((key) => {
     const p = chart.pillars[key]

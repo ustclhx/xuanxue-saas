@@ -60,6 +60,18 @@ describe('yearMonths', () => {
   })
 })
 
+describe('年份范围', () => {
+  it('yearMonths 与 monthlyOutlook 只接受 1900–2100 的整数年', () => {
+    const chart = computeChart(sample, { referenceYear: 2027 })
+    for (const year of [99, 1899, 2101, 2027.5, Number.NaN]) {
+      expect(() => yearMonths(year)).toThrow(RangeError)
+      expect(() => monthlyOutlook(chart, year)).toThrow(RangeError)
+    }
+    expect(yearMonths(1900)).toHaveLength(12)
+    expect(yearMonths(2100)).toHaveLength(12)
+  })
+})
+
 describe('monthlyOutlook', () => {
   it('节的时刻与 lunar-javascript 节气表一致，同一输入结果相同', () => {
     const chart = computeChart(sample, { referenceYear: 2027 })
