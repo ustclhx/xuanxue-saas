@@ -259,7 +259,8 @@ describe('公开页面 SEO（4.1–4.3）', () => {
     expect(lastmod).toMatchObject({
       '/blog/published': '2026-01-01',
       '/blog/edited': '2026-03-04',
-      '/legal/terms': '2026-02-02',
+      // 项目（xuanxue）：法律页地址为 /<slug>
+      '/terms': '2026-02-02',
       '/docs/dated': '2026-05-06',
       '/guides/answer': '2026-07-08',
     })
@@ -268,7 +269,8 @@ describe('公开页面 SEO（4.1–4.3）', () => {
       expect(lastmod[path], path).toBeUndefined()
     const xml = sitemap(listed, origin)
     const entry = (path: string) =>
-      xml.match(new RegExp(`<url><loc>${origin}${path}</loc>(.*?)</url>`))?.[1] ?? ''
+      // 项目（xuanxue）：地址按语言所属站点的域名输出，只按路径匹配
+      xml.match(new RegExp(`<url><loc>https?://[^/<]+${path}</loc>(.*?)</url>`))?.[1] ?? ''
     expect(entry('/blog/edited')).toMatch(/^<lastmod>2026-03-04<\/lastmod>/)
     expect(entry('/docs/guide')).not.toContain('<lastmod>')
     expect(entry('/blog')).not.toContain('<lastmod>')

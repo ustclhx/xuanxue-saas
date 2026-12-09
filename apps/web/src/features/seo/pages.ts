@@ -131,6 +131,7 @@ export function publicPages(
             path: `/${encodeURIComponent(page.slug)}`,
             titleMain: page.title,
             parent: page.parent ?? contentParents.legal,
+            lastmod: page.updatedAt,
           })),
       )
       for (const tool of tools) {

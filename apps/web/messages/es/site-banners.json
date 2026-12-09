@@ -1,8 +1,8 @@
 {
   "$schema": "https://inlang.com/schema/inlang-message-format",
-  "site_announcement": "Aviso del sitio",
-  "impersonation_stop_failed": "No se pudo finalizar la suplantación. Inténtalo de nuevo.",
-  "impersonation_label": "Suplantación",
-  "impersonation_notice": "Suplantando a {userEmail} · Administrador: {adminEmail}. Las acciones sensibles están desactivadas.",
-  "impersonation_stop": "Finalizar suplantación"
+  "site_announcement": "Anuncio del sitio",
+  "impersonation_stop_failed": "No se pudo finalizar la sesión como usuario. Inténtalo de nuevo.",
+  "impersonation_label": "Sesión como usuario",
+  "impersonation_notice": "Sesión iniciada como {userEmail} · Administrador: {adminEmail}. Las acciones sensibles están desactivadas.",
+  "impersonation_stop": "Finalizar sesión como usuario"
 }

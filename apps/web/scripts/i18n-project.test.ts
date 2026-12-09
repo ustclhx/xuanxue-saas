@@ -398,11 +398,12 @@ describe('生成目录结构：dev 与类型生成每种语言一个模块，构
         fileURLToPath(new URL('../node_modules', import.meta.url)),
         join(webRoot, 'node_modules'),
       )
-      for (const [dir, feature, key] of [
-        ['messages', 'common', 'common_save'],
-        ['messages-admin', 'admin', 'admin_title'],
+      // 项目（xuanxue）：站点语言取本文件的 i18n（en、zh-Hant、ko），后台固定中英文
+      for (const [dir, feature, key, locales] of [
+        ['messages', 'common', 'common_save', i18n.locales],
+        ['messages-admin', 'admin', 'admin_title', ['en', 'zh']],
       ] as const)
-        for (const locale of ['en', 'zh']) {
+        for (const locale of locales) {
           mkdirSync(join(webRoot, dir, locale), { recursive: true })
           writeFileSync(
             join(webRoot, dir, locale, `${feature}.json`),
@@ -415,13 +416,16 @@ describe('生成目录结构：dev 与类型生成每种语言一个模块，构
         api: { compile: () => Promise<unknown> }
       }
       const files = (dir: string) => readdirSync(join(webRoot, dir, 'messages')).sort()
-      const perLocale = ['_index.js', 'en.js', 'zh.js']
+      const perLocale = {
+        'src/paraglide': ['_index.js', ...i18n.locales.map((locale) => `${locale}.js`)].sort(),
+        'src/paraglide-admin': ['_index.js', 'en.js', 'zh.js'],
+      }
       const expectPerLocale = () => {
-        for (const dir of ['src/paraglide', 'src/paraglide-admin'])
+        for (const [dir, expected] of Object.entries(perLocale))
           expect(
             files(dir).filter((file) => file.endsWith('.js')),
             dir,
-          ).toEqual(perLocale)
+          ).toEqual(expected)
       }
       // dev 启动：站点与后台都是每种语言一个模块
       await plugin.config({}, { command: 'serve', mode: 'development' })
