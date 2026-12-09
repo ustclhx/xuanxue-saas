@@ -1,3 +1,4 @@
+import type { PlanetKey, SignKey } from '@xuanxue/astro/chart'
 import type { YearTransits } from '@xuanxue/astro/transits'
 import { lifePath, personalMonth, personalYear } from '@xuanxue/numerology'
 import { EN_MONTH_NAMES } from './annual-report.ts'
@@ -148,4 +149,39 @@ export function westMonthHeading(locale: string, month: number, personal: number
   return locale === 'es'
     ? `${westMonthName(locale, month)} · Mes personal ${personal}`
     : `${westMonthName(locale, month)} · Personal Month ${personal}`
+}
+
+const ES_SIGNS: Record<SignKey, string> = {
+  aries: 'Aries',
+  taurus: 'Tauro',
+  gemini: 'Géminis',
+  cancer: 'Cáncer',
+  leo: 'Leo',
+  virgo: 'Virgo',
+  libra: 'Libra',
+  scorpio: 'Escorpio',
+  sagittarius: 'Sagitario',
+  capricorn: 'Capricornio',
+  aquarius: 'Acuario',
+  pisces: 'Piscis',
+}
+const ES_PLANETS: Partial<Record<PlanetKey, string>> = {
+  mercury: 'Mercurio',
+  jupiter: 'Júpiter',
+  saturn: 'Saturno',
+  uranus: 'Urano',
+  neptune: 'Neptuno',
+  pluto: 'Plutón',
+}
+
+const capitalize = (key: string) => key.charAt(0).toUpperCase() + key.slice(1)
+
+/** 星座名：en 同出生星盘（首字母大写的 key），es 西语。年运页免费区与服务端复算共用 */
+export function westSignName(locale: string, sign: SignKey): string {
+  return locale === 'es' ? ES_SIGNS[sign] : capitalize(sign)
+}
+
+/** 行星名（年运用到的水星与木星至冥王星）：en 同出生星盘，es 西语 */
+export function westPlanetName(locale: string, planet: PlanetKey): string {
+  return locale === 'es' ? (ES_PLANETS[planet] ?? planet) : capitalize(planet)
 }

@@ -1,8 +1,9 @@
-import { PlaceCombobox } from '@xuanxue/ui/project'
-import { useState } from 'react'
+import { FactTable, PlaceCombobox } from '@xuanxue/ui/project'
+import { useRef, useState } from 'react'
 import { m } from '../../../paraglide/messages.js'
 import { AnnualSample, annualSampleLoader } from '../../east-content/yearly-tool/annual-sample.tsx'
 import { fill } from '../../east-content/yearly-tool/copy/types.ts'
+import { westPlanetName, westSignName } from '../../readings/annual-west-data.ts'
 import { ReadingUnlock, type UnlockRequest } from '../../readings/unlock-card.tsx'
 import { useAnnualUnlockKind } from '../../readings/use-annual-unlock-kind.ts'
 import { Breadcrumb } from '../../tools/breadcrumb.tsx'
@@ -15,6 +16,7 @@ import { toolHref } from '../../tools/tool-href.ts'
 import type { ToolLink } from '../../tools/tool-links.tsx'
 import { ToolPage } from '../../tools/tool-page.tsx'
 import { useShareFragment } from '../../tools/use-share-fragment.ts'
+import { ordinal } from '../natal-chart/model.ts'
 import { NATAL_PATHS } from '../natal-chart/paths.ts'
 import { type LabeledPlace, placeFromShare, usePlaceField } from '../natal-chart/place-field.tsx'
 import { PERSONAL_YEAR_COPY } from '../personal-year/copy.ts'
@@ -30,6 +32,7 @@ import {
 } from './form.ts'
 import { type YearlyNumbers, yearlyNumbers } from './model.ts'
 import { YEARLY_FORECAST_YEAR, type YearlyForecastLocale } from './paths.ts'
+import type { ForecastSky } from './transits.ts'
 
 const caption = 'm-0 text-caption text-ink-subtle'
 const muted = 'm-0 max-w-180 text-body text-ink-muted'
@@ -84,6 +87,23 @@ type Phase =
   | { readonly name: 'idle' }
   | { readonly name: 'done'; readonly birth: BirthData; readonly numbers: YearlyNumbers }
 
+/** 行运块：没填出生时间与地点时为 null（显示补填提示） */
+export type SkyState =
+  | null
+  | { readonly name: 'loading' }
+  | { readonly name: 'failed' }
+  | { readonly name: 'done'; readonly sky: ForecastSky }
+
+// 星历引擎（含行运与宫头计算）只在填了出生时间与地点时按需加载，不进首屏脚本
+let skyPromise: Promise<typeof import('./transits.ts')> | null = null
+function loadSky() {
+  skyPromise ??= import('./transits.ts').catch((error: unknown) => {
+    skyPromise = null
+    throw error
+  })
+  return skyPromise
+}
+
 /**
  * 西方站年度报告页（annual-report-2027 design 决策 7，specs/numerology-pages「西方站年度报告页」）：
  * 版式沿用东方站流年页（ToolPage：面包屑、H1、导语、表单 → 结果 → 解锁卡与示例 → 长文 → FAQ → 内链），不新增样式。
@@ -98,6 +118,9 @@ export function YearlyForecastPage({
   copy: YearlyForecastCopy
 }) {
   const [phase, setPhase] = useState<Phase>({ name: 'idle' })
+  const [sky, setSky] = useState<SkyState>(null)
+  // 连续提交时只采用最后一次的行运结果
+  const skyRun = useRef(0)
   const [errors, setErrors] = useState<FormErrors>({})
   const [values, setValues] = useState({ date: '', time: '' })
   // 分享片段恢复时重新挂载分段输入（非受控），带入默认值
@@ -119,6 +142,24 @@ export function YearlyForecastPage({
     }
     setErrors({})
     setPhase({ name: 'done', birth: parsed.birth, numbers })
+    const { birth } = parsed
+    const ticket = ++skyRun.current
+    const { time: clock, place: where } = birth
+    if (!clock || !where) {
+      setSky(null)
+      return true
+    }
+    setSky({ name: 'loading' })
+    loadSky()
+      .then((engine) => engine.forecastSky(birth, clock, where, YEARLY_FORECAST_YEAR))
+      .then(
+        (result) => {
+          if (ticket === skyRun.current) setSky({ name: 'done', sky: result })
+        },
+        () => {
+          if (ticket === skyRun.current) setSky({ name: 'failed' })
+        },
+      )
     return true
   }
 
@@ -206,7 +247,7 @@ export function YearlyForecastPage({
       form={formEl}
       result={
         done ? (
-          <ForecastResult numbers={done.numbers} birth={done.birth} locale={locale} copy={copy} />
+          <ForecastResult numbers={done.numbers} sky={sky} locale={locale} copy={copy} />
         ) : null
       }
       links={relatedLinks(locale)}
@@ -244,12 +285,12 @@ function unlockRequest(kind: string, birth: BirthData): UnlockRequest {
 
 export function ForecastResult({
   numbers,
-  birth,
+  sky,
   locale,
   copy,
 }: {
   numbers: YearlyNumbers
-  birth: BirthData
+  sky: SkyState
   locale: YearlyForecastLocale
   copy: YearlyForecastCopy
 }) {
@@ -322,15 +363,134 @@ export function ForecastResult({
           })}
         </ol>
       </ResultBlock>
-      {birth.time && birth.place ? null : (
-        <p
-          role="note"
-          data-testid="yearly-forecast-needs-birth"
-          className="m-0 rounded-object bg-surface-2 px-6 py-4 text-body text-ink-muted"
-        >
-          {text.skyNeedsBirth}
-        </p>
-      )}
+      <SkyBlocks sky={sky} locale={locale} copy={copy} />
     </>
   )
+}
+
+const note = 'm-0 rounded-object bg-surface-2 px-6 py-4 text-body text-ink-muted'
+
+/**
+ * 行运块（annual-report-2027 specs/numerology-pages）：填了出生时间与地点才计算；
+ * 版式同东方站流年页的紫微块（ResultBlock + FactTable，没有时辰时的提示条）。
+ * 日期按访客设备时区写出（结果只在浏览器算，不参与预渲染），宫位为本命宫。
+ */
+function SkyBlocks({
+  sky,
+  locale,
+  copy,
+}: {
+  sky: SkyState
+  locale: YearlyForecastLocale
+  copy: YearlyForecastCopy
+}) {
+  const text = copy.result
+  if (!sky)
+    return (
+      <p role="note" data-testid="yearly-forecast-needs-birth" className={note}>
+        {text.skyNeedsBirth}
+      </p>
+    )
+  if (sky.name === 'loading')
+    return (
+      <p role="status" className={note}>
+        {text.loading}
+      </p>
+    )
+  if (sky.name === 'failed')
+    return (
+      <p role="alert" className={note}>
+        {text.engineFailed}
+      </p>
+    )
+  const { transits, highLatitudeFallback } = sky.sky
+  const day = dayFormatter(locale)
+  const house = (n: number) => (locale === 'en' ? ordinal(n) : String(n))
+  const arrow = (items: readonly string[]) => items.join(' → ')
+  const planetRows = transits.planets.flatMap(({ planet, segments }) =>
+    segments.map((segment, i) => {
+      const dates =
+        segment.enteredInYear && segment.leftInYear
+          ? fill(text.dateRange, { from: day(segment.startMs), to: day(segment.endMs) })
+          : segment.enteredInYear
+            ? fill(text.fromDate, { date: day(segment.startMs) })
+            : segment.leftInYear
+              ? fill(text.untilDate, { date: day(segment.endMs) })
+              : text.allYear
+      return {
+        key: `${planet}-${i}`,
+        planet: westPlanetName(locale, planet),
+        sign: westSignName(locale, segment.sign),
+        dates:
+          segment.enteredInYear && segment.enteredRetrograde
+            ? `${dates} ${text.backByRetrograde}`
+            : dates,
+        houses: arrow((segment.houses ?? []).map(house)),
+      }
+    }),
+  )
+  const retroRows = transits.mercuryRetrogrades.map((period) => ({
+    key: String(period.startMs),
+    dates: fill(text.dateRange, { from: day(period.startMs), to: day(period.endMs) }),
+    signs: arrow(period.signs.map((sign) => westSignName(locale, sign))),
+    houses: period.houses
+      ? arrow(
+          period.houses.start === period.houses.end
+            ? [house(period.houses.start)]
+            : [house(period.houses.start), house(period.houses.end)],
+        )
+      : '',
+  }))
+  return (
+    <>
+      <ResultBlock id="transits" index={3} title={text.skyTitle} description={text.skyLead}>
+        <FactTable
+          caption={text.skyTitle}
+          narrow
+          stack
+          rows={planetRows}
+          rowKey={(row) => row.key}
+          columns={[
+            { key: 'planet', header: text.skyCols[0], cell: (row) => row.planet, kind: 'key' },
+            { key: 'sign', header: text.skyCols[1], cell: (row) => row.sign, stacked: 'label' },
+            { key: 'dates', header: text.skyCols[2], cell: (row) => row.dates, stacked: 'label' },
+            { key: 'houses', header: text.skyCols[3], cell: (row) => row.houses, stacked: 'label' },
+          ]}
+        />
+      </ResultBlock>
+      <ResultBlock
+        id="mercury-retrograde"
+        index={4}
+        title={text.retroTitle}
+        description={text.retroLead}
+      >
+        <FactTable
+          caption={text.retroTitle}
+          narrow
+          stack
+          rows={retroRows}
+          rowKey={(row) => row.key}
+          columns={[
+            { key: 'dates', header: text.retroCols[0], cell: (row) => row.dates, kind: 'key' },
+            { key: 'signs', header: text.retroCols[1], cell: (row) => row.signs, stacked: 'label' },
+            {
+              key: 'houses',
+              header: text.retroCols[2],
+              cell: (row) => row.houses,
+              stacked: 'label',
+            },
+          ]}
+        />
+        <p className={caption}>{highLatitudeFallback ? text.skyNoteHighLatitude : text.skyNote}</p>
+      </ResultBlock>
+    </>
+  )
+}
+
+/** 「July 29」「29 de julio」；不在报告年的日期（跨年的水逆）补上年份 */
+function dayFormatter(locale: YearlyForecastLocale) {
+  const short = new Intl.DateTimeFormat(locale, { month: 'long', day: 'numeric' })
+  const long = new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'long', day: 'numeric' })
+  return (ms: number) =>
+    (new Date(ms).getFullYear() === YEARLY_FORECAST_YEAR ? short : long).format(ms)
 }
