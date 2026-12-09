@@ -53,8 +53,8 @@ vi.mock('../seo/origin.functions.ts', () => ({
 vi.mock('../marketing/content.functions.ts', () => ({ getBlogLocales: vi.fn() }))
 vi.mock('../site/site.functions.ts', () => ({ getCurrentSite: vi.fn() }))
 vi.mock('../admin/settings-announcement.functions.ts', () => ({ getAnnouncement: vi.fn() }))
-vi.mock('../admin/impersonation-banner.tsx', () => ({ ImpersonationBanner: () => null }))
-vi.mock('../admin/settings-announcement-banner.tsx', () => ({
+vi.mock('../app-shell/impersonation-banner.tsx', () => ({ ImpersonationBanner: () => null }))
+vi.mock('../app-shell/announcement-banner.tsx', () => ({
   AnnouncementBanner: () => null,
 }))
 vi.mock('../i18n/language-controls.tsx', () => ({ LanguageControls: () => null }))

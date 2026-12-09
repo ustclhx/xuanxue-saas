@@ -21,9 +21,13 @@ const ALLOWED = new Set([
 ])
 
 function messageFiles(): string[] {
-  const dirs = [join(root, 'apps/web/messages')]
-  for (const plugin of readdirSync(join(root, 'plugins')))
-    dirs.push(join(root, 'plugins', plugin, 'messages'))
+  // 站点文案与后台单独的中英文文案（messages-admin）
+  const dirs: string[] = []
+  for (const kind of ['messages', 'messages-admin']) {
+    dirs.push(join(root, 'apps/web', kind))
+    for (const plugin of readdirSync(join(root, 'plugins')))
+      dirs.push(join(root, 'plugins', plugin, kind))
+  }
   return dirs.flatMap((dir) => {
     try {
       return readdirSync(dir).flatMap((locale) =>

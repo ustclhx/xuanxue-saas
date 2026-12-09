@@ -12,7 +12,7 @@
 // 启用插件（plugins.worker.gen.ts）的 fetch 前置处理在网关与 Start 之前依次调用，返回 Response 即结束；
 // 插件入口的具名导出（Durable Object 类等）由本入口原样导出，wrangler 绑定按类名引用。
 
-import { createStartHandler, defaultStreamHandler } from '@tanstack/react-start/server'
+import { createStartHandler } from '@tanstack/react-start/server'
 import { type AuthEmail, parseAuthEnv, type SendAuthEmail } from '@xuanxue/auth'
 import { loadEnv, plausibleSite, pvuvSite, type SiteId, siteBrandName } from '@xuanxue/config'
 import type { Database } from '@xuanxue/db'
@@ -68,19 +68,14 @@ import { createQueueAuthEmailSender, userLocaleByEmail } from './server/auth-ema
 import { responseBeforeRuntime } from './server/cloudflare/assets.ts'
 import { checkEnv, pluginBindingStatus, webEnvSchema } from './server/cloudflare/env.ts'
 import { captureServerError, instrumentWeb, sentryEnabled } from './server/cloudflare/sentry.ts'
+import { renderPage } from './server/render.ts'
 import { getWebRuntime, type WebRuntime, withWebRuntime } from './server/runtime.ts'
 import { SENTRY_TEST_PATH, sentryTest } from './server/sentry-test.ts'
 import { templateConfig } from './server/template-config.ts'
 
 export * from './plugins.worker.gen.ts'
 
-// Router 的 loader 错误已经转换为 SSR 匹配状态，不会再从 fetch 抛出。
-const startHandler = createStartHandler((context) => {
-  for (const match of context.router.stores.matches.get()) {
-    if (match.status === 'error') captureServerError(match.error)
-  }
-  return defaultStreamHandler(context)
-})
+const startHandler = createStartHandler((context) => renderPage(context, captureServerError))
 
 const worker = instrumentWeb({
   fetch(incoming, env, ctx) {

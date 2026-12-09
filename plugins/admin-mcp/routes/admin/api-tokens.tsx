@@ -1,5 +1,4 @@
 import { createFileRoute, useRouter } from '@tanstack/react-router'
-import { m } from '@web/paraglide/messages.js'
 import { getAdminApiTokens } from '../../src/web/api-tokens-list.functions.ts'
 import { ApiTokensPage } from '../../src/web/api-tokens-page.tsx'
 import { ApiTokensError } from '../../src/web/api-tokens-states.tsx'
@@ -7,9 +6,15 @@ import { ApiTokensError } from '../../src/web/api-tokens-states.tsx'
 // 后台 API 令牌页：守卫沿用 /admin 布局与 adminMiddleware，非管理员与其他后台页面一样 404。
 // 项目不设 pendingComponent（与其他后台页一致）：它不参与默认代码分割，会进入每个页面的入口包（首页包预算）
 export const Route = createFileRoute('/admin/api-tokens')({
+  // 标题经 import() 取：beforeLoad 与 head 不拆包，静态导入后台文案会进所有页面的水合脚本（任务 5.4）
+  beforeLoad: async ({ context }) => ({
+    title: (await import('../../src/web/admin-titles.ts')).adminTitles.apiTokens(
+      context.admin.locale,
+    ),
+  }),
   loader: () => getAdminApiTokens(),
   staleTime: 0,
-  head: () => ({ meta: [{ title: m.admin_mcp_title() }] }),
+  head: ({ match }) => ({ meta: [{ title: match.context.title }] }),
   component: TokensRoute,
   errorComponent: TokensError,
 })

@@ -29,39 +29,44 @@ const wholeSign = natalChart({
 describe('yearTransits', () => {
   const years = [2025, 2026, 2027, 2028]
 
-  it.each(years)('%i: segments tile the year and agree with chartPositions every day', (year) => {
-    const result = yearTransits(lisbon, year)
-    expect(result.housesKnown).toBe(true)
-    expect(result.planets.map((p) => p.planet)).toEqual([...TRANSIT_PLANETS])
-    for (const { planet, segments } of result.planets) {
-      expect(segments[0]?.startMs).toBe(result.startMs)
-      expect(segments.at(-1)?.endMs).toBe(result.endMs)
-      segments.forEach((segment, i) => {
-        if (i > 0) {
-          const previous = segments[i - 1]
-          expect(segment.startMs).toBe(previous?.endMs)
-          expect(segment.enteredInYear).toBe(true)
-          expect(previous?.leftInYear).toBe(true)
-          // 进出时刻前后一分钟分属两个星座
-          expect(transitSignAt(planet, segment.startMs - MINUTE)).toBe(previous?.sign)
-          expect(transitSignAt(planet, segment.startMs)).toBe(segment.sign)
-          expect(segment.sign).not.toBe(previous?.sign)
-        }
-        const seen: number[] = []
-        for (let t = segment.startMs; t < segment.endMs; t += DAY) {
-          const position = chartPositions(t)[planet]
-          expect(position.sign).toBe(segment.sign)
-          const house = houseOf(position.longitude, lisbon.houses.cusps)
-          if (seen.at(-1) !== house) seen.push(house)
-        }
-        // 逐日抽样得到的宫位序列是逐分钟结果的子序列（同序）
-        const houses = segment.houses ?? []
-        let k = 0
-        for (const h of houses) if (h === seen[k]) k++
-        expect(k).toBe(seen.length)
-      })
-    }
-  })
+  // 每年逐日、逐行星核对，CI 机器负载高时单个用例要 5–7 秒，默认 5 秒上限会误判超时
+  it.each(years)(
+    '%i: segments tile the year and agree with chartPositions every day',
+    { timeout: 30_000 },
+    (year) => {
+      const result = yearTransits(lisbon, year)
+      expect(result.housesKnown).toBe(true)
+      expect(result.planets.map((p) => p.planet)).toEqual([...TRANSIT_PLANETS])
+      for (const { planet, segments } of result.planets) {
+        expect(segments[0]?.startMs).toBe(result.startMs)
+        expect(segments.at(-1)?.endMs).toBe(result.endMs)
+        segments.forEach((segment, i) => {
+          if (i > 0) {
+            const previous = segments[i - 1]
+            expect(segment.startMs).toBe(previous?.endMs)
+            expect(segment.enteredInYear).toBe(true)
+            expect(previous?.leftInYear).toBe(true)
+            // 进出时刻前后一分钟分属两个星座
+            expect(transitSignAt(planet, segment.startMs - MINUTE)).toBe(previous?.sign)
+            expect(transitSignAt(planet, segment.startMs)).toBe(segment.sign)
+            expect(segment.sign).not.toBe(previous?.sign)
+          }
+          const seen: number[] = []
+          for (let t = segment.startMs; t < segment.endMs; t += DAY) {
+            const position = chartPositions(t)[planet]
+            expect(position.sign).toBe(segment.sign)
+            const house = houseOf(position.longitude, lisbon.houses.cusps)
+            if (seen.at(-1) !== house) seen.push(house)
+          }
+          // 逐日抽样得到的宫位序列是逐分钟结果的子序列（同序）
+          const houses = segment.houses ?? []
+          let k = 0
+          for (const h of houses) if (h === seen[k]) k++
+          expect(k).toBe(seen.length)
+        })
+      }
+    },
+  )
 
   it('marks a retrograde re-entry into the previous sign', () => {
     const saturn = yearTransits(null, 2025).planets.find((p) => p.planet === 'saturn')

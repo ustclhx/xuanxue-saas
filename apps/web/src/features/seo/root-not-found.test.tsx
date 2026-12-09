@@ -20,8 +20,8 @@ vi.mock('../marketing/content.functions.ts', () => ({ getBlogLocales: async () =
 vi.mock('../admin/settings-announcement.functions.ts', () => ({
   getAnnouncement: async () => null,
 }))
-vi.mock('../admin/impersonation-banner.tsx', () => ({ ImpersonationBanner: () => null }))
-vi.mock('../admin/settings-announcement-banner.tsx', () => ({ AnnouncementBanner: () => null }))
+vi.mock('../app-shell/impersonation-banner.tsx', () => ({ ImpersonationBanner: () => null }))
+vi.mock('../app-shell/announcement-banner.tsx', () => ({ AnnouncementBanner: () => null }))
 vi.mock('../analytics/analytics.tsx', () => ({ ProductAnalytics: () => null }))
 vi.mock('../i18n/language-controls.tsx', () => ({ LanguageSuggestion: () => null }))
 vi.mock('../theme/theme-toggle.tsx', () => ({ ThemeToggle: () => null }))

@@ -20,6 +20,96 @@
       "file": "apps/web/src/features/readings/annual-text.test.ts",
       "text": "Indirect Resource",
       "reason": "年度详批英文报告正文里的十神名（en-chart.ts 写给模型照抄的数据标签），是被检查的报告文本与期望值，不是界面文字"
+    },
+    {
+      "file": "packages/billing/scripts/stripe-key-permissions.test.mjs",
+      "text": "Products",
+      "reason": "Stripe 后台受限密钥的权限名（与 docs/05-billing.md 权限表核对），不是本项目界面文字"
+    },
+    {
+      "file": "packages/billing/scripts/stripe-key-permissions.test.mjs",
+      "text": "Subscriptions",
+      "reason": "Stripe 后台受限密钥的权限名（与 docs/05-billing.md 权限表核对），不是本项目界面文字"
+    },
+    {
+      "file": "packages/email/test/render.test.ts",
+      "text": "7 days",
+      "reason": "邀请邮件模板（packages/email 自带文案）里的有效期，与 /dev/ui 图表示例的时间范围「7 days」碰巧相同，断言的不是 apps/web 文案"
+    },
+    {
+      "file": "packages/email/test/render.test.ts",
+      "text": "7 天",
+      "reason": "邀请邮件模板（packages/email 自带文案）里的有效期，与 /dev/ui 图表示例的时间范围「7 天」碰巧相同，断言的不是 apps/web 文案"
+    },
+    {
+      "file": "packages/ui/test/charts.test.tsx",
+      "text": "Home",
+      "reason": "键盘按键名（KeyboardEvent.key），测试图表的 Home 键，不是界面文字"
+    },
+    {
+      "file": "apps/web/e2e/ui-preview.spec.ts",
+      "text": "Home",
+      "reason": "键盘按键名（page.keyboard.press），测试图表的 Home 键，不是界面文字"
+    },
+    {
+      "file": "apps/jobs/test/server-analytics.test.ts",
+      "text": "Payer",
+      "reason": "测试种子用户与空间的名字，与后台列表表头「Payer」碰巧相同，不是在断言界面文字"
+    },
+    {
+      "file": "apps/web/test/admin-billing.test.ts",
+      "text": "付款",
+      "reason": "测试用例表里给各列表查询起的中文名，与后台操作记录目标类型「付款」碰巧相同，不是在断言界面文字"
+    },
+    {
+      "file": "packages/auth/test/auth.test.ts",
+      "text": "邮箱密码",
+      "reason": "测试分组标题（describe），与后台登录方式「邮箱密码」碰巧相同，不是在断言界面文字"
+    },
+    {
+      "file": "apps/web/src/features/app-shell/announcement-banner.test.tsx",
+      "text": "新",
+      "reason": "测试用的公告正文（新旧两次读取的先后），与工具页徽标「新」碰巧相同，不是在断言界面文字"
+    },
+    {
+      "file": "packages/ui/test/dropdown.test.tsx",
+      "text": "排序",
+      "reason": "共享组件测试自带的无障碍标签，与后台中文「排序」碰巧相同，packages/ui 不读应用文案"
+    },
+    {
+      "file": "packages/ui/test/dropdown.test.tsx",
+      "text": "搜索",
+      "reason": "共享组件测试自带的搜索框占位与用例名，与后台中文「搜索」碰巧相同，packages/ui 不读应用文案"
+    },
+    {
+      "file": "packages/ui/test/radio-group.test.tsx",
+      "text": "举报",
+      "reason": "共享组件测试自带的表单无障碍标签，与后台中文「举报」碰巧相同，packages/ui 不读应用文案"
+    },
+    {
+      "file": "packages/ui/test/radio-group.test.tsx",
+      "text": "排序",
+      "reason": "共享组件测试自带的无障碍标签，与后台中文「排序」碰巧相同，packages/ui 不读应用文案"
+    },
+    {
+      "file": "packages/ui/test/sidebar.test.tsx",
+      "text": "搜索",
+      "reason": "共享组件测试自带的输入框无障碍标签，与后台中文「搜索」碰巧相同，packages/ui 不读应用文案"
+    },
+    {
+      "file": "plugins/studio/src/web/gallery/gallery-ui.test.tsx",
+      "text": "举报",
+      "reason": "测试分组标题（describe），与后台中文「举报」碰巧相同，不是在断言界面文字"
+    },
+    {
+      "file": "plugins/studio/test/publish.integration.test.ts",
+      "text": "侵权",
+      "reason": "测试写入的下架原因数据，与后台中文「侵权」碰巧相同，不是在断言界面文字"
+    },
+    {
+      "file": "plugins/studio/test/works.integration.test.ts",
+      "text": "侵权",
+      "reason": "测试写入的下架原因数据，与后台中文「侵权」碰巧相同，不是在断言界面文字"
     }
   ]
 }

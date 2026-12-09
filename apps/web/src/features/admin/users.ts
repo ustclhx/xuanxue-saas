@@ -1,8 +1,8 @@
 import type { SiteId } from '@xuanxue/config'
 import { account, type Database, member, organization, user } from '@xuanxue/db'
 import { AppError } from '@xuanxue/shared'
-import { and, desc, eq, ilike, or, sql } from 'drizzle-orm'
-import { ADMIN_PAGE_SIZE, adminListSearch } from './list.ts'
+import { and, asc, desc, eq, ilike, or, sql } from 'drizzle-orm'
+import { ADMIN_PAGE_SIZE, type AdminSort, adminListSearch } from './list.ts'
 import { adminSiteFilter } from './site.ts'
 
 const userListFields = {
@@ -12,6 +12,7 @@ const userListFields = {
   role: user.role,
   banned: user.banned,
   site: user.site,
+  createdAt: user.createdAt,
 }
 
 /**
@@ -21,10 +22,18 @@ const userListFields = {
  */
 export async function listAdminUsers(
   db: Database,
-  input: { offset?: number; limit?: number; q?: string | undefined; site?: string | undefined },
+  input: {
+    offset?: number
+    limit?: number
+    q?: string | undefined
+    site?: string | undefined
+    /** 按注册时间排序；用户没有金额，金额排序按时间处理 */
+    sort?: AdminSort | undefined
+  },
   currentSite: SiteId | null,
 ) {
-  const { offset, q, site } = adminListSearch(['q', 'site'])(input)
+  const { offset, q, site, sort } = adminListSearch(['q', 'site', 'sort'])(input)
+  const by = sort?.endsWith('.asc') ? asc : desc
   const limit = input.limit ?? ADMIN_PAGE_SIZE
   const scope = adminSiteFilter(site, currentSite)
   const where = and(
@@ -41,7 +50,7 @@ export async function listAdminUsers(
     .select(userListFields)
     .from(user)
     .where(where)
-    .orderBy(desc(user.createdAt), desc(user.id))
+    .orderBy(by(user.createdAt), by(user.id))
     .offset(offset)
     .limit(limit + 1)
   return { rows: rows.slice(0, limit), hasMore: rows.length > limit }
@@ -51,7 +60,6 @@ export async function adminUserDetail(db: Database, id: string) {
   const [target] = await db
     .select({
       ...userListFields,
-      createdAt: user.createdAt,
       banReason: user.banReason,
       banExpires: user.banExpires,
     })

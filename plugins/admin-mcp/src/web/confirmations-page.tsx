@@ -1,7 +1,7 @@
 import { Link, useNavigate } from '@tanstack/react-router'
 import { adminListPage, offsetOfPage } from '@web/features/admin/list.ts'
 import { AdminPage, adminTableLabels, formatDateTime, panelClass } from '@web/features/admin/ui.tsx'
-import { m } from '@web/paraglide/messages.js'
+import { m } from '@web/paraglide-admin/messages.js'
 import { Badge, Button, DataTable, type DataTableColumn, Tabs, TabsItem } from '@xuanxue/ui'
 import type { AdminConfirmationView, listAdminConfirmations } from './confirmations.functions.ts'
 import { confirmationStatus, confirmationTitle, minutesUntil } from './confirmations-display.tsx'

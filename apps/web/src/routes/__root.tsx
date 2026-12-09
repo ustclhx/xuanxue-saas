@@ -1,12 +1,13 @@
 import { createRootRoute, Outlet, useRouterState } from '@tanstack/react-router'
 import { type SiteId, siteBrandName } from '@xuanxue/config'
 import { themeInitScript } from '@xuanxue/ui/project'
-import { ImpersonationBanner } from '../features/admin/impersonation-banner.tsx'
 import { getAnnouncement } from '../features/admin/settings-announcement.functions.ts'
-import { AnnouncementBanner } from '../features/admin/settings-announcement-banner.tsx'
 import { ProductAnalytics } from '../features/analytics/analytics.tsx'
 import { analyticsHeadScripts } from '../features/analytics/head.ts'
+import { AnnouncementBanner } from '../features/app-shell/announcement-banner.tsx'
+import { ImpersonationBanner } from '../features/app-shell/impersonation-banner.tsx'
 import { RootError, RootNotFound } from '../features/app-shell/root-fallbacks.project.tsx'
+import { getDocumentLang } from '../features/i18n/document-lang.isomorphic.ts'
 import { LocalePromptLoader } from '../features/i18n/locale-prompt-loader.tsx'
 import { getBlogLocales } from '../features/marketing/content.functions.ts'
 import { privateMeta, titleWithSite } from '../features/seo/metadata.ts'
@@ -31,6 +32,7 @@ import appCss from '../styles/app.css?url'
 export const Route = createRootRoute({
   beforeLoad: ({ location }) => ({
     htmlAttributes: getHtmlAttributes(location.pathname),
+    documentLang: getDocumentLang(location.pathname),
   }),
   loader: async () => {
     const [impersonation, announcement, appUrl, site, blogLocales, { plausible, pvuv }] =
@@ -111,15 +113,21 @@ function rootBrand(site: SiteId): string {
  * 站点取自首屏已计算的 <html data-site>（RootComponent 的 loader 已失败，拿不到站点数据）。
  */
 function RootErrorComponent() {
-  const htmlAttributes = useRouterState({
+  const context = useRouterState({
     select: (state) =>
-      (state.matches[0]?.context as { htmlAttributes?: Record<string, string> } | undefined)
-        ?.htmlAttributes,
+      state.matches[0]?.context as
+        | { htmlAttributes?: Record<string, string>; documentLang?: string }
+        | undefined,
   })
+  const htmlAttributes = context?.htmlAttributes
   const site: SiteId = htmlAttributes?.['data-site'] === 'east' ? 'east' : 'west'
   return (
     <SiteContext value={site}>
-      <RootDocument floatingControls={false} htmlAttributes={htmlAttributes ?? {}}>
+      <RootDocument
+        floatingControls={false}
+        htmlAttributes={htmlAttributes ?? {}}
+        lang={context?.documentLang}
+      >
         <RootError />
       </RootDocument>
     </SiteContext>
@@ -128,10 +136,10 @@ function RootErrorComponent() {
 
 function RootComponent() {
   const { impersonation, announcement, site } = Route.useLoaderData()
-  const { htmlAttributes } = Route.useRouteContext()
+  const { htmlAttributes, documentLang } = Route.useRouteContext()
   // 后台侧栏、认证页脚与工作台侧边栏布局自带控件，路由也可用 staticData.floatingControls = false 声明不需要，
   // 避免浮动控件遮挡正文。
-  const hasInlineControls = useRouterState({
+  const inlineControlsRoute = useRouterState({
     select: (state) =>
       state.matches.some(
         (match) =>
@@ -142,17 +150,21 @@ function RootComponent() {
             match.routeId === '/app/$slug' &&
             match.status !== 'notFound' &&
             match.status !== 'error'),
-      ) || /^\/admin(\/|$)/.test(state.location.pathname),
+      ),
   })
+  const adminPage = useRouterState({
+    select: (state) => /^\/admin(\/|$)/.test(state.location.pathname),
+  })
+  const hasInlineControls = inlineControlsRoute || adminPage
   return (
     // data-site 由 features/theme/html-attributes.ts 写到 <html>（brand.css 按它切换两站 token）。
     // SiteContext 包在 RootDocument 外：模板在 RootDocument 内渲染浮动 ThemeToggle（与 children 平级），
     // 它按站点决定是否显示，包在 children 内时会读到默认的 west 而在东方站消失。Provider 不输出 DOM。
     <SiteContext value={site.id}>
-      <RootDocument floatingControls={false} htmlAttributes={htmlAttributes}>
+      <RootDocument floatingControls={false} htmlAttributes={htmlAttributes} lang={documentLang}>
         <ProductAnalytics />
         <ImpersonationBanner viewer={impersonation} />
-        <AnnouncementBanner initial={announcement} />
+        <AnnouncementBanner initial={announcement} poll={!adminPage} />
         {templateConfig.i18n.enabled && !hasInlineControls && <LocalePromptLoader />}
         <Outlet />
         {/* 主题切换不再浮动（refresh-visual-system-warm D4）：RootDocument 的浮动控件始终关闭。

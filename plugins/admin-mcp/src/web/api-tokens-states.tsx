@@ -1,5 +1,5 @@
 import { AdminPage } from '@web/features/admin/ui.tsx'
-import { m } from '@web/paraglide/messages.js'
+import { m } from '@web/paraglide-admin/messages.js'
 import { Button } from '@xuanxue/ui'
 import { CircleAlert } from '@xuanxue/ui/icons'
 

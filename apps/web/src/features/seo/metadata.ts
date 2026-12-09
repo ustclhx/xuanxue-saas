@@ -17,6 +17,7 @@ import {
 import { TOOL_ROUTES } from '../tools/registry.ts'
 import { homePageCopy } from './home-copy.ts'
 import { localeOrigin, seoSiteOrigin } from './origins.ts'
+import { fitsWithBrand } from './page-title.ts'
 
 /**
  * 公开页面清单的一项（openspec seo-internal-linking design 决策 1）。地址类字段（`path`、`parent`、
@@ -421,9 +422,12 @@ export function titleWithSite(title: string, locale: string, site?: SiteId): str
   return joinTitle(title, language, brand)
 }
 
+// 模板 0.17.0「标题已够长时不加站名」：拼好的完整标题超过显示宽度上限（page-title.ts，中日韩字符算两个）时只用页面标题，
+// 免得搜索结果把正文截掉；分隔符、按站点与语言取的站名和去重照旧
 function joinTitle(title: string, language: string, brand: string): string {
   if (title.includes(brand)) return title
-  return `${title}${TITLE_SEPARATORS[language] ?? ' | '}${brand}`
+  const full = `${title}${TITLE_SEPARATORS[language] ?? ' | '}${brand}`
+  return fitsWithBrand(full) ? full : title
 }
 
 /**

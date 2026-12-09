@@ -90,6 +90,20 @@ const cases: [string, () => unknown, string, string[], string[]][] = [
     ['east'],
   ],
   ['本地订单平台 ID', () => ({ data: { object: { id: order } } }), 'stripe', [west], ['west']],
+  [
+    '退款回调 up 链接末段的付款平台 ID（PayPal 退款只在这里带付款编号）',
+    () => ({
+      resource: {
+        links: [
+          { rel: 'self', href: `https://api.example.test/v2/payments/refunds/${order}` },
+          { rel: 'up', href: `https://api.example.test/v2/payments/captures/${paid}` },
+        ],
+      },
+    }),
+    'stripe',
+    [east],
+    ['east'],
+  ],
   ['本地记录属于另一支付平台时不关联', () => ({ resource: { id: order } }), 'paypal', [], []],
   [
     '跨两站',
@@ -115,7 +129,7 @@ describe('webhook 事件归属', () => {
     expect(await attribution(event)).toEqual({ workspaceIds, sites })
   })
 
-  it('迁移 0019 的回填 SQL 与运行时规则结果一致', async () => {
+  it('最新回填迁移（0035）的 SQL 与运行时规则结果一致', async () => {
     const fixtures = await Promise.all(
       cases.map(([, payload, provider]) => insertEvent(payload(), provider)),
     )
@@ -125,7 +139,7 @@ describe('webhook 事件归属', () => {
       runtime.set(event, await attribution(event))
     }
     const migration = await readFile(
-      new URL('../../db/migrations/0019_webhook_event_site.sql', import.meta.url),
+      new URL('../../db/migrations/0035_webhook_event_paypal_links.sql', import.meta.url),
       'utf8',
     )
     const backfill = migration

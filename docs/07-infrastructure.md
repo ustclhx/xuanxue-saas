@@ -287,7 +287,7 @@ pnpm --filter @xuanxue/web test:e2e:smoke
 
 ### 夜间全量测试
 
-`.github/workflows/nightly.yml`（Actions 中的 **Nightly**）本项目每周日 UTC 19:00（北京时间周一 03:00）定时运行，每次同步模板合并进 `main`（改动 `.template-base.json`）后再跑一次，也支持 `workflow_dispatch` 手动触发；所有入口都仅运行 `main`。频率为省 GitHub Actions 用量而定，模板默认是每天。四个 job 独立执行，互不阻塞：
+`.github/workflows/nightly.yml`（Actions 中的 **Nightly**）本项目每周日 UTC 19:00（北京时间周一 03:00）定时运行（仓库变量 `NIGHTLY_FREQUENCY=weekly`，见 [CI 规范 §8](ci.md#8-nightly)），每次同步模板合并进 `main`（改动 `.template-base.json`）后再跑一次，也支持 `workflow_dispatch` 手动触发（可只跑指定 job）；所有入口都仅运行 `main`。频率为省 GitHub Actions 用量而定，模板默认是每天。四个 job 独立执行，互不阻塞：
 
 - `e2e`（矩阵，四个套件各自一个并行 job，时长上限见 [CI 规范 §8](ci.md#8-nightly)）：使用临时 Postgres 17。`full` 运行 `pnpm --filter @xuanxue/web test:e2e`，采用默认 `playwright.config.ts` 的离线测试范围，不需要外部服务密钥；不包含 Stripe 专用测试、staging / production 项目及 `ai-chat-disconnect`（由 `chat-disconnect` 套件跑）。`subject-chat` 跑嵌入式对话配置；`pvuv` 用 `playwright.pvuv.config.ts`（启用 pvuv 的开发服务器、下载真实 f.js、上报在浏览器内拦截），所以它不进合并检查。
 - `e2e-multi-tenant`：在 runner 的检出副本中用 `sed` 把 `template.config.ts` 改为 `multiTenant: true`，运行 `e2e/workspace.spec.ts` 与 `e2e/app-shell.spec.ts`，覆盖团队空间创建、邀请、成员管理与侧边栏工作区菜单（默认配置只覆盖单空间分支）；使用独立的 `xuanxue_wt_multi_tenant` 库。
@@ -296,7 +296,7 @@ pnpm --filter @xuanxue/web test:e2e:smoke
 
 失败时上传 Playwright report 与 trace，保留 14 天。job 失败或超时、被取消时，自动创建带 `nightly-failure` 标签的 issue；如果已有未关闭且带同标签的 issue，则追加评论。通知包含运行日期、未通过的 job（标明失败还是超时或被取消）和 Actions run 链接。
 
-在仓库 **Actions → Nightly** 查看运行结果，先按失败 job 下载报告与 trace，再判断是界面或行为变化造成的过时断言，还是真实功能缺陷；修正断言或业务实现，不删除有效用例或增加 retry 掩盖失败。衍生项目同步模板后会继承此 workflow，可按需删除文件或调整 `schedule`。
+在仓库 **Actions → Nightly** 查看运行结果，先按失败 job 下载报告与 trace，再判断是界面或行为变化造成的过时断言，还是真实功能缺陷；修正断言或业务实现，不删除有效用例或增加 retry 掩盖失败。本项目用仓库变量 `NIGHTLY_FREQUENCY=weekly` 保持每周一次，不改文件。
 
 **阶段二私有 PG 迁移**：CI 可运行 `cloudflared access tcp`（需要 §2 的公网主机名 + Access 备选方式）在本地开转发端口，再执行迁移；或通过 SSH 在生产服务器上执行迁移。
 

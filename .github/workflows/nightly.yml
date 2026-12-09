@@ -1,15 +1,27 @@
 name: Nightly
 
-# 为省 GitHub Actions 用量（主人批准）：本项目改为每周一次，外加每次同步模板合并进 main 后跑一次
-# （同步会改 .template-base.json）。工作流名沿用 Nightly，issue 标签与历史记录不变。
+# 为省 GitHub Actions 用量（主人批准）：本项目每周一次（仓库变量 NIGHTLY_FREQUENCY=weekly，模板 0.17.0 起由它选 cron），
+# 外加每次同步模板合并进 main 后跑一次（同步会改 .template-base.json）。工作流名沿用 Nightly，issue 标签与历史记录不变。
 on:
   schedule:
-    # 每周日 UTC 19:00 = 北京时间周一 03:00。
+    # UTC 19:00 = 北京时间次日 03:00。仓库变量 NIGHTLY_FREQUENCY 决定用哪一条（各 job 的 if）：
+    # 不设或 daily 时每天一次；weekly 时只在第二条（北京时间周一 03:00）运行。另一条触发时全部 job 跳过，不计分钟。
+    - cron: '0 19 * * *'
     - cron: '0 19 * * 0'
+  # 衍生项目合并模板同步（template-sync 会更新 .template-base.json）后跑一次；模板仓库没有这个文件，不会触发。
   push:
     branches: [main]
     paths: ['.template-base.json']
+  # 失败后优先在原运行上「Re-run failed jobs」（gh run rerun <id> --failed），只重跑失败的 job。
+  # 需要在新提交上只跑部分 job 时，手动触发并在 jobs 里填逗号分隔的 job 名（不留空格），默认 all。
+  # 只跑部分 job 的手动运行只用来验证修复，不算一次完整的 Nightly（docs/ci.md §7）。
   workflow_dispatch:
+    inputs:
+      jobs:
+        description: 'Comma-separated jobs to run (e2e,e2e-multi-tenant,create-project-verify,pvuv-fjs-check) or all'
+        type: string
+        required: false
+        default: all
 
 permissions:
   contents: read
@@ -25,7 +37,10 @@ jobs:
   # 四套本地端到端分成并行的矩阵任务（各自 runner、PG 与时长上限），一套超时或失败不再拖垮其他套件，
   # 单个套件的结论在 Actions 里分开显示。时长预算见 docs/ci.md「Nightly」，scripts/check-nightly.mjs 守住结构。
   e2e:
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'schedule' || (vars.NIGHTLY_FREQUENCY == 'weekly') == (github.event.schedule == '0 19 * * 0')) &&
+      (github.event_name != 'workflow_dispatch' || inputs.jobs == 'all' || contains(format(',{0},', inputs.jobs), ',e2e,'))
     name: e2e (${{ matrix.suite }})
     runs-on: ubuntu-latest
     timeout-minutes: ${{ matrix.timeout }}
@@ -111,7 +126,10 @@ jobs:
           if-no-files-found: ignore
 
   e2e-multi-tenant:
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'schedule' || (vars.NIGHTLY_FREQUENCY == 'weekly') == (github.event.schedule == '0 19 * * 0')) &&
+      (github.event_name != 'workflow_dispatch' || inputs.jobs == 'all' || contains(format(',{0},', inputs.jobs), ',e2e-multi-tenant,'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # 默认模板 multiTenant=false，团队空间、邀请与侧边栏工作区菜单只在多空间配置下覆盖；
@@ -184,7 +202,10 @@ jobs:
           if-no-files-found: ignore
 
   create-project-verify:
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'schedule' || (vars.NIGHTLY_FREQUENCY == 'weekly') == (github.event.schedule == '0 19 * * 0')) &&
+      (github.event_name != 'workflow_dispatch' || inputs.jobs == 'all' || contains(format(',{0},', inputs.jobs), ',create-project-verify,'))
     runs-on: ubuntu-latest
     timeout-minutes: 60
     # 独立 runner/PG，不与 e2e 共享状态；服务配置来源同 ci.yml/e2e-smoke。
@@ -227,7 +248,10 @@ jobs:
   # 不需要凭据。只是报警：真正的保护是 apps/web/src/features/analytics/pvuv-transport.ts；变化时经 notify-failure 开 issue。
   # 不放进 CI 的合并检查：结果随 pvuv 发版变化，与 PR 无关。写法与 xuanxue-saas 的同名 job 一致。
   pvuv-fjs-check:
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'schedule' || (vars.NIGHTLY_FREQUENCY == 'weekly') == (github.event.schedule == '0 19 * * 0')) &&
+      (github.event_name != 'workflow_dispatch' || inputs.jobs == 'all' || contains(format(',{0},', inputs.jobs), ',pvuv-fjs-check,'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     # reason 供 notify-failure 区分原因：changed（内容变化）、download（重试后仍下载失败）、error（脚本异常）。

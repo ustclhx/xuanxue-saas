@@ -2,6 +2,7 @@ import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import { Button, Checkbox, DetailList, Input, Label } from '@xuanxue/ui'
 import { useEffect, useState } from 'react'
 import { ADMIN_COPY } from '../../../features/admin/copy.ts'
+import { loginMethodName, memberRoleLabel } from '../../../features/admin/labels.ts'
 import { OtherSiteNotice, siteLabel } from '../../../features/admin/site-ui.tsx'
 import { isStepUpCancelled } from '../../../features/admin/step-up/client.ts'
 import { useStepUpCall } from '../../../features/admin/step-up/step-up-provider.tsx'
@@ -18,7 +19,7 @@ import {
   setAdminUserBan,
   startAdminImpersonation,
 } from '../../../features/admin/users.functions.ts'
-import { m } from '../../../paraglide/messages.js'
+import { m } from '../../../paraglide-admin/messages.js'
 import { templateConfig } from '../../../server/template-config.ts'
 
 export const Route = createFileRoute('/admin/users/$id')({
@@ -104,7 +105,10 @@ function UserDetail() {
           { label: m.admin_name(), value: data.user.name },
           { label: m.admin_id(), value: data.user.id },
           { label: m.admin_registered(), value: formatDateTime(data.user.createdAt) },
-          { label: m.admin_login_methods(), value: data.methods.join(', ') || m.admin_none() },
+          {
+            label: m.admin_login_methods(),
+            value: data.methods.map(loginMethodName).join(', ') || m.admin_none(),
+          },
           {
             label: m.admin_ban_status(),
             value: data.user.banned ? m.admin_banned() : m.admin_active(),
@@ -130,7 +134,7 @@ function UserDetail() {
                   <Link to="/admin/workspaces/$id" params={{ id: ws.id }} className="underline">
                     {ws.name}
                   </Link>{' '}
-                  · {ws.role}
+                  · {memberRoleLabel(ws.role).text}
                 </span>
                 {templateConfig.credits.enabled && ws.site === admin.site && (
                   <Button asChild variant="outline" size="sm">

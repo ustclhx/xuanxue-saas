@@ -11,7 +11,9 @@ import { PAGE_LOCALE_HEADER } from '../features/i18n/auth-locale.ts'
 // '/login…' 地址就报错；localizeHref(…) 里的地址已本地化，不算。
 const SRC = join(import.meta.dirname, '..')
 const PLUGINS = join(SRC, '../../../plugins')
-const ALLOWED = new Set(['src/server/login-redirect.server.ts'])
+// 后台布局（模板 0.17.0）：后台闭包不能引用站点文案运行时（scripts/check-admin-copy.mjs），登出后跳 /login，
+// 由站点守卫按站点送到本地化登录页（东方站 /login → /zh-hant/login）
+const ALLOWED = new Set(['src/server/login-redirect.server.ts', 'src/routes/admin/route.tsx'])
 
 type Node = { type: string; [key: string]: unknown }
 

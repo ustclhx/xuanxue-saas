@@ -1,4 +1,5 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
+import chartsCss from '@xuanxue/ui/charts.css?url'
 import { UiPreviewPage } from '../../features/ui-preview/preview-page.tsx'
 import { getUiPreviewEnabled } from '../../features/ui-preview/ui-preview.functions.ts'
 import { m } from '../../paraglide/messages.js'
@@ -12,6 +13,8 @@ export const Route = createFileRoute('/dev/ui')({
   },
   head: () => ({
     meta: [{ title: m.ui_preview_title() }, { name: 'robots', content: 'noindex, nofollow' }],
+    // 图表样式只在用到图表的页面引入（@xuanxue/ui/charts，不进公开页）
+    links: [{ rel: 'stylesheet', href: chartsCss }],
   }),
   component: UiPreviewPage,
 })

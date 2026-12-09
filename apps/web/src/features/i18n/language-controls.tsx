@@ -6,6 +6,11 @@ import { LOCALE_AUTONYMS } from '../site/theme.ts'
 import { useLanguageLinks } from './language-links.ts'
 import { rememberPromptChoice } from './prompt-match.ts'
 
+/** 语言的自称（如「中文」「English」）；后台语言切换同样使用 */
+export function languageName(locale: string): string {
+  return new Intl.DisplayNames([locale], { type: 'language' }).of(locale) ?? locale
+}
+
 /** 选择语言时收起菜单，并写入语言建议提示的关闭记录（localStorage，设计稿 LocalePromptSpec B「记住关闭」）；导航由链接自身完成 */
 function onLanguageClick(event: MouseEvent<HTMLAnchorElement>) {
   rememberPromptChoice()

@@ -1,12 +1,12 @@
 # CI 规范
 
-目标：PR 检查约 5 分钟内出结果，合并到 staging 约 3 分钟。改 workflow 前先读本文。
+目标：PR 检查约 5 分钟内出结果，合并到 staging 约 3 分钟；整套检查每个 PR 只在合并前跑，控制 Actions 用量。改 workflow 前先读本文。
 衍生项目同步模板时沿用同一套规则；项目自己新增的 workflow 也按本文写。
 本项目同步模板的 workflow 时：采纳模板对 `ci.yml` 等的改动，但保留本项目自有的生产部署（`deploy-production.yml` 中两站发布与验收步骤）、生产备份（`backup-production.yml`）和 nightly 的每周频率（§8），三方合并冲突时以本项目这几处为准。
 
 ## 1. 合并前必须通过的检查
 
-- **必须通过**：`CI` workflow 的全部 job（含 `tested-tree <tree>`）与 `Template release checks`。
+- **必须通过**：`CI` workflow 的总检查 `CI result`（汇总全部 job，含 `tested-tree <tree>`）。本项目没有模板专用的 `Template release checks`。
 - **合并请求必须通过**：`PR description` 工作流里的 `UI copy review recorded`（`.github/workflows/pr-description.yml`，
   判断规则见 `scripts/ci/check-ui-copy-review.mjs`，与 MemeWhirl 同一份，本仓库只改文件顶部的 `REPO_CONFIG`）。
   改了界面文字时，说明里「界面文字 Neon 复审」一栏的三项（文案改动、Neon 原始意见、采纳和未采纳）都要写实际内容，
@@ -14,20 +14,32 @@
   本仓库算界面文字的：`apps/web/messages` 与 `apps/web/messages-admin`、插件 `messages` 与 `messages-admin`、`apps/web/src/features` 下的 `copy.ts`、`*-copy.ts` 与 `copy/`（类型声明除外）、
   `packages/email/src` 的文案与模板、`template.config.ts` 的展示字段，以及页面组件（`apps/web/src`、插件 `src`、`packages/ui/src` 的 `.tsx`）
   改动前后的文案值；`apps/web/content` 的长篇内容不算。已知局限见该脚本开头与合并请求说明。
+- 分支保护按**检查名**匹配，检查名就是 job 的 `name`（没有 `name` 时是 job id），不是 workflow 名；两项的 job 名都写死在 workflow 里，改名时同步分支保护。
+- `CI result` 只在整套检查（`full`）、只改文档（`docs`）与 main 复用（`reuse`）时出现；未打「可以合并」标签的 PR 只有同一 job 改名的 `CI quick checks`，
+  加了其他标签时是 `CI ignored label`，分支保护会一直等待 `CI result`（见 §2）。这两个名字都不设为必需检查。
 - **触发时必须通过**：`Selfhost images`、`Selfhost disabled features`、`Selfhost deployment gates`。
-  它们按路径触发，没有触发不阻塞合并；main 上总会全量运行。
-- 仓库不设分支保护，协调者按上述规则判断「全绿」后合并，不等未触发或与本 PR 无关的检查。
+  它们只在改到自建部署相关路径（见 §5）或打 `template-v*` 标签时运行，没有触发不阻塞合并，不设为分支保护的必需检查。
+- `PR description` 要在编辑说明时重跑，`Template release checks` 是生成器会删掉的模板专用文件，所以两者不并进 `ci.yml`；它们各约 1 分钟。
+  `Template release checks` 按与 CI `docs` 模式相同的规则判断，只改文档时跳过发版脚本测试、只做迁移与升级说明的校验，检查照常给出结果。
+- 分支保护（或规则集）只需把 `CI result`、`UI copy review recorded` 设为必需检查；仓库目前不设分支保护，协调者按上述规则判断「全绿」后合并，不等未触发或与本 PR 无关的检查。
 
-## 2. 三种 CI 模式（`scripts/ci/plan.mjs`）
+## 2. CI 模式与合并前整套检查
 
-`ci.yml` 的第一个 job `changes` 决定本次模式，判断不了一律回退 `full`：
+`ci.yml` 的第一个 job `changes`（`scripts/ci/plan.mjs`）决定本次模式，判断不了一律回退 `full`：
 
 | 模式 | 条件 | 运行内容 |
 | --- | --- | --- |
-| `docs` | 变更全部是 `docs/**`、`openspec/**`、根目录 `*.md`、`.agents/.claude/.omp` 下的 `.md` | 只跑 `lint`（`pnpm check` 会读取文档与技能文件） |
+| `docs` | 变更全部是 `docs/**`、`openspec/**`、根目录 `*.md`、`.agents/.claude/.omp` 下的 `.md` | `lint` 只跑 `pnpm check:docs`（biome、第三方登记表、技能一致性这些读取文档与技能的校验），不跑测试 |
+| `fast` | PR 含代码或配置，且没有「可以合并」标签 | 快检查：`lint`、`build` 只做类型检查、`test-packages` 与 `test-web` 只跑单元测试（连接串留空，集成测试自动跳过） |
+| `full` | PR 有「可以合并」标签；main 上不能复用的 push；手动运行 | 全部任务（整套检查） |
 | `reuse` | main 上的 push，提交树与其 PR 最近一次成功 CI 测过的合并树完全相同 | 跳过全部重任务，直接成功并触发 staging |
-| `full` | 其他情况 | 全部任务 |
 
+- **合并前整套检查**用标签触发：协调者审阅后给 PR 打「可以合并」标签（`labeled` 事件），本次运行走 `full`；之后同一 PR 的每次推送都带着标签，继续走 `full`。
+  选标签而不是合并队列：合并由协调者手工逐个进行，标签不需要分支保护也能用，合并队列还要求 workflow 改听 `merge_group` 事件。标签名由 `plan.mjs` 的 `READY_LABEL` 决定，改名时同步本文与仓库标签。
+- 打标签的整套运行在同一棵合并树上产生 `tested-tree <T>`，合并后 main 的 push 据此 `reuse`，不再重跑；没打标签直接合并时 main 回退 `full`，仍在部署前跑全套。
+- PR 上加其他标签也会触发一次运行，但只跑几秒钟的 `result`（显示为 `CI ignored label`），不跑任何检查；它按 `run_id` 单独分组，
+  不会取消正在跑的整套检查，`plan.mjs` 的复用判断也跳过这类运行。标签字面量在 `ci.yml` 里写了几处，由 `scripts/ci/workflows.test.mjs` 核对与 `READY_LABEL` 一致。
+- 只改文档时生成器对文档的处理（如 `template-only` 标记）不在 PR 上测；Nightly 的 `create-project-verify` 与下一次整套检查会覆盖。
 - `apps/`、`packages/`、`scripts/`、`deploy/` 下的 `.md/.mdx` 不算文档（内容集合与测试夹具会读取）。
 - 衍生项目可在 `.github/ci-docs-paths.json` 中配置由以 `/` 结尾的仓库相对目录前缀组成的数组（例如 `["doc/"]`），将这些目录加入文档路径。
 - `reuse` 的条件全部满足才成立：提交恰好是一个本仓库 PR 的合并提交；该 PR head 最近一次 CI 已完成且成功；
@@ -38,7 +50,10 @@
 ## 3. 任务拆分与缓存
 
 - `ci.yml` 拆为 `lint`、`build`、`test-packages`、`test-web`、`node-web`、`node-jobs`、`node-build`、`e2e-smoke` 并行，
-  共用 `.github/actions/setup-workspace`（安装约 20–30 秒）。新增检查放进已有 job，确有并行收益再拆新 job。
+  共用 `.github/actions/setup-workspace`（安装约 20–30 秒），最后由 `result` 汇总成 `CI result`。新增检查放进已有 job，确有并行收益再拆新 job；
+  增删 job 时同步 `tested` 与 `result` 的 `needs`，并决定它属于快检查还是只在 `full` 跑。
+- 依赖缓存：`setup-workspace` 与 `prepare-local-tests` 经 `actions/setup-node` 的 `cache: pnpm` 缓存 pnpm store，键含 `pnpm-lock.yaml` 的哈希；
+  需要安装依赖的 workflow 都用这两个 action，不直接 `pnpm install`。自建执行机的 store 留在本机，不下载缓存。
 - `build` 在 `pnpm build` 之后运行构建后链接图检查 `pnpm --filter @xuanxue/web check:links`
   （[站内链接规范](seo-internal-linking.md)）：复用同一 job 的 web 生产构建产物启动 `vite preview` 抓取，
   不重复构建、不需要数据库，模板约 30 个地址实测约 5 秒。
@@ -51,6 +66,8 @@
   合并前冒烟的上限：Playwright `globalTimeout` 8 分钟 < 冒烟步骤 10 分钟 < job 16 分钟（CI 实测约 5 分钟，含开发服务器启动），顺序由 `scripts/check-nightly.mjs` 按实际值核对；加用例后实测接近 8 分钟时，先查慢在哪里再调整。
   Turbo 缓存命中时恢复的 `dist` 不含 `.dev.vars`（刻意不缓存），检查脚本会按 `.dev.vars.example` 临时补一份。
   `vite preview` 还读取 Cloudflare 插件写出的 `.wrangler/deploy/config.json`，因此它在 web 的 build `outputs` 中，缓存命中时一并恢复。
+- `test-web` 最后一步 `pnpm check:without-plugins`（只在 `full` 跑，单测要该 job 装的 Chromium）：临时改写 `template.config.ts` 去掉全部可选插件，跑 web 类型检查与单元测试（本地约 30 秒），
+  拦住依赖某个插件存在的核心测试；它改写配置，所以必须是该 job 的最后一步，结束后恢复配置并重新生成插件注册文件。
 - `build` 与 `test-packages` 用 Turbo 本地缓存（actions/cache，键含 OS、job、lockfile 与 sha）。
   缓存只在任务输入声明完整时安全：
   - 包内源码按字面相对路径引用包外文件时，必须进入该任务的 `inputs` 或根 `globalDependencies`；
@@ -68,30 +85,40 @@
   - 任务生成、且后续步骤会读取的文件必须写进该任务的 `outputs`，否则缓存命中时只回放日志、文件缺失。
     例：web `typecheck` 生成 `.content-collections/generated`、`src/routeTree.gen.ts`、`src/paraglide`，
     `build` 也生成内容集合，二者都已声明。
-- Playwright 浏览器统一用 `.github/actions/install-chromium`（只装 shell，缓存浏览器，apt 带超时），不直接 `playwright install --with-deps`。
+- Playwright 浏览器统一用 `.github/actions/install-chromium`（只装 shell，缓存键含 Playwright 版本，apt 带超时），不直接 `playwright install --with-deps`。
+  macOS 自建执行机上只安装浏览器到本机目录，跳过 GitHub 缓存与 apt 步骤。
   安装前它会停止并屏蔽 apt-daily / unattended-upgrades，最多等待 5 分钟让 dpkg/apt 锁释放。
 
 ## 4. 并发
 
-- 每个 PR 触发的 workflow 都设 `concurrency`，PR 上 `cancel-in-progress: true`。
+- 每个 PR 触发的 workflow 都设 `concurrency`，PR 上 `cancel-in-progress: true`：同分支新推送（或打标签）自动取消旧运行。
 - main push 与发布调用不得被取消：按 SHA 或 `run_id` 分组，`cancel-in-progress` 只在 `pull_request` 时为真。
   被取消的 main CI 会让该 SHA 永远不部署、不能发布。
-- 部署流水线（`deploy-staging`、`deploy-production`）用固定 `concurrency` 分组且不取消时，GitHub 每组只保留**一个**排队中的 run：
-  正在运行时又来两个 run，较早排队的那个会被较新的替换（状态为 cancelled）。例如连推两个 `v*` tag，中间那个版本不会部署。
-  需要逐个部署时，等上一个完成再推下一个；被替换的版本可用 `workflow_dispatch` 指定 tag 补发。
-- 每次触发都要跑完的固定分组 workflow（本项目的 `nightly.yml`：每周定时与同步模板后各一次）加 `queue: max`，
-  排队的 run 依次执行、不被替换（同组最多 100 个等待，满了新来的被取消）；`queue: max` 不能与 `cancel-in-progress: true` 同用。
-  `scripts/check-nightly.mjs` 守着 nightly 的这项配置。
+- 固定分组且不取消时，GitHub 默认每组只保留**一个**排队中的 run，较早排队的会被较新的替换（状态为 cancelled）。
+  部署（`deploy-staging`、`deploy-production`）因此加 `queue: max`：排队的 run 按先来后到逐个执行（最多 100 个），
+  连续合并或连推两个 `v*` tag 时每个提交都部署，staging 的成功记录不会丢（生产发布要求该 SHA 有成功的 staging 部署）。
+  `queue: max` 不能与 `cancel-in-progress: true` 同用；actionlint 1.7.12 还不认识这个键，`.github/actionlint.yaml` 对这几个文件忽略该条。
+  `scripts/ci/workflows.test.mjs` 检查部署 workflow 带着它。
+- 每次触发都要跑完的本项目 `nightly.yml`（每周定时与同步模板后各一次）同样加 `queue: max`，由 `scripts/check-nightly.mjs` 守着；
+  `backup-production` 保持默认：排队中的旧运行被新运行替换正合适（只需要最新一次）。
   见 [GitHub 并发控制](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)（2026-12-08 核对）。
 
 ## 5. 自托管镜像
 
 - 只构建与发布 **linux/amd64**（2026-11 起；无异构部署需求）。`init-server.py` 拒绝 arm64 主机；
   本机 Apple Silicon 仍可构建 arm64 镜像做开发测试，但发布只读取 `policy.architectures`。
-- PR 上只在影响镜像的路径变更时构建（selfhost 材料、本 workflow、依赖清单、initdb、镜像内的 Node 构建入口），
-  main push 与发布调用总是构建。用 runner 自带 dockerd 的默认 driver；实测 `type=gha` 层缓存反而更慢，不要加回。
+- 三个 Selfhost workflow 的 PR 与 main push 用同一份路径表（YAML 锚点），只在改到自建部署相关文件时运行；
+  打 `template-v*` 标签（标签推送不看路径）与手动触发总是运行，所以每个模板版本都在发版提交上跑过一遍：
+  - `Selfhost images`：selfhost 材料、本 workflow、依赖清单（决定 `pnpm deploy --prod` 闭包与原生 sharp）、initdb、镜像内的 Node 构建入口与插件生成、`template.config.ts`；
+    应用源码本身由 CI 的 `node-build` 覆盖。发布调用（`selfhost-publish.yml` 经 `workflow_call`）总是构建。
+  - `Selfhost disabled features`：模板配置、`packages/config`、生成器及其导入的脚本、该测试自身与浏览器夹具、selfhost 材料、
+    用到的共用步骤（`setup-workspace`、`install-chromium`）、锁文件与依赖清单。
+  - `Selfhost deployment gates`：`deploy/selfhost/**` 与本 workflow（测试只读这个目录）。
+  - `scripts/ci/workflows.test.mjs` 核对路径表覆盖这些任务直接读取的文件：生成器与验收脚本的 import 闭包、用到的本地 action 及其嵌套引用、
+    模板开关与依赖清单，且纯文档改动不触发。增减任务读取的文件时同步路径表与该测试。
+- 发版后标签运行失败时，按发版闸门处理：修复并发补丁版本，衍生项目先不要同步该版本。
+- 用 runner 自带 dockerd 的默认 driver；实测 `type=gha` 层缓存反而更慢，不要加回。
 - PR 与 main 只上传证据 JSON；镜像 tar 只在发布调用时上传。
-- `Selfhost disabled features` 在 PR 上只在模板配置、`packages/config`、生成器、该测试自身或 selfhost 材料变更时运行。
 
 ## 6. e2e 配置一览
 
@@ -121,14 +148,18 @@
 
 ## 7. 新增或修改 workflow 的检查清单
 
-- 有 `pull_request` 触发时：需要路径过滤吗？过滤后 main 是否仍全量覆盖？
+- 有 `pull_request` 触发时：需要路径过滤吗？过滤后 main 是否仍有覆盖（路径过滤的 workflow 在发版标签上必跑）？
+- 新 job 属于快检查还是只在 `full` 跑；`tested` 与 `result` 的 `needs` 已同步。
 - 设置了正确的 `concurrency`（PR 取消、main 不取消）。
 - 是否引入新的串行长步骤？超过 2 分钟的步骤先考虑并行或缓存。
+- 不在公开仓库使用 `self-hosted` 或 `pull_request_target`（`scripts/ci/workflows.test.mjs` 检查；本项目不注册自建执行机，模板的 Mac 端到端只用于模板发版）；部署与发布类固定分组加 `queue: max`（§4）。
 - 合并后核对 main 的 CI、staging 部署与发布流水线结论。
 
 ## 8. Nightly
 
-`nightly.yml` 本项目每周日 UTC 19:00 在 main 上运行，另在同步模板合并进 main（改动 `.template-base.json`）后跑一次（为省 Actions 用量，模板默认每天），失败或超时取消都由 `notify-failure` 开或更新 `nightly-failure` issue。
+`nightly.yml` 本项目每周日 UTC 19:00（北京时间周一 03:00）在 main 上运行，另在同步模板合并进 main（改动 `.template-base.json`）后跑一次（为省 Actions 用量，模板默认每天），失败或超时取消都由 `notify-failure` 开或更新 `nightly-failure` issue。
+频率由仓库变量 `NIGHTLY_FREQUENCY=weekly` 决定（模板 0.17.0 起 workflow 里两条 cron 都在，各 job 的 `if` 按 `github.event.schedule` 选一条，另一条触发的运行全部 job 跳过）；变量没设时变回每天一次。
+失败后只重跑失败项：在原运行上「Re-run failed jobs」或 `gh run rerun <run-id> --failed`；修复合并后要在新提交上验证时手动触发，`jobs` 填逗号分隔的 job 名，如 `gh workflow run nightly.yml -f jobs=e2e,pvuv-fjs-check`，默认 `all`。
 结构由 `scripts/check-nightly.mjs`（`pnpm check` 内）守住：每个 job 都有 `timeout-minutes`；本地端到端每个套件一个
 job（`e2e` 矩阵），不在一个 job 里串跑多个套件；跑 Playwright 的步骤有自己的 `timeout-minutes`、命令带
 `--global-timeout`，逐个矩阵项（按列表项读取，不依赖键的顺序）与步骤核对 job 和步骤实际使用的上限（写死的数字或矩阵值），要求 `0 < Playwright < 测试步骤 < job`，留出收尾与上传时间；跑 Playwright 的 job 必须有上传报告与 trace 的步骤，

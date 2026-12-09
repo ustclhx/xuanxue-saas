@@ -50,6 +50,7 @@ export function shareCardImagePath<T>(
   return `/share-card/${encodeURIComponent(card.type)}/${encodeURIComponent(token)}.png?v=${encodeURIComponent(version)}${locale ? `&l=${encodeURIComponent(locale)}` : ''}`
 }
 
+/** og:title / twitter:title 先用卡片的原始标题；分享页路由用 share-title.ts 的 withShareTitle 换成带站名的页面标题。 */
 export function buildShareCardMeta<T>(input: {
   card: RegisteredShareCard<T>
   token: string

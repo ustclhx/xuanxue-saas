@@ -6,21 +6,22 @@ import {
   filtersToSearch,
   offsetOfPage,
 } from '../../../features/admin/list.ts'
+import { IdCell } from '../../../features/admin/list-cells.tsx'
 import { AllSitesNotice, siteFilter, siteLabel } from '../../../features/admin/site-ui.tsx'
 import { AdminPage, adminTableLabels } from '../../../features/admin/ui.tsx'
 import { getAdminWorkspaces } from '../../../features/admin/workspaces.functions.ts'
-import { m } from '../../../paraglide/messages.js'
+import { m } from '../../../paraglide-admin/messages.js'
 
-const filters = ['q', 'status', 'site'] as const
 export const Route = createFileRoute('/admin/workspaces/')({
-  validateSearch: (search: Record<string, unknown>) => adminListSearch(filters)(search),
+  validateSearch: (search: Record<string, unknown>) =>
+    adminListSearch(['q', 'status', 'site'])(search),
   loaderDeps: ({ search }) => search,
   loader: ({ deps }) =>
     getAdminWorkspaces({
       data: {
         ...deps,
-        status: deps.status === 'active' || deps.status === 'deleted' ? deps.status : undefined,
         site: deps.site === 'all' ? 'all' : undefined,
+        status: deps.status === 'active' || deps.status === 'deleted' ? deps.status : undefined,
       },
     }),
   component: Workspaces,
@@ -48,8 +49,12 @@ function Workspaces() {
               </Link>
             ),
           },
-          { id: 'site', header: m.admin_site(), cell: (row) => siteLabel(row.site) },
-          { id: 'id', header: m.admin_id(), cell: (row) => row.id },
+          {
+            id: 'id',
+            header: m.admin_id(),
+            hideOnMobile: true,
+            cell: (row) => <IdCell ids={[row.id]} />,
+          },
           { id: 'slug', header: m.admin_slug(), cell: (row) => row.slug },
           {
             id: 'kind',
@@ -61,6 +66,7 @@ function Workspaces() {
             header: m.admin_status(),
             cell: (row) => (row.deletedAt ? m.admin_deleted() : m.admin_active()),
           },
+          { id: 'site', header: m.admin_site(), cell: (row) => siteLabel(row.site) },
         ]}
         page={adminListPage(search.offset, data)}
         filterValues={{ q: search.q, status: search.status, site: search.site }}
@@ -81,7 +87,9 @@ function Workspaces() {
         onPageChange={(page) =>
           void navigate({ search: { ...search, offset: offsetOfPage(page) } })
         }
-        onFiltersChange={(values) => void navigate({ search: filtersToSearch(filters, values) })}
+        onFiltersChange={(values) =>
+          void navigate({ search: filtersToSearch(['q', 'status', 'site'], values) })
+        }
       />
     </AdminPage>
   )

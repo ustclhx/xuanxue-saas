@@ -2,7 +2,7 @@ import { Link, useRouter } from '@tanstack/react-router'
 import { isStepUpCancelled } from '@web/features/admin/step-up/client.ts'
 import { useStepUpCall, useStepUpVerifying } from '@web/features/admin/step-up/step-up-provider.tsx'
 import { AdminPage, formatDateTime, panelClass } from '@web/features/admin/ui.tsx'
-import { m } from '@web/paraglide/messages.js'
+import { m } from '@web/paraglide-admin/messages.js'
 import { Alert, AlertDescription, Badge, Button, cn } from '@xuanxue/ui'
 import { useEffect, useState } from 'react'
 import {

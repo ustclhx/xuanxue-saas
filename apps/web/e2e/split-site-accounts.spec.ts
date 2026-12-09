@@ -11,6 +11,7 @@ import { readLocalEnv } from '@xuanxue/db/worktree-env'
 import {
   APP_URL,
   AUTH_FORM_COPY,
+  adminMessage,
   grantStepUp,
   login,
   register,
@@ -115,23 +116,32 @@ test('same email on east and west: independent balances, sessions and deletion',
     expect(promoted).toHaveLength(1)
     // 积分调整属于敏感后台操作（step-up）；本用例不测验证框，直接预置当前会话的验证状态
     await grantStepUp(sql, promoted[0]?.id as string)
-    // 东方站应用区（含后台）没有保存语言时按东方站语言显示，这里为繁体中文
+    // 后台语言与站点脱钩（模板 0.17.0）：只看后台语言 Cookie 与浏览器语言，e2e 浏览器为英文
     await admin.page.goto(`/admin/credits?workspaceId=${eastAccount.workspace_id}`)
-    await expect(admin.page.getByRole('heading', { name: '積分調整' })).toBeVisible()
-    const amount = admin.page.getByLabel('數量', { exact: true })
-    const addCredits = admin.page.getByRole('button', { name: '新增積分', exact: true })
+    await expect(
+      admin.page.getByRole('heading', { name: adminMessage('admin_credit_adjustments') }),
+    ).toBeVisible()
+    const amount = admin.page.getByLabel(adminMessage('admin_amount'), { exact: true })
+    const addCredits = admin.page.getByRole('button', {
+      name: adminMessage('admin_add_credits'),
+      exact: true,
+    })
     // 等 hydration 后表单可用再填写（不使用 networkidle）
     await expect
       .poll(async () => {
         await amount.fill('')
         await amount.fill('100')
-        await admin.page.getByLabel('原因', { exact: true }).fill('')
-        await admin.page.getByLabel('原因', { exact: true }).fill('split-site-accounts e2e')
+        await admin.page.getByLabel(adminMessage('admin_reason'), { exact: true }).fill('')
+        await admin.page
+          .getByLabel(adminMessage('admin_reason'), { exact: true })
+          .fill('split-site-accounts e2e')
         return addCredits.isEnabled()
       })
       .toBe(true)
     await addCredits.click()
-    await expect(admin.page.getByText('調整已生效。', { exact: true })).toBeVisible()
+    await expect(
+      admin.page.getByText(adminMessage('admin_adjustment_applied'), { exact: true }),
+    ).toBeVisible()
     await expectAvailableCredits(eastUser.page, 100, 'east')
     await expectAvailableCredits(westUser.page, 0, 'west')
     const grants = await sql`select workspace_id, amount from credit_grant
