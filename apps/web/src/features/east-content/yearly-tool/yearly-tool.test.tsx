@@ -20,13 +20,9 @@ import { fill, type YearlyToolCopy } from './copy/types.ts'
 import { COPY as HANS } from './copy/zh-Hans.ts'
 import { COPY as HANT } from './copy/zh-Hant.ts'
 import { natalRelations, pickKeyMonth } from './key-month.ts'
+import { YEARLY_TOOL_KEYWORDS } from './keywords.ts'
 import { monthDate, YearlyResult, YearlyToolPage, type YearlyToolResult } from './page.tsx'
-import {
-  YEARLY_TOOL_KEYWORDS,
-  YEARLY_TOOL_LOCALES,
-  YEARLY_TOOL_PATHS,
-  type YearlyToolLocale,
-} from './paths.ts'
+import { YEARLY_TOOL_LOCALES, YEARLY_TOOL_PATHS, type YearlyToolLocale } from './paths.ts'
 import { loadYearlyToolCopy, yearlyToolHead } from './route-data.tsx'
 
 const runtime = vi.hoisted(() => ({ locale: 'zh-Hans' }))
