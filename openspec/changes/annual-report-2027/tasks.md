@@ -32,7 +32,7 @@
 
 ## 5. 第一批 · 分类页脚
 
-- [ ] 5.1 两站分类页脚、`footerLinksMax` 改为 25、文档与单测。验证：`check-links` 与 `check-tool-links` 零失败，没有 `footer-links` 警告
+- [x] 5.1 两站分类页脚、`footerLinksMax` 改为 25、文档与单测。验证：`check-links` 与 `check-tool-links` 零失败，没有 `footer-links` 警告
 - [ ] 5.2 预发截图（两站，桌面和手机，深浅色）随 4.2 一起交设计师
 
 ## 6. 第一批上线

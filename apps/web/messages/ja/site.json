@@ -9,5 +9,10 @@
   "site_nav_tools_menu": "ツール",
   "site_nav_calendar_group": "暦と干支",
   "site_nav_menu": "メニュー",
-  "site_footer_nav": "フッター"
+  "site_footer_nav": "フッター",
+  "footer_group_chart": "東洋占い",
+  "footer_group_more": "その他のツール",
+  "footer_group_tarot": "タロットと数秘術",
+  "footer_group_astrology": "占星術と月",
+  "footer_group_site": "サイト情報"
 }

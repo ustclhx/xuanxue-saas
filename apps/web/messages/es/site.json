@@ -9,5 +9,10 @@
   "site_nav_tools_menu": "Herramientas",
   "site_nav_calendar_group": "Calendario y zodiaco",
   "site_nav_menu": "Menú",
-  "site_footer_nav": "Pie de página"
+  "site_footer_nav": "Pie de página",
+  "footer_group_chart": "Cartas y pronósticos",
+  "footer_group_more": "Más herramientas",
+  "footer_group_tarot": "Tarot y numerología",
+  "footer_group_astrology": "Astrología y luna",
+  "footer_group_site": "Información"
 }
