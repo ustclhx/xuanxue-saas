@@ -70,8 +70,12 @@ export const READING_SAMPLES = {
     en: 'In this sample chart a strong Geng 庚 (Yang Metal) Day Master favors Water, Wood and Fire. In 2027, the Ding Wei 丁未 year, the year stem is a favorable Direct Officer and the Yi You Luck Pillar begins: a year about finding your footing within new responsibilities. The Zi Wei annual Life Palace falls in the Health Palace with Tian Liang. June (Bing Wu) is a good month to push ahead; October (Geng Xu) clashes with the day branch, so slow down and double-check details.',
     ko: '예시 명식은 경금(庚金) 일간의 신강 사주로, 희용은 수·목·화입니다. 2027년은 정미(丁未)년으로 천간 정화가 정관이자 희용이고, 을유(乙酉) 대운이 시작되어 자리를 다지는 해입니다. 자미두수 유년 명궁은 질액궁에 들고 주성은 천량입니다. 6월(병오월)은 밀고 나가기 좋고, 10월(경술월)은 일지와 충하니 세부를 확인하세요.',
   },
-  // 第二批（annual-report-2027 决策 7）注册提示词时补上样例
-  'annual-west': {},
+  // annual-report-2027 第二批：西方站年运详批，虚构生日 1990-05-15（时间与地点同出生星盘样例：10:30 里斯本）的 2027 年数据。
+  // 个人年、个人月、顺逆标记、水逆窗口与土星落宫取自 annual-west.ts 的复算（annual-west.test.ts 复核）
+  'annual-west': {
+    en: 'In this sample chart, a fictional birth date of May 15, 1990 brings a Personal Year 22 in 2027, a master number that reduces to 4 and points to building something that lasts. April (Personal Month 8) and August (Personal Month 3) stand out as smoother months. Mercury retrograde runs early February to early March, early June to early July and early to late October, weeks for double-checking plans. With a birth time and place (here, Lisbon), Saturn in Aries moves through the 10th house, linked with work.',
+    es: 'En esta carta de muestra, con una fecha de nacimiento ficticia (15 de mayo de 1990), 2027 es un año personal 22, número maestro que se reduce a 4 y habla de construir algo duradero. Abril (mes personal 8) y agosto (mes personal 3) destacan como meses más fluidos. Mercurio retrógrado va de principios de febrero a principios de marzo, de junio a julio y en octubre: semanas para confirmar planes. Con hora y lugar de nacimiento (aquí, Lisboa), Saturno en Aries recorre la casa 10, ligada al trabajo.',
+  },
 } as const satisfies Record<ReadingKind, Readonly<Record<string, string>>>
 
 export type ReadingSampleKind = keyof typeof READING_SAMPLES

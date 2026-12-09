@@ -116,14 +116,16 @@ export function readingGuardYears(
     return [{ year: ANNUAL_REPORT_YEAR, ganzhi: yearGanzhi(ANNUAL_REPORT_YEAR) }]
   const years = Array.from({ length: READING_ANNUAL_YEARS }, (_, i) => startYear + i)
   if (GANZHI_KINDS.has(kind)) return years.map((year) => ({ year, ganzhi: yearGanzhi(year) }))
-  if (kind === 'numerology-full') {
+  // 西方站年运详批同样只谈报告年，个人年按保存的生日算
+  const annualWest = kind === 'annual-west'
+  if (kind === 'numerology-full' || annualWest) {
     const { year, month, day } = input
     if (![year, month, day].every((value) => Number.isInteger(value))) return []
     try {
       return personalYears(
         { year: year as number, month: month as number, day: day as number },
-        startYear,
-        READING_ANNUAL_YEARS,
+        annualWest ? ANNUAL_REPORT_YEAR : startYear,
+        annualWest ? 1 : READING_ANNUAL_YEARS,
       ).map((item) => ({ year: item.year, personalYear: item.value }))
     } catch {
       return []

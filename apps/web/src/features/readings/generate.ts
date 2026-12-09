@@ -24,16 +24,20 @@ import { startWorkspaceChat, type WorkspaceChatDeps } from '../ai/chat.ts'
 import { siteOrigin } from '../site/site.ts'
 import {
   ANNUAL_MONTHS_SECTION_INDEX,
+  ANNUAL_WEST_MONTHS_SECTION_INDEX,
   annualMonthPairs,
   annualMonthStructure,
   annualMonthStructurePassed,
+  westMonthStructure,
 } from './annual-months.ts'
 import { ANNUAL_EAST_KIND } from './annual-report.ts'
+import { ANNUAL_WEST_KIND } from './annual-west-data.ts'
 import { loadReadingAvailability } from './availability.ts'
 import {
   ensureHealthNotice,
   missingSections,
   type ReadingDefinition,
+  type RecomputedReading,
   readingDefinition,
   readingEvalPassed,
   readingInputHash,
@@ -228,7 +232,12 @@ async function startReading(request: Request, deps: ReadingDeps): Promise<Respon
           limits: { maxOutputTokens: maxOutputTokens(model) },
         },
         acceptOutput: (text) =>
-          readingOutputAccepted(definition, toTraditional(text, body.locale), body.locale),
+          readingOutputAccepted(
+            definition,
+            toTraditional(text, body.locale),
+            body.locale,
+            recomputed,
+          ),
       },
       {
         ...deps,
@@ -281,13 +290,19 @@ async function startReading(request: Request, deps: ReadingDeps): Promise<Respon
  * 结算前的验收：章节齐全；年度详批另须逐月章恰好十二个小节、标题与数据生成的逐字相同、每节有正文
  * （annual-report-2027 spec「月份一致」）。不通过时全额释放预扣、报告标记失败。正文里的月份与干支不参与结算：
  * 自由文本的语境靠规则判不完，会误拒正确写法，只在生成后记 warn 日志并由评测核对（annual-months.ts）。
+ * `annual-west` 的小节标题含因人而异的个人月数，按本次复算结果 `recomputed.result` 核对。
  */
 export function readingOutputAccepted(
   definition: ReadingDefinition,
   text: string,
   locale: string,
+  recomputed: Pick<RecomputedReading, 'result'>,
 ): boolean {
   if (missingSections(text, definition.prompt.sections).length > 0) return false
+  if (definition.kind === ANNUAL_WEST_KIND) {
+    const title = definition.prompt.sections[ANNUAL_WEST_MONTHS_SECTION_INDEX] ?? ''
+    return annualMonthStructurePassed(westMonthStructure(text, title, recomputed.result))
+  }
   if (definition.kind !== ANNUAL_EAST_KIND) return true
   const title = definition.prompt.sections[ANNUAL_MONTHS_SECTION_INDEX] ?? ''
   return annualMonthStructurePassed(annualMonthStructure(text, locale, title))

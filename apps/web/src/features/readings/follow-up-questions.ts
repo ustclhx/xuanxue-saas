@@ -1,4 +1,5 @@
 import type { ReadingKind } from '@xuanxue/db'
+import { ANNUAL_REPORT_YEAR } from './annual-report.ts'
 
 /**
  * 对话的开场推荐问题（adopt-subject-chat-readings design 决策 4）：按「详批类型 × 语言」静态提供，
@@ -96,12 +97,23 @@ const TABLE: Readonly<Record<ReadingKind, Readonly<Record<string, Questions>>>> 
     ],
     en: [
       'What do the annual Ten Gods in this reading suggest about my working rhythm?',
-      'How can I prepare ahead for the careful months in this reading?',
+      'How can I prepare for the careful months in this reading?',
       'What kind of plans suit the smooth months best?',
     ],
   },
-  // 第二批注册提示词前没有报告，问题随提示词一起补
-  'annual-west': {},
+  // annual-report-2027 第二批：西方站年运详批，问题落在今年的个人年、谨慎月与水逆上，不问具体日期
+  'annual-west': {
+    en: [
+      `What does my ${ANNUAL_REPORT_YEAR} Personal Year suggest I focus on?`,
+      'How can I prepare for the careful months in this reading?',
+      `How can I make good use of the Mercury retrograde weeks in ${ANNUAL_REPORT_YEAR}?`,
+    ],
+    es: [
+      `¿En qué me conviene enfocarme según mi año personal de ${ANNUAL_REPORT_YEAR}?`,
+      '¿Cómo puedo prepararme para los meses que piden más atención?',
+      `¿Cómo puedo aprovechar las semanas de Mercurio retrógrado en ${ANNUAL_REPORT_YEAR}?`,
+    ],
+  },
   'natal-full': {
     en: [
       'How do my Sun, Moon and rising sign work together?',

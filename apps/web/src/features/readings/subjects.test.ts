@@ -30,7 +30,7 @@ const definition = (kind: string, locale?: string) => {
 }
 
 describe('followUpQuestions', () => {
-  // 尚未注册提示词的类型（annual-west）没有定义，也没有追问
+  // 尚未注册提示词的类型没有定义，也没有追问
   const kinds = Object.keys(FOLLOW_UP_QUESTION_TABLE).filter(
     (kind) => !(UNREGISTERED_READING_KINDS as readonly string[]).includes(kind),
   )

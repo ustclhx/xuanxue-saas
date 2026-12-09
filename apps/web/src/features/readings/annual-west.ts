@@ -1,0 +1,252 @@
+import { chartHouses, type PlanetKey, type SignKey } from '@xuanxue/astro/chart'
+import { isValidTimeZone, localToUtc } from '@xuanxue/astro/places'
+import { type TransitChart, type YearTransits, yearTransits } from '@xuanxue/astro/transits'
+import { AppError } from '@xuanxue/shared'
+import { z } from 'zod'
+import { pointName, signName } from '../west-content/natal-chart/copy.ts'
+import { MIN_YEAR, ordinal } from '../west-content/natal-chart/model.ts'
+import { ANNUAL_REPORT_YEAR } from './annual-report.ts'
+import {
+  type AnnualWestYear,
+  annualWestYear,
+  type MonthOutlook,
+  type WestNumber,
+  westMonthHeading,
+  westMonthName,
+} from './annual-west-data.ts'
+
+/**
+ * 西方站年度详批 `annual-west` 的服务端复算（annual-report-2027 design 决策 7）：
+ * 年份固定为 ANNUAL_REPORT_YEAR；生日 → 生命灵数、个人年、12 个个人月（每月带照抄用的小节标题与顺逆标记）；
+ * 该年行运 `yearTransits`：慢行星所在星座段与水逆窗口，有出生时间与地点时另给本命宫位。
+ * 进入提示词的结果已写成本语言标签（en / es），只含月份、星座、宫位与数字，不含出生日期、地名或坐标；
+ * 时刻只精确到「上旬 / 中旬 / 下旬 + 月」，报告不写具体日期（compliance.ts 的日期预言规则）。
+ */
+
+/** 数据算法或字段变化时递增，记入 `reading.engine_version` */
+export const ANNUAL_WEST_DATA_VERSION = 'annual-west.1'
+
+const int = z.number().int()
+export const annualWestInputSchema = z
+  .object({
+    year: int.min(MIN_YEAR).max(9999),
+    month: int.min(1).max(12),
+    day: int.min(1).max(31),
+    hour: int.min(0).max(23).optional(),
+    minute: int.min(0).max(59).optional(),
+    latitude: z.number().min(-90).max(90).optional(),
+    longitude: z.number().min(-180).max(180).optional(),
+    timeZone: z.string().min(1).max(64).optional(),
+    houseSystem: z.enum(['placidus', 'whole-sign']).default('placidus'),
+  })
+  .refine((v) => (v.hour === undefined) === (v.minute === undefined), {
+    message: 'hour and minute go together',
+  })
+  .refine(
+    (v) =>
+      [v.latitude, v.longitude, v.timeZone].every((x) => x === undefined) ||
+      [v.latitude, v.longitude, v.timeZone].every((x) => x !== undefined),
+    { message: 'latitude, longitude and timeZone go together' },
+  )
+
+export type AnnualWestInput = z.infer<typeof annualWestInputSchema>
+
+function invalid(field: string, code: string): never {
+  throw new AppError('INVALID_READING_INPUT', 'Invalid reading input', {
+    status: 400,
+    details: { issues: [{ field, code }] },
+  })
+}
+
+const round4 = (value: number) => Math.round(value * 10_000) / 10_000
+
+/**
+ * 校验并规范化输入。宫位要同时知道出生时间与地点：只给其中之一时另一项不参与计算，
+ * 规范化后的输入也去掉它，同一份有效资料只对应一个输入哈希。
+ */
+export function parseAnnualWestInput(raw: unknown, now: Date) {
+  const parsed = annualWestInputSchema.safeParse(raw)
+  if (!parsed.success) invalid('input', 'schema')
+  const data = parsed.data
+  const check = new Date(Date.UTC(data.year, data.month - 1, data.day))
+  if (check.getUTCMonth() !== data.month - 1 || check.getUTCDate() !== data.day)
+    invalid('birthDate', 'invalid')
+  if (check.getTime() > now.getTime() + 86_400_000) invalid('birthDate', 'future')
+  const birth = { year: data.year, month: data.month, day: data.day }
+  const timed =
+    data.hour !== undefined &&
+    data.latitude !== undefined &&
+    data.longitude !== undefined &&
+    data.timeZone !== undefined
+  if (!timed) return { input: birth, birth, place: null }
+  if (!isValidTimeZone(data.timeZone as string)) invalid('timeZone', 'unknown')
+  const place = {
+    hour: data.hour as number,
+    minute: data.minute ?? 0,
+    latitude: round4(data.latitude as number),
+    longitude: round4(data.longitude as number),
+    timeZone: data.timeZone as string,
+    houseSystem: data.houseSystem,
+  }
+  return { input: { ...birth, ...place }, birth, place }
+}
+
+/** 有出生时间与地点时的本命宫头（与出生星盘同一算法与宫位制，高纬度改整宫制） */
+function natalHouses(
+  birth: { year: number; month: number; day: number },
+  place: NonNullable<ReturnType<typeof parseAnnualWestInput>['place']>,
+) {
+  const { utcMs } = localToUtc({ ...birth, hour: place.hour, minute: place.minute }, place.timeZone)
+  return chartHouses(utcMs, place.latitude, place.longitude, place.houseSystem).houses
+}
+
+// ---------- 本语言标签 ----------
+
+const ES_SIGNS: Record<SignKey, string> = {
+  aries: 'Aries',
+  taurus: 'Tauro',
+  gemini: 'Géminis',
+  cancer: 'Cáncer',
+  leo: 'Leo',
+  virgo: 'Virgo',
+  libra: 'Libra',
+  scorpio: 'Escorpio',
+  sagittarius: 'Sagitario',
+  capricorn: 'Capricornio',
+  aquarius: 'Acuario',
+  pisces: 'Piscis',
+}
+const ES_PLANETS: Partial<Record<PlanetKey, string>> = {
+  mercury: 'Mercurio',
+  jupiter: 'Júpiter',
+  saturn: 'Saturno',
+  uranus: 'Urano',
+  neptune: 'Neptuno',
+  pluto: 'Plutón',
+}
+
+interface Labels {
+  sign(key: SignKey): string
+  planet(key: PlanetKey): string
+  house(n: number): string
+  /** 某时刻落在哪个月的上旬、中旬或下旬（UTC） */
+  when(utcMs: number): string
+  yearStart: string
+  yearEnd: string
+  outlook: Record<MonthOutlook, string>
+  retrograde(days: number): string
+  houseSystem(system: 'placidus' | 'whole-sign'): string
+  highLatitude: string
+  noHouses: string
+}
+
+const part = (utcMs: number) => {
+  const day = new Date(utcMs).getUTCDate()
+  return day <= 10 ? 0 : day <= 20 ? 1 : 2
+}
+
+const LABELS: Record<'en' | 'es', Labels> = {
+  en: {
+    sign: signName,
+    planet: pointName,
+    house: (n) => `${ordinal(n)} house`,
+    when: (ms) =>
+      `${['early', 'mid', 'late'][part(ms)]} ${westMonthName('en', new Date(ms).getUTCMonth() + 1)}`,
+    yearStart: 'already there at the start of the year',
+    yearEnd: 'still there at the end of the year',
+    outlook: {
+      smooth: 'smooth-month candidate',
+      careful: 'careful-month candidate',
+      neutral: 'neither',
+    },
+    retrograde: (days) =>
+      days === 0 ? 'none' : `${days} ${days === 1 ? 'day' : 'days'} of Mercury retrograde`,
+    houseSystem: (system) => (system === 'placidus' ? 'Placidus' : 'Whole sign'),
+    highLatitude: 'Born above 66° latitude, so whole-sign houses are used instead of Placidus.',
+    noHouses: 'No birth time and place: houses are unknown, so transits are given by sign only.',
+  },
+  es: {
+    sign: (key) => ES_SIGNS[key],
+    planet: (key) => ES_PLANETS[key] ?? key,
+    house: (n) => `casa ${n}`,
+    when: (ms) =>
+      `${['principios', 'mediados', 'finales'][part(ms)]} de ${westMonthName('es', new Date(ms).getUTCMonth() + 1).toLowerCase()}`,
+    yearStart: 'ya está ahí al comenzar el año',
+    yearEnd: 'sigue ahí al terminar el año',
+    outlook: {
+      smooth: 'candidato a mes más fluido',
+      careful: 'candidato a mes de más atención',
+      neutral: 'ninguno',
+    },
+    retrograde: (days) =>
+      days === 0 ? 'ninguno' : `${days} ${days === 1 ? 'día' : 'días'} de Mercurio retrógrado`,
+    houseSystem: (system) => (system === 'placidus' ? 'Placidus' : 'Signos enteros'),
+    highLatitude:
+      'Nacimiento por encima de los 66° de latitud: se usan casas de signos enteros en lugar de Placidus.',
+    noHouses:
+      'Sin hora y lugar de nacimiento: las casas no se conocen, así que los tránsitos se dan solo por signo.',
+  },
+}
+
+const numberLabel = (n: WestNumber | Omit<WestNumber, 'root'>) =>
+  'root' in n ? { value: n.value, master: n.master, root: n.root } : n
+
+/** 进入提示词的年运数据（本语言标签，模型照抄） */
+export function annualWestResult(
+  locale: 'en' | 'es',
+  data: AnnualWestYear,
+  transits: YearTransits,
+  houses: { system: 'placidus' | 'whole-sign'; highLatitudeFallback: boolean } | null,
+) {
+  const l = LABELS[locale]
+  const houseList = (list: readonly number[] | null) => list?.map(l.house) ?? null
+  return {
+    reportYear: data.year,
+    lifePath: numberLabel(data.lifePath),
+    personalYear: numberLabel(data.personalYear),
+    birthTimeAndPlaceKnown: houses !== null,
+    houseSystem: houses ? l.houseSystem(houses.system) : null,
+    houseSystemNote: houses ? (houses.highLatitudeFallback ? l.highLatitude : null) : l.noHouses,
+    months: data.months.map((m) => ({
+      heading: westMonthHeading(locale, m.month, m.personalMonth.value),
+      month: westMonthName(locale, m.month),
+      personalMonth: numberLabel(m.personalMonth),
+      mercuryRetrograde: l.retrograde(m.mercuryRetrogradeDays),
+      outlook: l.outlook[m.outlook],
+    })),
+    slowPlanets: transits.planets.map(({ planet, segments }) => ({
+      planet: l.planet(planet),
+      signs: segments.map((s) => ({
+        sign: l.sign(s.sign),
+        from: s.enteredInYear ? l.when(s.startMs) : l.yearStart,
+        to: s.leftInYear ? l.when(s.endMs) : l.yearEnd,
+        ...(s.enteredRetrograde ? { retrogradeReentry: true } : {}),
+        houses: houseList(s.houses),
+      })),
+    })),
+    mercuryRetrogrades: transits.mercuryRetrogrades.map((m) => ({
+      from: l.when(m.startMs),
+      to: l.when(m.endMs),
+      signs: m.signs.map(l.sign),
+      houses: m.houses
+        ? houseList(
+            m.houses.start === m.houses.end ? [m.houses.start] : [m.houses.start, m.houses.end],
+          )
+        : null,
+    })),
+  }
+}
+
+/** `annual-west` 的复算：生日必填；出生时间与地点都给出时才有宫位 */
+export function recomputeAnnualWest(raw: unknown, now: Date, locale: string) {
+  const { input, birth, place } = parseAnnualWestInput(raw, now)
+  const houses = place ? natalHouses(birth, place) : null
+  const chart: TransitChart = houses ? { houses } : null
+  const transits = yearTransits(chart, ANNUAL_REPORT_YEAR)
+  const data = annualWestYear(birth, transits)
+  return {
+    input,
+    engineVersion: ANNUAL_WEST_DATA_VERSION,
+    result: annualWestResult(locale === 'es' ? 'es' : 'en', data, transits, houses),
+  }
+}

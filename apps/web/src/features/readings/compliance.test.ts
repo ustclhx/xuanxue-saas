@@ -117,6 +117,39 @@ describe('合规规则检查', () => {
       expect(checkCompliance(text, 'en').violations, text).toEqual([{ rule: 'medical', block: 0 }])
   })
 
+  it('英语：与其他星座并列或紧接宫位的 Cancer 是星座（年运报告的水逆路径）', () => {
+    for (const text of [
+      'The second runs from early June to early July, through Cancer and then Gemini, in your 12th house.',
+      'Mercury moves back through Gemini, Cancer and Leo.',
+      'Mercury retrograde moves through Cancer in your 12th house.',
+    ])
+      expect(checkCompliance(text, 'en'), text).toEqual({ content: text, violations: [] })
+    for (const text of [
+      'Going through Cancer treatment is hard.',
+      'Cancer and diabetes run in families.',
+    ])
+      expect(checkCompliance(text, 'en').violations, text).toEqual([{ rule: 'medical', block: 0 }])
+  })
+
+  it('西语：星座 Cáncer 不算病名，小写 cáncer 与病名语境照常替换', () => {
+    for (const text of [
+      'Mercurio retrógrado recorre los signos de Cáncer y Géminis por tu casa 12.',
+      'Júpiter en Cáncer se asocia con el cuidado.',
+      'Mercurio retrógrado pasa por **Cáncer**, Géminis y Leo.',
+      'El signo de Cáncer se vincula con el hogar.',
+      'Mercurio recorre Cáncer y Géminis en estas semanas.',
+    ])
+      expect(checkCompliance(text, 'es'), text).toEqual({ content: text, violations: [] })
+    for (const text of [
+      'Hay riesgo de cáncer.',
+      'Cáncer de pulmón es probable.',
+      'El Cáncer puede afectar tus últimos años.',
+      'Existe un riesgo de desarrollar Cáncer y diabetes.',
+      'Júpiter en Cáncer indica que el cáncer es probable.',
+    ])
+      expect(checkCompliance(text, 'es').violations, text).toEqual([{ rule: 'medical', block: 0 }])
+  })
+
   it('健康的报告不做任何改动', () => {
     const text = '## 總論\n\n日主甲木，性格正直。\n\n## 建議\n\n- 保持規律作息\n- 多與朋友交流'
     expect(checkCompliance(text, 'zh-Hant')).toEqual({ content: text, violations: [] })

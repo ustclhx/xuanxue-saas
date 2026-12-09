@@ -31,13 +31,16 @@ import { z } from 'zod'
 import type { AppLocale } from '../i18n/locales.ts'
 import { birthInputSchema } from '../profiles/schema.ts'
 import { ANNUAL_REPORT_YEAR, MONTH_TERMS, monthHeading } from './annual-report.ts'
+import { ANNUAL_WEST_DATA_VERSION, recomputeAnnualWest } from './annual-west.ts'
 import { JA_DATA_VERSION, japaneseChartExtras } from './ja-chart.ts'
-import { recomputeNatal } from './natal-chart.ts'
+import { NATAL_ENGINE_VERSION, recomputeNatal } from './natal-chart.ts'
 import { ANNUAL_EAST_V1_EN } from './prompts/annual-east.en.v1.ts'
 import { ANNUAL_EAST_V1_JA } from './prompts/annual-east.ja.v1.ts'
 import { ANNUAL_EAST_V1_KO } from './prompts/annual-east.ko.v1.ts'
 import { ANNUAL_EAST_V1_ZH_HANS } from './prompts/annual-east.zh-Hans.v1.ts'
 import { ANNUAL_EAST_V1_ZH_HANT } from './prompts/annual-east.zh-Hant.v1.ts'
+import { ANNUAL_WEST_V1_EN } from './prompts/annual-west.en.v1.ts'
+import { ANNUAL_WEST_V1_ES } from './prompts/annual-west.es.v1.ts'
 import { BAZI_FULL_V4_EN } from './prompts/bazi-full.en.v4.ts'
 import { BAZI_FULL_V5_EN } from './prompts/bazi-full.en.v5.ts'
 import { BAZI_FULL_V2 } from './prompts/bazi-full.v2.ts'
@@ -630,9 +633,23 @@ const JA_HEALTH = {
 
 /**
  * 已登记类型但尚未注册提示词的详批：`readingDefinition` 返回 undefined，解锁卡、定价页与
- * `POST /api/readings` 都视为不可用。annual-west 在 annual-report-2027 第二批注册后从这里删去。
+ * `POST /api/readings` 都视为不可用。新详批先在 READING_KINDS 登记、提示词就绪前列在这里；
+ * annual-west 已在 annual-report-2027 第二批注册，目前没有未注册的类型。
  */
-export const UNREGISTERED_READING_KINDS = ['annual-west'] as const satisfies readonly ReadingKind[]
+export const UNREGISTERED_READING_KINDS = [] as const satisfies readonly ReadingKind[]
+
+/**
+ * 西方站年度详批 `annual-west` 的复算（annual-report-2027 design 决策 7，annual-west.ts）：
+ * 年份固定为 ANNUAL_REPORT_YEAR；版本记为数字命理与星盘引擎版本加年运数据版本。
+ */
+function recomputeAnnualWestReading(raw: unknown, now: Date, locale: string): RecomputedReading {
+  const { input, result } = recomputeAnnualWest(raw, now, locale)
+  return {
+    input,
+    engineVersion: `${NUMEROLOGY_ENGINE_VERSION}+${NATAL_ENGINE_VERSION}+${ANNUAL_WEST_DATA_VERSION}`,
+    result,
+  }
+}
 
 const entries = {
   'bazi-full': {
@@ -885,6 +902,28 @@ const entries = {
       },
     },
     recompute: recomputeAnnualEast,
+  },
+  // annual-report-2027 第二批：西方站 2027 年运详批（design 决策 7）。默认关闭（settings.project.ts），
+  // 示例报告复核通过后经 Admin MCP 打开；免责声明沿用数字命理与出生星盘的西方站措辞，没有健康章节
+  'annual-west': {
+    kind: 'annual-west',
+    variants: {
+      en: {
+        prompt: ANNUAL_WEST_V1_EN,
+        disclaimer:
+          'This report is based on traditional numerology and Western astrology, with AI-assisted interpretation and planetary positions calculated by standard astronomical methods. It is for reference and self-reflection only. It does not predict the future and is not medical, legal or financial advice.',
+        healthSection: null,
+        sample: READING_SAMPLES['annual-west'].en,
+      },
+      es: {
+        prompt: ANNUAL_WEST_V1_ES,
+        disclaimer:
+          'Este informe se elabora según métodos tradicionales de numerología y astrología occidental, con interpretación asistida por IA y posiciones planetarias obtenidas mediante cálculos astronómicos estándar. Se ofrece solo como referencia para la reflexión personal; no predice el futuro ni constituye asesoría médica, legal o financiera.',
+        healthSection: null,
+        sample: READING_SAMPLES['annual-west'].es,
+      },
+    },
+    recompute: recomputeAnnualWestReading,
   },
 } satisfies Record<Exclude<ReadingKind, (typeof UNREGISTERED_READING_KINDS)[number]>, ReadingEntry>
 

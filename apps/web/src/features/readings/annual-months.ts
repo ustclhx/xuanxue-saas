@@ -50,7 +50,32 @@ export function annualMonthStructure(
   sectionTitle: string,
   year: number = ANNUAL_REPORT_YEAR,
 ): AnnualMonthStructure {
-  const expected = yearMonths(year).map((m, i) => monthHeading(locale, m, i))
+  return monthSectionStructure(
+    text,
+    sectionTitle,
+    yearMonths(year).map((m, i) => monthHeading(locale, m, i)),
+  )
+}
+
+/** 西方站 `annual-west` 提示词中逐月章的序号（en、es 的 sections 顺序相同） */
+export const ANNUAL_WEST_MONTHS_SECTION_INDEX = 3
+
+/**
+ * `annual-west` 逐月小节应有的标题：取自复算结果 `months[].heading`（个人月数因人而异，标题随数据生成，
+ * 见 annual-west-data.ts 的 `westMonthHeading`）。结构不对时返回空数组，结构检查随之不通过。
+ */
+export function westMonthHeadings(result: Record<string, unknown>): string[] {
+  const months = result.months
+  if (!Array.isArray(months)) return []
+  return months.map((m) => (typeof m?.heading === 'string' ? m.heading : ''))
+}
+
+/** 逐月章结构的通用核对：恰好按 `expected` 的标题与顺序分节，每节正文不过短 */
+export function monthSectionStructure(
+  text: string,
+  sectionTitle: string,
+  expected: readonly string[],
+): AnnualMonthStructure {
   const parts = sectionBody(text, sectionTitle)
     .split(/^###[ \t]*/m)
     .slice(1)
@@ -75,6 +100,15 @@ export function annualMonthStructure(
 
 export function annualMonthStructurePassed(s: AnnualMonthStructure): boolean {
   return s.count === 12 && s.mismatched.length === 0 && s.thin.length === 0
+}
+
+/** `annual-west` 的结算前验收：逐月章十二个小节、标题与复算数据逐字相同、每节有正文 */
+export function westMonthStructure(
+  text: string,
+  sectionTitle: string,
+  result: Record<string, unknown>,
+): AnnualMonthStructure {
+  return monthSectionStructure(text, sectionTitle, westMonthHeadings(result))
 }
 
 // ---------- 2. 正文配对（评测与日志） ----------
