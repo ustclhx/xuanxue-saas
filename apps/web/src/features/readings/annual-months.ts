@@ -6,6 +6,7 @@ import {
   monthGanzhi,
   monthHeading,
 } from './annual-report.ts'
+import { ES_MONTH_NAMES } from './annual-west-data.ts'
 
 /**
  * 年度详批的逐月检查（annual-report-2027 spec「月份一致」），分两层：
@@ -50,9 +51,34 @@ export function annualMonthStructure(
   sectionTitle: string,
   year: number = ANNUAL_REPORT_YEAR,
 ): AnnualMonthStructure {
-  const expected = yearMonths(year).map((m, i) => monthHeading(locale, m, i))
+  return monthSectionStructure(
+    text,
+    sectionTitle,
+    yearMonths(year).map((m, i) => monthHeading(locale, m, i)),
+  )
+}
+
+/** 西方站 `annual-west` 提示词中逐月章的序号（en、es 的 sections 顺序相同） */
+export const ANNUAL_WEST_MONTHS_SECTION_INDEX = 3
+
+/**
+ * `annual-west` 逐月小节应有的标题：取自复算结果 `months[].heading`（个人月数因人而异，标题随数据生成，
+ * 见 annual-west-data.ts 的 `westMonthHeading`）。结构不对时返回空数组，结构检查随之不通过。
+ */
+export function westMonthHeadings(result: Record<string, unknown>): string[] {
+  const months = result.months
+  if (!Array.isArray(months)) return []
+  return months.map((m) => (typeof m?.heading === 'string' ? m.heading : ''))
+}
+
+/** 逐月章结构的通用核对：恰好按 `expected` 的标题与顺序分节，每节正文不过短 */
+export function monthSectionStructure(
+  text: string,
+  sectionTitle: string,
+  expected: readonly string[],
+): AnnualMonthStructure {
   const parts = sectionBody(text, sectionTitle)
-    .split(/^###[ \t]*/m)
+    .split(/^###[ \t]+/m)
     .slice(1)
   const sections = parts.map((part) => {
     const newline = part.indexOf('\n')
@@ -77,7 +103,73 @@ export function annualMonthStructurePassed(s: AnnualMonthStructure): boolean {
   return s.count === 12 && s.mismatched.length === 0 && s.thin.length === 0
 }
 
+/** `annual-west` 的结算前验收：逐月章十二个小节、标题与复算数据逐字相同、每节有正文 */
+export function westMonthStructure(
+  text: string,
+  sectionTitle: string,
+  result: Record<string, unknown>,
+): AnnualMonthStructure {
+  return monthSectionStructure(text, sectionTitle, westMonthHeadings(result))
+}
+
 // ---------- 2. 正文配对（评测与日志） ----------
+
+/** `annual-west` 正文里与复算数据不符的个人月、个人年数 */
+export interface WestNumberIssue {
+  readonly kind: 'personal-month' | 'personal-year'
+  readonly text: string
+  readonly found: number
+  readonly expected: number
+}
+
+const WEST_TERMS: Readonly<
+  Record<string, { month: string; year: string; names: readonly string[] }>
+> = {
+  en: { month: 'Personal Month', year: 'Personal Year', names: EN_MONTH_NAMES },
+  es: { month: 'mes personal', year: 'año personal', names: ES_MONTH_NAMES },
+}
+
+/**
+ * `annual-west` 正文（不含标题行）的个人数配对：「<月名> (Personal Month N)」「<mes> (mes personal N)」的 N 与该月数据一致；
+ * 「Personal Year N」「año personal N」（含独立写法，「22/4」这类主数 / 根数并写除外）等于报告年的个人年数。
+ * 只用于评测（personalNumbers 硬性检查）与生成后的 warn 日志，不改写、不拒绝：独立的「Personal Year 1」
+ * 也可能是在讲九年周期的一般含义，按数据改写会把正确的讲解改错（紧跟年份的写法指向明确，由 guard.ts 改正）。
+ */
+export function westMonthPairs(
+  text: string,
+  locale: string,
+  result: Record<string, unknown>,
+): WestNumberIssue[] {
+  const terms = WEST_TERMS[locale]
+  if (!terms) return []
+  const months = Array.isArray(result.months) ? result.months : []
+  const year = (result.personalYear as { value?: unknown } | undefined)?.value
+  const body = text
+    .split('\n')
+    .filter((line) => !/^#{1,3}[ \t]/.test(line))
+    .join('\n')
+  const issues: WestNumberIssue[] = []
+  const pair = new RegExp(
+    `\\b(${terms.names.join('|')})\\s*\\(\\s*${terms.month}\\s+(\\d{1,2})\\s*\\)`,
+    'gi',
+  )
+  for (const match of body.matchAll(pair)) {
+    const index = terms.names.findIndex((n) => n.toLowerCase() === (match[1] ?? '').toLowerCase())
+    const expected = months[index]?.personalMonth?.value
+    const found = Number(match[2])
+    if (typeof expected === 'number' && found !== expected)
+      issues.push({ kind: 'personal-month', text: match[0], found, expected })
+  }
+  if (typeof year === 'number')
+    for (const match of body.matchAll(
+      new RegExp(`\\b${terms.year}\\s+(\\d{1,2})\\b(?!\\s*\\/)`, 'gi'),
+    )) {
+      const found = Number(match[1])
+      if (found !== year)
+        issues.push({ kind: 'personal-year', text: match[0], found, expected: year })
+    }
+  return issues
+}
 
 const STEMS = '甲乙丙丁戊己庚辛壬癸'
 const BRANCHES = '子丑寅卯辰巳午未申酉戌亥'

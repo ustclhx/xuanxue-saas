@@ -24,16 +24,21 @@ import { startWorkspaceChat, type WorkspaceChatDeps } from '../ai/chat.ts'
 import { siteOrigin } from '../site/site.ts'
 import {
   ANNUAL_MONTHS_SECTION_INDEX,
+  ANNUAL_WEST_MONTHS_SECTION_INDEX,
   annualMonthPairs,
   annualMonthStructure,
   annualMonthStructurePassed,
+  westMonthPairs,
+  westMonthStructure,
 } from './annual-months.ts'
 import { ANNUAL_EAST_KIND } from './annual-report.ts'
+import { ANNUAL_WEST_KIND } from './annual-west-data.ts'
 import { loadReadingAvailability } from './availability.ts'
 import {
   ensureHealthNotice,
   missingSections,
   type ReadingDefinition,
+  type RecomputedReading,
   readingDefinition,
   readingEvalPassed,
   readingInputHash,
@@ -228,7 +233,12 @@ async function startReading(request: Request, deps: ReadingDeps): Promise<Respon
           limits: { maxOutputTokens: maxOutputTokens(model) },
         },
         acceptOutput: (text) =>
-          readingOutputAccepted(definition, toTraditional(text, body.locale), body.locale),
+          readingOutputAccepted(
+            definition,
+            toTraditional(text, body.locale),
+            body.locale,
+            recomputed,
+          ),
       },
       {
         ...deps,
@@ -281,13 +291,19 @@ async function startReading(request: Request, deps: ReadingDeps): Promise<Respon
  * 结算前的验收：章节齐全；年度详批另须逐月章恰好十二个小节、标题与数据生成的逐字相同、每节有正文
  * （annual-report-2027 spec「月份一致」）。不通过时全额释放预扣、报告标记失败。正文里的月份与干支不参与结算：
  * 自由文本的语境靠规则判不完，会误拒正确写法，只在生成后记 warn 日志并由评测核对（annual-months.ts）。
+ * `annual-west` 的小节标题含因人而异的个人月数，按本次复算结果 `recomputed.result` 核对。
  */
 export function readingOutputAccepted(
   definition: ReadingDefinition,
   text: string,
   locale: string,
+  recomputed: Pick<RecomputedReading, 'result'>,
 ): boolean {
   if (missingSections(text, definition.prompt.sections).length > 0) return false
+  if (definition.kind === ANNUAL_WEST_KIND) {
+    const title = definition.prompt.sections[ANNUAL_WEST_MONTHS_SECTION_INDEX] ?? ''
+    return annualMonthStructurePassed(westMonthStructure(text, title, recomputed.result))
+  }
   if (definition.kind !== ANNUAL_EAST_KIND) return true
   const title = definition.prompt.sections[ANNUAL_MONTHS_SECTION_INDEX] ?? ''
   return annualMonthStructurePassed(annualMonthStructure(text, locale, title))
@@ -301,6 +317,33 @@ function logAnnualMonthPairs(
 ) {
   const title = definition.prompt.sections[ANNUAL_MONTHS_SECTION_INDEX] ?? ''
   const issues = annualMonthPairs(text, row.locale, title)
+  if (issues.length === 0) return
+  log.warn('readings.annual_month_pairs', {
+    readingId: row.id,
+    locale: row.locale,
+    promptVersion: row.promptVersion,
+    count: issues.length,
+    kinds: [...new Set(issues.map((issue) => issue.kind))],
+    issues: issues.slice(0, 5).map(({ kind, found, expected }) => ({ kind, found, expected })),
+  })
+}
+
+/**
+ * `annual-west` 正文个人月 / 个人年数与复算数据不符时只告警（同 annual-east 的正文配对，不改写、不退款）。
+ * 复算用保存的输入与报告创建时间，与生成请求一致；输入已在生成前校验，复算失败时不记。
+ */
+function logWestMonthPairs(
+  row: Pick<Reading, 'id' | 'locale' | 'promptVersion' | 'input' | 'createdAt'>,
+  definition: ReadingDefinition,
+  text: string,
+) {
+  let result: Record<string, unknown>
+  try {
+    result = definition.recompute(row.input, row.createdAt).result
+  } catch {
+    return
+  }
+  const issues = westMonthPairs(text, row.locale, result)
   if (issues.length === 0) return
   log.warn('readings.annual_month_pairs', {
     readingId: row.id,
@@ -382,6 +425,7 @@ export async function finalizeReading(
     })
     logGuard(row, guarded.report)
     if (row.kind === ANNUAL_EAST_KIND) logAnnualMonthPairs(row, definition, guarded.text)
+    if (row.kind === ANNUAL_WEST_KIND) logWestMonthPairs(row, definition, guarded.text)
     const checked = checkCompliance(ensureHealthNotice(guarded.text, definition), row.locale)
     if (checked.violations.length > 0)
       log.warn('readings.compliance_replaced', {

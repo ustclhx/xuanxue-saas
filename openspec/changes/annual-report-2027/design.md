@@ -119,12 +119,61 @@ export function yearMonths(year: number): { stem: Stem; branch: Branch; gregoria
 
 ## 决策 7：第二批（西方站）
 
-- `packages/astro` 新增 `yearTransits(chart, year)`：
-  - 土星、海王星、木星等慢行星在该年进出星座的日期，以及落入本命哪一宫；
-  - 该年的水逆窗口（复用 `retrograde.ts`）。
-- `annual-west`：复算个人年（`personalYear`）、12 个个人月（`personalMonth`）、可选的 `yearTransits`；提示词 en / es。示例报告同决策 3，样例生日用 1990-05-15 里斯本。
-- 页面 `/yearly-forecast`、`/es/pronostico-anual` 进西方站工具注册表。
-- 第二批开工时细化本节，接口不影响第一批。
+### 7.1 `yearTransits(chart, year)`（`@xuanxue/astro/transits`）
+
+```ts
+export const TRANSIT_PLANETS = ['jupiter', 'saturn', 'uranus', 'neptune', 'pluto'] as const
+export type TransitSegment = {
+  sign: SignKey
+  startMs: number; endMs: number          // 与该年相交的部分；年内进出星座时为进出时刻，否则为年界
+  enteredInYear: boolean; leftInYear: boolean
+  enteredRetrograde: boolean              // 倒退回上一个星座
+  houses: number[] | null                 // 依次经过的本命宫位；没有宫头时为 null
+}
+export type YearTransits = {
+  year: number; startMs: number; endMs: number; housesKnown: boolean
+  planets: { planet: TransitPlanet; segments: TransitSegment[] }[]
+  mercuryRetrogrades: { startMs: number; endMs: number; signs: SignKey[]; houses: { start: number; end: number } | null }[]
+}
+export function yearTransits(chart: { houses: { cusps: readonly number[] } } | null, year: number): YearTransits
+```
+
+- 年界按 UTC 1 月 1 日。黄经与 `./chart` 同一口径（地心视黄经），按天步进、二分到 1 秒。
+- 水逆窗口复用 `retrograde.ts` 的停滞搜索与配对，搜索区间向年界外各留 40 天，跨年的逆行期完整保留。
+- 宫位只在传入本命宫头时给出（有出生时间与地点）；`chart` 为 null 时只给星座。
+- 测试：与 Swiss Ephemeris 停滞夹具逐项相差 ≤ 8 分钟（水星分级门槛）；每段内逐日与 `chartPositions`、`houseOf` 一致；
+  2025–2027 进座日期与公开星历常见日期（UTC，±1 天）一致。
+
+### 7.2 `annual-west`
+
+- 输入：生日必填；出生时间（`hour`、`minute`）与地点（`latitude`、`longitude`、`timeZone`）、宫位制可选，与出生星盘同一组字段。
+  时间与地点都给出时才算本命宫头（与出生星盘同一算法，高纬度改整宫制）；只给其一时不参与计算，规范化后的输入只留生日。
+- 复算（`annual-west.ts`，年份固定为 `ANNUAL_REPORT_YEAR`）：
+  - 生命灵数、个人年（引擎值，保留主数 11、22、33，另给数字根 `root`，与 personal year 页一致）；
+  - 12 个个人月（`personalMonth`，保留 11、22），每月带照抄用的标题、该月处在水逆期的天数（UTC 日历日）与顺逆标记；
+  - `yearTransits`：慢行星星座段与水逆窗口；时刻只写到「上旬 / 中旬 / 下旬 + 月」（en `early|mid|late <Month>`，es `principios|mediados|finales de <mes>`），报告不写具体日期。
+  - 数据写成本语言标签（en / es），模型照抄；不含出生日期、地名或坐标。版本记为 `numerology@2+astro-chart@1+annual-west.1`。
+- 顺逆标记 `outlook`（服务端算好，模型只从中挑）：
+  - `careful`：该月 ≥ 10 天处在水逆期，或个人月数字根为 7、9 且该月有水逆；
+  - `smooth`：个人月数字根为 1、3、8，且该月没有水逆；
+  - `neutral`：其余月份。
+- 逐月标题：en `<Month> · Personal Month <n>`，es `<Mes> · Mes personal <n>`（月名后不接数字，避开 compliance.ts 的日期规则）。个人月数因人而异，
+  结算前的结构检查按本次复算结果的 `months[].heading` 核对（`annual-months.ts` 的 `westMonthStructure`，生成时 `readingOutputAccepted` 传入复算结果）：
+  逐月章恰好十二个三级标题、与数据逐字相同、每节有正文；不通过时整份不结算、全额释放预扣。
+- 章节：en `2027 Theme` → `Career and Money` → `Love and Relationships` → `Month by Month and Mercury Retrograde` → `Action Plan`；
+  es `Tema de 2027` → `Trabajo y dinero` → `Amor y relaciones` → `Mes a mes y Mercurio retrógrado` → `Plan de acción`。
+  逐月章开头列出全部水逆窗口，再写「Smooth months: / Careful months:」（es「Meses más fluidos: / Meses que piden más atención:」）两行，各从对应标记中选 2–3 个。没有健康章节。
+- 提示词 `prompts/annual-west.<locale>.v1.ts`：合规与语言规则来自 `prompts/west-rules.ts`（逐字取自 numerology-full v4 / v6 与 natal-full v2，旧提示词改为引用它且文本不变，评测锁核对）；
+  只用西方数字命理与占星，不提八字、紫微等东方体系。
+- 个人数核对：紧跟四位年份的「2027 … Personal Year N / año personal N」指向明确，生成后兜底按报告年与生日改正（`guard.ts`）；
+  独立写法（「Personal Year 4」「año personal 4」）可能是在讲九年周期的一般含义，按数据改写会把正确讲解改错，因此只报不改：
+  与「<月> (Personal Month N)」的个人月配对一起由 `annual-months.ts` 的 `westMonthPairs` 判定，评测 `personalNumbers` 判失败，
+  线上生成后写 `readings.annual_month_pairs` warn 日志（同 annual-east）。三级标题按 Markdown 规则要求「### 」后有空格（东西两版结构检查相同）。
+- 解锁卡示例段落按报告年复算生成（`annualWestSample`，首次读取时计算并缓存），换报告年不用改文案。
+- 免费区（另一任务的页面）直接调用 `annualWestYear(birth, yearTransits(chart | null, ANNUAL_REPORT_YEAR))`（`annual-west-data.ts`，不含提示词），
+  与服务端复算同一函数；只有生日时不显示行运块。
+- 评测套件 `evals/readings-annual-west`（另逐项核对逐月章开头的每个水逆窗口：起止、星座与宫位）：样本为 1990-05-15 10:30 里斯本的 en、es，及同一生日只给日期的 en、es。示例报告流程同决策 3。
+- 页面 `/yearly-forecast`、`/es/pronostico-anual` 进西方站工具注册表（任务 7.3）。
 
 ## 并行与共享文件
 

@@ -7,7 +7,8 @@
     "./moon": "./src/moon.ts",
     "./chart": "./src/chart.ts",
     "./places": "./src/places.ts",
-    "./retrograde": "./src/retrograde.ts"
+    "./retrograde": "./src/retrograde.ts",
+    "./transits": "./src/transits.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
