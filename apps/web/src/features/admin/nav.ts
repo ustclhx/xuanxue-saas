@@ -39,7 +39,7 @@ function coreSections(): AdminNavSection[] {
         ...linkOptions([
           { to: '/admin', label: nav.overview },
           // 项目（xuanxue）：按站点的用户与付费数（split-site-accounts 决策 7）
-          { to: '/admin/metrics', label: nav.metricsBySite },
+          { to: '/admin/metrics', search: { offset: 0 }, label: nav.metricsBySite },
         ]),
       ],
     },
@@ -223,8 +223,7 @@ function prefixLength(prefix: string, pathname: string) {
  * 其余按路径前缀，含标签登记的 matches（详情页地址不在列表地址之下时）。
  */
 function tabMatch(tab: AdminNavTab, pathname: string) {
-  if (tab.to === '/admin')
-    return pathname === '/admin' ? tab.to.length : -1
+  if (tab.to === '/admin') return pathname === '/admin' ? tab.to.length : -1
   // 真实地址按长度加半分：与同长的 matches 相比，真实地址优先
   const own = prefixLength(tab.to, pathname)
   return Math.max(

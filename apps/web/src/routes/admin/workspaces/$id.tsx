@@ -2,7 +2,6 @@ import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import { Button, Checkbox, DetailList, Label } from '@xuanxue/ui'
 import { useEffect, useState } from 'react'
 import { ADMIN_COPY } from '../../../features/admin/copy.ts'
-import { OtherSiteNotice, siteLabel } from '../../../features/admin/site-ui.tsx'
 import {
   creditBatchStatusLabel,
   creditSourceLabel,
@@ -11,6 +10,7 @@ import {
   providerName,
   subscriptionStatusLabel,
 } from '../../../features/admin/labels.ts'
+import { OtherSiteNotice, siteLabel } from '../../../features/admin/site-ui.tsx'
 import {
   AdminLabelBadge,
   AdminPage,

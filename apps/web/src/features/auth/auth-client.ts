@@ -6,10 +6,7 @@ import {
   organizationClient,
   twoFactorClient,
 } from 'better-auth/client/plugins'
-import { getLocale, localizeHref } from '../../paraglide/runtime.js'
-import { templateConfig } from '../../server/template-config.ts'
 import { forgetSignedIn } from '../i18n/home-locale.ts'
-import { safeReturnPath } from '../site/return-path.ts'
 
 /**
  * 浏览器端的 Better Auth 客户端（接口挂在同源的 /api/auth/*）。
@@ -73,45 +70,11 @@ export function renewSession(now = Date.now()): void {
     .catch(() => {})
 }
 
-/**
- * 登录成功后的站点首页（当前语言）。东方站没有无前缀的默认语言，首页必须带语言前缀，
- * 否则会落到入口页（specs/user-auth「登录后的去向」）。
- */
-export function homePath(): string {
-  return localizeHref('/', { locale: getLocale() })
-}
-
-/**
- * 登录成功后的去处：只允许本站可回跳的路径（账户中心、有效的邀请、本站公开页面），
- * 其余情况（包括回跳地址未通过校验）回到站点首页，不再默认进入 `/app`。
- */
-export function signInDestination(search: string, home: string = '/'): string {
-  const redirect = new URLSearchParams(search).get('redirect')
-  if (
-    redirect === '/account' ||
-    (redirect &&
-      /^\/accept-invitation\?id=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-        redirect,
-      ))
-  )
-    return redirect
-  return safeReturnPath(redirect, templateConfig.i18n.locales) ?? home
-}
-
-export function signInCallbackURL() {
-  return signInDestination(window.location.search, homePath())
-}
-
 /** OAuth 失败时回到当前登录页（保留语言前缀与 redirect），Better Auth 追加 `error` */
 export function signInErrorCallbackURL() {
   const url = new URL(window.location.href)
   url.searchParams.delete('error')
   return `${url.pathname}${url.search}`
-}
-
-/** 整页跳转：让服务端以新的会话 Cookie 渲染应用区 */
-export function goAfterSignIn() {
-  window.location.assign(signInCallbackURL())
 }
 
 /**

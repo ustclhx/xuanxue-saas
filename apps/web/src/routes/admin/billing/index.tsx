@@ -36,7 +36,8 @@ export const Route = createFileRoute('/admin/billing/')({
   validateSearch: (search: Record<string, unknown>) =>
     adminListSearch(['q', 'status', 'sort', 'site'])(search),
   loaderDeps: ({ search }) => search,
-  loader: ({ deps }) => getAdminBilling({ data: { ...deps, site: deps.site === 'all' ? 'all' : undefined } }),
+  loader: ({ deps }) =>
+    getAdminBilling({ data: { ...deps, site: deps.site === 'all' ? 'all' : undefined } }),
   errorComponent: () => <p role="alert">{m.admin_billing_data_is_unavailable_please_reload()}</p>,
   component: BillingAdmin,
 })

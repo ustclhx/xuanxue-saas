@@ -6,6 +6,7 @@ import {
   useLocation,
   useRouterState,
 } from '@tanstack/react-router'
+import type { SiteId } from '@xuanxue/config'
 import {
   Badge,
   Button,
@@ -18,7 +19,6 @@ import {
   SheetTrigger,
 } from '@xuanxue/ui'
 import { Menu, X } from '@xuanxue/ui/icons'
-import type { SiteId } from '@xuanxue/config'
 import { useEffect, useRef, useState } from 'react'
 import { getAdminViewer } from '../../features/admin/admin.functions.ts'
 import {
@@ -44,9 +44,7 @@ import { applyAdminReferenceTime } from '../../features/admin/time.ts'
 import { ADMIN_UNAVAILABLE } from '../../features/admin/unavailable.ts'
 import { signOut as signOutClient } from '../../features/auth/auth-client.ts'
 import { useSignedInHint } from '../../features/i18n/signed-in.ts'
-import { siteTitle } from '../../features/seo/site-title.ts'
 import { m } from '../../paraglide-admin/messages.js'
-import { getLocale, localizeHref } from '../../paraglide/runtime.js'
 
 // 后台布局：守卫在 server function 中执行（requireFreshSession + admin 角色），
 // 不满足时整个 /admin/** 返回 404（tasks.md 5.1）。
@@ -76,8 +74,7 @@ export const Route = createFileRoute('/admin')({
     ])
     return { stepUp, navCounts }
   },
-  // 项目（xuanxue）：标题按当前站点带站名
-  head: ({ match, matches }) => ({ meta: [{ title: siteTitle(match.context.title, matches) }] }),
+  head: ({ match }) => ({ meta: [{ title: match.context.title }] }),
   component: AdminLayout,
 })
 
@@ -362,7 +359,7 @@ function SignOutButton() {
     try {
       const result = await signOutClient()
       if (result.error) throw new Error(result.error.message)
-      window.location.assign(localizeHref('/login', { locale: getLocale() }))
+      window.location.assign('/login')
     } catch {
       setError(ADMIN_COPY.signOutFailed)
       setBusy(false)

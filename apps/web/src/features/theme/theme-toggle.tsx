@@ -1,5 +1,5 @@
-import type { ComponentProps } from 'react'
 import { ThemeToggle as BaseThemeToggle } from '@xuanxue/ui/project'
+import type { ComponentProps } from 'react'
 import { m } from '../../paraglide/messages.js'
 
 /**

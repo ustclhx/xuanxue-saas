@@ -24,7 +24,8 @@ const filters = ['actor', 'workspaceId', 'action', 'from', 'to', 'site'] as cons
 export const Route = createFileRoute('/admin/audit')({
   validateSearch: (search: Record<string, unknown>) => adminListSearch(filters)(search),
   loaderDeps: ({ search }) => search,
-  loader: ({ deps }) => getAdminAuditLogs({ data: { ...deps, site: deps.site === 'all' ? 'all' : undefined } }),
+  loader: ({ deps }) =>
+    getAdminAuditLogs({ data: { ...deps, site: deps.site === 'all' ? 'all' : undefined } }),
   component: Audit,
 })
 function Audit() {

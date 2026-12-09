@@ -9,7 +9,7 @@ import {
   SelectTrigger,
 } from '@xuanxue/ui'
 import { type FormEvent, useEffect, useState } from 'react'
-import { m } from '../../paraglide/messages.js'
+import { m } from '../../paraglide-admin/messages.js'
 import { getReadingSettings, saveReadingSettings } from './settings-readings.functions.ts'
 import { isStepUpCancelled } from './step-up/client.ts'
 import { useStepUpCall } from './step-up/step-up-provider.tsx'

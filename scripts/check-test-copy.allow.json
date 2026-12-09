@@ -65,6 +65,11 @@
       "file": "packages/auth/test/auth.test.ts",
       "text": "邮箱密码",
       "reason": "测试分组标题（describe），与后台登录方式「邮箱密码」碰巧相同，不是在断言界面文字"
+    },
+    {
+      "file": "apps/web/src/features/app-shell/announcement-banner.test.tsx",
+      "text": "新",
+      "reason": "测试用的公告正文（新旧两次读取的先后），与工具页徽标「新」碰巧相同，不是在断言界面文字"
     }
   ]
 }

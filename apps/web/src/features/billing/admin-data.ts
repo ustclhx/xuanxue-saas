@@ -319,9 +319,7 @@ export async function listAdminWebhooks(
   const scope = adminSiteFilter(data.site, currentSite)
   const q = data.q?.trim()
   const workspace = data.workspaceId ?? (q && UUID.test(q) ? q : undefined)
-  const association = workspace
-    ? arrayContains(webhookEvent.workspaceIds, [workspace])
-    : undefined
+  const association = workspace ? arrayContains(webhookEvent.workspaceIds, [workspace]) : undefined
   const record =
     q && !data.workspaceId
       ? sql`exists (select 1 from (

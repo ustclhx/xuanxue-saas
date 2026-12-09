@@ -108,11 +108,7 @@ export const getAdminPurchases = createServerFn({ method: 'GET' })
     }),
   )
   .handler(({ context, data: { status, ...data } }) =>
-    listAdminPurchases(
-      context.db,
-      { ...data, ...(status !== 'all' && { status }) },
-      context.site,
-    ),
+    listAdminPurchases(context.db, { ...data, ...(status !== 'all' && { status }) }, context.site),
   )
 
 export const getAdminWebhooks = createServerFn({ method: 'GET' })

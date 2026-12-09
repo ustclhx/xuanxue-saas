@@ -13,7 +13,8 @@ import { getAdminWorkspaces } from '../../../features/admin/workspaces.functions
 import { m } from '../../../paraglide-admin/messages.js'
 
 export const Route = createFileRoute('/admin/workspaces/')({
-  validateSearch: (search: Record<string, unknown>) => adminListSearch(['q', 'status', 'site'])(search),
+  validateSearch: (search: Record<string, unknown>) =>
+    adminListSearch(['q', 'status', 'site'])(search),
   loaderDeps: ({ search }) => search,
   loader: ({ deps }) =>
     getAdminWorkspaces({

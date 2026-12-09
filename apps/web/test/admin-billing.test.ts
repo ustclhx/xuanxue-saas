@@ -211,7 +211,7 @@ describe('后台积分调整与账务列表', () => {
   it('回调按载荷里的付款、订单编号带出付款人邮箱，对不上时为空', async () => {
     await fixture()
     const email = `${adminId}@admin-billing.example`
-    const rows = (await listAdminWebhooks(db, { workspaceId: spaces[0], offset: 0 })).rows
+    const rows = (await listAdminWebhooks(db, { workspaceId: spaces[0], offset: 0 }, null)).rows
     const byId = new Map(rows.map((row) => [row.id, row.payerEmail]))
     const [metadata, payment, subscription, order, paypal] = webhookIds.slice(0, 5)
     expect(byId.get(payment ?? '')).toBe(email)
@@ -254,38 +254,38 @@ describe('后台积分调整与账务列表', () => {
     webhookIds.push(refundEvent)
     await db.$client`insert into webhook_event(id,provider,provider_event_id,type,payload,status) values(${refundEvent},'paypal',${refundEvent},'PAYMENT.CAPTURE.REFUNDED',${JSON.stringify(payload)}::jsonb,'processed')`
 
-    const event = (await listAdminWebhooks(db, { offset: 0, q: email })).rows
+    const event = (await listAdminWebhooks(db, { offset: 0, q: email }, null)).rows
     expect(event.map((row) => row.id)).toEqual([refundEvent])
     expect(event[0]).toMatchObject({ payerEmail: email, payerWorkspaceId: workspaceId })
-    expect((await listAdminWebhooks(db, { offset: 0, q: payments[0] })).rows[0]?.id).toBe(
+    expect((await listAdminWebhooks(db, { offset: 0, q: payments[0] }, null)).rows[0]?.id).toBe(
       refundEvent,
     )
     expect(
-      (await listAdminWebhooks(db, { offset: 0, workspaceId })).rows.map((row) => row.id),
+      (await listAdminWebhooks(db, { offset: 0, workspaceId }, null)).rows.map((row) => row.id),
     ).toEqual([refundEvent])
 
     // 退款审核：付款列表上的本地付款编号（与平台编号不同）与平台编号都能搜到
     for (const q of [payments[0], captureId])
-      expect((await listAdminRefunds(db, { offset: 0, q })).rows.map((row) => row.id)).toEqual([
-        request,
-      ])
+      expect(
+        (await listAdminRefunds(db, { offset: 0, q }, null)).rows.map((row) => row.id),
+      ).toEqual([request])
 
     const ids = async <T extends { id: string }>(rows: Promise<{ rows: T[] }>) =>
       (await rows).rows.map((row) => row.id)
     expect(
-      await ids(listAdminPayments(db, { offset: 0, workspaceId, sort: 'refunded.desc' })),
+      await ids(listAdminPayments(db, { offset: 0, workspaceId, sort: 'refunded.desc' }, null)),
     ).toEqual([payments[1], payments[0]])
     expect(
-      await ids(listAdminPayments(db, { offset: 0, workspaceId, sort: 'refunded.asc' })),
+      await ids(listAdminPayments(db, { offset: 0, workspaceId, sort: 'refunded.asc' }, null)),
     ).toEqual([payments[0], payments[1]])
-    expect(await ids(listAdminPurchases(db, { offset: 0, workspaceId, sort: 'paid.asc' }))).toEqual(
-      [purchases[1], purchases[0]],
-    )
     expect(
-      await ids(listAdminSubscriptions(db, { offset: 0, workspaceId, sort: 'start.desc' })),
+      await ids(listAdminPurchases(db, { offset: 0, workspaceId, sort: 'paid.asc' }, null)),
+    ).toEqual([purchases[1], purchases[0]])
+    expect(
+      await ids(listAdminSubscriptions(db, { offset: 0, workspaceId, sort: 'start.desc' }, null)),
     ).toEqual([subscriptions[1], subscriptions[0]])
     expect(
-      await ids(listAdminSubscriptions(db, { offset: 0, workspaceId, sort: 'end.desc' })),
+      await ids(listAdminSubscriptions(db, { offset: 0, workspaceId, sort: 'end.desc' }, null)),
     ).toEqual([subscriptions[0], subscriptions[1]])
   })
 })

@@ -113,7 +113,9 @@ test('部分退款：填写金额后被要求验证，邮箱验证码通过后�
     await expect(card).toContainText(adminMessage('admin_refund_error_unavailable'))
     // 项目（xuanxue）：部分退款按币种单位输入
     await expect(
-      card.getByLabel(adminMessage('admin_partial_amount_in_currency').replace('{currency}', 'USD')),
+      card.getByLabel(
+        adminMessage('admin_partial_amount_in_currency').replace('{currency}', 'USD'),
+      ),
     ).toHaveValue('3.21')
     const [verified] =
       await sql`select meta->>'method' as method from audit_log where actor_user_id=${admin.userId} and action='admin.step_up.verified'`

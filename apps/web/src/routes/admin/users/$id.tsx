@@ -2,8 +2,8 @@ import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import { Button, Checkbox, DetailList, Input, Label } from '@xuanxue/ui'
 import { useEffect, useState } from 'react'
 import { ADMIN_COPY } from '../../../features/admin/copy.ts'
-import { OtherSiteNotice, siteLabel } from '../../../features/admin/site-ui.tsx'
 import { loginMethodName, memberRoleLabel } from '../../../features/admin/labels.ts'
+import { OtherSiteNotice, siteLabel } from '../../../features/admin/site-ui.tsx'
 import { isStepUpCancelled } from '../../../features/admin/step-up/client.ts'
 import { useStepUpCall } from '../../../features/admin/step-up/step-up-provider.tsx'
 import {
@@ -181,7 +181,9 @@ function UserDetail() {
             }}
           >
             <div className="grid gap-1">
-              <h3 className="font-semibold text-destructive text-title">{m.admin_ban_management()}</h3>
+              <h3 className="font-semibold text-destructive text-title">
+                {m.admin_ban_management()}
+              </h3>
               <p className="text-muted-foreground text-body">
                 {data.user.banned
                   ? m.admin_restores_sign_in_for_this_user_the_reason()

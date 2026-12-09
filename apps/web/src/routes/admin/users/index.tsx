@@ -22,9 +22,11 @@ import { getAdminUsers } from '../../../features/admin/users.functions.ts'
 import { m } from '../../../paraglide-admin/messages.js'
 
 export const Route = createFileRoute('/admin/users/')({
-  validateSearch: (search: Record<string, unknown>) => adminListSearch(['q', 'sort', 'site'])(search),
+  validateSearch: (search: Record<string, unknown>) =>
+    adminListSearch(['q', 'sort', 'site'])(search),
   loaderDeps: ({ search }) => search,
-  loader: ({ deps }) => getAdminUsers({ data: { ...deps, site: deps.site === 'all' ? 'all' : undefined } }),
+  loader: ({ deps }) =>
+    getAdminUsers({ data: { ...deps, site: deps.site === 'all' ? 'all' : undefined } }),
   component: Users,
 })
 function Users() {

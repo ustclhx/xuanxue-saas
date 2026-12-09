@@ -25,6 +25,9 @@ import { RetrogradePage } from './pages.tsx'
 import { RETROGRADE_PATH, RETROGRADE_TOOL_ROUTES } from './paths.ts'
 import { type RetroEntry, retrogradeHead, retrogradePage } from './retrograde.functions.ts'
 
+// 包名写成字符串拼出正则：生成新项目时改包 scope 不会漏掉（scripts/check-rename-escapes.mjs）
+const ASTRO_SCOPE = '@xuanxue/astro'
+
 const runtime = vi.hoisted(() => ({ locale: 'en' }))
 vi.mock('../../../paraglide/runtime.js', async (original) => {
   const actual = await original<typeof import('../../../paraglide/runtime.js')>()
@@ -238,7 +241,9 @@ describe('逆行日历页', () => {
     for (const file of files) {
       const source = readFileSync(new URL(file, dir), 'utf8')
       expect(source, file).not.toMatch(/from 'astronomy-engine'/)
-      for (const match of source.matchAll(/^import (type )?[^;]*from '@xuanxue\/astro[^']*'/gm))
+      for (const match of source.matchAll(
+        new RegExp(`^import (type )?[^;]*from '${ASTRO_SCOPE}[^']*'`, 'gm'),
+      ))
         expect(match[1], file).toBe('type ')
     }
   })

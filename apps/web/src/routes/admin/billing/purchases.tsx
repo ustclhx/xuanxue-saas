@@ -31,7 +31,8 @@ export const Route = createFileRoute('/admin/billing/purchases')({
   validateSearch: (search: Record<string, unknown>) =>
     adminListSearch(['q', 'status', 'sort', 'site'])(search),
   loaderDeps: ({ search }) => search,
-  loader: ({ deps }) => getAdminPurchases({ data: { ...deps, site: deps.site === 'all' ? 'all' : undefined } }),
+  loader: ({ deps }) =>
+    getAdminPurchases({ data: { ...deps, site: deps.site === 'all' ? 'all' : undefined } }),
   component: List,
 })
 function List() {

@@ -6,8 +6,8 @@
 
 import { defineCollection, defineConfig, type Meta } from '@content-collections/core'
 import { compileMDX } from '@content-collections/mdx'
-import { CARDS } from '@xuanxue/tarot'
 import { validLastmod } from '@xuanxue/shared/lastmod'
+import { CARDS } from '@xuanxue/tarot'
 import * as React from 'react'
 import * as jsxRuntime from 'react/jsx-runtime'
 import * as ReactDOM from 'react-dom'

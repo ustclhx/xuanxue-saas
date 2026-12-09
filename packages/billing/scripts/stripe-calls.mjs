@@ -19,6 +19,13 @@ export const SYNC_FUNCTIONS = new Set([
   'accountStatementPrefix',
   'syncStripePlan',
   'archiveStripePrice',
+  // 项目（xuanxue）：本地化商品与多币种价格的同步（localize-checkout-currency）
+  'productStatement',
+  'ensureCanonicalProduct',
+  'ensureLocalizedProduct',
+  'syncCanonicalPrice',
+  'syncLocalizedPackPrices',
+  'syncLocalCurrencyPrice',
 ])
 /** createStripeOperations 里挂同步函数的属性：只有价格同步（catalog.ts 的 syncCatalog，仅脚本调用）会用 */
 const SYNC_ENTRY_KEYS = new Set(['syncPlan', 'archivePrice'])

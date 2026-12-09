@@ -88,11 +88,15 @@ const ordersList = defineAdminTool({
   run: async ({ db }, { status, sort, ...input }) => {
     requireFeature('billing')
     return toolResult(
-      await listAdminPurchases(db, {
-        ...input,
-        sort: ORDER_SORTS[sort],
-        ...(status !== 'all' && { status }),
-      }, ALL_SITES),
+      await listAdminPurchases(
+        db,
+        {
+          ...input,
+          sort: ORDER_SORTS[sort],
+          ...(status !== 'all' && { status }),
+        },
+        ALL_SITES,
+      ),
     )
   },
 })

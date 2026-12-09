@@ -1,13 +1,14 @@
 import type { SiteId } from '@xuanxue/config'
 import type { DataTableFilter } from '@xuanxue/ui'
-import { m } from '../../paraglide/messages.js'
-import { getLocale } from '../../paraglide/runtime.js'
+import { m } from '../../paraglide-admin/messages.js'
+import { getLocale } from '../../paraglide-admin/runtime.js'
 import { ADMIN_ALL_SITES, adminSiteLabel } from './site.ts'
 
 // 后台列表与详情页的站点展示（split-site-accounts 决策 7、D4），逻辑见 site.ts。
 
+// 后台只有 en、zh：中文后台用简体站名
 export const siteLabel = (site: SiteId | null | undefined) =>
-  site ? adminSiteLabel(site, getLocale()) : '—'
+  site ? adminSiteLabel(site, getLocale() === 'zh' ? 'zh-Hans' : 'en') : '—'
 
 /** 「当前站点 / 全部站点」筛选：空值为当前站点（默认），`all` 为只读的全部站点视图 */
 export function siteFilter(current: SiteId): DataTableFilter {

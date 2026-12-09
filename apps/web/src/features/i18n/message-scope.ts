@@ -2,7 +2,7 @@
  * 文案范围：哪些「语言 × 功能文件（× 键）」按设计不翻译、运行时回退到英文。
  * 构建（scripts/vite-shared.ts：严格语言缺键时放行）与文案键一致检查（scripts/message-keys.test.ts）共用这一份。
  *
- * - 后台与组件预览：明文规则（按设计回退，见下方 DESIGN_FALLBACKS）。
+ * - 组件预览：明文规则（按设计回退，见下方 DESIGN_FALLBACKS）。后台文案在 messages-admin，不在这里检查。
  * - 工具与内容页：按实际开放的来源计算（东方站排盘路由 EASTERN_PAGES、数字命理语言、生肖 / 年度生肖 / 生肖配对的
  *   发布路径、营销悬浮入口开关）。某语言开放了某工具，该工具的文件与键立即要求该语言齐全，检查随之报出缺键。
  *
@@ -40,13 +40,6 @@ const DESIGN_FALLBACKS: readonly DesignFallback[] = [
     keys: /^(marketing_(products|stats|steps)_|ui_preview_marketing_)/,
     reason:
       '统计、步骤、产品矩阵区块只在组件预览里渲染（features/ui-preview/section-marketing.tsx），项目首页不用',
-  },
-  {
-    locales: '*',
-    except: ['zh-Hans'],
-    feature: /^admin(-|$)/,
-    reason:
-      '后台按设计回退英文（add-locales-eu-ja design「后台回退」）；管理员使用简中，简中后台文案必须完整',
   },
 ]
 

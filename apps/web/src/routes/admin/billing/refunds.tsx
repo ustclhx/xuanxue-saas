@@ -12,9 +12,9 @@ import {
 } from '../../../features/admin/list.ts'
 import { PayerCell } from '../../../features/admin/list-cells.tsx'
 import { RecordDetails, type RecordDetailsCard } from '../../../features/admin/record-details.tsx'
+import { AllSitesNotice, siteFilter, siteLabel } from '../../../features/admin/site-ui.tsx'
 import { isStepUpCancelled, type StepUpCancelled } from '../../../features/admin/step-up/client.ts'
 import { useStepUpCall } from '../../../features/admin/step-up/step-up-provider.tsx'
-import { AllSitesNotice, siteFilter, siteLabel } from '../../../features/admin/site-ui.tsx'
 import {
   AdminLabelBadge,
   AdminPage,
@@ -45,7 +45,8 @@ export const Route = createFileRoute('/admin/billing/refunds')({
   validateSearch: (search: Record<string, unknown>) =>
     adminListSearch(['q', 'status', 'sort', 'site'])(search),
   loaderDeps: ({ search }) => search,
-  loader: ({ deps }) => getAdminRefunds({ data: { ...deps, site: deps.site === 'all' ? 'all' : undefined } }),
+  loader: ({ deps }) =>
+    getAdminRefunds({ data: { ...deps, site: deps.site === 'all' ? 'all' : undefined } }),
   errorComponent: () => <p role="alert">{m.admin_refund_data_is_unavailable_please_reload()}</p>,
   component: Refunds,
 })
@@ -314,27 +315,32 @@ function Refund({ row, card }: { row: RefundRow; card?: RecordDetailsCard }) {
             </div>
           </fieldset>
         )}
-        {!otherSite && row.status === 'approved' && row.providerAvailable && !row.manualAvailable && (
-          <Button
-            type="button"
-            className="w-fit"
-            disabled={busy}
-            onClick={() =>
-              act(() =>
-                review({
-                  data: {
-                    requestId: row.id,
-                    decision: 'approve',
-                    reviewNote: row.reviewNote ?? '',
-                    ...(row.approvedAmount === null ? {} : { approvedAmount: row.approvedAmount }),
-                  },
-                }),
-              )
-            }
-          >
-            {m.admin_retry_approved_refund_api()}
-          </Button>
-        )}
+        {!otherSite &&
+          row.status === 'approved' &&
+          row.providerAvailable &&
+          !row.manualAvailable && (
+            <Button
+              type="button"
+              className="w-fit"
+              disabled={busy}
+              onClick={() =>
+                act(() =>
+                  review({
+                    data: {
+                      requestId: row.id,
+                      decision: 'approve',
+                      reviewNote: row.reviewNote ?? '',
+                      ...(row.approvedAmount === null
+                        ? {}
+                        : { approvedAmount: row.approvedAmount }),
+                    },
+                  }),
+                )
+              }
+            >
+              {m.admin_retry_approved_refund_api()}
+            </Button>
+          )}
         {!otherSite && row.status === 'approved' && row.manualAvailable && (
           <fieldset disabled={busy} className={panelClass('default', 'max-w-2xl')}>
             <legend className="px-1 font-medium text-body">

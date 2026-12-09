@@ -21,6 +21,9 @@ import { getNatalPage } from './natal.functions.ts'
 import { NatalPage } from './pages.tsx'
 import { NATAL_PATHS, NATAL_TOOL_ROUTES } from './paths.ts'
 
+// 包名写成字符串拼出正则：生成新项目时改包 scope 不会漏掉（scripts/check-rename-escapes.mjs）
+const ASTRO_SCOPE = '@xuanxue/astro'
+
 const runtime = vi.hoisted(() => ({ locale: 'en' }))
 vi.mock('../../../paraglide/runtime.js', async (original) => {
   const actual = await original<typeof import('../../../paraglide/runtime.js')>()
@@ -276,7 +279,9 @@ describe('地址、注册表与页面', () => {
     for (const file of files) {
       const source = readFileSync(new URL(file, dir), 'utf8')
       expect(source, file).not.toMatch(/from 'astronomy-engine'/)
-      for (const match of source.matchAll(/^import (type )?[^;]*from '@xuanxue\/astro\/chart'/gm))
+      for (const match of source.matchAll(
+        new RegExp(`^import (type )?[^;]*from '${ASTRO_SCOPE}/chart'`, 'gm'),
+      ))
         expect(match[1], file).toBe('type ')
     }
   })

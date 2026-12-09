@@ -411,7 +411,6 @@
   "admin_total_users": "用户数",
   "admin_total_workspaces": "有效工作空间数",
   "admin_partial_amount_in_currency": "部分退款金额（{currency}）",
-  "admin_revoke_remaining_credits_in_batch": "确定撤销批次 {batchId} 中的剩余积分吗？",
   "annual_admin_reading_kind_east": "年度详批（东方站）",
   "annual_admin_reading_kind_west": "年度详批（西方站）"
 }

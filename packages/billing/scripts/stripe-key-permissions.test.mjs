@@ -28,6 +28,8 @@ const RUNTIME = {
   'invoicePayments.list': ['Invoices', '读'],
   'paymentIntents.retrieve': ['Payment Intents', '读'],
   'prices.retrieve': ['Prices', '读'],
+  // 项目（xuanxue）：积分包结账按语言查本地化价格（operations.ts checkoutPrice）
+  'prices.list': ['Prices', '读'],
   'charges.retrieve': ['Charges and Refunds', '读'],
   'refunds.create': ['Charges and Refunds', '写'],
   'refunds.list': ['Charges and Refunds', '读'],

@@ -2093,6 +2093,30 @@
       "check": "状态配色 warning / --surface-2",
       "floor": 4.32,
       "reason": "不改品牌色（设计师 2026-12-03 决定）：xuanxue 应用区用顶部布局，对话页「未完成」徽标实际落在页面底色 --background（白）上，5.15:1 达标；--surface-2 上的组合只在侧边栏布局出现。失效条件：启用侧边栏布局、对话页徽标所在区域的底色不再是 --background，或某站浅色 --background 改动后徽标不达标（scripts/check-warning-exception.test.mjs 与 apps/web/e2e/chat-status-contrast.spec.ts 会失败）；失效时浅色 --warning 改用 #875700 并提交使用者确认。"
+    },
+    {
+      "scope": "site=east light",
+      "check": "图表 --chart-2 / card",
+      "floor": 2.78,
+      "reason": "模板 0.17.0 的图表色不随品牌层变化（docs/design-system.md 图表色，品牌层覆盖 --chart-* 会被 chart-token 拦下）；两站浅色卡片底是浅灰 --surface，模板的第二系列橙与迷你折线灰在上面 2.78:1、2.94:1。只出现在后台概况图表：第二系列总有图例与数值说明，迷你折线为装饰（KpiCard 走势线 aria-hidden，数值在卡片文字里）。失效条件：图表进入公开页或应用区，或某站浅色 --surface 再变深；失效时请设计师定卡片底色或在模板提出按品牌调图表色。"
+    },
+    {
+      "scope": "site=east light",
+      "check": "图表 --chart-spark / card",
+      "floor": 2.94,
+      "reason": "模板 0.17.0 的图表色不随品牌层变化（docs/design-system.md 图表色，品牌层覆盖 --chart-* 会被 chart-token 拦下）；两站浅色卡片底是浅灰 --surface，模板的第二系列橙与迷你折线灰在上面 2.78:1、2.94:1。只出现在后台概况图表：第二系列总有图例与数值说明，迷你折线为装饰（KpiCard 走势线 aria-hidden，数值在卡片文字里）。失效条件：图表进入公开页或应用区，或某站浅色 --surface 再变深；失效时请设计师定卡片底色或在模板提出按品牌调图表色。"
+    },
+    {
+      "scope": "site=west light",
+      "check": "图表 --chart-2 / card",
+      "floor": 2.78,
+      "reason": "模板 0.17.0 的图表色不随品牌层变化（docs/design-system.md 图表色，品牌层覆盖 --chart-* 会被 chart-token 拦下）；两站浅色卡片底是浅灰 --surface，模板的第二系列橙与迷你折线灰在上面 2.78:1、2.94:1。只出现在后台概况图表：第二系列总有图例与数值说明，迷你折线为装饰（KpiCard 走势线 aria-hidden，数值在卡片文字里）。失效条件：图表进入公开页或应用区，或某站浅色 --surface 再变深；失效时请设计师定卡片底色或在模板提出按品牌调图表色。"
+    },
+    {
+      "scope": "site=west light",
+      "check": "图表 --chart-spark / card",
+      "floor": 2.94,
+      "reason": "模板 0.17.0 的图表色不随品牌层变化（docs/design-system.md 图表色，品牌层覆盖 --chart-* 会被 chart-token 拦下）；两站浅色卡片底是浅灰 --surface，模板的第二系列橙与迷你折线灰在上面 2.78:1、2.94:1。只出现在后台概况图表：第二系列总有图例与数值说明，迷你折线为装饰（KpiCard 走势线 aria-hidden，数值在卡片文字里）。失效条件：图表进入公开页或应用区，或某站浅色 --surface 再变深；失效时请设计师定卡片底色或在模板提出按品牌调图表色。"
     }
   ]
 }

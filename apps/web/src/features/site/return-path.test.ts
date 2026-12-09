@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { signInDestination } from '../auth/auth-client.ts'
+import { signInDestination } from '../auth/sign-in-destination.ts'
 import { safeReturnPath } from './return-path.ts'
 
 const locales = ['en', 'zh-Hant', 'ko']

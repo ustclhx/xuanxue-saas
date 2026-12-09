@@ -16,9 +16,9 @@ import {
 } from '../../../features/admin/list.ts'
 import { PayerCell } from '../../../features/admin/list-cells.tsx'
 import { RecordDetails, type RecordDetailsCard } from '../../../features/admin/record-details.tsx'
+import { AllSitesNotice, siteFilter, siteLabel } from '../../../features/admin/site-ui.tsx'
 import { isStepUpCancelled } from '../../../features/admin/step-up/client.ts'
 import { useStepUpCall } from '../../../features/admin/step-up/step-up-provider.tsx'
-import { AllSitesNotice, siteFilter, siteLabel } from '../../../features/admin/site-ui.tsx'
 import {
   AdminLabelBadge,
   AdminPage,
@@ -36,7 +36,8 @@ export const Route = createFileRoute('/admin/billing/webhooks')({
   validateSearch: (search: Record<string, unknown>) =>
     adminListSearch(['q', 'status', 'sort', 'site'])(search),
   loaderDeps: ({ search }) => search,
-  loader: ({ deps }) => getAdminWebhooks({ data: { ...deps, site: deps.site === 'all' ? 'all' : undefined } }),
+  loader: ({ deps }) =>
+    getAdminWebhooks({ data: { ...deps, site: deps.site === 'all' ? 'all' : undefined } }),
   component: Webhooks,
 })
 function Webhooks() {

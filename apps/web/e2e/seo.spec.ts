@@ -2,8 +2,8 @@ import { expect, test } from '@playwright/test'
 import { brandName } from '@xuanxue/config'
 import templateConfig from '../../../template.config.ts'
 import { localePrefix } from '../src/features/i18n/url-prefix.ts'
-import { BLOG_PUBLISHED } from './blog-fixtures.ts'
 import { fitsWithBrand } from '../src/features/seo/page-title.ts'
+import { BLOG_PUBLISHED } from './blog-fixtures.ts'
 
 const { locales, defaultLocale } = templateConfig.i18n
 // 首页为品牌标题（站名在前、不再追加站名）；内页为「页面标题 + 分隔符 + 站名」

@@ -164,7 +164,9 @@ describe.skipIf(!templateConfig.plugins['admin-mcp'])('管理员 MCP 只读业�
   it('复用用户与空间查找、投影和分页，公开工具的页大小上限为 50', async () => {
     const result = await call('users.search', { q: fixture, limit: 1, offset: 1 })
     expect(result).toEqual(
-      JSON.parse(JSON.stringify(await listAdminUsers(db, { q: fixture, limit: 1, offset: 1 }, null))),
+      JSON.parse(
+        JSON.stringify(await listAdminUsers(db, { q: fixture, limit: 1, offset: 1 }, null)),
+      ),
     )
     expect(result).toEqual({
       rows: [

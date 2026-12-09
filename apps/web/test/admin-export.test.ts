@@ -85,44 +85,48 @@ afterAll(async () => {
 describe.skipIf(!templateConfig.billing.enabled)('后台账务列表的付款人与搜索排序', () => {
   it('按付款人邮箱搜到付款、订阅与退款，行里带付款人邮箱和时间', async () => {
     const q = `payer.${fixture}`
-    const found = await listAdminPayments(db, { offset: 0, q })
+    const found = await listAdminPayments(db, { offset: 0, q }, null)
     expect(found.rows.map((row) => row.id).sort()).toEqual([...payments].sort())
     expect(found.rows[0]).toMatchObject({ payerEmail, paidAt: expect.any(Date) })
     expect(
-      (await listAdminSubscriptions(db, { offset: 0, q, sort: 'time.desc' })).rows,
+      (await listAdminSubscriptions(db, { offset: 0, q, sort: 'time.desc' }, null)).rows,
     ).toMatchObject([
       { id: subscriptionId, payerEmail, amount: 500, currency: 'USD' },
       { id: bigSubscriptionId, payerEmail, amount: 1500 },
     ])
-    expect((await listAdminRefunds(db, { offset: 0, q, status: 'pending' })).rows).toMatchObject([
+    expect(
+      (await listAdminRefunds(db, { offset: 0, q, status: 'pending' }, null)).rows,
+    ).toMatchObject([
       { payerEmail, createdAt: expect.any(Date) },
       { payerEmail, createdAt: expect.any(Date) },
     ])
     // 平台订单号精确匹配；通配符按字面处理
-    expect((await listAdminPayments(db, { offset: 0, q: `pi_${fixture}_1` })).rows).toMatchObject([
-      { id: payments[1] },
-    ])
-    expect((await listAdminPayments(db, { offset: 0, q: '%' })).rows.length).toBeLessThanOrEqual(50)
+    expect(
+      (await listAdminPayments(db, { offset: 0, q: `pi_${fixture}_1` }, null)).rows,
+    ).toMatchObject([{ id: payments[1] }])
+    expect(
+      (await listAdminPayments(db, { offset: 0, q: '%' }, null)).rows.length,
+    ).toBeLessThanOrEqual(50)
   })
 
   it('时间与金额排序，一次性购买可按状态筛选', async () => {
     const base = { offset: 0, workspaceId }
     const ids = async (sort: 'time.asc' | 'time.desc' | 'amount.asc' | 'amount.desc') =>
-      (await listAdminPurchases(db, { ...base, sort })).rows.map((row) => row.id)
+      (await listAdminPurchases(db, { ...base, sort }, null)).rows.map((row) => row.id)
     expect(await ids('time.asc')).toEqual(purchases)
     expect(await ids('time.desc')).toEqual([...purchases].reverse())
     expect(await ids('amount.desc')).toEqual([purchases[1], purchases[0]])
-    expect((await listAdminPurchases(db, { ...base, status: 'paid' })).rows).toMatchObject([
+    expect((await listAdminPurchases(db, { ...base, status: 'paid' }, null)).rows).toMatchObject([
       { id: purchases[0], payerEmail, createdAt: expect.any(Date) },
     ])
     // 订阅按每期价格、退款按列表上的退款金额排序
     expect(
-      (await listAdminSubscriptions(db, { ...base, sort: 'amount.desc' })).rows.map(
+      (await listAdminSubscriptions(db, { ...base, sort: 'amount.desc' }, null)).rows.map(
         (row) => row.id,
       ),
     ).toEqual([bigSubscriptionId, subscriptionId])
     expect(
-      (await listAdminRefunds(db, { ...base, sort: 'amount.asc' })).rows.map(
+      (await listAdminRefunds(db, { ...base, sort: 'amount.asc' }, null)).rows.map(
         (row) => row.paymentId,
       ),
     ).toEqual([payments[1], payments[0]])
@@ -130,7 +134,7 @@ describe.skipIf(!templateConfig.billing.enabled)('后台账务列表的付款人
 
   it('回调按本地或平台订单号、付款人邮箱经本地账务关联搜到', async () => {
     const ids = async (q: string) =>
-      (await listAdminWebhooks(db, { offset: 0, q })).rows.map((row) => row.id)
+      (await listAdminWebhooks(db, { offset: 0, q }, null)).rows.map((row) => row.id)
     expect(await ids(`pi_${fixture}_0`)).toEqual([webhookId])
     // 列表里显示的本地付款编号也能搜到，沿平台编号关联回调
     expect(await ids(payments[0] ?? '')).toEqual([webhookId])
@@ -144,6 +148,7 @@ describe.skipIf(!templateConfig.billing.enabled)('后台账务列表的付款人
       'purchases',
       new URLSearchParams({ q: bulkWorkspaceId }),
       'en',
+      null,
     )
     expect(response.headers.get(EXPORT_TRUNCATED_HEADER)).toBe(String(ADMIN_EXPORT_LIMIT))
     expect(response.headers.get('content-type')).toBe('text/csv; charset=utf-8')
@@ -188,13 +193,14 @@ describe('导出单元格转义', () => {
 describe('用户列表与导出', () => {
   it('注册时间排序，导出时公式开头的单元格被转义', async () => {
     const q = `.${fixture}@export.test`
-    const asc = await listAdminUsers(db, { offset: 0, q, sort: 'time.asc' })
+    const asc = await listAdminUsers(db, { offset: 0, q, sort: 'time.asc' }, null)
     expect(asc.rows.map((row) => row.id).slice(0, 2)).toEqual([payerId, formulaId])
     const response = await buildAdminExport(
       context,
       'users',
       new URLSearchParams({ q: `formula.${fixture}` }),
       'en',
+      null,
     )
     expect(response.headers.get(EXPORT_TRUNCATED_HEADER)).toBeNull()
     const text = await response.text()
@@ -212,6 +218,7 @@ describe('用户列表与导出', () => {
       'users',
       new URLSearchParams({ q: `formula.${fixture}` }),
       locale,
+      null,
     )
     const [header] = (await response.text()).replace(/^\uFEFF/, '').split('\r\n')
     const zh = { locale: 'zh' } as const
