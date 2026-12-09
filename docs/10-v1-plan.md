@@ -69,14 +69,7 @@ W0 与 W1 的 `bazi-engine`、`pkg-num-tarot` 同时运行（后两者只新增�
 
 ## 4. Worker 启动
 
-按 09 §6 的步骤，第 2 步终端命令按执行者选择：
-
-```
-# Claude worker
-claude --dangerously-skip-permissions --model claude-opus-5-5
-# Codex worker（本机 Codex 配置的默认模型）
-codex --dangerously-bypass-approvals-and-sandbox
-```
+按 09 §6 用 `orca orchestration worker-start` 启动，执行者用 `--agent claude --model claude-opus-5-5` 或 `--agent codex --model <模型 id>` 选择。
 
 Claude worker 的 spec 第一行用「执行 /opsx:apply <change>」，Codex 用「按 .agents/skills/openspec-apply-change/SKILL.md 的流程实施」。
 
@@ -91,7 +84,7 @@ Task spec 模板：
 完成标准：pnpm check、pnpm typecheck、pnpm check:deps、相关测试通过；只勾选上述编号；推送分支 wt/<名称> 并开 PR 到 main（描述含验证结果与未完成验收），然后把状态改为 in-review。
 ```
 
-协调者按用户全局约定监控：每约 45 秒 `orca terminal read`，连续两次尾部不再出现 `Working (` / `esc to interrupt` 即视为停止，再检查 PR 与终端尾部并答复。合并后同时确认 main 的 CI 与部署流水线成功。
+worker 用 `orca orchestration worker-start` 开，做完发回执叫醒协调者；协调者每次被叫醒先 `orca orchestration worker-list`、`orca worktree ps` 查名下没收尾的 worker，答复或审阅后再处理新活（见 AGENTS.md「子对话（worker）怎么开」）。合并后同时确认 main 的 CI 与部署流水线成功。
 
 ## 5. 不在 v1
 
