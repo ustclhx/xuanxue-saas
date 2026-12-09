@@ -272,7 +272,7 @@ describe('东方站入口页与无前缀路径', () => {
       '/_serverFn/abc',
       '/sitemap.xml',
       '/robots.txt',
-      '/og/ko/index.png',
+      '/og/east/ko/index.png',
     ])
       expect(route(`${EAST}${path}`), path).toEqual(pass)
   })

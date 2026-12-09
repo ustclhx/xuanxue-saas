@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import type { SiteId } from '@xuanxue/config'
 import { type Plugin, runnerImport } from 'vite'
 import { compatSeoPages } from '../src/features/east-content/compat/seo-pages.ts'
 import { yearlySeoPages } from '../src/features/east-content/yearly/seo-pages.ts'
@@ -10,7 +11,7 @@ import { EAST_ENGLISH_COPY } from '../src/features/marketing/east-english/conten
 import { EAST_ENGLISH_OG_IMAGE } from '../src/features/marketing/east-english/head.ts'
 import { homeTagline } from '../src/features/seo/home-copy.ts'
 import { assertSeoPages } from '../src/features/seo/linking.ts'
-import { ogImagePath, pageSite } from '../src/features/seo/metadata.ts'
+import { ogImagePath, ogSiteDir, pageSite, type SeoPage } from '../src/features/seo/metadata.ts'
 import { withoutNoindexAlternates } from '../src/features/seo/noindex-families.ts'
 import { type OgSampleChart, ogSampleChart } from '../src/features/seo/og-sample/pages.ts'
 import { ogImageTitle } from '../src/features/seo/og-title.ts'
@@ -18,7 +19,7 @@ import { publicPages } from '../src/features/seo/pages.ts'
 import { defaultShareCardLayout } from '../src/features/share-cards/layout.tsx'
 import { defaultShareCardSite, resolveShareCardSite } from '../src/features/share-cards/site.ts'
 import { resolveShareCardTheme } from '../src/features/share-cards/theme.ts'
-import { EAST_ENGLISH_LOCALE, EAST_ENGLISH_PATH, siteOfLocale } from '../src/features/site/site.ts'
+import { EAST_ENGLISH_LOCALE, EAST_ENGLISH_PATH } from '../src/features/site/site.ts'
 import { withContentYear } from '../src/features/tools/build-date.ts'
 import { numerologySeoPages } from '../src/features/tools/numerology/routes.ts'
 import {
@@ -145,15 +146,13 @@ export async function renderSampleOgImage(
   title: string,
   page: { locale: string; path: string },
   chart: OgSampleChart,
+  siteId: SiteId,
 ): Promise<Uint8Array> {
   const { site } = resolveShareCardSite({
     host: defaultShareCardSite().host,
     locale: page.locale,
     pathname: page.path,
   })
-  const siteId = page.path.startsWith(`${EAST_ENGLISH_PATH}/`)
-    ? 'east'
-    : (siteOfLocale(page.locale, templateConfig) ?? 'west')
   const tagline = site.tagline ?? homeTagline(page.locale)
   const { ogSampleElement } = await loadSampleModule()
   return renderer.render(
@@ -174,30 +173,100 @@ export function pageOgTitle(page: { title: string; ogTitle?: string | undefined 
   return page.ogTitle ?? ogImageTitle(page.title)
 }
 
+/**
+ * 分享图渲染时用的页面上下文。东方站根路径英文（5b）：站点按预渲染文件命名空间 `/en/…` 识别为东方站；
+ * 与 ogImagePath 同按 pageSite 判断，图上的站名与文件所在的站点目录一致（ogImageFiles 校验）。
+ */
+function ogRenderTarget<P extends Pick<SeoPage, 'locale' | 'path' | 'site'>>(page: P): P {
+  return pageSite(page) === 'east' && page.locale === EAST_ENGLISH_LOCALE
+    ? { ...page, path: `${EAST_ENGLISH_PATH}${page.path === '/' ? '' : page.path}` }
+    : page
+}
+
+/** 分享图上印的域名（站点解析与 renderOgImage / renderSampleOgImage 相同） */
+function renderedHost(page: { locale?: string | undefined; path?: string | undefined }): string {
+  return resolveShareCardSite({
+    host: defaultShareCardSite().host,
+    locale: page.locale,
+    pathname: page.path,
+  }).site.host
+}
+
 /** 公开页面的分享图：登记页面用样例模板，其余沿用默认版式 */
-export function renderPageOgImage(page: {
-  locale: string
-  path: string
-  title: string
-  ogTitle?: string | undefined
-  site?: string | undefined
-}) {
+export function renderPageOgImage(
+  page: Pick<SeoPage, 'locale' | 'path' | 'title' | 'ogTitle' | 'site'>,
+) {
   const title = pageOgTitle(page)
   const chart = ogSampleChart(page)
-  // 东方站根路径英文（5b）：站点按预渲染文件命名空间 `/en/…` 识别为东方站
-  const target =
-    page.site === 'east' && page.locale === EAST_ENGLISH_LOCALE
-      ? { ...page, path: `${EAST_ENGLISH_PATH}${page.path === '/' ? '' : page.path}` }
-      : page
-  return chart ? renderSampleOgImage(title, target, chart) : renderOgImage(title, target)
+  const target = ogRenderTarget(page)
+  return chart
+    ? renderSampleOgImage(title, target, chart, pageSite(page))
+    : renderOgImage(title, target)
 }
 
 /** 东方站英文入口页（D5）：语言 en 归西方站，站点解析按路径识别为东方站 */
+const EAST_ENGLISH_ENTRY_TARGET = { locale: EAST_ENGLISH_LOCALE, path: EAST_ENGLISH_PATH }
+
 function renderEastEnglishOgImage(): Promise<Uint8Array> {
-  return renderOgImage(EAST_ENGLISH_COPY.title, {
-    locale: EAST_ENGLISH_LOCALE,
-    path: EAST_ENGLISH_PATH,
+  return renderOgImage(EAST_ENGLISH_COPY.title, EAST_ENGLISH_ENTRY_TARGET)
+}
+
+export interface OgImageFile {
+  /** 输出文件名（已解码、不带开头斜杠） */
+  readonly fileName: string
+  readonly site: SiteId
+  readonly page?: SeoPage
+}
+
+/**
+ * 分享图输出清单：每页一张，地址由 ogImagePath 按所属站点分目录。两站共用静态资源目录，
+ * 同一文件名出现两次（后写的覆盖先写的）或文件不在所属站点目录下即中止构建。
+ */
+export function ogImageFiles(
+  pages: readonly SeoPage[],
+  extra: readonly {
+    readonly path: string
+    readonly site: SiteId
+    /** 渲染时的语言与路径，用于核对图上印的站点 */
+    readonly target: { readonly locale: string; readonly path: string }
+  }[] = [],
+): OgImageFile[] {
+  const files: OgImageFile[] = [
+    ...pages.map((page) => ({
+      path: ogImagePath(page),
+      site: pageSite(page),
+      target: ogRenderTarget(page),
+      page,
+    })),
+    ...extra,
+  ].map(({ path, site, target, ...rest }) => {
+    if (!path.startsWith(`${ogSiteDir(site)}/`))
+      throw new Error(
+        `分享图 ${path} 属于 ${site} 站，却不在 ${ogSiteDir(site)}/ 下：分享图地址一律用 seo/metadata.ts 的 ogImagePath（或 ogSiteDir 拼出本站目录），不要手写 /og/ 路径。`,
+      )
+    const host = templateConfig.sites[site].hosts[0]
+    const printed = renderedHost(target)
+    if (host && printed !== host)
+      throw new Error(
+        `分享图 ${path} 放在 ${site} 站目录，图上却会印 ${printed}：渲染站点与 pageSite 不一致。` +
+          '检查 renderPageOgImage 的 ogRenderTarget 与 share-cards/share-cards.sites.ts 的站点识别是否对这一页给出同一个站点。',
+      )
+    return { fileName: decodeURIComponent(path.slice(1)), site, ...rest }
   })
+  const seen = new Map<string, OgImageFile>()
+  for (const file of files) {
+    const first = seen.get(file.fileName)
+    if (first) {
+      const describe = (entry: OgImageFile) =>
+        entry.page ? `${entry.site} 站 ${entry.page.locale} ${entry.page.path}` : `${entry.site} 站`
+      throw new Error(
+        `分享图 /${file.fileName} 被写了两次（${describe(first)}；${describe(file)}），后写的会覆盖先写的。` +
+          '同一站点同一语言同一路径只能登记一个页面；另一站点的同路径页面要在 SeoPage 上写明 site，ogImagePath 会把它放进该站目录。',
+      )
+    }
+    seen.set(file.fileName, file)
+  }
+  return files
 }
 
 /** WASM 与完整字体只在 Node 构建阶段使用，PNG 作为客户端静态资源输出。 */
@@ -214,19 +283,25 @@ export function ogImages({ buildDate }: { readonly buildDate: string }): Plugin 
       } catch (error) {
         this.error(error instanceof Error ? error.message : String(error))
       }
-      for (const page of list) {
+      const eastEnglishEntry = templateConfig.marketing.enabled && templateConfig.i18n.enabled
+      let files: OgImageFile[] = []
+      try {
+        files = ogImageFiles(
+          list,
+          eastEnglishEntry
+            ? [{ path: EAST_ENGLISH_OG_IMAGE, site: 'east', target: EAST_ENGLISH_ENTRY_TARGET }]
+            : [],
+        )
+      } catch (error) {
+        this.error(error instanceof Error ? error.message : String(error))
+      }
+      for (const file of files) {
         this.emitFile({
           type: 'asset',
-          fileName: decodeURIComponent(ogImagePath(page).slice(1)),
-          source: await renderPageOgImage(page),
+          fileName: file.fileName,
+          source: file.page ? await renderPageOgImage(file.page) : await renderEastEnglishOgImage(),
         })
       }
-      if (templateConfig.marketing.enabled && templateConfig.i18n.enabled)
-        this.emitFile({
-          type: 'asset',
-          fileName: EAST_ENGLISH_OG_IMAGE.slice(1),
-          source: await renderEastEnglishOgImage(),
-        })
       this.emitFile({
         type: 'asset',
         fileName: '_headers',

@@ -426,14 +426,18 @@ function joinTitle(title: string, language: string, brand: string): string {
   return `${title}${TITLE_SEPARATORS[language] ?? ' | '}${brand}`
 }
 
+/**
+ * 静态分享图地址：`/og/<站点>/<语言>/<路径>.png`。两站共用一个 Worker 与静态资源目录，英文等语言两站各有一套同路径页面，
+ * 地址按页面所属站点（pageSite）分目录，同一路径不会写出两个站的图；构建期 scripts/og-images.ts 另查重复与站点目录。
+ */
 export function ogImagePath(page: Pick<SeoPage, 'path' | 'locale' | 'site'>): string {
   const path = page.path.replace(/\/+$/, '') || '/'
-  // 东方站根路径英文页面（5b）的分享图放在 `/og/en/…`，不与西方站同路径页面的分享图冲突
-  const prefix =
-    page.site && page.site !== siteOfLocale(page.locale, templateConfig)
-      ? `/${page.locale.toLowerCase()}`
-      : localePrefix(page.locale)
-  return `/og${prefix}${path === '/' ? '/index' : path}.png`
+  return `${ogSiteDir(pageSite(page))}${localePrefix(page.locale)}${path === '/' ? '/index' : path}.png`
+}
+
+/** 站点的静态分享图目录：该站所有分享图都在它下面 */
+export function ogSiteDir(site: SiteId): string {
+  return `/og/${site}`
 }
 
 /**

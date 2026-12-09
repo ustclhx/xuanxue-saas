@@ -278,8 +278,9 @@ render: (data, theme, site) =>
   请把 www 与预览域名也映射到同一个覆盖。覆盖不返回 `host` 时绝对地址仍是 `APP_URL`，卡片请求会落到 `APP_URL` 的站点，
   所以多站点覆盖应总是返回 `host`。`host` 必须是裸主机名（可带端口，不含协议、路径与用户信息），
   不合法时整个覆盖被忽略、按单站点输出（不报错，单测覆盖）。没有覆盖时地址与 `APP_URL` 均不变。
-- **构建期默认分享图**：没有请求，按 `app.url` 的 host 与页面的 `locale`、`pathname` 解析。静态图按路径输出
-  （`/og/<locale>/<path>.png`），所有域名共用同一张；按域名区分品牌的站点需要用语言或路径区分，或分别构建（与 html-attributes 的预渲染限制相同）。
+- **构建期默认分享图**：没有请求，按 `app.url` 的 host 与页面的 `locale`、`pathname` 解析。本项目的静态图按站点分目录输出
+  （`/og/<站点>/<locale>/<path>.png`，`features/seo/metadata.ts` 的 `ogImagePath`）：两站共用静态资源目录，英文等语言两站各有同路径页面，
+  不分目录时后写的图会覆盖先写的。构建时 `scripts/og-images.ts` 的 `ogImageFiles` 发现同一文件写两次、文件不在所属站点目录或图上站名与目录不符即中止构建。
 - **运行时语言**（0.5.0）：通用分享页与 `shareCardMeta` 把页面语言（Paraglide 的 `getLocale()`，`/<locale>/s/...`）
   作为 `context.locale` 传给解析函数；站点覆盖生效且语言不是默认语言时，卡片地址追加 `&l=<locale>`，该语言同时计入 `v`，
   各语言的卡片缓存互不混用。卡片路由与 `/dev/ui` 预览从 `l` 读取语言，只接受 `template.config.ts` 中启用的语言，

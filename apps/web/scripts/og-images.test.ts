@@ -15,7 +15,7 @@ import {
   PERSONAL_YEAR_PATHS,
 } from '../src/features/west-content/personal-year/paths.ts'
 import { resolveBuildDate } from './build-date.ts'
-import { ogImagePages, pageOgTitle } from './og-images.ts'
+import { ogImageFiles, ogImagePages, pageOgTitle } from './og-images.ts'
 
 vi.mock('content-collections', () => import('../.content-collections/generated/index.js'))
 
@@ -102,4 +102,59 @@ describe('分享图实际选出的标题完整显示', () => {
       }
     })
   }
+})
+
+describe('分享图按站点分目录：两站同路径页面不互相覆盖', () => {
+  const files = ogImageFiles(ogImagePages('2026-12-08'))
+
+  it('每张图都在所属站点目录下，文件名不重复', () => {
+    expect(files.length).toBeGreaterThan(0)
+    for (const file of files) expect(file.fileName.startsWith(`og/${file.site}/`)).toBe(true)
+    expect(new Set(files.map((file) => file.fileName)).size).toBe(files.length)
+  })
+
+  it('两站英文共用的路由各有一张图', () => {
+    const names = new Set(files.map((file) => file.fileName))
+    for (const path of [
+      'index',
+      'pricing',
+      'faq',
+      'tools',
+      'privacy',
+      'terms',
+      'refund',
+      'disclaimer',
+    ])
+      for (const site of ['west', 'east'])
+        expect(names.has(`og/${site}/en/${path}.png`), `${site} ${path}`).toBe(true)
+  })
+
+  it('同一文件写两次时构建报错并说明怎么改', () => {
+    const page = {
+      path: '/pricing',
+      locale: 'en',
+      title: 'og test page',
+      description: 'x',
+    } as const
+    expect(() => ogImageFiles([page, page])).toThrow(/被写了两次.*写明 site/)
+  })
+
+  it('手写的分享图地址不在所属站点目录时构建报错', () => {
+    expect(() =>
+      ogImageFiles(
+        [],
+        [{ path: '/og/en/index.png', site: 'east', target: { locale: 'en', path: '/en' } }],
+      ),
+    ).toThrow(/不在 \/og\/east\/ 下/)
+  })
+
+  it('图上印的站点与目录不符时构建报错', () => {
+    // 东方站目录，但渲染上下文是西方站英文首页
+    expect(() =>
+      ogImageFiles(
+        [],
+        [{ path: '/og/east/en.png', site: 'east', target: { locale: 'en', path: '/' } }],
+      ),
+    ).toThrow(/图上却会印/)
+  })
 })
