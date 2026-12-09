@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import { test as base, type Page } from '@playwright/test'
 
 /**
  * 把正式域名（arcanumber.com / ganjiday.com）的请求转给本地 dev 服务器上对应的 `<站点>.localhost`，
@@ -32,7 +32,7 @@ function localHeaders(headers: Record<string, string>, host: string, localOrigin
  * 所以页面导航的跳转改由一段本地 HTML 执行 `location.replace`，资源请求在服务端跟随；
  * 每个响应带标记头，未经代理的站点响应记进 `unproxied`，由用例断言为空，防止误连生产。
  */
-export async function proxySite(page: Page, host: string, local: URL, unproxied: string[]) {
+async function routeSite(page: Page, host: string, local: URL, unproxied: string[]) {
   const localHost = `${LOCAL_SITE[host]}.localhost${local.port ? `:${local.port}` : ''}`
   await page.route(`https://${host}/**`, async (route) => {
     const request = route.request()
@@ -68,3 +68,18 @@ export async function proxySite(page: Page, host: string, local: URL, unproxied:
       unproxied.push(response.url())
   })
 }
+
+/**
+ * 代理只经这里的 test 提供（夹具 `proxySite(host, unproxied)`），不导出裸函数：夹具在用例结束、页面关闭前撤掉全部路由
+ * 并丢弃仍在途的代理请求。页面的后台请求（服务端函数、统计脚本）在断言结束时可能还在代理里，用例收尾后它们的
+ * route.fetch / route.fulfill 会报「Test ended」「Fetch response has been disposed」，把已通过的用例判成失败。
+ */
+export const test = base.extend<{
+  proxySite: (host: string, unproxied: string[]) => Promise<void>
+}>({
+  proxySite: async ({ page, baseURL }, use) => {
+    const local = new URL(baseURL ?? 'http://localhost:3000')
+    await use((host, unproxied) => routeSite(page, host, local, unproxied))
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+  },
+})

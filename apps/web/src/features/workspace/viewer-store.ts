@@ -14,16 +14,17 @@ let pending: Promise<Viewer> | undefined
 export let viewerSignedIn = false
 
 export function loadViewer(): Promise<Viewer> {
-  pending ??= getViewerSpaces().then(
-    (viewer) => {
-      viewerSignedIn = viewer.signedIn
-      return viewer
-    },
-    () => {
-      pending = undefined
-      return SIGNED_OUT
-    },
-  )
+  const failed = () => {
+    pending = undefined
+    return SIGNED_OUT
+  }
+  pending ??= getViewerSpaces().then((viewer: Viewer | undefined) => {
+    // 服务端函数收到不是框架格式的失败响应（如 500 的 JSON 报错体）时不抛错而是解析成 undefined，
+    // 同样按读取失败处理，不能在页面上留下未捕获异常
+    if (typeof viewer?.signedIn !== 'boolean') return failed()
+    viewerSignedIn = viewer.signedIn
+    return viewer
+  }, failed)
   return pending
 }
 
