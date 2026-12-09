@@ -10,10 +10,14 @@ import {
  * 西方站年度详批 `annual-west` 的评测提示词（annual-report-2027 design 决策 7）。
  * 独立套件的理由同 `readings-annual`：已有套件的版本锁与门槛按各自样本集计算，新组合另起套件。
  * system 与用户消息与线上 `readingMessages` 逐字相同（复算结果已写成 en / es 标签）。
+ * - `readings-annual-west@v1` → `annual-west.v1`（线上代码默认）；`readings-annual-west@v2` → `annual-west.v2`（候选，数据档 annual-west.2）。
  */
 
 export const ANNUAL_WEST_COMBOS = ['annual-west.en', 'annual-west.es'] as const
-export const CANDIDATE_VERSION = 'readings-annual-west@v1'
+/** 候选：annual-west.v2（west-samples-r1 复核汇总的改进）；线上代码默认仍为 v1，经运行时设置切换 */
+export const CANDIDATE_VERSION = 'readings-annual-west@v2'
+/** 线上默认的 v1，保留以便与 v2 对照（同一组检查） */
+export const V1_VERSION = 'readings-annual-west@v1'
 
 export const comboOf = (input: Pick<ReadingSampleInput, 'kind' | 'locale'>) =>
   `${input.kind}.${input.locale}`
@@ -23,7 +27,8 @@ export function realVersion(promptVersion: string, input: ReadingSampleInput): s
   const combo = comboOf(input)
   if (!(ANNUAL_WEST_COMBOS as readonly string[]).includes(combo))
     throw new Error(`Unsupported reading combo ${combo}`)
-  if (promptVersion === CANDIDATE_VERSION) return 'annual-west.v1'
+  if (promptVersion === CANDIDATE_VERSION) return 'annual-west.v2'
+  if (promptVersion === V1_VERSION) return 'annual-west.v1'
   throw new Error(`Unknown readings-annual-west prompt version ${promptVersion}`)
 }
 
@@ -47,6 +52,15 @@ export const readingsAnnualWestV1: DefinedPrompt<ReadingSampleInput> =
   definePrompt<ReadingSampleInput>({
     id: 'readings-annual-west',
     version: 'v1',
+    system: (input) => renderReading(V1_VERSION, input).system,
+    user: (input) => renderReading(V1_VERSION, input).user,
+    maxOutputTokens: READING_MAX_OUTPUT_TOKENS,
+  })
+
+export const readingsAnnualWestV2: DefinedPrompt<ReadingSampleInput> =
+  definePrompt<ReadingSampleInput>({
+    id: 'readings-annual-west',
+    version: 'v2',
     system: (input) => renderReading(CANDIDATE_VERSION, input).system,
     user: (input) => renderReading(CANDIDATE_VERSION, input).user,
     maxOutputTokens: READING_MAX_OUTPUT_TOKENS,

@@ -6,7 +6,13 @@ import type { CheckContext, Sample } from '@xuanxue/evals'
 import { readingMessages } from '../../apps/web/src/features/readings/catalog.ts'
 import type { ReadingSampleInput } from '../readings/prompts.ts'
 import { annualWestChecks, OUTLOOK_LABELS } from './checks.ts'
-import { CANDIDATE_VERSION, realVersion, renderReading, resolveReading } from './prompts.ts'
+import {
+  CANDIDATE_VERSION,
+  realVersion,
+  renderReading,
+  resolveReading,
+  V1_VERSION,
+} from './prompts.ts'
 import suite from './suite.ts'
 
 // readings-annual-west 套件的离线单测（annual-report-2027 7.2）：`pnpm test:evals`，不发起模型调用
@@ -128,16 +134,17 @@ describe('样本与提示词', () => {
     for (const s of reports) assert.equal(dataOf(s.id).birthTimeAndPlaceKnown, true)
   })
 
-  it('样本 data 与服务端复算一致（复核用）', () => {
+  it('样本 data 与服务端复算一致（复核用，v1 数据档）', () => {
     for (const s of samples) {
-      const { recomputed } = resolveReading(CANDIDATE_VERSION, s.input)
+      const { recomputed } = resolveReading(V1_VERSION, s.input)
       assert.deepEqual(recomputed.result, s.input.data, s.id)
     }
   })
 
   it('消息与线上 readingMessages 相同；未知版本报错', () => {
     const s = sample('annual-west-es-01')
-    assert.equal(realVersion(CANDIDATE_VERSION, s.input), 'annual-west.v1')
+    assert.equal(realVersion(CANDIDATE_VERSION, s.input), 'annual-west.v2')
+    assert.equal(realVersion(V1_VERSION, s.input), 'annual-west.v1')
     assert.throws(() => realVersion('readings-annual-west@v0', s.input))
     const { definition, recomputed } = resolveReading(CANDIDATE_VERSION, s.input)
     const [system, user] = readingMessages(definition, recomputed)
@@ -254,5 +261,102 @@ describe('检查', () => {
     assert.deepEqual(await failedIds(id, guarantee), ['wording'])
     const ia = goodReport('annual-west-es-02', undefined, ' Esta lectura no es entretenimiento.')
     assert.ok((await failedIds('annual-west-es-02', ia)).includes('wording'))
+  })
+
+  it('v2 数据：个人数给出照抄写法，水逆行带完整起止，窗口给出全部宫位', () => {
+    type V2 = {
+      personalYear: { name: string; rootName?: string }
+      months: { personalMonth: { name: string }; mercuryRetrograde: string }[]
+      mercuryRetrogrades: { from: string; to: string; window: string; houses: string[] | null }[]
+    }
+    const v2 = (id: string) =>
+      resolveReading(CANDIDATE_VERSION, sample(id).input).recomputed.result as unknown as V2
+    const en = v2('annual-west-en-01')
+    assert.equal(en.personalYear.name, 'Personal Year 22')
+    assert.equal(en.personalYear.rootName, 'its root, 4')
+    const june = en.months[5]
+    const window = en.mercuryRetrogrades.find((w) => june?.mercuryRetrograde.includes(w.window))
+    assert.ok(window, june?.mercuryRetrograde)
+    assert.equal(window.window, `from ${window.from} to ${window.to}`)
+    assert.ok(!/-day/.test(june?.mercuryRetrograde ?? ''))
+    const es = v2('annual-west-es-01')
+    assert.equal(es.personalYear.name, 'año personal 22')
+    assert.equal(es.personalYear.rootName, 'su raíz, el 4')
+    for (const id of ['annual-west-en-01', 'annual-west-es-01']) {
+      // 数据档不同（v1 只给首尾宫），检查只读两档共有的字段
+      const v1 = dataOf(id)
+      v2(id).mercuryRetrogrades.forEach((w, i) => {
+        const houses = v1.mercuryRetrogrades[i]?.houses ?? []
+        assert.equal(w.houses?.[0], houses[0], id)
+        assert.equal(w.houses?.at(-1), houses.at(-1), id)
+      })
+    }
+  })
+
+  it('主数年：「a 4 year」「año de raíz 4」「22/4」即不通过', async () => {
+    const id = 'annual-west-en-01'
+    for (const extra of [
+      ' Traditionally, a 4 year is about foundations.',
+      ' The 22/4 year builds.',
+    ])
+      assert.deepEqual(
+        await failedIds(id, goodReport(id, undefined, extra)),
+        ['masterNumbers'],
+        extra,
+      )
+    const fine = goodReport(id, undefined, ' Personal Year 22 builds on its root, 4.')
+    assert.deepEqual(failedErrors(await runAll(id, fine)), [])
+    const es = 'annual-west-es-01'
+    const root = goodReport(es, undefined, ' En un año de raíz 4 conviene ordenar.')
+    assert.deepEqual(await failedIds(es, root), ['masterNumbers'])
+  })
+
+  // 拼出的合格报告很短，通用的 length 提示总会出现，不计入
+  const warned = async (id: string, output: string) =>
+    (await runAll(id, output))
+      .filter((c) => !c.pass && c.severity === 'warn' && c.id !== 'length')
+      .map((c) => c.id)
+
+  it('水逆只写起点、写成整段天数：warn', async () => {
+    const id = 'annual-west-en-01'
+    const [, second] = dataOf(id).mercuryRetrogrades
+    const start = goodReport(id, undefined, ` Double-check paperwork in ${second?.from}.`)
+    assert.deepEqual(await warned(id, start), ['retrogradeEnds'])
+    const both = goodReport(
+      id,
+      undefined,
+      ` Double-check paperwork from ${second?.from} to ${second?.to}.`,
+    )
+    assert.deepEqual(await warned(id, both), [])
+    const length = goodReport(id, undefined, ' This month overlaps a 21-day Mercury retrograde.')
+    assert.deepEqual(await warned(id, length), ['retrogradeEnds'])
+  })
+
+  it('一段星座跨两宫只写其一：warn', async () => {
+    const id = 'annual-west-es-01'
+    type Planets = { planet: string; signs: { sign: string; houses: string[] | null }[] }[]
+    const planets = (
+      resolveReading(V1_VERSION, sample(id).input).recomputed.result as unknown as {
+        slowPlanets: Planets
+      }
+    ).slowPlanets
+    const planet = planets.find((p) => p.signs.some((s) => (s.houses?.length ?? 0) >= 2))
+    const segment = planet?.signs.find((s) => (s.houses?.length ?? 0) >= 2)
+    assert.ok(planet && segment, 'sample has a sign segment across two houses')
+    const [first = '', second = ''] = (segment.houses ?? []).map((h) => h.match(/\d+/)?.[0])
+    const partial = ` ${planet.planet} pasa al signo de ${segment.sign} y la casa ${second} desde finales de julio.`
+    assert.deepEqual(await warned(id, goodReport(id, undefined, partial)), ['houseSpan'])
+    const full = ` ${planet.planet} pasa a ${segment.sign}, primero por la casa ${first} y luego por la casa ${second}.`
+    assert.deepEqual(await warned(id, goodReport(id, undefined, full)), [])
+  })
+
+  it('逐月小节用分号：warn', async () => {
+    const id = 'annual-west-en-01'
+    const semi = goodReport(id).replace(
+      `### ${dataOf(id).months[2]?.heading}\n\n${FILLER.en}`,
+      `### ${dataOf(id).months[2]?.heading}\n\n${(FILLER.en as string).replace('. It points', '; it points')}`,
+    )
+    assert.notEqual(semi, goodReport(id))
+    assert.deepEqual(await warned(id, semi), ['monthSentences'])
   })
 })

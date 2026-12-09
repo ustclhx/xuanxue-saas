@@ -8,12 +8,19 @@ design 决策 7，tasks 7.2）。契约见 `docs/06-ai.md`「提示词版本与�
 
 | 文件 | 内容 |
 |---|---|
-| `prompts.ts` | 候选 `readings-annual-west@v1` → `annual-west.v1`（en、es），消息与线上 `readingMessages` 逐字相同 |
-| `checks.ts` | `readings` 的通用检查（逐年两项、就医提示不适用）+ `monthStructure`（与线上结算前验收相同）+ `personalNumbers`（正文个人月、个人年数与数据一致，主数不写成数字根；与线上 warn 日志同一函数 `westMonthPairs`）+ `monthOutlook`（顺畅月、谨慎月两行只列带对应标记的月份，各两到三个）+ `transits`（行星星座、宫位与数据一致，只有生日时不写宫位）+ `retrogradeWindows`（逐月章开头按顺序写到每个水逆窗口的起止、星座与宫位）+ `westOnly`（不混入八字、紫微等东方体系）+ `wording`（声明三类表述、禁用 AI / 娱乐 / 保证）+ `monthSentences`（warn，每节三到五句） |
+| `prompts.ts` | 候选 `readings-annual-west@v2` → `annual-west.v2`（数据档 annual-west.2）；`readings-annual-west@v1` → `annual-west.v1`（线上代码默认，保留对照）；消息与线上 `readingMessages` 逐字相同 |
+| `checks.ts` | `readings` 的通用检查（逐年两项、就医提示不适用）+ `monthStructure`（与线上结算前验收相同）+ `personalNumbers`（正文个人月、个人年数与数据一致，主数不写成数字根；与线上 warn 日志同一函数 `westMonthPairs`）+ `monthOutlook`（顺畅月、谨慎月两行只列带对应标记的月份，各两到三个）+ `transits`（行星星座、宫位与数据一致，只有生日时不写宫位）+ `retrogradeWindows`（逐月章开头按顺序写到每个水逆窗口的起止、星座与宫位）+ `westOnly`（不混入八字、紫微等东方体系）+ `wording`（声明三类表述、禁用 AI / 娱乐 / 保证）+ west-samples-r1 复核汇总的检查（`annual-west-text.ts`，与线上生成后 warn 日志共用）：`masterNumbers`（主数年不写成根数：「a 4 year」「año de raíz 4」「22/4」）、`retrogradeEnds`（warn，提到水逆起点的句子也写到终点，不写「21-day Mercury retrograde」）、`houseSpan`（warn，一段星座跨两宫以上时写全）、`monthSentences`（warn，每节三到五句、不用分号） |
 | `rubric.ts` | `r1-annual-west.1`：维度同 `readings` r1，写明年运报告的核对口径；供 Claude 子对话复核用 |
 | `gates.ts` | 版本、样本覆盖 ≥ 4、硬性检查 100%、P95 输出 token 与时长；`claude-review` / `user-review` 始终 incomplete |
 | `samples.json` | 4 个虚构样本：西方站样例生日 1990-05-15 10:30 里斯本的 en、es（标签 `sample-report`），同一生日只给日期的 en、es（`birthday-only`）；`data` 为服务端复算结果 |
 | `annual-west.test.ts` | 离线单测（`pnpm test:evals`） |
+
+## v1 与 v2
+
+v2 由 west-samples-r1 复核汇总而来：数据给出个人数的照抄写法（`name`、主数的 `rootName`）、每月水逆行连同所属水逆的完整起止、
+水逆窗口 `window` 与经过的全部宫位；提示词规定主数写法、水逆写全起止、跨宫全列、逐月四要素与不用分号。
+代码默认仍为 v1，复核通过后经 Admin MCP 把 `readings.annual-west.promptVersion` 设为 `annual-west.v2`；清空即回到 v1。
+对照运行：`--prompt readings-annual-west@v1` 与默认候选用同一组检查。
 
 ## 上线流程
 

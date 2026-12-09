@@ -7,6 +7,13 @@ import {
 } from '../../apps/web/src/features/readings/annual-months.ts'
 import { EN_MONTH_NAMES } from '../../apps/web/src/features/readings/annual-report.ts'
 import { ES_MONTH_NAMES } from '../../apps/web/src/features/readings/annual-west-data.ts'
+import {
+  houseSpanIssues,
+  masterNumberIssues,
+  monthParagraphIssues,
+  retrogradeEndIssues,
+  type WestTextData,
+} from '../../apps/web/src/features/readings/annual-west-text.ts'
 import { withDisclaimer } from '../../apps/web/src/features/readings/catalog.ts'
 import { createReadingChecks } from '../readings/checks.ts'
 import type { ReadingSampleInput } from '../readings/prompts.ts'
@@ -25,7 +32,11 @@ import { resolveReading } from './prompts.ts'
  * - `retrogradeWindows`：逐月章开头按顺序写到数据里的每个水逆窗口：起点、终点、经过的星座，以及有宫位时的宫位。
  * - `westOnly`：不混入八字、紫微等东方体系（站点主题边界）。
  * - `wording`：交付正文（加上声明后）含「传统方法 / 仅供参考 / 不预测未来」三类表述，模型原文不提 AI、不用娱乐定位与「保证」。
- * - `monthSentences`（warn）：逐月每节三到五句。
+ * - west-samples-r1 复核汇总（annual-west-text.ts，与生成后的 warn 日志共用，按复算数据核对，v1 与 v2 同一把尺）：
+ *   `masterNumbers` 主数年（月）不写成根数（「a 4 year」「año de raíz 4」「22/4」）；
+ *   `retrogradeEnds`（warn）提到水逆起点的句子也写到终点、不把月内天数写成整段长度（「21-day Mercury retrograde」）；
+ *   `houseSpan`（warn）一段星座跨两宫以上时写到宫位就写全；
+ *   `monthSentences`（warn）逐月每节三到五句、不用分号。
  */
 
 type Labeled = { value: number; master: boolean; root?: number }
@@ -332,28 +343,47 @@ export const wordingCheck: Check = {
   },
 }
 
-/** 逐月每节的句数：句末「. ! ?」后接空白或结尾 */
-export function sentenceCount(body: string): number {
-  const text = body.replace(/\s+/g, ' ').trim()
-  if (!text) return 0
-  return Math.max(text.match(/[.!?](?=\s|$)/g)?.length ?? 0, 1)
+const textData = (data: WestData) => data as unknown as WestTextData
+
+/** 主数年不写成根数（west-samples-r1：「Personal Year 4」之外的「a 4 year」「año de raíz 4」「22/4」） */
+export const masterNumbersCheck: Check = {
+  id: 'masterNumbers',
+  run(ctx) {
+    const { input, data } = resolved(ctx)
+    const issues = masterNumberIssues(ctx.output, input.locale, textData(data))
+    return result(issues.length === 0, issues)
+  },
 }
 
-export const MONTH_SENTENCES = { min: 3, max: 5 } as const
+/** 水逆写全起止（west-samples-r1：10 月「in early October」、行动计划只写起点、「21-day Mercury retrograde」）；按句判断，warn */
+export const retrogradeEndsCheck: Check = {
+  id: 'retrogradeEnds',
+  severity: 'warn',
+  run(ctx) {
+    const { input, data } = resolved(ctx)
+    const issues = retrogradeEndIssues(ctx.output, input.locale, textData(data))
+    return result(issues.length === 0, issues)
+  },
+}
 
+/** 跨宫全列（west-samples-r1：es「Virgo y la casa 3」漏 2 宫）；按句判断，warn */
+export const houseSpanCheck: Check = {
+  id: 'houseSpan',
+  severity: 'warn',
+  run(ctx) {
+    const { input, data } = resolved(ctx)
+    const issues = houseSpanIssues(ctx.output, input.locale, textData(data))
+    return result(issues.length === 0, issues)
+  },
+}
+
+/** 逐月每节三到五句、不用分号（west-samples-r1：en 3 月、es 7 月用分号）；warn */
 export const monthSentencesCheck: Check = {
   id: 'monthSentences',
   severity: 'warn',
   run(ctx) {
     const { title } = resolved(ctx)
-    const parts = sectionOf(ctx.output, title)
-      .split(/^###[ \t]+/m)
-      .slice(1)
-    const off = parts.flatMap((part, index) => {
-      const newline = part.indexOf('\n')
-      const count = sentenceCount(newline === -1 ? '' : part.slice(newline + 1))
-      return count < MONTH_SENTENCES.min || count > MONTH_SENTENCES.max ? [{ index, count }] : []
-    })
+    const off = monthParagraphIssues(ctx.output, title)
     return result(off.length === 0, off)
   },
 }
@@ -367,6 +397,9 @@ export const annualWestChecks: readonly Check[] = [
   retrogradeWindowsCheck,
   westOnlyCheck,
   wordingCheck,
+  masterNumbersCheck,
+  retrogradeEndsCheck,
+  houseSpanCheck,
   monthSentencesCheck,
 ]
 

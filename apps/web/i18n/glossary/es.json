@@ -722,9 +722,9 @@
       "reason": "español neutro latinoamericano"
     },
     {
-      "text": "ordenador",
+      "regex": "(?<![\\p{L}])(?:[Ee]l|[Uu]n|[Mm]i|[Tt]u|[Ss]u|[Dd]el|[Aa]l|[Ee]ste|[Ee]se|[Nn]uestro|[Ll]os|[Uu]nos|[Mm]is|[Tt]us|[Ss]us|[Ee]stos|[Ee]sos)\\s+ordenador(?:es)?(?![\\p{L}])",
       "use": "computadora",
-      "reason": "español neutro latinoamericano"
+      "reason": "español neutro latinoamericano; solo el sustantivo tras determinante (el adjetivo «impulso ordenador», «principio ordenador» es correcto)"
     },
     {
       "regex": "(?<![\\p{L}])\\p{L}{2,}(?:áis|éis)(?![\\p{L}])",

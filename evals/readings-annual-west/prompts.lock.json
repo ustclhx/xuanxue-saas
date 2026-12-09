@@ -16,5 +16,23 @@
       "input": "sha256:ca34f469a155b6a5ec688fbb70da4a7bdb5e52198821b2672980846aafdac494",
       "rendered": "sha256:90354b6aa7a2c955d8a42d7333d63e2e42eb412286bb24b925d64ea6a297412a"
     }
+  },
+  "readings-annual-west@v2": {
+    "annual-west-en-01": {
+      "input": "sha256:e9c61356a6c54b57fdbc17827e9f0fb4a78445e1ad342c5cca5a02ce2e73a673",
+      "rendered": "sha256:26a09533ee7494e91e544d876654b9ce69ae0a1b90f7b328e869c0f9e9862183"
+    },
+    "annual-west-es-01": {
+      "input": "sha256:ca2b88030051969483326f31ea8c4ff9f3d814ca31805f21da60ed022c38a990",
+      "rendered": "sha256:13bcfcf07326805ed98e1b51e003c2a4438ee362e7406a32f8e04b3e68260888"
+    },
+    "annual-west-en-02": {
+      "input": "sha256:aa203ff5b40a9122d3a649d91a5aea8ff2a6daa78b2345250e44d3b5af984f48",
+      "rendered": "sha256:648761dd60c0aa1e5f634f35a9017a5e388e2b12510c5ce65ba90df8688dccaa"
+    },
+    "annual-west-es-02": {
+      "input": "sha256:ca34f469a155b6a5ec688fbb70da4a7bdb5e52198821b2672980846aafdac494",
+      "rendered": "sha256:e26ec33673720410ec25d1e58bf8a431525a89b1be5d3ba76b818b0642961974"
+    }
   }
 }

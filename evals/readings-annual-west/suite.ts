@@ -7,6 +7,7 @@ import {
   ANNUAL_WEST_COMBOS,
   CANDIDATE_VERSION,
   readingsAnnualWestV1,
+  readingsAnnualWestV2,
   resolveReading,
 } from './prompts.ts'
 import { annualWestRubric } from './rubric.ts'
@@ -19,7 +20,7 @@ import { annualWestRubric } from './rubric.ts'
  */
 export default defineSuite({
   name: 'readings-annual-west',
-  prompts: [readingsAnnualWestV1],
+  prompts: [readingsAnnualWestV1, readingsAnnualWestV2],
   defaultPrompt: CANDIDATE_VERSION,
   inputSchema: z
     .strictObject({

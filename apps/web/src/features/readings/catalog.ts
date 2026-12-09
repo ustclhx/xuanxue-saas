@@ -31,7 +31,7 @@ import { z } from 'zod'
 import type { AppLocale } from '../i18n/locales.ts'
 import { birthInputSchema } from '../profiles/schema.ts'
 import { ANNUAL_REPORT_YEAR, MONTH_TERMS, monthHeading } from './annual-report.ts'
-import { ANNUAL_WEST_DATA_VERSION, recomputeAnnualWest } from './annual-west.ts'
+import { recomputeAnnualWest } from './annual-west.ts'
 import { JA_DATA_VERSION, japaneseChartExtras } from './ja-chart.ts'
 import { NATAL_ENGINE_VERSION, recomputeNatal } from './natal-chart.ts'
 import { ANNUAL_EAST_V1_EN } from './prompts/annual-east.en.v1.ts'
@@ -45,7 +45,9 @@ import { ANNUAL_EAST_V2_ZH_HANS } from './prompts/annual-east.zh-Hans.v2.ts'
 import { ANNUAL_EAST_V1_ZH_HANT } from './prompts/annual-east.zh-Hant.v1.ts'
 import { ANNUAL_EAST_V2_ZH_HANT } from './prompts/annual-east.zh-Hant.v2.ts'
 import { ANNUAL_WEST_V1_EN } from './prompts/annual-west.en.v1.ts'
+import { ANNUAL_WEST_V2_EN } from './prompts/annual-west.en.v2.ts'
 import { ANNUAL_WEST_V1_ES } from './prompts/annual-west.es.v1.ts'
+import { ANNUAL_WEST_V2_ES } from './prompts/annual-west.es.v2.ts'
 import { BAZI_FULL_V4_EN } from './prompts/bazi-full.en.v4.ts'
 import { BAZI_FULL_V5_EN } from './prompts/bazi-full.en.v5.ts'
 import { BAZI_FULL_V2 } from './prompts/bazi-full.v2.ts'
@@ -101,9 +103,11 @@ export interface ReadingPrompt {
 
 /**
  * `annual-east.2`：年度详批 v2 的数据档（流年与流月另给地支本气十神 `branchMainTenGod`，
- * 本命五行另给高于、低于平均占比的五行 `strength.aboveAverage` / `belowAverage`）；只有 annual-east 使用
+ * 本命五行另给高于、低于平均占比的五行 `strength.aboveAverage` / `belowAverage`）；只有 annual-east 使用。
+ * `annual-west.2`：西方站年度详批 v2 的数据档（个人数的照抄写法、每月水逆行带完整起止、水逆经过的全部宫位，
+ * annual-west.ts 的 ANNUAL_WEST_DATA_VERSION_2）；只有 annual-west 使用
  */
-export type ReadingDataProfile = 'base' | 'annual' | 'annual-east.2'
+export type ReadingDataProfile = 'base' | 'annual' | 'annual-east.2' | 'annual-west.2'
 
 export interface RecomputedReading {
   /** 规范化后的原始输入，存入 `reading.input` 并参与幂等哈希 */
@@ -689,11 +693,21 @@ export const UNREGISTERED_READING_KINDS = [] as const satisfies readonly Reading
  * 西方站年度详批 `annual-west` 的复算（annual-report-2027 design 决策 7，annual-west.ts）：
  * 年份固定为 ANNUAL_REPORT_YEAR；版本记为数字命理与星盘引擎版本加年运数据版本。
  */
-function recomputeAnnualWestReading(raw: unknown, now: Date, locale: string): RecomputedReading {
-  const { input, result } = recomputeAnnualWest(raw, now, locale)
+function recomputeAnnualWestReading(
+  raw: unknown,
+  now: Date,
+  locale: string,
+  profile: ReadingDataProfile,
+): RecomputedReading {
+  const { input, result, engineVersion } = recomputeAnnualWest(
+    raw,
+    now,
+    locale,
+    profile === 'annual-west.2',
+  )
   return {
     input,
-    engineVersion: `${NUMEROLOGY_ENGINE_VERSION}+${NATAL_ENGINE_VERSION}+${ANNUAL_WEST_DATA_VERSION}`,
+    engineVersion: `${NUMEROLOGY_ENGINE_VERSION}+${NATAL_ENGINE_VERSION}+${engineVersion}`,
     result,
   }
 }
@@ -987,6 +1001,9 @@ const entries = {
         },
       },
     },
+    // v2：west-samples-r1 复核共性问题的改进（主数写法、水逆完整起止、跨宫全列、逐月四要素不用分号）。
+    // 代码默认仍为 v1，经运行时设置 readings.annual-west.promptVersion 切换
+    versions: { 'annual-west.v2': { en: ANNUAL_WEST_V2_EN, es: ANNUAL_WEST_V2_ES } },
     recompute: recomputeAnnualWestReading,
   },
 } satisfies Record<Exclude<ReadingKind, (typeof UNREGISTERED_READING_KINDS)[number]>, ReadingEntry>
