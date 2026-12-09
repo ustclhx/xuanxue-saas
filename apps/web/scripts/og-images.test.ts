@@ -3,7 +3,9 @@ import { describe, expect, it, vi } from 'vitest'
 import { compatSeoPages } from '../src/features/east-content/compat/seo-pages.ts'
 import { yearlySeoPages } from '../src/features/east-content/yearly/seo-pages.ts'
 import { zodiacPairSeoPages } from '../src/features/east-content/zodiac-pair/seo-pages.ts'
+import { EAST_ENGLISH_OG_IMAGE } from '../src/features/marketing/east-english/head.ts'
 import type { SeoPage } from '../src/features/seo/metadata.ts'
+import { ogImagePath, staticPage } from '../src/features/seo/metadata.ts'
 import { clampShareCardTitle } from '../src/features/share-cards/layout.tsx'
 import { numerologySeoPages } from '../src/features/tools/numerology/routes.ts'
 import {
@@ -156,5 +158,19 @@ describe('分享图按站点分目录：两站同路径页面不互相覆盖', (
         [{ path: '/og/east/en.png', site: 'east', target: { locale: 'en', path: '/' } }],
       ),
     ).toThrow(/图上却会印/)
+  })
+
+  it('东方站英文入口页的图经 ogImagePath 生成，与英文落地页不同图', () => {
+    expect(EAST_ENGLISH_OG_IMAGE).toBe(ogImagePath({ path: '/en', locale: 'en', site: 'east' }))
+    const all = ogImageFiles(ogImagePages('2026-12-08'), [
+      { path: EAST_ENGLISH_OG_IMAGE, site: 'east', target: { locale: 'en', path: '/en' } },
+    ])
+    expect(all.filter((file) => file.fileName === EAST_ENGLISH_OG_IMAGE.slice(1))).toHaveLength(1)
+  })
+
+  it('空博客列表借用的各语言首页图都在输出清单里', () => {
+    const names = new Set(files.map((file) => `/${file.fileName}`))
+    for (const locale of ['en', 'es', 'zh-Hant', 'zh-Hans', 'ko', 'ja'])
+      expect(names.has(ogImagePath(staticPage('/', locale))), locale).toBe(true)
   })
 })

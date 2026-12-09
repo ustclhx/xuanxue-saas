@@ -242,7 +242,7 @@ export function ogImageFiles(
   ].map(({ path, site, target, ...rest }) => {
     if (!path.startsWith(`${ogSiteDir(site)}/`))
       throw new Error(
-        `分享图 ${path} 属于 ${site} 站，却不在 ${ogSiteDir(site)}/ 下：分享图地址一律用 seo/metadata.ts 的 ogImagePath（或 ogSiteDir 拼出本站目录），不要手写 /og/ 路径。`,
+        `分享图 ${path} 属于 ${site} 站，却不在 ${ogSiteDir(site)}/ 下：分享图地址一律用 seo/metadata.ts 的 ogImagePath 生成，不要手写 /og/ 路径。`,
       )
     const host = templateConfig.sites[site].hosts[0]
     const printed = renderedHost(target)

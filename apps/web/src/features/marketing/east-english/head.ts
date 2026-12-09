@@ -1,9 +1,9 @@
 import { templateConfig } from '../../../server/template-config.ts'
 import { releasedSiteLocales } from '../../i18n/rollout.ts'
 import { escapeXml } from '../../seo/crawlers.ts'
-import { absoluteUrl, localizedPath, ogSiteDir } from '../../seo/metadata.ts'
+import { absoluteUrl, localizedPath, ogImagePath } from '../../seo/metadata.ts'
 import { seoSiteOrigin } from '../../seo/origins.ts'
-import { EAST_ENGLISH_LOCALE, EAST_ENGLISH_URL } from '../../site/site.ts'
+import { EAST_ENGLISH_LOCALE, EAST_ENGLISH_PATH, EAST_ENGLISH_URL } from '../../site/site.ts'
 import { EAST_ENGLISH_COPY as copy } from './content.ts'
 
 /**
@@ -13,8 +13,12 @@ import { EAST_ENGLISH_COPY as copy } from './content.ts'
  * 不出现西方站地址。
  */
 
-// 英文入口页（东方站英文发布前的 `/`）的分享图，在东方站分享图目录下
-export const EAST_ENGLISH_OG_IMAGE = `${ogSiteDir('east')}/en.png`
+// 英文入口页（东方站英文发布前的 `/`）的分享图：按路由路径 `/en` 生成，不与发布后的英文落地页（`/`）同图
+export const EAST_ENGLISH_OG_IMAGE = ogImagePath({
+  path: EAST_ENGLISH_PATH,
+  locale: EAST_ENGLISH_LOCALE,
+  site: 'east',
+})
 
 export function eastEnglishUrl(): string {
   return absoluteUrl(seoSiteOrigin('east'), EAST_ENGLISH_URL)
