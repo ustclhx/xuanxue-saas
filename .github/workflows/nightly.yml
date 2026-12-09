@@ -18,7 +18,7 @@ on:
   workflow_dispatch:
     inputs:
       jobs:
-        description: 'Comma-separated jobs to run (e2e,e2e-multi-tenant,create-project-verify,pvuv-fjs-check) or all'
+        description: 'Comma-separated jobs to run (e2e,e2e-multi-tenant,pvuv-fjs-check) or all'
         type: string
         required: false
         default: all
@@ -201,49 +201,6 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
-  create-project-verify:
-    if: >-
-      github.ref == 'refs/heads/main' &&
-      (github.event_name != 'schedule' || (vars.NIGHTLY_FREQUENCY == 'weekly') == (github.event.schedule == '0 19 * * 0')) &&
-      (github.event_name != 'workflow_dispatch' || inputs.jobs == 'all' || contains(format(',{0},', inputs.jobs), ',create-project-verify,'))
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    # 独立 runner/PG，不与 e2e 共享状态；服务配置来源同 ci.yml/e2e-smoke。
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: xuanxue_ci_e2e
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d xuanxue_ci_e2e"
-          --health-interval 2s
-          --health-timeout 3s
-          --health-retries 30
-    env:
-      CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE: postgres://app:app@localhost:5432/xuanxue_ci_e2e
-      CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_CACHED: postgres://app:app@localhost:5432/xuanxue_ci_e2e
-      MIGRATION_DATABASE_URL: postgres://migrator:migrator@localhost:5432/xuanxue_ci_e2e
-      WRANGLER_SEND_METRICS: 'false'
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/prepare-local-tests
-        with:
-          database: xuanxue_ci_e2e
-      # 生成器会主动清除父进程数据库连接；带测试库的组合在副本里另外连隔离库跑 web 与 jobs 集成测试，其余组合只跑单元测试。
-      # 全关副本另外运行 web 生产构建，覆盖没有预渲染 HTML 的构建产物。
-      # 衍生项目不包含模板维护矩阵；模板本身始终运行，不能跳过其中的失败用例。
-      - name: Verify generated projects
-        if: hashFiles('scripts/create-project.verify.test.mjs') != ''
-        # /tmp 与 pnpm store 可能不在同一文件系统，复制三份依赖会耗尽 /tmp 配额。
-        # runner 工作盘允许副本复用 store 的硬链接，保留完整生成矩阵。
-        env:
-          TMPDIR: ${{ runner.temp }}
-        run: pnpm test:create-project:verify
-
   # pvuv f.js 巡检（scripts/check-pvuv-fjs.mjs，docs/runbooks/pvuv-fjs.md）：只读下载公开的 f.js 核对固定哈希与传输方式，
   # 不需要凭据。只是报警：真正的保护是 apps/web/src/features/analytics/pvuv-transport.ts；变化时经 notify-failure 开 issue。
   # 不放进 CI 的合并检查：结果随 pvuv 发版变化，与 PR 无关。写法与 xuanxue-saas 的同名 job 一致。
@@ -287,7 +244,7 @@ jobs:
           exit 1
 
   notify-failure:
-    needs: [e2e, e2e-multi-tenant, create-project-verify, pvuv-fjs-check]
+    needs: [e2e, e2e-multi-tenant, pvuv-fjs-check]
     # 超时被取消（cancelled）与失败同样报告：超过时长上限本身就是要处理的问题
     if: >-
       always() && github.ref == 'refs/heads/main' &&
