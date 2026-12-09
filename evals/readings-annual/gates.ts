@@ -30,6 +30,7 @@ export const evaluateAnnual: EvaluateRun = ({ samples, scope, candidate }) => {
   const gates: RunGate[] = [
     {
       id: 'versions',
+      // v1 仍可运行以便与候选 v2 用同一组检查对照，但只有候选版本的门槛记为通过
       status: candidate.promptVersion === CANDIDATE_VERSION ? 'passed' : 'failed',
       detail: `candidate ${candidate.promptVersion} (expected ${CANDIDATE_VERSION})`,
     },

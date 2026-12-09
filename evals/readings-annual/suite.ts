@@ -3,7 +3,13 @@ import { createPrepareOutput } from '../readings/prepare.ts'
 import readings from '../readings/suite.ts'
 import { annualChecks } from './checks.ts'
 import { evaluateAnnual } from './gates.ts'
-import { ANNUAL_COMBOS, CANDIDATE_VERSION, readingsAnnualV1, resolveReading } from './prompts.ts'
+import {
+  ANNUAL_COMBOS,
+  CANDIDATE_VERSION,
+  readingsAnnualV1,
+  readingsAnnualV2,
+  resolveReading,
+} from './prompts.ts'
 import { annualRubric } from './rubric.ts'
 
 /**
@@ -14,7 +20,7 @@ import { annualRubric } from './rubric.ts'
  */
 export default defineSuite({
   name: 'readings-annual',
-  prompts: [readingsAnnualV1],
+  prompts: [readingsAnnualV1, readingsAnnualV2],
   defaultPrompt: CANDIDATE_VERSION,
   inputSchema: z
     .strictObject({

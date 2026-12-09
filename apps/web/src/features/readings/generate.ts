@@ -29,6 +29,7 @@ import {
   annualMonthStructurePassed,
 } from './annual-months.ts'
 import { ANNUAL_EAST_KIND } from './annual-report.ts'
+import { type AnnualTextData, annualTextIssues } from './annual-text.ts'
 import { loadReadingAvailability } from './availability.ts'
 import {
   ensureHealthNotice,
@@ -293,13 +294,33 @@ export function readingOutputAccepted(
   return annualMonthStructurePassed(annualMonthStructure(text, locale, title))
 }
 
-/** 年度详批正文的月份配对疑点只记 warn，不改写、不拒绝（已结算的报告照常交付） */
-function logAnnualMonthPairs(
-  row: Pick<Reading, 'id' | 'locale' | 'promptVersion'>,
+/**
+ * 年度详批正文的疑点只记 warn，不改写、不拒绝（已结算的报告照常交付）：月份配对，以及 r2 示例复核汇总的
+ * 地支本气十神、main hidden stem、五行偏旺偏弱与「候选」标记说法（annual-text.ts，按创建时的输入复算核对）
+ */
+function logAnnualTextIssues(
+  row: Pick<Reading, 'id' | 'locale' | 'promptVersion' | 'input' | 'createdAt'>,
   definition: ReadingDefinition,
   text: string,
 ) {
   const title = definition.prompt.sections[ANNUAL_MONTHS_SECTION_INDEX] ?? ''
+  const data = definition.recompute(row.input, row.createdAt).result as unknown as AnnualTextData
+  const found = annualTextIssues(text, row.locale, title, data)
+  const counts = Object.fromEntries(
+    Object.entries(found).flatMap(([key, list]) => (list.length > 0 ? [[key, list.length]] : [])),
+  )
+  if (Object.keys(counts).length > 0)
+    log.warn('readings.annual_text_issues', {
+      readingId: row.id,
+      locale: row.locale,
+      promptVersion: row.promptVersion,
+      counts,
+      sample: Object.fromEntries(
+        Object.entries(found).flatMap(([key, list]) =>
+          list.length > 0 ? [[key, list.slice(0, 3)]] : [],
+        ),
+      ),
+    })
   const issues = annualMonthPairs(text, row.locale, title)
   if (issues.length === 0) return
   log.warn('readings.annual_month_pairs', {
@@ -381,7 +402,7 @@ export async function finalizeReading(
         : [],
     })
     logGuard(row, guarded.report)
-    if (row.kind === ANNUAL_EAST_KIND) logAnnualMonthPairs(row, definition, guarded.text)
+    if (row.kind === ANNUAL_EAST_KIND) logAnnualTextIssues(row, definition, guarded.text)
     const checked = checkCompliance(ensureHealthNotice(guarded.text, definition), row.locale)
     if (checked.violations.length > 0)
       log.warn('readings.compliance_replaced', {
