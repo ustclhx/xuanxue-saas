@@ -382,6 +382,6 @@
   "admin_settings_using_defaults": "{keys}에 저장된 값이 현재 규칙에 맞지 않아 기본값을 사용하고 있습니다. 이 양식을 저장하면 표시된 값으로 바뀝니다.",
   "admin_user_not_found": "사용자를 찾을 수 없습니다.",
   "admin_workspace_not_found": "워크스페이스를 찾을 수 없습니다.",
-  "annual_admin_reading_kind_east": "연간 상세 풀이(동양 사이트)",
-  "annual_admin_reading_kind_west": "연간 상세 풀이(서양 사이트)"
+  "annual_admin_reading_kind_east": "연간 상세 풀이 (동양 사이트)",
+  "annual_admin_reading_kind_west": "연간 상세 풀이 (서양 사이트)"
 }

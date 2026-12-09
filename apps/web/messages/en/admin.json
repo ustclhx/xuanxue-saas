@@ -405,6 +405,6 @@
   "admin_fallback_report_reason": "Some {param} values skip this fallback ({reason}).",
   "admin_fallback_report_dropped": "Primary-only parameters not sent to this fallback: {fields}",
   "admin_fallback_report_converted": "Converted through standard parameters: {pairs}",
-  "annual_admin_reading_kind_east": "Annual report (East site)",
-  "annual_admin_reading_kind_west": "Annual report (West site)"
+  "annual_admin_reading_kind_east": "Annual reading (East site)",
+  "annual_admin_reading_kind_west": "Annual reading (West site)"
 }
