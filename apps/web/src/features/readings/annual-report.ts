@@ -10,18 +10,36 @@ export const ANNUAL_REPORT_YEAR = 2027
 
 /** 东方站年度详批；关闭或不可用时流年页回退到终身详批 */
 export const ANNUAL_EAST_KIND = 'annual-east'
+/** 西方站年度详批（第二批）；关闭、未注册或不可用时年度报告页回退到数字命理详批 */
+export const ANNUAL_WEST_KIND = 'annual-west'
 
-/** 年度详批不可用时流年页的解锁卡：韩语为 사주，其余语言为八字（spec「年度详批开关回退」） */
-export function annualFallbackKind(locale: string): 'bazi-full' | 'saju-full' {
+export type AnnualSite = 'east' | 'west'
+export type AnnualFallbackKind = 'bazi-full' | 'saju-full' | 'numerology-full'
+export type AnnualKind = typeof ANNUAL_EAST_KIND | typeof ANNUAL_WEST_KIND
+/** 年度报告页解锁卡可能挂的详批类型 */
+export type AnnualUnlockKind = AnnualKind | AnnualFallbackKind
+
+/** 各站的年度详批类型 */
+export function annualKindOf(site: AnnualSite): AnnualKind {
+  return site === 'west' ? ANNUAL_WEST_KIND : ANNUAL_EAST_KIND
+}
+
+/**
+ * 年度详批不可用时的解锁卡（spec「年度详批开关回退」）：东方站韩语为 사주，其余语言为八字；
+ * 西方站为数字命理详批（design 决策 7）
+ */
+export function annualFallbackKind(locale: string, site: AnnualSite = 'east'): AnnualFallbackKind {
+  if (site === 'west') return 'numerology-full'
   return locale === 'ko' ? 'saju-full' : 'bazi-full'
 }
 
-/** 流年页解锁卡的详批类型：`annual-east` 可用时用它，否则回退到终身详批 */
+/** 年度报告页解锁卡的详批类型：本站年度详批可用时用它，否则回退到终身详批 */
 export function annualUnlockKind(
   locale: string,
   annualAvailable: boolean,
-): typeof ANNUAL_EAST_KIND | 'bazi-full' | 'saju-full' {
-  return annualAvailable ? ANNUAL_EAST_KIND : annualFallbackKind(locale)
+  site: AnnualSite = 'east',
+): AnnualKind | AnnualFallbackKind {
+  return annualAvailable ? annualKindOf(site) : annualFallbackKind(locale, site)
 }
 
 /** 十二流月起始的「节」，顺序同 `monthlyOutlook().months`（寅月立春起） */

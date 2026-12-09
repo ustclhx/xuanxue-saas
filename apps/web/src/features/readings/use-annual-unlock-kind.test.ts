@@ -60,6 +60,16 @@ describe('流年页解锁类型：登录 / 支付回跳', () => {
     expect(resumeAnnualKind()).toBe('saju-full')
   })
 
+  it('西方站年度报告页只认本站类型：annual-west 与回退的 numerology-full', () => {
+    window.history.replaceState(null, '', `/?unlock=${token('numerology-full')}`)
+    expect(resumeAnnualKind('west')).toBe('numerology-full')
+    expect(resumeAnnualKind()).toBeNull()
+    window.history.replaceState(null, '', `/?unlock=${token('annual-west')}`)
+    expect(resumeAnnualKind('west')).toBe('annual-west')
+    window.history.replaceState(null, '', `/?unlock=${token('annual-east')}`)
+    expect(resumeAnnualKind('west')).toBeNull()
+  })
+
   it('没有令牌、令牌无法解析或类型不属于流年页时返回 null，等服务端判定', () => {
     expect(resumeAnnualKind()).toBeNull()
     window.history.replaceState(null, '', '/?unlock=garbage')

@@ -1,15 +1,5 @@
 import type { HouseSystem, PointKey, SignKey } from '@xuanxue/astro/chart'
-import {
-  createPlaceSearch,
-  isValidTimeZone,
-  localToUtc,
-  PLACE_ATTRIBUTION,
-  PLACE_DATA_VERSION,
-  type Place,
-  type PlaceSearch,
-  type PlaceSlice,
-  utcOffsetSeconds,
-} from '@xuanxue/astro/places'
+import { localToUtc, utcOffsetSeconds } from '@xuanxue/astro/places'
 import { Alert, AlertDescription, cn, LinkCard } from '@xuanxue/ui'
 import {
   ChartWheel,
@@ -17,7 +7,6 @@ import {
   type FactColumn,
   FactTable,
   PlaceCombobox,
-  type PlaceOption,
 } from '@xuanxue/ui/project'
 import { type ReactNode, useCallback, useId, useMemo, useRef, useState } from 'react'
 import { MarketingShell } from '../../marketing/marketing-shell.tsx'
@@ -46,7 +35,6 @@ import {
   signName,
 } from './copy.ts'
 import {
-  type BirthPlace,
   balance,
   type ChartEngine,
   computeNatal,
@@ -67,6 +55,12 @@ import {
 } from './model.ts'
 import type { NatalPayload } from './natal.functions.ts'
 import { NATAL_LOCALE, NATAL_PATHS } from './paths.ts'
+import {
+  type LabeledPlace,
+  PlaceAttribution,
+  placeFromShare,
+  usePlaceField,
+} from './place-field.tsx'
 
 /**
  * 三巨头计算器与出生星盘（设计稿 docs/design/prototypes/content-growth-v2-batch2/Main.dc.html、NatalChart.dc.html、
@@ -97,41 +91,6 @@ function loadChartEngine(): Promise<ChartEngine> {
   return enginePromise
 }
 
-let searchInstance: PlaceSearch | null = null
-function placeSearch(): PlaceSearch {
-  searchInstance ??= createPlaceSearch(async (key) => {
-    const response = await fetch(`/geo/places/v${PLACE_DATA_VERSION}/${key}.json`)
-    if (!response.ok) throw new Error(`Place slice ${key}: ${response.status}`)
-    return (await response.json()) as PlaceSlice
-  })
-  return searchInstance
-}
-
-const regionNames = (() => {
-  try {
-    return new Intl.DisplayNames(['en'], { type: 'region' })
-  } catch {
-    return null
-  }
-})()
-const countryName = (code: string) => regionNames?.of(code) ?? code
-
-function placeLabel(place: Pick<Place, 'name' | 'admin1' | 'country'>): string {
-  const parts = [place.name]
-  if (place.admin1 && place.admin1 !== place.name) parts.push(place.admin1)
-  parts.push(countryName(place.country))
-  return parts.join(', ')
-}
-
-function placeOption(place: Place, index: number): PlaceOption {
-  return {
-    value: `${index}:${place.latitude},${place.longitude}`,
-    label: placeLabel(place),
-    name: place.alias ? `${place.name} (${place.alias})` : place.name,
-    detail: [place.admin1, countryName(place.country)].filter(Boolean).join(', '),
-  }
-}
-
 /** `#r=` 分享片段与解锁回跳：日期、时间、出生地坐标与时区（不含地名以外的个人信息） */
 function shareOf(input: NatalInput, label: string): ShareInput {
   return {
@@ -144,22 +103,6 @@ function shareOf(input: NatalInput, label: string): ShareInput {
     tz: input.place.timeZone,
     place: label,
     house: input.houseSystem,
-  }
-}
-
-function placeFromShare(shared: ShareInput): (BirthPlace & { label: string }) | null {
-  const { lat, lon, tz, place } = shared
-  if (typeof lat !== 'number' || typeof lon !== 'number' || typeof tz !== 'string') return null
-  if (Math.abs(lat) > 90 || Math.abs(lon) > 180 || !isValidTimeZone(tz)) return null
-  const label = typeof place === 'string' ? place.slice(0, 120) : formatCoordinates(lat, lon)
-  return {
-    name: label,
-    admin1: '',
-    country: '',
-    latitude: lat,
-    longitude: lon,
-    timeZone: tz,
-    label,
   }
 }
 
@@ -195,117 +138,50 @@ export function NatalPage({ payload }: { payload: NatalPayload }) {
   })
   // 分享片段恢复时重新挂载分段输入（非受控），带入默认值
   const [formKey, setFormKey] = useState(0)
-  const [query, setQuery] = useState('')
-  const [options, setOptions] = useState<{ option: PlaceOption; place: BirthPlace }[]>([])
-  const [placeStatus, setPlaceStatus] = useState<'short' | 'loading' | 'none' | 'failed' | 'ok'>(
-    'short',
-  )
-  const [selected, setSelected] = useState<{
-    value: string
-    place: BirthPlace
-    label: string
-  } | null>(null)
-  const latestQuery = useRef('')
-
-  const onQueryChange = useCallback((text: string) => {
-    setQuery(text)
-    latestQuery.current = text
-    setSelected(null)
-    if (text.trim().length < 2) {
-      setOptions([])
-      setPlaceStatus('short')
-      return
-    }
-    setPlaceStatus('loading')
-    placeSearch()(text, 8).then(
-      (places) => {
-        if (latestQuery.current !== text) return
-        setOptions(
-          places.map((place, i) => ({
-            option: placeOption(place, i),
-            place: {
-              name: place.name,
-              admin1: place.admin1,
-              country: place.country,
-              latitude: place.latitude,
-              longitude: place.longitude,
-              timeZone: place.timeZone,
-            },
-          })),
-        )
-        setPlaceStatus(places.length > 0 ? 'ok' : 'none')
-      },
-      () => {
-        if (latestQuery.current === text) setPlaceStatus('failed')
-      },
-    )
-  }, [])
-
-  const items = useMemo(() => {
-    const list = options.map((item) => item.option)
-    // 已选地名始终留在列表中，输入框才能显示它的文字
-    if (selected && !list.some((item) => item.value === selected.value))
-      list.unshift({
-        value: selected.value,
-        label: selected.label,
-        name: selected.label,
-        detail: '',
-      })
-    return list
-  }, [options, selected])
+  const placeField = usePlaceField(NATAL_LOCALE)
+  const { query, items, selected, status: placeStatus, onQueryChange } = placeField
 
   const onPick = (value: string) => {
-    if (!value) {
-      setSelected(null)
-      return
-    }
-    const hit = options.find((item) => item.option.value === value)
-    if (hit) {
-      setSelected({ value, place: hit.place, label: hit.option.label })
-      setErrors((current) => ({ ...current, place: undefined }))
-    }
+    if (placeField.onPick(value)) setErrors((current) => ({ ...current, place: undefined }))
   }
 
   // 最近一次通过校验的提交：切换宫位制只重算这份输入，不带入之后改动但未提交的日期或地名
   const submitted = useRef<{
     state: FormState
-    place: (BirthPlace & { label: string }) | null
+    place: LabeledPlace | null
   } | null>(null)
 
-  const run = useCallback(
-    async (state: FormState, place: (BirthPlace & { label: string }) | null) => {
-      const parsed = parseNatalForm(
-        {
-          date: state.date,
-          time: state.time,
-          unknownTime: state.unknownTime,
-          place,
-          houseSystem: state.house,
-        },
-        todayKey(),
+  const run = useCallback(async (state: FormState, place: LabeledPlace | null) => {
+    const parsed = parseNatalForm(
+      {
+        date: state.date,
+        time: state.time,
+        unknownTime: state.unknownTime,
+        place,
+        houseSystem: state.house,
+      },
+      todayKey(),
+    )
+    if (!parsed.ok) {
+      setErrors(parsed.errors)
+      return
+    }
+    setErrors({})
+    submitted.current = { state, place }
+    setPhase({ name: 'loading' })
+    try {
+      const engine = await loadChartEngine()
+      const result = computeNatal(parsed.input, engine, timeEngine)
+      setPhase({ name: 'done', result, label: place?.label ?? '' })
+      requestAnimationFrame(() =>
+        document.getElementById('result')?.scrollIntoView({ block: 'start', behavior: 'smooth' }),
       )
-      if (!parsed.ok) {
-        setErrors(parsed.errors)
-        return
-      }
-      setErrors({})
-      submitted.current = { state, place }
-      setPhase({ name: 'loading' })
-      try {
-        const engine = await loadChartEngine()
-        const result = computeNatal(parsed.input, engine, timeEngine)
-        setPhase({ name: 'done', result, label: place?.label ?? '' })
-        requestAnimationFrame(() =>
-          document.getElementById('result')?.scrollIntoView({ block: 'start', behavior: 'smooth' }),
-        )
-      } catch {
-        setPhase({ name: 'failed' })
-      }
-    },
-    [],
-  )
+    } catch {
+      setPhase({ name: 'failed' })
+    }
+  }, [])
 
-  const selectedPlace = selected ? { ...selected.place, label: selected.label } : null
+  const selectedPlace = placeField.place
 
   const submit = (data: FormData) => {
     const state: FormState = {
@@ -351,7 +227,7 @@ export function NatalPage({ payload }: { payload: NatalPayload }) {
     if (!valid.ok) return
     setForm(state)
     setFormKey((key) => key + 1)
-    if (place) setSelected({ value: 'shared', place, label: place.label })
+    if (place) placeField.restore(place)
     void run(state, place)
   })
 
@@ -493,7 +369,7 @@ export function NatalPage({ payload }: { payload: NatalPayload }) {
           <ReadingUnlock kind="natal-full" request={result ? natalUnlock(result, phase) : null} />
         ) : null}
       </ToolPage>
-      <PageAttribution />
+      <PlaceAttribution text={copy.attribution} />
     </MarketingShell>
   )
 }
@@ -545,22 +421,6 @@ function Related({ items }: { items: readonly PageLink[] }) {
         ))}
       </ul>
     </nav>
-  )
-}
-
-function PageAttribution() {
-  return (
-    <p className={cn(caption, 'mx-auto w-full max-w-300 px-4 pb-10 sm:px-6')}>
-      {copy.attribution.before}
-      <a href={PLACE_ATTRIBUTION.url} className={inlineLink} rel="noopener">
-        {PLACE_ATTRIBUTION.source}
-      </a>
-      {copy.attribution.middle}
-      <a href={PLACE_ATTRIBUTION.licenseUrl} className={inlineLink} rel="noopener license">
-        {PLACE_ATTRIBUTION.license}
-      </a>
-      {copy.attribution.after}
-    </p>
   )
 }
 
