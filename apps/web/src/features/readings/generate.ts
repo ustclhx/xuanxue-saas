@@ -22,6 +22,12 @@ import { resolveDefaultWorkspace } from '../../server/workspace-context.ts'
 import { isPlatformAdmin } from '../admin/guard.ts'
 import { startWorkspaceChat, type WorkspaceChatDeps } from '../ai/chat.ts'
 import { siteOrigin } from '../site/site.ts'
+import {
+  ANNUAL_MONTHS_SECTION_INDEX,
+  annualMonthIssues,
+  annualMonthsPassed,
+} from './annual-months.ts'
+import { ANNUAL_EAST_KIND } from './annual-report.ts'
 import { loadReadingAvailability } from './availability.ts'
 import {
   ensureHealthNotice,
@@ -40,7 +46,6 @@ import {
   type GuardReport,
   guardApplies,
   guardChanged,
-  readingGuardMonths,
   readingGuardYears,
 } from './guard.ts'
 import { toTraditional } from './hant.ts'
@@ -222,8 +227,7 @@ async function startReading(request: Request, deps: ReadingDeps): Promise<Respon
           limits: { maxOutputTokens: maxOutputTokens(model) },
         },
         acceptOutput: (text) =>
-          missingSections(toTraditional(text, body.locale), definition.prompt.sections).length ===
-          0,
+          readingOutputAccepted(definition, toTraditional(text, body.locale), body.locale),
       },
       {
         ...deps,
@@ -270,6 +274,21 @@ async function startReading(request: Request, deps: ReadingDeps): Promise<Respon
     metadata: started.metadata,
     headers: { 'x-reading-id': created.id, [EMAIL_DELIVERY_HEADER]: emailDelivery },
   })
+}
+
+/**
+ * 结算前的验收：章节齐全；年度详批另须十二个流月小节按序、标题照抄、公历月与流月干支一致
+ * （annual-report-2027 spec「月份一致」）。不通过时全额释放预扣、报告标记失败。
+ */
+export function readingOutputAccepted(
+  definition: ReadingDefinition,
+  text: string,
+  locale: string,
+): boolean {
+  if (missingSections(text, definition.prompt.sections).length > 0) return false
+  if (definition.kind !== ANNUAL_EAST_KIND) return true
+  const title = definition.prompt.sections[ANNUAL_MONTHS_SECTION_INDEX] ?? ''
+  return annualMonthsPassed(annualMonthIssues(text, locale, title))
 }
 
 function maxOutputTokens(model: Pick<AiModel, 'paramsSchema'>): number {
@@ -339,8 +358,6 @@ export async function finalizeReading(
       years: guardApplies(row.promptVersion)
         ? readingGuardYears(row.kind, row.createdAt.getUTCFullYear(), row.input)
         : [],
-      // 年度详批：流月干支按复算数据兜底（annual-report-2027「月份一致」）
-      months: guardApplies(row.promptVersion) ? readingGuardMonths(row.kind) : [],
     })
     logGuard(row, guarded.report)
     const checked = checkCompliance(ensureHealthNotice(guarded.text, definition), row.locale)
@@ -385,7 +402,6 @@ function logGuard(
     personalYear: report.personalYear,
     unresolved: report.unresolved,
     terms: report.terms,
-    months: report.months,
   }
   if (report.unresolved > 0) log.warn('readings.guard_unresolved', fields)
   else if (guardChanged(report)) log.info('readings.guard_corrected', fields)

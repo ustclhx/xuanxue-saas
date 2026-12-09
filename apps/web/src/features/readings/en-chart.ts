@@ -491,7 +491,8 @@ type MonthEntry = {
 type AnnualEast = BaziAnnual & {
   reportYear: number
   months: { year: number; approximate: boolean; months: MonthEntry[] }
-  ziwei: ReturnType<typeof annualZiwei> | null
+  /** 不知道时辰时没有紫微块 */
+  ziwei?: ReturnType<typeof annualZiwei>
 }
 
 const TERM: Readonly<Record<string, string>> = {
@@ -603,16 +604,19 @@ export function annualEastEnChart(result: Record<string, unknown>) {
             'the birth hour is unknown, so the monthly relations leave out the hour pillar',
         }
       : {}),
-    'Zi Wei annual chart': ziwei
+    // 不知道时辰时不生成紫微字段（同复算省略紫微块），提示词按 Birth hour known 说明
+    ...(ziwei
       ? {
-          'Natal Life Palace': `in the ${branchLabelShort(ziwei.soulPalace.branch)} branch; main stars: ${palaceStars(ziwei.soulPalace)}`,
-          [`${chart.reportYear} annual Life Palace`]: `falls in your natal ${palaceName(ziwei.year.soulPalace.palace)}; main stars there: ${palaceStars(ziwei.year.soulPalace)}`,
-          'Major Period this year': `your natal ${palaceName(ziwei.year.decadePalace)}`,
-          [`${chart.reportYear} Four Transformations`]: ziwei.year.mutagens.map(
-            (m) =>
-              `${mutagenName(m.mutagen)}: ${starName(m.star)}, which sits in your natal ${palaceName(m.palace)}`,
-          ),
+          'Zi Wei annual chart': {
+            'Natal Life Palace': `in the ${branchLabelShort(ziwei.soulPalace.branch)} branch; main stars: ${palaceStars(ziwei.soulPalace)}`,
+            [`${chart.reportYear} annual Life Palace`]: `falls in your natal ${palaceName(ziwei.year.soulPalace.palace)}; main stars there: ${palaceStars(ziwei.year.soulPalace)}`,
+            'Major Period this year': `your natal ${palaceName(ziwei.year.decadePalace)}`,
+            [`${chart.reportYear} Four Transformations`]: ziwei.year.mutagens.map(
+              (m) =>
+                `${mutagenName(m.mutagen)}: ${starName(m.star)}, which sits in your natal ${palaceName(m.palace)}`,
+            ),
+          },
         }
-      : 'not available: the birth hour is unknown, so the Zi Wei Dou Shu annual chart cannot be set up',
+      : {}),
   }
 }

@@ -5,7 +5,7 @@ import { describe, it } from 'node:test'
 import type { CheckContext, Sample } from '@xuanxue/evals'
 import { readingMessages } from '../../apps/web/src/features/readings/catalog.ts'
 import type { ReadingSampleInput } from '../readings/prompts.ts'
-import { annualChecks, checkMonthHeadings, unknownMonthNames } from './checks.ts'
+import { annualChecks } from './checks.ts'
 import { CANDIDATE_VERSION, realVersion, renderReading, resolveReading } from './prompts.ts'
 import suite from './suite.ts'
 
@@ -80,7 +80,9 @@ describe('样本与提示词', () => {
     )
     const noHour = samples.filter((s) => (s.input.request as { time: unknown }).time === null)
     assert.equal(noHour.length, 1)
-    assert.equal((noHour[0]?.input.data as { ziwei?: unknown } | undefined)?.ziwei, null)
+    // 不知道时辰时省略紫微块（不是 null）
+    assert.equal('ziwei' in (noHour[0]?.input.data ?? {}), false)
+    assert.equal('ziwei' in (samples[0]?.input.data ?? {}), true)
   })
 
   it('样本 data 与服务端复算一致（复核用）', () => {
@@ -109,39 +111,17 @@ describe('检查', () => {
       assert.deepEqual(failedErrors(await runAll(s.id, goodReport(s.id))), [], s.id)
   })
 
-  it('逐月章少一个月、标题改了或顺序颠倒时失败', async () => {
-    const months = monthsOf('annual-hant-01')
-    const expected = months.map((m) => m.heading)
-    const body = (heads: string[]) => heads.map((h) => `### ${h}\n\n正文`).join('\n\n')
-    assert.deepEqual(checkMonthHeadings(body(expected), expected), { count: 12, mismatched: [] })
-    assert.equal(checkMonthHeadings(body(expected.slice(1)), expected).count, 11)
-    const swapped = [expected[1], expected[0], ...expected.slice(2)] as string[]
-    assert.equal(checkMonthHeadings(body(swapped), expected).mismatched.length, 2)
+  it('月份检查与线上验收同一函数：少一节、改标题、配错流月时失败，交节语境不误判', async () => {
     const base = goodReport('annual-hant-01')
-    const first = expected[0] as string
-    const broken = base.replace(`### ${first}`, '### 2月 癸卯月')
-    assert.ok(
-      failedErrors(await runAll('annual-hant-01', broken)).some((f) =>
+    const first = monthsOf('annual-hant-01')[0]?.heading as string
+    const failsMonths = async (output: string) =>
+      failedErrors(await runAll('annual-hant-01', output)).some((f) =>
         f.startsWith('monthConsistency'),
-      ),
-    )
-  })
-
-  it('正文配对与数据不符、或写出不属于本年的干支月时失败', async () => {
-    const july = monthsOf('annual-hant-01').find((m) => m.gregorianMonth === 7) as Month
-    assert.equal(july.heading, '7月 丁未月')
-    const base = goodReport('annual-hant-01')
-    const good = `${base}\n\n7月（丁未月）宜放慢節奏。`
-    assert.deepEqual(failedErrors(await runAll('annual-hant-01', good)), [])
-    const wrongPair = `${base}\n\n7月（戊申月）宜放慢節奏。`
-    assert.ok(
-      failedErrors(await runAll('annual-hant-01', wrongPair)).some((f) =>
-        f.startsWith('monthConsistency'),
-      ),
-    )
-    assert.deepEqual(unknownMonthNames('甲子月較順，月柱丁未', 'zh-Hant', ['丁未']), ['甲子'])
-    assert.deepEqual(unknownMonthNames('정미(丁未)월', 'ko', ['정미']), [])
-    assert.deepEqual(unknownMonthNames('the Jia Zi month', 'en', ['Ding Wei']), ['Jia Zi'])
+      )
+    assert.equal(await failsMonths(base.replace(`### ${first}\n`, '')), true)
+    assert.equal(await failsMonths(base.replace(`### ${first}`, '### 2月 癸卯月')), true)
+    assert.equal(await failsMonths(`${base}\n\n7月是戊申月。`), true)
+    assert.equal(await failsMonths(`${base}\n\n8月（丁未月末，至立秋才轉入戊申月）較順。`), false)
   })
 
   it('语言专属检查只在对应语言运行', async () => {

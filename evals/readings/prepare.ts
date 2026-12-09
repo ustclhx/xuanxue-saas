@@ -2,7 +2,6 @@ import type { PreparedOutput, PrepareOutput } from '@xuanxue/evals'
 import {
   deliveredReadingText,
   guardApplies,
-  readingGuardMonths,
   readingGuardYears,
 } from '../../apps/web/src/features/readings/guard.ts'
 import { toTraditional } from '../../apps/web/src/features/readings/hant.ts'
@@ -41,7 +40,6 @@ export function prepareReading(
     locale: input.locale,
     promptVersion: version,
     years,
-    months: guardApplies(version) ? readingGuardMonths(input.kind) : [],
   })
   return {
     output: text,
@@ -57,8 +55,6 @@ export function prepareReading(
       unresolved: report.unresolved,
       /** ja：中文通变星名换成日本叫法的处数（v4 兜底） */
       terms: report.terms,
-      /** 年度详批：改正的流月干支处数（其他详批不加此字段，已有套件的被评正文与注记不变） */
-      ...(input.kind.startsWith('annual-') ? { months: report.months } : {}),
     },
   }
 }

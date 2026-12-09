@@ -407,7 +407,7 @@ export function annualZiwei(
 
 /**
  * 年度详批 `annual-east` 的复算（design 决策 2）：年份固定为 ANNUAL_REPORT_YEAR，不取请求时间；
- * 本命摘要 + 报告年一年的流年 + 十二流月（每月带照抄用的小节标题）+ 知道时辰时的紫微流年块；ja 另加十二運星与天中殺。
+ * 本命摘要 + 报告年一年的流年 + 十二流月（每月带照抄用的小节标题）+ 知道时辰时的紫微流年块（不知道时辰时没有该键）；ja 另加十二運星与天中殺。
  * 流月只给公历月与起始的节，不给节气时刻：报告不写具体日期（compliance.ts 的日期预言规则）。
  */
 function recomputeAnnualEast(raw: unknown, _now: Date, locale: string): RecomputedReading {
@@ -425,13 +425,14 @@ function recomputeAnnualEast(raw: unknown, _now: Date, locale: string): Recomput
       ...month,
     })),
   }
-  let ziwei: ReturnType<typeof annualZiwei> | null = null
+  // 不知道时辰时省略紫微块（design 决策 2），提示词按 hourKnown 说明紫微部分需要时辰
+  let ziwei: ReturnType<typeof annualZiwei> | undefined
   if (chart.hourKnown) {
     const natal = engine(() => computeZiwei(input))
     const horoscope = engine(() => ziweiHoroscope(input, { startYear: year, years: 1 }))
     if (natal.status === 'ok' && horoscope.status === 'ok') ziwei = annualZiwei(natal, horoscope)
   }
-  const result = { ...summary, reportYear: year, months, ziwei }
+  const result = { ...summary, reportYear: year, months, ...(ziwei ? { ziwei } : {}) }
   const version = `${ENGINE_VERSION}+${ANNUAL_EAST_DATA_VERSION}`
   if (locale === 'ja')
     return {

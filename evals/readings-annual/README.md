@@ -4,7 +4,7 @@
 design 决策 2、3，tasks 2.2）。契约见 `docs/06-ai.md`「提示词版本与评测」。
 
 独立套件的理由同 `readings-east-en`：已有套件的版本锁与门槛按各自样本集计算，新组合另起套件。
-被评正文转换（`createPrepareOutput`，含流月兜底）、生成模型与单价复用 `readings`。
+被评正文转换（`createPrepareOutput`，同线上 guard，不改写月份）、生成模型与单价复用 `readings`。月份检查与线上结算前的验收共用 `annual-months.ts`。
 
 | 文件 | 内容 |
 |---|---|

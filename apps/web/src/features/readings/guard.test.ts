@@ -192,14 +192,7 @@ describe('适用范围', () => {
       years: V4.years,
     })
     expect(old.text).toBe(source)
-    expect(old.report).toEqual({
-      glyphs: 0,
-      ganzhi: 0,
-      personalYear: 0,
-      unresolved: 0,
-      terms: 0,
-      months: 0,
-    })
+    expect(old.report).toEqual({ glyphs: 0, ganzhi: 0, personalYear: 0, unresolved: 0, terms: 0 })
   })
 
   it('ja 八字：正印、七殺换成印綬、偏官；紫微主星七殺与其他语言不动', () => {
@@ -220,14 +213,7 @@ describe('适用范围', () => {
     expect(once.text).toBe('## 大限与流年\n\n### 2027 丁未\n\n2027年（丁未）变化')
     const twice = deliveredReadingText(once.text, { ...V4, locale: 'zh-Hans' })
     expect(twice.text).toBe(once.text)
-    expect(twice.report).toEqual({
-      glyphs: 0,
-      ganzhi: 0,
-      personalYear: 0,
-      unresolved: 0,
-      terms: 0,
-      months: 0,
-    })
+    expect(twice.report).toEqual({ glyphs: 0, ganzhi: 0, personalYear: 0, unresolved: 0, terms: 0 })
   })
 
   it('繁中先补字形（所有版本原有行为）再兜底', () => {
