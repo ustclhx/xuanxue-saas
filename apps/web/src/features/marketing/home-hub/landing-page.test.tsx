@@ -743,6 +743,9 @@ describe('年度色带', () => {
       const plain = hubFeatured('west', locale, TOOL_ROUTES, IN_SEASON, NO_ANNUAL)
       expect(ids(featured)).toEqual(ids(plain))
       expect(ids(featured).season?.slice(0, 2)).toEqual(['year', 'moon-phase-today'])
+      // 色带在时月相卡不挂「2027」小标；没有色带时照旧
+      expect(featured.season?.badge).toBeNull()
+      expect(plain.season?.badge).toBe('2027')
       const html = render('west', locale, { featured })
       expect(order(html).slice(0, 3)).toEqual(['hero', 'annual', 'tools'])
       // 年度报告页在首页只链接一次（色带按钮）
