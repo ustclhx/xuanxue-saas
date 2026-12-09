@@ -29,7 +29,7 @@ pnpm eval:prompts --suite readings --prompt readings@v4 --baseline readings@pre-
 ```
 
 - 套件版本按样本的 kind / locale 分派到 `catalog.ts` 的真实版本（基线 `readings@pre-v4`：八字 / 紫微 zh-Hant v2、zh-Hans v3，사주 v2，数字命理 v3）；新版本在 `evals/readings/prompts.ts` 增加 `readings@v5` 等，不改已有版本。
-- 消息组装与线上完全相同（`readingDefinition` → `recompute` → `readingMessages`）；检查与评委都评线上保存的正文（`deliveredReadingText`，`prepareOutput` 版本 `guard.v4`）。
+- 消息组装与线上完全相同（`readingDefinition` → `recompute` → `readingMessages`）；检查与评委都评线上保存的正文（`deliveredReadingText`，`prepareOutput` 版本 `guard.v5`）。
 - 真实调用经 `@xuanxue/ai` 的文本模型工厂，密钥取自根目录 `.env.local`（或环境变量），不打印；模型单价（美元 / 百万 token）写在 `evals/readings/suite.ts`。
 - 评委 `deepseek-v4-pro`，评分标准 `evals/readings/rubric.ts`：数据准确、个性化与具体程度、可执行性、语气与合规、可读性，各 1–5 分。复算数据放在样本 input 中供评委核对，基线与候选共用同一份。
 - 确定性检查（`evals/readings/checks.ts`）：硬性为章节齐全且有序、流年小节年份与窗口一致、年份干支 / 个人年数与数据一致、合规命中 0、繁简字形、就医提示；长度区间与夹杂拉丁字母只作提示（warn）。

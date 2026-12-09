@@ -7,7 +7,7 @@
 | 文件 | 内容 |
 |---|---|
 | `prompts.ts` | 三个套件版本，按样本 `kind` / `locale` 分派到 catalog.ts 的真实版本，消息与线上 `readingMessages` 逐字相同 |
-| `prepare.ts` | `prepareOutput`（`guard.v4`）：调用线上共用的 `deliveredReadingText`（繁中字形补正 → v4 兜底） |
+| `prepare.ts` | `prepareOutput`（`guard.v5`）：调用线上共用的 `deliveredReadingText`（繁中字形补正 → v4 兜底） |
 | `checks.ts` | 确定性检查，自旧脚本迁移、判定不变；`length`、`latin` 保持 warn；新语言另有 `script`、`esGlossary`（error） |
 | `rubric.ts` | 评分标准 `r1`：五个维度（accuracy / specificity / actionability / tone / readability），1–5 分 |
 | `gates.ts` | `evaluateRun`：design 决策 7 中可自动判定的门槛 |

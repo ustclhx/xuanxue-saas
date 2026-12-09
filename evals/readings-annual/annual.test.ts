@@ -197,6 +197,8 @@ describe('检查', () => {
       true,
     )
     assert.equal(await fails(goodReport(id, outlookLines(id, 4))), true)
+    // 同一标签写了两行时合并核对：第二行混入不带标记的月份也要拦
+    assert.equal(await fails(goodReport(id, `${outlookLines(id)}\n顺畅月：${neutral}月`)), true)
     assert.equal(await fails(goodReport(id, outlookLines(id).split('\n')[0])), true)
     // 列表符号与粗体、次年 1 月都能识别；英文按月份名识别
     const january = months.find((m) => m.gregorianMonth === 1)
@@ -228,7 +230,7 @@ describe('检查', () => {
     assert.equal(check?.pass, false)
   })
 
-  it('ja 拦中文繁体字形，ko 拦括注里对照表以外的汉字与简体字', async () => {
+  it('ja 提示中文繁体字形（warn），ko 拦括注里对照表以外的汉字与简体字', async () => {
     // 天中殺只写在、且必须写在 tenchusatsu.months 的小节（样例为申、酉月，即 index 6、7；合格报告已写到）
     assert.deepEqual(tenchusatsuOf('annual-ja-01'), [6, 7])
     const jaGood = goodReport('annual-ja-01')
@@ -251,6 +253,29 @@ describe('检查', () => {
       wrong: [],
       missing: [],
     })
+    // 天中殺月写成否定句（「該当しません」「当たらず」等）记为 missing，不算写到
+    for (const phrase of [
+      'この月は天中殺には該当しません。',
+      'この月は天中殺にも当たらず、穏やかです。',
+    ]) {
+      const denied = jaGood.replace(
+        `### ${jaMonths[7]?.heading}\n\n天中殺に当たります。`,
+        `### ${jaMonths[7]?.heading}\n\n${phrase}`,
+      )
+      assert.deepEqual(tenchusatsuMonthIssues(denied, '12か月の月運', [6, 7]), {
+        wrong: [],
+        missing: [7],
+      })
+    }
+    // 肯定句里有其他否定词尾（「…当たるため、無理せず」）仍算写到
+    const affirmed = jaGood.replace(
+      `### ${jaMonths[7]?.heading}\n\n天中殺に当たります。`,
+      `### ${jaMonths[7]?.heading}\n\n天中殺に当たるため、無理せず進めましょう。`,
+    )
+    assert.deepEqual(tenchusatsuMonthIssues(affirmed, '12か月の月運', [6, 7]), {
+      wrong: [],
+      missing: [],
+    })
     assert.deepEqual(tenchusatsuMonthIssues(wrongTenchu, '12か月の月運', [6, 7]), {
       wrong: [11],
       missing: [7],
@@ -261,12 +286,21 @@ describe('检查', () => {
       ),
     )
     const ja = await runAll('annual-ja-01', `${goodReport('annual-ja-01')}\n\n穩やかに過ごせます。`)
-    assert.ok(failedErrors(ja).some((f) => f.startsWith('traditionalGlyphs')))
+    // 繁体 / 旧字形只作 warn 提示：日本专名（慶應義塾、氣志團）合法
+    const trad = ja.find((c) => c.id === 'traditionalGlyphs')
+    assert.equal(trad?.pass, false)
+    assert.equal(trad?.severity, 'warn')
+    assert.equal(
+      failedErrors(ja).some((f) => f.startsWith('traditionalGlyphs')),
+      false,
+    )
     // 示例复核中的「신강(信强)」：「信」不在对照表，「强」是简体
     assert.deepEqual(koGlossIssues('신강(信强)한 편입니다'), [
       { gloss: '(信强)', chars: ['信', '强'] },
     ])
     assert.deepEqual(koGlossIssues('신강(身強)한 경금(庚金) 일간, 편관(偏官)과 화록(化祿)'), [])
+    // 韩国命理常用写法：십성(十星)、주성(主星)
+    assert.deepEqual(koGlossIssues('십성(十星)과 주성(主星)'), [])
     // 「四」来自对照表的사화(四化)：r2 自测中写成사화(四火)被拦，补表后按字核对放行
     assert.ok([...'四化'].every((char) => KO_GLOSS_HANZI.has(char)))
     assert.ok(KO_GLOSS_HANZI.has('強') && !KO_GLOSS_HANZI.has('强'))

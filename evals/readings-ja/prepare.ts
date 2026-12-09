@@ -8,7 +8,7 @@ import { type ReadingSampleInput, resolveReading } from '../readings/prompts.ts'
  * 开头 / 结尾合规声明（catalog.ts `withDisclaimer`），使「合规声明」检查与评委看到的就是保存的正文。
  * 合规整段替换与就医提示补写仍不做，理由同 readings/prepare.ts。
  */
-export const PREPARE_JA_VERSION = 'guard.v4-disclaimer.1'
+export const PREPARE_JA_VERSION = 'guard.v5-disclaimer.1'
 
 export function prepareJaReading(
   rawOutput: string,

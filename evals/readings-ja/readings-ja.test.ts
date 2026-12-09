@@ -232,7 +232,7 @@ describe('评测后门槛', () => {
   ): EvaluationGroup => ({
     promptVersion,
     source: 'run',
-    prepareVersion: 'guard.v4-disclaimer.1',
+    prepareVersion: 'guard.v5-disclaimer.1',
     generator: null,
     judge: null,
     results: ids.map(make),

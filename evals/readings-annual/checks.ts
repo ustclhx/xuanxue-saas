@@ -26,7 +26,7 @@ import { resolveReading } from './prompts.ts'
  * - `monthConsistency`（spec「月份一致」）：正文的公历月与流月干支配对、旁注汉字、本年以外的干支月；只在评测里拦，线上只记 warn。
  * - `monthOutlook`：顺畅月、谨慎月两行只列带对应 outlook 标记的月份，各两到三个（候选不足两个时全列）。
  * - `monthSentences`（warn）：逐月每节三到五句。
- * - 语言专属：ja 沿用 readings-ja 的假名比例、简体字形与术语表，另拦中文繁体字形（`traditionalGlyphs`）；
+ * - 语言专属：ja 沿用 readings-ja 的假名比例、简体字形与术语表，另提示中文繁体 / 旧字形（`traditionalGlyphs`，warn）；
  *   逐月小节只在天中殺流月里提天中殺（`tenchusatsuMonths`）；ko 拦括注里不在提示词对照表与用语表中的汉字（含简体，`hanjaGloss`）；en 沿用 readings-east-en 的文字比例与声明表述。
  */
 
@@ -120,16 +120,17 @@ export function outlookPicks(
   const byGregorian = new Map(months.map((m) => [m.gregorianMonth, m]))
   return (['smooth', 'careful'] as const).map((label) => {
     const want = labels[label]
-    const line = intro
+    // 同一标签出现在多行时（如列表后又重写一行）全部合并核对，不只看第一行
+    const lines = intro
       .split('\n')
       .map((l) => l.replace(/^\s*(?:[-*]\s+)?(?:\*\*)?/, ''))
-      .find((l) => new RegExp(`^${want}(?:\\*\\*)?\\s*[:：]`, 'i').test(l))
-    const picked = line ? [...new Set(gregorianMonthsIn(line, locale))] : []
+      .filter((l) => new RegExp(`^${want}(?:\\*\\*)?\\s*[:：]`, 'i').test(l))
+    const picked = [...new Set(lines.flatMap((l) => gregorianMonthsIn(l, locale)))]
     const candidates = months.filter((m) => m.outlook === label).length
     const count = picked.length
     return {
       label,
-      found: line !== undefined,
+      found: lines.length > 0,
       months: picked,
       wrong: picked.filter((n) => byGregorian.get(n)?.outlook !== label),
       candidates,
@@ -195,10 +196,13 @@ export const monthSentencesCheck: Check = {
 /**
  * ja：逐月小节里只有 tenchusatsu.months 列出的流月写到「天中殺」，且这些流月都要写到（提示词要求）。
  * r1 示例与 r2 自测中模型多次把落在天中殺的申、酉月写成「月運には当たらない」，或把丑月写成天中殺。
- * 否定句不算。返回写到天中殺但不在数据里的小节 index（wrong）与数据里有但没写到的小节 index（missing）。
+ * 否定句不算（数据里的天中殺月写成否定句记为 missing）。返回写到天中殺但不在数据里的小节 index（wrong）与数据里有但没写到的小节 index（missing）。
  */
-/** 否定的写法（「天中殺には当たりません」「天中殺の月ではありません」）不算写成天中殺 */
-const NOT_TENCHUSATSU = /天中殺[^。\n]{0,6}?(?:[当あ]たら|[当あ]たりませ|ではな|ではありません)/gu
+/**
+ * 否定的写法不算写成天中殺：「天中殺」之后同一分句（到「、」「。」为止）出现否定词尾，
+ * 如「天中殺には当たりません」「天中殺には該当しません」「天中殺の月ではない」「天中殺にも当たらず」
+ */
+const NOT_TENCHUSATSU = /天中殺[^、。\n]{0,16}?(?:ない|なく|ません|ず)/gu
 
 export function tenchusatsuMonthIssues(
   text: string,
@@ -229,9 +233,13 @@ export const tenchusatsuMonthsCheck: Check = {
   },
 }
 
-/** ja：中文繁体字形（穩、戰、藏、氣…，对照表见 ja-glyphs.ts；线上 guard 已替换，这里拦漏网的） */
+/**
+ * ja：中文繁体 / 旧字形（穩、戰、藏、氣…，字表见 ja-glyphs.ts）。日本专名里合法存在（慶應義塾、氣志團），
+ * 线上不替换，这里只作 warn 提示，由复核者看原文判断。
+ */
 export const traditionalGlyphsCheck: Check = {
   id: 'traditionalGlyphs',
+  severity: 'warn',
   run(ctx) {
     const glyphs = chineseTraditionalGlyphs(ctx.output)
     return result(glyphs.length === 0, glyphs)
@@ -241,10 +249,10 @@ export const traditionalGlyphsCheck: Check = {
 const HAN = /\p{Script=Han}/u
 /**
  * ko 括注允许的汉字：提示词对照表与用语表（天干地支、五行、十神、神煞、关系、节气、宫位、星曜、四化、常用术语）里出现的字，
- * 另加两个常见异体（衝、清）。其他汉字（含简体，如「身强」的「强」）即为写错。
+ * 另加常见异体与韩国命理常用写法的字（衝、清；십성(十星)、주성(主星)）。其他汉字（含简体，如「身强」的「强」）即为写错。
  */
 export const KO_GLOSS_HANZI: ReadonlySet<string> = new Set(
-  [...`${ANNUAL_EAST_V1_KO.system}衝清`].filter((char) => HAN.test(char)),
+  [...`${ANNUAL_EAST_V1_KO.system}衝清十主星`].filter((char) => HAN.test(char)),
 )
 
 /** ko 正文括注里不在允许字表中的汉字 */

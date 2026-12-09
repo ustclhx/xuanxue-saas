@@ -9,7 +9,7 @@ design 决策 7 写的是「`evals/readings` 新增套件版本」。模板的�
 `readings@pre-v4` / `readings@v4` 无法渲染东方站英文样本（英文没有 v4 之前的版本），`readings` 的门槛又按
 48 个样本整批与基线比较；把新组合放进同一套件会改变已有版本的样本集、版本锁与门槛结论。
 因此另起同级套件：`readings` 的版本、样本、录制与锁一字不动，检查（`createReadingChecks`）、
-被评正文转换（`createPrepareOutput`，同为 `guard.v4`）、评分维度与模型单价复用 `readings`。
+被评正文转换（`createPrepareOutput`，同为 `guard.v5`）、评分维度与模型单价复用 `readings`。
 
 | 文件 | 内容 |
 |---|---|
