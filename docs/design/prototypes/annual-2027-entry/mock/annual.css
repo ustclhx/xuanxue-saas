@@ -1,0 +1,29 @@
+/* 2027 年度报告入口（首页年度色带）。只用已有 token、六个字号角色和 13 档间距，没有新颜色、新字号。 */
+.xx .annual{background:var(--primary);color:var(--on-primary);border-radius:var(--radius-md);padding:32px;display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:48px;align-items:center}
+.xx.m .annual{grid-template-columns:minmax(0,1fr);gap:24px;padding:24px}
+.xx .annual-txt{display:flex;flex-direction:column;gap:12px;align-items:flex-start;min-width:0}
+.xx .annual .eyebrow{display:flex;align-items:center;gap:8px;font-size:var(--fs-caption);line-height:var(--lh-caption);opacity:.72}
+.xx .annual .eyebrow .bdg{opacity:1}
+.xx .annual .sum{opacity:.8}
+.xx .annual .acts{margin-top:4px;gap:4px 24px;width:100%}
+.xx .annual .btn-inv{background:var(--on-primary);color:var(--primary)}
+.xx .annual .link{color:var(--on-primary)}
+.xx.m .annual .acts .link{width:100%;justify-content:center}
+.xx .annual-art{display:flex;flex-direction:column;gap:16px;min-width:0}
+.xx .annual-mark{display:flex;align-items:baseline;gap:12px}
+.xx .annual-mark .yr{color:var(--on-primary)}
+.xx .annual-mark .t-caption{opacity:.72}
+.xx .months{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));border-top:1px solid color-mix(in srgb,var(--on-primary) 24%,transparent)}
+.xx .months li{display:flex;flex-direction:column;align-items:center;gap:4px;padding:12px 0 0;min-width:0}
+.xx .months li + li{border-left:1px solid color-mix(in srgb,var(--on-primary) 12%,transparent)}
+.xx .months .gz2{display:flex;flex-direction:column;align-items:center;font-family:var(--head);font-weight:700;font-size:var(--fs-body);line-height:24px}
+.xx .months .num{font-family:var(--head);font-weight:700;font-size:var(--fs-heading);line-height:var(--lh-heading)}
+.xx .months .mo{font-size:var(--fs-caption);line-height:var(--lh-caption);opacity:.72;white-space:nowrap}
+.xx.m .months .num{font-size:var(--fs-caption);line-height:var(--lh-caption)}
+.xx .annual-mark svg{width:56px;height:56px;display:block;fill:none;stroke:var(--on-primary);stroke-width:1.5;stroke-linejoin:round}
+.xx.m .annual-mark svg{width:44px;height:44px}
+/* 首屏里的页内跳转（只在手机上出现） */
+.xx .hero .jump{display:none}
+.xx.m .hero .jump{display:inline-flex;align-items:center;gap:8px;min-height:44px;align-self:center;font-size:var(--fs-caption);line-height:var(--lh-caption);color:var(--ink);text-decoration:underline;text-underline-offset:4px}
+.xx.m .hero .jump .bdg{text-decoration:none}
+.xx .note{font-size:13px;line-height:20px;color:#b6422f;padding:8px 0}

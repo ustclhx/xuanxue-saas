@@ -1,0 +1,80 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>2027 年度报告入口</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Sans+SC:wght@400;500;700&family=Noto+Sans+KR:wght@400;500;700&family=Noto+Sans+JP:wght@400;500;700&family=Manrope:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="site.css"><link rel="stylesheet" href="pages.css"><link rel="stylesheet" href="cg2.css"><link rel="stylesheet" href="v2.css"><link rel="stylesheet" href="annual.css">
+<style>html,body{margin:0}body{background:#888}</style></head>
+<body><div id="root"></div>
+<script>
+const q=new URLSearchParams(location.search);
+const lang=q.get('lang')||'zh-Hant', theme=q.get('theme')||'light', dev=q.get('dev')||'d';
+const C={
+'zh-Hant':{site:'east',brand:'干支日',nav:['排盤工具','每日運勢','定價','繁體中文','登入'],h1:'免費八字排盤、紫微斗數與塔羅占卜',sub:'從八字、紫微到塔羅，照傳統規則一步步排出來，每個環節都攤開給你看。',cta:'免費八字排盤',sample:'看詳批樣例 ↓',proof:'不收費 · 免註冊會員 · 資料只在你的瀏覽器裡運算',
+ jump:'流年運勢報告',eye:'丁未年 · 2 月 4 日立春起',title:'2027 流年運勢報告',sum:'八字與紫微雙盤，逐月看這一年。',btn:'免費看我的 2027 流年',links:['2027 生肖運勢'],mu:'月',
+ tools:'挑一個工具試試看',intro:'想排命盤或抽張塔羅，都可以直接試用。',mLabel:'免費排盤',mTitle:'八字排盤',mSum:'四柱命盤、五行強弱、喜用神、大運流年與神煞，輸入出生時間即可排出。',mAct:'開始排盤',dTitle:'今日運勢',dSum:'從今天的干支和曆書記載，找一則與自己日主有關的提醒。',dBtn:'看你的今日運勢',dDate:'2026 年 12 月 9 日 星期三',dHead:'今日 甲申日'},
+'zh-Hans':{site:'east',brand:'干支日',nav:['排盘工具','每日运势','定价','简体中文','登录'],h1:'免费八字排盘、紫微斗数与塔罗占卜',sub:'八字、紫微与塔罗，依传统规则排盘，每一步都看得到。',cta:'免费八字排盘',sample:'看详批样例 ↓',proof:'免费 · 不需注册 · 在你的浏览器里计算',
+ jump:'流年运势报告',eye:'丁未年 · 2 月 4 日立春起',title:'2027 流年运势报告',sum:'八字与紫微双盘，逐月看这一年。',btn:'免费看我的 2027 流年',links:['2027 生肖运势'],mu:'月',
+ tools:'从一个工具开始',intro:'想看命盘可以先排八字，想梳理一个问题也可以从塔罗开始。',mLabel:'免费排盘',mTitle:'八字排盘',mSum:'四柱命盘、五行强弱、喜用神、大运流年与神煞，输入出生时间即可排出。',mAct:'开始排盘',dTitle:'今日运势',dSum:'查当天的干支和黄历记录，读一读与自己日主有关的提示。',dBtn:'看你的今日运势',dDate:'2026 年 12 月 9 日 星期三',dHead:'今日 甲申日'},
+'ko':{site:'east',brand:'간지일',nav:['사주 도구','오늘의 운세','요금','한국어','로그인'],h1:'무료 사주 만세력, 궁합과 타로',sub:'만세력, 사주궁합, 타로를 전통 규칙대로 계산하고 과정까지 보여 드립니다.',cta:'무료 만세력 보기',sample:'상세 풀이 예시 보기 ↓',proof:'무료 · 가입 없이 · 브라우저에서 계산',
+ jump:'신년운세 리포트',eye:'정미년 · 2월 4일 입춘부터',title:'2027 신년운세 리포트',sum:'사주와 자미두수로 읽는 열두 달.',btn:'내 2027 신년운세 보기',links:['2027 토정비결','2027년 띠별 운세'],mu:'월',
+ tools:'무료 도구',intro:'만세력, 사주궁합, 타로를 모두 무료로 이용할 수 있습니다.',mLabel:'무료 만세력',mTitle:'만세력',mSum:'사주팔자, 오행, 용신, 대운과 신살을 생년월일시로 바로 확인합니다.',mAct:'만세력 보기',dTitle:'오늘의 운세',dSum:'오늘의 간지와 일간의 관계를 보고 하루를 돌아볼 단서를 찾습니다.',dBtn:'오늘의 운세 보기',dDate:'2026년 12월 9일 수요일',dHead:'오늘 甲申(갑신)일'},
+'ja':{site:'east',brand:'干支日',nav:['占いツール','今日の干支','料金','日本語','ログイン'],h1:'生年月日から読む、無料の四柱推命・紫微斗数・タロット',sub:'四柱推命・紫微斗数の算出からタロットまで、伝統的な手順で行い、その過程もお見せします。',cta:'四柱推命で命式を出す',sample:'鑑定の見本を見る ↓',proof:'無料・登録不要・計算はブラウザ内で完結',
+ jump:'運勢レポート',eye:'丁未年 · 2月4日の立春から',title:'2027年の運勢レポート',sum:'四柱推命と紫微斗数で読む、12か月。',btn:'2027年の運勢を無料で見る',links:['2027年 干支の運勢'],mu:'月',
+ tools:'気になる占術から始める',intro:'どれも無料で、会員登録もいりません。',mLabel:'無料で命式作成',mTitle:'四柱推命',mSum:'命式、五行のバランス、大運と流年を、生年月日と時刻からすぐに出します。',mAct:'命式を出す',dTitle:'今日の干支',dSum:'今日がどんな干支の日かを、毎朝ひと目で確かめられます。',dBtn:'今日の干支を見る',dDate:'2026年12月9日 水曜日',dHead:'今日は甲申の日'},
+'en-east':{site:'east',brand:'Ganjiday',nav:['Tools','Daily','Pricing','English','Sign in'],h1:'Free BaZi Calculator, Zi Wei Dou Shu and Tarot',sub:'BaZi, Zi Wei and tarot, worked out by traditional rules with every step shown.',cta:'Free BaZi calculator',sample:'See a sample reading ↓',proof:'Free · No sign-up · Calculated in your browser',
+ jump:'Chinese Horoscope report',eye:'Year of the Fire Goat · from Feb 4',title:'Your 2027 Chinese Horoscope',sum:'BaZi and Zi Wei charts, read month by month.',btn:'See my 2027 horoscope',links:['2027 Chinese Zodiac'],mu:'',
+ tools:'Start with one tool',intro:'Every tool gives a free result.',mLabel:'Free chart',mTitle:'BaZi Calculator',mSum:'Four pillars, five-element balance, luck cycles and annual pillars from your birth time.',mAct:'Get my chart',dTitle:'Today\'s pillar',dSum:'Today\'s stem and branch and how they relate to your Day Master.',dBtn:'See today\'s pillar',dDate:'Wednesday, December 9, 2026',dHead:'Today is a 甲申 day'},
+'en':{site:'west',brand:'Arcanumber',nav:['Tools','Daily','Pricing','English','Sign in'],h1:'Numerology & Tarot, Calculated Step by Step',sub:'Life path, numerology and tarot, calculated by traditional rules with every step shown.',cta:'Find your life path number',sample:'See a sample reading ↓',proof:'Free · No sign-up · Calculated in your browser',
+ jump:'Yearly Forecast',eye:'Personal year and birth chart',title:'Your 2027 Yearly Forecast',sum:'Your personal year and transits, month by month.',btn:'See my 2027 forecast',links:[],
+ tools:'Start with one tool',intro:'Draw three tarot cards, work out your Life Path number or explore numerology by name.',mLabel:'Free draw',mTitle:'Three-Card Tarot',mSum:'Shuffle, cut and turn over three cards for past, present and future.',mAct:'Draw three cards',dTitle:'Moon Phase Today',dSum:'See how much of the Moon is lit tonight and when the next new and full moons occur.',dBtn:'Open Moon Phase Today',dDate:'',dHead:''},
+'es':{site:'west',brand:'Arcanumber',nav:['Herramientas','Hoy','Precios','Español','Entrar'],h1:'Numerología y tarot gratis, calculados paso a paso',sub:'Saca tu número de vida, arma tu carta numerológica o haz una tirada de tarot. Todo se calcula con reglas tradicionales y te mostramos cada paso.',cta:'Calcula tu número de vida',sample:'Ver una lectura de ejemplo ↓',proof:'Gratis · Sin registro · Se calcula en tu navegador',
+ jump:'Pronóstico anual',eye:'Año personal y carta natal',title:'Tu pronóstico anual 2027',sum:'Tu año personal y tus tránsitos, mes a mes.',btn:'Ver mi pronóstico 2027',links:[],
+ tools:'Empieza por una herramienta',intro:'Haz una tirada de tarot gratis, calcula tu número de vida o explora la numerología de tu nombre.',mLabel:'Tirada gratis',mTitle:'Tarot de tres cartas',mSum:'Baraja, corta y descubre tres cartas: pasado, presente y futuro.',mAct:'Sacar tres cartas',dTitle:'Fase lunar de hoy',dSum:'Consulta la fase lunar de hoy y cuándo serán la próxima luna llena y la próxima luna nueva.',dBtn:'Consultar Fase lunar de hoy',dDate:'',dHead:''},
+};
+const c=C[lang], east=c.site==='east', m=dev==='m';
+const GZ=['壬寅','癸卯','甲辰','乙巳','丙午','丁未','戊申','己酉','庚戌','辛亥','壬子','癸丑'];
+const EN=['Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec','Jan'];
+const WEN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const WES=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+const months=east
+ ? GZ.map((g,i)=>{const n=(i+1)%12+1;const lab=m?n:(lang==='en-east'?EN[i]:n+c.mu);return `<li><span class="gz2"><span>${g[0]}</span><span>${g[1]}</span></span><span class="mo">${lab}</span></li>`}).join('')
+ : WEN.map((e,i)=>`<li><span class="num">${i+1}</span>${m?'':`<span class="mo">${lang==='es'?WES[i]:e}</span>`}</li>`).join('');
+const art=east
+ ? `<svg viewBox="0 0 280 280" aria-hidden="true"><circle class="mo-s" cx="140" cy="140" r="112"/><circle class="mo-s mo-f" cx="140" cy="140" r="86"/><path class="mo-s" d="M48 196 C 90 250, 200 252, 236 180"/><g class="mo-g"><text x="140" y="41">甲</text><text x="198.2" y="59.9">乙</text><text x="234.2" y="109.4">丙</text><text x="234.2" y="170.6">丁</text><text x="198.2" y="220.1">戊</text><text x="140" y="239">己</text><text x="81.8" y="220.1">庚</text><text x="45.8" y="170.6">辛</text><text x="45.8" y="109.4">壬</text><text x="81.8" y="59.9">癸</text></g><rect class="mo-seal" x="176" y="176" width="52" height="52" rx="4"/><text class="mo-seal-t" x="202" y="198">干支</text><text class="mo-seal-t" x="202" y="218">日</text></svg>`
+ : `<svg viewBox="0 0 280 280" aria-hidden="true"><circle class="mo-s" cx="140" cy="140" r="112"/><circle class="mo-s mo-f" cx="140" cy="140" r="86"/><g class="mo-g"><text x="140" y="41">1</text><text x="212" y="76">2</text><text x="240" y="140">3</text><text x="212" y="204">4</text><text x="140" y="239">5</text><text x="68" y="204">6</text><text x="40" y="140">7</text><text x="68" y="76">8</text><text x="140" y="140">9</text></g></svg>`;
+const chev='<svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5"/></svg>';
+document.getElementById('root').innerHTML=`
+<div class="xx ${m?'m':''}" data-theme="${c.site}-${theme}" lang="${lang.replace('-east','')}">
+<header class="hdr"><div class="wrap hdr-in"><a class="logo">${c.brand}</a>
+<nav class="nav d-only"><a>${c.nav[0]}${chev}</a><a>${c.nav[1]}</a><a>${c.nav[2]}</a><a>${c.nav[3]}${chev}</a><a>${c.nav[4]}</a></nav>
+<div class="hdr-icons m-only"><button class="iconbtn"><svg class="ico" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7"/><path d="M3 10h14M10 3c2.5 2.5 2.5 11.5 0 14M10 3c-2.5 2.5-2.5 11.5 0 14"/></svg></button><button class="iconbtn"><svg class="ico" viewBox="0 0 20 20"><circle cx="10" cy="7" r="3"/><path d="M4 17c.8-3 3.2-4.5 6-4.5s5.2 1.5 6 4.5"/></svg></button><button class="iconbtn"><svg class="ico" viewBox="0 0 20 20"><path d="M3 6h14M3 10h14M3 14h14"/></svg></button></div>
+</div></header>
+<main class="flow">
+<section class="wrap hero"><div class="hero-text">
+<a class="jump" href="#annual"><span class="bdg bdg-new">2027</span>${c.jump} ↓</a>
+<h1 class="t-display">${c.h1}</h1><p class="t-lead muted">${c.sub}</p>
+<div class="cta-row"><a class="btn btn-primary">${c.cta}</a><a class="link">${c.sample}</a></div>
+<p class="t-caption subtle proof">${c.proof}</p></div><div class="hero-art">${art}</div></section>
+
+<section class="wrap" id="annual" aria-labelledby="annual-h"><div class="annual">
+<div class="annual-txt">
+<p class="eyebrow"><span class="bdg bdg-new">2027</span><span>${c.eye}</span></p>
+<h2 class="t-title" id="annual-h">${c.title}</h2>
+<p class="sum">${c.sum}</p>
+<div class="acts"><a class="btn btn-inv">${c.btn}</a>${c.links.map(l=>`<a class="link">${l}&nbsp;→</a>`).join('')}</div>
+</div>
+<div class="annual-art" aria-hidden="true">
+<div class="annual-mark">${east?'<p class="yr">丁未</p>':'<svg viewBox="0 0 56 56"><path d="M28 4 C30 20 36 26 52 28 C36 30 30 36 28 52 C26 36 20 30 4 28 C20 26 26 20 28 4Z"/></svg>'}</div>
+<ol class="months">${months}</ol>
+</div>
+</div></section>
+
+<section class="wrap"><div class="sec-head"><h2 class="t-title">${c.tools}</h2><p class="muted">${c.intro}</p></div>
+<div class="feat">
+<div class="feat-main" style="${east?'':'grid-template-columns:minmax(0,1fr)'}"><div class="feat-txt"><span class="bdg bdg-free">${c.mLabel}</span><h3 class="t-title">${c.mTitle}</h3><p class="muted">${c.mSum}</p><a class="btn btn-primary" style="${m?'width:100%':''}">${c.mAct}</a></div>
+${east?`<div class="stack"><div class="pillars">${[['庚','午'],['辛','巳'],['庚','辰'],['辛','巳']].map((p,i)=>`<div class="pillar ${i==2?'dm':''}"><span class="gz">${p[0]}</span><span class="gz">${p[1]}</span></div>`).join('')}</div></div>`:''}</div>
+<div class="feat-season">${c.dDate?`<div><p class="t-caption subtle">${c.dDate}</p><p class="t-heading">${c.dHead}</p></div>`:''}<h3 class="t-heading">${c.dTitle}</h3><p class="muted">${c.dSum}</p><div class="acts"><a class="btn btn-secondary">${c.dBtn}</a></div></div>
+</div></section>
+</main></div>`;
+if(m){document.body.style.width='390px'}
+</script></body></html>
