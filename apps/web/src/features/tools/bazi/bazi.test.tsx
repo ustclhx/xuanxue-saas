@@ -324,8 +324,8 @@ describe('东方站排盘页 head', () => {
   it.each([
     ['zh-Hant', '/八字排盤', '免費八字排盤｜線上排出四柱八字，看大運流年與喜用神｜干支日'],
     ['zh-Hans', '/八字排盘', '免费八字排盘｜在线生辰八字排盘、大运流年与喜用神解析｜干支日'],
-    // 模板 0.17.0：韩文标题加站名超过 60 显示宽度，不再带站名（标题清单交增长官确认）
-    ['ko', '/만세력', '만세력 - 무료 사주 만세력 조회 (사주팔자 · 대운 · 신살)'],
+    // 模板 0.17.0：韩文标题加站名超过 60 显示宽度，不再带站名，只用页面标题（标题清单交增长官确认）
+    ['ko', '/만세력', null],
   ] as const)(
     '%s 主工具页沿用迁移前首页的 Title（放得下时加站名），输出 WebApplication、面包屑与 FAQPage',
     (locale, path, title) => {
@@ -333,7 +333,7 @@ describe('东方站排盘页 head', () => {
       try {
         const page = { path, locale, ...easternPageCopy('bazi') }
         const head = easternToolHead(page, 'http://localhost', baziToolStructuredData(page))
-        expect(head.meta).toContainEqual({ title })
+        expect(head.meta).toContainEqual({ title: title ?? page.title })
         const canonical = head.links.find((link) => link.rel === 'canonical')?.href
         const data = head.scripts.map((script) => JSON.parse(script.children))
         expect(data.map((item) => item['@type'])).toEqual([

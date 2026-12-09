@@ -753,7 +753,6 @@
     "apps/web/e2e/split-site-accounts.spec.ts": {
       "Available credits: ": 1,
       "Delete account": 1,
-      "原因": 2,
       "可用積分：": 1
     },
     "apps/web/e2e/staging-acceptance/accounts.ts": {
