@@ -5,17 +5,16 @@ import type { YearlyToolCopy } from './copy/types.ts'
 type SampleLoader = () => Promise<string>
 
 /**
- * 年度详批示例报告（annual-report-2027 design 决策 3）：正文放在 `readings/annual-samples/annual-east.<locale>.md`。
- * 用 glob 懒加载：构建时只把「哪些语言有文件」与加载函数放进页面包，正文各自成块，点开后才下载，
- * 不进首屏脚本，也不产生可索引的地址。某语言没有文件时不显示入口。
+ * 年度详批示例报告（annual-report-2027 design 决策 3）：正文放在 `readings/annual-samples/annual-east.<locale>.ts`，
+ * 每个文件 `export default` 一个 Markdown 字符串。用 glob 懒加载：构建时只把「哪些语言有文件」与加载函数放进页面包，
+ * 正文各自成块（带可核对来源的 sourcemap），点开后才下载，不进首屏脚本，也不产生可索引的地址。某语言没有文件时不显示入口。
  */
-const SAMPLES = import.meta.glob<string>('../../readings/annual-samples/annual-east.*.md', {
-  query: '?raw',
+const SAMPLES = import.meta.glob<string>('../../readings/annual-samples/annual-east.*.ts', {
   import: 'default',
 })
 
 export function annualSampleLoader(locale: string): SampleLoader | null {
-  return SAMPLES[`../../readings/annual-samples/annual-east.${locale}.md`] ?? null
+  return SAMPLES[`../../readings/annual-samples/annual-east.${locale}.ts`] ?? null
 }
 
 type Loaded = {

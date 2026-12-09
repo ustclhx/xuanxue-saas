@@ -779,3 +779,70 @@ describe('详批未开放时的结果页', () => {
     expect(container.textContent).not.toMatch(/\bAI\b/)
   })
 })
+
+// annual-report-2027 3.5 审查 r1：流年页靠回跳续接的结束信号解除类型锁定
+describe('回跳续接结束通知（onResumeEnd）', () => {
+  const onResumeEnd = vi.fn()
+  const mountWith = () =>
+    act(async () =>
+      root.render(
+        <ReadingUnlock
+          kind={KIND}
+          request={{ input: INPUT, share: {} }}
+          onResumeEnd={onResumeEnd}
+        />,
+      ),
+    )
+  beforeEach(() => {
+    onResumeEnd.mockReset()
+    window.history.replaceState(null, '', '/?unlock=tok')
+  })
+
+  it('开始输出报告后通知 report', async () => {
+    balance = 100
+    vi.mocked(getReading).mockResolvedValue({ status: 'ready', content: 'Report body' } as never)
+    fetchMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'x-reading-id': 'r1' }),
+      body: new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('data: {"type":"finish"}\n\n'))
+          controller.close()
+        },
+      }),
+    })
+    await mountWith()
+    await vi.waitFor(async () => {
+      await advance(0)
+      expect(onResumeEnd).toHaveBeenCalledWith('report')
+    })
+  })
+
+  it('余额不足停在积分包时通知 other', async () => {
+    await mountWith()
+    await vi.waitFor(async () => {
+      await advance(0)
+      expect(onResumeEnd).toHaveBeenCalledWith('other')
+    })
+    expect(generated()).toBe(0)
+  })
+
+  it('续接中服务调用失败时通知 other，回到正常逻辑', async () => {
+    vi.mocked(openReadingUnlock).mockRejectedValueOnce(new Error('offline'))
+    await mountWith()
+    await vi.waitFor(async () => {
+      await advance(0)
+      expect(onResumeEnd).toHaveBeenCalledWith('other')
+    })
+  })
+
+  it('令牌与本页待续接的类型不符时立即通知 other', async () => {
+    window.sessionStorage.setItem(
+      'xuanxue.readings.pending-unlock',
+      JSON.stringify({ token: 'other', kind: KIND, input: INPUT }),
+    )
+    await mountWith()
+    expect(onResumeEnd).toHaveBeenCalledWith('other')
+  })
+})

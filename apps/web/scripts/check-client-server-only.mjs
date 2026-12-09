@@ -73,15 +73,6 @@ export function isBundlerRuntime(name, code) {
   )
 }
 
-// 项目改动：`?raw` 导入的文本（流年页按需加载的年度详批示例报告 annual-samples/*.md）单独成块，
-// 产物只有一个字符串常量的默认导出，打包器给出的 sourcemap 来源为空。这种块不引入、不执行任何模块，
-// 只放行「一个不含插值的字符串常量 + 默认导出」这一种写法。
-const STRING_CONSTANT =
-  /^var\s+([\w$]+)\s*=\s*(?:"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\$]|\\[\s\S]|\$(?!\{))*`)\s*;?\s*export\s*\{\s*\1\s+as\s+default\s*\}\s*;?\s*$/
-export function isStringConstant(code) {
-  return STRING_CONSTANT.test(code.trim())
-}
-
 /** 返回 clientDir 下打包了服务端依赖，或缺少 / 无法解析 sourcemap 而无法判断的脚本 */
 export function findServerOnlyModules(clientDir) {
   const violations = []
@@ -104,8 +95,7 @@ export function findServerOnlyModules(clientDir) {
       }
       const map = readMap(`${path}.map`)
       if (!map) {
-        if (!forwardOnly() && !isStringConstant(readFileSync(path, 'utf8')))
-          violations.push({ file, reason: 'invalid-sourcemap' })
+        if (!forwardOnly()) violations.push({ file, reason: 'invalid-sourcemap' })
         continue
       }
       const found = new Set()

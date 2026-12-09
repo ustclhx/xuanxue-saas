@@ -3,7 +3,7 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import FIXTURE from './__fixtures__/annual-east.sample.md?raw'
+import FIXTURE from './__fixtures__/annual-east.sample.ts'
 import { AnnualSample, annualSampleLoader } from './annual-sample.tsx'
 import { COPY as HANT } from './copy/zh-Hant.ts'
 
