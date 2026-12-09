@@ -105,7 +105,7 @@ describe('monthlyOutlook', () => {
     const wei = monthlyOutlook(chart, 2027).months[5]
     expect(wei && hanzi(wei)).toBe('丁未')
     expect(wei?.relations).toContainEqual({ with: 'day', type: 'clash' })
-    expect(wei?.relations).toContainEqual({ with: 'year', type: 'sameBranch' })
+    expect(wei?.relations).toContainEqual({ with: 'annual', type: 'sameBranch' })
   })
 
   it('无时辰：照常给出 12 个月，关系不含时柱并标记 approximate', () => {

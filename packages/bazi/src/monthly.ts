@@ -25,7 +25,8 @@ import { hiddenStemsOf, type Qi, tenGodOf } from './pillars.ts'
 export type MonthlyRelationType = AnnualRelationType | 'sameBranch'
 
 export type MonthlyRelation = {
-  with: PillarKey | 'year' | 'decade'
+  /** 本命四柱之一、当年流年（`annual`，与本命年柱 `year` 区分）或所属大运 */
+  with: PillarKey | 'annual' | 'decade'
   type: MonthlyRelationType
 }
 
@@ -115,9 +116,9 @@ export function monthlyOutlook(chart: BaziChart, year: number): MonthlyOutlook {
     const branchEl = ELEMENTS[branchElement(branchIdx)] as Element
     const relations: MonthlyRelation[] = [
       ...pillars.flatMap(({ key, pillar }) => relationsWith(frame.stem, frame.branch, pillar, key)),
-      ...relationsWith(frame.stem, frame.branch, fortune, 'year' as const),
+      ...relationsWith(frame.stem, frame.branch, fortune, 'annual' as const),
       ...(frame.branch === fortune.branch
-        ? [{ with: 'year' as const, type: 'sameBranch' as const }]
+        ? [{ with: 'annual' as const, type: 'sameBranch' as const }]
         : []),
       ...(decade ? relationsWith(frame.stem, frame.branch, decade, 'decade' as const) : []),
     ]
