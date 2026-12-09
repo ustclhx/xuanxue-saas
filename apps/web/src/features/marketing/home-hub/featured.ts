@@ -65,10 +65,10 @@ export const ANNUAL_LINK_LIMIT = 2
 
 /**
  * 已有年度报告页的语言（annual-report-2027 决策 5）：色带与首屏跳转只在季节窗口内、且当前语言在列表里时渲染。
- * 东方站日语页上线时加 `ja`；西方站第二批年度报告页上线时加 `en`、`es`。
+ * 东方站五种语言的流年页都已上线（日语为 `/ja/年間運勢`）；西方站第二批年度报告页上线时加 `en`、`es`。
  */
 export const ANNUAL_REPORT_LOCALES: Readonly<Record<SiteId, readonly string[]>> = {
-  east: ['zh-Hant', 'zh-Hans', 'ko', 'en'],
+  east: ['zh-Hant', 'zh-Hans', 'ko', 'ja', 'en'],
   west: [],
 }
 
@@ -135,7 +135,7 @@ export const FEATURED: Readonly<Record<SiteId, FeaturedConfig>> = {
     })),
     offSeason: ['daily'],
     annual: {
-      // 个人流年工具目前是 2027 丁未年的页面（yearly-tool/paths.ts）
+      // 个人流年工具目前是 2027 丁未年的页面（yearly-tool/paths.ts），日语走常青地址 `/ja/年間運勢`
       reports: { 2027: YEARLY_TOOL_ID },
       links: (year) => [yearlyHubId(year)],
       // 韩语多一条토정비결，排在生肖前面
