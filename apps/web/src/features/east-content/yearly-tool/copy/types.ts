@@ -1,8 +1,9 @@
 import type { AnnualRelationType } from '@xuanxue/bazi'
+import type { MajorStar, Mutagen, PalaceKey } from '@xuanxue/bazi/ziwei'
 
 /**
  * 个人 2027 流年工具的正文与界面词（openspec content-growth-v2-tools 第 7 组；设计稿
- * content-growth-v2-tools/Liunian2027.dc.html）。四种语言各自撰写（zh-Hant 不是字形转换，ko 按韩语搜索词另写），
+ * content-growth-v2-tools/Liunian2027.dc.html）。五种语言各自撰写（zh-Hant 不是字形转换，ko、ja 按当地搜索词另写），
  * 由 loader 按页面语言动态导入，只有当前语言的文案进入页面数据。
  *
  * 十神、五行、柱名沿用 Paraglide `messages/<locale>/bazi.json`；这里只放本工具独有的文字。
@@ -52,6 +53,36 @@ export interface YearlyToolCopy {
     readonly approximate: string
     /** 详批按钮之前的一句：说明详批含流年逐年章节 */
     readonly unlockLead: string
+    /** 紫微流年块（annual-report-2027 决策 4）：需要时辰 */
+    readonly ziweiTitle: string
+    /** `{palace}` 为流年命宫落入的本命宫位 */
+    readonly ziweiLead: string
+    /** `{decade}` 为所在大限的本命宫位；年龄超出命盘大限范围时引擎给不出大限，这一句省略 */
+    readonly ziweiDecade: string
+    /** 四化表的说明 */
+    readonly ziweiTable: string
+    readonly ziweiCols: readonly [string, string, string]
+    /** 没填时辰时代替紫微流年块的提示 */
+    readonly ziweiNeedsHour: string
+    /**
+     * 关键月预告：`{date}` 为起始节的日期（落在次年时带年份），`{gz}` 为月干支，`{relations}` 为与本命各柱的关系。
+     * 流年按立春算，十二个月的最后一个在次年 1 月，所以文案说「丁未流年」而不说「2027 年」。
+     */
+    readonly keyMonthTitle: string
+    readonly keyMonthText: string
+    /** 关系列表的一项：`{pillar}` 柱名，`{type}` 关系名 */
+    readonly keyMonthRelation: string
+  }
+  /**
+   * 紫微宫名、星名与四化。共用文案 `messages/<locale>/bazi.json` 没有该语言的紫微术语（ko），
+   * 或写法不适合放进句子时（中文共用宫名除命宫外不带「宫」字）由本页提供；未提供的沿用共用文案。
+   */
+  readonly ziweiTerms?: {
+    readonly palaces?: Readonly<Record<PalaceKey, string>>
+    readonly stars?: Readonly<
+      Partial<Record<MajorStar | 'wenchang' | 'wenqu' | 'zuofu' | 'youbi', string>>
+    >
+    readonly mutagens?: Readonly<Record<Mutagen, string>>
   }
   readonly article: {
     readonly title: string
