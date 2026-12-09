@@ -73,3 +73,18 @@
 #### Scenario: 标题沿用
 - **WHEN** 请求 `/life-path-number` 的预渲染 HTML
 - **THEN** Title 为「Life Path Number Calculator: Free, With Every Step Shown | Arcanumber」（站名按 seo「页面标题带站名」追加，与迁移前首页相同），H1 为「Life Path Number Calculator」
+
+### Requirement: 西方站年度报告页
+西方站 SHALL 提供常青地址 `/yearly-forecast`（en）与 `/es/pronostico-anual`（es），标题与正文聚焦报告年份；免费结果给出该年个人年数、全年主题与 12 个个人月数，提供出生时间与地点时给出该年慢行星行运落宫与水逆窗口；解锁卡挂 `annual-west`。
+
+#### Scenario: 只有生日
+- **WHEN** 访客只填生日
+- **THEN** 显示个人年与 12 个个人月，不显示行运块
+
+#### Scenario: 个人年或个人月为主数
+- **WHEN** 算出的个人年为 11、22、33，或某个个人月为 11、22
+- **THEN** 数字写成「主数/约简数」（如 22/4、11/2），主题、关键词、说明与年份数页链接按约简数；读屏名称不念斜杠
+
+#### Scenario: 手机上的行运与水逆
+- **WHEN** 视口宽度小于 640px 且显示行运块
+- **THEN** 每个行星（或水逆日期段）单独一行加粗，下面每个字段一行「标签 值」，值不折行
