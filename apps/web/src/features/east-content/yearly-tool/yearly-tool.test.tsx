@@ -1,7 +1,9 @@
-import { annualOutlook, type BirthInput, computeChart } from '@xuanxue/bazi'
+import { annualOutlook, type BirthInput, computeChart, monthlyOutlook } from '@xuanxue/bazi'
+import { ziweiHoroscope } from '@xuanxue/bazi/ziwei'
 import type { ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
+import { m } from '../../../paraglide/messages.js'
 import { Route as SingleSegment } from '../../../routes/$slug.tsx'
 import { templateConfig } from '../../../server/template-config.ts'
 import { BAZI } from '../../east-en/copy/tools.ts'
@@ -12,11 +14,14 @@ import { routeSite } from '../../site/gate.ts'
 import { TOOL_ROUTES } from '../../tools/registry.ts'
 import { eastContentRouteOf } from '../routes.ts'
 import { COPY as EN } from './copy/en.ts'
+import { COPY as JA } from './copy/ja.ts'
 import { COPY as KO } from './copy/ko.ts'
-import type { YearlyToolCopy } from './copy/types.ts'
+import { fill, type YearlyToolCopy } from './copy/types.ts'
 import { COPY as HANS } from './copy/zh-Hans.ts'
 import { COPY as HANT } from './copy/zh-Hant.ts'
-import { YearlyResult, YearlyToolPage, type YearlyToolResult } from './page.tsx'
+import { natalRelations, pickKeyMonth } from './key-month.ts'
+import { YEARLY_TOOL_KEYWORDS } from './keywords.ts'
+import { monthDate, YearlyResult, YearlyToolPage, type YearlyToolResult } from './page.tsx'
 import { YEARLY_TOOL_LOCALES, YEARLY_TOOL_PATHS, type YearlyToolLocale } from './paths.ts'
 import { loadYearlyToolCopy, yearlyToolHead } from './route-data.tsx'
 
@@ -77,6 +82,7 @@ const COPIES: Record<YearlyToolLocale, YearlyToolCopy> = {
   'zh-Hans': HANS,
   'zh-Hant': HANT,
   ko: KO,
+  ja: JA,
   en: EN,
 }
 
@@ -93,7 +99,13 @@ const birth = (time: BirthInput['time']): BirthInput => ({
 
 function compute(input: BirthInput): YearlyToolResult {
   const chart = computeChart(input, { referenceYear: 2026 })
-  return { chart, outlook: annualOutlook(chart, { startYear: 2027, years: 1 }) }
+  const horoscope = ziweiHoroscope(input, { startYear: 2027, years: 1 })
+  return {
+    chart,
+    outlook: annualOutlook(chart, { startYear: 2027, years: 1 }),
+    ziwei: horoscope.status === 'ok' ? (horoscope.years[0] ?? null) : null,
+    keyMonth: pickKeyMonth(monthlyOutlook(chart, 2027).months),
+  }
 }
 
 function render(node: ReactNode) {
@@ -103,7 +115,7 @@ function render(node: ReactNode) {
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
 
 describe('个人 2027 流年工具：地址与注册表', () => {
-  it('四种语言登记地址，注册表归入 yearly 分组并带至 2027-02-28 的「2027」小标', () => {
+  it('五种语言登记地址，注册表归入 yearly 分组并带至 2027-02-28 的「2027」小标', () => {
     const route = TOOL_ROUTES.find((item) => item.id === 'yearly-tool')
     expect(route).toMatchObject({
       site: 'east',
@@ -115,10 +127,11 @@ describe('个人 2027 流年工具：地址与注册表', () => {
         'zh-Hans': '/2027流年',
         'zh-Hant': '/2027流年',
         ko: '/2027-신년-사주',
+        ja: '/年間運勢',
         en: '/bazi-2027',
       },
     })
-    for (const locale of ['zh-Hans', 'zh-Hant', 'ko'] as const)
+    for (const locale of ['zh-Hans', 'zh-Hant', 'ko', 'ja'] as const)
       expect(eastContentRouteOf(locale, encodeURI(YEARLY_TOOL_PATHS[locale]))).toMatchObject({
         collection: 'yearly-tool',
       })
@@ -130,10 +143,11 @@ describe('个人 2027 流年工具：地址与注册表', () => {
     expect(routeSite(new URL('/bazi-2027', 'https://arcanumber.com'), templateConfig)).toEqual({
       kind: 'not-found',
     })
+    // 日语走常青地址，不用中文页的年份地址
     expect(eastContentRouteOf('ja', '/2027流年')).toBeUndefined()
   })
 
-  it('数据库不可达时四种语言的页面照常返回数据，head 自指 canonical 并互指 hreflang', async () => {
+  it('数据库不可达时五种语言的页面照常返回数据，head 自指 canonical 并互指 hreflang', async () => {
     const loader = SingleSegment.options.loader
     if (typeof loader !== 'function') throw new Error('缺少 $slug loader')
     for (const locale of YEARLY_TOOL_LOCALES) {
@@ -153,30 +167,38 @@ describe('个人 2027 流年工具：地址与注册表', () => {
       const langs = head?.links
         .filter((item) => item.rel === 'alternate')
         .map((item) => item.hrefLang ?? '')
-      expect(langs).toEqual(expect.arrayContaining(['zh-Hans', 'zh-Hant', 'ko', 'en']))
-      expect(langs).not.toContain('ja')
+      expect(langs).toEqual(expect.arrayContaining(['zh-Hans', 'zh-Hant', 'ko', 'ja', 'en']))
     }
     expect(database.calls).toBe(0)
   })
 
-  it('Title、H1 写明年份与干支；ko 不以신년운세、띠별 운세为目标', async () => {
+  it('Title、H1、描述以本语言核实过的主词开头，页面输出与文案一致（annual-report-2027 决策 4）', async () => {
     for (const locale of YEARLY_TOOL_LOCALES) {
       const copy = await loadYearlyToolCopy(locale)
       expect(copy).toBe(COPIES[locale])
-      expect(copy.seo.title.startsWith('2027') || copy.seo.title.startsWith('BaZi 2027')).toBe(true)
-      expect(copy.h1).toContain('2027')
+      const { lead, also } = YEARLY_TOOL_KEYWORDS[locale]
+      expect(copy.seo.title.startsWith(lead)).toBe(true)
+      for (const word of also) expect(copy.seo.title).toContain(word)
+      expect(copy.h1.startsWith(lead)).toBe(true)
+      expect(copy.seo.description.startsWith(lead)).toBe(true)
+      // 最终页面：head 的 title 与 description、渲染出的 H1
+      const head = yearlyToolHead({ locale, copy })
+      expect(head.meta[0]?.title?.startsWith(lead)).toBe(true)
+      expect(head.meta).toContainEqual(
+        expect.objectContaining({ name: 'description', content: copy.seo.description }),
+      )
+      runtime.locale = locale
+      birthTool.state = { status: 'idle' }
+      const html = render(<YearlyToolPage locale={locale} copy={copy} />)
+      const h1 = text(html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/)?.[1] ?? '').trim()
+      expect(h1).toBe(copy.h1)
     }
     expect(HANS.h1).toContain('丁未')
     expect(HANT.h1).toContain('丁未')
+    expect(JA.h1).toContain('丁未')
     expect(KO.h1).toContain('정미')
     expect(EN.h1).toContain('Fire Goat')
-    for (const field of [KO.seo.title, KO.h1, KO.crumb]) {
-      expect(field).toContain('2027 신년 사주')
-      expect(field).not.toMatch(/신년운세|띠별 운세/)
-    }
     expect(JSON.stringify(KO)).not.toContain('띠별 운세')
-    const head = yearlyToolHead({ locale: 'ko', copy: KO })
-    expect(head.meta[0]?.title).not.toContain('신년운세')
   })
 })
 
@@ -204,6 +226,100 @@ describe('个人 2027 流年工具：结果', () => {
     expect(plain).toContain('本命年支午与流年未既不同支也不相冲')
     expect(plain).toContain('流年天干丁火为喜用，地支未土为忌')
     expect(html).not.toContain('data-testid="yearly-approximate"')
+    // 紫微流年：丁年四化固定为太阴禄、天同权、天机科、巨门忌，落宫因人而异
+    expect(result.ziwei?.mutagens.map((item) => item.star)).toEqual([
+      'taiyin',
+      'tiantong',
+      'tianji',
+      'jumen',
+    ])
+    expect(html).toContain('id="ziwei-year"')
+    expect(html).not.toContain('yearly-ziwei-needs-hour')
+    const ziwei = text(html.slice(html.indexOf('id="ziwei-year"')))
+    expect(ziwei).toContain(m.bazi_ziwei_star_taiyin())
+    expect(ziwei).toContain(m.bazi_ziwei_mutagen_ji())
+  })
+
+  it('关键月预告：只给与本命关系最强的一个月（冲最重，同分取较早的月份）', () => {
+    runtime.locale = 'zh-Hant'
+    const input = birth({ hour: 10, minute: 30 })
+    const months = monthlyOutlook(computeChart(input, { referenceYear: 2026 }), 2027).months
+    const weight = { clash: 3, punish: 2, sixCombine: 2, triad: 1, stemCombine: 1 }
+    const score = (month: (typeof months)[number]) =>
+      natalRelations(month).reduce((sum, item) => sum + weight[item.type], 0)
+    const best = Math.max(...months.map(score))
+    const key = pickKeyMonth(months)
+    expect(best).toBeGreaterThan(0)
+    expect(key).toBe(months.find((month) => score(month) === best))
+    if (!key) throw new Error('缺少关键月')
+    // 只看本命四柱，不把与流年（annual）、大运的关系算进来
+    expect(natalRelations(key).map((item) => item.with)).not.toContain('decade')
+    expect(natalRelations(key).length).toBeLessThanOrEqual(key.relations.length)
+    expect(pickKeyMonth(months.map((month) => ({ ...month, relations: [] })))).toBeNull()
+
+    const result = compute(input)
+    const html = render(<YearlyResult result={result} locale="zh-Hant" copy={HANT} share={{}} />)
+    expect(html.match(/data-testid="yearly-key-month"/g)).toHaveLength(1)
+    const plain = text(html.slice(html.indexOf('id="key-month"')))
+    expect(plain).toContain(`${key.gregorianMonth}月`)
+  })
+
+  it('关键月落在次年 1 月（东京男 1990-08-01 10:30 的癸丑月）时写出完整年份', () => {
+    runtime.locale = 'ja'
+    const result = compute({
+      ...birth({ hour: 10, minute: 30 }),
+      month: 8,
+      day: 1,
+      location: { city: 'tokyo' },
+    })
+    const key = result.keyMonth
+    if (!key) throw new Error('缺少关键月')
+    expect([key.stem, key.branch, key.gregorianMonth]).toEqual(['gui', 'chou', 1])
+    const date = monthDate(key.startsAt, 'ja')
+    expect(date.startsWith('2028')).toBe(true)
+    const html = text(render(<YearlyResult result={result} locale="ja" copy={JA} share={{}} />))
+    expect(html).toContain(date)
+    // 流年内的月份不带年份
+    expect(monthDate('2027-03-05T20:00:00.000Z', 'ja').startsWith('2027')).toBe(false)
+  })
+
+  it('紫微大限缺失（东京男 1900-01-01 10:30）时省略大限一句，流年命宫、四化与八字结果照常', () => {
+    runtime.locale = 'ja'
+    const input: BirthInput = {
+      ...birth({ hour: 10, minute: 30 }),
+      year: 1900,
+      month: 1,
+      day: 1,
+      location: { city: 'tokyo' },
+    }
+    const result = compute(input)
+    const ziwei = result.ziwei
+    if (!ziwei) throw new Error('缺少紫微流年')
+    // 129 虚岁超出命盘十二个大限，引擎给不出大限宫位
+    expect(ziwei.decadePalace).toBeUndefined()
+    const html = render(<YearlyResult result={result} locale="ja" copy={JA} share={{}} />)
+    expect(html).toContain('id="ziwei-year"')
+    expect(html).toContain('id="ten-gods"')
+    const plain = text(html)
+    expect(plain).toContain(fill(JA.result.ziweiLead, { palace: m.bazi_ziwei_palace_siblings() }))
+    expect(plain).toContain(JA.result.ziweiTable)
+    expect(plain).not.toContain(JA.result.ziweiDecade.slice(0, 4))
+    expect(plain).toContain(m.bazi_ziwei_mutagen_ji())
+  })
+
+  it('紫微流年块：韩语用本页的宫名星名，其他语言用共用文案', () => {
+    runtime.locale = 'ko'
+    const result = compute(birth({ hour: 10, minute: 30 }))
+    const ziwei = result.ziwei
+    const terms = KO.ziweiTerms
+    if (!ziwei || !terms?.palaces || !terms.stars || !terms.mutagens)
+      throw new Error('缺少紫微流年')
+    const html = text(render(<YearlyResult result={result} locale="ko" copy={KO} share={{}} />))
+    expect(html).toContain(terms.palaces[ziwei.soulPalace])
+    for (const item of ziwei.mutagens) {
+      expect(html).toContain(terms.stars[item.star as 'jumen'])
+      expect(html).toContain(terms.mutagens[item.mutagen])
+    }
   })
 
   it('属牛者冲太岁、属羊者值太岁（与引擎的太岁判定一致）', () => {
@@ -231,6 +347,11 @@ describe('个人 2027 流年工具：结果', () => {
     expect(relations).not.toContain('시주')
     expect(relations).toContain('연주 庚(경)午(오) 육합')
     expect(relations).toContain('일주 庚(경)辰(진) 해당 관계 없음')
+    // spec「没有时辰」：不显示紫微流年块，提示填时辰可看
+    expect(result.ziwei).toBeNull()
+    expect(html).not.toContain('id="ziwei-year"')
+    expect(html).toContain('data-testid="yearly-ziwei-needs-hour"')
+    expect(text(html)).toContain(KO.result.ziweiNeedsHour)
   })
 
   it('详批入口在免费结果之后、说明长文之前；ko 接사주详批，其余接八字详批', () => {

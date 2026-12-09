@@ -4,8 +4,10 @@ import type {
   BaziChart,
   BirthInput,
   Branch,
+  MonthlyMonth,
   Stem,
 } from '@xuanxue/bazi'
+import type { Mutagen, PalaceKey, ZiweiYear } from '@xuanxue/bazi/ziwei'
 import { FactTable } from '@xuanxue/ui/project'
 import { m } from '../../../paraglide/messages.js'
 import { EastEnArticle, eastEnFaq } from '../../east-en/article.tsx'
@@ -24,7 +26,7 @@ import {
   ResultStatus,
   usePrefetch,
 } from '../../tools/bazi/common.tsx'
-import { loadBazi } from '../../tools/bazi/engine.ts'
+import { loadBazi, loadZiwei } from '../../tools/bazi/engine.ts'
 import {
   BRANCH_HANGUL,
   BRANCH_HANZI,
@@ -34,6 +36,7 @@ import {
 } from '../../tools/bazi/glyphs.ts'
 import { ELEMENT_LABEL, PILLAR_LABEL, TEN_GOD_LABEL } from '../../tools/bazi/labels.ts'
 import { useBirthTool } from '../../tools/bazi/use-birth-tool.ts'
+import { label, MUTAGEN_LABEL, PALACE_LABEL, STAR_LABEL } from '../../tools/bazi/ziwei-labels.ts'
 import { Breadcrumb } from '../../tools/breadcrumb.tsx'
 import { PillarsChart } from '../../tools/charts/pillars-chart.tsx'
 import { SubmitButton, ToolForm } from '../../tools/form.tsx'
@@ -44,20 +47,38 @@ import type { ToolLink } from '../../tools/tool-links.tsx'
 import { ToolPage } from '../../tools/tool-page.tsx'
 import { ZODIAC_HUB_PATHS, ZODIAC_HUB_TITLES } from '../zodiac/paths.ts'
 import { fill, type YearlyToolCopy } from './copy/types.ts'
+import { natalRelations, pickKeyMonth } from './key-month.ts'
 import { YEARLY_TOOL_YEAR, type YearlyToolLocale } from './paths.ts'
 
 export interface YearlyToolResult {
   readonly chart: BaziChart
   readonly outlook: AnnualOutlook
+  /** 紫微流年（annual-report-2027 决策 4）；没填时辰时为 null */
+  readonly ziwei: ZiweiYear | null
+  /** 关键月预告：与本命关系最强的流月；十二个月都与本命无关时为 null */
+  readonly keyMonth: MonthlyMonth | null
 }
 
-/** 先排盘，再用同一个引擎 chunk 算 2027 一年的流年数据（design 决策 6） */
+/**
+ * 先排盘，再用同一个引擎 chunk 算 2027 一年的流年数据（design 决策 6）。
+ * 填了时辰时另载紫微 chunk 算流年命宫与四化；没填时辰不加载 iztro。
+ */
 export async function computeYearly(input: BirthInput): Promise<YearlyToolResult> {
-  const [chart, engine] = await Promise.all([computeBaziChart(input), loadBazi()])
-  return { chart, outlook: engine.annualOutlook(chart, { startYear: YEARLY_TOOL_YEAR, years: 1 }) }
+  const [chart, engine, ziweiEngine] = await Promise.all([
+    computeBaziChart(input),
+    loadBazi(),
+    input.time === null ? null : loadZiwei(),
+  ])
+  const horoscope = ziweiEngine?.ziweiHoroscope(input, { startYear: YEARLY_TOOL_YEAR, years: 1 })
+  return {
+    chart,
+    outlook: engine.annualOutlook(chart, { startYear: YEARLY_TOOL_YEAR, years: 1 }),
+    ziwei: horoscope?.status === 'ok' ? (horoscope.years[0] ?? null) : null,
+    keyMonth: pickKeyMonth(engine.monthlyOutlook(chart, YEARLY_TOOL_YEAR).months),
+  }
 }
 
-/** 干支字形：中文与英文用汉字，韩语在汉字后附한글读音（与만세력一致） */
+/** 干支字形：中文、日语与英文用汉字，韩语在汉字后附한글读音（与만세력一致） */
 function stemGlyph(stem: Stem, locale: YearlyToolLocale) {
   return locale === 'ko' ? `${STEM_HANZI[stem]}(${STEM_HANGUL[stem]})` : STEM_HANZI[stem]
 }
@@ -70,8 +91,16 @@ function branchGlyph(branch: Branch, locale: YearlyToolLocale) {
 /** 命盘图的排列：英文页同八字计算器，按繁中排列、干支用汉字 */
 const chartLocale = (locale: YearlyToolLocale) => (locale === 'en' ? 'zh-Hant' : locale)
 
-/** 正文内链（2–5 条，锚文本取术语表登记的写法；en 用第二种写法使 top1 ≤70%）：八字主工具、十神、大运与生肖枢纽 */
+/**
+ * 正文内链（2–5 条，锚文本取术语表登记的写法；en 用第二种写法使 top1 ≤70%）：八字主工具、十神、大运与生肖枢纽。
+ * ja 没有概念页与生肖枢纽，接四柱推命与紫微斗数两个工具。
+ */
 function relatedLinks(locale: YearlyToolLocale): ToolLink[] {
+  if (locale === 'ja')
+    return [
+      ...link(localPageHref('bazi', 'ja'), m.bazi_link_home(), 'bazi'),
+      ...link(localPageHref('ziwei', 'ja'), m.bazi_link_ziwei(), 'ziwei'),
+    ]
   if (locale === 'en')
     return [
       ...link(localPageHref('bazi', 'en'), 'Four Pillars of Destiny calculator', 'bazi'),
@@ -91,7 +120,7 @@ function relatedLinks(locale: YearlyToolLocale): ToolLink[] {
 
 /**
  * 个人 2027 流年工具页（设计稿 content-growth-v2-tools/Liunian2027.dc.html）：
- * H1 + 导语 + 八字表单（含出生档案）→ 结果（四柱、流年干支、十神、合冲、太岁与喜忌）→ 详批 → 说明长文 → FAQ → 内链。
+ * H1 + 导语 + 八字表单（含出生档案）→ 结果（四柱、流年干支、十神、合冲、太岁与喜忌、紫微流年、关键月）→ 详批 → 说明长文 → FAQ → 内链。
  * 结果由引擎在浏览器计算，不改变地址；分享链接沿用 `#r=` 片段。
  */
 export function YearlyToolPage({
@@ -232,7 +261,7 @@ function relationRows(
       ? [
           describe(outlook.relations.filter((relation) => relation.with === 'decade')),
           ...(outlook.decadeStart ? [copy.result.decadeStart] : []),
-        ].join(locale === 'en' || locale === 'ko' ? '. ' : '；')
+        ].join(locale === 'en' || locale === 'ko' ? '. ' : locale === 'ja' ? '。' : '；')
       : copy.result.noDecade,
   })
   return rows
@@ -253,7 +282,8 @@ export function YearlyResult({
   const year = outlook.years[0]
   if (!year) return null
   const text = copy.result
-  const zh = locale === 'zh-Hans' || locale === 'zh-Hant'
+  // 中文与日语连写、用全角括号；韩、英文以空格分隔
+  const zh = locale === 'zh-Hans' || locale === 'zh-Hant' || locale === 'ja'
   const role = (value: 'favorable' | 'unfavorable') =>
     value === 'favorable' ? text.favorable : text.unfavorable
   const dm = stemGlyph(chart.dayMaster, locale)
@@ -284,7 +314,6 @@ export function YearlyResult({
         : text.taiSuiNone,
     { branch: branchGlyph(year.branch, locale), natal: branchGlyph(natalYear, locale) },
   )
-  // 中文直接连写「丁火」「未土」，韩、英文以空格分隔
   const gap = zh ? '' : ' '
   const favor = fill(text.favorText, {
     stemEl: `${stemGlyph(year.stem, locale)}${gap}${ELEMENT_LABEL[year.elements.stem]()}`,
@@ -404,7 +433,136 @@ export function YearlyResult({
           <p className="m-0 text-body text-ink-muted">{favor}</p>
         </ResultBlock>
       </div>
+      <ZiweiBlock ziwei={result.ziwei} locale={locale} copy={copy} />
+      {result.keyMonth && (
+        <KeyMonthBlock
+          month={result.keyMonth}
+          locale={locale}
+          copy={copy}
+          index={result.ziwei ? 8 : 7}
+        />
+      )}
       <ResultFooter share={share} engineVersion={chart.engineVersion} />
     </>
+  )
+}
+
+const MUTAGEN_ORDER: readonly Mutagen[] = ['lu', 'quan', 'ke', 'ji']
+
+/**
+ * 紫微流年块（annual-report-2027 决策 4、spec「没有时辰」）：流年命宫落入的本命宫位、所在大限，
+ * 以及丁年四化各星在本命盘的宫位。没填时辰不排紫微，只提示补时辰。
+ */
+function ZiweiBlock({
+  ziwei,
+  locale,
+  copy,
+}: {
+  ziwei: ZiweiYear | null
+  locale: YearlyToolLocale
+  copy: YearlyToolCopy
+}) {
+  const text = copy.result
+  if (!ziwei)
+    return (
+      <p
+        role="note"
+        data-testid="yearly-ziwei-needs-hour"
+        className="m-0 rounded-object bg-surface-2 px-6 py-4 text-body text-ink-muted"
+      >
+        {text.ziweiNeedsHour}
+      </p>
+    )
+  const terms = copy.ziweiTerms
+  const cjk = locale !== 'ko' && locale !== 'en'
+  const decadePalace = (ziwei.decadePalace as PalaceKey | undefined) ?? null
+  const palace = (key: ZiweiYear['soulPalace']) => terms?.palaces?.[key] ?? PALACE_LABEL[key]()
+  const star = (key: string) =>
+    terms?.stars?.[key as keyof NonNullable<typeof terms.stars>] ?? label(STAR_LABEL, key)
+  const mutagen = (key: Mutagen) => terms?.mutagens?.[key] ?? MUTAGEN_LABEL[key]()
+  const rows = MUTAGEN_ORDER.flatMap((key) => {
+    const item = ziwei.mutagens.find((entry) => entry.mutagen === key)
+    return item
+      ? [{ key, mutagen: mutagen(key), star: star(item.star), palace: palace(item.palace) }]
+      : []
+  })
+  return (
+    <ResultBlock
+      id="ziwei-year"
+      index={7}
+      title={text.ziweiTitle}
+      description={[
+        fill(text.ziweiLead, { palace: palace(ziwei.soulPalace) }),
+        // 年龄超出命盘大限范围时（如 1900 年生）引擎给不出大限宫位，省略这一句
+        ...(decadePalace ? [fill(text.ziweiDecade, { decade: palace(decadePalace) })] : []),
+        text.ziweiTable,
+      ].join(cjk ? '' : ' ')}
+    >
+      <FactTable
+        caption={text.ziweiTitle}
+        narrow
+        stack
+        rows={rows}
+        rowKey={(row) => row.key}
+        columns={[
+          { key: 'mutagen', header: text.ziweiCols[0], cell: (row) => row.mutagen, kind: 'key' },
+          { key: 'star', header: text.ziweiCols[1], cell: (row) => row.star, stacked: 'label' },
+          { key: 'palace', header: text.ziweiCols[2], cell: (row) => row.palace, stacked: 'label' },
+        ]}
+      />
+    </ResultBlock>
+  )
+}
+
+const MONTH_TIME_ZONE = 'Asia/Shanghai'
+
+/**
+ * 节的时刻按北京时间取公历日期（与流月的 gregorianMonth 同一口径），按页面语言写出「3月6日」「March 6」。
+ * 流年最后一个月（丑月）在次年 1 月交节，落在次年时写出完整年份，免得读成 2027 年 1 月。
+ */
+export function monthDate(startsAt: string, locale: YearlyToolLocale) {
+  const date = new Date(startsAt)
+  const year = Number(
+    new Intl.DateTimeFormat('en', { year: 'numeric', timeZone: MONTH_TIME_ZONE }).format(date),
+  )
+  return new Intl.DateTimeFormat(locale, {
+    ...(year !== YEARLY_TOOL_YEAR && { year: 'numeric' }),
+    month: 'long',
+    day: 'numeric',
+    timeZone: MONTH_TIME_ZONE,
+  }).format(date)
+}
+
+/** 关键月预告：只给一个月的起始日期、干支和与本命各柱的关系，其余月份不在免费区展开 */
+function KeyMonthBlock({
+  month,
+  locale,
+  copy,
+  index,
+}: {
+  month: MonthlyMonth
+  locale: YearlyToolLocale
+  copy: YearlyToolCopy
+  index: number
+}) {
+  const text = copy.result
+  const relations = natalRelations(month)
+    .map((relation) =>
+      fill(text.keyMonthRelation, {
+        pillar: PILLAR_LABEL[relation.with](),
+        type: text.relTypes[relation.type],
+      }),
+    )
+    .join(text.relSeparator)
+  return (
+    <ResultBlock id="key-month" index={index} title={text.keyMonthTitle}>
+      <p className="m-0 text-body text-ink-muted" data-testid="yearly-key-month">
+        {fill(text.keyMonthText, {
+          date: monthDate(month.startsAt, locale),
+          gz: `${stemGlyph(month.stem, locale)}${branchGlyph(month.branch, locale)}`,
+          relations,
+        })}
+      </p>
+    </ResultBlock>
   )
 }

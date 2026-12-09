@@ -5,6 +5,7 @@ import { ToolFaq } from '../../tools/faq.tsx'
 import { toolHref } from '../../tools/tool-href.ts'
 import { AlmanacDisclaimer, AlmanacHeader, AlmanacProse, Mark, Tile } from '../almanac/parts.tsx'
 import { ALMANAC_TOOL_PATHS } from '../almanac/paths.ts'
+import { YEARLY_TOOL_PATHS, YEARLY_TOOL_YEAR } from '../yearly-tool/paths.ts'
 import { TAI_SUI_COPY as copy } from './copy.ts'
 import type { TaiSuiRow, TaiSuiYearPageData } from './page.functions.ts'
 import { TAI_SUI_YEAR_LOCALE } from './paths.ts'
@@ -117,6 +118,18 @@ export function TaiSuiYearPage({ page }: { page: TaiSuiYearPageData }) {
 
         <article className="flex max-w-180 flex-col gap-5">
           <AlmanacProse html={page.html} />
+          {/* 正文末尾导流到同年的个人流年页（生肖只按出生年分，整张命盘要排盘才看得到） */}
+          {page.year === YEARLY_TOOL_YEAR && (
+            <p className="m-0 text-body text-ink-muted" data-testid="tai-sui-yearly-lead">
+              {copy.yearlyLead(ganzhi)}{' '}
+              <a
+                href={href(YEARLY_TOOL_PATHS[TAI_SUI_YEAR_LOCALE])}
+                className="text-brand-ink underline underline-offset-4 hover:decoration-2"
+              >
+                {copy.yearlyLink(page.year)}
+              </a>
+            </p>
+          )}
           <AlmanacDisclaimer text={copy.disclaimer} />
         </article>
 

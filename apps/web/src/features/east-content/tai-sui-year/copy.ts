@@ -105,4 +105,8 @@ export const TAI_SUI_COPY = {
   yearsJoin: '、',
   faqTitle: '問與答',
   disclaimer: '依傳統曆法推算，僅供參考與潛意識探索，不預測未來。身體不適請洽詢醫師。',
+  /** 正文末尾导流到个人流年页（annual-report-2027 tasks 3.4）；锚文本含流年页主词「2027運勢」 */
+  yearlyLead: (ganzhi: string) =>
+    `太歲表只按出生年分，同屬一個生肖的人，月、日、時三柱和大運各不相同。想用自己整張八字和紫微命盤對照${ganzhi}年，可以免費排盤：`,
+  yearlyLink: (year: number) => `${year}運勢與流年排盤 →`,
 } as const

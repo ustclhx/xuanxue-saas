@@ -203,9 +203,12 @@ describe('落地页数据', () => {
       'yearly-tool',
       'yearly-2027',
     ])
-    // 日语既没有 2027 内容也没有每日页：不出季节位，主卡占满整行
+    // 日语有常青的个人流年页（annual-report-2027 决策 4），没有生肖年度页：季节位只链个人流年
     language.locale = 'ja'
-    expect(hubFeatured('east', 'ja', TOOL_ROUTES, '2026-12-10').season).toBeNull()
+    expect(ids(hubFeatured('east', 'ja', TOOL_ROUTES, '2026-12-10')).season).toEqual([
+      'year',
+      'yearly-tool',
+    ])
     // 东方站英文：第 11 组补上 `/chinese-zodiac-2027`，季节位与简中相同（生肖枢纽加个人流年）
     language.locale = 'en'
     expect(ids(hubFeatured('east', 'en', TOOL_ROUTES, '2026-12-10')).season).toEqual([

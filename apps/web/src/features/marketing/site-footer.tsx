@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { siteBrandName } from '@xuanxue/config'
+import { type SiteId, siteBrandName } from '@xuanxue/config'
 import { cn } from '@xuanxue/ui'
 import { PageWidth } from '@xuanxue/ui/project'
 import { m } from '../../paraglide/messages.js'
@@ -10,6 +10,8 @@ import { useSiteId } from '../site/context.tsx'
 import { EAST_ENGLISH_LOCALE, siteNavLocale } from '../site/site.ts'
 import { LanguageSetting, ThemeSetting } from '../theme/site-settings.tsx'
 import { BUILD_DATE } from '../tools/build-date.ts'
+import { TOOL_ROUTES, type ToolRoute } from '../tools/registry.ts'
+import { toolHref } from '../tools/tool-href.ts'
 import { blogHasPosts, site, useBlogLocales } from './site.ts'
 import { SiteLink } from './site-link.tsx'
 
@@ -17,12 +19,90 @@ import { SiteLink } from './site-link.tsx'
 const BUILD_YEAR = BUILD_DATE.slice(0, 4)
 
 const footerLink =
-  'inline-flex min-h-11 items-center text-body text-ink-muted no-underline hover:text-ink'
+  'inline-flex min-h-11 items-center py-2 text-body text-ink-muted no-underline hover:text-ink'
+
+/**
+ * 页脚两栏工具（openspec annual-report-2027 决策 6，增长官提案第二节第 3 条）：只放本站一级工具与年度页，
+ * 按工具注册表的 id 与站点取路径和导航名；当前语言没有的条目跳过（如韩语没有紫微、繁中没有生肖配对）。
+ * 不跨站、不放子页（月份、单个生肖等）。西方站「2027 年运报告」在第二批年度报告页上线时加入第一栏。
+ */
+export const FOOTER_TOOL_GROUPS = {
+  east: [
+    {
+      label: 'chart',
+      ids: [
+        'bazi',
+        'yearly-tool',
+        'ziwei',
+        'saju-gunghap',
+        'yearly-2027',
+        'tojeong',
+        'tai-sui-2027',
+      ],
+    },
+    { label: 'more', ids: ['zodiac-pair', 'tarot-three-card', 'zodiac', 'tools-hub'] },
+  ],
+  west: [
+    {
+      label: 'tarot',
+      ids: [
+        'tarot-three-card',
+        'tarot-daily',
+        'tarot-yes-or-no',
+        'life-path',
+        'personal-year',
+        'angel-numbers',
+        'numerology-calculator',
+      ],
+    },
+    {
+      label: 'astrology',
+      ids: [
+        'birth-chart',
+        'rising-sign-calculator',
+        'western-zodiac-compatibility',
+        'moon-phase-today',
+        'retrograde-calendar',
+        'tools-hub',
+      ],
+    },
+  ],
+} as const satisfies Record<SiteId, readonly { label: string; ids: readonly string[] }[]>
+
+type FooterGroupLabel = (typeof FOOTER_TOOL_GROUPS)[SiteId][number]['label']
+
+const groupTitle: Record<FooterGroupLabel, () => string> = {
+  chart: () => m.footer_group_chart(),
+  more: () => m.footer_group_more(),
+  tarot: () => m.footer_group_tarot(),
+  astrology: () => m.footer_group_astrology(),
+}
+
+/** 某站某语言的页脚工具分组：每项为注册表中本站、本语言有路径与导航名的工具；分组为空时不出现 */
+export function footerToolGroups(
+  site: SiteId,
+  locale: string,
+  routes: readonly ToolRoute[] = TOOL_ROUTES,
+): { label: FooterGroupLabel; tools: { id: string; path: string; title: string }[] }[] {
+  return FOOTER_TOOL_GROUPS[site].flatMap(({ label, ids }) => {
+    const tools = ids.flatMap((id) => {
+      const route = routes.find((item) => item.id === id && item.site === site)
+      const path = route?.paths[locale]
+      const title = route?.titles[locale]
+      return path && title ? [{ id, path, title }] : []
+    })
+    return tools.length > 0 ? [{ label, tools }] : []
+  })
+}
+
+const groupHeading = 'm-0 pb-1 text-caption text-ink-subtle'
 
 /**
  * 页脚（openspec refresh-visual-system-warm design.md D7、D9，设计稿 warm-refresh/Components*.dc.html）：
- * 顶部一条细线；品牌与一句标语、一组链接（常见问题、博客、指南、文档与法律页）；设置行（主题、语言）；
- * 合规声明为 caption 小字；版权。定价与工具的入口在页头，页脚不重复。
+ * 顶部一条细线；品牌与一句标语；分类链接：两栏本站核心工具（FOOTER_TOOL_GROUPS）加一栏站点与法律
+ * （定价、常见问题、博客、指南、文档与法律页，openspec annual-report-2027 决策 6）；设置行（主题、语言）；
+ * 合规声明为 caption 小字；版权。分组标题为 caption 小字，手机上两栏工具并排、站点与法律在下一行。
+ * 页脚链接（含设置行的语言链接）每站约 20 个，链接图检查的上限 footerLinksMax 在 template.config.ts 设为 25。
  * floatingEntry：右下角有悬浮 AI 入口时页脚底部多留空白（模板 0.3.0），本项目目前未开启该入口。
  * 手机端无论有无 Ask AI 都留 80px：页面还可能有其他右下悬浮按钮（如 SubjectChat 触发器），
  * 不能遮挡设置行与版权（模板 0.5.1 UI-03）。
@@ -45,6 +125,8 @@ export function SiteFooter({
   const eastEnglish = siteId === 'east' && navLocale === EAST_ENGLISH_LOCALE
   const blogLocales = useBlogLocales()
   const blog = !eastEnglish && blogHasPosts(blogLocales, navLocale)
+  const pricing = templateConfig.billing.enabled
+  const toolGroups = footerToolGroups(siteId, navLocale)
   const link = (path: Parameters<typeof SiteLink>[0]['path'], label: string) => (
     <SiteLink path={path} locale={locale} navLocale={navLocale} className={footerLink}>
       {label}
@@ -70,20 +152,43 @@ export function SiteFooter({
           </div>
           <nav
             aria-label={m.site_footer_nav()}
-            className="grid grid-cols-2 content-start gap-x-4 md:grid-cols-4 md:gap-x-10"
+            className="grid grid-cols-2 content-start gap-x-4 gap-y-6 md:grid-cols-3 md:gap-x-10"
           >
-            {link('/faq', m.marketing_nav_faq())}
-            {blog && link('/blog', m.marketing_nav_blog())}
-            {site.guides && !eastEnglish && (
-              <Link to="/guides" className={footerLink}>
-                {m.marketing_nav_guides()}
-              </Link>
-            )}
-            {site.docs && !eastEnglish && link('/docs', m.marketing_nav_docs())}
-            {link('/privacy', m.marketing_footer_privacy())}
-            {link('/terms', m.marketing_footer_terms())}
-            {link('/refund', m.marketing_footer_refund())}
-            {link('/disclaimer', m.marketing_footer_disclaimer())}
+            {toolGroups.map((group) => (
+              <div key={group.label}>
+                <p className={groupHeading}>{groupTitle[group.label]()}</p>
+                <ul className="m-0 flex list-none flex-col p-0">
+                  {group.tools.map((tool) => (
+                    <li key={tool.id}>
+                      <a href={toolHref(tool.path, navLocale)} className={footerLink}>
+                        {tool.title}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+            {/* 手机上站点与法律在第二行占满两栏，长名称（如西语法律页）不必折行 */}
+            <div className="col-span-2 md:col-span-1">
+              <p className={groupHeading}>{m.footer_group_site()}</p>
+              <ul className="m-0 flex list-none flex-col p-0">
+                {pricing && <li>{link('/pricing', m.marketing_nav_pricing())}</li>}
+                <li>{link('/faq', m.marketing_nav_faq())}</li>
+                {blog && <li>{link('/blog', m.marketing_nav_blog())}</li>}
+                {site.guides && !eastEnglish && (
+                  <li>
+                    <Link to="/guides" className={footerLink}>
+                      {m.marketing_nav_guides()}
+                    </Link>
+                  </li>
+                )}
+                {site.docs && !eastEnglish && <li>{link('/docs', m.marketing_nav_docs())}</li>}
+                <li>{link('/privacy', m.marketing_footer_privacy())}</li>
+                <li>{link('/terms', m.marketing_footer_terms())}</li>
+                <li>{link('/refund', m.marketing_footer_refund())}</li>
+                <li>{link('/disclaimer', m.marketing_footer_disclaimer())}</li>
+              </ul>
+            </div>
           </nav>
         </div>
         <div className="flex flex-wrap items-center gap-x-8 gap-y-2 print:hidden">

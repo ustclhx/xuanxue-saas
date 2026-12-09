@@ -9,5 +9,10 @@
   "site_nav_tools_menu": "도구",
   "site_nav_calendar_group": "역법과 띠",
   "site_nav_menu": "메뉴",
-  "site_footer_nav": "바닥글"
+  "site_footer_nav": "바닥글",
+  "footer_group_chart": "사주와 신년운세",
+  "footer_group_more": "다른 도구",
+  "footer_group_tarot": "타로와 수비학",
+  "footer_group_astrology": "점성술과 달 위상",
+  "footer_group_site": "사이트 안내"
 }
