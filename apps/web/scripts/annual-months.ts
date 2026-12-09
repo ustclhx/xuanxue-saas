@@ -1,4 +1,5 @@
 import { yearFortune, yearMonths, yearStartsAt } from '@xuanxue/bazi'
+import { BRANCH_HANZI, STEM_HANZI } from '../src/features/tools/bazi/glyphs.ts'
 import { contentYear } from '../src/features/tools/build-date.ts'
 
 const BEIJING_OFFSET_MS = 8 * 3600_000
@@ -24,4 +25,13 @@ export function resolveAnnualMonths(buildDate: string) {
       gregorianMonth,
     })),
   }
+}
+
+/**
+ * 目标年份的年干支字形（「丁未」），由 vite.config.ts 单独注入（`__ANNUAL_YEAR_MARK__`，featured.ts 读取）：
+ * 季节位与色带的大字用它；featured.ts 进全站页头，只带这两个字。
+ */
+export function resolveAnnualYearMark(buildDate: string) {
+  const { year, pillar } = resolveAnnualMonths(buildDate)
+  return { year, mark: `${STEM_HANZI[pillar.stem]}${BRANCH_HANZI[pillar.branch]}` }
 }

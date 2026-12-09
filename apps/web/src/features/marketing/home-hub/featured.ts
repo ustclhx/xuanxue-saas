@@ -1,9 +1,7 @@
 import type { SiteId } from '@xuanxue/config'
-import { BRANCH_HANZI, STEM_HANZI } from '../../tools/bazi/glyphs.ts'
 import { BUILD_DATE } from '../../tools/build-date.ts'
 import { type DirectoryEntry, siteTools } from '../../tools/directory.ts'
 import { TOOL_ROUTES, type ToolRoute } from '../../tools/registry.ts'
-import { annualCalendar } from './annual-months.ts'
 
 // 首页精选的配置与选择（openspec content-growth-v2-tools 决策 5，specs/tool-directory「首页精选由主卡、副卡与季节位组成」；
 // 设计稿 docs/design/prototypes/content-growth-v2-tools/Main.dc.html、HomeWest.dc.html、HomeEastKo.dc.html、Nav.dc.html）。
@@ -105,10 +103,14 @@ function yearWindow(year: number) {
  */
 const SEASON_YEARS: readonly number[] = [2027]
 
-/** 某年干支的字形（「丁未」）：取构建时注入的排盘数据，没有该年数据时为 undefined */
+/**
+ * 某年干支的字形（「丁未」）：构建时由排盘引擎算好注入的常量（scripts/annual-months.ts 的 resolveAnnualYearMark），
+ * 没有该年数据时为 undefined。本文件进全站页头，所以单独注入这两个字，不引用字形表与色带的整份历法数据。
+ */
 function yearMark(year: number): string | undefined {
-  const pillar = annualCalendar(year)?.pillar
-  return pillar && `${STEM_HANZI[pillar.stem]}${BRANCH_HANZI[pillar.branch]}`
+  return typeof __ANNUAL_YEAR_MARK__ !== 'undefined' && __ANNUAL_YEAR_MARK__.year === year
+    ? __ANNUAL_YEAR_MARK__.mark
+    : undefined
 }
 
 /**

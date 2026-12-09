@@ -18,3 +18,5 @@ declare const __ANNUAL_MONTHS__:
       }[]
     }
   | undefined
+/** 目标年份的年干支字形（「丁未」），由 vite.config.ts 用排盘引擎算出注入；单元测试与 Node 脚本中未定义 */
+declare const __ANNUAL_YEAR_MARK__: { readonly year: number; readonly mark: string } | undefined
