@@ -170,6 +170,8 @@ const legalPages = defineCollection({
   include: ['east/*/*.mdx', 'west/*/*.mdx'],
   schema: z.object({
     title: z.string(),
+    /** 搜索结果标题与 H1 需要不同时填写（如简繁两页 H1 相同、标题须区分）；未填时用 title */
+    seoTitle: z.string().min(1).optional(),
     description: z.string(),
     updatedAt: isoDate,
     ...linking,

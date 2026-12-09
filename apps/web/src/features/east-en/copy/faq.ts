@@ -3,7 +3,7 @@ import type { FaqPageCopy } from './types.ts'
 // 东方站英文 FAQ 页：按事实单直接用英文写作（openspec add-locales-eu-ja 5b）。积分、隐私与账号组的事实
 // 与两站共用的定价规则一致（退款 30 天、积分包 365 天、每日积分 5 个 / 每月 10 天 / 7 天有效），文字为本站自己的写法。
 export const FAQ_PAGE: FaqPageCopy = {
-  h1: 'Frequently asked questions',
+  h1: 'FAQ: BaZi, Zi Wei, Credits and Privacy',
   intro:
     'How the charts and tarot tools on Ganjiday are calculated, what they can and cannot tell you, and how credits, privacy and your account work.',
   methodsTitle: 'Charts, tarot and accuracy',
