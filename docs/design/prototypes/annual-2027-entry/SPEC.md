@@ -28,7 +28,7 @@
 
 | 部分 | 取值 |
 |---|---|
-| 容器 | 在 `PageWidth` 内；`bg-inverse text-on-inverse rounded-object`；内边距手机 `p-6`、≥640 `p-8`；≥1024 两栏 `grid-cols-12`，文字 7 份、图形 5 份（日语两栏各 6 份：系统日文字体数字偏宽，5 份时两位数月份贴在一起），栏距 `gap-12`；以下单栏，`gap-6`，文字在上图形在下 |
+| 容器 | 在 `PageWidth` 内；`bg-inverse text-on-inverse rounded-object`；内边距手机 `p-6`、≥640 `p-8`；≥1024 两栏 `grid-cols-12`，文字 7 份、图形 5 份（只限日语：两栏 6:6，为月份标签留间隔——系统日文字体数字偏宽，5 份时两位数月份贴在一起；设计师 2026-12-09 确认），栏距 `gap-12`；以下单栏，`gap-6`，文字在上图形在下 |
 | 区块 | `<section id="annual" aria-labelledby>`，标题是 `h2`；`scroll-mt-6` |
 | 小标行 | `ToolLabel kind="new"` 写年份 + 一句 `text-caption`（不透明度 72%）；间距 `gap-2` |
 | 标题 | `font-heading text-title`（东 24/32、≥640 28/38；西 26/34、≥640 32/40），`text-balance` |

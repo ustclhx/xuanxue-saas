@@ -9,6 +9,7 @@ import {
   ToolLabel,
 } from '@xuanxue/ui/project'
 import type { ComponentProps, ReactNode } from 'react'
+import { getLocale } from '../../../paraglide/runtime.js'
 import type { HubFeatured } from './featured-data.ts'
 import { TodayLines } from './today-strip.tsx'
 
@@ -30,20 +31,24 @@ export function FeaturedSection({
   featured: HubFeatured
   site: SiteId
   title: string
-  intro: ReactNode
+  intro: string
   mainVisual?: ReactNode
 }) {
   const { main, season, secondary, pinned, hub } = featured
   if (!main) return null
+  // 韩文按词断行：副标题与各卡的说明文字在手机宽度下不在「있습니다」「입춘」这类词中间换行；其他语言原样输出
+  const ko = getLocale() === 'ko'
+  const keep = (copy: string | undefined): ReactNode =>
+    ko && copy ? <span className="break-keep">{copy}</span> : copy
   return (
-    <Section id="tools" data-landing-block="tools" title={title} intro={intro}>
+    <Section id="tools" data-landing-block="tools" title={title} intro={keep(intro)}>
       <FeaturedTools
         count={secondary.length}
         main={
           <FeaturedMain
             href={main.href}
             title={main.title}
-            summary={main.summary}
+            summary={keep(main.summary)}
             action={main.action}
             visual={mainVisual}
             label={main.label && <ToolLabel kind="free">{main.label}</ToolLabel>}
@@ -58,7 +63,7 @@ export function FeaturedSection({
               mark={season.mark}
               lead={season.kind === 'daily' && <TodayLines site={site} className="flex flex-col" />}
               title={season.title}
-              summary={season.summary}
+              summary={keep(season.summary)}
             >
               <FeaturedSeasonLink
                 variant="button"
@@ -83,7 +88,7 @@ export function FeaturedSection({
             href={tool.href}
             title={tool.title}
             glyph={tool.glyph}
-            summary={tool.summary}
+            summary={keep(tool.summary)}
             badge={tool.badge && <ToolLabel kind="new">{tool.badge}</ToolLabel>}
             labels={tool.label && <ToolLabel kind="free">{tool.label}</ToolLabel>}
             linkProps={{ 'data-tool': tool.id } as ComponentProps<'a'>}

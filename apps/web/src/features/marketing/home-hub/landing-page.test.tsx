@@ -986,7 +986,7 @@ describe('年度色带', () => {
 })
 
 describe('韩文按词断行（设计师 2026-12-09 验收）', () => {
-  it('首屏大标题与工具区副标题只在韩语加 break-keep', () => {
+  it('首屏大标题、工具区副标题与各卡说明只在韩语加 break-keep', () => {
     for (const locale of ['ko', 'ja', 'zh-Hant', 'en']) {
       const html = render('east', locale)
       const h1 = html.match(/<h1 [^>]*>/)?.[0] ?? ''
@@ -994,6 +994,13 @@ describe('韩文按词断行（设计师 2026-12-09 验收）', () => {
       expect(h1.includes('break-keep'), locale).toBe(locale === 'ko')
       expect(intro.includes('break-keep'), locale).toBe(locale === 'ko')
       expect(text(intro), locale).toContain(m.home_hub_tools_intro())
+      // 主卡、季节位、副卡的说明各一处，加上副标题
+      const tools = html.match(/<section id="tools"[\s\S]*?<\/section>/)?.[0] ?? ''
+      const kept = tools.match(/<p [^>]*><span class="break-keep">/g)?.length ?? 0
+      const cards = tools.match(/data-tool=/g)?.length ?? 0
+      if (locale === 'ko') expect(kept, locale).toBeGreaterThanOrEqual(4)
+      else expect(kept, locale).toBe(0)
+      expect(cards, locale).toBeGreaterThan(0)
     }
   })
 })
