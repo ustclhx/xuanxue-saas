@@ -64,8 +64,10 @@
 | 韩 | 정미년 · 2월 4일 입춘부터 | 2027 신년운세 리포트 | 사주와 자미두수로 읽는 2027년. | 내 2027 신년운세 보기 | 2027 토정비결、2027년 띠별 운세 | 신년운세 리포트 ↓ |
 | 日 | 丁未年 · 2月4日の立春から | 2027年の運勢レポート | 四柱推命と紫微斗数で読む2027年。 | 2027年の運勢を無料で見る | 2027年 干支の運勢 | 運勢レポート ↓ |
 | 英（东） | Year of the Fire Goat · from Feb 4 | Your 2027 Chinese Horoscope | BaZi and Zi Wei charts for your year ahead. | See my 2027 horoscope | 2027 Chinese Zodiac | （不加） |
-| 英（西） | Personal year and birth chart | Your 2027 Yearly Forecast | Your personal year and transits, month by month. | See my 2027 forecast | 无 | Yearly Forecast ↓ |
-| 西语 | Año personal y carta natal | Tu pronóstico anual 2027 | Tu año personal y tus tránsitos, mes a mes. | Ver mi pronóstico 2027 | 无 | Pronóstico anual ↓ |
+| 英（西） | Personal year and birth chart | Your 2027 Yearly Forecast | Your personal year number, and the planets crossing your birth chart. | See 2027 astrology predictions | 无 | Yearly Forecast ↓ |
+| 西语 | Año personal y carta natal | Tu pronóstico anual 2027 | Tu año personal y los planetas que recorren tu carta natal. | Ver mi horóscopo 2027 | 无 | Pronóstico anual ↓ |
+
+西方站两行在第二批点亮时改过（2026-12-09）：说明句去掉「month by month」「mes a mes」（与东方站同一要求，逐月内容在付费报告里）；按钮含年度报告页主词「2027 astrology predictions」「horóscopo 2027」。
 
 换行：
 

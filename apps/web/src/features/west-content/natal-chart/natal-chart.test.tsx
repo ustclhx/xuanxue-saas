@@ -258,6 +258,10 @@ describe('地址、注册表与页面', () => {
       expect(html).not.toMatch(/\bAI\b/)
     }
     expect(chartHtml).toContain('Placidus')
+    // 正文末尾导流到年度报告页（annual-report-2027 7.4）：只在出生星盘页
+    expect(chartHtml).toContain('data-yearly-lead="birth-chart"')
+    expect(chartHtml.match(/href="\/yearly-forecast"/g)).toHaveLength(1)
+    expect(risingHtml).not.toContain('data-yearly-lead')
     expect(chartHtml).not.toContain('reading-coming-soon')
     // B5：使用者 2026-11-24 审阅样例后开放购买；解锁卡在出结果后挂载（服务端渲染无卡片）
     expect(NATAL_READING_LOCALES).toContain('en')

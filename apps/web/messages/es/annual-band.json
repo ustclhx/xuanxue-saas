@@ -2,8 +2,8 @@
   "$schema": "https://inlang.com/schema/inlang-message-format",
   "annual_band_west_eyebrow": "Año personal y carta natal",
   "annual_band_west_title": "Tu pronóstico anual {year}",
-  "annual_band_west_summary": "Tu año personal y tus tránsitos, mes a mes.",
-  "annual_band_west_cta": "Ver mi pronóstico {year}",
+  "annual_band_west_summary": "Tu año personal y los planetas que recorren tu carta natal.",
+  "annual_band_west_cta": "Ver mi horóscopo {year}",
   "annual_band_west_jump": "Pronóstico anual",
   "annual_band_months": "ene,feb,mar,abr,may,jun,jul,ago,sep,oct,nov,dic"
 }

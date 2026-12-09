@@ -172,6 +172,15 @@ export function yearTransits(chart: { houses: { cusps: readonly number[] } } | n
 - 解锁卡示例段落按报告年复算生成（`annualWestSample`，首次读取时计算并缓存），换报告年不用改文案。
 - 免费区（另一任务的页面）直接调用 `annualWestYear(birth, yearTransits(chart | null, ANNUAL_REPORT_YEAR))`（`annual-west-data.ts`，不含提示词），
   与服务端复算同一函数；只有生日时不显示行运块。
+### 7.4 色带、页脚与导流
+
+- `ANNUAL_REPORT_LOCALES.west = ['en', 'es']`，`FEATURED.west.annual` 登记 2027 的报告页 `yearly-forecast`，没有文字链接，`seasonYields: false`（季节位仍是月相）。
+- 西方站季节位不让位，页头下拉也照旧（NavWestB 的五项）：`featuredNavTools` 只在季节位让位时把年度报告页补进下拉，西方站的年度报告页从色带、页脚与「全部工具」进入。
+- 色带说明句不写逐月（与东方站 4.3 相同），按钮含报告页主词；单测对两站各语言的说明句做机械检查。
+- 页脚第一栏在 personal year 之后加 `yearly-forecast`（en 22 条、es 以实际页面为准，均不超过 25）。
+- 导流：`west-content/yearly-forecast/lead.tsx` 的 `YearlyForecastLead`，放在 personal year 计算器与 1–9 年份数页（en、es）、出生星盘、逆行日历、12 个星座档案页（en）的正文末尾，
+  一段承接加一个正文链接，锚文本为报告页主词（与页脚同一写法，全站同一目标不超过两种表述）；不改这些页的标题、地址与正文结构。
+
 - 评测套件 `evals/readings-annual-west`（另逐项核对逐月章开头的每个水逆窗口：起止、星座与宫位）：样本为 1990-05-15 10:30 里斯本的 en、es，及同一生日只给日期的 en、es。示例报告流程同决策 3。
 - 页面 `/yearly-forecast`、`/es/pronostico-anual` 进西方站工具注册表（任务 7.3）。
 

@@ -16,6 +16,7 @@ import { BUILD_DATE } from '../../tools/build-date.ts'
 import { ToolFaq } from '../../tools/faq.tsx'
 import { toolHref } from '../../tools/tool-href.ts'
 import { isValidTimeZone, longDate, UTC, zonedDateKey } from '../moon/model.ts'
+import { YearlyForecastLead } from '../yearly-forecast/lead.tsx'
 import { RETRO_COPY as copy } from './copy.ts'
 import {
   activePeriods,
@@ -135,6 +136,7 @@ export function RetrogradePage({ payload }: { payload: RetroPayload }) {
           {payload.sections.map((section) => (
             <ProseSection key={section.title} title={section.title} html={section.html} />
           ))}
+          <YearlyForecastLead from="retrograde-calendar" locale={RETROGRADE_LOCALE} />
         </article>
         <ToolFaq
           title={copy.faqTitle}

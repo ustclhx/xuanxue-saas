@@ -9,8 +9,8 @@
   "annual_band_east_jump": "Horoscope report",
   "annual_band_west_eyebrow": "Personal year and birth chart",
   "annual_band_west_title": "Your {year} Yearly Forecast",
-  "annual_band_west_summary": "Your personal year and transits, month by month.",
-  "annual_band_west_cta": "See my {year} forecast",
+  "annual_band_west_summary": "Your personal year number, and the planets crossing your birth chart.",
+  "annual_band_west_cta": "See {year} astrology predictions",
   "annual_band_west_jump": "Yearly Forecast",
   "annual_band_months": "Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec"
 }

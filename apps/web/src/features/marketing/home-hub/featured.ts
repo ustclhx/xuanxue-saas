@@ -56,7 +56,10 @@ export interface AnnualConfig {
   /** 色带里的文字链接（最多 ANNUAL_LINK_LIMIT 个），按年份生成；当前语言没有页面的跳过 */
   readonly links: (year: number) => readonly string[]
   readonly linksByLocale?: Readonly<Partial<Record<string, (year: number) => readonly string[]>>>
-  /** 色带出现期间季节位换回每日入口；false 时季节位照旧（西方站月相） */
+  /**
+   * 色带出现期间季节位换回每日入口；false 时季节位照旧（西方站月相）。
+   * 季节位照旧时页头下拉也照旧，年度报告页不进下拉（featuredNavTools）
+   */
   readonly seasonYields: boolean
 }
 
@@ -65,11 +68,11 @@ export const ANNUAL_LINK_LIMIT = 2
 
 /**
  * 已有年度报告页的语言（annual-report-2027 决策 5）：色带与首屏跳转只在季节窗口内、且当前语言在列表里时渲染。
- * 东方站五种语言的流年页都已上线（日语为 `/ja/年間運勢`）；西方站第二批年度报告页上线时加 `en`、`es`。
+ * 东方站五种语言的流年页都已上线（日语为 `/ja/年間運勢`）；西方站为 `/yearly-forecast`（en）与 `/es/pronostico-anual`（es）。
  */
 export const ANNUAL_REPORT_LOCALES: Readonly<Record<SiteId, readonly string[]>> = {
   east: ['zh-Hant', 'zh-Hans', 'ko', 'ja', 'en'],
-  west: [],
+  west: ['en', 'es'],
 }
 
 /** 季节位链接上限：1 个按钮 + 最多 2 个文字链接 */
@@ -160,6 +163,12 @@ export const FEATURED: Readonly<Record<SiteId, FeaturedConfig>> = {
     offSeason: ['daily-numerology'],
     // personal year 计算器全年在首页有一个固定入口（英、西语都有该页）
     pinned: ['personal-year'],
+    annual: {
+      // 年度报告页（west-content/yearly-forecast/paths.ts）；色带没有文字链接，季节位仍是月相（SPEC §1、§5）
+      reports: { 2027: 'yearly-forecast' },
+      links: () => [],
+      seasonYields: false,
+    },
   },
 }
 
@@ -256,7 +265,8 @@ export function selectFeatured(
 
 /**
  * 页头工具下拉里的精选工具（Nav.dc.html、NavWestB.dc.html）：主卡、季节位的年度内容、副卡，最多 5 项。
- * 首页出现年度色带时，季节位让出的那一行由色带的年度报告页补上（下拉里仍是「2027 流年」）。
+ * 首页出现年度色带且季节位让位时（东方站），让出的那一行由色带的年度报告页补上（下拉里仍是「2027 流年」）；
+ * 西方站季节位不让位，下拉照旧（NavWestB 的五项），年度报告页从色带、页脚与「全部工具」进入。
  * 季节位只取按钮那一项（画板上季节位在下拉里只占一行，如「2027 流年」「Moon Phase Today」），文字链接不进下拉；
  * 西方站出生星盘上线后下拉为 Three-Card Tarot、Birth Chart、Moon Phase Today、Zodiac Compatibility、Life Path
  * （默认 B13：Birth Chart 替换 Numerology Calculator）。
@@ -265,7 +275,7 @@ export function selectFeatured(
 export function featuredNavTools(selection: FeaturedSelection): DirectoryEntry[] {
   return [
     ...(selection.main ? [selection.main] : []),
-    ...(selection.annual ? [selection.annual.report] : []),
+    ...(selection.annual && selection.season?.kind !== 'year' ? [selection.annual.report] : []),
     ...(selection.season?.kind === 'year' ? selection.season.links.slice(0, 1) : []),
     ...selection.secondary,
   ]

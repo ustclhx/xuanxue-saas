@@ -719,12 +719,63 @@ describe('年度色带', () => {
     const featured = hubFeatured('east', 'zh-Hant', TOOL_ROUTES, IN_SEASON, NO_ANNUAL)
     expect(featured.annual).toBeNull()
     expect(ids(featured).season).toEqual(['year', 'yearly-tool', 'yearly-2027'])
-    // 西方站第二批上线前列表为空：月相季节位不变
     language.locale = 'en'
-    const west = hubFeatured('west', 'en', TOOL_ROUTES, IN_SEASON)
+    const west = hubFeatured('west', 'en', TOOL_ROUTES, IN_SEASON, NO_ANNUAL)
     expect(west.annual).toBeNull()
     expect(ids(west).season).toEqual(['year', 'moon-phase-today', 'full-moon-calendar'])
   })
+
+  it.each([
+    ['en', '/yearly-forecast'],
+    ['es', '/es/pronostico-anual'],
+  ] as const)(
+    '西方站 %s 首页：色带按钮指向 %s，没有文字链接，季节位仍是月相，页头下拉照旧',
+    (locale, path) => {
+      language.locale = locale
+      const featured = hubFeatured('west', locale, TOOL_ROUTES, IN_SEASON)
+      expect(featured.annual).toMatchObject({
+        year: 2027,
+        mark: null,
+        report: { id: 'yearly-forecast', href: path },
+        links: [],
+      })
+      // 西方站季节位不让位（SPEC §1）：月相照旧，副卡与没有色带时相同
+      const plain = hubFeatured('west', locale, TOOL_ROUTES, IN_SEASON, NO_ANNUAL)
+      expect(ids(featured)).toEqual(ids(plain))
+      expect(ids(featured).season?.slice(0, 2)).toEqual(['year', 'moon-phase-today'])
+      const html = render('west', locale, { featured })
+      expect(order(html).slice(0, 3)).toEqual(['hero', 'annual', 'tools'])
+      // 年度报告页在首页只链接一次（色带按钮）
+      expect(html.match(new RegExp(`href="${path}"`, 'g'))).toHaveLength(1)
+      const band = block(html, 'annual')
+      expect(band.match(/<a\b/g)).toHaveLength(1)
+      const cta = band.match(/<a [^>]*data-annual-cta[^>]*>[\s\S]*?<\/a>/)?.[0] ?? ''
+      expect(cta).toContain(`href="${path}"`)
+      expect(cta).toContain('data-tool="yearly-forecast"')
+      expect(text(cta)).toContain(m.annual_band_west_cta({ year: 2027 }))
+      expect(text(band)).toContain(m.annual_band_west_title({ year: 2027 }))
+      expect(text(band)).toContain(m.annual_band_west_summary())
+      const hero = block(html, 'hero')
+      const jump = hero.match(/<a [^>]*data-annual-jump[^>]*>[\s\S]*?<\/a>/)?.[0] ?? ''
+      expect(jump).toContain('href="#annual"')
+      expect(hero.indexOf('data-annual-jump')).toBeLessThan(hero.indexOf('<h1'))
+      expect(text(jump)).toContain(m.annual_band_west_jump())
+      expect(html.match(/<h1\b/g)).toHaveLength(1)
+      // 页头下拉不变（NavWestB 的五项），年度报告页不挤掉 Life Path
+      const nav = (annualLocales: Parameters<typeof selectFeatured>[4]) =>
+        featuredNavTools(selectFeatured('west', locale, TOOL_ROUTES, IN_SEASON, annualLocales)).map(
+          (tool) => tool.id,
+        )
+      expect(nav(ANNUAL_REPORT_LOCALES)).toEqual(nav(NO_ANNUAL))
+      expect(nav(ANNUAL_REPORT_LOCALES)).not.toContain('yearly-forecast')
+      // 窗口外：色带与跳转都不在
+      const after = render('west', locale, {
+        featured: hubFeatured('west', locale, TOOL_ROUTES, '2027-03-01'),
+      })
+      expect(order(after)).not.toContain('annual')
+      expect(after).not.toContain('data-annual-jump')
+    },
+  )
 
   it('报告页按年份登记：新一年的窗口没有登记该年报告页时不显示色带，不会链到上一年的工具', () => {
     language.locale = 'zh-Hant'
@@ -937,7 +988,16 @@ describe('年度色带', () => {
     expect(block(html, 'tools')).toContain('data-season="daily"')
   })
 
-  it('西方站色带（第二批点亮）：四角星线描与 1–12 月，没有文字链接', () => {
+  it('色带说明句不写逐月（设计师 2026-12-09：逐月内容在付费报告里，说明句不暗示免费）', () => {
+    const monthly =
+      /逐月|每月|月ごと|毎月|매달|월별|month[- ]by[- ]month|monthly|mes a mes|mensual/i
+    for (const locale of ['zh-Hant', 'zh-Hans', 'ko', 'ja', 'en'] as const)
+      expect(m.annual_band_east_summary({ year: 2027 }, { locale }), locale).not.toMatch(monthly)
+    for (const locale of ['en', 'es'] as const)
+      expect(m.annual_band_west_summary({}, { locale }), locale).not.toMatch(monthly)
+  })
+
+  it('西方站色带：四角星线描与 1–12 月，没有文字链接', () => {
     language.locale = 'en'
     const html = renderToStaticMarkup(
       <AnnualBand

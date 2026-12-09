@@ -46,5 +46,5 @@
 - [x] 7.2 `annual-west` 复算与 en / es v1 提示词、结算前结构检查、`readings-annual-west` 评测套件（默认关闭、10 积分）
 - [ ] 7.2b 【主控】`annual-west` 以真实模型生成 en / es 示例报告，另开 Claude 子对话复核，通过后存入 `annual-samples/annual-west.<locale>.ts`
 - [ ] 7.3 `/yearly-forecast`、`/es/pronostico-anual` 页面与注册
-- [ ] 7.4 西方站色带点亮、页脚加年运报告、personal year 各页 / 出生星盘 / 水逆日历 / 12 星座页导流
+- [x] 7.4 西方站色带点亮、页脚加年运报告、personal year 各页 / 出生星盘 / 水逆日历 / 12 星座页导流
 - [ ] 7.5 【主控】预发截图交设计师（西方站部分），上线、核实、回报
