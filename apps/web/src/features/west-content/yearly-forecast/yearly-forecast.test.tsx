@@ -183,7 +183,7 @@ describe('西方站年度报告页：免费结果', () => {
     expect(ok.ok && ok.birth.time).toEqual({ hour: 9, minute: 5 })
   })
 
-  it('解锁请求与分享片段：年度详批带可选时间与出生地，数字命理详批只带日期', () => {
+  it('解锁请求与分享片段：年度详批的时间与出生地要么都带要么都不带，数字命理详批只带日期', () => {
     const place = {
       name: 'Lisbon',
       admin1: '',
@@ -216,6 +216,13 @@ describe('西方站年度报告页：免费结果', () => {
     const dateOnly = parseForecastForm({ date: '1990-05-15', time: '', place: null }, '2026-12-09')
     if (!dateOnly.ok) throw new Error('应通过')
     expect(unlockInput(dateOnly.birth)).toEqual({ year: 1990, month: 5, day: 15 })
+    // 时间与地点只填一项：请求体只带日期
+    const timeOnly = parseForecastForm(
+      { date: '1990-05-15', time: '10:30', place: null },
+      '2026-12-09',
+    )
+    if (!timeOnly.ok) throw new Error('应通过')
+    expect(unlockInput(timeOnly.birth)).toEqual({ year: 1990, month: 5, day: 15 })
     expect(shareOfBirth(dateOnly.birth)).toEqual({ date: '1990-05-15', time: '' })
   })
 })

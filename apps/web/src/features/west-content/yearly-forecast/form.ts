@@ -67,19 +67,22 @@ export function shareOfBirth(birth: BirthData): ShareInput {
 }
 
 /**
- * annual-west 的请求体：出生日期，可选时间与出生地（坐标与 IANA 时区，同 natal-full 的字段名）。
- * 地名不进请求体；行运由服务端复算。
+ * annual-west 的请求体：出生日期，出生时间与出生地（坐标与 IANA 时区，同 natal-full 的字段名）要么都带、要么都不带
+ * （#410 的复算约定）；只填了其中一项时按只有日期处理。地名不进请求体；行运由服务端复算。
  */
 export function unlockInput(birth: BirthData) {
+  const { time, place } = birth
   return {
     year: birth.year,
     month: birth.month,
     day: birth.day,
-    ...(birth.time && { hour: birth.time.hour, minute: birth.time.minute }),
-    ...(birth.place && {
-      latitude: birth.place.latitude,
-      longitude: birth.place.longitude,
-      timeZone: birth.place.timeZone,
-    }),
+    ...(time &&
+      place && {
+        hour: time.hour,
+        minute: time.minute,
+        latitude: place.latitude,
+        longitude: place.longitude,
+        timeZone: place.timeZone,
+      }),
   }
 }
