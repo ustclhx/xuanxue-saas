@@ -1156,10 +1156,10 @@ describe('其余详批类型（tasks.md 2.4）', () => {
       const spy = vi.spyOn(console, 'warn').mockImplementation(() => {})
       let lines: string[]
       try {
-        // 样例生日的个人年是主数 22：「a 4 year」与「22/4」各命中一次主数写法检查
+        // 样例生日的个人年是主数 22：「Personal Year 22/4」命中主数写法检查，分号命中逐月段落检查
         const text = report(headings).replace(
           'A steady month for review.',
-          'A steady month in a 4 year; the 22/4 rhythm asks for review.',
+          'A steady month in Personal Year 22/4; review helps.',
         )
         const run = deps(reportModel(text), await textModel(), enabled)
         const response = await post(who, unlockWest, run.deps)
@@ -1173,7 +1173,7 @@ describe('其余详批类型（tasks.md 2.4）', () => {
       expect(issues).toHaveLength(1)
       expect(issues[0]).toContain('masterNumber')
       expect(issues[0]).toContain('monthParagraphs')
-      for (const fragment of ['a 4 year', '22/4', 'steady month'])
+      for (const fragment of ['Personal Year 22/4', 'steady month'])
         expect(issues[0]).not.toContain(fragment)
       const [saved] = await readings(who.workspaceId)
       expect(saved).toMatchObject({ status: 'ready' })

@@ -5,9 +5,9 @@ import { sectionBody } from './annual-months.ts'
  * 不改写、不拒绝（evals/readings-annual-west/checks.ts 与 generate.ts 共用）。只读 v1 与 v2 数据共有的字段
  * （个人数的 value / master / root、水逆与慢行星的 from / to / signs / houses），v1 与 v2 的输出用同一把尺比较。
  *
- * - `masterNumberIssues`：主数年（月）不写成根数：「a 4 year」「the 4 year」「año de raíz 4」「un año 4」「22/4」「11/2」
- *   （「Personal Year 4」「año personal 4」已由 annual-months.ts 的 `westMonthPairs` 拦）。
- * - `retrogradeEndIssues`：提到某段水逆的起点（「early June」）时同一句也写到终点（「early July」）；
+ * - `masterNumberIssues`：个人年（月）数本身不写成根数：「Personal Year 4」「año personal 4」「Personal Year 22/4」「Personal Month 11/2」；
+ *   其他数字短语（「a 4-year plan」）不算。
+ * - `retrogradeEndIssues`：水逆语境里提到某段水逆的起点（「early June」）时同一句也写到终点（「early July」）；
  *   不写「21-day Mercury retrograde」「retrógrado de 21 días」（月内天数被写成整段长度）。
  * - `houseSpanIssues`：一段星座跨两宫以上时，写到该段的宫位就要写全（es 候选「Virgo y la casa 3」漏 2 宫）。
  * - `monthParagraphIssues`：逐月每节三到五句、不用分号。
@@ -38,9 +38,25 @@ const bodyLines = (text: string) =>
     .filter((line) => !/^#{1,6}[ \t]/.test(line))
     .join('\n')
 
-/** 按句拆分：句末「. ! ?」后接空白，或换行 */
+/**
+ * 缩写里的点不算句末：「p. ej.」「e.g.」「i.e.」的中间点一律遮住，「etc.」「aprox.」等的末尾点后接小写、逗号或数字时遮住
+ * （换成等宽的「․」，不改变长度）。
+ */
+export function maskAbbreviations(text: string): string {
+  const dot = (m: string) => m.replace(/\./g, '\u2024')
+  return text
+    .replace(/\b[Pp]\.\s?[Ee]j\./gu, (m) => dot(m.slice(0, -1)) + m.slice(-1))
+    .replace(/\b[Ee]\.\s?[Gg]\./gu, (m) => dot(m.slice(0, -1)) + m.slice(-1))
+    .replace(/\b[Ii]\.\s?[Ee]\./gu, (m) => dot(m.slice(0, -1)) + m.slice(-1))
+    .replace(
+      /\b(?:ej|[Gg]|[Ee]|etc|aprox|approx|vs|Sr|Sra|Dr|Dra)\.(?=\s*[a-záéíóúñü,;:(\d])/gu,
+      dot,
+    )
+}
+
+/** 按句拆分：句末「. ! ?」后接空白，或换行（缩写不算句末） */
 function sentences(text: string): string[] {
-  return bodyLines(text)
+  return maskAbbreviations(bodyLines(text))
     .split('\n')
     .flatMap((line) => line.split(/(?<=[.!?])\s+/))
     .map((s) => s.trim())
@@ -62,7 +78,11 @@ export interface MasterNumberIssue {
   readonly text: string
 }
 
-/** 主数年的根数写法（「a 4 year」「año de raíz 4」）与任何主数的「主数/根数」并写（「22/4」「11/2」） */
+/**
+ * 把个人年（月）数本身写成根数的说法：主数年的「Personal Year 4」「año personal 4」，以及个人年、主数个人月写成
+ * 「主数/根数」（「Personal Year 22/4」「the 22/4 year」「año personal 22/4」「Personal Month 11/2」）。
+ * 只认个人年、个人月这个说法本身，不碰其他数字短语（「a 4-year plan」不算）。
+ */
 export function masterNumberIssues(
   text: string,
   locale: string,
@@ -70,31 +90,33 @@ export function masterNumberIssues(
 ): MasterNumberIssue[] {
   const body = bodyLines(text)
   const issues: MasterNumberIssue[] = []
+  const es = locale === 'es'
+  const yearTerm = es ? 'año\\s+personal' : 'Personal\\s+Year'
+  const monthTerm = es ? 'mes\\s+personal' : 'Personal\\s+Month'
+  const push = (kind: MasterNumberIssue['kind'], re: RegExp) => {
+    for (const m of body.matchAll(re))
+      issues.push({ kind, text: clip(body, m.index ?? 0, m[0].length) })
+  }
   const year = data.personalYear
   if (year.master && year.root !== undefined) {
-    const r = year.root
-    const patterns =
-      locale === 'es'
-        ? [
-            new RegExp(`\\baño\\s+de\\s+raíz\\s+${r}\\b`, 'giu'),
-            new RegExp(`\\b(?:un|el|este|tu|su)\\s+año\\s+${r}\\b`, 'giu'),
-          ]
-        : [
-            new RegExp(`\\b(?:a|an|the|this|your)\\s+${r}[- ]year\\b`, 'giu'),
-            new RegExp(`\\b(?:a|the|this|your)\\s+root[- ]${r}\\s+year\\b`, 'giu'),
-          ]
-    for (const re of patterns)
-      for (const m of body.matchAll(re))
-        issues.push({ kind: 'root-year', text: clip(body, m.index ?? 0, m[0].length) })
+    const { value: v, root: r } = year
+    push('root-year', new RegExp(`\\b${yearTerm}\\s+${r}\\b(?!\\s*\\/)`, 'giu'))
+    const slash = `${v}\\s*\\/\\s*${r}\\b`
+    push('slash', new RegExp(`\\b${yearTerm}\\s+${slash}`, 'giu'))
+    push(
+      'slash',
+      es
+        ? new RegExp(`\\b(?:un|el|este|tu|su)\\s+año\\s+${slash}`, 'giu')
+        : new RegExp(`\\b(?:a|the|this|your)\\s+${slash}\\s+(?:Personal\\s+)?Year\\b`, 'giu'),
+    )
   }
-  const masters = new Set(
-    [year, ...data.months.map((m) => m.personalMonth)]
+  const masterMonths = new Set(
+    data.months
+      .map((m) => m.personalMonth)
       .filter((n) => n.master && n.root !== undefined)
-      .map((n) => `${n.value}/${n.root}`),
+      .map((n) => `${n.value}\\s*\\/\\s*${n.root}\\b`),
   )
-  for (const pair of masters)
-    for (const m of body.matchAll(new RegExp(`(?<![\\d/])${escapeRe(pair)}(?![\\d/])`, 'g')))
-      issues.push({ kind: 'slash', text: clip(body, m.index ?? 0, m[0].length) })
+  for (const slash of masterMonths) push('slash', new RegExp(`\\b${monthTerm}\\s+${slash}`, 'giu'))
   return issues
 }
 
@@ -107,14 +129,20 @@ export interface RetrogradeEndIssue {
   readonly text: string
 }
 
+/** 水逆语境：同一句写到水星或逆行 */
+const RETROGRADE_CONTEXT: Readonly<Record<string, RegExp>> = {
+  en: /\b(?:Mercury|retrograde)\b/iu,
+  es: /\b(?:Mercurio|retr[oó]grad)/iu,
+}
+
 const RETROGRADE_LENGTH: Readonly<Record<string, RegExp>> = {
   en: /\b\d{1,2}[- ]day\s+(?:(?:period|window|stretch)\s+of\s+)?(?:Mercury\s+)?retrograde\b/giu,
   es: /\bretr[oó]grad[oa]\s+de\s+\d{1,2}\s+d[ií]as\b/giu,
 }
 
 /**
- * 写到某段水逆起点（数据的 from，如「early June」「principios de junio」）的句子要同时写到终点；
- * 同一句里写到某颗慢行星、且该行星某段的 from / to 恰是同一说法时不算（讲的是行星进出星座）。
+ * 在水逆语境里（同一句写到水星或逆行）写到某段水逆起点（数据的 from，如「early June」「principios de junio」）的句子
+ * 要同时写到终点；同一句里写到某颗慢行星、且该行星某段的 from / to 恰是同一说法时不算（讲的是行星进出星座）。
  */
 export function retrogradeEndIssues(
   text: string,
@@ -122,7 +150,8 @@ export function retrogradeEndIssues(
   data: Pick<WestTextData, 'mercuryRetrogrades' | 'slowPlanets'>,
 ): RetrogradeEndIssue[] {
   const issues: RetrogradeEndIssue[] = []
-  const list = sentences(text)
+  const context = RETROGRADE_CONTEXT[locale] ?? RETROGRADE_CONTEXT.en
+  const list = sentences(text).filter((sentence) => context?.test(sentence))
   data.mercuryRetrogrades.forEach((w, index) => {
     const from = w.from.toLowerCase()
     const to = w.to.toLowerCase()
@@ -187,15 +216,65 @@ const SIGN_NAMES: Readonly<Record<string, readonly string[]>> = {
 
 const houseNumber = (label: string) => Number(label.match(/\d+/)?.[0])
 
-/** 一段文字里写到的宫位号：en「2nd house」「2nd and 3rd houses」，es「casa 2」「casas 2 y 3」「la casa 2 y luego la casa 3」 */
+const EN_ORDINALS = [
+  'first',
+  'second',
+  'third',
+  'fourth',
+  'fifth',
+  'sixth',
+  'seventh',
+  'eighth',
+  'ninth',
+  'tenth',
+  'eleventh',
+  'twelfth',
+]
+const ES_ORDINALS = [
+  'primera',
+  'segunda',
+  'tercera',
+  'cuarta',
+  'quinta',
+  'sexta',
+  'séptima',
+  'octava',
+  'novena',
+  'décima',
+  'undécima',
+  'duodécima',
+]
+const EN_ORD = `(?:\\d{1,2}(?:st|nd|rd|th)|${EN_ORDINALS.join('|')})`
+/** en 宫位短语：「2nd house」「second and 3rd houses」「2nd, 3rd and 4th houses」 */
+const EN_HOUSE_PHRASE = new RegExp(
+  `\\b${EN_ORD}(?:\\s*,\\s*(?:and\\s+)?(?:then\\s+)?(?:the\\s+|your\\s+)?${EN_ORD}|\\s+(?:and|or|to)\\s+(?:then\\s+)?(?:the\\s+|your\\s+)?${EN_ORD})*\\s+houses?\\b`,
+  'giu',
+)
+/** es 宫位短语：「casa 2」「casas 2 y 3」「segunda casa」 */
+const ES_HOUSE_PHRASE = new RegExp(
+  `\\bcasas?\\s+\\d{1,2}(?:\\s*(?:,|y|e|o)\\s*\\d{1,2})*\\b|\\b(?:${ES_ORDINALS.join('|')})\\s+casa\\b`,
+  'giu',
+)
+
+const ordinalNumber = (word: string, ordinals: readonly string[]) => {
+  const digits = word.match(/\d+/)?.[0]
+  return digits ? Number(digits) : ordinals.indexOf(word.toLowerCase()) + 1
+}
+
+/**
+ * 一段文字里写到的宫位号，只取宫位语境里的数字与序数词（个人月数等其他数字不算）：
+ * en「2nd house」「second and 3rd houses」，es「casa 2」「casas 2 y 3」「la casa 2 y luego la casa 3」「segunda casa」
+ */
 export function housesIn(span: string, locale: string): number[] {
-  if (locale === 'es') {
-    const at = span.search(/\bcasas?\b/iu)
-    if (at === -1) return []
-    return [...span.slice(at).matchAll(/\b(\d{1,2})\b/g)].map((m) => Number(m[1]))
-  }
-  if (!/\bhouses?\b/iu.test(span)) return []
-  return [...span.matchAll(/\b(\d{1,2})(?:st|nd|rd|th)\b/g)].map((m) => Number(m[1]))
+  if (locale === 'es')
+    return [...span.matchAll(ES_HOUSE_PHRASE)].flatMap((m) =>
+      [...m[0].matchAll(new RegExp(`\\d{1,2}|${ES_ORDINALS.join('|')}`, 'giu'))].map((n) =>
+        ordinalNumber(n[0], ES_ORDINALS),
+      ),
+    )
+  return [...span.matchAll(EN_HOUSE_PHRASE)].flatMap((m) =>
+    [...m[0].matchAll(new RegExp(EN_ORD, 'giu'))].map((n) => ordinalNumber(n[0], EN_ORDINALS)),
+  )
 }
 
 /**
@@ -239,7 +318,7 @@ export const MONTH_SENTENCES = { min: 3, max: 5 } as const
 
 /** 句数：句末「. ! ?」后接空白或结尾 */
 export function sentenceCount(body: string): number {
-  const text = body.replace(/\s+/g, ' ').trim()
+  const text = maskAbbreviations(body.replace(/\s+/g, ' ').trim())
   if (!text) return 0
   return Math.max(text.match(/[.!?](?=\s|$)/g)?.length ?? 0, 1)
 }

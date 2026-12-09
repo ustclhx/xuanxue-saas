@@ -33,8 +33,8 @@ import { resolveReading } from './prompts.ts'
  * - `westOnly`：不混入八字、紫微等东方体系（站点主题边界）。
  * - `wording`：交付正文（加上声明后）含「传统方法 / 仅供参考 / 不预测未来」三类表述，模型原文不提 AI、不用娱乐定位与「保证」。
  * - west-samples-r1 复核汇总（annual-west-text.ts，与生成后的 warn 日志共用，按复算数据核对，v1 与 v2 同一把尺）：
- *   `masterNumbers` 主数年（月）不写成根数（「a 4 year」「año de raíz 4」「22/4」）；
- *   `retrogradeEnds`（warn）提到水逆起点的句子也写到终点、不把月内天数写成整段长度（「21-day Mercury retrograde」）；
+ *   `masterNumbers` 个人年（月）数本身不写成根数（「Personal Year 4」「año personal 22/4」「Personal Month 11/2」，其他数字短语不算）；
+ *   `retrogradeEnds`（warn）水逆语境里提到水逆起点的句子也写到终点、不把月内天数写成整段长度（「21-day Mercury retrograde」）；
  *   `houseSpan`（warn）一段星座跨两宫以上时写到宫位就写全；
  *   `monthSentences`（warn）逐月每节三到五句、不用分号。
  */
@@ -345,7 +345,7 @@ export const wordingCheck: Check = {
 
 const textData = (data: WestData) => data as unknown as WestTextData
 
-/** 主数年不写成根数（west-samples-r1：「Personal Year 4」之外的「a 4 year」「año de raíz 4」「22/4」） */
+/** 个人年（月）数本身不写成根数（west-samples-r1：「Personal Year 4」「22/4 Personal Year」）；「a 4-year plan」等其他数字短语不算 */
 export const masterNumbersCheck: Check = {
   id: 'masterNumbers',
   run(ctx) {

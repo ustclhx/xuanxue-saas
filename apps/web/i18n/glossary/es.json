@@ -722,9 +722,9 @@
       "reason": "español neutro latinoamericano"
     },
     {
-      "regex": "(?<![\\p{L}])(?:[Ee]l|[Uu]n|[Mm]i|[Tt]u|[Ss]u|[Dd]el|[Aa]l|[Ee]ste|[Ee]se|[Nn]uestro|[Ll]os|[Uu]nos|[Mm]is|[Tt]us|[Ss]us|[Ee]stos|[Ee]sos)\\s+ordenador(?:es)?(?![\\p{L}])",
+      "regex": "(?<![\\p{L}])(?<!(?<![\\p{L}])(?:principios?|impulsos?|criterios?|ejes?|elementos?|factor(?:es)?|sentidos?|papel(?:es)?|car[aá]cter(?:es)?|esp[ií]ritus?|marcos?|hilos?|centros?|motor(?:es)?|rol(?:es)?|af[aá]n|poder(?:es)?|instintos?|gestos?|ritmos?|n[uú]cleos?|valor(?:es)?)\\s+)[Oo]rdenador(?:es)?(?![\\p{L}])",
       "use": "computadora",
-      "reason": "español neutro latinoamericano; solo el sustantivo tras determinante (el adjetivo «impulso ordenador», «principio ordenador» es correcto)"
+      "reason": "español neutro latinoamericano; solo se admite el adjetivo tras un sustantivo abstracto («principio ordenador», «impulso ordenador»)"
     },
     {
       "regex": "(?<![\\p{L}])\\p{L}{2,}(?:áis|éis)(?![\\p{L}])",

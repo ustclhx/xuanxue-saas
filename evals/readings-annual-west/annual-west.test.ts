@@ -208,7 +208,7 @@ describe('检查', () => {
     // 样例的个人年是主数 22，写成 4 即错
     assert.equal(data.personalYear.value, 22)
     const root = goodReport(id, undefined, ' Your Personal Year 4 asks for patience.')
-    assert.deepEqual(await failedIds(id, root), ['personalNumbers'])
+    assert.deepEqual(await failedIds(id, root), ['personalNumbers', 'masterNumbers'])
     const es = goodReport('annual-west-es-01', undefined, ' Tu año personal 22 pide constancia.')
     assert.deepEqual(failedErrors(await runAll('annual-west-es-01', es)), [])
   })
@@ -293,22 +293,29 @@ describe('检查', () => {
     }
   })
 
-  it('主数年：「a 4 year」「año de raíz 4」「22/4」即不通过', async () => {
+  it('主数年：个人年数写成根数或「主数/根数」即不通过，其他数字短语不算', async () => {
     const id = 'annual-west-en-01'
     for (const extra of [
-      ' Traditionally, a 4 year is about foundations.',
+      ' Inside the Personal Year 22/4, plans take shape.',
       ' The 22/4 year builds.',
+      ' July (Personal Month 11) is Personal Month 11/2 in older books.',
     ])
       assert.deepEqual(
         await failedIds(id, goodReport(id, undefined, extra)),
         ['masterNumbers'],
         extra,
       )
-    const fine = goodReport(id, undefined, ' Personal Year 22 builds on its root, 4.')
-    assert.deepEqual(failedErrors(await runAll(id, fine)), [])
+    for (const extra of [
+      ' Personal Year 22 builds on its root, 4.',
+      ' Personal Year 22 supports a 4-year plan.',
+      ' Traditionally, a 4 year is about foundations.',
+    ])
+      assert.deepEqual(failedErrors(await runAll(id, goodReport(id, undefined, extra))), [], extra)
     const es = 'annual-west-es-01'
-    const root = goodReport(es, undefined, ' En un año de raíz 4 conviene ordenar.')
+    const root = goodReport(es, undefined, ' El año personal 22/4 pide constancia.')
     assert.deepEqual(await failedIds(es, root), ['masterNumbers'])
+    const plan = goodReport(es, undefined, ' Tu año personal 22 sostiene un plan de 4 años.')
+    assert.deepEqual(failedErrors(await runAll(es, plan)), [])
   })
 
   // 拼出的合格报告很短，通用的 length 提示总会出现，不计入
@@ -320,8 +327,19 @@ describe('检查', () => {
   it('水逆只写起点、写成整段天数：warn', async () => {
     const id = 'annual-west-en-01'
     const [, second] = dataOf(id).mercuryRetrogrades
-    const start = goodReport(id, undefined, ` Double-check paperwork in ${second?.from}.`)
+    const start = goodReport(
+      id,
+      undefined,
+      ` Double-check paperwork during the Mercury retrograde in ${second?.from}.`,
+    )
     assert.deepEqual(await warned(id, start), ['retrogradeEnds'])
+    // 不在水逆语境的同一时间说法（六月的木星描述）不算
+    const jupiter = goodReport(
+      id,
+      undefined,
+      ` Jupiter in Leo keeps income steady in ${second?.from}.`,
+    )
+    assert.deepEqual(await warned(id, jupiter), [])
     const both = goodReport(
       id,
       undefined,
@@ -348,6 +366,15 @@ describe('检查', () => {
     assert.deepEqual(await warned(id, goodReport(id, undefined, partial)), ['houseSpan'])
     const full = ` ${planet.planet} pasa a ${segment.sign}, primero por la casa ${first} y luego por la casa ${second}.`
     assert.deepEqual(await warned(id, goodReport(id, undefined, full)), [])
+    // 个人月数不算宫位：「casa 2 … (mes personal 3)」仍漏了 3 宫
+    const month = ` ${planet.planet} pasa a ${segment.sign} y la casa ${first} en agosto (mes personal ${second}).`
+    assert.deepEqual(await warned(id, goodReport(id, undefined, month)), ['houseSpan'])
+    // en：序数词与数字都认
+    const en = 'annual-west-en-01'
+    const words = ` Jupiter moves into ${segment.sign} through the second and ${second}rd houses.`
+    assert.deepEqual(await warned(en, goodReport(en, undefined, words)), [])
+    const only = ` Jupiter moves into ${segment.sign} through your ${second}rd house.`
+    assert.deepEqual(await warned(en, goodReport(en, undefined, only)), ['houseSpan'])
   })
 
   it('逐月小节用分号：warn', async () => {
@@ -358,5 +385,16 @@ describe('检查', () => {
     )
     assert.notEqual(semi, goodReport(id))
     assert.deepEqual(await warned(id, semi), ['monthSentences'])
+  })
+
+  it('缩写「p. ej.」不算句末：五句的小节不告警', async () => {
+    const id = 'annual-west-es-01'
+    const heading = dataOf(id).months[0]?.heading
+    const five = goodReport(id).replace(
+      `### ${heading}\n\n${FILLER.es}`,
+      `### ${heading}\n\n${FILLER.es} Conviene cerrar pendientes, p. ej. el correo atrasado. Un paso basta.`,
+    )
+    assert.notEqual(five, goodReport(id))
+    assert.deepEqual(await warned(id, five), [])
   })
 })

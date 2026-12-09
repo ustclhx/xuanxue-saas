@@ -21,6 +21,22 @@ const hits = (locale, text, file = 'apps/web/content/tarot/x/a.mdx') =>
   scanText(text, compileGlossary(glossaries[locale]), { file }).map((h) => h.banned)
 
 describe('仓库中的术语表', () => {
+  test('es：ordenador 只放行抽象名词后的形容词用法，电脑名词用法照拦', () => {
+    for (const ok of [
+      'el impulso ordenador del año',
+      'un principio ordenador',
+      'los principios ordenadores',
+    ])
+      assert.deepEqual(hits('es', ok, 'reading-output'), [], ok)
+    for (const bad of [
+      'usa el ordenador',
+      'sin ordenador',
+      'un viejo ordenador',
+      'dos ordenadores',
+    ])
+      assert.equal(hits('es', bad, 'reading-output').length, 1, bad)
+  })
+
   test('ja 与 es 结构有效（合规三项、锚文本 ≤2、首选写法不冲突）', () => {
     for (const locale of ['ja', 'es']) {
       assert.ok(glossaries[locale], `缺少 ${locale}.json`)

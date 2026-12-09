@@ -30,7 +30,7 @@ import {
 export const ANNUAL_WEST_DATA_VERSION = 'annual-west.1'
 /**
  * v2 数据档（提示词 annual-west.v2，west-samples-r1 复核共性问题）：个人年与个人月另给照抄的写法 `name`
- * 与主数的根数说法 `rootName`（主数被写成「Personal Year 4」「a 4 year」「22/4」）；每月的水逆行写明
+ * 与主数的根数说法 `rootName`（主数被写成「Personal Year 4」「22/4」）；每月的水逆行写明
  * 「本月有 n 天落在 <起> 至 <止> 的水逆里」（「21 天」被读成整段长度）；水逆窗口给出照抄的完整起止 `window`
  * 与从开始到结束逆行依次经过的全部宫位（不只首尾）。
  */
