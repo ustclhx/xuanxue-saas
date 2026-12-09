@@ -110,7 +110,10 @@ const GLYPH_MESSAGE: Readonly<Record<string, () => string>> = {
   'numerology-calculator': m.landing_tool_glyph_numerology_calculator,
 }
 
-/** 不随语言变化的字形（数字与符号） */
+/**
+ * 不随语言变化的字形（数字与符号）。星座符号后加 U+FE0E（文字样式选择符）：苹果等平台默认把 ♈、♌ 画成彩色表情，
+ * 与其他线条字形不是一套（设计师 2026-12-09 验收时指出）。
+ */
 const GLYPH: Readonly<Record<string, string>> = {
   'tarot-daily': '1',
   'tarot-yes-or-no': '?',
@@ -124,8 +127,8 @@ const GLYPH: Readonly<Record<string, string>> = {
   numerology: '∑',
   'moon-phase-today': '☾',
   'full-moon-calendar': '○',
-  'western-zodiac-signs': '♈',
-  'western-zodiac-compatibility': '♌',
+  'western-zodiac-signs': '♈\uFE0E',
+  'western-zodiac-compatibility': '♌\uFE0E',
   'angel-numbers': '11',
   'personal-year': '5',
   // 第二批画板 HubWestB：出生星盘为太阳符号，三巨头为上升箭头
