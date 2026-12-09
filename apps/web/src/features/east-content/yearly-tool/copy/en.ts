@@ -8,7 +8,7 @@ export const COPY: YearlyToolCopy = {
   seo: {
     title: '2027 Chinese Horoscope by Birth Chart: Free BaZi 2027',
     description:
-      '2027 Chinese Horoscope from your BaZi chart, not just your zodiac sign: compare the Fire Goat year with your Four Pillars and luck pillar, plus a Zi Wei chart.',
+      '2027 Chinese Horoscope beyond your zodiac sign: see how the Fire Goat year affects your BaZi Four Pillars and luck pillar. Zi Wei charts need your birth time.',
   },
   crumb: 'BaZi 2027',
   h1: '2027 Chinese Horoscope: Your BaZi Chart in the Fire Goat Year',

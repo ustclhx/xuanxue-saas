@@ -18,7 +18,8 @@ export const Route = createFileRoute('/newsletter')({
       {
         ...staticPage('/newsletter', getLocale()),
         title: m.growth_newsletter_title(),
-        description: m.growth_newsletter_intro(),
+        // 搜索摘要单独一个键：表单上方的说明较短，摘要须够 50 宽（12-10 站点体检）
+        description: m.growth_newsletter_description(),
       },
       originFromMatches(matches),
     ),
