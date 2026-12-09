@@ -10,7 +10,12 @@ import {
   westMonthStructure,
 } from './annual-months.ts'
 import { ANNUAL_REPORT_YEAR } from './annual-report.ts'
-import { ANNUAL_WEST_SAMPLE_INPUT, annualWestSample, recomputeAnnualWest } from './annual-west.ts'
+import {
+  ANNUAL_WEST_SAMPLE_INPUT,
+  annualWestSample,
+  recomputeAnnualWest,
+  retrogradeHouseRun,
+} from './annual-west.ts'
 import {
   annualWestYear,
   retrogradeDaysIn,
@@ -252,5 +257,31 @@ describe('recomputeAnnualWest', () => {
     expect(readingGuardYears('annual-west', 2026, BIRTH)).toEqual([
       { year: ANNUAL_REPORT_YEAR, personalYear: 22 },
     ])
+  })
+})
+
+describe('数据档 annual-west.2（提示词 v2）', () => {
+  it('水逆从开始宫倒数到结束宫，跨 12 → 1 时回绕', () => {
+    expect(retrogradeHouseRun(8, 8)).toEqual([8])
+    expect(retrogradeHouseRun(12, 11)).toEqual([12, 11])
+    expect(retrogradeHouseRun(2, 12)).toEqual([2, 1, 12])
+  })
+
+  it('个人数带照抄写法，每月水逆行带所属窗口的完整起止；v1 数据不变', () => {
+    const input = { ...BIRTH, ...LISBON }
+    const v1 = recomputeAnnualWest(input, NOW, 'en')
+    const v2 = recomputeAnnualWest(input, NOW, 'en', true)
+    expect(v1.engineVersion).toBe('annual-west.1')
+    expect(v2.engineVersion).toBe('annual-west.2')
+    expect(v1.result.personalYear).not.toHaveProperty('name')
+    expect(v2.result.personalYear).toMatchObject({ value: 22, root: 4, name: 'Personal Year 22' })
+    const windows = v2.result.mercuryRetrogrades
+    for (const [i, month] of v2.result.months.entries()) {
+      const days = v1.result.months[i]?.mercuryRetrograde ?? ''
+      if (days === 'none') expect(month.mercuryRetrograde).toBe('none')
+      else expect(windows.some((w) => month.mercuryRetrograde.includes(`${w.window}`))).toBe(true)
+    }
+    const es = recomputeAnnualWest(input, NOW, 'es', true).result
+    expect(es.personalYear).toMatchObject({ name: 'año personal 22' })
   })
 })

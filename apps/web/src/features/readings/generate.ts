@@ -34,6 +34,7 @@ import {
 import { ANNUAL_EAST_KIND } from './annual-report.ts'
 import { type AnnualTextData, annualTextIssues } from './annual-text.ts'
 import { ANNUAL_WEST_KIND } from './annual-west-data.ts'
+import { type WestTextData, westTextIssues } from './annual-west-text.ts'
 import { loadReadingAvailability } from './availability.ts'
 import {
   ensureHealthNotice,
@@ -352,10 +353,12 @@ export function logAnnualTextIssues(
 }
 
 /**
- * `annual-west` 正文个人月 / 个人年数与复算数据不符时只告警（同 annual-east 的正文配对，不改写、不退款）。
- * 复算用保存的输入与报告创建时间，与生成请求一致。同样在保存之后调用、出错只记 warn，日志不写正文片段。
+ * `annual-west` 正文疑点只告警（同 annual-east 的正文检查，不改写、不退款）：个人月 / 个人年数与复算数据不符，
+ * 以及 west-samples-r1 复核汇总的主数写法、水逆只写起点、跨宫漏宫、逐月句数与分号（annual-west-text.ts）。
+ * 复算用保存的输入与报告创建时间，与生成请求一致。同样在保存之后调用、出错只记 warn，
+ * 日志只记检查名、小节序号与数量，不写正文片段。
  */
-export function logWestMonthPairs(
+export function logWestTextIssues(
   row: Pick<Reading, 'id' | 'locale' | 'promptVersion' | 'input' | 'createdAt'>,
   definition: ReadingDefinition,
   text: string,
@@ -363,13 +366,26 @@ export function logWestMonthPairs(
   const fields = { readingId: row.id, locale: row.locale, promptVersion: row.promptVersion }
   try {
     const result = definition.recompute(row.input, row.createdAt).result
+    const title = definition.prompt.sections[ANNUAL_WEST_MONTHS_SECTION_INDEX] ?? ''
+    const found = westTextIssues(text, row.locale, title, result as unknown as WestTextData)
+    const counts = Object.fromEntries(
+      Object.entries(found).flatMap(([key, list]) => (list.length > 0 ? [[key, list.length]] : [])),
+    )
+    if (Object.keys(counts).length > 0)
+      log.warn('readings.annual_west_text_issues', {
+        ...fields,
+        counts,
+        masterNumberKinds: [...new Set(found.masterNumber.map((issue) => issue.kind))],
+        retrogradeEndKinds: [...new Set(found.retrogradeEnds.map((issue) => issue.kind))],
+        monthParagraphMonths: found.monthParagraphs.map((issue) => issue.index),
+      })
     const issues = westMonthPairs(text, row.locale, result)
-    if (issues.length === 0) return
-    log.warn('readings.annual_month_pairs', {
-      ...fields,
-      count: issues.length,
-      kinds: [...new Set(issues.map((issue) => issue.kind))],
-    })
+    if (issues.length > 0)
+      log.warn('readings.annual_month_pairs', {
+        ...fields,
+        count: issues.length,
+        kinds: [...new Set(issues.map((issue) => issue.kind))],
+      })
   } catch (error) {
     log.warn('readings.annual_text_check_failed', {
       ...fields,
@@ -466,7 +482,7 @@ export async function finalizeReading(
   // 正文检查放在保存之后：只记日志，出错也不影响交付（logAnnualTextIssues 内部兜住）
   if (saved.status === 'ready' && delivered !== undefined) {
     if (row.kind === ANNUAL_EAST_KIND) logAnnualTextIssues(row, options.definition, delivered)
-    if (row.kind === ANNUAL_WEST_KIND) logWestMonthPairs(row, options.definition, delivered)
+    if (row.kind === ANNUAL_WEST_KIND) logWestTextIssues(row, options.definition, delivered)
   }
   if (saved.status === 'ready' && options.email && options.emailQueue)
     await sendReadingEmail(options.emailQueue, {

@@ -1151,6 +1151,34 @@ describe('其余详批类型（tasks.md 2.4）', () => {
       expect(saved?.content).toContain(`### ${headings[11]}`)
     })
 
+    it('正文检查（主数写法、水逆起止、分号）的 warn 日志只有检查名与数量，不含报告正文', async () => {
+      const who = await member(100)
+      const spy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      let lines: string[]
+      try {
+        // 样例生日的个人年是主数 22：「Personal Year 22/4」命中主数写法检查，分号命中逐月段落检查
+        const text = report(headings).replace(
+          'A steady month for review.',
+          'A steady month in Personal Year 22/4; review helps.',
+        )
+        const run = deps(reportModel(text), await textModel(), enabled)
+        const response = await post(who, unlockWest, run.deps)
+        await response.text()
+        await run.settled()
+        lines = spy.mock.calls.map((call) => String(call[0]))
+      } finally {
+        spy.mockRestore()
+      }
+      const issues = lines.filter((line) => line.includes('readings.annual_west_text_issues'))
+      expect(issues).toHaveLength(1)
+      expect(issues[0]).toContain('masterNumber')
+      expect(issues[0]).toContain('monthParagraphs')
+      for (const fragment of ['Personal Year 22/4', 'steady month'])
+        expect(issues[0]).not.toContain(fragment)
+      const [saved] = await readings(who.workspaceId)
+      expect(saved).toMatchObject({ status: 'ready' })
+    })
+
     it('缺一个个人月小节：预扣全额退回，报告标记失败', async () => {
       const who = await member(100)
       const run = deps(reportModel(report(headings.slice(0, 11))), await textModel(), enabled)

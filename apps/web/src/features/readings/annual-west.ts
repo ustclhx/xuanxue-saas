@@ -10,6 +10,7 @@ import {
   type AnnualWestYear,
   annualWestYear,
   type MonthOutlook,
+  retrogradeDaysIn,
   type WestNumber,
   westMonthHeading,
   westMonthName,
@@ -27,6 +28,13 @@ import {
 
 /** 数据算法或字段变化时递增，记入 `reading.engine_version` */
 export const ANNUAL_WEST_DATA_VERSION = 'annual-west.1'
+/**
+ * v2 数据档（提示词 annual-west.v2，west-samples-r1 复核共性问题）：个人年与个人月另给照抄的写法 `name`
+ * 与主数的根数说法 `rootName`（主数被写成「Personal Year 4」「22/4」）；每月的水逆行写明
+ * 「本月有 n 天落在 <起> 至 <止> 的水逆里」（「21 天」被读成整段长度）；水逆窗口给出照抄的完整起止 `window`
+ * 与从开始到结束逆行依次经过的全部宫位（不只首尾）。
+ */
+export const ANNUAL_WEST_DATA_VERSION_2 = 'annual-west.2'
 
 const int = z.number().int()
 export const annualWestInputSchema = z
@@ -117,6 +125,15 @@ interface Labels {
   houseSystem(system: 'placidus' | 'whole-sign'): string
   highLatitude: string
   noHouses: string
+  /** v2：个人年、个人月的照抄写法与主数根数的说法 */
+  yearName(value: number): string
+  monthName(value: number): string
+  rootName(root: number): string
+  /** v2：水逆窗口的完整起止 */
+  window(from: string, to: string): string
+  /** v2：本月落在某段水逆里的天数（连同该段的完整起止） */
+  retrogradeIn(days: number, window: string): string
+  and: string
 }
 
 const part = (utcMs: number) => {
@@ -143,6 +160,13 @@ const LABELS: Record<'en' | 'es', Labels> = {
     houseSystem: (system) => (system === 'placidus' ? 'Placidus' : 'Whole sign'),
     highLatitude: 'Born above 66° latitude, so whole-sign houses are used instead of Placidus.',
     noHouses: 'No birth time and place: houses are unknown, so transits are given by sign only.',
+    yearName: (value) => `Personal Year ${value}`,
+    monthName: (value) => `Personal Month ${value}`,
+    rootName: (root) => `its root, ${root}`,
+    window: (from, to) => `from ${from} to ${to}`,
+    retrogradeIn: (days, window) =>
+      `${days} of this month's ${days === 1 ? 'days falls' : 'days fall'} inside the Mercury retrograde that runs ${window}`,
+    and: 'and',
   },
   es: {
     sign: (key) => westSignName('es', key),
@@ -164,33 +188,79 @@ const LABELS: Record<'en' | 'es', Labels> = {
       'Nacimiento por encima de los 66° de latitud: se usan casas de signos enteros en lugar de Placidus.',
     noHouses:
       'Sin hora y lugar de nacimiento: las casas no se conocen, así que los tránsitos se dan solo por signo.',
+    yearName: (value) => `año personal ${value}`,
+    monthName: (value) => `mes personal ${value}`,
+    rootName: (root) => `su raíz, el ${root}`,
+    window: (from, to) => `de ${from} a ${to}`,
+    retrogradeIn: (days, window) =>
+      `${days} ${days === 1 ? 'día de este mes cae' : 'días de este mes caen'} dentro del Mercurio retrógrado que va ${window}`,
+    and: 'y',
   },
 }
 
 const numberLabel = (n: WestNumber | Omit<WestNumber, 'root'>) =>
   'root' in n ? { value: n.value, master: n.master, root: n.root } : n
 
-/** 进入提示词的年运数据（本语言标签，模型照抄） */
+/** v2 的个人数：数值、是否主数、根数，另给照抄的写法；主数另给根数的说法（不另成一个「个人年 N」） */
+const namedNumber = (n: WestNumber, name: (value: number) => string, l: Labels) => ({
+  value: n.value,
+  master: n.master,
+  root: n.root,
+  name: name(n.value),
+  ...(n.master ? { rootName: l.rootName(n.root) } : {}),
+})
+
+/**
+ * 水逆从开始到结束逆行依次经过的本命宫位：逆行时黄经递减，宫位从开始宫倒数到结束宫（12 之后回到 1 的反向）。
+ * 引擎只给首尾两宫，中间的宫在这里补齐（高纬度小宫时一段逆行可跨三宫）。
+ */
+export function retrogradeHouseRun(start: number, end: number): number[] {
+  const run = [start]
+  let h = start
+  while (h !== end && run.length < 12) {
+    h = h === 1 ? 12 : h - 1
+    run.push(h)
+  }
+  return run
+}
+
+/** 进入提示词的年运数据（本语言标签，模型照抄）；`v2` 为数据档 annual-west.2（见 ANNUAL_WEST_DATA_VERSION_2） */
 export function annualWestResult(
   locale: 'en' | 'es',
   data: AnnualWestYear,
   transits: YearTransits,
   houses: { system: 'placidus' | 'whole-sign'; highLatitudeFallback: boolean } | null,
+  v2 = false,
 ) {
   const l = LABELS[locale]
   const houseList = (list: readonly number[] | null) => list?.map(l.house) ?? null
+  const windows = transits.mercuryRetrogrades.map((m) =>
+    l.window(l.when(m.startMs), l.when(m.endMs)),
+  )
+  const retrogradeLine = (month: number, total: number) => {
+    if (total === 0 || !v2) return l.retrograde(total)
+    const parts = transits.mercuryRetrogrades.flatMap((w, i) => {
+      const days = retrogradeDaysIn([w], data.year, month)
+      return days > 0 ? [l.retrogradeIn(days, windows[i] ?? '')] : []
+    })
+    return parts.join(` ${l.and} `)
+  }
   return {
     reportYear: data.year,
     lifePath: numberLabel(data.lifePath),
-    personalYear: numberLabel(data.personalYear),
+    personalYear: v2
+      ? namedNumber(data.personalYear, l.yearName, l)
+      : numberLabel(data.personalYear),
     birthTimeAndPlaceKnown: houses !== null,
     houseSystem: houses ? l.houseSystem(houses.system) : null,
     houseSystemNote: houses ? (houses.highLatitudeFallback ? l.highLatitude : null) : l.noHouses,
     months: data.months.map((m) => ({
       heading: westMonthHeading(locale, m.month, m.personalMonth.value),
       month: westMonthName(locale, m.month),
-      personalMonth: numberLabel(m.personalMonth),
-      mercuryRetrograde: l.retrograde(m.mercuryRetrogradeDays),
+      personalMonth: v2
+        ? namedNumber(m.personalMonth, l.monthName, l)
+        : numberLabel(m.personalMonth),
+      mercuryRetrograde: retrogradeLine(m.month, m.mercuryRetrogradeDays),
       outlook: l.outlook[m.outlook],
     })),
     slowPlanets: transits.planets.map(({ planet, segments }) => ({
@@ -203,21 +273,26 @@ export function annualWestResult(
         houses: houseList(s.houses),
       })),
     })),
-    mercuryRetrogrades: transits.mercuryRetrogrades.map((m) => ({
+    mercuryRetrogrades: transits.mercuryRetrogrades.map((m, i) => ({
       from: l.when(m.startMs),
       to: l.when(m.endMs),
+      ...(v2 ? { window: windows[i] } : {}),
       signs: m.signs.map(l.sign),
       houses: m.houses
         ? houseList(
-            m.houses.start === m.houses.end ? [m.houses.start] : [m.houses.start, m.houses.end],
+            v2
+              ? retrogradeHouseRun(m.houses.start, m.houses.end)
+              : m.houses.start === m.houses.end
+                ? [m.houses.start]
+                : [m.houses.start, m.houses.end],
           )
         : null,
     })),
   }
 }
 
-/** `annual-west` 的复算：生日必填；出生时间与地点都给出时才有宫位 */
-export function recomputeAnnualWest(raw: unknown, now: Date, locale: string) {
+/** `annual-west` 的复算：生日必填；出生时间与地点都给出时才有宫位；`v2` 为数据档 annual-west.2 */
+export function recomputeAnnualWest(raw: unknown, now: Date, locale: string, v2 = false) {
   const { input, birth, place } = parseAnnualWestInput(raw, now)
   const houses = place ? natalHouses(birth, place) : null
   const chart: TransitChart = houses ? { houses } : null
@@ -225,8 +300,8 @@ export function recomputeAnnualWest(raw: unknown, now: Date, locale: string) {
   const data = annualWestYear(birth, transits)
   return {
     input,
-    engineVersion: ANNUAL_WEST_DATA_VERSION,
-    result: annualWestResult(locale === 'es' ? 'es' : 'en', data, transits, houses),
+    engineVersion: v2 ? ANNUAL_WEST_DATA_VERSION_2 : ANNUAL_WEST_DATA_VERSION,
+    result: annualWestResult(locale === 'es' ? 'es' : 'en', data, transits, houses, v2),
   }
 }
 

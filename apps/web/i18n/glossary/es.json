@@ -722,9 +722,9 @@
       "reason": "español neutro latinoamericano"
     },
     {
-      "text": "ordenador",
+      "regex": "(?<![\\p{L}])(?<!(?<![\\p{L}])(?:principios?|impulsos?|criterios?|ejes?|elementos?|factor(?:es)?|sentidos?|papel(?:es)?|car[aá]cter(?:es)?|esp[ií]ritus?|marcos?|hilos?|centros?|motor(?:es)?|rol(?:es)?|af[aá]n|poder(?:es)?|instintos?|gestos?|ritmos?|n[uú]cleos?|valor(?:es)?)\\s+)[Oo]rdenador(?:es)?(?![\\p{L}])",
       "use": "computadora",
-      "reason": "español neutro latinoamericano"
+      "reason": "español neutro latinoamericano; solo se admite el adjetivo tras un sustantivo abstracto («principio ordenador», «impulso ordenador»)"
     },
     {
       "regex": "(?<![\\p{L}])\\p{L}{2,}(?:áis|éis)(?![\\p{L}])",
