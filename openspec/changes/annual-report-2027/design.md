@@ -66,6 +66,7 @@ export function yearMonths(year: number): { stem: Stem; branch: Branch; gregoria
   - 可读性；
   - 章节完整。
 - 通过后的正文存入 `apps/web/src/features/readings/annual-samples/annual-east.<locale>.ts`，文件只有 `export default` 一个 Markdown 字符串。不过就改提示词重跑。
+  - 复核点名的个别句子按复核给出的写法人工改正（只改点名的句子，改动记录放 `EVIDENCE_DIR`），再走线上保存报告的同一流程（生成后兜底、就医提示、合规替换、首尾免责声明）；页面说明写明示例经人工校对。
   - 用 TypeScript 模块而不是 `.md?raw`：按需分包的 sourcemap 能对应到源文件，客户端包检查（`check-client-server-only`）照常严格核对来源。
 - 流年页解锁卡旁放「查看完整示例报告」，点开后按需加载并渲染全文，不进首屏脚本，也不新建可索引的地址。
 - 生成原始输出与复核记录放 `EVIDENCE_DIR`。
