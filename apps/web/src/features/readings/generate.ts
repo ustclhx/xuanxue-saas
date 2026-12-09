@@ -295,42 +295,44 @@ export function readingOutputAccepted(
 }
 
 /**
- * 年度详批正文的疑点只记 warn，不改写、不拒绝（已结算的报告照常交付）：月份配对，以及 r2 示例复核汇总的
- * 地支本气十神、main hidden stem、五行偏旺偏弱与「候选」标记说法（annual-text.ts，按创建时的输入复算核对）
+ * 年度详批正文的疑点只记 warn，不改写、不拒绝：月份配对，以及 r2 示例复核汇总的地支本气十神、main hidden stem、
+ * 五行偏旺偏弱与「候选」标记说法（annual-text.ts，按创建时的输入复算核对）。
+ * 在报告保存之后调用，复算或检查本身出错只记一条 warn，不影响已结算报告的交付；
+ * 日志只记检查名、流月序号、命中数量这类结构化信息，不写报告正文片段。
  */
-function logAnnualTextIssues(
+export function logAnnualTextIssues(
   row: Pick<Reading, 'id' | 'locale' | 'promptVersion' | 'input' | 'createdAt'>,
   definition: ReadingDefinition,
   text: string,
 ) {
-  const title = definition.prompt.sections[ANNUAL_MONTHS_SECTION_INDEX] ?? ''
-  const data = definition.recompute(row.input, row.createdAt).result as unknown as AnnualTextData
-  const found = annualTextIssues(text, row.locale, title, data)
-  const counts = Object.fromEntries(
-    Object.entries(found).flatMap(([key, list]) => (list.length > 0 ? [[key, list.length]] : [])),
-  )
-  if (Object.keys(counts).length > 0)
-    log.warn('readings.annual_text_issues', {
-      readingId: row.id,
-      locale: row.locale,
-      promptVersion: row.promptVersion,
-      counts,
-      sample: Object.fromEntries(
-        Object.entries(found).flatMap(([key, list]) =>
-          list.length > 0 ? [[key, list.slice(0, 3)]] : [],
-        ),
-      ),
+  const fields = { readingId: row.id, locale: row.locale, promptVersion: row.promptVersion }
+  try {
+    const title = definition.prompt.sections[ANNUAL_MONTHS_SECTION_INDEX] ?? ''
+    const data = definition.recompute(row.input, row.createdAt).result as unknown as AnnualTextData
+    const found = annualTextIssues(text, row.locale, title, data)
+    const counts = Object.fromEntries(
+      Object.entries(found).flatMap(([key, list]) => (list.length > 0 ? [[key, list.length]] : [])),
+    )
+    if (Object.keys(counts).length > 0)
+      log.warn('readings.annual_text_issues', {
+        ...fields,
+        counts,
+        monthBranchTenGodMonths: found.monthBranchTenGod.map((issue) => issue.index),
+        mainHiddenStemKinds: [...new Set(found.mainHiddenStem.map((issue) => issue.kind))],
+      })
+    const issues = annualMonthPairs(text, row.locale, title)
+    if (issues.length > 0)
+      log.warn('readings.annual_month_pairs', {
+        ...fields,
+        count: issues.length,
+        kinds: [...new Set(issues.map((issue) => issue.kind))],
+      })
+  } catch (error) {
+    log.warn('readings.annual_text_check_failed', {
+      ...fields,
+      errorName: error instanceof Error ? error.name : typeof error,
     })
-  const issues = annualMonthPairs(text, row.locale, title)
-  if (issues.length === 0) return
-  log.warn('readings.annual_month_pairs', {
-    readingId: row.id,
-    locale: row.locale,
-    promptVersion: row.promptVersion,
-    count: issues.length,
-    kinds: [...new Set(issues.map((issue) => issue.kind))],
-    issues: issues.slice(0, 5).map(({ kind, found, expected }) => ({ kind, found, expected })),
-  })
+  }
 }
 
 function maxOutputTokens(model: Pick<AiModel, 'paramsSchema'>): number {
@@ -377,6 +379,7 @@ export async function finalizeReading(
   if (!message || message.status === 'streaming') return null
   const text = messageText(message.parts).trim()
   let update: Pick<Reading, 'status' | 'content'>
+  let delivered: string | undefined
   if (!text || message.status !== 'completed') {
     // 未完整完成的报告（含章节不全被拒收）积分已在结算时释放，不保存残缺正文
     if (text)
@@ -402,7 +405,7 @@ export async function finalizeReading(
         : [],
     })
     logGuard(row, guarded.report)
-    if (row.kind === ANNUAL_EAST_KIND) logAnnualTextIssues(row, definition, guarded.text)
+    delivered = guarded.text
     const checked = checkCompliance(ensureHealthNotice(guarded.text, definition), row.locale)
     if (checked.violations.length > 0)
       log.warn('readings.compliance_replaced', {
@@ -417,6 +420,9 @@ export async function finalizeReading(
     .update(reading, update, and(eq(reading.id, row.id), eq(reading.status, 'generating')) as SQL)
     .returning()
   if (!saved) return null
+  // 正文检查放在保存之后：只记日志，出错也不影响交付（logAnnualTextIssues 内部兜住）
+  if (saved.status === 'ready' && delivered !== undefined && row.kind === ANNUAL_EAST_KIND)
+    logAnnualTextIssues(row, options.definition, delivered)
   if (saved.status === 'ready' && options.email && options.emailQueue)
     await sendReadingEmail(options.emailQueue, {
       ...options.email,

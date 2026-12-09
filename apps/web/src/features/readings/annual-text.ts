@@ -157,17 +157,17 @@ export interface MainHiddenStemIssue {
  * 「main hidden stem(s)」后面紧跟的干（汉字）。跳过：地支汉字的同音拼音（Wu 午）、四化的 Hua Ji，
  * 以及后接地支的柱名（「the Yi You branch」「May (Yi Si)」是大运、流月的干支，不是藏干）
  */
-function stemsAfter(after: string): string[] {
-  const found: string[] = []
+function stemsAfter(after: string): { stem: string; index: number }[] {
+  const found: { stem: string; index: number }[] = []
   for (const m of after.matchAll(STEM_TOKEN)) {
     const at = m.index ?? 0
     if (/\bHua\s+$/.test(after.slice(0, at))) continue
     const rest = after.slice(at + m[0].length)
     if (new RegExp(`^\\s*(?:(?:${BRANCH_PINYIN_ALL})\\b|[${BRANCHES}])`).test(rest) && !m[2])
       continue
-    if (m[3]) found.push(m[3])
+    if (m[3]) found.push({ stem: m[3], index: at })
     else if (m[2] && BRANCHES.includes(m[2])) continue
-    else found.push(m[2] ?? STEMS[STEM_PINYIN.indexOf(m[1] ?? '')] ?? '')
+    else found.push({ stem: m[2] ?? STEMS[STEM_PINYIN.indexOf(m[1] ?? '')] ?? '', index: at })
   }
   return found
 }
@@ -175,11 +175,19 @@ function stemsAfter(after: string): string[] {
 /** 逗号后紧接（可带 also 等）的干：「main hidden stem of Wei 未, Ji 己」「… in the year's Wei branch, also Yi 乙」 */
 const COMMA_STEM =
   /^\s*(?:(?:also|namely|that is|which is)\s+)?(?:[A-Z][a-z]+\s*)?[甲乙丙丁戊己庚辛壬癸]/
-/** 单数写法只看到第一个逗号、分号、破折号或括号为止，逗号后紧接的干仍算 */
+/**
+ * 单数写法只看到第一个逗号、分号、破折号或括号为止（返回值总是 after 的前缀，位置可直接对照）。
+ * 逗号后紧接的干仍算；括号前还没出现干时，括号里的干就是所说的本气（「main hidden stem (Yi 乙)」）
+ */
 function singularWindow(after: string): string {
   const cut = after.search(/[,;—–(]/)
   if (cut === -1) return after
   const head = after.slice(0, cut)
+  if (after[cut] === '(') {
+    if (stemsAfter(head).length > 0) return head
+    const close = after.indexOf(')', cut)
+    return after.slice(0, close === -1 ? undefined : close + 1)
+  }
   const lead = after[cut] === ',' ? after.slice(cut + 1).match(COMMA_STEM)?.[0] : undefined
   return lead ? `${head},${lead}` : head
 }
@@ -228,16 +236,22 @@ export function mainHiddenStemIssues(
         const after = sentence.slice(start, start + 60)
         const listed = stemsAfter(after)
         if (m[1] && listed.length >= 2) {
-          issues.push({ text: m[0] + after, kind: 'plural', found: listed.join(''), expected: [] })
+          issues.push({
+            text: m[0] + after,
+            kind: 'plural',
+            found: listed.map((x) => x.stem).join(''),
+            expected: [],
+          })
           continue
         }
-        const stem = stemsAfter(singularWindow(after))[0]
-        if (!stem) continue
+        const first = stemsAfter(singularWindow(after))[0]
+        if (!first) continue
+        const stem = first.stem
         const at = m.index ?? 0
         const mentions = branchMentions(sentence, annual, month)
         const branch =
           mentions.filter((x) => x.index < at).pop()?.branch ??
-          mentions.find((x) => x.index > at && x.index < start + after.indexOf(stem))?.branch ??
+          mentions.find((x) => x.index > at && x.index < start + first.index)?.branch ??
           month ??
           annual
         if (!branch) continue

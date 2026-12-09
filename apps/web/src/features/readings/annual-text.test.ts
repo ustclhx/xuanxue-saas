@@ -98,6 +98,22 @@ describe('en：main hidden stem 只指本气', () => {
     ]
     for (const line of ok) expect(check(line), line).toEqual([])
   })
+
+  it('地支写在 main hidden stem 与拼音天干之间时按该地支核对（PR #409 审查：巳的本气丙不当作流年未）', () => {
+    expect(check('The main hidden stem of Si is Bing.')).toEqual([])
+    expect(check('The main hidden stem of Si is Ji.')).toEqual([
+      expect.objectContaining({ kind: 'position', found: '己', expected: ['丙'] }),
+    ])
+  })
+
+  it('括号里的干就是所说的本气：写错报出，写对不报（PR #409 审查）', () => {
+    expect(check('The Wei 未 branch has a main hidden stem (Yi 乙) of Direct Wealth.')).toEqual([
+      expect.objectContaining({ kind: 'position', found: '乙', expected: ['己'] }),
+    ])
+    expect(check('The Wei 未 branch has a main hidden stem (Ji 己) of Direct Resource.')).toEqual(
+      [],
+    )
+  })
 })
 
 describe('zh：五行偏旺偏弱', () => {
