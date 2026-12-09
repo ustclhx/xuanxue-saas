@@ -133,6 +133,8 @@ const GLYPH: Readonly<Record<string, string>> = {
   'rising-sign-calculator': '↑',
   // 第二批画板 HubWestB：逆行日历为处方符号
   'retrograde-calendar': '℞',
+  // 年度报告页：年份末两位（同东方站季节位的年份大字）
+  'yearly-forecast': '27',
 }
 
 /** 工具卡的大号字形（装饰，对读屏隐藏）：没有登记的工具取名称里的第一个文字 */

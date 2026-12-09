@@ -333,10 +333,11 @@ describe('落地页数据', () => {
       'tarot-full-moon',
       'tarot-card-index',
     ])
-    expect(en.numerology?.slice(0, 5)).toEqual([
+    expect(en.numerology?.slice(0, 6)).toEqual([
       'life-path',
       'numerology-calculator',
       'personal-year',
+      'yearly-forecast',
       'angel-numbers',
       'daily-numerology',
     ])

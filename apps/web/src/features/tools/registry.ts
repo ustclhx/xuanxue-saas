@@ -15,6 +15,7 @@ import { NATAL_TOOL_ROUTES } from '../west-content/natal-chart/paths.ts'
 import { PERSONAL_YEAR_TOOL_ROUTES } from '../west-content/personal-year/paths.ts'
 import { RETROGRADE_TOOL_ROUTES } from '../west-content/retrograde-calendar/paths.ts'
 import { TAROT_SPREAD_TOOL_ROUTES } from '../west-content/tarot-spreads/paths.ts'
+import { YEARLY_FORECAST_TOOL_ROUTES } from '../west-content/yearly-forecast/paths.ts'
 import { WESTERN_ZODIAC_TOOL_ROUTES } from '../west-content/zodiac/paths.ts'
 import {
   CONCEPT_SLUGS,
@@ -341,6 +342,8 @@ export const TOOL_ROUTES = defineToolRoutes([
   ...NATAL_TOOL_ROUTES,
   // openspec content-growth-v2-tools 第 25.2 项：逆行日历（en，astrology，New 小标）
   ...RETROGRADE_TOOL_ROUTES,
+  // annual-report-2027 7.3：西方站年度报告页（en、es，numerology 组，「2027」小标至 2027-02-28）
+  ...YEARLY_FORECAST_TOOL_ROUTES,
 ])
 
 /**

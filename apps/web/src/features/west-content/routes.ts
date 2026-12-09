@@ -5,6 +5,7 @@ import { NATAL_CONTENT_ROUTES } from './natal-chart/paths.ts'
 import { PERSONAL_YEAR_CONTENT_ROUTES } from './personal-year/paths.ts'
 import { RETROGRADE_CONTENT_ROUTES } from './retrograde-calendar/paths.ts'
 import { TAROT_SPREAD_CONTENT_ROUTES } from './tarot-spreads/paths.ts'
+import { YEARLY_FORECAST_CONTENT_ROUTES } from './yearly-forecast/paths.ts'
 import { WESTERN_ZODIAC_CONTENT_ROUTES } from './zodiac/paths.ts'
 
 export type WestContentCollection =
@@ -19,6 +20,7 @@ export type WestContentCollection =
   | 'personal-year'
   | 'tarot-spreads'
   | 'tools-hub'
+  | 'yearly-forecast'
 
 export interface WestContentRoute {
   readonly locale: 'en' | 'es'
@@ -45,6 +47,8 @@ export const WEST_CONTENT_ROUTES: readonly WestContentRoute[] = [
   ...NATAL_CONTENT_ROUTES,
   // 第 25.2 项：逆行日历 `/retrograde-calendar`（en）
   ...RETROGRADE_CONTENT_ROUTES,
+  // annual-report-2027 7.3：年度报告页 `/yearly-forecast`（en）、`/es/pronostico-anual`（es）
+  ...YEARLY_FORECAST_CONTENT_ROUTES,
 ]
 
 export function westContentRouteOf(locale: string, path: string): WestContentRoute | undefined {
