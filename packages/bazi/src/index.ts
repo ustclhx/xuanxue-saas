@@ -48,7 +48,7 @@ export {
   dailyRelations,
   dayPillarOf,
 } from './daily.ts'
-export type { DecadeFortune, Fortune, YearFortune } from './fortune.ts'
+export { type DecadeFortune, type Fortune, type YearFortune, yearFortune } from './fortune.ts'
 export {
   BaziInputError,
   type BirthInput,

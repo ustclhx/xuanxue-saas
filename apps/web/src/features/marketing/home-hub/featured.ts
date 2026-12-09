@@ -1,7 +1,9 @@
 import type { SiteId } from '@xuanxue/config'
+import { BRANCH_HANZI, STEM_HANZI } from '../../tools/bazi/glyphs.ts'
 import { BUILD_DATE } from '../../tools/build-date.ts'
 import { type DirectoryEntry, siteTools } from '../../tools/directory.ts'
 import { TOOL_ROUTES, type ToolRoute } from '../../tools/registry.ts'
+import { annualCalendar } from './annual-months.ts'
 
 // 首页精选的配置与选择（openspec content-growth-v2-tools 决策 5，specs/tool-directory「首页精选由主卡、副卡与季节位组成」；
 // 设计稿 docs/design/prototypes/content-growth-v2-tools/Main.dc.html、HomeWest.dc.html、HomeEastKo.dc.html、Nav.dc.html）。
@@ -26,8 +28,8 @@ export interface SeasonWindow {
   readonly year: number
   /** 季节位左上角的小标 */
   readonly badge: string
-  /** 装饰用的大字（该年干支），对读屏隐藏 */
-  readonly mark?: string
+  /** 是否显示装饰用的大字（该年干支，由构建时的排盘数据给出），对读屏隐藏 */
+  readonly yearMark?: boolean
   /** 季节位的链接：有页面的第一个为按钮，其后（最多 SEASON_LINK_LIMIT 个）为文字链接 */
   readonly links: readonly string[]
   /** 个别语言的链接顺序 */
@@ -98,10 +100,16 @@ function yearWindow(year: number) {
 }
 
 /**
- * 当季年份与该年干支。换年时在这里加一行，并在各站 `annual.reports` 登记该年的年度报告页（没登记就不显示色带）；
- * 色带小标里的干支与立春日期、十二个月都按年份在构建时算出，不用改文案。
+ * 当季年份。换年时在这里加一个年份，并在各站 `annual.reports` 登记该年的年度报告页（没登记就不显示色带）；
+ * 年干支、色带小标里的立春日期与十二个月都按年份在构建时由排盘引擎算出（scripts/annual-months.ts），不用手填。
  */
-const SEASON_YEARS: readonly (readonly [number, string])[] = [[2027, '丁未']]
+const SEASON_YEARS: readonly number[] = [2027]
+
+/** 某年干支的字形（「丁未」）：取构建时注入的排盘数据，没有该年数据时为 undefined */
+function yearMark(year: number): string | undefined {
+  const pillar = annualCalendar(year)?.pillar
+  return pillar && `${STEM_HANZI[pillar.stem]}${BRANCH_HANZI[pillar.branch]}`
+}
 
 /**
  * 精选配置（design 决策 5 的表）。东方站：主卡八字排盘 / 만세력 / 四柱推命 / BaZi Calculator；
@@ -125,9 +133,9 @@ export const FEATURED: Readonly<Record<SiteId, FeaturedConfig>> = {
     secondaryByLocale: {
       en: ['saju-gunghap', 'zodiac-pair', 'ziwei', 'tarot-three-card', 'tarot-card-index'],
     },
-    seasonal: SEASON_YEARS.map(([year, mark]) => ({
+    seasonal: SEASON_YEARS.map((year) => ({
       ...yearWindow(year),
-      mark,
+      yearMark: true,
       links: [YEARLY_TOOL_ID, yearlyHubId(year)],
       linksByLocale: {
         // 韩语季节位按钮为토정비결，文字链接为신년 사주与 2027년 띠（与其他语言一样链接年度生肖枢纽）
@@ -155,7 +163,7 @@ export const FEATURED: Readonly<Record<SiteId, FeaturedConfig>> = {
       'numerology-calculator',
       'life-path-compatibility',
     ],
-    seasonal: SEASON_YEARS.map(([year]) => ({
+    seasonal: SEASON_YEARS.map((year) => ({
       ...yearWindow(year),
       links: ['moon-phase-today', 'full-moon-calendar'],
     })),
@@ -217,6 +225,7 @@ export function selectFeatured(
 
   const main = pick(config.main)[0] ?? null
   const window = config.seasonal.find((entry) => entry.from <= today && today <= entry.until)
+  const mark = window?.yearMark ? yearMark(window.year) : undefined
   const annual = selectAnnual()
   const yearLinks =
     window && !(annual && config.annual?.seasonYields)
@@ -227,7 +236,7 @@ export function selectFeatured(
   const daily = pick(config.offSeason)[0]
   const season: FeaturedSeason | null =
     window && yearLinks.length > 0
-      ? { kind: 'year', badge: window.badge, mark: window.mark, links: yearLinks }
+      ? { kind: 'year', badge: window.badge, mark, links: yearLinks }
       : daily
         ? { kind: 'daily', links: [daily] }
         : null
@@ -251,7 +260,7 @@ export function selectFeatured(
     const links = (config.annual.linksByLocale?.[locale] ?? config.annual.links)(window.year)
     return {
       year: window.year,
-      mark: window.mark,
+      mark,
       report,
       links: pick(links).slice(0, ANNUAL_LINK_LIMIT),
     }

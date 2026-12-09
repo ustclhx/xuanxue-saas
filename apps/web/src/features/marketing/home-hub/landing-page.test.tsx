@@ -58,6 +58,8 @@ const BEFORE_SEASON = '2026-11-30'
 const NO_ANNUAL = { east: [], west: [] } as const
 /** 季节窗口内的固定日期 */
 const IN_SEASON = '2026-12-10'
+// 构建时由 vite.config.ts 注入的排盘数据（年干支、立春日期、十二个月）：测试里按同一函数算出后放到全局
+vi.stubGlobal('__ANNUAL_MONTHS__', resolveAnnualMonths(IN_SEASON))
 
 function render(site: SiteId, locale: string, props: Parameters<typeof LandingPage>[0] = {}) {
   language.locale = locale
@@ -722,8 +724,9 @@ describe('年度色带', () => {
       until: '2028-02-29',
       year: 2028,
       badge: '2028',
-      mark: '戊申',
     }
+    // 2027-12-10 构建时注入的是 2028 年的数据
+    vi.stubGlobal('__ANNUAL_MONTHS__', resolveAnnualMonths('2027-12-10'))
     const config = (reports: Record<number, string>) => ({
       ...FEATURED,
       east: {
@@ -746,6 +749,17 @@ describe('年度色带', () => {
       year: 2028,
       mark: '戊申',
     })
+    vi.stubGlobal('__ANNUAL_MONTHS__', resolveAnnualMonths(IN_SEASON))
+  })
+
+  it('年干支由年份算出，不手填：2027 年得丁未；没有该年的构建数据时不显示大字', () => {
+    const { pillar } = resolveAnnualMonths('2026-12-01')
+    expect(`${STEM_HANZI[pillar.stem]}${BRANCH_HANZI[pillar.branch]}`).toBe('丁未')
+    language.locale = 'zh-Hant'
+    expect(selectFeatured('east', 'zh-Hant', TOOL_ROUTES, IN_SEASON).annual?.mark).toBe('丁未')
+    vi.stubGlobal('__ANNUAL_MONTHS__', undefined)
+    expect(selectFeatured('east', 'zh-Hant', TOOL_ROUTES, IN_SEASON).annual?.mark).toBeUndefined()
+    vi.stubGlobal('__ANNUAL_MONTHS__', resolveAnnualMonths(IN_SEASON))
   })
 
   it('构建时注入的立春日期与十二个月取自排盘引擎：12 月 1 日起算下一年，2027 年 2 月 4 日立春、壬寅到癸丑', () => {

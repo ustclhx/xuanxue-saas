@@ -2,10 +2,14 @@
 declare const __APP_VERSION__: string
 /** 构建日期（UTC，YYYY-MM-DD），由 vite.config.ts 注入；单元测试与 Node 脚本中未定义 */
 declare const __BUILD_DATE__: string | undefined
-/** 首页年度色带的立春日期与十二个月，由 vite.config.ts 用 `@xuanxue/bazi` 的 yearMonths 算出注入；单元测试与 Node 脚本中未定义 */
+/** 首页季节位与年度色带的年干支、立春日期与十二个月，由 vite.config.ts 用 `@xuanxue/bazi` 的 yearMonths 算出注入；单元测试与 Node 脚本中未定义 */
 declare const __ANNUAL_MONTHS__:
   | {
       readonly year: number
+      readonly pillar: {
+        readonly stem: import('@xuanxue/bazi').Stem
+        readonly branch: import('@xuanxue/bazi').Branch
+      }
       readonly lichun: { readonly month: number; readonly day: number }
       readonly months: readonly {
         readonly stem: import('@xuanxue/bazi').Stem

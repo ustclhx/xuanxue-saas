@@ -9,6 +9,8 @@ export interface AnnualMonth {
 
 /** 色带用到的某年历法数据 */
 export interface AnnualCalendar {
+  /** 该年干支（季节位与色带的大字、小标） */
+  readonly pillar: { readonly stem: Stem; readonly branch: Branch }
   /** 该年立春的公历日期（北京时间），小标后一句用 */
   readonly lichun: { readonly month: number; readonly day: number }
   /** 寅月到丑月的十二个月 */
@@ -16,7 +18,7 @@ export interface AnnualCalendar {
 }
 
 /**
- * 某年的立春日期与十二个月。构建产物中是 vite.config.ts 用排盘引擎算好注入的常量
+ * 某年的年干支、立春日期与十二个月。构建产物中是 vite.config.ts 用排盘引擎算好注入的常量
  * （scripts/annual-months.ts，只含构建日期对应的目标年份），首页不加载排盘引擎；
  * 单元测试与 Node 脚本中未定义（返回 null），需要的测试把 `resolveAnnualMonths` 的结果作为参数传入。
  */
