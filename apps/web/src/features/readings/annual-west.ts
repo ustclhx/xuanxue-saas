@@ -13,6 +13,8 @@ import {
   type WestNumber,
   westMonthHeading,
   westMonthName,
+  westPlanetName,
+  westSignName,
 } from './annual-west-data.ts'
 
 /**
@@ -102,29 +104,6 @@ function natalHouses(
 
 // ---------- 本语言标签 ----------
 
-const ES_SIGNS: Record<SignKey, string> = {
-  aries: 'Aries',
-  taurus: 'Tauro',
-  gemini: 'Géminis',
-  cancer: 'Cáncer',
-  leo: 'Leo',
-  virgo: 'Virgo',
-  libra: 'Libra',
-  scorpio: 'Escorpio',
-  sagittarius: 'Sagitario',
-  capricorn: 'Capricornio',
-  aquarius: 'Acuario',
-  pisces: 'Piscis',
-}
-const ES_PLANETS: Partial<Record<PlanetKey, string>> = {
-  mercury: 'Mercurio',
-  jupiter: 'Júpiter',
-  saturn: 'Saturno',
-  uranus: 'Urano',
-  neptune: 'Neptuno',
-  pluto: 'Plutón',
-}
-
 interface Labels {
   sign(key: SignKey): string
   planet(key: PlanetKey): string
@@ -166,8 +145,8 @@ const LABELS: Record<'en' | 'es', Labels> = {
     noHouses: 'No birth time and place: houses are unknown, so transits are given by sign only.',
   },
   es: {
-    sign: (key) => ES_SIGNS[key],
-    planet: (key) => ES_PLANETS[key] ?? key,
+    sign: (key) => westSignName('es', key),
+    planet: (key) => westPlanetName('es', key),
     house: (n) => `casa ${n}`,
     when: (ms) =>
       `${['principios', 'mediados', 'finales'][part(ms)]} de ${westMonthName('es', new Date(ms).getUTCMonth() + 1).toLowerCase()}`,

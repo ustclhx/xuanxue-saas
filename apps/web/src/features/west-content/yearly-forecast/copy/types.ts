@@ -43,6 +43,25 @@ export interface YearlyForecastCopy {
     /** 个人月格子的读屏名：`{month}`、`{value}`、`{keyword}` */
     readonly monthCell: string
     readonly skyTitle: string
+    /** 慢行星行运块的说明 */
+    readonly skyLead: string
+    /** 慢行星表的列名：行星、星座、日期、本命宫位 */
+    readonly skyCols: readonly [string, string, string, string]
+    /** 日期格：全年都在此座 / 年内进入 `{date}` / 年内离开 `{date}` / 进出都在年内 `{from}`、`{to}` */
+    readonly allYear: string
+    readonly fromDate: string
+    readonly untilDate: string
+    readonly dateRange: string
+    /** 逆行退回上一个星座时附在日期后 */
+    readonly backByRetrograde: string
+    readonly retroTitle: string
+    readonly retroLead: string
+    /** 水逆表的列名：日期、星座、本命宫位（开始 → 结束） */
+    readonly retroCols: readonly [string, string, string]
+    /** 两张表下的小字：日期按访客设备的时区；宫位制 */
+    readonly skyNote: string
+    /** 出生地纬度超过 66° 时代替 skyNote 的宫位制说明 */
+    readonly skyNoteHighLatitude: string
     /** 没填出生时间与地点时代替行运块的提示 */
     readonly skyNeedsBirth: string
     readonly engineFailed: string
