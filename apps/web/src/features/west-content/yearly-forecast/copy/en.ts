@@ -54,7 +54,7 @@ export const COPY: YearlyForecastCopy = {
     sections: [
       {
         heading: 'Your 2027 personal year number',
-        body: 'In numerology, your personal year comes from your birth month, your birth day and the calendar year. Each part is reduced to a single digit and the three are added and reduced again. The result, from 1 to 9, marks where 2027 sits in a nine-year cycle: 1 is traditionally linked with beginnings, 5 with change and 9 with completion.\n\nThe year of birth is not used, so everyone who shares your birthday (month and day) has the same personal year. Your personal year runs from January 1 to December 31 on this site.',
+        body: 'In numerology, your personal year comes from your birth month, your birth day and the calendar year. Each part is reduced to a single digit and the three are added and reduced again. The result marks where 2027 sits in a nine-year cycle. It runs from 1 to 9; a total of 11, 22 or 33 is shown as a master number and read through its root (22 as 4): 1 is traditionally linked with beginnings, 5 with change and 9 with completion.\n\nThe year of birth is not used, so everyone who shares your birthday (month and day) has the same personal year. Your personal year runs from January 1 to December 31 on this site.',
       },
       {
         heading: 'Personal months: the rhythm inside the year',

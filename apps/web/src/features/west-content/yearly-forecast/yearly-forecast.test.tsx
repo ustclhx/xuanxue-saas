@@ -64,7 +64,6 @@ describe('西方站年度报告页：地址、注册表与收录', () => {
     expect(westContentRouteOf('es', '/yearly-forecast')).toBeUndefined()
     expect(TOOL_ROUTES.find((route) => route.id === 'yearly-forecast')).toMatchObject({
       site: 'west',
-      nav: false,
       directoryGroup: 'numerology',
       badge: { kind: 'year', label: '2027', until: '2027-02-28' },
       paths: { en: '/yearly-forecast', es: '/pronostico-anual' },

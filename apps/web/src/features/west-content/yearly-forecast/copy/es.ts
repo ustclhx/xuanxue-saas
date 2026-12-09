@@ -54,7 +54,7 @@ export const COPY: YearlyForecastCopy = {
     sections: [
       {
         heading: 'Tu año personal 2027',
-        body: 'En numerología, el año personal sale del mes y el día de tu nacimiento y del año del calendario. Cada parte se reduce a una cifra, se suman las tres y se vuelve a reducir. El resultado, del 1 al 9, indica en qué punto de un ciclo de nueve años cae 2027 para ti: el 1 se asocia tradicionalmente con los comienzos, el 5 con los cambios y el 9 con los cierres.\n\nEl año de nacimiento no cuenta, así que quienes cumplen años el mismo día comparten el mismo año personal. En este sitio, el año personal va del 1 de enero al 31 de diciembre.',
+        body: 'En numerología, el año personal sale del mes y el día de tu nacimiento y del año del calendario. Cada parte se reduce a una cifra, se suman las tres y se vuelve a reducir. El resultado indica en qué punto de un ciclo de nueve años cae 2027 para ti. Va del 1 al 9; si la suma da 11, 22 o 33, se muestra como número maestro y se lee por su raíz (22 como 4): el 1 se asocia tradicionalmente con los comienzos, el 5 con los cambios y el 9 con los cierres.\n\nEl año de nacimiento no cuenta, así que quienes cumplen años el mismo día comparten el mismo año personal. En este sitio, el año personal va del 1 de enero al 31 de diciembre.',
       },
       {
         heading: 'Los meses personales: el pulso del año',

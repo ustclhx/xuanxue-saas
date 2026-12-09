@@ -45,8 +45,6 @@ const HUB_EXTRA_IDS: ReadonlySet<string> = new Set([
   'numerology',
   // 年运分组：个人流年工具（第 7 组）与年度枢纽、太歲页（第 8、18 组）只为不进页头下拉而设 `nav: false`
   'yearly-tool',
-  // 西方站年度报告页（annual-report-2027 7.3）同理
-  'yearly-forecast',
   // 月相分组：年度满月表按已确认的 HubWest 画板进枢纽页（月份页与满月页不进）
   'full-moon-calendar',
 ])

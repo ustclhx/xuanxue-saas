@@ -255,6 +255,8 @@ export function ForecastResult({
 }) {
   const py = PERSONAL_YEAR_COPY[locale]
   const value = numbers.year.value
+  // 显示引擎原值（主数 11、22、33 照原样），主题与年份数页按数字根
+  const shown = numbers.year.engine.value
   const text = copy.result
   return (
     <>
@@ -266,17 +268,18 @@ export function ForecastResult({
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-8">
           <span
             role="img"
-            aria-label={fill(text.yearRing, { value: String(value) })}
+            aria-label={fill(text.yearRing, { value: String(shown) })}
             className="font-bold font-heading text-display text-ink"
             data-testid="yearly-forecast-year"
           >
-            <span aria-hidden="true">{value}</span>
+            <span aria-hidden="true">{shown}</span>
           </span>
           <div className="flex flex-col gap-2">
             <p className="m-0 font-heading text-ink text-subtitle">
               {fill(text.yearTheme, { theme: py.theme[value] })}
             </p>
             <p className={muted}>{py.summary[value]}</p>
+            {shown !== value && <p className={muted}>{py.masterNote(shown, value)}</p>}
             <a
               href={toolHref(personalYearNumberPath(locale, value), locale)}
               className={inlineLink}
@@ -302,14 +305,14 @@ export function ForecastResult({
             return (
               <li
                 key={cell.month}
-                aria-label={fill(text.monthCell, { month, value: String(cell.value), keyword })}
+                aria-label={fill(text.monthCell, { month, value: String(cell.engine), keyword })}
                 className="flex min-h-18 min-w-0 flex-col items-center justify-center rounded-field bg-surface-2 px-1 py-2 text-center"
               >
                 <span aria-hidden="true" className="text-caption text-ink-muted">
                   {month}
                 </span>
                 <span aria-hidden="true" className="font-bold font-heading text-body text-ink">
-                  {cell.value}
+                  {cell.engine}
                 </span>
                 <span aria-hidden="true" className="text-caption text-ink-muted">
                   {keyword}
