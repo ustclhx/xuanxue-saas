@@ -4,6 +4,7 @@ import type {
   BaziChart,
   BirthInput,
   Branch,
+  MonthlyMonth,
   Stem,
 } from '@xuanxue/bazi'
 import type { Mutagen, ZiweiYear } from '@xuanxue/bazi/ziwei'
@@ -46,6 +47,7 @@ import type { ToolLink } from '../../tools/tool-links.tsx'
 import { ToolPage } from '../../tools/tool-page.tsx'
 import { ZODIAC_HUB_PATHS, ZODIAC_HUB_TITLES } from '../zodiac/paths.ts'
 import { fill, type YearlyToolCopy } from './copy/types.ts'
+import { natalRelations, pickKeyMonth } from './key-month.ts'
 import { YEARLY_TOOL_YEAR, type YearlyToolLocale } from './paths.ts'
 
 export interface YearlyToolResult {
@@ -53,6 +55,8 @@ export interface YearlyToolResult {
   readonly outlook: AnnualOutlook
   /** 紫微流年（annual-report-2027 决策 4）；没填时辰时为 null */
   readonly ziwei: ZiweiYear | null
+  /** 关键月预告：与本命关系最强的流月；十二个月都与本命无关时为 null */
+  readonly keyMonth: MonthlyMonth | null
 }
 
 /**
@@ -70,6 +74,7 @@ export async function computeYearly(input: BirthInput): Promise<YearlyToolResult
     chart,
     outlook: engine.annualOutlook(chart, { startYear: YEARLY_TOOL_YEAR, years: 1 }),
     ziwei: horoscope?.status === 'ok' ? (horoscope.years[0] ?? null) : null,
+    keyMonth: pickKeyMonth(engine.monthlyOutlook(chart, YEARLY_TOOL_YEAR).months),
   }
 }
 
@@ -115,7 +120,7 @@ function relatedLinks(locale: YearlyToolLocale): ToolLink[] {
 
 /**
  * 个人 2027 流年工具页（设计稿 content-growth-v2-tools/Liunian2027.dc.html）：
- * H1 + 导语 + 八字表单（含出生档案）→ 结果（四柱、流年干支、十神、合冲、太岁与喜忌）→ 详批 → 说明长文 → FAQ → 内链。
+ * H1 + 导语 + 八字表单（含出生档案）→ 结果（四柱、流年干支、十神、合冲、太岁与喜忌、紫微流年、关键月）→ 详批 → 说明长文 → FAQ → 内链。
  * 结果由引擎在浏览器计算，不改变地址；分享链接沿用 `#r=` 片段。
  */
 export function YearlyToolPage({
@@ -429,6 +434,14 @@ export function YearlyResult({
         </ResultBlock>
       </div>
       <ZiweiBlock ziwei={result.ziwei} copy={copy} />
+      {result.keyMonth && (
+        <KeyMonthBlock
+          month={result.keyMonth}
+          locale={locale}
+          copy={copy}
+          index={result.ziwei ? 8 : 7}
+        />
+      )}
       <ResultFooter share={share} engineVersion={chart.engineVersion} />
     </>
   )
@@ -447,7 +460,7 @@ function ZiweiBlock({ ziwei, copy }: { ziwei: ZiweiYear | null; copy: YearlyTool
       <p
         role="note"
         data-testid="yearly-ziwei-needs-hour"
-        className="m-0 rounded-object bg-surface-2 px-5 py-4 text-body text-ink-muted"
+        className="m-0 rounded-object bg-surface-2 px-6 py-4 text-body text-ink-muted"
       >
         {text.ziweiNeedsHour}
       </p>
@@ -485,6 +498,49 @@ function ZiweiBlock({ ziwei, copy }: { ziwei: ZiweiYear | null; copy: YearlyTool
           { key: 'palace', header: text.ziweiCols[2], cell: (row) => row.palace, stacked: 'label' },
         ]}
       />
+    </ResultBlock>
+  )
+}
+
+/** 节的时刻按北京时间取公历日期（与流月的 gregorianMonth 同一口径），按页面语言写出「3月6日」「March 6」 */
+function monthDate(startsAt: string, locale: YearlyToolLocale) {
+  return new Intl.DateTimeFormat(locale, {
+    month: 'long',
+    day: 'numeric',
+    timeZone: 'Asia/Shanghai',
+  }).format(new Date(startsAt))
+}
+
+/** 关键月预告：只给一个月的起始日期、干支和与本命各柱的关系，其余月份不在免费区展开 */
+function KeyMonthBlock({
+  month,
+  locale,
+  copy,
+  index,
+}: {
+  month: MonthlyMonth
+  locale: YearlyToolLocale
+  copy: YearlyToolCopy
+  index: number
+}) {
+  const text = copy.result
+  const relations = natalRelations(month)
+    .map((relation) =>
+      fill(text.keyMonthRelation, {
+        pillar: PILLAR_LABEL[relation.with](),
+        type: text.relTypes[relation.type],
+      }),
+    )
+    .join(text.relSeparator)
+  return (
+    <ResultBlock id="key-month" index={index} title={text.keyMonthTitle}>
+      <p className="m-0 text-body text-ink-muted" data-testid="yearly-key-month">
+        {fill(text.keyMonthText, {
+          date: monthDate(month.startsAt, locale),
+          gz: `${stemGlyph(month.stem, locale)}${branchGlyph(month.branch, locale)}`,
+          relations,
+        })}
+      </p>
     </ResultBlock>
   )
 }

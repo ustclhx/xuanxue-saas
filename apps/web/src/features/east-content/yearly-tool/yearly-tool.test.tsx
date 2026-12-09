@@ -1,4 +1,4 @@
-import { annualOutlook, type BirthInput, computeChart } from '@xuanxue/bazi'
+import { annualOutlook, type BirthInput, computeChart, monthlyOutlook } from '@xuanxue/bazi'
 import { ziweiHoroscope } from '@xuanxue/bazi/ziwei'
 import type { ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -19,6 +19,7 @@ import { COPY as KO } from './copy/ko.ts'
 import type { YearlyToolCopy } from './copy/types.ts'
 import { COPY as HANS } from './copy/zh-Hans.ts'
 import { COPY as HANT } from './copy/zh-Hant.ts'
+import { natalRelations, pickKeyMonth } from './key-month.ts'
 import { YearlyResult, YearlyToolPage, type YearlyToolResult } from './page.tsx'
 import { YEARLY_TOOL_LOCALES, YEARLY_TOOL_PATHS, type YearlyToolLocale } from './paths.ts'
 import { loadYearlyToolCopy, yearlyToolHead } from './route-data.tsx'
@@ -102,6 +103,7 @@ function compute(input: BirthInput): YearlyToolResult {
     chart,
     outlook: annualOutlook(chart, { startYear: 2027, years: 1 }),
     ziwei: horoscope.status === 'ok' ? (horoscope.years[0] ?? null) : null,
+    keyMonth: pickKeyMonth(monthlyOutlook(chart, 2027).months),
   }
 }
 
@@ -232,6 +234,30 @@ describe('个人 2027 流年工具：结果', () => {
     const ziwei = text(html.slice(html.indexOf('id="ziwei-year"')))
     expect(ziwei).toContain(m.bazi_ziwei_star_taiyin())
     expect(ziwei).toContain(m.bazi_ziwei_mutagen_ji())
+  })
+
+  it('关键月预告：只给与本命关系最强的一个月（冲最重，同分取较早的月份）', () => {
+    runtime.locale = 'zh-Hant'
+    const input = birth({ hour: 10, minute: 30 })
+    const months = monthlyOutlook(computeChart(input, { referenceYear: 2026 }), 2027).months
+    const weight = { clash: 3, punish: 2, sixCombine: 2, triad: 1, stemCombine: 1 }
+    const score = (month: (typeof months)[number]) =>
+      natalRelations(month).reduce((sum, item) => sum + weight[item.type], 0)
+    const best = Math.max(...months.map(score))
+    const key = pickKeyMonth(months)
+    expect(best).toBeGreaterThan(0)
+    expect(key).toBe(months.find((month) => score(month) === best))
+    if (!key) throw new Error('缺少关键月')
+    // 只看本命四柱，不把与流年（annual）、大运的关系算进来
+    expect(natalRelations(key).map((item) => item.with)).not.toContain('decade')
+    expect(natalRelations(key).length).toBeLessThanOrEqual(key.relations.length)
+    expect(pickKeyMonth(months.map((month) => ({ ...month, relations: [] })))).toBeNull()
+
+    const result = compute(input)
+    const html = render(<YearlyResult result={result} locale="zh-Hant" copy={HANT} share={{}} />)
+    expect(html.match(/data-testid="yearly-key-month"/g)).toHaveLength(1)
+    const plain = text(html.slice(html.indexOf('id="key-month"')))
+    expect(plain).toContain(`${key.gregorianMonth}月`)
   })
 
   it('紫微流年块：韩语用本页的宫名星名，其他语言用共用文案', () => {
