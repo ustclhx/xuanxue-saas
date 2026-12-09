@@ -36,13 +36,14 @@ export const YEARLY_FORECAST_CONTENT_ROUTES: readonly WestContentRoute[] =
 
 /**
  * 注册表条目：「全部工具」numerology 组（免费区以个人年与个人月为主），「2027」小标到 2027-02-28。
- * 导航登记打开；页头下拉只列首页精选，年度报告页经西方站季节位（featured.ts）进页头，预渲染、站点地图、hreflang 与 llms.txt 照常。
+ * 与东方站流年页一样不进页头下拉（页头只列首页精选，色带与精选由 7.4 点亮），预渲染、站点地图、hreflang 与 llms.txt 照常。
  * 描述两种语言都只有一句，不用 localeText 拆包（同 natal-chart 条目）。
  */
 export const YEARLY_FORECAST_TOOL_ROUTES: readonly RegisteredToolRoute[] = [
   {
     id: 'yearly-forecast',
     site: 'west',
+    nav: false,
     directoryGroup: 'numerology',
     freeLabel: 'free_calculate',
     badge: { kind: 'year', label: '2027', until: '2027-02-28' },

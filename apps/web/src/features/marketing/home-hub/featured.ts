@@ -153,10 +153,9 @@ export const FEATURED: Readonly<Record<SiteId, FeaturedConfig>> = {
       'numerology-calculator',
       'life-path-compatibility',
     ],
-    // 季节窗口内年度报告页居首（季节位按钮与页头下拉的季节行），月相改为文字链接
     seasonal: SEASON_YEARS.map((year) => ({
       ...yearWindow(year),
-      links: ['yearly-forecast', 'moon-phase-today', 'full-moon-calendar'],
+      links: ['moon-phase-today', 'full-moon-calendar'],
     })),
     offSeason: ['daily-numerology'],
     // personal year 计算器全年在首页有一个固定入口（英、西语都有该页）

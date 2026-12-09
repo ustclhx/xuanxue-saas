@@ -242,14 +242,13 @@ describe('落地页数据', () => {
     ])
   })
 
-  it('西方站：季节位为年度报告页加月相，副卡 4 张、Birth Chart 居首（B12）；不含东方工具，链接不跨站', () => {
+  it('西方站：季节位为月相，副卡 4 张、Birth Chart 居首（B12）；不含东方工具，链接不跨站', () => {
     language.locale = 'en'
     const season = hubFeatured('west', 'en', TOOL_ROUTES, '2026-12-10', NO_ANNUAL)
-    // HomeWestB.dc.html：Birth Chart Calculator、Zodiac Compatibility、Life Path、Numerology Calculator；
-    // 季节窗口内年度报告页（annual-report-2027 7.3）居季节位首位
+    // HomeWestB.dc.html：Birth Chart Calculator、Zodiac Compatibility、Life Path、Numerology Calculator
     expect(ids(season)).toEqual({
       main: 'tarot-three-card',
-      season: ['year', 'yearly-forecast', 'moon-phase-today', 'full-moon-calendar'],
+      season: ['year', 'moon-phase-today', 'full-moon-calendar'],
       secondary: [
         'birth-chart',
         'western-zodiac-compatibility',
@@ -291,18 +290,18 @@ describe('落地页数据', () => {
       'western-zodiac-compatibility',
       'life-path',
     ])
-    // 季节窗口内：季节位只占一行（年度报告页，annual-report-2027 7.3），月相等文字链接不进下拉
+    // 季节窗口内：季节位只占一行（Moon Phase Today），文字链接 Full Moon Calendar 不进下拉
     expect(nav('west', 'en', '2026-12-10')).toEqual([
       'tarot-three-card',
-      'yearly-forecast',
+      'moon-phase-today',
       'birth-chart',
       'western-zodiac-compatibility',
       'life-path',
     ])
-    // es 没有出生星盘：季节窗口内季节位为年度报告页，其后为副卡
+    // es 没有出生星盘：季节窗口内季节位为 Fase lunar hoy（第 19.4 项），其后为副卡
     expect(nav('west', 'es', '2026-12-10')).toEqual([
       'tarot-three-card',
-      'yearly-forecast',
+      'moon-phase-today',
       'life-path',
       'numerology-calculator',
       'life-path-compatibility',
@@ -724,12 +723,7 @@ describe('年度色带', () => {
     language.locale = 'en'
     const west = hubFeatured('west', 'en', TOOL_ROUTES, IN_SEASON)
     expect(west.annual).toBeNull()
-    expect(ids(west).season).toEqual([
-      'year',
-      'yearly-forecast',
-      'moon-phase-today',
-      'full-moon-calendar',
-    ])
+    expect(ids(west).season).toEqual(['year', 'moon-phase-today', 'full-moon-calendar'])
   })
 
   it('报告页按年份登记：新一年的窗口没有登记该年报告页时不显示色带，不会链到上一年的工具', () => {
