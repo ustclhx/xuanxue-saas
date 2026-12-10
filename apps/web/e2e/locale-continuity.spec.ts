@@ -153,16 +153,18 @@ test('邮件里的应用区链接换浏览器打开：登录页与应用区都�
   ] as const) {
     await context.clearCookies()
     const report = `/app/u-1/readings/r-1?lang=${locale}`
-    await page.goto(report)
+    await page.goto(`${report}#section-2`)
     await expect(page).toHaveURL(
       (url) => url.pathname === `${prefix}/login` && url.searchParams.get('redirect') === report,
     )
     await expect(page.locator('html')).toHaveAttribute('lang', locale)
-    // 登录后回到邮件里的同一份报告地址
     await page.locator('main form input[type="email"]').fill(email)
     await page.locator('main form input[type="password"]').fill(PASSWORD)
     await page.locator('main form button[type="submit"]').click()
-    await expect(page).toHaveURL((url) => `${url.pathname}${url.search}` === report)
+    // 登录后回到邮件里的同一份报告地址，片段也接回来
+    await expect(page).toHaveURL(
+      (url) => `${url.pathname}${url.search}` === report && url.hash === '#section-2',
+    )
     await context.clearCookies()
     await context.addCookies(session)
     await page.goto(`/app?lang=${locale}`)

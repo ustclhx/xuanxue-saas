@@ -50,5 +50,15 @@ export function emailCallbackURL() {
 
 /** 整页跳转：让服务端以新的会话 Cookie 渲染应用区 */
 export function goAfterSignIn() {
-  window.location.assign(signInCallbackURL())
+  window.location.assign(withPageFragment(signInCallbackURL(), window.location.hash))
+}
+
+/**
+ * 回到个人空间里的某一页时带上原地址的片段（`#…`）：片段不发给服务器，服务端转登录页时浏览器把它留在
+ * 登录页地址上，这里接回去。只接在已校验的应用区地址后面，其他去处不带。
+ */
+export function withPageFragment(destination: string, hash: string): string {
+  return hash.length > 1 && destination.startsWith('/app/') && !destination.includes('#')
+    ? `${destination}${hash}`
+    : destination
 }
