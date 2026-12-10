@@ -2,7 +2,7 @@ import type { SiteId } from '@xuanxue/config'
 import { resolveSite, type SitesConfig, siteNavLocale, siteServesLocale } from '../site/site.ts'
 import { isAppAreaPath } from './app-area.ts'
 import { eastDefaultLocale } from './east-home.ts'
-import { ENTRY_LOCALE_PARAM } from './entry-locale.ts'
+import { entryLinkLocale } from './entry-locale.ts'
 import { localePrefix, prefixLocale } from './url-prefix.ts'
 
 /** 没有语言前缀时也可访问的认证页（specs/i18n「认证页首次访问」） */
@@ -58,7 +58,7 @@ export function authPagePath(
 /**
  * 服务端（会话中间件等）把未登录访客转到登录页的地址：保留访客当前所在页面的语言与站点。
  * 语言依次取（只认本站登记的语言）：
- * - 邮件等站外链接带的语言参数（ENTRY_LOCALE_PARAM）；
+ * - 邮件进入个人空间、账户页时带的语言参数（entryLinkLocale，只认 /app、/account）；
  * - 客户端跳转时，访客所在页面的语言（PAGE_LOCALE_HEADER；后台页面的不算，那是后台界面语言）；
  * - 整页请求时没有该请求头，按 Referer 的语言前缀（无前缀为英文：两站无前缀地址都是英文页面）；
  * - 本次请求本身是公开页面（服务端渲染公开页时调用）时，用本次请求解析出的语言 `currentLocale`；
@@ -106,7 +106,7 @@ export function loginLocation(input: {
   }
   if (config.i18n.enabled) {
     const page = [
-      request.searchParams.get(ENTRY_LOCALE_PARAM) ?? undefined,
+      entryLinkLocale(request),
       fromAdminPage(input.referer) ? undefined : (input.pageLocale ?? undefined),
       fromReferer(),
       fromRequest,

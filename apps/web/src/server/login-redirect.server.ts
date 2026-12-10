@@ -4,6 +4,7 @@ import { planKey } from '../features/billing/plan-key.ts'
 import { loginLocation, PAGE_LOCALE_HEADER } from '../features/i18n/auth-locale.ts'
 import { readCookie } from '../features/i18n/preference.ts'
 import { optionalString } from '../features/routing/search.ts'
+import { safeReturnPath } from '../features/site/return-path.ts'
 import { cookieName, getLocale } from '../paraglide/runtime.js'
 import { templateConfig } from './template-config.ts'
 
@@ -37,8 +38,11 @@ const languageCookie = (headers: Headers) => readCookie(headers.get('cookie') ??
  * 此时没有发起页，语言取登录时写下的语言 Cookie，没有就按本站规则回退。授权状态有效时仍回发起的登录页。
  */
 export function authErrorUrl(request: Request): string {
+  // 回调地址上的查询参数（含语言参数）来自外部，不参与选语言
+  const url = new URL(request.url)
+  url.search = ''
   const path = loginLocation({
-    requestUrl: request.url,
+    requestUrl: url.href,
     pageLocale: null,
     referer: null,
     cookieLocale: languageCookie(request.headers),
@@ -46,6 +50,16 @@ export function authErrorUrl(request: Request): string {
     config: templateConfig,
   })
   return new URL(path, request.url).href
+}
+
+/**
+ * 整页打开个人空间里的某一页（如邮件里的详批地址）却没登录时，登录后回到这一页。
+ * 只认 `/app/…` 的整页请求；服务端函数请求（`/_serverFn`）不是访客所在的页面。地址按 safeReturnPath 校验。
+ */
+export function appPageReturnTo(): string | undefined {
+  const url = new URL(getRequest().url)
+  if (!url.pathname.startsWith('/app/')) return undefined
+  return safeReturnPath(`${url.pathname}${url.search}`, templateConfig.i18n.locales)
 }
 
 /**

@@ -271,6 +271,10 @@ describe.runIf(templateConfig.i18n.enabled)('应用区按本站语言回退', ()
     expect((await open(`${east}${path}?lang=es`))[0]).toBe('zh-Hant')
     expect((await open(`${east}${path}?lang=%3Cscript%3E`))[0]).toBe('zh-Hant')
     expect((await open(`${east}${path}?lang=en`, { 'x-locale': 'ko' }))[0]).toBe('ko')
+    // 后台地址带语言参数不理会
+    expect((await open(`${east}/admin?lang=en`, { cookie: 'PARAGLIDE_LOCALE=ko' }))[0]).not.toBe(
+      'en',
+    )
   })
 
   it('账号设了语言时照旧以账号为准，不看进来的语言与 Cookie', async () => {

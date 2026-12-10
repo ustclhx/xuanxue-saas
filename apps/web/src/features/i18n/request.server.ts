@@ -10,7 +10,7 @@ import { withAdminLocale } from './admin-locale.server.ts'
 import { isAppAreaPath } from './app-area.ts'
 import { fromAdminPage, isAuthPagePath, PAGE_LOCALE_HEADER } from './auth-locale.ts'
 import { eastDefaultLocale } from './east-home.ts'
-import { ENTRY_LOCALE_PARAM } from './entry-locale.ts'
+import { entryLinkLocale } from './entry-locale.ts'
 import { languageUrl, localeCookie, readCookie, usesAccountLocale } from './preference.ts'
 import { isLocaleLive } from './rollout.ts'
 import { readRequestSession, withSessionCache } from './session.server.ts'
@@ -136,9 +136,7 @@ function entryLocale(request: Request): Locale | undefined {
 
 /** 本次打开的应用区地址带的语言参数（entry-locale.ts）；不属于本站的忽略 */
 function linkLocale(request: Request): Locale | undefined {
-  const url = new URL(request.url)
-  if (!isAppAreaPath(url.pathname)) return undefined
-  const locale = url.searchParams.get(ENTRY_LOCALE_PARAM)
+  const locale = entryLinkLocale(new URL(request.url))
   return isLocale(locale) && ownsLocale(locale, request) ? locale : undefined
 }
 

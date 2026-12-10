@@ -5,6 +5,16 @@
  */
 export const ENTRY_LOCALE_PARAM = 'lang'
 
+/**
+ * 只有邮件会带着语言参数进入的应用区页面（个人空间与账户页）才认这个参数；后台、认证页、公开页面的地址
+ * 带了也不理会，避免拿一个链接改掉别人在这些页面上的语言。
+ */
+export function entryLinkLocale(url: URL): string | undefined {
+  const path = url.pathname
+  const entry = ['/app', '/account'].some((p) => path === p || path.startsWith(`${p}/`))
+  return entry ? (url.searchParams.get(ENTRY_LOCALE_PARAM) ?? undefined) : undefined
+}
+
 /** 给应用区地址（站内路径）加上语言参数，保留原有查询参数 */
 export function withEntryLocale(path: string, locale: string): string {
   return `${path}${path.includes('?') ? '&' : '?'}${ENTRY_LOCALE_PARAM}=${locale}`

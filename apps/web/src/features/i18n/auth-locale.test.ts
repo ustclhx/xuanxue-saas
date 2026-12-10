@@ -98,6 +98,21 @@ describe('loginLocation：服务端转登录页保留访客所在页面的语言
     expect(open(`${EAST}/app/u/readings/r?lang=en`)).toBe('/login')
     expect(open(`${EAST}/app/u/readings/r?lang=ja`)).toBe('/ja/login')
     expect(open(`${EAST}/app/u/readings/r?lang=es`)).toBe('/ko/login')
+    expect(open(`${EAST}/account?lang=en`)).toBe('/login')
+    // 只认邮件进入的个人空间与账户页：后台、认证页带了也不理会，按语言记录
+    expect(open(`${EAST}/admin?lang=en`)).toBe('/ko/login')
+    expect(open(`${EAST}/admin/users?lang=en`)).toBe('/ko/login')
+    // 公开的认证页按页面自己的语言，参数改不了
+    expect(
+      loginLocation({
+        requestUrl: `${EAST}/ja/accept-invitation?id=x&lang=en`,
+        pageLocale: null,
+        referer: null,
+        cookieLocale: 'ko',
+        currentLocale: 'ja',
+        config: templateConfig,
+      }),
+    ).toBe('/ja/login')
   })
   it('后台页面的语言是后台界面语言，不当成访客语言', () => {
     expect(at(EAST, `${EAST}/admin/users`, 'en', undefined, 'en')).toBe('/zh-hant/login')
