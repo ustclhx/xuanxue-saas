@@ -8,8 +8,9 @@ import { isEastEnglishPath } from '../east-en/paths.ts'
 import { EAST_ENGLISH_LOCALE, resolveSite } from '../site/site.ts'
 import { withAdminLocale } from './admin-locale.server.ts'
 import { isAppAreaPath } from './app-area.ts'
-import { isAuthPagePath, PAGE_LOCALE_HEADER } from './auth-locale.ts'
+import { fromAdminPage, isAuthPagePath, PAGE_LOCALE_HEADER } from './auth-locale.ts'
 import { eastDefaultLocale } from './east-home.ts'
+import { ENTRY_LOCALE_PARAM } from './entry-locale.ts'
 import { languageUrl, localeCookie, readCookie, usesAccountLocale } from './preference.ts'
 import { isLocaleLive } from './rollout.ts'
 import { readRequestSession, withSessionCache } from './session.server.ts'
@@ -62,8 +63,11 @@ function localizeSiteRequest(
         // 无账号语言时应用区按 Cookie 取语言；Cookie 是另一站的语言（旧版同域名下切换过语言、
         // 账号语言曾被同步到本站）时不能沿用，否则 `/app` 的登录跳转会生成 `/zh-hans/login` 这类
         // 本站不存在的地址。改用本站回退语言并更正 Cookie。
+        // 邮件等站外链接带了本站语言时用它，并记进 Cookie（随后的登录页与登录后的应用区沿用）。
         const current = readCookie(request.headers.get('cookie') ?? '', cookieName)
-        if (current !== undefined && !ownsLocale(current, request)) locale = siteLocale(request)
+        locale = linkLocale(request)
+        if (!locale && current !== undefined && !ownsLocale(current, request))
+          locale = siteLocale(request)
       }
     }
     const headers = new Headers(request.headers)
@@ -111,20 +115,31 @@ function siteLocale(request: Request): Locale {
 
 /**
  * 访客进来的站点语言，依次取（都须属于本站）：
- * 1. 地址里的语言：客户端跳转时访客所在页面的语言（PAGE_LOCALE_HEADER），整页打开时同源来源页的语言
- *    （refererLocale：语言前缀；东方站无前缀页面为英文）；
- * 2. 已有的语言记录：Paraglide 语言 Cookie（手动切换语言时写入，应用区响应也会同步）。
+ * 1. 邮件等站外链接带的语言参数（linkLocale）；
+ * 2. 地址里的语言：客户端跳转时访客所在页面的语言（PAGE_LOCALE_HEADER；后台页面的不算），整页打开时同源来源页的
+ *    语言（refererLocale：语言前缀；东方站无前缀页面为英文）；
+ * 3. 已有的语言记录：Paraglide 语言 Cookie（登录、注册、手动切换语言时写入，应用区响应也会同步）。
  * 都没有时返回 undefined，由调用方按本站规则回退。不读浏览器语言。
  */
 function entryLocale(request: Request): Locale | undefined {
   const own = (locale: string | null | undefined): locale is Locale =>
     !!locale && isLocale(locale) && ownsLocale(locale, request)
+  const link = linkLocale(request)
+  if (link) return link
   const page = request.headers.get(PAGE_LOCALE_HEADER)
-  if (own(page)) return page
+  if (own(page) && !fromAdminPage(request.headers.get('referer'))) return page
   const referer = refererLocale(request)
   if (own(referer)) return referer
   const cookie = readCookie(request.headers.get('cookie') ?? '', cookieName)
   return own(cookie) ? cookie : undefined
+}
+
+/** 本次打开的应用区地址带的语言参数（entry-locale.ts）；不属于本站的忽略 */
+function linkLocale(request: Request): Locale | undefined {
+  const url = new URL(request.url)
+  if (!isAppAreaPath(url.pathname)) return undefined
+  const locale = url.searchParams.get(ENTRY_LOCALE_PARAM)
+  return isLocale(locale) && ownsLocale(locale, request) ? locale : undefined
 }
 
 /**

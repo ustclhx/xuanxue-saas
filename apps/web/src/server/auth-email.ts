@@ -11,8 +11,7 @@ import {
 import type { QueueProducer } from '@xuanxue/platform'
 import { newId } from '@xuanxue/shared'
 import { withRequestId } from '@xuanxue/shared/log'
-import { localePrefix } from '../features/i18n/url-prefix.ts'
-import { siteServesLocale } from '../features/site/site.ts'
+import { authPagePath } from '../features/i18n/auth-locale.ts'
 import { templateConfig } from './template-config.ts'
 
 /**
@@ -57,13 +56,7 @@ export function invitationUrl(
   site: SiteId,
   locale: string | null,
 ): string {
-  const prefix =
-    locale !== null &&
-    locale !== templateConfig.i18n.defaultLocale &&
-    siteServesLocale(site, locale, templateConfig)
-      ? localePrefix(locale)
-      : ''
-  const url = new URL(`${prefix}/accept-invitation`, appUrl)
+  const url = new URL(authPagePath('/accept-invitation', locale, site, templateConfig), appUrl)
   url.searchParams.set('id', invitationId)
   return url.toString()
 }

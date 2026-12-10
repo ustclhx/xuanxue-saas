@@ -46,11 +46,12 @@ export function useAdminDocumentLang() {
   useEffect(() => {
     const html = document.documentElement
     const previous = html.lang
-    const locale = getLocale()
-    if (previous === locale) return
-    html.lang = locale
+    // 标出当前 lang 是后台界面语言：服务端函数请求不把它当成访客的前台语言（src/start.ts）
+    html.dataset.adminLang = ''
+    html.lang = getLocale()
     return () => {
       html.lang = previous
+      delete html.dataset.adminLang
     }
   }, [])
 }

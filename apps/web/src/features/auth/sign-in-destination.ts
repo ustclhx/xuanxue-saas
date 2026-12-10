@@ -1,5 +1,7 @@
 import { getLocale, localizeHref } from '../../paraglide/runtime.js'
 import { templateConfig } from '../../server/template-config.ts'
+import { isAppAreaPath } from '../i18n/app-area.ts'
+import { withEntryLocale } from '../i18n/entry-locale.ts'
 import { safeReturnPath } from '../site/return-path.ts'
 
 // 登录后的去向（按当前站点语言）。从 auth-client 拆出：后台布局经 auth-client 登出，
@@ -35,6 +37,14 @@ export function signInCallbackURL() {
   // 邀请页的回跳地址不带语言前缀，按登录页的语言补上（无前缀地址是英文页面）
   return destination.startsWith('/accept-invitation?')
     ? localizeHref(destination, { locale: getLocale() })
+    : destination
+}
+
+/** 写进邮件（验证邮箱、魔法链接）的回跳地址：可能在另一个浏览器打开，去应用区时带上当前页面的语言 */
+export function emailCallbackURL() {
+  const destination = signInCallbackURL()
+  return isAppAreaPath(destination.split('?')[0] ?? '')
+    ? withEntryLocale(destination, getLocale())
     : destination
 }
 

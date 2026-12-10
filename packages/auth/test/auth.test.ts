@@ -5,6 +5,7 @@ import { isUuidV7, newId } from '@xuanxue/shared'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createAuth } from '../src/index.ts'
 import {
+  APP_URL,
   app,
   setup as baseSetup,
   mockTurnstile,
@@ -167,6 +168,19 @@ describe('OAuth', () => {
 
     const github = await post('/sign-in/social', { provider: 'github', disableRedirect: true })
     expect(github.status).toBeGreaterThanOrEqual(400)
+  })
+
+  it('授权状态找不到时回到传入的登录页并带 error，不进 Better Auth 自带的错误页', async () => {
+    silenceExpectedErrors(/state/i)
+    const errorUrl = `${APP_URL}/ko/login`
+    const { get } = baseSetup({ config: { auth: { oauth: ['google'] } }, errorUrl })
+    for (const query of ['code=x&state=expired', 'code=x']) {
+      const response = await get(`/callback/google?${query}`)
+      expect(response.status, query).toBe(302)
+      const location = new URL(response.headers.get('location') ?? '')
+      expect(location.origin + location.pathname, query).toBe(errorUrl)
+      expect(location.searchParams.get('error'), query).toBeTruthy()
+    }
   })
 
   it('全部关闭时任何提供方都返回错误', async () => {

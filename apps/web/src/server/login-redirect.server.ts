@@ -2,8 +2,9 @@ import { isRedirect, redirect } from '@tanstack/react-router'
 import { getRequest } from '@tanstack/react-start/server'
 import { planKey } from '../features/billing/plan-key.ts'
 import { loginLocation, PAGE_LOCALE_HEADER } from '../features/i18n/auth-locale.ts'
+import { readCookie } from '../features/i18n/preference.ts'
 import { optionalString } from '../features/routing/search.ts'
-import { getLocale } from '../paraglide/runtime.js'
+import { cookieName, getLocale } from '../paraglide/runtime.js'
 import { templateConfig } from './template-config.ts'
 
 /**
@@ -21,11 +22,30 @@ export function loginRedirect(returnTo?: string) {
       requestUrl: request.url,
       pageLocale: request.headers.get(PAGE_LOCALE_HEADER),
       referer: request.headers.get('referer'),
+      cookieLocale: languageCookie(request.headers),
       currentLocale: getLocale(),
       returnTo,
       config: templateConfig,
     }),
   })
+}
+
+const languageCookie = (headers: Headers) => readCookie(headers.get('cookie') ?? '', cookieName)
+
+/**
+ * 第三方登录找不到授权状态（过期、重复打开回调地址）时的去处：本站登录页，Better Auth 追加 `error`。
+ * 此时没有发起页，语言取登录时写下的语言 Cookie，没有就按本站规则回退。授权状态有效时仍回发起的登录页。
+ */
+export function authErrorUrl(request: Request): string {
+  const path = loginLocation({
+    requestUrl: request.url,
+    pageLocale: null,
+    referer: null,
+    cookieLocale: languageCookie(request.headers),
+    currentLocale: templateConfig.i18n.defaultLocale,
+    config: templateConfig,
+  })
+  return new URL(path, request.url).href
 }
 
 /**

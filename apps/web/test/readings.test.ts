@@ -377,7 +377,7 @@ describe('POST /api/readings', () => {
         idempotencyKey: `reading-ready:${readingId}`,
         // 测试请求来自未登记的 localhost:3000，链接保留请求 origin（已登记 Host 的跨站规范地址见 site.test.ts）
         props: {
-          url: `${APP_URL}/app/${who.slug}/readings/${readingId}`,
+          url: `${APP_URL}/app/${who.slug}/readings/${readingId}?lang=zh-Hant`,
           title: '完整命盤分析',
         },
       }),

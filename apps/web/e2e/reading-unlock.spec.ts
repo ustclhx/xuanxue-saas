@@ -406,7 +406,7 @@ test('新用户验证邮箱后经解锁卡登录回到结果页，首日共 20 �
     page.getByText('Verification email sent. Your credits will be added after verification.'),
   ).toBeVisible()
   await page.goto(await emailLink(email))
-  await expect(page).toHaveURL(/\/account\/?$/)
+  await expect(page).toHaveURL(/\/account\?lang=en$/)
   await page.context().clearCookies()
   await offlinePayPal(page, email, [])
   const generated: unknown[] = []

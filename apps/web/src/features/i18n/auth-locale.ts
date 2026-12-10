@@ -1,6 +1,8 @@
+import type { SiteId } from '@xuanxue/config'
 import { resolveSite, type SitesConfig, siteNavLocale, siteServesLocale } from '../site/site.ts'
 import { isAppAreaPath } from './app-area.ts'
 import { eastDefaultLocale } from './east-home.ts'
+import { ENTRY_LOCALE_PARAM } from './entry-locale.ts'
 import { localePrefix, prefixLocale } from './url-prefix.ts'
 
 /** 没有语言前缀时也可访问的认证页（specs/i18n「认证页首次访问」） */
@@ -28,13 +30,40 @@ export function isAuthPagePath(pathname: string, locales: readonly string[]): bo
  */
 export const PAGE_LOCALE_HEADER = 'x-page-lang'
 
+/** 同源来源页是后台页面：此时页面语言是后台界面语言（固定中英文），不能当成访客的前台语言 */
+export function fromAdminPage(referer: string | null): boolean {
+  if (!referer) return false
+  try {
+    const { pathname } = new URL(referer)
+    return pathname === '/admin' || pathname.startsWith('/admin/')
+  } catch {
+    return false
+  }
+}
+
+/** 认证页地址：本站提供该语言时带其前缀，其余（没有语言、另一站的语言、英文）为无前缀的英文页面 */
+export function authPagePath(
+  path: AuthPagePath,
+  locale: string | null,
+  site: SiteId,
+  config: SitesConfig,
+): string {
+  return locale !== null &&
+    locale !== config.i18n.defaultLocale &&
+    siteServesLocale(site, locale, config)
+    ? `${localePrefix(locale)}${path}`
+    : path
+}
+
 /**
  * 服务端（会话中间件等）把未登录访客转到登录页的地址：保留访客当前所在页面的语言与站点。
  * 语言依次取（只认本站登记的语言）：
- * - 客户端跳转时，访客所在页面的语言（PAGE_LOCALE_HEADER）；
+ * - 邮件等站外链接带的语言参数（ENTRY_LOCALE_PARAM）；
+ * - 客户端跳转时，访客所在页面的语言（PAGE_LOCALE_HEADER；后台页面的不算，那是后台界面语言）；
  * - 整页请求时没有该请求头，按 Referer 的语言前缀（无前缀为英文：两站无前缀地址都是英文页面）；
  * - 本次请求本身是公开页面（服务端渲染公开页时调用）时，用本次请求解析出的语言 `currentLocale`；
- * - 以上都没有（Referer 缺失、跨站或在应用区）时，按本站规则回退 `currentLocale`：东方站回退到英文时
+ * - 语言 Cookie：登录、注册或手动切换语言时写入，应用区响应也会同步；
+ * - 以上都没有时，按本站规则回退 `currentLocale`：东方站回退到英文时
  *   改用东方站默认语言（繁体中文），与应用区语言无从判断时的回退一致（request.server.ts siteLocale）。
  * 东方站英文认证页在无前缀地址（`/login`），与西方站同形，按请求 Host 渲染东方站品牌。
  * 返回带语言前缀的完整路径，供 `redirect({ href })` 使用：客户端导航中 href 原样使用，不再经过语言改写。
@@ -45,6 +74,8 @@ export function loginLocation(input: {
   pageLocale: string | null
   /** 整页请求的 Referer */
   referer: string | null
+  /** 语言 Cookie（Paraglide）的值 */
+  cookieLocale: string | undefined
   currentLocale: string
   returnTo?: string | undefined
   config: SitesConfig
@@ -74,7 +105,13 @@ export function loginLocation(input: {
     }
   }
   if (config.i18n.enabled) {
-    const page = [input.pageLocale ?? undefined, fromReferer(), fromRequest].find(serves)
+    const page = [
+      request.searchParams.get(ENTRY_LOCALE_PARAM) ?? undefined,
+      fromAdminPage(input.referer) ? undefined : (input.pageLocale ?? undefined),
+      fromReferer(),
+      fromRequest,
+      input.cookieLocale,
+    ].find(serves)
     if (page) locale = page
     else if (site.known) {
       locale = siteNavLocale(site.id, locale, config)

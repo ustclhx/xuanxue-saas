@@ -12,11 +12,13 @@ describe('loginLocation：服务端转登录页保留访客所在页面的语言
     currentLocale = 'en',
     returnTo?: string,
     pageLocale: string | null = null,
+    cookieLocale: string | undefined = undefined,
   ) =>
     loginLocation({
       requestUrl: `${origin}/_serverFn/x`,
       pageLocale,
       referer: page,
+      cookieLocale,
       currentLocale,
       returnTo,
       config: templateConfig,
@@ -65,6 +67,42 @@ describe('loginLocation：服务端转登录页保留访客所在页面的语言
     expect(at(EAST, null, 'en')).toBe('/zh-hant/login')
     expect(at(WEST, null, 'es')).toBe('/es/login')
   })
+  it.each([
+    ['en', '/login'],
+    ['ko', '/ko/login'],
+    ['ja', '/ja/login'],
+    ['zh-Hans', '/zh-hans/login'],
+    ['zh-Hant', '/zh-hant/login'],
+    // 另一站的语言、不认识的值：照旧回退繁中
+    ['es', '/zh-hant/login'],
+    ['zh', '/zh-hant/login'],
+  ])('来源判断不出时用本站有效的语言 Cookie：东方站 %s → %s', (cookie, expected) => {
+    expect(at(EAST, null, 'en', undefined, null, cookie)).toBe(expected)
+    expect(at(EAST, `${EAST}/app/personal`, 'en', undefined, null, cookie)).toBe(expected)
+  })
+  it('来源页的语言优先于 Cookie；西方站不变', () => {
+    expect(at(EAST, `${EAST}/ko`, 'en', undefined, null, 'en')).toBe('/ko/login')
+    expect(at(WEST, null, 'en', undefined, null, 'ko')).toBe('/login')
+    expect(at(WEST, null, 'es', undefined, null, 'es')).toBe('/es/login')
+  })
+  it('邮件等链接带的语言参数最优先，不属于本站的忽略', () => {
+    const open = (url: string) =>
+      loginLocation({
+        requestUrl: url,
+        pageLocale: null,
+        referer: null,
+        cookieLocale: 'ko',
+        currentLocale: 'en',
+        config: templateConfig,
+      })
+    expect(open(`${EAST}/app/u/readings/r?lang=en`)).toBe('/login')
+    expect(open(`${EAST}/app/u/readings/r?lang=ja`)).toBe('/ja/login')
+    expect(open(`${EAST}/app/u/readings/r?lang=es`)).toBe('/ko/login')
+  })
+  it('后台页面的语言是后台界面语言，不当成访客语言', () => {
+    expect(at(EAST, `${EAST}/admin/users`, 'en', undefined, 'en')).toBe('/zh-hant/login')
+    expect(at(EAST, `${EAST}/admin`, 'en', undefined, 'en', 'ko')).toBe('/ko/login')
+  })
   it('保留回跳地址', () => {
     expect(at(EAST, `${EAST}/ko`, 'en', '/account')).toBe(
       `/ko/login?redirect=${encodeURIComponent('/account')}`,
@@ -79,6 +117,7 @@ describe('loginLocation：服务端转登录页保留访客所在页面的语言
         requestUrl: url,
         pageLocale: null,
         referer: null,
+        cookieLocale: undefined,
         currentLocale,
         config: templateConfig,
       })

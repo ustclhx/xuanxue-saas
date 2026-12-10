@@ -243,6 +243,36 @@ describe.runIf(templateConfig.i18n.enabled)('应用区按本站语言回退', ()
     ).toBe('es')
   })
 
+  it('后台界面语言不写成前台语言：从后台发出的请求忽略页面语言头', async () => {
+    const admin = { referer: `${east}/admin/users`, 'x-page-lang': 'en' }
+    expect(await localeOf(`${east}/_serverFn/x`, admin)).toBe('zh-Hant')
+    expect(await localeOf(`${east}/_serverFn/x`, { ...admin, cookie: 'PARAGLIDE_LOCALE=ko' })).toBe(
+      'ko',
+    )
+  })
+
+  it('邮件链接带的语言：没设语言的账号按它显示并记进 Cookie，账号设了语言的不变', async () => {
+    const open = async (url: string, headers: Record<string, string> = {}) => {
+      const response = await localizeRequest(
+        new Request(url, { headers: { 'x-user': 'one', ...headers } }),
+        runtime,
+        async () => new Response(getLocale()),
+      )
+      return [await response.text(), response.headers.get('set-cookie')?.split(';')[0] ?? null]
+    }
+    const path = '/app/u-1/readings/r-1'
+    for (const locale of ['en', 'ko', 'ja', 'zh-Hans'])
+      expect(await open(`${east}${path}?lang=${locale}`), locale).toEqual([
+        locale,
+        `PARAGLIDE_LOCALE=${locale}`,
+      ])
+    expect((await open(`${east}${path}?lang=en`, { cookie: 'PARAGLIDE_LOCALE=ko' }))[0]).toBe('en')
+    // 不属于本站、不认识的值忽略
+    expect((await open(`${east}${path}?lang=es`))[0]).toBe('zh-Hant')
+    expect((await open(`${east}${path}?lang=%3Cscript%3E`))[0]).toBe('zh-Hant')
+    expect((await open(`${east}${path}?lang=en`, { 'x-locale': 'ko' }))[0]).toBe('ko')
+  })
+
   it('账号设了语言时照旧以账号为准，不看进来的语言与 Cookie', async () => {
     expect(
       await localeOf(`${east}/app`, {
@@ -284,6 +314,13 @@ describe.runIf(templateConfig.i18n.enabled)('未登录的应用区不沿用外�
     )
     return { locale: await response.text(), setCookie: response.headers.get('set-cookie') }
   }
+
+  it('未登录打开邮件里的应用区链接：按链接语言处理并记进 Cookie', async () => {
+    const result = await signedOut(`${east}/app/u-1/readings/r-1?lang=en`, '')
+    expect(result.locale).toBe('en')
+    expect(result.setCookie).toContain('PARAGLIDE_LOCALE=en')
+    expect((await signedOut(`${east}/app?lang=es`, 'PARAGLIDE_LOCALE=ko')).locale).toBe('ko')
+  })
 
   it('西方站残留 zh-Hans Cookie：按英文处理并更正 Cookie（登录跳转不生成 /zh-hans/login）', async () => {
     const result = await signedOut(`${origin}/app?buy=reading_single`, 'PARAGLIDE_LOCALE=zh-Hans')

@@ -67,6 +67,7 @@ import { createQueueAuthEmailSender, userLocaleByEmail } from './server/auth-ema
 import { responseBeforeRuntime } from './server/cloudflare/assets.ts'
 import { checkEnv, pluginBindingStatus, webEnvSchema } from './server/cloudflare/env.ts'
 import { captureServerError, instrumentWeb, sentryEnabled } from './server/cloudflare/sentry.ts'
+import { authErrorUrl } from './server/login-redirect.server.ts'
 import { renderPage } from './server/render.ts'
 import { getWebRuntime, type WebRuntime, withWebRuntime } from './server/runtime.ts'
 import { SENTRY_TEST_PATH, sentryTest } from './server/sentry-test.ts'
@@ -151,6 +152,7 @@ export default {
                 requestMeta,
                 ctx,
                 accountSiteOf(request, templateConfig),
+                authErrorUrl(request),
               ),
               () => worker.fetch(request, env, ctx),
             ))
@@ -250,6 +252,7 @@ function createCloudflareWebRuntime(
   requestMeta: RequestMetadata,
   ctx: ExecutionContext,
   site: SiteId,
+  errorUrl: string,
 ): WebRuntime {
   const config = {
     ...parseAuthEnv(env, templateConfig),
@@ -313,6 +316,7 @@ function createCloudflareWebRuntime(
       rateLimiter,
       clientIp: requestMeta.clientIp,
       hosts: siteHosts(templateConfig, config.APP_URL),
+      errorUrl,
       sendEmail,
       ...(files.shareCards && {
         cleanupShareCards: createShareCardInvalidator(files.shareCards, cache)
