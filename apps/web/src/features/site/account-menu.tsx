@@ -75,7 +75,8 @@ export function AccountMenu({ viewer: seed }: { viewer?: Viewer | undefined }) {
 
   return (
     <HeaderMenu label={m.site_account_menu()} icon={<UserIcon />} text={m.site_account_menu()}>
-      <p className="px-3 pt-1 pb-0.5 text-body text-ink-muted">{viewer.name}</p>
+      {/* 长姓名或空间名不把面板撑出手机屏幕（退出按钮会被挤出可视区）：名称限宽截断 */}
+      <p className="max-w-64 truncate px-3 pt-1 pb-0.5 text-body text-ink-muted">{viewer.name}</p>
       <p className="px-3 pb-1 text-caption text-ink-subtle">{m.site_account_spaces()}</p>
       {viewer.spaces.map((space) => (
         <Link
@@ -90,7 +91,7 @@ export function AccountMenu({ viewer: seed }: { viewer?: Viewer | undefined }) {
             <span>{m.app_personal_workspace()}</span>
           ) : (
             <>
-              <span>{space.name}</span>
+              <span className="max-w-64 truncate">{space.name}</span>
               {space.isPersonal ? (
                 <span className="text-caption text-ink-subtle">{m.app_personal_workspace()}</span>
               ) : null}

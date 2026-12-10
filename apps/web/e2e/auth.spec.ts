@@ -1,6 +1,11 @@
 import { expect, type Page, type Response, test } from '@playwright/test'
 import templateConfig from '../../../template.config.ts'
-import { hydrated, message, simulateClientIp, siteverifyFixtureResults } from './fixtures.ts'
+import {
+  message,
+  signOutFromHeader,
+  simulateClientIp,
+  siteverifyFixtureResults,
+} from './fixtures.ts'
 import { DUMMY_TURNSTILE_TOKEN, SITEVERIFY_BRANCH_TOKENS, stubTurnstile } from './turnstile.ts'
 
 /**
@@ -70,7 +75,7 @@ test('登录页只显示启用的登录方式', async ({ page }) => {
   }
 })
 
-test('注册 → 回到首页并进入 /app；退出后登录 → 回到首页', async ({ page, context }) => {
+test('注册 → 回到首页并进入 /app；退出后登录 → 回到首页', async ({ page }) => {
   test.skip(!auth.emailPassword, '模板配置关闭了邮箱密码')
   test.skip(auth.requireEmailVerification, '强制验证邮箱时注册后需先验证，见 8.1 的完整流程')
   const email = uniqueEmail()
@@ -95,30 +100,10 @@ test('注册 → 回到首页并进入 /app；退出后登录 → 回到首页',
   await expect(page.getByTestId('current-user')).toContainText(email)
   await expect(page.locator('#main').getByText('Personal workspace', { exact: true })).toBeVisible()
 
-  // 已登录：会话 Cookie 存在
-  const cookies = await context.cookies()
-  const sessionCookie = cookies.find((c) => c.name.endsWith('session_token'))
-  expect(sessionCookie).toBeTruthy()
-
-  // 经页头账户菜单退出（应用区为顶部布局时这是前台唯一的退出入口；曾因只有侧栏布局有入口而无法退出）。
-  // 手机宽度下操作，电脑宽度共用同一个菜单组件
+  // 帐户设置页同样有页头退出入口（手机宽度）；Cookie、服务端会话的核对见 signOutFromHeader
+  await page.goto('/account')
   await page.setViewportSize({ width: 390, height: 844 })
-  await hydrated(page)
-  const accountMenu = page.locator(`summary[aria-label="${message('site_account_menu')}"]`)
-  await accountMenu.click()
-  const signOut = page.waitForResponse('**/api/auth/sign-out')
-  await page.getByRole('button', { name: message('app_shell_sign_out') }).click()
-  expect((await signOut).ok()).toBe(true)
-  await expect(page).toHaveURL(/\/login\/?$/)
-  const after = await context.cookies()
-  expect(after.some((c) => c.name.endsWith('session_token'))).toBe(false)
-  await page.goto('/app')
-  await expect(page).toHaveURL(/\/login/)
-  // 服务端会话也已删除：把退出前的会话 Cookie 放回去仍然进不了应用区
-  if (sessionCookie) await context.addCookies([sessionCookie])
-  await page.goto('/app')
-  await expect(page).toHaveURL(/\/login/)
-  await context.clearCookies()
+  await signOutFromHeader(page)
   await page.setViewportSize({ width: 1280, height: 720 })
 
   await signIn(page, email, PASSWORD)
