@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import type { MouseEvent } from 'react'
+import { type MouseEvent, useState } from 'react'
 import { m } from '../../paraglide/messages.js'
 import { getLocale, localizeHref } from '../../paraglide/runtime.js'
 import { hasDefaultPersonalName } from '../workspace/personal-name.ts'
@@ -15,7 +15,8 @@ export function loginWithReturn(loginHref: string, here: string): string {
 }
 
 /**
- * 页头右上角的账户控件。未登录：进入登录页，点击时带上当前页面；已登录：列出可进入的空间。
+ * 页头右上角的账户控件。未登录：进入登录页，点击时带上当前页面；已登录：列出可进入的空间和「退出登录」。
+ * 应用区用顶部布局（template.config.ts ui.appLayout = 'topbar'），这里是前台唯一的退出入口，电脑与手机共用。
  * 服务端只输出未登录结构，水合后再查询空间，不让会话读取阻塞营销页预渲染。
  * 会话 Cookie 是 HttpOnly，客户端读不到，因此不做前置判断：未登录时服务端直接返回，代价只是一次轻量请求。
  * 应用区布局传入 `viewer`（来自布局 loader 的登录用户与空间），服务端直接输出账户菜单，已登录用户不会先看到「登录」。
@@ -26,6 +27,23 @@ export function AccountMenu({ viewer: seed }: { viewer?: Viewer | undefined }) {
   // 与工具页的档案入口共用一次读取（viewer-store.ts）；有布局访客信息时水合后仍核对，已退出就换成登录入口
   const viewer = useViewer(seed)
   const loginHref = localizeHref('/login', { locale: getLocale() })
+  const [signingOut, setSigningOut] = useState(false)
+  const [signOutFailed, setSignOutFailed] = useState(false)
+
+  // 退出：认证客户端只在点击时加载，不进首页脚本包；成功后整页进入登录页，便于换账号重新登录
+  async function signOut() {
+    setSigningOut(true)
+    setSignOutFailed(false)
+    try {
+      const { signOut: signOutClient } = await import('../auth/auth-client.ts')
+      const result = await signOutClient()
+      if (result.error) throw new Error(result.error.message)
+      window.location.assign(loginHref)
+    } catch {
+      setSignOutFailed(true)
+      setSigningOut(false)
+    }
+  }
 
   // 普通左键点击时带上当前页面；修饰键 / 中键打开新标签时进入不带参数的登录页
   const goLogin = (event: MouseEvent<HTMLAnchorElement>) => {
@@ -80,6 +98,20 @@ export function AccountMenu({ viewer: seed }: { viewer?: Viewer | undefined }) {
           )}
         </Link>
       ))}
+      <hr className="mx-3 my-1 border-line" />
+      <button
+        type="button"
+        onClick={() => void signOut()}
+        disabled={signingOut}
+        className={`${headerMenuItem} cursor-pointer disabled:cursor-wait disabled:text-ink-muted`}
+      >
+        {m.app_shell_sign_out()}
+      </button>
+      {signOutFailed ? (
+        <p role="alert" className="m-0 px-3 text-caption text-danger">
+          {m.app_shell_sign_out_failed()}
+        </p>
+      ) : null}
     </HeaderMenu>
   )
 }

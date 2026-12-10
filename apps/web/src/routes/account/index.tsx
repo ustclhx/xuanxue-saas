@@ -2,6 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { SignupBonusSection } from '../../features/billing/signup-section.tsx'
 import { DeletionSection } from '../../features/deletion/deletion-section.tsx'
 import { useSignedInHint } from '../../features/i18n/signed-in.ts'
+import { SiteHeader } from '../../features/marketing/site-header.tsx'
 import { compactSearch, optionalString } from '../../features/routing/search.ts'
 import { siteTitle } from '../../features/seo/site-title.ts'
 import { getAccount } from '../../features/settings/account.functions.ts'
@@ -33,27 +34,31 @@ function AccountPage() {
   const account = Route.useLoaderData()
   const { error } = Route.useSearch()
   const { user } = account
+  // 与应用区同一页头：回到站点、进入空间和「退出登录」都在页头账户菜单里，帐户页不再是没有出口的单页
   return (
-    <main className="mx-auto grid max-w-2xl gap-6 px-4 py-12">
-      <h1 className="font-semibold text-heading-lg">{ACCOUNT_COPY.heading}</h1>
-      <ProfileSection user={user} />
-      <PreferencesSection user={user} locales={account.locales} />
-      <EmailVerificationSection user={user} callbackError={error} />
-      <SignupBonusSection
-        email={user.email}
-        verified={user.emailVerified}
-        credits={account.signupBonusCredits}
-        granted={account.signupBonusGranted}
-        reason={account.signupBonusReason}
-      />
-      <PasswordSection hasPassword={account.hasPassword} />
-      {account.twoFactorAvailable && (
-        <TwoFactorSection user={user} hasPassword={account.hasPassword} />
-      )}
-      <DeletionSection
-        supportEmail={account.supportEmail}
-        refundReminder={account.deletionRefunds}
-      />
-    </main>
+    <div className="flex min-h-svh flex-col bg-background text-foreground">
+      <SiteHeader />
+      <main id="main" className="mx-auto grid w-full max-w-2xl gap-6 px-4 py-12">
+        <h1 className="font-semibold text-heading-lg">{ACCOUNT_COPY.heading}</h1>
+        <ProfileSection user={user} />
+        <PreferencesSection user={user} locales={account.locales} />
+        <EmailVerificationSection user={user} callbackError={error} />
+        <SignupBonusSection
+          email={user.email}
+          verified={user.emailVerified}
+          credits={account.signupBonusCredits}
+          granted={account.signupBonusGranted}
+          reason={account.signupBonusReason}
+        />
+        <PasswordSection hasPassword={account.hasPassword} />
+        {account.twoFactorAvailable && (
+          <TwoFactorSection user={user} hasPassword={account.hasPassword} />
+        )}
+        <DeletionSection
+          supportEmail={account.supportEmail}
+          refundReminder={account.deletionRefunds}
+        />
+      </main>
+    </div>
   )
 }

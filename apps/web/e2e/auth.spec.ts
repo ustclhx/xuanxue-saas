@@ -1,12 +1,12 @@
 import { expect, type Page, type Response, test } from '@playwright/test'
 import templateConfig from '../../../template.config.ts'
-import { message, simulateClientIp, siteverifyFixtureResults } from './fixtures.ts'
+import { hydrated, message, simulateClientIp, siteverifyFixtureResults } from './fixtures.ts'
 import { DUMMY_TURNSTILE_TOKEN, SITEVERIFY_BRANCH_TOKENS, stubTurnstile } from './turnstile.ts'
 
 /**
  * tasks.md 7.2 的 e2e：
  * - 登录页只显示模板配置中启用的登录方式（默认配置关闭魔法链接）；
- * - 注册 → 进入 /app；退出后用邮箱密码登录 → 进入 /app（个人空间）；
+ * - 注册 → 进入 /app；经页头账户菜单退出（Cookie 与服务端会话都清掉）后用邮箱密码登录 → 进入 /app（个人空间）；
  * - 认证请求带 Turnstile 令牌，接口错误按错误码提示；
  * - update-turnstile-unavailable 4.2：校验服务不可用时注册返回 503 并提示稍后重试，令牌被拒仍为 403，
  *   换新令牌后注册成功。
@@ -97,9 +97,30 @@ test('注册 → 回到首页并进入 /app；退出后登录 → 回到首页',
 
   // 已登录：会话 Cookie 存在
   const cookies = await context.cookies()
-  expect(cookies.some((c) => c.name.endsWith('session_token'))).toBe(true)
+  const sessionCookie = cookies.find((c) => c.name.endsWith('session_token'))
+  expect(sessionCookie).toBeTruthy()
 
+  // 经页头账户菜单退出（应用区为顶部布局时这是前台唯一的退出入口；曾因只有侧栏布局有入口而无法退出）。
+  // 手机宽度下操作，电脑宽度共用同一个菜单组件
+  await page.setViewportSize({ width: 390, height: 844 })
+  await hydrated(page)
+  const accountMenu = page.locator(`summary[aria-label="${message('site_account_menu')}"]`)
+  await accountMenu.click()
+  const signOut = page.waitForResponse('**/api/auth/sign-out')
+  await page.getByRole('button', { name: message('app_shell_sign_out') }).click()
+  expect((await signOut).ok()).toBe(true)
+  await expect(page).toHaveURL(/\/login\/?$/)
+  const after = await context.cookies()
+  expect(after.some((c) => c.name.endsWith('session_token'))).toBe(false)
+  await page.goto('/app')
+  await expect(page).toHaveURL(/\/login/)
+  // 服务端会话也已删除：把退出前的会话 Cookie 放回去仍然进不了应用区
+  if (sessionCookie) await context.addCookies([sessionCookie])
+  await page.goto('/app')
+  await expect(page).toHaveURL(/\/login/)
   await context.clearCookies()
+  await page.setViewportSize({ width: 1280, height: 720 })
+
   await signIn(page, email, PASSWORD)
   await expect(page).toHaveURL(HOME_URL)
   await page.goto('/app')
