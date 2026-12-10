@@ -1,7 +1,14 @@
 import { randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import { completeOfflineCheckout } from './billing-actions-helper.ts'
-import { APP_URL, AUTH_FORM_COPY, login, register, simulateClientIp } from './fixtures.ts'
+import {
+  APP_URL,
+  AUTH_FORM_COPY,
+  login,
+  register,
+  signOutFromHeader,
+  simulateClientIp,
+} from './fixtures.ts'
 import { chooseOption } from './select.ts'
 import { SMOKE_PACK_KEY } from './smoke-setup.ts'
 import { stubTurnstile } from './turnstile.ts'
@@ -25,15 +32,8 @@ test('register, sign out/in, and buy a credit pack through the local provider', 
   await register(page, email)
   await expect(page.getByTestId('current-user')).toContainText(email)
   await expect(page.locator('#main').getByText('Personal workspace', { exact: true })).toBeVisible()
-  const workspaceURL = page.url()
-
-  const signedOut = await context.request.post('/api/auth/sign-out', {
-    headers: { origin: baseURL ?? '' },
-    data: {},
-  })
-  expect(signedOut.ok()).toBe(true)
-  await page.goto(workspaceURL)
-  await expect(page).toHaveURL(/\/login/)
+  // 电脑宽度经页头账户菜单退出（东方站用例在手机宽度下退出）
+  await signOutFromHeader(page)
   await login(page, email)
   await expect(page).toHaveURL(APP_URL)
   await expect(page.getByTestId('current-user')).toContainText(email)
@@ -99,16 +99,10 @@ test('east site sign-in and checkout return to the originating /ko/만세력 pag
   const email = `ci-smoke-east-${randomUUID()}@example.com`
   // 东方站无前缀认证页跳到繁体中文（auth-locale.ts），表单按繁体文案填写
   await register(page, email, undefined, AUTH_FORM_COPY['zh-Hant'])
-  // Node 的请求上下文不解析 *.localhost，改在页面内退出登录
-  const signedOut = await page.evaluate(async () => {
-    const response = await fetch('/api/auth/sign-out', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: '{}',
-    })
-    return response.ok
-  })
-  expect(signedOut).toBe(true)
+  // 手机宽度经页头账户菜单退出
+  await page.setViewportSize({ width: 390, height: 844 })
+  await signOutFromHeader(page)
+  await page.setViewportSize({ width: 1280, height: 720 })
   await login(page, email, `/login?redirect=${encodeURIComponent(tool)}`, AUTH_FORM_COPY['zh-Hant'])
   await korean(new RegExp(`^${east.origin}${tool}$`))
 

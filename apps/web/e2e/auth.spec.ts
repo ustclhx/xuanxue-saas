@@ -1,12 +1,17 @@
 import { expect, type Page, type Response, test } from '@playwright/test'
 import templateConfig from '../../../template.config.ts'
-import { message, simulateClientIp, siteverifyFixtureResults } from './fixtures.ts'
+import {
+  message,
+  signOutFromHeader,
+  simulateClientIp,
+  siteverifyFixtureResults,
+} from './fixtures.ts'
 import { DUMMY_TURNSTILE_TOKEN, SITEVERIFY_BRANCH_TOKENS, stubTurnstile } from './turnstile.ts'
 
 /**
  * tasks.md 7.2 的 e2e：
  * - 登录页只显示模板配置中启用的登录方式（默认配置关闭魔法链接）；
- * - 注册 → 进入 /app；退出后用邮箱密码登录 → 进入 /app（个人空间）；
+ * - 注册 → 进入 /app；经页头账户菜单退出（Cookie 与服务端会话都清掉）后用邮箱密码登录 → 进入 /app（个人空间）；
  * - 认证请求带 Turnstile 令牌，接口错误按错误码提示；
  * - update-turnstile-unavailable 4.2：校验服务不可用时注册返回 503 并提示稍后重试，令牌被拒仍为 403，
  *   换新令牌后注册成功。
@@ -70,7 +75,7 @@ test('登录页只显示启用的登录方式', async ({ page }) => {
   }
 })
 
-test('注册 → 回到首页并进入 /app；退出后登录 → 回到首页', async ({ page, context }) => {
+test('注册 → 回到首页并进入 /app；退出后登录 → 回到首页', async ({ page }) => {
   test.skip(!auth.emailPassword, '模板配置关闭了邮箱密码')
   test.skip(auth.requireEmailVerification, '强制验证邮箱时注册后需先验证，见 8.1 的完整流程')
   const email = uniqueEmail()
@@ -95,11 +100,12 @@ test('注册 → 回到首页并进入 /app；退出后登录 → 回到首页',
   await expect(page.getByTestId('current-user')).toContainText(email)
   await expect(page.locator('#main').getByText('Personal workspace', { exact: true })).toBeVisible()
 
-  // 已登录：会话 Cookie 存在
-  const cookies = await context.cookies()
-  expect(cookies.some((c) => c.name.endsWith('session_token'))).toBe(true)
+  // 帐户设置页同样有页头退出入口（手机宽度）；Cookie、服务端会话的核对见 signOutFromHeader
+  await page.goto('/account')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await signOutFromHeader(page)
+  await page.setViewportSize({ width: 1280, height: 720 })
 
-  await context.clearCookies()
   await signIn(page, email, PASSWORD)
   await expect(page).toHaveURL(HOME_URL)
   await page.goto('/app')

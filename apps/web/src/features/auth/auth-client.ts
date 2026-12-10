@@ -78,15 +78,18 @@ export function signInErrorCallbackURL() {
 }
 
 /**
- * 退出登录：先清除客户端登录信号与首页语言标记（multilingual-seo 4.4，home-locale.ts），再调用 Better Auth。
+ * 退出登录：调用 Better Auth，成功后清除客户端登录信号与首页语言标记（multilingual-seo 4.4，home-locale.ts）。
  * 所有退出入口都应经过这里，公开页才不会在退出后继续按旧登录状态跳转。
  */
-export function signOut() {
+export async function signOut() {
+  const result = await authClient().signOut()
+  // 退出失败时仍是登录状态，登录信号与续期标记保持不变
+  if (result.error) return result
   forgetSignedIn()
   try {
     window.localStorage.removeItem(RENEWED_KEY)
   } catch {
     // 存储不可用
   }
-  return authClient().signOut()
+  return result
 }

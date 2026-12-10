@@ -472,3 +472,38 @@ export async function emailCode(email: string) {
     .not.toBe('')
   return code
 }
+
+/**
+ * 经页头账户菜单退出登录（前台唯一的退出入口，应用区为顶部布局），按页面当前语言找按钮。
+ * 核对会话 Cookie 与会话缓存 Cookie 都已清掉、页面进入登录页，并且退出前的会话 Cookie 放回去后仍被拒
+ * （服务端会话已删除）。曾经只有侧栏布局有退出按钮、测试又用接口或清 Cookie 代替点击，前台无法退出没被发现。
+ */
+export async function signOutFromHeader(page: Page) {
+  await hydrated(page)
+  const context = page.context()
+  const before = await context.cookies()
+  const session = before.find((cookie) => cookie.name.endsWith('session_token'))
+  expect(session).toBeTruthy()
+  // 会话 Cookie 与会话缓存 Cookie（含 .0、.1 等分片）
+  const sessionCookie = /session_(token|data)(\.\d+)?$/
+  expect(before.some((c) => /session_data(\.\d+)?$/.test(c.name))).toBe(true)
+  const locale = (await page.locator('html').getAttribute('lang')) ?? undefined
+  await page.locator(`summary[aria-label="${message('site_account_menu', locale)}"]`).click()
+  const response = page.waitForResponse(
+    (res) => new URL(res.url()).pathname === '/api/auth/sign-out',
+  )
+  await page
+    .getByRole('button', { name: message('app_shell_sign_out', locale), exact: true })
+    .click()
+  expect((await response).ok()).toBe(true)
+  await expect(page).toHaveURL(/\/login\/?$/)
+  const after = await context.cookies()
+  expect(after.filter((c) => sessionCookie.test(c.name)).map((c) => c.name)).toEqual([])
+  await page.goto('/app')
+  await expect(page).toHaveURL(/\/login/)
+  if (!session) return
+  await context.addCookies([session])
+  await page.goto('/app')
+  await expect(page).toHaveURL(/\/login/)
+  await context.clearCookies({ name: session.name })
+}

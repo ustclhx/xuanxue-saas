@@ -44,22 +44,28 @@ export const Route = createFileRoute('/app/$slug')({
   notFoundComponent: WorkspaceNotFound,
 })
 
-/** 空间不存在：渲染在布局之外，套用当前布局的应用页容器（设计规范 §6.3），唯一的 h1 为 heading-lg 半粗 */
+/**
+ * 空间不存在：渲染在布局之外，套用当前布局的应用页容器（设计规范 §6.3），唯一的 h1 为 heading-lg 半粗。
+ * 带站点页头：登错账号看到「无权访问」时可以从页头账户菜单退出换号。
+ */
 function WorkspaceNotFound() {
   return (
-    <main
-      className={
-        templateConfig.ui.appLayout === 'sidebar'
-          ? 'mx-auto grid w-full max-w-6xl content-start gap-2 px-4 py-6 md:px-8'
-          : 'mx-auto grid w-full max-w-4xl content-start gap-2 p-6'
-      }
-    >
-      <h1 className="font-semibold text-heading-lg">{m.app_workspace_not_found()}</h1>
-      <p>{m.app_workspace_no_access()}</p>
-      <a href="/app" className="underline">
-        {m.app_go_workspace()}
-      </a>
-    </main>
+    <>
+      <SiteHeader />
+      <main
+        className={
+          templateConfig.ui.appLayout === 'sidebar'
+            ? 'mx-auto grid w-full max-w-6xl content-start gap-2 px-4 py-6 md:px-8'
+            : 'mx-auto grid w-full max-w-4xl content-start gap-2 p-6'
+        }
+      >
+        <h1 className="font-semibold text-heading-lg">{m.app_workspace_not_found()}</h1>
+        <p>{m.app_workspace_no_access()}</p>
+        <a href="/app" className="underline">
+          {m.app_go_workspace()}
+        </a>
+      </main>
+    </>
   )
 }
 
