@@ -164,13 +164,16 @@ describe('分享图模型与版式', () => {
       )
       for (const { disclaimer, line, includeBirth } of variants) {
         const ops = layoutShareCard({ ...base, line, disclaimer }, { includeBirth }, env)
-        const footTop = ops.find((op) => op.op === 'line')?.y1 ?? 0
+        // 页脚从分隔线指令开始；正文按绘制顺序取，不按坐标筛，越过分隔线的文字才不会漏检
+        const footIndex = ops.findIndex((op) => op.op === 'line')
+        const footLine = ops[footIndex]
+        const footTop = footLine?.op === 'line' ? footLine.y1 : 0
         const cells = ops.filter(
           (op): op is Extract<DrawOp, { op: 'rect' }> => op.op === 'rect' && op.y > 0,
         )
         const groupTop = Math.min(...cells.map((cell) => cell.y)) - 40
         const lastBaseline = Math.max(
-          ...ops.flatMap((op) => (op.op === 'text' && op.y < footTop ? [op.y] : [])),
+          ...ops.slice(0, footIndex).flatMap((op) => (op.op === 'text' ? [op.y] : [])),
         )
         const above = groupTop - 160
         const below = footTop - 48 - lastBaseline
