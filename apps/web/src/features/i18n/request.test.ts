@@ -192,12 +192,15 @@ describe.runIf(templateConfig.i18n.enabled)('应用区按本站语言回退', ()
     expect(await localeOf(`${east}/app`, { cookie: 'PARAGLIDE_LOCALE=es' })).toBe('zh-Hant')
     expect(await localeOf(`${east}/app`, { referer: `${origin}/es` })).toBe('zh-Hant')
     expect(await localeOf(`${east}/app`, { referer: `${east}/app/u-1` })).toBe('zh-Hant')
-    // 东方站无前缀页面没有默认语言
-    expect(await localeOf(`${east}/app`, { referer: `${east}/` })).toBe('zh-Hant')
+    // 东方站无前缀页面是英文页面（英文首页、英文工具页、英文认证页）
+    for (const path of ['/', '/bazi-calculator', '/pricing', '/login'])
+      expect(await localeOf(`${east}/app`, { referer: `${east}${path}` }), path).toBe('en')
+    // 语言无从判断（没有来源页、没有 Cookie）时仍回退到繁体中文
+    expect(await localeOf(`${east}/app`, {})).toBe('zh-Hant')
     expect(await localeOf(`${origin}/app`, { 'x-page-lang': 'ja' })).toBe('en')
   })
 
-  // 来源页这一级只认路径第一段恰好是本站已开放的语言前缀；没有前缀（含无前缀英文页）或前缀不认识都跳过，交给 Cookie
+  // 来源页这一级只认本站已开放的语言前缀与东方站无前缀英文页面；西方站没有前缀或前缀不认识都跳过，交给 Cookie
   it('来源页没有本站语言前缀时跳过，继续用有效的 Cookie', async () => {
     for (const path of [
       '/fil/pricing',
@@ -216,7 +219,7 @@ describe.runIf(templateConfig.i18n.enabled)('应用区按本站语言回退', ()
         }),
         path,
       ).toBe('es')
-    for (const path of ['/fr/pricing', '/es/pricing', '/'])
+    for (const path of ['/fr/pricing', '/es/pricing'])
       expect(
         await localeOf(`${east}/app`, { referer: `${east}${path}`, cookie: 'PARAGLIDE_LOCALE=ko' }),
         path,

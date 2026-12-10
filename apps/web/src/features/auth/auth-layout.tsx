@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { brandName } from '@xuanxue/config'
+import { brandName, type SiteId, siteBrandName } from '@xuanxue/config'
 import {
   Alert,
   AlertDescription,
@@ -17,6 +17,8 @@ import { type ReactNode, useEffect, useState } from 'react'
 import { getLocale } from '../../paraglide/runtime.js'
 import { templateConfig } from '../../server/template-config.ts'
 import { LanguageMenu } from '../i18n/language-controls.tsx'
+import { useSiteId } from '../site/context.tsx'
+import { siteServesLocale } from '../site/site.ts'
 import { ThemeToggle } from '../theme/theme-toggle.tsx'
 
 /** 认证页面的公共外框：应用名 + 居中卡片（标题 / 说明 / 内容 / 页脚链接） */
@@ -33,18 +35,19 @@ export function AuthLayout({
 }) {
   const [hydrated, setHydrated] = useState(false)
   useEffect(() => setHydrated(true), [])
+  const brand = authBrandName(useSiteId(), getLocale())
   return (
     <main className="relative flex min-h-svh flex-col items-center justify-center gap-6 bg-background px-4 py-8 [&_a]:inline-flex [&_a]:min-h-11 [&_a]:items-center [&_button]:min-h-11 [&_button]:min-w-11 [&_input]:min-h-11 [&_input]:bg-background">
       {/* 语言菜单与页头一致放在右上角；认证页没有公共页头，只保留这一个入口 */}
       <div className="absolute top-3 right-4">
         <LanguageMenu />
       </div>
-      {/* 应用名取模板配置，作为回到首页的出口；不是标题，页面只保留卡片内一个 h1 */}
+      {/* 本站品牌名，作为回到首页的出口；不是标题，页面只保留卡片内一个 h1 */}
       <Link
         to="/"
         className="rounded-sm font-semibold text-foreground text-title tracking-tight outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
       >
-        {brandName(templateConfig, getLocale())}
+        {brand}
       </Link>
       {/* 方向 C：卡片是页面底上的 surface 对象，不画边框与阴影；输入框以页面底色填充 */}
       <Card className="w-full max-w-sm border-0 shadow-none">
@@ -72,6 +75,16 @@ export function AuthLayout({
       </footer>
     </main>
   )
+}
+
+/**
+ * 认证页的品牌名：语言属于当前站点时取本站品牌（同一语言在两站各有认证页：东方站英文为 Ganjiday）；
+ * 未登记的 Host（按西方站渲染、可浏览全部语言）上语言不属于西方站时按语言取站名。
+ */
+export function authBrandName(site: SiteId, locale: string): string {
+  return siteServesLocale(site, locale, templateConfig)
+    ? siteBrandName(templateConfig, site, locale)
+    : brandName(templateConfig, locale)
 }
 
 /** 带文字的横向分隔线（如 OAuth 按钮与邮箱表单之间） */

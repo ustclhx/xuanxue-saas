@@ -46,7 +46,6 @@ import {
 import { createBillingDeletionSteps } from './features/billing/deletion.server.ts'
 import { type DailyCacheStore, dailyPageCache } from './features/daily/page-cache.ts'
 import { assertSignupAdmission } from './features/growth/service.ts'
-import { authLocaleRedirect } from './features/i18n/auth-locale.ts'
 import { gateLocaleRequest } from './features/i18n/gate.ts'
 import { localizeRequest } from './features/i18n/request.server.ts'
 import {
@@ -58,7 +57,7 @@ import { workspaceContentDeletionStep } from './features/readings/deletion.serve
 import { unlockSignupEntry } from './features/readings/unlock-entry.server.ts'
 import { responseRobotsTag } from './features/seo/robots-header.ts'
 import { gateSiteRequest } from './features/site/gate.ts'
-import { accountSiteOf, siteHosts } from './features/site/site.ts'
+import { accountSiteOf, siteHosts, siteOrigin } from './features/site/site.ts'
 import { isInternalSitePath, prerenderRequest } from './features/site/static-pages.ts'
 import workerPlugins from './plugins.worker.gen.ts'
 import { withSecurityNonce } from './security-context.server.ts'
@@ -98,7 +97,6 @@ const worker = instrumentWeb({
           // 启用插件的 fetch 前置处理（plugins.worker.gen.ts）在网关与 Start 之前运行，返回 Response 即结束
           (await runPluginFetch(workerPlugins, request, env, ctx)) ??
           gatePublicApiRequest(request, templateConfig) ??
-          authLocaleRedirect(request, templateConfig) ??
           // 公开每日运势页：匿名请求按参考日缓存（add-birth-profiles-daily-horoscope design D7）
           (await dailyPageCache(
             request,
@@ -298,7 +296,8 @@ function createCloudflareWebRuntime(
       queue,
       site,
       appName: (locale) => siteBrandName(templateConfig, site, locale),
-      appUrl: config.APP_URL,
+      // 邀请链接用账户所在站点的域名（生产 APP_URL 是西方站；预览与本地保留 APP_URL）
+      appUrl: siteOrigin(site, new URL(config.APP_URL), templateConfig),
       resolveLocale: userLocaleByEmail(db, site),
     })
     // 本地调试行为与旧接线一致；生产队列消息不写入日志。

@@ -21,6 +21,7 @@ import { useAuthRequest } from '../../features/auth/use-auth-request.ts'
 import { UnlockSignInPage } from '../../features/readings/unlock-sign-in.tsx'
 import { compactSearch, optionalString } from '../../features/routing/search.ts'
 import { authPageHead } from '../../features/seo/metadata.ts'
+import { rootSite } from '../../features/seo/site-title.ts'
 import { m } from '../../paraglide/messages.js'
 import { getLocale } from '../../paraglide/runtime.js'
 
@@ -130,7 +131,7 @@ export const Route = createFileRoute('/(auth)/login')({
     return { ...options, unlock }
   },
   // head 随路由树进入所有页面的首屏脚本：只取标题这一条文案，整份文案对象留在页面组件分包
-  head: () => authPageHead('/login', getLocale(), m.auth_sign_in()),
+  head: ({ matches }) => authPageHead('/login', getLocale(), m.auth_sign_in(), rootSite(matches)),
   component: LoginPage,
 })
 

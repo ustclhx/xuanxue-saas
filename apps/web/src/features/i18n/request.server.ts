@@ -4,10 +4,11 @@ import { baseLocale, cookieName, isLocale, type Locale } from '../../paraglide/r
 import { paraglideMiddleware } from '../../paraglide/server.js'
 import type { WebRuntime } from '../../server/runtime.ts'
 import { templateConfig } from '../../server/template-config.ts'
-import { resolveSite } from '../site/site.ts'
+import { isEastEnglishPath } from '../east-en/paths.ts'
+import { EAST_ENGLISH_LOCALE, resolveSite } from '../site/site.ts'
 import { withAdminLocale } from './admin-locale.server.ts'
 import { isAppAreaPath } from './app-area.ts'
-import { PAGE_LOCALE_HEADER } from './auth-locale.ts'
+import { isAuthPagePath, PAGE_LOCALE_HEADER } from './auth-locale.ts'
 import { eastDefaultLocale } from './east-home.ts'
 import { languageUrl, localeCookie, readCookie, usesAccountLocale } from './preference.ts'
 import { isLocaleLive } from './rollout.ts'
@@ -89,8 +90,8 @@ function localizeSiteRequest(
 
 /**
  * 已登录访客的应用区语言：账号保存的语言属于本站时采用；账号没设语言（或设的不属于本站）时按访客进来的
- * 站点语言（entryLocale），再按本站规则回退（siteLocale）。未登录时不用入口语言，见 localizeRequest。东方站没有无前缀默认语言，最后取东方站第一个已发布语言（eastDefaultLocale，不看浏览器语言），
- * 不能落到 baseLocale（西方站英文）。未登记的 Host（staging / 预览）不限制站点语言。
+ * 站点语言（entryLocale），再按本站规则回退（siteLocale）。未登录时不用入口语言，见 localizeRequest。语言无从判断时东方站取第一个已发布语言（eastDefaultLocale，
+ * 不看浏览器语言），不能落到 baseLocale（应用区没有前缀，baseLocale 按西方站英文处理）。未登记的 Host（staging / 预览）不限制站点语言。
  */
 function accountLocale(saved: string | null | undefined, request: Request): Locale {
   if (isLocale(saved) && ownsLocale(saved, request)) return saved
@@ -110,8 +111,8 @@ function siteLocale(request: Request): Locale {
 
 /**
  * 访客进来的站点语言，依次取（都须属于本站）：
- * 1. 地址里的语言：客户端跳转时访客所在页面的语言（PAGE_LOCALE_HEADER），整页打开时同源来源页的语言前缀
- *    （只认路径第一段恰好是本站语言前缀的；没有前缀或前缀不认识就跳过）；
+ * 1. 地址里的语言：客户端跳转时访客所在页面的语言（PAGE_LOCALE_HEADER），整页打开时同源来源页的语言
+ *    （refererLocale：语言前缀；东方站无前缀页面为英文）；
  * 2. 已有的语言记录：Paraglide 语言 Cookie（手动切换语言时写入，应用区响应也会同步）。
  * 都没有时返回 undefined，由调用方按本站规则回退。不读浏览器语言。
  */
@@ -127,17 +128,24 @@ function entryLocale(request: Request): Locale | undefined {
 }
 
 /**
- * 同源、非应用区来源页的语言：只认路径第一段恰好是语言前缀的（是否属于本站由调用方判断）；
- * 没有前缀（含无前缀英文页）或前缀不认识时返回 undefined，交给下一级（Cookie）。
+ * 同源、非应用区来源页的语言（是否属于本站由调用方判断）：路径第一段恰好是语言前缀时取该语言；
+ * 东方站没有前缀的英文页面（英文首页、东方站英文页面、英文认证页）为英文。其余情况（西方站与未登记的 Host
+ * 上没有前缀、前缀不认识）返回 undefined，交给下一级（Cookie）。
  */
 function refererLocale(request: Request): string | undefined {
   const referer = request.headers.get('referer')
   if (!referer) return undefined
   try {
     const source = new URL(referer)
-    if (source.origin !== new URL(request.url).origin || isAppAreaPath(source.pathname))
-      return undefined
-    return prefixLocale(source.pathname, templateConfig.i18n.locales)
+    const url = new URL(request.url)
+    if (source.origin !== url.origin || isAppAreaPath(source.pathname)) return undefined
+    const prefixed = prefixLocale(source.pathname, templateConfig.i18n.locales)
+    if (prefixed !== undefined) return prefixed
+    const site = resolveSite(url.host, templateConfig)
+    const path = source.pathname.replace(/(.)\/+$/, '$1')
+    const english =
+      path === '/' || isEastEnglishPath(path) || isAuthPagePath(path, templateConfig.i18n.locales)
+    return site.known && site.id === 'east' && english ? EAST_ENGLISH_LOCALE : undefined
   } catch {
     return undefined
   }

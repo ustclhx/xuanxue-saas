@@ -1,12 +1,19 @@
 import { expect, type Page, test } from '@playwright/test'
 
 // 未登录时从公开页客户端跳进应用区，会话中间件把访客转到登录页：必须落在本站、保留当前语言前缀
-// （东方站没有无前缀的英文认证页，按服务端同一规则转到繁中），标题带本站品牌，不变成另一站的英文登录页。
-// 整页打开同一地址的结果作为对照（服务端站点守卫与 authLocaleRedirect）。
+// （东方站英文页面进无前缀的英文登录页），标题带本站品牌，不变成另一站的登录页。
+// 整页打开同一地址的结果作为对照（服务端站点守卫）。
 const CASES = [
   { site: 'west', start: '/', login: '/login', brand: /Arcanumber/, other: /干支日|간지데이/ },
   { site: 'west', start: '/es', login: '/es/login', brand: /Arcanumber/, other: /干支日|간지데이/ },
-  { site: 'east', start: '/', login: '/zh-hant/login', brand: /干支日/, other: /Arcanumber/ },
+  { site: 'east', start: '/', login: '/login', brand: /Ganjiday/, other: /Arcanumber/ },
+  {
+    site: 'east',
+    start: '/bazi-calculator',
+    login: '/login',
+    brand: /Ganjiday/,
+    other: /Arcanumber/,
+  },
   {
     site: 'east',
     start: '/zh-hant',

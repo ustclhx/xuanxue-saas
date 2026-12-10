@@ -450,17 +450,13 @@
       "Your email address is verified.": 1
     },
     "apps/web/e2e/dual-site-seo.spec.ts": {
-      "Create an account": 1,
-      "Sign in": 1,
       "도구": 1,
       "만세력": 1,
       "무료 타로": 1,
       "사주궁합": 1,
       "역법과 띠": 2,
       "오늘의 운세": 2,
-      "요금제": 2,
-      "建立帳號": 1,
-      "登入": 1
+      "요금제": 2
     },
     "apps/web/e2e/east-en.spec.ts": {
       "Day": 1,
@@ -682,7 +678,7 @@
       "Saved.": 2,
       "Send code": 3,
       "Share link": 1,
-      "Sign in": 7,
+      "Sign in": 6,
       "Sign in to continue": 1,
       "Sign in with password": 2,
       "This email domain isn't eligible for signup credits, so this reading isn't free.": 1,
@@ -692,7 +688,7 @@
       "Your full numerology reading": 1,
       "로그인": 1,
       "ログイン": 1,
-      "登入": 2,
+      "登入": 1,
       "登录": 1
     },
     "apps/web/e2e/readings.spec.ts": {

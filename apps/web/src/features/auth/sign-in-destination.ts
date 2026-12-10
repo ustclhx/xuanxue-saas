@@ -31,7 +31,11 @@ export function signInDestination(search: string, home: string = '/'): string {
 }
 
 export function signInCallbackURL() {
-  return signInDestination(window.location.search, homePath())
+  const destination = signInDestination(window.location.search, homePath())
+  // 邀请页的回跳地址不带语言前缀，按登录页的语言补上（无前缀地址是英文页面）
+  return destination.startsWith('/accept-invitation?')
+    ? localizeHref(destination, { locale: getLocale() })
+    : destination
 }
 
 /** 整页跳转：让服务端以新的会话 Cookie 渲染应用区 */

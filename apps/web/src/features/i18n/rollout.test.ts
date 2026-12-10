@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { templateConfig } from '../../server/template-config.ts'
 import { gateSiteRequest, notFoundPath, routeSite } from '../site/gate.ts'
 import { type SitesConfig, siteHasLocale, siteOfLocale } from '../site/site.ts'
-import { authLocaleRedirect } from './auth-locale.ts'
 import {
   isLocaleLive,
   isLocaleReleased,
@@ -211,17 +210,6 @@ describe('站点守卫按发布状态拦截', () => {
     expect(siteLocale('ja', new URL(`${EAST}/ja`), config, false)).toBe('ja')
     // 默认值：测试运行在 Node（无 document），与服务端一致
     expect(hasForeignPrefix(new URL(`${EAST}/ja`), config)).toBe(false)
-  })
-})
-
-describe('跳转目标只用已发布语言', () => {
-  usePendingRelease()
-
-  it('认证页：西语浏览器在 es 未发布时不跳到 /es/login', () => {
-    const request = new Request(`${WEST}/login`, {
-      headers: { 'accept-language': 'es-MX,es;q=0.9' },
-    })
-    expect(authLocaleRedirect(request, config)).toBeNull()
   })
 })
 

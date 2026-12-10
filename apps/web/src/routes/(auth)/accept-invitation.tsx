@@ -10,6 +10,7 @@ import {
 } from '../../features/auth/auth-layout.tsx'
 import { authErrorMessage } from '../../features/auth/errors.ts'
 import { authPageHead } from '../../features/seo/metadata.ts'
+import { rootSite } from '../../features/seo/site-title.ts'
 import {
   actionResult,
   activateWorkspace,
@@ -20,14 +21,15 @@ import { workspaceRoleLabel } from '../../features/workspace/display.ts'
 import { invitationSearch } from '../../features/workspace/invitation-search.ts'
 import { getInvitationPage } from '../../features/workspace/workspace.functions.ts'
 import { m } from '../../paraglide/messages.js'
-import { getLocale } from '../../paraglide/runtime.js'
+import { getLocale, localizeHref } from '../../paraglide/runtime.js'
 
 export const Route = createFileRoute('/(auth)/accept-invitation')({
   validateSearch: invitationSearch,
   beforeLoad: async ({ search }) => ({ invitationPage: await getInvitationPage({ data: search }) }),
   loaderDeps: ({ search }) => search,
   loader: ({ context }) => context.invitationPage,
-  head: () => authPageHead('/accept-invitation', getLocale(), m.auth_accept_invitation()),
+  head: ({ matches }) =>
+    authPageHead('/accept-invitation', getLocale(), m.auth_accept_invitation(), rootSite(matches)),
   staleTime: 0,
   component: InvitationPage,
 })
@@ -73,7 +75,9 @@ function InvitationPage() {
               try {
                 const result = await authClient().sendVerificationEmail({
                   email: page.email,
-                  callbackURL: `/accept-invitation?id=${page.id}`,
+                  callbackURL: localizeHref(`/accept-invitation?id=${page.id}`, {
+                    locale: getLocale(),
+                  }),
                 })
                 if (result.error) setError(authErrorMessage(result.error))
                 else setSent(true)

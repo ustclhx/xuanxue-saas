@@ -32,7 +32,7 @@ export default defineTemplateConfig({
     east: {
       hosts: ['ganjiday.com'],
       // en：东方站根路径英文页面（openspec add-locales-eu-ja 5b；无前缀，与西方站 en 各自一套页面），
-      // 追加在末尾：locales[0]（繁中）仍是认证页与 404 的导航语言；发布状态见 features/i18n/rollout.ts
+      // 追加在末尾：locales[0]（繁中）仍是语言无从判断时的回退语言与 404 的导航语言；发布状态见 features/i18n/rollout.ts
       locales: ['zh-Hant', 'zh-Hans', 'ko', 'ja', 'en'],
       defaultLocale: null,
       brand: {

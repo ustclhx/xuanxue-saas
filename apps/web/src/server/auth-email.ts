@@ -11,6 +11,9 @@ import {
 import type { QueueProducer } from '@xuanxue/platform'
 import { newId } from '@xuanxue/shared'
 import { withRequestId } from '@xuanxue/shared/log'
+import { localePrefix } from '../features/i18n/url-prefix.ts'
+import { siteServesLocale } from '../features/site/site.ts'
+import { templateConfig } from './template-config.ts'
 
 /**
  * 认证邮件的发送函数（tasks.md 3.2）：把 `createAuth` 发出的 `AuthEmail` 转成 EMAIL_QUEUE 消息，
@@ -44,9 +47,23 @@ export const AUTH_EMAIL_EXPIRY = {
   invitationDays: 7,
 } as const
 
-/** 接受邀请页面的地址（页面在 tasks.md 4.5 实现） */
-export function invitationUrl(appUrl: string, invitationId: string): string {
-  const url = new URL('/accept-invitation', appUrl)
+/**
+ * 接受邀请页面的地址，与邮件正文同一语言：收件人存了本站的其他语言时带该语言前缀，其余（未注册、没存语言、
+ * 存的是另一站的语言）为无前缀的英文页面。
+ */
+export function invitationUrl(
+  appUrl: string,
+  invitationId: string,
+  site: SiteId,
+  locale: string | null,
+): string {
+  const prefix =
+    locale !== null &&
+    locale !== templateConfig.i18n.defaultLocale &&
+    siteServesLocale(site, locale, templateConfig)
+      ? localePrefix(locale)
+      : ''
+  const url = new URL(`${prefix}/accept-invitation`, appUrl)
   url.searchParams.set('id', invitationId)
   return url.toString()
 }
@@ -67,8 +84,8 @@ export interface QueueAuthEmailSenderOptions {
 
 export function createQueueAuthEmailSender(options: QueueAuthEmailSenderOptions): SendAuthEmail {
   return async (email) => {
-    const { template, props } = toTemplate(email, options.appUrl)
     const locale = (await options.resolveLocale?.(email.to)) ?? null
+    const { template, props } = toTemplate(email, options.appUrl, options.site, locale)
     const message = {
       v: EMAIL_QUEUE_MESSAGE_VERSION,
       site: options.site,
@@ -93,7 +110,12 @@ type TemplateMessage = {
 }[EmailTemplateName]
 
 /** `AuthEmail` → 模板名与 props */
-export function toTemplate(email: AuthEmail, appUrl: string): TemplateMessage {
+export function toTemplate(
+  email: AuthEmail,
+  appUrl: string,
+  site: SiteId,
+  locale: string | null,
+): TemplateMessage {
   switch (email.type) {
     case 'verify-email':
       return { template: 'verify-email', props: { url: email.url } }
@@ -130,7 +152,7 @@ export function toTemplate(email: AuthEmail, appUrl: string): TemplateMessage {
       return {
         template: 'workspace-invitation',
         props: {
-          url: invitationUrl(appUrl, email.invitationId),
+          url: invitationUrl(appUrl, email.invitationId, site, locale),
           workspaceName: email.workspaceName,
           inviterName: email.inviterName,
           role: email.role,

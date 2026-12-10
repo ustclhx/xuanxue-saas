@@ -7,9 +7,9 @@ import { getLocale } from '../paraglide/runtime.js'
 import { templateConfig } from './template-config.ts'
 
 /**
- * 跳转登录页：地址由 loginLocation 算好（保留访客当前页面的语言与站点，东方站英文转到东方站默认语言），
+ * 跳转登录页：地址由 loginLocation 算好（保留访客当前页面的语言与站点，东方站英文页面进无前缀的英文登录页），
  * 并整页加载（reloadDocument）。客户端路由执行跳转时会按「当前所在页面」重新加语言前缀，而访客此时已在
- * 不带前缀的应用区，语言被当成英文：东方站会落到无前缀的英文登录页、显示成西方站品牌。
+ * 不带前缀的应用区，语言被当成英文：韩语、中文等页面的访客会落到英文登录页。
  * 服务端代码只经这里跳转登录页（server/login-redirect.test.ts 守住）。只在服务端函数与中间件的服务端部分调用，
  * 客户端打包时随之去掉。
  */

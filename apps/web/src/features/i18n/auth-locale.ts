@@ -1,4 +1,3 @@
-import { localeUrlSegment } from '@xuanxue/config'
 import { resolveSite, type SitesConfig, siteNavLocale, siteServesLocale } from '../site/site.ts'
 import { isAppAreaPath } from './app-area.ts'
 import { eastDefaultLocale } from './east-home.ts'
@@ -24,36 +23,22 @@ export function isAuthPagePath(pathname: string, locales: readonly string[]): bo
 }
 
 /**
- * 无前缀认证页的语言跳转（使用者 2026-11-20 网址规则：语言只由地址决定，不按浏览器语言或 Cookie 选择）：
- * - 东方站没有无前缀的英文认证页（东方站英文版本只有首页），无前缀认证页固定 302 到东方站第一个已发布语言
- *   （繁体中文）的同一页面，保留查询参数；结果与访客无关，GET 与 HEAD 都处理。
- * - 西方站无前缀认证页就是英文页面，不跳转。
- */
-export function authLocaleRedirect(request: Request, config: SitesConfig): Response | null {
-  if (!config.i18n.enabled) return null
-  const url = new URL(request.url)
-  if (!(AUTH_PAGE_PATHS as readonly string[]).includes(url.pathname)) return null
-  if (!['GET', 'HEAD'].includes(request.method)) return null
-  const site = resolveSite(url.host, config)
-  if (site.id !== 'east' || config.sites.east.defaultLocale !== null) return null
-  const location = `/${localeUrlSegment(eastDefaultLocale(config))}${url.pathname}${url.search}`
-  return new Response(null, { status: 302, headers: { location } })
-}
-
-/**
- * 服务端（会话中间件等）把未登录访客转到登录页的地址：保留访客当前所在页面的语言与站点。
- * - 客户端跳转时，按访客所在页面的语言（PAGE_LOCALE_HEADER，只认本站登记的语言）；
- * - 整页请求时没有该请求头，按 Referer 的语言前缀（无前缀为默认语言）；
- * - Referer 也缺失、跨站或在应用区（应用区不带语言前缀）时，用本次请求解析出的语言 `currentLocale`；
- * - 东方站没有无前缀的英文认证页，按 authLocaleRedirect 同一规则转到东方站默认语言。
- * 返回带语言前缀的完整路径，供 `redirect({ href })` 使用：客户端导航中 href 原样使用，不再经过语言改写。
- */
-/**
  * 服务端函数请求里访客所在页面的语言（src/start.ts 的 serverFns.fetch 读 <html lang> 写入）。客户端跳转时
  * 地址栏已切到目标地址，<html lang> 要等新页面渲染才更新，所以此时仍是访客原来所在页面的语言。
  */
 export const PAGE_LOCALE_HEADER = 'x-page-lang'
 
+/**
+ * 服务端（会话中间件等）把未登录访客转到登录页的地址：保留访客当前所在页面的语言与站点。
+ * 语言依次取（只认本站登记的语言）：
+ * - 客户端跳转时，访客所在页面的语言（PAGE_LOCALE_HEADER）；
+ * - 整页请求时没有该请求头，按 Referer 的语言前缀（无前缀为英文：两站无前缀地址都是英文页面）；
+ * - 本次请求本身是公开页面（服务端渲染公开页时调用）时，用本次请求解析出的语言 `currentLocale`；
+ * - 以上都没有（Referer 缺失、跨站或在应用区）时，按本站规则回退 `currentLocale`：东方站回退到英文时
+ *   改用东方站默认语言（繁体中文），与应用区语言无从判断时的回退一致（request.server.ts siteLocale）。
+ * 东方站英文认证页在无前缀地址（`/login`），与西方站同形，按请求 Host 渲染东方站品牌。
+ * 返回带语言前缀的完整路径，供 `redirect({ href })` 使用：客户端导航中 href 原样使用，不再经过语言改写。
+ */
 export function loginLocation(input: {
   requestUrl: string
   /** PAGE_LOCALE_HEADER 的值 */
@@ -73,6 +58,11 @@ export function loginLocation(input: {
     config.i18n.locales.includes(locale) &&
     (!site.known || siteServesLocale(site.id, locale, config))
   let locale = input.currentLocale
+  // 本次请求是公开页面本身（不是应用区或服务端函数）：它的语言就是访客所在页面的语言
+  const fromRequest =
+    isAppAreaPath(request.pathname) || request.pathname.startsWith('/_serverFn')
+      ? undefined
+      : input.currentLocale
   const fromReferer = () => {
     if (!input.referer) return undefined
     try {
@@ -84,14 +74,16 @@ export function loginLocation(input: {
     }
   }
   if (config.i18n.enabled) {
-    const page = [input.pageLocale ?? undefined, fromReferer()].find(serves)
+    const page = [input.pageLocale ?? undefined, fromReferer(), fromRequest].find(serves)
     if (page) locale = page
-    else if (site.known) locale = siteNavLocale(site.id, locale, config)
+    else if (site.known) {
+      locale = siteNavLocale(site.id, locale, config)
+      if (site.id === 'east' && locale === config.i18n.defaultLocale)
+        locale = eastDefaultLocale(config)
+    }
   }
   const query = input.returnTo ? `?redirect=${encodeURIComponent(input.returnTo)}` : ''
   const prefix =
     !config.i18n.enabled || locale === config.i18n.defaultLocale ? '' : localePrefix(locale)
-  const path = `${prefix}/login${query}`
-  const east = authLocaleRedirect(new Request(new URL(path, request.origin)), config)
-  return east?.headers.get('location') ?? path
+  return `${prefix}/login${query}`
 }

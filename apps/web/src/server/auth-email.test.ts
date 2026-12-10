@@ -105,7 +105,7 @@ describe('toTemplate', () => {
       },
     ],
   ])('%o', (email, expected) => {
-    expect(toTemplate(email, APP_URL)).toEqual(expected)
+    expect(toTemplate(email, APP_URL, 'west', null)).toEqual(expected)
   })
 
   it('不支持的邀请角色不发邮件', () => {
@@ -117,10 +117,28 @@ describe('toTemplate', () => {
       inviterName: 'Alice',
       role: 'unknown',
     }
-    expect(() => toTemplate(email, APP_URL)).toThrow('Unsupported invitation role: unknown')
+    expect(() => toTemplate(email, APP_URL, 'west', null)).toThrow(
+      'Unsupported invitation role: unknown',
+    )
   })
 
   it('邀请链接对 ID 编码', () => {
-    expect(invitationUrl(`${APP_URL}/`, 'a/b')).toBe(`${APP_URL}/accept-invitation?id=a%2Fb`)
+    expect(invitationUrl(`${APP_URL}/`, 'a/b', 'west', null)).toBe(
+      `${APP_URL}/accept-invitation?id=a%2Fb`,
+    )
+  })
+
+  it.each([
+    ['east', 'zh-Hant', '/zh-hant'],
+    ['east', 'ko', '/ko'],
+    ['east', 'en', ''],
+    ['east', null, ''],
+    // 存的是另一站的语言：本站没有该语言的页面
+    ['west', 'ko', ''],
+    ['west', 'es', '/es'],
+  ] as const)('邀请链接与收件人语言一致：%s %s', (site, locale, prefix) => {
+    expect(invitationUrl(APP_URL, 'x', site, locale)).toBe(
+      `${APP_URL}${prefix}/accept-invitation?id=x`,
+    )
   })
 })

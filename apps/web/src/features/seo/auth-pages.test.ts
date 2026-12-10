@@ -70,14 +70,20 @@ describe('认证页 noindex 与 canonical', () => {
       [Verify, '/verify-email'],
       [Invitation, '/accept-invitation'],
     ] as const
-    for (const [locale, origin] of [
-      ['en', 'https://arcanumber.com'],
-      ['ko', 'https://ganjiday.com/ko'],
+    const root = (id: 'east' | 'west') => [
+      { routeId: '__root__', loaderData: { site: { id, known: true } } },
+    ]
+    for (const [locale, site, origin] of [
+      ['en', 'west', 'https://arcanumber.com'],
+      // 东方站英文认证页：同样是无前缀地址，canonical 在东方站
+      ['en', 'east', 'https://ganjiday.com'],
+      ['ko', 'east', 'https://ganjiday.com/ko'],
     ] as const) {
       state.locale = locale
       for (const [route, path] of routes) {
         const head = await route.options.head?.({
           match: { search: { redirect: '/life-path-number/22' } },
+          matches: root(site),
         } as never)
         expect(head?.meta, path).toContainEqual({ name: 'robots', content: AUTH_ROBOTS })
         expect(head?.links, path).toEqual([{ rel: 'canonical', href: `${origin}${path}` }])

@@ -77,7 +77,7 @@ export function languageHref({
   /** 查询串（含 `?`），只用于认证页 */
   search?: string
   alternates: PageAlternates
-  /** 本站已发布、有完整页面的语言（不含东方站只有首页的 English） */
+  /** 本站已发布的语言（rollout.ts）；东方站英文发布前不含 English */
   siteLocales: readonly string[]
 }): string {
   const declared = alternates?.get(target)

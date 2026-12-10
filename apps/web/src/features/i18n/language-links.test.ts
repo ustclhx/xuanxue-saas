@@ -55,7 +55,7 @@ describe('languageHref', () => {
     expect(languageHref({ ...page, target: 'en' })).toBe('/')
   })
 
-  it('认证页没有 hreflang：同一页面换语言前缀并保留查询参数；东方站没有英文认证页，English 去首页', () => {
+  it('认证页没有 hreflang：同一页面换语言前缀并保留查询参数；英文未发布时 English 去首页', () => {
     const login = {
       locale: 'zh-Hant',
       pathname: '/login',
@@ -67,6 +67,31 @@ describe('languageHref', () => {
     expect(languageHref({ ...login, target: 'ko' })).toBe('/ko/login?redirect=%2Fapp')
     expect(languageHref({ ...login, target: 'zh-Hant' })).toBe('/zh-hant/login?redirect=%2Fapp')
     expect(languageHref({ ...login, target: 'en' })).toBe('/')
+  })
+
+  it('东方站英文已发布：英文认证页与其他语言认证页互相切换，停在同一页并保留回跳地址', () => {
+    const released = [...siteLocales, 'en']
+    const zh = {
+      locale: 'zh-Hant',
+      pathname: '/login',
+      publicPath: '/zh-hant/login',
+      search: '?redirect=%2Fbazi-calculator',
+      alternates: null,
+      siteLocales: released,
+    }
+    expect(languageHref({ ...zh, target: 'en' })).toBe('/login?redirect=%2Fbazi-calculator')
+    const en = { ...zh, locale: 'en', publicPath: '/login' }
+    expect(languageHref({ ...en, target: 'en' })).toBe('/login?redirect=%2Fbazi-calculator')
+    expect(languageHref({ ...en, target: 'ko' })).toBe('/ko/login?redirect=%2Fbazi-calculator')
+    const reset = {
+      ...en,
+      pathname: '/reset-password',
+      publicPath: '/reset-password',
+      search: '?token=FAKE-TOKEN-1',
+    }
+    expect(languageHref({ ...reset, target: 'zh-Hans' })).toBe(
+      '/zh-hans/reset-password?token=FAKE-TOKEN-1',
+    )
   })
 
   it('认证页按页面保留参数：重置密码保留 token、邀请保留 id、登录保留 redirect，其余丢掉', () => {
