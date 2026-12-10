@@ -484,6 +484,9 @@ export async function signOutFromHeader(page: Page) {
   const before = await context.cookies()
   const session = before.find((cookie) => cookie.name.endsWith('session_token'))
   expect(session).toBeTruthy()
+  // 会话 Cookie 与会话缓存 Cookie（含 .0、.1 等分片）
+  const sessionCookie = /session_(token|data)(\.\d+)?$/
+  expect(before.some((c) => /session_data(\.\d+)?$/.test(c.name))).toBe(true)
   const locale = (await page.locator('html').getAttribute('lang')) ?? undefined
   await page.locator(`summary[aria-label="${message('site_account_menu', locale)}"]`).click()
   const response = page.waitForResponse(
@@ -495,7 +498,7 @@ export async function signOutFromHeader(page: Page) {
   expect((await response).ok()).toBe(true)
   await expect(page).toHaveURL(/\/login\/?$/)
   const after = await context.cookies()
-  expect(after.filter((c) => /session_(token|data)$/.test(c.name)).map((c) => c.name)).toEqual([])
+  expect(after.filter((c) => sessionCookie.test(c.name)).map((c) => c.name)).toEqual([])
   await page.goto('/app')
   await expect(page).toHaveURL(/\/login/)
   if (!session) return
