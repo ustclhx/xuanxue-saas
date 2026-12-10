@@ -64,11 +64,11 @@ beforeAll(async () => {
     [adminB, 'admin'],
     [userC, 'user'],
   ] as const) {
-    await sql`insert into "user" (id,name,email,role) values (${id},'SelfGrant',${`${id}@self-grant.test`},${role})`
-    await sql`insert into organization (id,name,slug,is_personal) values (${id},'SelfGrant',${id},true)`
+    await sql`insert into "user" (site,id,name,email,role) values ('west',${id},'SelfGrant',${`${id}@self-grant.test`},${role})`
+    await sql`insert into organization (site,id,name,slug,is_personal) values ('west',${id},'SelfGrant',${id},true)`
     await sql`insert into member (id,organization_id,user_id,role) values (${newId()},${id},${id},'owner')`
   }
-  await sql`insert into organization (id,name,slug,is_personal) values (${team},'SelfGrant team',${team},false)`
+  await sql`insert into organization (site,id,name,slug,is_personal) values ('west',${team},'SelfGrant team',${team},false)`
   await sql`insert into member (id,organization_id,user_id,role) values (${newId()},${team},${adminA},'owner')`
   await db.insert(session).values({
     id: sessionId,

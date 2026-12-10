@@ -32,8 +32,8 @@ export async function runMetricsJsonbScenario(db: Database, migrator: Database, 
       from metrics_daily where day in ${sql(days)} order by day`
   try {
     // 个人空间 ID 即用户 ID；两天各发 10、20 积分
-    await sql`insert into "user" (id,name,email,created_at) values (${userId},'Jsonb',${`${userId}@jsonb.test`},${`${day('06-01')}T00:00:00Z`})`
-    await sql`insert into organization (id,name,slug,is_personal,created_at) values (${userId},'Jsonb',${userId},true,${`${day('06-01')}T00:00:00Z`})`
+    await sql`insert into "user" (id,site,name,email,created_at) values (${userId},'west','Jsonb',${`${userId}@jsonb.test`},${`${day('06-01')}T00:00:00Z`})`
+    await sql`insert into organization (id,site,name,slug,is_personal,created_at) values (${userId},'west','Jsonb',${userId},true,${`${day('06-01')}T00:00:00Z`})`
     for (const [delta, at] of [
       [10, `${old}T12:00:00Z`],
       [20, `${missing}T12:00:00Z`],
