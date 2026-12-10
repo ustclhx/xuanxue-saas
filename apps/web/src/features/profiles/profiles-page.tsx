@@ -24,8 +24,7 @@ import { m } from '../../paraglide/messages.js'
 import { toShareInput } from '../tools/bazi/birth-form-state.ts'
 import { pageHref } from '../tools/bazi/common.tsx'
 import { loadBazi } from '../tools/bazi/engine.ts'
-import { STEM_ELEMENT, STEM_HANZI } from '../tools/bazi/glyphs.ts'
-import { ELEMENT_LABEL } from '../tools/bazi/labels.ts'
+import { stemWithElement } from '../tools/bazi/labels.ts'
 import { numerologyHref } from '../tools/numerology/href.ts'
 import { NUMEROLOGY_TOOLS } from '../tools/numerology/routes.ts'
 import { encodeShareInput } from '../tools/share.ts'
@@ -88,7 +87,7 @@ function useDayMasters(profiles: readonly BirthProfile[], site: SiteId) {
           try {
             const chart = engine.computeChart(birth as BirthInput, { referenceYear })
             const stem: Stem = chart.dayMaster
-            next[profile.id] = `${STEM_HANZI[stem]}${ELEMENT_LABEL[STEM_ELEMENT[stem]]()}`
+            next[profile.id] = stemWithElement(stem)
           } catch {
             // 单份档案计算失败不影响其他行
           }
