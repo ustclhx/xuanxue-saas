@@ -64,7 +64,7 @@ export const BAZI: ToolCopy = {
     },
     {
       q: 'What if I don’t know my birth time?',
-      a: 'Leave the time empty. The calculator uses 12:00 to settle the date and hides the hour pillar, so you still get the year, month and day pillars and your Day Master. Anything that depends on the hour is left out rather than guessed.',
+      a: 'Check “I don’t know my birth time” before you submit. The calculator uses 12:00 to settle the date and hides the hour pillar, so you still get the year, month and day pillars and your Day Master. Anything that requires the hour is left out rather than guessed, and the age your luck pillars start is marked as approximate.',
       origin: 'local',
     },
     {
