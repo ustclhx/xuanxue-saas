@@ -32,25 +32,26 @@ export function signInDestination(search: string, home: string = '/'): string {
   return safeReturnPath(redirect, templateConfig.i18n.locales) ?? home
 }
 
+/** 各种登录方式共用的回跳地址；回到个人空间某一页时带原地址的片段，登录方式不必各自处理 */
 export function signInCallbackURL() {
   const destination = signInDestination(window.location.search, homePath())
   // 邀请页的回跳地址不带语言前缀，按登录页的语言补上（无前缀地址是英文页面）
   return destination.startsWith('/accept-invitation?')
     ? localizeHref(destination, { locale: getLocale() })
-    : destination
+    : withPageFragment(destination, window.location.hash)
 }
 
 /** 写进邮件（验证邮箱、魔法链接）的回跳地址：可能在另一个浏览器打开，去应用区时带上当前页面的语言 */
 export function emailCallbackURL() {
   const destination = signInCallbackURL()
-  return isAppAreaPath(destination.split('?')[0] ?? '')
+  return isAppAreaPath(destination.split(/[?#]/)[0] ?? '')
     ? withEntryLocale(destination, getLocale())
     : destination
 }
 
 /** 整页跳转：让服务端以新的会话 Cookie 渲染应用区 */
 export function goAfterSignIn() {
-  window.location.assign(withPageFragment(signInCallbackURL(), window.location.hash))
+  window.location.assign(signInCallbackURL())
 }
 
 /**
