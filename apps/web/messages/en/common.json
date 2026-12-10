@@ -8,6 +8,8 @@
   "common_error_title": "Something went wrong",
   "common_error_body": "This page couldn't be loaded. Try again, or head back home.",
   "common_error_retry": "Try again",
+  "common_unavailable_title": "Temporarily unavailable",
+  "common_unavailable_body": "The service can't be reached right now. Try again in a moment.",
   "common_cancel": "Cancel",
   "common_table_previous": "Previous",
   "common_table_next": "Next",

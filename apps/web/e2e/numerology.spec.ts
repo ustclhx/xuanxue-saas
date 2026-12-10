@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { compatibility } from '@xuanxue/numerology'
+import { titleWithSite } from '../src/features/seo/metadata.ts'
 import { LIFE_PATH_NUMBERS } from '../src/features/tools/numerology/routes.ts'
 import { fillDate } from './date-field.ts'
 
@@ -14,8 +15,9 @@ async function hydrated(page: import('@playwright/test').Page) {
 test('Life Path 工具页：输入 1987-11-29 显示 11、计算步骤与数字页链接', async ({ page }) => {
   await page.goto('/life-path-number')
   await hydrated(page)
+  // 标题按宽度规则决定带不带站名（与页面同一个函数）；页面标题取自内容集合 frontmatter
   await expect(page).toHaveTitle(
-    'Life Path Number Calculator: Free, With Every Step Shown | Arcanumber',
+    titleWithSite('Life Path Number Calculator: Free, With Every Step Shown', 'en'),
   )
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', /\/life-path-number$/)
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Life Path Number Calculator')

@@ -163,7 +163,11 @@ const foldActions = (page: Page) =>
       }))
   })
 
-/** 首屏内的文字元素数（标题、段落、列表项、按钮与链接；不含包着这些元素的容器） */
+/**
+ * 首屏内的文字元素数（标题、段落、列表项、按钮与链接；不含包着这些元素的容器）。
+ * 只排除专门标了 `data-fold-graphic` 的装饰图形栏（年度色带右栏的大字与十二个月格，设计师 2026-12-10 定为图形）；
+ * 不按读屏隐藏一概排除，免得把文字标成隐藏就绕过上限。该栏以后放了要人读的句子或能点的东西，要去掉标记重新计入。
+ */
 const foldTextElements = (page: Page) =>
   page.evaluate(() => {
     const CARD = 'a:has(h2, h3), li:has(:is(h2, h3) > a)'
@@ -173,6 +177,7 @@ const foldTextElements = (page: Page) =>
         const rect = element.getBoundingClientRect()
         return (
           rect.width > 0 &&
+          !element.closest('[data-fold-graphic]') &&
           rect.top < fold &&
           rect.bottom > 0 &&
           (element.textContent ?? '').trim().length > 2 &&
@@ -220,6 +225,78 @@ const minParagraphSize = (page: Page) =>
       .map((p) => Number.parseFloat(getComputedStyle(p).fontSize))
     return sizes.length > 0 ? Math.min(...sizes) : null
   })
+
+/**
+ * 页面大标题（h1）的换行处：返回断在词中间的行（「上一行 / 下一行」）。按字符位置找出每行的第一个字，
+ * 换行处必须是 Intl.Segmenter 按页面语言切出的词边界（空格、标点之后都是边界），否则算断在词中间。
+ */
+const h1WordBreaks = (page: Page) =>
+  page.evaluate(() => {
+    const bad: string[] = []
+    const lang = document.documentElement.lang || 'en'
+    for (const h1 of document.querySelectorAll('main h1')) {
+      if (h1.getClientRects().length === 0) continue
+      const text = h1.textContent ?? ''
+      const starts: number[] = []
+      let offset = 0
+      let top: number | null = null
+      const walker = document.createTreeWalker(h1, NodeFilter.SHOW_TEXT)
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const data = (node as Text).data
+        for (let i = 0; i < data.length; i += 1) {
+          const range = document.createRange()
+          range.setStart(node, i)
+          range.setEnd(node, i + 1)
+          const rect = range.getClientRects()[0]
+          if (!rect || rect.width === 0 || /\s/.test(data[i] ?? '')) continue
+          if (top !== null && rect.top - top > rect.height / 2) starts.push(offset + i)
+          if (top === null || rect.top - top > rect.height / 2) top = rect.top
+        }
+        offset += data.length
+      }
+      const boundaries = new Set(
+        [...new Intl.Segmenter(lang, { granularity: 'word' }).segment(text)].map((s) => s.index),
+      )
+      for (const start of starts)
+        if (!boundaries.has(start) && !/\s/.test(text[start - 1] ?? ''))
+          bad.push(`${text.slice(0, start)} / ${text.slice(start)}`)
+    }
+    return bad
+  })
+
+/**
+ * 中日韩大标题不在词中间换行（styles/brand.css：中文、韩文只在标点与空格处换行，日文按词组换行）。
+ * 首页三种语言加各类内容页里标题较长、改前断在词中间的页面；四个宽度都查。
+ */
+const H1_WRAP_PAGES = [
+  '/zh-hant',
+  '/zh-hans',
+  '/ja',
+  '/ko',
+  '/zh-hant/八字/神煞',
+  '/zh-hant/八字/十神',
+  '/zh-hant/2027生肖運勢',
+  '/zh-hant/2027太歲',
+  '/zh-hant/八字合盤/戀人',
+  '/zh-hans/八字排盘',
+  '/ja/四柱推命相性/仕事',
+  '/ja/タロット/意味/queen-of-cups',
+  '/ja/年間運勢',
+] as const
+
+test('大标题不在词中间换行（中文、日文、韩文）', async ({ page }) => {
+  test.slow()
+  for (const path of H1_WRAP_PAGES) {
+    const url = new URL(path, test.info().project.use.baseURL)
+    url.hostname = 'east.localhost'
+    await page.goto(url.href)
+    await page.evaluate(() => document.fonts.ready)
+    for (const width of [390, 768, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 900 })
+      expect(await h1WordBreaks(page), `${path} ${width}px`).toEqual([])
+    }
+  }
+})
 
 for (const target of PAGES) {
   test.describe(target.name, () => {
@@ -307,6 +384,14 @@ for (const target of PAGES) {
           expect(actions.length, label).toBeLessThanOrEqual(3)
           expect(actions.filter((action) => action.filled).length, label).toBe(1)
           expect(await foldTextElements(page)).toBeLessThanOrEqual(12)
+          // 不计入的图形栏只能是装饰：对读屏隐藏，里面没有可点、可填的东西
+          const graphics = await page.locator('main [data-fold-graphic]').evaluateAll((nodes) =>
+            nodes.map((node) => ({
+              hidden: node.getAttribute('aria-hidden') === 'true',
+              interactive: node.querySelectorAll('a, button, input, select, textarea').length,
+            })),
+          )
+          for (const graphic of graphics) expect(graphic).toEqual({ hidden: true, interactive: 0 })
         }
       })
 

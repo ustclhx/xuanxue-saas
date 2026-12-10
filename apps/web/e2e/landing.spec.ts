@@ -1,5 +1,6 @@
 /// <reference lib="dom" />
 import { type Browser, expect, type Page, test } from '@playwright/test'
+import { hydrated } from './fixtures.ts'
 
 // 品牌落地页（openspec separate-landing-homepage tasks 4.1–4.3，specs/home-hub）：
 // 首页不含工具表单，首屏唯一主按钮指向本语言主工具页；今日条服务端只输出骨架，
@@ -18,27 +19,36 @@ function homeUrl(home: (typeof HOMES)[number]) {
   return url.href
 }
 
-/** 今日条色带、其中两行文字的尺寸，以及到下一个区块的距离 */
+/**
+ * 当日信息（TodayLines）所在的块：平时是今日条（`[data-landing-block="today"]` 里的色带）；
+ * 季节窗口内首页出现年度色带、东方站季节位换回每日入口时，今日条不渲染（每个工具在首页只链接一次），
+ * 当日两行改在精选区季节位卡片里（`[data-season="daily"]`，annual-report-2027 设计规格 §1.3，#398）。
+ * 两处都要保证：填入当日信息前后，所在块、两行文字与所在区块的尺寸及到下一区块的距离不变。
+ */
+const TODAY_HOST = '[data-landing-block="today"] .bg-surface-2, [data-season="daily"]'
+
+/** 当日信息所在块（今日条色带或季节位卡片）、其中两行文字的高度，所在区块的尺寸，以及该区块到下一个区块的距离 */
 const stripMetrics = (page: Page) =>
-  page.evaluate(() => {
-    const section = document.querySelector('[data-landing-block="today"]')
-    const band = section?.querySelector('.bg-surface-2')
-    const next = section?.nextElementSibling
-    if (!section || !band || !next) return null
+  page.evaluate((selector) => {
+    const hosts = document.querySelectorAll(selector)
+    const host = hosts[0]
+    const today = host?.querySelector('[data-today]')
+    const block = host?.closest('[data-landing-block]')
+    const next = block?.nextElementSibling
+    if (hosts.length !== 1 || !host || !today || !block || !next) return null
     const box = (element: Element) => {
       const rect = element.getBoundingClientRect()
       return { width: rect.width, height: rect.height }
     }
-    const lines = [...(band.firstElementChild?.children ?? [])].map(
-      (line) => line.getBoundingClientRect().height,
-    )
+    const lines = [...today.children].map((line) => line.getBoundingClientRect().height)
     return {
-      band: box(band),
+      host: box(host),
       lines,
+      block: box(block),
       // 相对位置：未执行脚本的页面不加载站点字体，上方文字折行可能不同，不比较绝对位置
-      gapToNext: next.getBoundingClientRect().top - section.getBoundingClientRect().bottom,
+      gapToNext: next.getBoundingClientRect().top - block.getBoundingClientRect().bottom,
     }
-  })
+  }, TODAY_HOST)
 
 async function measure(browser: Browser, url: string, viewport: { width: number; height: number }) {
   // 未执行脚本时的页面即服务端输出的骨架
@@ -46,20 +56,19 @@ async function measure(browser: Browser, url: string, viewport: { width: number;
   const staticPage = await staticContext.newPage()
   await staticPage.goto(url)
   const skeleton = await stripMetrics(staticPage)
-  const skeletonText = await staticPage.locator('[data-landing-block="today"]').innerText()
+  const skeletonText = await staticPage.locator('main [data-today]').innerText()
   await staticContext.close()
 
   const context = await browser.newContext({ viewport })
   const page = await context.newPage()
   await page.goto(url)
-  // data-today 在今日两行的容器上（TodayLines，今日条与季节位共用，#294），不在区块 <section> 上
-  await expect(page.locator('[data-landing-block="today"] [data-today]')).toHaveAttribute(
-    'data-today',
-    'ready',
-  )
+  // 当日信息在水合后的 effect 里填入；CI 的 dev 服务器水合需 4–6 秒（fixtures.ts hydrated，#391）
+  await hydrated(page)
+  // data-today 在今日两行的容器上（TodayLines，今日条与季节位共用，#294）
+  await expect(page.locator('main [data-today]')).toHaveAttribute('data-today', 'ready')
   await page.evaluate(() => document.fonts.ready)
   const filled = await stripMetrics(page)
-  const filledText = await page.locator('[data-landing-block="today"]').innerText()
+  const filledText = await page.locator('main [data-today]').innerText()
   await context.close()
   return { skeleton, filled, skeletonText, filledText }
 }
@@ -81,7 +90,7 @@ for (const home of HOMES) {
       await expect(page.locator('main form').first()).toBeVisible()
     })
 
-    test('今日条：服务端只有骨架，填入当日信息后尺寸与到下一区块的距离不变', async ({
+    test('今日信息：服务端只有骨架，填入当日信息后尺寸与到下一区块的距离不变', async ({
       browser,
     }) => {
       for (const viewport of [

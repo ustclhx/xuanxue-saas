@@ -31,11 +31,35 @@ vi.mock('../marketing/marketing-shell.tsx', () => ({
 }))
 vi.mock('../theme/html-attributes.isomorphic.ts', () => ({ getHtmlAttributes: () => ({}) }))
 
+import { m } from '../../paraglide/messages.js'
 import { baseLocale, overwriteGetLocale } from '../../paraglide/runtime.js'
 import { Route } from '../../routes/__root.tsx'
+import { ADMIN_UNAVAILABLE } from '../admin/unavailable.ts'
+import { RootError } from '../app-shell/root-fallbacks.project.tsx'
 import { getCurrentSite } from '../site/site.functions.ts'
 
-Route.addChildren([createRoute({ getParentRoute: () => Route, path: '/', component: () => null })])
+Route.addChildren([
+  createRoute({ getParentRoute: () => Route, path: '/', component: () => null }),
+  // 后台鉴权读不出数据库（后台布局 beforeLoad 抛 ADMIN_UNAVAILABLE）与一般错误，都由路由器默认的 RootError 显示
+  createRoute({
+    getParentRoute: () => Route,
+    path: '/unavailable',
+    beforeLoad: () => {
+      throw new Error(ADMIN_UNAVAILABLE)
+    },
+    errorComponent: RootError,
+    component: () => null,
+  }),
+  createRoute({
+    getParentRoute: () => Route,
+    path: '/broken',
+    beforeLoad: () => {
+      throw new Error('boom')
+    },
+    errorComponent: RootError,
+    component: () => null,
+  }),
+])
 
 afterEach(() => overwriteGetLocale(() => baseLocale))
 
@@ -113,4 +137,30 @@ describe('站点 404', () => {
       expect(html.match(/<title>.*?<\/title>/)?.[0]).not.toContain('xuanxue')
     },
   )
+})
+
+describe('兜底错误界面', () => {
+  async function render(path: string) {
+    vi.mocked(getCurrentSite).mockResolvedValue({ id: 'west', known: true })
+    const router = createRouter({
+      routeTree: Route,
+      history: createMemoryHistory({ initialEntries: [path] }),
+      isServer: true,
+    })
+    await router.load()
+    return renderToString(<RouterProvider router={router} />)
+  }
+
+  it('后台暂时连不上数据库时说「暂时不可用」，可重试', async () => {
+    const html = await render('/unavailable')
+    expect(html).toContain(m.common_unavailable_title())
+    expect(html).not.toContain(m.common_error_title())
+    expect(html).toContain(m.common_error_retry())
+  })
+
+  it('其他错误仍是「出了点问题」', async () => {
+    const html = await render('/broken')
+    expect(html).toContain(m.common_error_title())
+    expect(html).not.toContain(m.common_unavailable_title())
+  })
 })

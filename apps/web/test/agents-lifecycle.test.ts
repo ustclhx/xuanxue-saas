@@ -287,7 +287,7 @@ describe.skipIf(!enabled)('删团队空间：保留期内可恢复，期满由 j
     const admin = await member('team-admin')
     await sql`update "user" set role='admin' where id=${admin.userId}`
     const workspaceId = newId()
-    await sql`insert into organization (id, name, slug, is_personal) values (${workspaceId}, 'Agents team', ${`agents-team-${workspaceId}`}, false)`
+    await sql`insert into organization (id, name, slug, is_personal, site) values (${workspaceId}, 'Agents team', ${`agents-team-${workspaceId}`}, false, 'west')`
     teamWorkspaces.push(workspaceId)
     await sql`insert into member (id, organization_id, user_id, role, created_at)
       values (${newId()}, ${workspaceId}, ${owner.userId}, 'owner', now())`

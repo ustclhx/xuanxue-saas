@@ -1,5 +1,7 @@
 import { expect, type Page, test } from '@playwright/test'
+import { titleWithSite } from '../src/features/seo/metadata.ts'
 import { fillTime, fillTimeByName } from './date-field.ts'
+import { message } from './fixtures.ts'
 
 // 东方站排盘页面（openspec add-bazi-saju-chart tasks.md 2.2、2.3、3.1、3.2）。
 // 本地 Host 未登记时按西方站主题渲染，但语言前缀与页面内容相同，足以验证结构与结果。
@@ -36,7 +38,10 @@ test('繁中八字排盤：提交样例后依次显示 7 个区块与样例命�
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
   await page.goto(BAZI, HYDRATED)
-  await expect(page).toHaveTitle('免費八字排盤｜線上排出四柱八字，看大運流年與喜用神｜干支日')
+  // 标题按宽度规则决定带不带站名（与页面同一个函数）
+  await expect(page).toHaveTitle(
+    titleWithSite(message('bazi_home_seo_title', 'zh-Hant'), 'zh-Hant'),
+  )
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('免費八字排盤')
   await fillBirth(page, zhLabels, sample)
   await page.getByRole('button', { name: '立即排盤' }).click()
@@ -155,9 +160,7 @@ test('八字切到紫微与命盘查询时保留输入，紫微无时辰提示�
 
 test('韩语만세력：6 个区块顺序、진태양시提示与韩国夏令时样例', async ({ page }) => {
   await page.goto(MANSERYEOK, HYDRATED)
-  await expect(page).toHaveTitle(
-    '만세력 - 무료 사주 만세력 조회 (사주팔자 · 대운 · 신살) | 간지데이',
-  )
+  await expect(page).toHaveTitle(titleWithSite(message('bazi_home_seo_title', 'ko'), 'ko'))
   // 出生地是 @xuanxue/ui 的 Select：触发器显示选项文字，取值在同名的隐藏表单控件上
   await expect(page.getByRole('combobox', { name: '출생지', exact: true })).toHaveText('서울')
   await expect(page.locator('select[name="place"]')).toHaveValue('seoul')
