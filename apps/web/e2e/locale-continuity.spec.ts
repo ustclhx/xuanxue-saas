@@ -229,6 +229,21 @@ test('打开报告的某一节：Google 登录（失败重试、从注册页登�
   await hydrated(page)
   await page.locator('main a[href*="/register"]').click()
   await expect(page).toHaveURL(onAuthPage('register'))
+  // 在注册页换成英文再换回来，仍带着回跳地址与片段
+  for (const [lang, path] of [
+    ['en', '/register'],
+    ['ko', '/ko/register'],
+  ] as const) {
+    await hydrated(page)
+    await page.locator('main details summary').first().click()
+    await page.locator(`main details a[hreflang="${lang}"]`).click()
+    await expect(page).toHaveURL(
+      (url) =>
+        url.pathname === path &&
+        url.searchParams.get('redirect') === report &&
+        url.hash === '#section-2',
+    )
+  }
   await page.unroute('https://accounts.google.com/**')
   await page.route('**/api/auth/sign-in/social', async (route) => {
     callback = route.request().postDataJSON().callbackURL
