@@ -55,7 +55,7 @@
   "account_errors_session_required": "登入已過期，請重新登入。",
   "account_errors_user_banned": "你的帳號已被停用。",
   "account_errors_rate_limited": "嘗試次數過多，請一分鐘後再試。",
-  "account_errors_account_switched": "你已登入其他帳號，本次操作未生效，請重新整理頁面，查看目前的帳號。",
+  "account_errors_account_switched": "現在登入的是另一個帳號，剛才的操作沒有生效。請重新整理頁面查看目前的帳號。",
   "account_errors_unknown": "操作失敗，請重試。",
   "account_deletion_heading_workspace": "刪除團隊空間",
   "account_deletion_heading_account": "刪除帳號",

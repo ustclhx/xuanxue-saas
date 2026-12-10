@@ -23,7 +23,6 @@ import {
 import { ChevronsUpDown, Menu, Sparkles, X, Zap } from '@xuanxue/ui/icons'
 import { type ReactNode, useMemo, useState } from 'react'
 import { m } from '../../paraglide/messages.js'
-import { getLocale, localizeHref } from '../../paraglide/runtime.js'
 import { templateConfig } from '../../server/template-config.ts'
 import { DailyCreditsNotice } from '../credits/daily-notice.tsx'
 import { LanguageControls } from '../i18n/language-select.tsx'

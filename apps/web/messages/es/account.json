@@ -55,7 +55,7 @@
   "account_errors_session_required": "Tu sesión venció. Vuelve a iniciar sesión.",
   "account_errors_user_banned": "Tu cuenta está suspendida.",
   "account_errors_rate_limited": "Demasiados intentos. Inténtalo de nuevo en un minuto.",
-  "account_errors_account_switched": "Has iniciado sesión con otra cuenta, así que no se hizo ningún cambio. Actualiza la página para ver tu cuenta actual.",
+  "account_errors_account_switched": "Iniciaste sesión con otra cuenta, así que no se hizo ningún cambio. Recarga la página para ver tu cuenta actual.",
   "account_errors_unknown": "Algo salió mal. Inténtalo de nuevo.",
   "account_deletion_heading_workspace": "Eliminar espacio de trabajo de equipo",
   "account_deletion_heading_account": "Eliminar cuenta",

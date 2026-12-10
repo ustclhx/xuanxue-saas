@@ -55,7 +55,7 @@
   "account_errors_session_required": "ログインの有効期限が切れました。もう一度ログインしてください。",
   "account_errors_user_banned": "アカウントは利用停止中です。",
   "account_errors_rate_limited": "試行回数が多すぎます。1分ほど待ってから、もう一度お試しください。",
-  "account_errors_account_switched": "別のアカウントにログインしているため、今回の操作は反映されていません。ページを再読み込みして、現在のアカウントをご確認ください。",
+  "account_errors_account_switched": "別のアカウントでログインしているため、何も変更されていません。ページを再読み込みして、現在のアカウントを確認してください。",
   "account_errors_unknown": "問題が発生しました。もう一度お試しください。",
   "account_deletion_heading_workspace": "チームワークスペースを削除",
   "account_deletion_heading_account": "アカウントを削除",

@@ -91,9 +91,12 @@ async function openAccountMenu(layout: (typeof uiAppLayouts)[number]) {
   }
   // 上一次的菜单在收起动画结束前仍在页面上，会被当成新打开的菜单；先等它消失
   await waitFor(() => expect(screen.queryByRole('menu')).toBeNull(), WAIT)
-  const trigger = screen.getByRole('button', {
-    name: m.app_shell_account_menu({ name: 'Tester' }),
-  })
+  // 侧边栏布局按需加载（layouts.tsx）
+  const trigger = await screen.findByRole(
+    'button',
+    { name: m.app_shell_account_menu({ name: 'Tester' }) },
+    WAIT,
+  )
   act(() => trigger.focus())
   fireEvent.keyDown(trigger, { key: 'Enter' })
   await screen.findByRole('menu', {}, WAIT)
