@@ -137,9 +137,11 @@ describe('分享图模型与版式', () => {
   })
 
   // 曾因四柱区固定高度，下半张留出约 400 像素空白而被退回（share-card-east 设计稿）：
-  // 各语言、时辰有无、是否显示生日、页脚声明一行或两行时，「四柱加结论」都须在页眉与页脚之间垂直居中、格子放大。
+  // 各语言、时辰有无、是否显示生日、结论一行或两行、页脚声明一行或两行时，「四柱加结论」都须在页眉与页脚之间垂直居中、格子放大。
   it('四柱：「四柱加结论」在页眉与页脚之间垂直居中，下方不留大片空白', () => {
-    const cases: [EastLocale, 'bazi' | 'manseryeok', BirthInput['time']][] = [
+    const cases: [EastLocale | 'en', 'bazi' | 'manseryeok', BirthInput['time']][] = [
+      ['en', 'bazi', SAMPLE.time],
+      ['en', 'bazi', null],
       ['zh-Hant', 'bazi', SAMPLE.time],
       ['zh-Hans', 'bazi', null],
       ['ja', 'bazi', SAMPLE.time],
@@ -152,26 +154,36 @@ describe('分享图模型与版式', () => {
       const base = baziShareCard(
         computeChart({ ...SAMPLE, time }, { referenceYear: 2026 }),
         tool,
-        locale,
+        // 只区分是否韩语排列；文案语言由 messages.locale 决定
+        locale === 'en' ? 'zh-Hant' : locale,
       )
-      for (const disclaimer of disclaimers) {
-        for (const includeBirth of [false, true]) {
-          const ops = layoutShareCard({ ...base, disclaimer }, { includeBirth }, env)
-          const footTop = ops.find((op) => op.op === 'line')?.y1 ?? 0
-          const cells = ops.filter(
-            (op): op is Extract<DrawOp, { op: 'rect' }> => op.op === 'rect' && op.y > 0,
-          )
-          const groupTop = Math.min(...cells.map((cell) => cell.y)) - 40
-          const lastBaseline = Math.max(
-            ...ops.flatMap((op) => (op.op === 'text' && op.y < footTop ? [op.y] : [])),
-          )
-          const above = groupTop - 160
-          const below = footTop - 48 - lastBaseline
-          const label = `${locale} ${tool} time=${Boolean(time)} birth=${includeBirth} ${disclaimer.length}`
-          expect(Math.abs(above - below), label).toBeLessThanOrEqual(1)
-          expect(below, label).toBeLessThanOrEqual(120)
-          expect(Math.min(...cells.map((cell) => cell.height)), label).toBeGreaterThanOrEqual(280)
-        }
+      const variants = disclaimers.flatMap((disclaimer) =>
+        [base.line, 'word '.repeat(20).trim()].flatMap((line) =>
+          [false, true].map((includeBirth) => ({ disclaimer, line, includeBirth })),
+        ),
+      )
+      for (const { disclaimer, line, includeBirth } of variants) {
+        const ops = layoutShareCard({ ...base, line, disclaimer }, { includeBirth }, env)
+        const footTop = ops.find((op) => op.op === 'line')?.y1 ?? 0
+        const cells = ops.filter(
+          (op): op is Extract<DrawOp, { op: 'rect' }> => op.op === 'rect' && op.y > 0,
+        )
+        const groupTop = Math.min(...cells.map((cell) => cell.y)) - 40
+        const lastBaseline = Math.max(
+          ...ops.flatMap((op) => (op.op === 'text' && op.y < footTop ? [op.y] : [])),
+        )
+        const above = groupTop - 160
+        const below = footTop - 48 - lastBaseline
+        const label = `${locale} ${tool} time=${Boolean(time)} birth=${includeBirth} line=${line.length} foot=${disclaimer.length}`
+        expect(Math.abs(above - below), label).toBeLessThanOrEqual(1)
+        expect(below, label).toBeGreaterThanOrEqual(0)
+        expect(below, label).toBeLessThanOrEqual(120)
+        expect(Math.min(...cells.map((cell) => cell.height)), label).toBeGreaterThanOrEqual(280)
+        if (line !== base.line)
+          expect(
+            ops.filter((op) => op.op === 'text' && op.text.startsWith('word')).length,
+            `${label} 结论应折成两行`,
+          ).toBe(2)
       }
     }
   })
