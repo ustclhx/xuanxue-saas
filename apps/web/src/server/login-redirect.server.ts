@@ -2,14 +2,16 @@ import { isRedirect, redirect } from '@tanstack/react-router'
 import { getRequest } from '@tanstack/react-start/server'
 import { planKey } from '../features/billing/plan-key.ts'
 import { loginLocation, PAGE_LOCALE_HEADER } from '../features/i18n/auth-locale.ts'
+import { readCookie } from '../features/i18n/preference.ts'
 import { optionalString } from '../features/routing/search.ts'
-import { getLocale } from '../paraglide/runtime.js'
+import { safeReturnPath } from '../features/site/return-path.ts'
+import { cookieName, getLocale } from '../paraglide/runtime.js'
 import { templateConfig } from './template-config.ts'
 
 /**
- * 跳转登录页：地址由 loginLocation 算好（保留访客当前页面的语言与站点，东方站英文转到东方站默认语言），
+ * 跳转登录页：地址由 loginLocation 算好（保留访客当前页面的语言与站点，东方站英文页面进无前缀的英文登录页），
  * 并整页加载（reloadDocument）。客户端路由执行跳转时会按「当前所在页面」重新加语言前缀，而访客此时已在
- * 不带前缀的应用区，语言被当成英文：东方站会落到无前缀的英文登录页、显示成西方站品牌。
+ * 不带前缀的应用区，语言被当成英文：韩语、中文等页面的访客会落到英文登录页。
  * 服务端代码只经这里跳转登录页（server/login-redirect.test.ts 守住）。只在服务端函数与中间件的服务端部分调用，
  * 客户端打包时随之去掉。
  */
@@ -21,11 +23,43 @@ export function loginRedirect(returnTo?: string) {
       requestUrl: request.url,
       pageLocale: request.headers.get(PAGE_LOCALE_HEADER),
       referer: request.headers.get('referer'),
+      cookieLocale: languageCookie(request.headers),
       currentLocale: getLocale(),
       returnTo,
       config: templateConfig,
     }),
   })
+}
+
+const languageCookie = (headers: Headers) => readCookie(headers.get('cookie') ?? '', cookieName)
+
+/**
+ * 第三方登录找不到授权状态（过期、重复打开回调地址）时的去处：本站登录页，Better Auth 追加 `error`。
+ * 此时没有发起页，语言取登录时写下的语言 Cookie，没有就按本站规则回退。授权状态有效时仍回发起的登录页。
+ */
+export function authErrorUrl(request: Request): string {
+  // 回调地址上的查询参数（含语言参数）来自外部，不参与选语言
+  const url = new URL(request.url)
+  url.search = ''
+  const path = loginLocation({
+    requestUrl: url.href,
+    pageLocale: null,
+    referer: null,
+    cookieLocale: languageCookie(request.headers),
+    currentLocale: templateConfig.i18n.defaultLocale,
+    config: templateConfig,
+  })
+  return new URL(path, request.url).href
+}
+
+/**
+ * 整页打开个人空间里的某一页（如邮件里的详批地址）却没登录时，登录后回到这一页。
+ * 只认 `/app/…` 的整页请求；服务端函数请求（`/_serverFn`）不是访客所在的页面。地址按 safeReturnPath 校验。
+ */
+export function appPageReturnTo(): string | undefined {
+  const url = new URL(getRequest().url)
+  if (!url.pathname.startsWith('/app/')) return undefined
+  return safeReturnPath(`${url.pathname}${url.search}`, templateConfig.i18n.locales)
 }
 
 /**

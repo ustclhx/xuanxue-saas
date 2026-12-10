@@ -5,15 +5,13 @@ import { describe, expect, it } from 'vitest'
 import { PAGE_LOCALE_HEADER } from '../features/i18n/auth-locale.ts'
 
 // 守卫：服务端转登录页只能经 server/login-redirect.server.ts 的 loginRedirect（保留语言与站点、整页加载）。
-// 直接 redirect 到 '/login' 在客户端跳转时会按应用区的「英文」重新加前缀，东方站落到西方站品牌
-// 的英文登录页（2026-12-03 线上问题）。客户端整页跳转（window.location、<a href>）要用 localizeHref('/login', …)。
+// 直接 redirect 到 '/login' 在客户端跳转时会按应用区的「英文」重新加前缀，韩语、中文等页面的访客
+// 落到英文登录页（2026-12-03 线上问题）。客户端整页跳转（window.location、<a href>）要用 localizeHref('/login', …)。
 // 按语法树检查：跳转调用的参数里（含本文件或其他文件的常量、展开的函数返回值、条件分支）出现未本地化的
 // '/login…' 地址就报错；localizeHref(…) 里的地址已本地化，不算。
 const SRC = join(import.meta.dirname, '..')
 const PLUGINS = join(SRC, '../../../plugins')
-// 后台布局（模板 0.17.0）：后台闭包不能引用站点文案运行时（scripts/check-admin-copy.mjs），登出后跳 /login，
-// 由站点守卫按站点送到本地化登录页（东方站 /login → /zh-hant/login）
-const ALLOWED = new Set(['src/server/login-redirect.server.ts', 'src/routes/admin/route.tsx'])
+const ALLOWED = new Set(['src/server/login-redirect.server.ts'])
 
 type Node = { type: string; [key: string]: unknown }
 

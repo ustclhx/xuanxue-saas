@@ -1,4 +1,6 @@
 import { useCallback, useState } from 'react'
+import { getLocale } from '../../paraglide/runtime.js'
+import { rememberLocale } from '../i18n/preference.ts'
 import { AUTH_ERROR_MESSAGES, type AuthErrorLike, authErrorMessage } from './errors.ts'
 import type { TurnstileState } from './turnstile.tsx'
 
@@ -7,6 +9,7 @@ type AuthResult<T> = { data: T | null; error: AuthErrorLike | null }
 /**
  * 调用受 Turnstile 保护的认证接口：没有令牌时不发请求；请求带上 `x-turnstile-token`，
  * 结束后（无论成败）换新令牌；失败时按错误码给出提示文案。
+ * 提交时记下当前页面的语言，登录后进应用区（地址不带语言）沿用。
  * 返回接口的 data，失败返回 `null`（错误文案在 `error` 中）。
  */
 export function useAuthRequest(turnstile: TurnstileState) {
@@ -22,6 +25,7 @@ export function useAuthRequest(turnstile: TurnstileState) {
       }
       setError(null)
       setFailure(null)
+      rememberLocale(getLocale())
       try {
         const result = await request(turnstile.headers())
         if (result.error) {

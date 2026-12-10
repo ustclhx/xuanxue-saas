@@ -1,4 +1,7 @@
 import { expect, test } from '@playwright/test'
+import { newId } from '@xuanxue/shared'
+import { message, simulateClientIp } from './fixtures.ts'
+import { stubTurnstile } from './turnstile.ts'
 
 const localSite = (baseURL: string | undefined, site: string) => {
   const url = new URL(baseURL ?? 'http://localhost:3000')
@@ -277,37 +280,122 @@ test('两站 FAQ 汇总页与 llms.txt 按 Host 输出', async ({ request, baseU
   expect(rules).toContain('User-agent: GPTBot\nAllow: /\nDisallow: /app')
 })
 
-// 回归：东方站没有无前缀默认语言，英文浏览器访问无前缀认证页曾按 baseLocale 渲染成英文 + Arcanumber
-test('东方站无前缀认证页跳到东方站语言与品牌，西方站保持英文原地渲染', async ({
-  browser,
-  baseURL,
-}) => {
-  const context = await browser.newContext({ locale: 'en-US' })
-  const page = await context.newPage()
-  const east = localSite(baseURL, 'east')
-  for (const [path, title] of [
-    ['/login', '登入'],
-    ['/register', '建立帳號'],
-  ] as const) {
-    await page.goto(`${east}${path}`)
-    await expect(page).toHaveURL(`${east}/zh-hant${path}`)
-    await expect(page.locator('html')).toHaveAttribute('lang', 'zh-Hant')
-    await expect(page.locator('html')).toHaveAttribute('data-site', 'east')
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(title)
-    // 页头品牌为东方站品牌（注册页的分站提示会提到 Arcanumber，因此只断言品牌元素）
-    await expect(page.getByText('干支日', { exact: true })).toBeVisible()
-    await expect(page.getByText('Arcanumber', { exact: true })).toHaveCount(0)
-  }
-  const west = localSite(baseURL, 'west')
-  for (const [path, title] of [
-    ['/login', 'Sign in'],
-    ['/register', 'Create an account'],
-  ] as const) {
-    await page.goto(`${west}${path}`)
-    await expect(page).toHaveURL(`${west}${path}`)
-    await expect(page.locator('html')).toHaveAttribute('lang', 'en')
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(title)
-    await expect(page.getByText('Arcanumber', { exact: true })).toBeVisible()
-  }
-  await context.close()
-})
+// 认证页按站点出品牌（#109 曾把东方站无前缀认证页渲染成英文 + Arcanumber，当时改为跳繁中；现在正面解决）：
+// 两站每种已发布语言的六个认证页都原地返回（不跳转、不按浏览器语言），品牌、标题与 canonical 是本站的，
+// 页面上不出现另一站的品牌名。唯一例外是「两站账户分开」提示（ACCOUNTS_HINTS 列出的文案键）：按设计写出另一站站名，
+// 只去掉与该文案逐字相同的一段，别处再出现另一站名字照样报错。
+const AUTH_PATHS = [
+  '/login',
+  '/register',
+  '/forgot-password',
+  '/reset-password',
+  '/verify-email',
+  '/accept-invitation',
+] as const
+const SITE_AUTH = {
+  east: {
+    locales: ['en', 'zh-Hant', 'zh-Hans', 'ko', 'ja'],
+    brands: ['Ganjiday', '干支日', '간지데이'],
+    host: 'ganjiday.com',
+  },
+  west: { locales: ['en', 'es'], brands: ['Arcanumber'], host: 'arcanumber.com' },
+} as const
+
+const anyOf = (brands: readonly string[]) => `(?:${brands.join('|')})`
+
+/** 按设计写出另一站站名的文案：注册页，以及密码登录失败后的登录页 */
+const ACCOUNTS_HINTS = {
+  register: 'auth_site_accounts_signup_hint',
+  signInFailed: 'auth_site_accounts_signin_hint',
+} as const
+
+/** 「两站账户分开」提示在该语言的完整原文，占位处只认两站的品牌名 */
+function accountsHint(
+  key: (typeof ACCOUNTS_HINTS)[keyof typeof ACCOUNTS_HINTS],
+  locale: string,
+  own: readonly string[],
+  other: readonly string[],
+) {
+  const source = message(key, locale)
+    .split(/(\{site\}|\{otherSite\})/)
+    .map((part) => {
+      if (part === '{site}') return anyOf(own)
+      if (part === '{otherSite}') return anyOf(other)
+      return part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    })
+    .join('')
+  return new RegExp(source)
+}
+
+for (const site of ['east', 'west'] as const)
+  test(`${site} 认证页：各语言原地返回本站品牌，不出现另一站品牌`, async ({ browser, baseURL }) => {
+    test.setTimeout(240_000)
+    // 韩语浏览器：确认无前缀认证页不按浏览器语言跳转
+    const context = await browser.newContext({ locale: 'ko-KR' })
+    const page = await context.newPage()
+    const origin = localSite(baseURL, site)
+    const other = SITE_AUTH[site === 'east' ? 'west' : 'east'].brands
+    for (const locale of SITE_AUTH[site].locales) {
+      const prefix = locale === 'en' ? '' : `/${locale.toLowerCase()}`
+      for (const path of AUTH_PATHS) {
+        const response = await page.goto(`${origin}${prefix}${path}?redirect=%2Fpricing`)
+        expect(response?.status(), `${prefix}${path}`).toBe(200)
+        await expect(page).toHaveURL(`${origin}${prefix}${path}?redirect=%2Fpricing`)
+        await expect(page.locator('html')).toHaveAttribute('lang', locale)
+        await expect(page.locator('html')).toHaveAttribute('data-site', site)
+        const text = await page.evaluate(() => {
+          const meta = [...document.head.querySelectorAll('meta[content], link[href]')].map(
+            (node) => node.getAttribute('content') ?? node.getAttribute('href'),
+          )
+          return [document.title, document.body.innerText, ...meta].join('\n')
+        })
+        const hint = accountsHint(ACCOUNTS_HINTS.register, locale, SITE_AUTH[site].brands, other)
+        if (path === '/register') expect(text, `${prefix}${path} 提示`).toMatch(hint)
+        const shown = path === '/register' ? text.replace(hint, '') : text
+        expect(
+          SITE_AUTH[site].brands.some((brand) => shown.includes(brand)),
+          `${prefix}${path} 本站品牌`,
+        ).toBe(true)
+        for (const brand of other) expect(shown, `${prefix}${path} ${brand}`).not.toContain(brand)
+        const canonical = await page.locator('link[rel="canonical"]').getAttribute('href')
+        expect(canonical, `${prefix}${path}`).toBe(
+          `https://${SITE_AUTH[site].host}${prefix}${path}`,
+        )
+        expect(response?.headers()['x-robots-tag'], `${prefix}${path}`).toContain('noindex')
+      }
+    }
+    await context.close()
+  })
+
+for (const site of ['east', 'west'] as const)
+  test(`${site} 密码登录失败后的登录页：各语言不出现另一站品牌，只有「两站账户分开」提示例外`, async ({
+    browser,
+    baseURL,
+  }) => {
+    test.setTimeout(240_000)
+    const origin = localSite(baseURL, site)
+    const { brands } = SITE_AUTH[site]
+    const other = SITE_AUTH[site === 'east' ? 'west' : 'east'].brands
+    for (const locale of SITE_AUTH[site].locales) {
+      const context = await browser.newContext()
+      const page = await context.newPage()
+      await stubTurnstile(page)
+      await simulateClientIp(page)
+      const prefix = locale === 'en' ? '' : `/${locale.toLowerCase()}`
+      await page.goto(`${origin}${prefix}/login`)
+      await page.locator('main form input[type="email"]').fill(`no-account-${newId()}@example.com`)
+      await page.locator('main form input[type="password"]').fill('wrong-password-123')
+      await page.locator('main form button[type="submit"]').click()
+      await expect(page.getByRole('alert').first()).toBeVisible({ timeout: 30_000 })
+      const text = await page.evaluate(() => `${document.title}\n${document.body.innerText}`)
+      const hint = accountsHint(ACCOUNTS_HINTS.signInFailed, locale, brands, other)
+      expect(text, `${prefix}/login 提示`).toMatch(hint)
+      const shown = text.replace(hint, '')
+      expect(
+        brands.some((brand) => shown.includes(brand)),
+        `${prefix}/login 本站品牌`,
+      ).toBe(true)
+      for (const brand of other) expect(shown, `${prefix}/login ${brand}`).not.toContain(brand)
+      await context.close()
+    }
+  })

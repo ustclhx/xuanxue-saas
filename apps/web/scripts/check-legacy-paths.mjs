@@ -13,7 +13,7 @@ const HOSTS = { east: 'east.localhost', west: 'west.localhost' }
 
 /**
  * [站点, 路径, 逐跳预期]。逐跳写成「状态码 目标路径」，最后一跳只写状态码。
- * 既有行为也写明：认证页无前缀 302 到繁中；路由占位符 307 到编码后的地址再 404（爬虫从脚本里猜的，不修）；
+ * 既有行为也写明：东方站无前缀认证页是英文页面，直接 200；路由占位符 307 到编码后的地址再 404（爬虫从脚本里猜的，不修）；
  * 测试用分享地址 404。
  */
 export const LEGACY_EXPECTATIONS = [
@@ -30,8 +30,8 @@ export const LEGACY_EXPECTATIONS = [
   ['east', '/ko/blog/tags/guide', ['404']],
   ['east', '/ko/blog/welcome', ['404']],
   ['east', '/ko/blog/writing-posts', ['404']],
-  ['east', '/login', ['302 /zh-hant/login', '200']],
-  ['east', '/reset-password', ['302 /zh-hant/reset-password', '200']],
+  ['east', '/login', ['200']],
+  ['east', '/reset-password', ['200']],
   ['east', '/og/ko/blog/welcome.png', ['404']],
   ['east', '/og/zh-hans/blog.png', ['404']],
   ['east', '/og/zh-hans/blog/tags/announcement.png', ['404']],

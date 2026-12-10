@@ -12,8 +12,17 @@ export function siteTitle(
   title: string,
   matches: readonly Pick<AnyRouteMatch, 'loaderData' | 'routeId'>[],
 ): string {
+  return titleWithSite(title, getLocale(), rootSite(matches))
+}
+
+/**
+ * 根 loader 下发的当前站点；未登记的 Host（预览环境可浏览全部语言）没有确定的站点，返回 undefined，
+ * 由调用方按语言取站名。
+ */
+export function rootSite(
+  matches: readonly Pick<AnyRouteMatch, 'loaderData' | 'routeId'>[],
+): SiteId | undefined {
   const root = matches.find((match) => match.routeId === '__root__')
   const site = (root?.loaderData as { site?: { id: SiteId; known: boolean } } | undefined)?.site
-  // 未登记的 Host（预览环境可浏览全部语言）没有确定的站点，按语言取站名
-  return titleWithSite(title, getLocale(), site?.known ? site.id : undefined)
+  return site?.known ? site.id : undefined
 }

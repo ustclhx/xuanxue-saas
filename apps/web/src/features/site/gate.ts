@@ -105,7 +105,7 @@ export function routeSite(
     }
     if (site.known && !siteHasLocale(site.id, locale, config)) {
       // 认证页没有语言也能访问：外站语言前缀的认证页（旧状态生成的 `/zh-hans/login?redirect=…`）
-      // 302 到本站无前缀认证页、保留查询参数，再由认证页语言跳转选择本站语言；不跨站
+      // 302 到本站无前缀认证页（两站都是英文页面）、保留查询参数；不跨站
       if (EAST_UNPREFIXED_PREFIXES.some((p) => rest === p || rest.startsWith(`${p}/`)))
         return redirect(302, url.origin, rest)
       return { kind: 'not-found' }

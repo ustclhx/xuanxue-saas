@@ -44,8 +44,8 @@
 - **THEN** 返回 301，Location 为 `https://ganjiday.com/?utm_source=x`
 
 #### Scenario: 无前缀认证页
-- **WHEN** 访客打开东方站 `/login`（东方站英文认证页上线前）
-- **THEN** 固定 302 到 `/zh-hant/login`，与浏览器语言和 Cookie 无关
+- **WHEN** 访客打开东方站 `/login`
+- **THEN** 直接返回东方站品牌的英文登录页，不跳转，与浏览器语言和 Cookie 无关
 
 ## REMOVED Requirements
 

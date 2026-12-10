@@ -97,6 +97,14 @@ describe('个性化邮件', () => {
     )
   })
 
+  it('东方站英文的结果链接是无前缀地址，其他语言带前缀', () => {
+    const east = { ...reading('ko'), locale: 'en' as const }
+    const props = optinEmailProps(east, templateConfig, unsubscribe)
+    expect(new URL(props.resultUrl).origin).toBe('https://ganjiday.com')
+    expect(new URL(props.resultUrl).pathname).toBe('/bazi-calculator')
+    expect(optinToolPath(reading('ko'), templateConfig)).toMatch(/^\/ko\//)
+  })
+
   it('拒绝工具、结果与站点语言错配，客户端不能指定外部邮件落地页', () => {
     for (const input of [
       { ...reading('en'), sourceTool: 'https://evil.test' },

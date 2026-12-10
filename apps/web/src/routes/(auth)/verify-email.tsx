@@ -6,6 +6,7 @@ import { getEmailVerificationState } from '../../features/auth/options.functions
 import { homePath } from '../../features/auth/sign-in-destination.ts'
 import { compactSearch, optionalString } from '../../features/routing/search.ts'
 import { authPageHead } from '../../features/seo/metadata.ts'
+import { rootSite } from '../../features/seo/site-title.ts'
 import { m } from '../../paraglide/messages.js'
 import { getLocale } from '../../paraglide/runtime.js'
 
@@ -45,7 +46,8 @@ export const Route = createFileRoute('/(auth)/verify-email')({
     }),
   loader: () => getEmailVerificationState(),
   // head 随路由树进入所有页面的首屏脚本：只取标题这一条文案，整份文案对象留在页面组件分包
-  head: () => authPageHead('/verify-email', getLocale(), m.auth_email_verification()),
+  head: ({ matches }) =>
+    authPageHead('/verify-email', getLocale(), m.auth_email_verification(), rootSite(matches)),
   component: VerifyEmailPage,
 })
 

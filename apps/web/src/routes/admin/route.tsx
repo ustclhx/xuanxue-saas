@@ -349,6 +349,7 @@ function MobileBar({ sections, current, counts }: Omit<NavProps, 'onNavigate'>) 
 
 /** 与账号删除页一致：Better Auth 客户端登出后整页跳转到登录页，清掉所有客户端状态 */
 function SignOutButton() {
+  const { admin } = Route.useRouteContext()
   const [ready, setReady] = useState(false)
   useEffect(() => setReady(true), [])
   const [busy, setBusy] = useState(false)
@@ -359,7 +360,7 @@ function SignOutButton() {
     try {
       const result = await signOutClient()
       if (result.error) throw new Error(result.error.message)
-      window.location.assign('/login')
+      window.location.assign(admin.signInHref)
     } catch {
       setError(ADMIN_COPY.signOutFailed)
       setBusy(false)
