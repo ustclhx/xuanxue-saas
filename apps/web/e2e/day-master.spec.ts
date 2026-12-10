@@ -58,11 +58,17 @@ for (const { locale, prefix, tool, source } of PAGES) {
     await expect(result).toContainText(message('day_master_name_xin', locale))
     await expect(result).toContainText(message('day_master_meaning_xin', locale))
     await expect(result).toContainText('辛亥')
+    await expect(result).toContainText(message('day_master_full_note_no_time', locale))
+    // 结果卡与表单同宽
+    const width = async (selector: string) =>
+      (await page.locator(selector).first().boundingBox())?.width
+    expect(await width('#day-master')).toBe(await width('main form'))
 
     await fillTimeByName(page, 'time', '23:55')
     await submit.click()
     await expect(result).toContainText(message('day_master_name_ren', locale))
     await expect(result).toContainText('壬子')
+    await expect(result).toContainText(message('day_master_full_note', locale))
 
     await page.getByRole('link', { name: message('day_master_full_cta', locale) }).click()
     await expect.poll(() => decodeURI(new URL(page.url()).pathname)).toBe(`${prefix}${tool}`)

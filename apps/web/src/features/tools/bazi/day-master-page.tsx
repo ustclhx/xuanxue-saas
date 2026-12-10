@@ -163,7 +163,7 @@ function DayMasterResult({
     ? `${ganzhiHangul(day.stem, day.branch)}(${ganzhi(day.stem, day.branch)})`
     : ganzhi(day.stem, day.branch)
   return (
-    <ResultBlock id="day-master" title={m.day_master_result_title()}>
+    <ResultBlock id="day-master" title={m.day_master_result_title()} className="max-w-190">
       <div className="flex items-center gap-4">
         <span
           lang="zh-Hant"
@@ -177,7 +177,7 @@ function DayMasterResult({
               aria-hidden="true"
               className={`size-2.5 shrink-0 rounded-full ${ELEMENT_BG[STEM_ELEMENT[stem]]}`}
             />
-            {copy.name()}
+            <StemName name={copy.name()} />
           </p>
           <p className="m-0 text-caption text-ink-muted">
             {m.day_master_result_pillar({ pillar })}
@@ -185,8 +185,11 @@ function DayMasterResult({
         </div>
       </div>
       <p className="m-0 max-w-180 text-body text-ink">{copy.meaning()}</p>
-      <div data-link-zone="action" className="flex flex-col gap-2">
-        <p className="m-0 text-caption text-ink-muted">{m.day_master_full_note()}</p>
+      <div data-link-zone="action" className="flex flex-col gap-4">
+        <p className="m-0 text-caption text-ink-muted">
+          {/* 没填时间时完整排盘只多出年柱与月柱 */}
+          {chart.pillars.hour ? m.day_master_full_note() : m.day_master_full_note_no_time()}
+        </p>
         <a
           href={fullChartHref}
           onClick={() => track('tool_link_click', { target: 'day-master-full-chart' })}
@@ -199,12 +202,23 @@ function DayMasterResult({
   )
 }
 
+/** 天干名称：间隔号后的阴阳五行（「陰の金」「Yin Metal」）放不下时整体换行，不从中间断开 */
+function StemName({ name }: { name: string }) {
+  const start = Math.max(name.lastIndexOf('・') + 1, name.lastIndexOf('· ') + 2)
+  return (
+    <span>
+      {name.slice(0, start)}
+      <span className="inline-block">{name.slice(start)}</span>
+    </span>
+  )
+}
+
 /** 十种日主一览：服务端输出，未提交时也可阅读与抓取 */
 function StemList() {
   const headingId = useId()
   return (
-    <section aria-labelledby={headingId} className="flex max-w-180 flex-col gap-3">
-      <h2 id={headingId} className="m-0 font-heading text-ink text-subtitle">
+    <section aria-labelledby={headingId} className="flex max-w-180 flex-col gap-4">
+      <h2 id={headingId} className="m-0 text-balance font-heading text-ink text-title">
         {m.day_master_list_heading()}
       </h2>
       <ul className="m-0 flex list-none flex-col gap-2 p-0">
@@ -215,7 +229,7 @@ function StemList() {
                 aria-hidden="true"
                 className={`size-2 shrink-0 rounded-full ${ELEMENT_BG[STEM_ELEMENT[stem]]}`}
               />
-              {STEM_COPY[stem].name()}
+              <StemName name={STEM_COPY[stem].name()} />
             </span>
             <span className="text-caption text-ink-muted">{STEM_COPY[stem].meaning()}</span>
           </li>
