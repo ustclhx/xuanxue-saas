@@ -1,4 +1,5 @@
 import type { SiteId } from '@xuanxue/config'
+import { DAY_MASTER_PATHS } from '../tools/bazi/eastern-routes.ts'
 
 /**
  * 按页面族设为 noindex（2026-12-03 主人决定，两站曝光排查后的保守方案；材料见 page-pruning/options.md）：
@@ -22,16 +23,28 @@ export const NOINDEX_FAMILIES = {
     site: 'east',
     hubs: { en: '/tarot-feelings' },
   },
+  /**
+   * 东方站日干（日主）查询入口页（ko、zh-Hant、ja、en 各一页，2026-12-10 新上线）：先不收录，
+   * 上线冒烟确认后把 enabled 改为 false 即放开（进站点地图、输出四页互指的 hreflang，x-default 为英文页）。
+   */
+  eastDayMaster: {
+    enabled: true,
+    site: 'east',
+    hubs: {},
+    pages: DAY_MASTER_PATHS,
+  },
 } as const satisfies Record<string, NoindexFamily>
 
 /**
- * 一个页面族：各语言的枢纽页（不带语言前缀的解码后路径），子页是枢纽下一级的全部页面（`<枢纽>/<slug>`）。
+ * 一个页面族：各语言的枢纽页（不带语言前缀的解码后路径），子页是枢纽下一级的全部页面（`<枢纽>/<slug>`）；
+ * `pages` 是按页登记的单页（各语言一个路径，页面本身 noindex，没有枢纽，正文链接不改写）。
  * 东方站英文没有语言前缀，其他语言前缀见 PUBLIC_PREFIX。
  */
 interface NoindexFamily {
   readonly enabled: boolean
   readonly site: SiteId
   readonly hubs: Readonly<Record<string, string>>
+  readonly pages?: Readonly<Record<string, string>>
 }
 
 export type NoindexFamilyKey = keyof typeof NOINDEX_FAMILIES
@@ -55,9 +68,12 @@ function familyOf(site: SiteId, locale: string, path: string) {
   return undefined
 }
 
-/** 该站该语言、不带语言前缀的解码后路径是否属于已设为 noindex 的族的子页 */
+/** 该站该语言、不带语言前缀的解码后路径是否属于已设为 noindex 的族的子页或按页登记的单页 */
 export function isNoindexPage(site: SiteId, locale: string, path: string): boolean {
-  return familyOf(site, locale, path)?.family.enabled === true
+  if (familyOf(site, locale, path)?.family.enabled === true) return true
+  return (Object.values(NOINDEX_FAMILIES) as NoindexFamily[]).some(
+    (family) => family.enabled && family.site === site && family.pages?.[locale] === path,
+  )
 }
 
 /** 族是否已设为 noindex：枢纽页的子页列表据此标为导航区（data-link-zone="nav"），子页的相关与系列链接据此隐藏 */

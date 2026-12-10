@@ -28,6 +28,7 @@ type FamilyKey = keyof typeof NOINDEX_FAMILIES
 const FAMILY_SIZE: Readonly<Record<FamilyKey, number>> = {
   eastZodiacPair: 234,
   eastTarotFeelings: 78,
+  eastDayMaster: 4,
 }
 const HUBS = ['/生肖配对', '/띠궁합', '/chinese-zodiac-compatibility', '/tarot-feelings']
 
@@ -107,6 +108,35 @@ describe.each([
           expect(xml, name).toContain(`<loc>${loc}</loc>`)
         }
       }
+    }
+  })
+
+  it('按页登记的单页都在清单里；关闭开关后进站点地图、各语言互指 hreflang，x-default 为英文页', () => {
+    const pages = pagesNow()
+    const family = NOINDEX_FAMILIES.eastDayMaster
+    const entries = Object.entries(family.pages)
+    const found = entries.map(([locale, path]) => {
+      const page = pages.find(
+        (item) => pageSite(item) === family.site && item.locale === locale && item.path === path,
+      )
+      if (!page) throw new Error(`清单里没有 ${locale} ${path}`)
+      return page
+    })
+    const canonical = (page: SeoPage) =>
+      pageHead(page, '').links.find((link) => link.rel === 'canonical')?.href ?? ''
+    const expected = Object.fromEntries(found.map((page) => [page.locale, canonical(page)]))
+    for (const page of found) {
+      const links = pageHead(page, '').links
+      const hreflang = Object.fromEntries(
+        links.flatMap((link) => ('hrefLang' in link ? [[link.hrefLang, link.href]] : [])),
+      )
+      const listed = sitemap(pages, '', page.locale, family.site).includes(
+        `<loc>${canonical(page)}</loc>`,
+      )
+      expect(listed, page.path).toBe(!family.enabled)
+      expect(hreflang, page.path).toEqual(
+        family.enabled ? {} : { ...expected, 'x-default': expected.en },
+      )
     }
   })
 

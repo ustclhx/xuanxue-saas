@@ -75,6 +75,7 @@ const TOOL_SCOPES: readonly ToolScope[] = [
   },
   { tool: 'bazi', open: () => easternLocales('bazi'), feature: /^(bazi|chart-bazi)$/ },
   { tool: 'gunghap', open: () => easternLocales('gunghap'), feature: /^compat$/ },
+  { tool: 'day-master', open: () => easternLocales('day-master'), feature: /^day-master$/ },
   {
     tool: 'numerology',
     open: () => new Set(NUMEROLOGY_LOCALES),

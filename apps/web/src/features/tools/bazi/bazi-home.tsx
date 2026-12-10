@@ -38,6 +38,7 @@ import {
   ResultStatus,
   usePrefetch,
 } from './common.tsx'
+import { DayMasterEntry } from './day-master-entry.tsx'
 import { loadBazi } from './engine.ts'
 import { useBirthTool } from './use-birth-tool.ts'
 
@@ -91,6 +92,7 @@ export function BaziHome({ focusBlock }: { focusBlock?: string }) {
           </ResultStatus>
         )
       }
+      nav={<DayMasterEntry />}
       links={[
         ...link(localPageHref('ziwei', LOCALE), m.bazi_link_ziwei(), 'ziwei'),
         ...mingpanOrPricingLink(LOCALE),

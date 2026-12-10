@@ -20,7 +20,7 @@ import {
   toShareInput,
 } from './birth-form-state.ts'
 import { pageHref } from './common.tsx'
-import { conceptPath, easternPageOf } from './eastern-routes.ts'
+import { conceptPath, DAY_MASTER_PATHS, easternPageOf } from './eastern-routes.ts'
 import { lunarDateZh } from './glyphs.ts'
 import { baziToolStructuredData, easternPageCopy, easternToolHead } from './head.ts'
 
@@ -244,6 +244,10 @@ describe('东方站路径', () => {
     expect(easternPageOf('zh-Hant', '八字排盤')).toBe('bazi')
     expect(easternPageOf('zh-Hans', encodeURIComponent('八字排盘'))).toBe('bazi')
     expect(easternPageOf('ko', '만세력')).toBe('bazi')
+    for (const [locale, path] of Object.entries(DAY_MASTER_PATHS)) {
+      expect(easternPageOf(locale, encodeURIComponent(path.slice(1)))).toBe('day-master')
+      expect(easternPageOf('zh-Hans', path.slice(1))).toBeUndefined()
+    }
     expect(easternPageOf('ko', '八字排盤')).toBeUndefined()
     expect(easternPageOf('zh-Hant', '만세력')).toBeUndefined()
     expect(easternPageOf('zh-Hans', '八字排盤')).toBeUndefined()
