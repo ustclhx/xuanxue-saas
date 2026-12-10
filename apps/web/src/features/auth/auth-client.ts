@@ -70,11 +70,11 @@ export function renewSession(now = Date.now()): void {
     .catch(() => {})
 }
 
-/** OAuth 失败时回到当前登录页（保留语言前缀与 redirect），Better Auth 追加 `error` */
+/** OAuth 失败时回到当前登录页（保留语言前缀、redirect 与片段，再次登录仍回到原处），Better Auth 追加 `error` */
 export function signInErrorCallbackURL() {
   const url = new URL(window.location.href)
   url.searchParams.delete('error')
-  return `${url.pathname}${url.search}`
+  return `${url.pathname}${url.search}${url.hash}`
 }
 
 /**

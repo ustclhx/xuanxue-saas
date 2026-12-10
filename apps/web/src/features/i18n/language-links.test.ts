@@ -69,6 +69,30 @@ describe('languageHref', () => {
     expect(languageHref({ ...login, target: 'en' })).toBe('/')
   })
 
+  it('带回跳地址的登录、注册页换语言时保留片段，其他页面不带', () => {
+    const page = {
+      locale: 'ko',
+      search: '?redirect=%2Fapp%2Fu-1&error=x',
+      hash: '#section-2',
+      alternates: null,
+      siteLocales: [...siteLocales, 'en'],
+    }
+    for (const name of ['/login', '/register']) {
+      const auth = { ...page, pathname: name, publicPath: `/ko${name}` }
+      expect(languageHref({ ...auth, target: 'en' })).toBe(
+        `${name}?redirect=%2Fapp%2Fu-1#section-2`,
+      )
+      expect(languageHref({ ...auth, target: 'ko' })).toBe(
+        `/ko${name}?redirect=%2Fapp%2Fu-1#section-2`,
+      )
+      expect(languageHref({ ...auth, search: '', target: 'en' })).toBe(name)
+    }
+    const reset = { ...page, pathname: '/reset-password', publicPath: '/ko/reset-password' }
+    expect(languageHref({ ...reset, search: '?token=t', target: 'en' })).toBe(
+      '/reset-password?token=t',
+    )
+  })
+
   it('东方站英文已发布：英文认证页与其他语言认证页互相切换，停在同一页并保留回跳地址', () => {
     const released = [...siteLocales, 'en']
     const zh = {

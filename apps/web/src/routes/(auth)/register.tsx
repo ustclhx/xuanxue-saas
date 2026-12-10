@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from '@tanstack/react-router'
+import { createFileRoute, Link, useHydrated } from '@tanstack/react-router'
 import { useAppForm } from '@xuanxue/ui'
 import { useState } from 'react'
 import { z } from 'zod'
@@ -96,13 +96,20 @@ export const Route = createFileRoute('/(auth)/register')({
 function RegisterPage() {
   const options = Route.useLoaderData()
   const { error: callbackError, redirect } = Route.useSearch()
+  // 登录页与注册页互转时带着地址里的片段（登录后回到报告原来那一节）；服务端看不到片段，水合后再加
+  const keepHash = useHydrated()
   return (
     <AuthLayout
       title={COPY.title}
       footer={
         <p>
           {COPY.haveAccount} {/* 项目改动：保留回跳地址（openspec unlock-login-funnel） */}
-          <Link to="/login" search={{ redirect } as never} className={authLinkClassName}>
+          <Link
+            to="/login"
+            search={{ redirect } as never}
+            hash={keepHash || ''}
+            className={authLinkClassName}
+          >
             {COPY.signIn}
           </Link>
         </p>

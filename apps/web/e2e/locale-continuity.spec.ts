@@ -7,7 +7,7 @@ import {
 } from '@playwright/test'
 import { newId } from '@xuanxue/shared'
 import templateConfig from '../../../template.config.ts'
-import { adminMessage, fixtureDb, PASSWORD, simulateClientIp } from './fixtures.ts'
+import { adminMessage, fixtureDb, hydrated, PASSWORD, simulateClientIp } from './fixtures.ts'
 import { DUMMY_TURNSTILE_TOKEN, stubTurnstile } from './turnstile.ts'
 
 // 离开公开页之后语言不丢（应用区地址不带语言）：Google 登录回来、会话过期、授权状态丢失、邮件链接换浏览器打开、
@@ -174,6 +174,93 @@ test('邮件里的应用区链接换浏览器打开：登录页与应用区都�
     await page.goto('/app')
     await expect(page.locator('html')).toHaveAttribute('lang', locale)
   }
+  await context.close()
+})
+
+test('打开报告的某一节：Google 登录（失败重试、从注册页登录）与登录邮件都带着片段', async ({
+  browser,
+  baseURL,
+}) => {
+  test.skip(!templateConfig.auth.oauth.includes('google'), 'auth.oauth 未包含 google')
+  test.setTimeout(120_000)
+  const origin = siteOrigin(baseURL, 'east')
+  const { context, page } = await open(browser, origin)
+  const { session } = await account(context, page)
+  const hydration: string[] = []
+  page.on('console', (item) => {
+    if (/hydrat/i.test(item.text())) hydration.push(item.text())
+  })
+  const report = '/app/u-1/readings/r-1?tab=a'
+  const target = `${report}#section-2`
+  const onAuthPage = (name: string) => (url: URL) =>
+    url.pathname === `/ko/${name}` &&
+    url.searchParams.get('redirect') === report &&
+    url.hash === '#section-2'
+
+  // 邮箱密码登录时交给服务端、写进验证邮件的回跳地址：语言参数在片段前面
+  let emailCallback = ''
+  await page.route('**/api/auth/sign-in/email', async (route) => {
+    emailCallback = route.request().postDataJSON().callbackURL
+    await route.fulfill({ status: 403, json: { code: 'EMAIL_NOT_VERIFIED' } })
+  })
+  await context.addCookies([{ name: 'PARAGLIDE_LOCALE', value: 'ko', url: origin }])
+  await page.goto(target)
+  await expect(page).toHaveURL(onAuthPage('login'))
+  await page.locator('main form input[type="email"]').fill('fragment@example.com')
+  await page.locator('main form input[type="password"]').fill(PASSWORD)
+  await page.locator('main form button[type="submit"]').click()
+  await expect.poll(() => emailCallback).toBe(`${report}&lang=ko#section-2`)
+
+  // 由真实的授权接口生成 state；用户在 Google 上取消后，真实回调带错误回到登录页
+  let callback = ''
+  await page.route('https://accounts.google.com/**', async (route) => {
+    const state = new URL(route.request().url()).searchParams.get('state')
+    await route.fulfill({
+      contentType: 'text/html',
+      body: `<script>location.replace(${JSON.stringify(`${origin}/api/auth/callback/google?error=access_denied&state=${state}`)})</script>`,
+    })
+  })
+  await googleButton(page).click()
+  await expect(page).toHaveURL(
+    (url) => onAuthPage('login')(url) && url.searchParams.get('error') === 'access_denied',
+  )
+
+  // 转到注册页再用 Google 登录，授权成功后回到报告的同一节
+  await hydrated(page)
+  await page.locator('main a[href*="/register"]').click()
+  await expect(page).toHaveURL(onAuthPage('register'))
+  // 地址先变、页面后换：等注册页自己的姓名框出现，再操作它的语言菜单
+  await expect(page.locator('main input[autocomplete="name"]')).toBeVisible()
+  // 在注册页换成英文再换回来，仍带着回跳地址与片段
+  for (const [lang, path] of [
+    ['en', '/register'],
+    ['ko', '/ko/register'],
+  ] as const) {
+    await hydrated(page)
+    await page.locator('main details summary').first().click()
+    await page.locator(`main details a[hreflang="${lang}"]`).click()
+    await expect(page).toHaveURL(
+      (url) =>
+        url.pathname === path &&
+        url.searchParams.get('redirect') === report &&
+        url.hash === '#section-2',
+    )
+  }
+  await page.unroute('https://accounts.google.com/**')
+  await page.route('**/api/auth/sign-in/social', async (route) => {
+    callback = route.request().postDataJSON().callbackURL
+    await route.continue()
+  })
+  await page.route('https://accounts.google.com/**', async (route) => {
+    await context.addCookies(session)
+    await route.fulfill({
+      contentType: 'text/html',
+      body: `<script>location.replace(${JSON.stringify(origin + callback)})</script>`,
+    })
+  })
+  await googleButton(page).click()
+  await expect(page).toHaveURL(`${origin}${target}`)
+  expect(hydration).toEqual([])
   await context.close()
 })
 

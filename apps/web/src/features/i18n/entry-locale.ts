@@ -15,7 +15,10 @@ export function entryLinkLocale(url: URL): string | undefined {
   return entry ? (url.searchParams.get(ENTRY_LOCALE_PARAM) ?? undefined) : undefined
 }
 
-/** 给应用区地址（站内路径）加上语言参数，保留原有查询参数 */
+/** 给应用区地址（站内路径）加上语言参数，保留原有查询参数与片段（参数要写在 `#` 前面） */
 export function withEntryLocale(path: string, locale: string): string {
-  return `${path}${path.includes('?') ? '&' : '?'}${ENTRY_LOCALE_PARAM}=${locale}`
+  const at = path.indexOf('#')
+  const page = at < 0 ? path : path.slice(0, at)
+  const fragment = at < 0 ? '' : path.slice(at)
+  return `${page}${page.includes('?') ? '&' : '?'}${ENTRY_LOCALE_PARAM}=${locale}${fragment}`
 }

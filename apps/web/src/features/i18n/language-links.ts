@@ -1,4 +1,4 @@
-import { useLocation } from '@tanstack/react-router'
+import { useHydrated, useLocation } from '@tanstack/react-router'
 import { getLocale, type Locale, locales, localizeHref } from '../../paraglide/runtime.js'
 import { templateConfig } from '../../server/template-config.ts'
 import type { PageAlternates } from '../seo/alternates.ts'
@@ -64,6 +64,7 @@ export function languageHref({
   pathname,
   publicPath,
   search = '',
+  hash = '',
   alternates,
   siteLocales,
 }: {
@@ -76,6 +77,8 @@ export function languageHref({
   publicPath: string
   /** 查询串（含 `?`），只用于认证页 */
   search?: string
+  /** 地址里的片段（含 `#`），只用于带回跳地址的登录、注册页：登录后要回到原页面的这一节 */
+  hash?: string
   alternates: PageAlternates
   /** 本站已发布的语言（rollout.ts）；东方站英文发布前不含 English */
   siteLocales: readonly string[]
@@ -85,7 +88,8 @@ export function languageHref({
   const auth = !isAppAreaPath(pathname) && isAuthPagePath(pathname, locales)
   const prefixed = prefixLocale(pathname, locales)
   const path = prefixed ? pathname.slice(localePrefix(prefixed).length) || '/' : pathname
-  const kept = auth ? authLanguageSearch(path, search) : ''
+  const query = auth ? authLanguageSearch(path, search) : ''
+  const kept = query.startsWith('?redirect=') ? `${query}${hash}` : query
   if (target === locale) return `${publicPath}${kept}`
   if (auth && siteLocales.includes(target)) {
     return localizeHref(`${path}${kept}`, { locale: target as Locale })
@@ -105,6 +109,9 @@ export function useLanguageLinks({ englishEntry = false } = {}): LanguageLink[] 
   const pathname = useLocation({ select: (location) => location.pathname })
   const publicHref = useLocation({ select: (location) => location.publicHref })
   const search = useLocation({ select: (location) => location.searchStr })
+  // 服务端看不到片段，水合后再加
+  const hydrated = useHydrated()
+  const hash = useLocation({ select: (location) => location.hash })
   if (!templateConfig.i18n.enabled) return []
   const siteLocales: readonly string[] = releasedSiteLocales(siteId, templateConfig)
   const listed =
@@ -125,6 +132,7 @@ export function useLanguageLinks({ englishEntry = false } = {}): LanguageLink[] 
       pathname,
       publicPath,
       search: search ?? '',
+      hash: hydrated && hash ? `#${hash}` : '',
       alternates,
       siteLocales,
     }),

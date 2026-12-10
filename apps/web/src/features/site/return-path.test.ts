@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { signInDestination, withPageFragment } from '../auth/sign-in-destination.ts'
+import { withEntryLocale } from '../i18n/entry-locale.ts'
 import { safeReturnPath } from './return-path.ts'
 
 const locales = ['en', 'zh-Hant', 'ko']
@@ -77,5 +78,13 @@ describe('登录后回到个人空间某一页时接回片段', () => {
     expect(withPageFragment('/app/u-1', '#')).toBe('/app/u-1')
     expect(withPageFragment('/zh-hant', '#x')).toBe('/zh-hant')
     expect(withPageFragment('/account', '#x')).toBe('/account')
+  })
+
+  it('邮件回跳地址的语言参数写在片段前面', () => {
+    expect(withEntryLocale('/app/u-1/readings/r-1#part-2', 'ko')).toBe(
+      '/app/u-1/readings/r-1?lang=ko#part-2',
+    )
+    expect(withEntryLocale('/app/u-1?tab=a#part-2', 'ko')).toBe('/app/u-1?tab=a&lang=ko#part-2')
+    expect(withEntryLocale('/account', 'ko')).toBe('/account?lang=ko')
   })
 })
