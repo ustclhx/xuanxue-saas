@@ -229,6 +229,8 @@ test('打开报告的某一节：Google 登录（失败重试、从注册页登�
   await hydrated(page)
   await page.locator('main a[href*="/register"]').click()
   await expect(page).toHaveURL(onAuthPage('register'))
+  // 地址先变、页面后换：等注册页自己的姓名框出现，再操作它的语言菜单
+  await expect(page.locator('main input[autocomplete="name"]')).toBeVisible()
   // 在注册页换成英文再换回来，仍带着回跳地址与片段
   for (const [lang, path] of [
     ['en', '/register'],
