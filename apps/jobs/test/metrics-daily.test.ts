@@ -1,6 +1,6 @@
 import { createScheduledController } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
-import { createDb } from '@xuanxue/db'
+import { createDb, METRICS_VERSION } from '@xuanxue/db'
 import { newId } from '@xuanxue/shared'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import { METRICS_DAILY_CRON, summarizeDailyMetrics } from '../src/cron/metrics-daily.ts'
@@ -115,7 +115,7 @@ it('固定种子按 UTC 边界、月化价格、去重空间与结算时间汇�
     text_aborted: 1,
     media_succeeded: 0,
     media_failed: 0,
-    metrics_version: 2,
+    metrics_version: METRICS_VERSION,
   })
   expect(new Date(String(result?.data_through)).toISOString()).toBe('2001-02-04T00:00:00.000Z')
   await db.$client`update metrics_daily set credits_consumed=999,daily_grant_count=999,daily_grant_credits=999 where day=${day}`

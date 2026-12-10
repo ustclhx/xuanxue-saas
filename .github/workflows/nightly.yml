@@ -190,7 +190,7 @@ jobs:
         if: steps.scope.outputs.skip != 'true'
         # 比 job 上限（30）早停，留出收尾与上传报告的时间
         timeout-minutes: 22
-        run: pnpm --filter @xuanxue/web exec playwright test e2e/workspace.spec.ts e2e/app-shell.spec.ts --reporter=github,html --global-timeout=1200000
+        run: pnpm --filter @xuanxue/web exec playwright test e2e/workspace.spec.ts e2e/app-shell.spec.ts e2e/account-switch.spec.ts --reporter=github,html --global-timeout=1200000
       - uses: actions/upload-artifact@v6
         if: failure() || cancelled()
         with:

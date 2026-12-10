@@ -479,36 +479,54 @@ export async function emailCode(email: string) {
 }
 
 /**
- * 经页头账户菜单退出登录（前台唯一的退出入口，应用区为顶部布局），按页面当前语言找按钮。
- * 核对会话 Cookie 与会话缓存 Cookie 都已清掉、页面进入登录页，并且退出前的会话 Cookie 放回去后仍被拒
- * （服务端会话已删除）。曾经只有侧栏布局有退出按钮、测试又用接口或清 Cookie 代替点击，前台无法退出没被发现。
+ * 经页头账户菜单退出登录（前台唯一的退出入口：公开页、帐户页、应用区共用站点页头），按页面当前语言真实点击。
+ * 核对：退出接口成功、进入登录页、会话 Cookie 与会话缓存 Cookie（含分片）都被清掉；
+ * 再把退出前的完整 Cookie（会话令牌 + 签名会话缓存）原样放回：改资料接口返回 401，应用页面回到登录页。
+ * 只读的 get-session 在签名缓存有效期（5 分钟）内仍可能返回旧用户，这是 Better Auth Cookie 缓存的边界，
+ * 不在这里断言（docs/04-auth-and-tenancy.md「吊销不是即时的」）。
+ * 曾经前台没有退出入口，而测试用接口或清 Cookie 代替点击，没被发现。
+ * 名称与参数同模板（模板布局在应用区右上角 / 侧边栏底部），实现按本项目页头。
  */
-export async function signOutFromHeader(page: Page) {
+export async function signOutFromAccountMenu(page: Page, name: string) {
   await hydrated(page)
   const context = page.context()
-  const before = await context.cookies()
-  const session = before.find((cookie) => cookie.name.endsWith('session_token'))
-  expect(session).toBeTruthy()
-  // 会话 Cookie 与会话缓存 Cookie（含 .0、.1 等分片）
   const sessionCookie = /session_(token|data)(\.\d+)?$/
-  expect(before.some((c) => /session_data(\.\d+)?$/.test(c.name))).toBe(true)
+  const before = (await context.cookies()).filter((cookie) => sessionCookie.test(cookie.name))
+  if (!before.some((cookie) => cookie.name.endsWith('session_token')))
+    throw new Error('退出前没有会话 Cookie')
   const locale = (await page.locator('html').getAttribute('lang')) ?? undefined
-  await page.locator(`summary[aria-label="${message('site_account_menu', locale)}"]`).click()
+  const menu = page.locator('details').filter({
+    has: page.locator(`summary[aria-label="${message('site_account_menu', locale)}"]`),
+  })
+  await menu.locator('summary').click()
+  await expect(menu.getByText(name, { exact: true })).toBeVisible()
   const response = page.waitForResponse(
     (res) => new URL(res.url()).pathname === '/api/auth/sign-out',
   )
-  await page
+  await menu
     .getByRole('button', { name: message('app_shell_sign_out', locale), exact: true })
     .click()
   expect((await response).ok()).toBe(true)
-  await expect(page).toHaveURL(/\/login\/?$/)
-  const after = await context.cookies()
-  expect(after.filter((c) => sessionCookie.test(c.name)).map((c) => c.name)).toEqual([])
-  await page.goto('/app')
-  await expect(page).toHaveURL(/\/login/)
-  if (!session) return
-  await context.addCookies([session])
-  await page.goto('/app')
-  await expect(page).toHaveURL(/\/login/)
-  await context.clearCookies({ name: session.name })
+  await expect(page).toHaveURL(/\/login\/?(?:\?|$)/)
+  const left = (await context.cookies()).filter((cookie) => sessionCookie.test(cookie.name))
+  expect(left.map((cookie) => cookie.name)).toEqual([])
+  await context.addCookies(before)
+  try {
+    // 先测写入：应用页面的跳转响应可能顺带清掉放回的 Cookie。
+    // 在页面内发请求：Node 的请求上下文不解析东方站用例的 *.localhost
+    const status = await page.evaluate(async () => {
+      const write = await fetch('/api/auth/update-user', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name: 'Stale cookie write' }),
+      })
+      return write.status
+    })
+    expect(status).toBe(401)
+    await context.addCookies(before)
+    await page.goto('/app')
+    await expect(page).toHaveURL(/\/login\/?(?:\?|$)/)
+  } finally {
+    for (const cookie of before) await context.clearCookies({ name: cookie.name })
+  }
 }

@@ -855,6 +855,9 @@ export function registerProjectAppNav() {
 `registry.ts` 每次加载先清空注册表再按序调用两者（热更新不残留旧条目）。`to` 取生成路由树中 `/app/$slug` 下的路由，
 写错路径时类型检查失败。当前项取路径相同或位于条目之下、路径最长的条目（`exact` 只匹配相同路径）。
 顶部布局保留原有链接，并在其后渲染项目新增的条目（模板条目 id 之外的）。
+本项目的 `'topbar'` 是自己的 `site-layout.tsx`：与公开页、帐户页共用站点页头，「退出登录」在页头账户菜单 `features/site/account-menu.tsx`；
+侧边栏布局的账户菜单是模板的 `account-menu.tsx`，在底部。两处都经 `features/auth/auth-client.ts` 的 `signOut()` 退出。
+布局登记在 `layouts.tsx` 的 `APP_LAYOUTS`（覆盖 `ui.appLayout` 全部取值），每个布局都要有退出入口，由 `layouts.test.tsx` 检查。
 
 顶部条的标题是页面 h1（默认为当前导航项名称），页面正文从 h2 开始，不再重复同名标题。页头带说明和主操作的页面
 （agents 列表、对话页、agents 对话页、临时上下文对话页）由正文页头承担页面 h1，顶部条不出标题，由路由 `staticData.shellTitle` 声明：

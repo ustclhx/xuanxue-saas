@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import { completeOfflineCheckout } from './billing-actions-helper.ts'
-import { APP_URL, login, register, signOutFromHeader, simulateClientIp } from './fixtures.ts'
+import { APP_URL, login, register, signOutFromAccountMenu, simulateClientIp } from './fixtures.ts'
 import { chooseOption } from './select.ts'
 import { SMOKE_PACK_KEY } from './smoke-setup.ts'
 import { stubTurnstile } from './turnstile.ts'
@@ -26,7 +26,7 @@ test('register, sign out/in, and buy a credit pack through the local provider', 
   await expect(page.getByTestId('current-user')).toContainText(email)
   await expect(page.locator('#main').getByText('Personal workspace', { exact: true })).toBeVisible()
   // 电脑宽度经页头账户菜单退出（东方站用例在手机宽度下退出）
-  await signOutFromHeader(page)
+  await signOutFromAccountMenu(page, 'Workspace Owner')
   await login(page, email)
   await expect(page).toHaveURL(APP_URL)
   await expect(page.getByTestId('current-user')).toContainText(email)
@@ -94,7 +94,7 @@ test('east site sign-in and checkout return to the originating /ko/만세력 pag
   await register(page, email)
   // 手机宽度经页头账户菜单退出
   await page.setViewportSize({ width: 390, height: 844 })
-  await signOutFromHeader(page)
+  await signOutFromAccountMenu(page, 'Workspace Owner')
   await page.setViewportSize({ width: 1280, height: 720 })
   await login(page, email, `/login?redirect=${encodeURIComponent(tool)}`)
   await korean(new RegExp(`^${east.origin}${tool}$`))

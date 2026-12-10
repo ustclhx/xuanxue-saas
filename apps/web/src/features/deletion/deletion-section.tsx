@@ -1,16 +1,21 @@
+import { ACCOUNT_SWITCHED } from '@xuanxue/auth/account-user'
 import { Button } from '@xuanxue/ui'
 import { useEffect, useState } from 'react'
 import { m } from '../../paraglide/messages.js'
 import { getLocale, localizeHref } from '../../paraglide/runtime.js'
 import { signOut as signOutClient } from '../auth/auth-client.ts'
 import { forgetSignedIn } from '../i18n/home-locale.ts'
+import { usePageLocale } from '../i18n/page-locale.ts'
 import { removeAccount, removeWorkspace } from './deletion.functions.ts'
 
 export function DeletionSection({
+  accountUserId,
   workspace,
   supportEmail,
   refundReminder,
 }: {
+  /** 页面加载时的用户：另一标签页换了账号时服务端拒绝删除（@xuanxue/auth/account-user） */
+  accountUserId: string
   workspace?: { id: string; name: string }
   supportEmail: string
   refundReminder?: { eligibleCount: number; pendingCount: number; billingHref: string }
@@ -20,6 +25,7 @@ export function DeletionSection({
   const [confirmation, setConfirmation] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const pageLocale = usePageLocale()
   const [completed, setCompleted] = useState(false)
   const [blocked, setBlocked] = useState<{ id: string; name: string; slug: string }[]>([])
   const label = workspace ? workspace.name : 'DELETE'
@@ -28,8 +34,8 @@ export function DeletionSection({
     setError('')
     try {
       const result = workspace
-        ? await removeWorkspace({ data: { workspaceId: workspace.id } })
-        : await removeAccount()
+        ? await removeWorkspace({ data: { accountUserId, workspaceId: workspace.id } })
+        : await removeAccount({ data: { accountUserId } })
       if (result.ok) {
         // 账号已删除：清除客户端登录信号与首页语言标记
         if (!workspace) forgetSignedIn()
@@ -37,10 +43,16 @@ export function DeletionSection({
         return
       }
       setCompleted(result.deletionCompleted)
-      setError(result.deletionCompleted ? m.deletion_completed_cleanup_pending() : result.message)
+      setError(
+        result.code === ACCOUNT_SWITCHED
+          ? m.account_errors_account_switched({}, { locale: pageLocale })
+          : result.deletionCompleted
+            ? m.account_deletion_completed()
+            : result.message,
+      )
       setBlocked(result.workspaces)
     } catch {
-      setError(m.deletion_error_unknown())
+      setError(m.account_deletion_failed())
     } finally {
       setBusy(false)
     }
@@ -52,32 +64,32 @@ export function DeletionSection({
       if (result.error) throw new Error(result.error.message)
       window.location.assign(localizeHref('/login?redirect=%2Faccount', { locale: getLocale() }))
     } catch {
-      setError(m.deletion_signout_error())
+      setError(m.account_deletion_sign_out_failed())
       setBusy(false)
     }
   }
   return (
     <section className="grid gap-3 rounded-lg border border-destructive p-6">
       <h2 className="font-semibold text-title">
-        {workspace ? m.deletion_team_title() : m.deletion_account_title()}
+        {workspace ? m.account_deletion_heading_workspace() : m.account_deletion_heading_account()}
       </h2>
-      <p>{workspace ? m.deletion_team_description() : m.deletion_account_description()}</p>
+      <p>{workspace ? m.account_deletion_intro_workspace() : m.account_deletion_intro_account()}</p>
       {/* 句间空格写在各语言文案里：中文、日文句号后不留空格 */}
       <p>
-        {m.deletion_refund_notice()}
+        {m.account_deletion_refund_policy()}
         <a className="underline" href={`mailto:${supportEmail}`}>
-          {m.deletion_contact_support()}
+          {m.account_deletion_support_link()}
         </a>
-        {m.deletion_support_suffix()}
+        {m.account_deletion_support_suffix()}
       </p>
       {refundReminder && (
         <p>
-          {m.deletion_refund_reminder({
-            eligibleCount: refundReminder.eligibleCount,
-            pendingCount: refundReminder.pendingCount,
+          {m.account_deletion_refund_summary({
+            eligible: refundReminder.eligibleCount,
+            pending: refundReminder.pendingCount,
           })}
           <a className="underline" href={refundReminder.billingHref}>
-            {m.deletion_review_billing()}
+            {m.account_deletion_refund_link()}
           </a>
         </p>
       )}
@@ -88,11 +100,11 @@ export function DeletionSection({
           disabled={!hydrated || busy || completed}
           onClick={signInAgain}
         >
-          {m.deletion_signin_again()}
+          {m.account_deletion_reauth()}
         </button>
       )}
       <label className="grid gap-2">
-        {m.deletion_confirmation({ confirmation: label })}
+        {m.account_deletion_confirm_label({ label })}
         <input
           className="rounded border p-2"
           value={confirmation}
@@ -107,7 +119,7 @@ export function DeletionSection({
           className="underline"
           href={workspace ? '/app' : localizeHref('/login', { locale: getLocale() })}
         >
-          {m.deletion_continue()}
+          {m.account_deletion_continue()}
         </a>
       )}
       {blocked.length > 0 && (
@@ -117,7 +129,7 @@ export function DeletionSection({
               <a className="underline" href={`/app/${item.slug}`}>
                 {item.name}
               </a>
-              {m.deletion_blocked_team_suffix()}
+              {m.account_deletion_blocked_suffix()}
             </li>
           ))}
         </ul>
@@ -129,10 +141,10 @@ export function DeletionSection({
         onClick={() => void submit()}
       >
         {busy
-          ? m.deletion_submitting()
+          ? m.account_deletion_deleting()
           : workspace
-            ? m.deletion_workspace_submit()
-            : m.deletion_account_title()}
+            ? m.account_deletion_submit_workspace()
+            : m.account_deletion_submit_account()}
       </Button>
     </section>
   )

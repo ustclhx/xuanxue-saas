@@ -127,7 +127,7 @@
 
 | 配置 | PR CI | nightly | 其他 |
 | --- | --- | --- | --- |
-| `playwright.config.ts`（默认，离线） | 否 | `e2e (full)` 全量；`e2e-multi-tenant` 开启多空间后跑 workspace、app-shell | `staging` project 在 `deploy-staging`，`production` project 在 `deploy-production`（`v*` tag） |
+| `playwright.config.ts`（默认，离线） | 否 | `e2e (full)` 全量；`e2e-multi-tenant` 开启多空间后跑 workspace、app-shell、account-switch | `staging` project 在 `deploy-staging`，`production` project 在 `deploy-production`（`v*` tag） |
 | `playwright.smoke.config.ts` | `e2e-smoke` | 否 | — |
 | `playwright.subject-chat.config.ts` | 否 | `e2e (subject-chat)` | — |
 | `playwright.disconnect.config.ts` | 否 | `e2e (chat-disconnect)` | 改对话流式输出、断连或 hold 回收时本地先跑 |
