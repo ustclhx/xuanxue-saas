@@ -2,6 +2,8 @@ import { useNavigate } from '@tanstack/react-router'
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@xuanxue/ui'
 import { type ReactNode, useEffect, useId, useState } from 'react'
 import { m } from '../../paraglide/messages.js'
+import { sessionEndMessage } from '../auth/session-end.ts'
+import { usePageLocale } from '../i18n/page-locale.ts'
 import { BRANCH_HANZI, STEM_HANZI } from '../tools/bazi/glyphs.ts'
 import { TEN_GOD_LABEL } from '../tools/bazi/labels.ts'
 import { toolHref } from '../tools/tool-href.ts'
@@ -344,17 +346,18 @@ function AskAi({
   date: string
 }) {
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const pageLocale = usePageLocale()
   const noteId = useId()
   const open = async () => {
     setBusy(true)
-    setError(false)
+    setError(null)
     try {
       const result = await createDailyChatLink({ data: { slug, profile: profileId, date } })
       if ('href' in result) window.location.assign(result.href)
-      else setError(true)
-    } catch {
-      setError(true)
+      else setError(m.daily_panel_ask_ai_failed())
+    } catch (error) {
+      setError(sessionEndMessage(error, pageLocale) ?? m.daily_panel_ask_ai_failed())
     } finally {
       setBusy(false)
     }
@@ -372,7 +375,7 @@ function AskAi({
         {m.daily_panel_ask_ai()}
       </button>
       <span id={noteId} className="max-w-xs text-ink-subtle text-caption">
-        {error ? m.daily_panel_ask_ai_failed() : m.daily_panel_ask_ai_note()}
+        {error ?? m.daily_panel_ask_ai_note()}
       </span>
     </div>
   )

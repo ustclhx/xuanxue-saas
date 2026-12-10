@@ -12,6 +12,8 @@ import {
 } from '@xuanxue/ui'
 import { type FormEvent, useEffect, useState } from 'react'
 import { m } from '../../paraglide/messages.js'
+import { sessionEndMessage } from '../auth/session-end.ts'
+import { usePageLocale } from '../i18n/page-locale.ts'
 import { readBirthForm, toBirthInput } from '../tools/bazi/birth-form-state.ts'
 import { CheckboxField, TextField } from '../tools/form.tsx'
 import { setControl } from '../tools/form-control.ts'
@@ -240,7 +242,9 @@ export function SaveProfileDialog({
   const [failure, setFailure] = useState<{
     code: ProfileFailureCode | 'UNKNOWN'
     issues: ProfileIssue[]
+    sessionEnd?: string | null
   } | null>(null)
+  const pageLocale = usePageLocale()
   const [busy, setBusy] = useState(false)
   useEffect(() => {
     if (!draft) onDone({ text: m.profiles_save_incomplete(), hints: [] })
@@ -274,8 +278,12 @@ export function SaveProfileDialog({
       }
       clearProfileCache()
       onDone({ text: m.profiles_saved_as({ name: profileName(result.value) }), hints: [] })
-    } catch {
-      setFailure({ code: 'UNKNOWN', issues: [] })
+    } catch (error) {
+      setFailure({
+        code: 'UNKNOWN',
+        issues: [],
+        sessionEnd: sessionEndMessage(error, pageLocale),
+      })
     } finally {
       setBusy(false)
     }
@@ -287,7 +295,7 @@ export function SaveProfileDialog({
       ? null
       : failure.code === 'INVALID_PROFILE' && issue
         ? profileIssueMessage(issue)
-        : profileFailureMessage(failure.code)
+        : (failure.sessionEnd ?? profileFailureMessage(failure.code))
   return (
     <Dialog open onOpenChange={(open) => !open && onDone(null)}>
       <DialogContent closeLabel={m.profiles_close()}>

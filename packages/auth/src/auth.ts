@@ -18,7 +18,7 @@ import {
 } from 'better-auth/plugins'
 import { and, eq } from 'drizzle-orm'
 import { accountSettings, userSettingsFields } from './account-settings.ts'
-import { accountUserGuard } from './account-user-guard.ts'
+import { accountUserCheck, accountUserGuard } from './account-user-guard.ts'
 import { adminBootstrap } from './admin-bootstrap.ts'
 import type { CleanupWorkspaceShareCards } from './ai-content-cleanup.ts'
 import { type DeletionStep, deletionPlugin } from './deletion.ts'
@@ -242,6 +242,7 @@ export function createAuth(env: AuthEnv, db: Database, deps: CreateAuthDeps) {
         clientIp: deps.clientIp,
         turnstileSecret: config.auth.turnstile ? (vars.TURNSTILE_SECRET_KEY ?? null) : null,
         turnstileTimeoutMs: deps.turnstileTimeoutMs,
+        checkAccountUser: accountUserCheck(db, site),
       }),
       // 敏感接口按数据库实时校验会话与封禁（fresh-session.ts）
       freshSessionGuard(db, site),

@@ -11,14 +11,10 @@ import {
 import { AppError } from '@xuanxue/shared'
 import { z } from 'zod'
 import { assertRealSession } from '../features/admin/impersonation.ts'
+import { isLoginRedirect } from '../features/auth/session-end.ts'
 import { readRequestSession } from '../features/i18n/session.server.ts'
 import { requireFeature } from './feature-gates.ts'
-import {
-  appPageReturnTo,
-  buyReturnTo,
-  isLoginRedirect,
-  loginRedirect,
-} from './login-redirect.server.ts'
+import { appPageReturnTo, buyReturnTo, loginRedirect } from './login-redirect.server.ts'
 import { getWebRuntime } from './runtime.ts'
 import { templateConfig } from './template-config.ts'
 import { resolveDefaultWorkspace, resolveWorkspaceBySlug } from './workspace-context.ts'
@@ -47,7 +43,10 @@ export const withSession = createMiddleware({ type: 'function' }).server(async (
     })
   } catch (error) {
     if (error instanceof AppError && (error.status === 401 || error.status === 403))
-      throw loginRedirect(appPageReturnTo())
+      // 封禁只在提交（POST）时标出来：页面上的按钮据此显示封禁提示（features/auth/session-end.ts），打开页面照旧
+      throw loginRedirect(appPageReturnTo(), {
+        banned: error.status === 403 && getRequest().method === 'POST',
+      })
     throw error
   }
   return next({ context: { db, user: result.user, session: result.session } })

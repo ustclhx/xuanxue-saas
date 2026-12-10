@@ -8,7 +8,10 @@ const api = vi.hoisted(() => ({ claimSignupBonus: vi.fn() }))
 const router = vi.hoisted(() => ({ invalidate: vi.fn() }))
 vi.mock('./signup.functions.ts', () => api)
 vi.mock('../auth/auth-client.ts', () => ({ accountAuthClient: vi.fn() }))
-vi.mock('@tanstack/react-router', () => ({ useRouter: () => router }))
+vi.mock('@tanstack/react-router', async (original) => ({
+  ...(await original<typeof import('@tanstack/react-router')>()),
+  useRouter: () => router,
+}))
 
 beforeEach(() => {
   api.claimSignupBonus.mockReset()

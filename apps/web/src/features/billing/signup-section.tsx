@@ -1,12 +1,13 @@
 import { useRouter } from '@tanstack/react-router'
-import { ACCOUNT_SWITCHED } from '@xuanxue/auth/account-user'
 import { Button } from '@xuanxue/ui'
 import { useEffect, useState } from 'react'
 import { m } from '../../paraglide/messages.js'
 import { getLocale } from '../../paraglide/runtime.js'
 import { accountAuthClient } from '../auth/auth-client.ts'
+import { sessionEndMessage } from '../auth/session-end.ts'
 import { withEntryLocale } from '../i18n/entry-locale.ts'
 import { usePageLocale } from '../i18n/page-locale.ts'
+import { knownErrorMessage } from '../settings/copy.ts'
 import { claimSignupBonus } from './signup.functions.ts'
 import type { SignupBonusReason } from './signup-eligibility.ts'
 
@@ -60,10 +61,11 @@ export function SignupBonusSection({
           email,
           callbackURL: withEntryLocale('/account', getLocale()),
         })
-        if (result.error?.code === ACCOUNT_SWITCHED)
-          return setMessage(m.account_errors_account_switched({}, { locale: pageLocale }))
         if (result.error)
-          throw new Error(result.error.message ?? 'Unable to send verification email')
+          return setMessage(
+            knownErrorMessage(result.error.code, pageLocale) ??
+              m.billing_signup_error({}, { locale: pageLocale }),
+          )
         setMessage(m.billing_signup_verification_sent())
       } else {
         const result = await claimSignupBonus({ data: { accountUserId: userId } })
@@ -78,7 +80,7 @@ export function SignupBonusSection({
         }
         setMessage(
           result.status === 'account_switched'
-            ? m.account_errors_account_switched({}, { locale: pageLocale })
+            ? (knownErrorMessage(result.code, pageLocale) ?? '')
             : result.status === 'granted'
               ? m.billing_signup_granted({ credits: result.credits })
               : result.status === 'already_claimed'
@@ -86,12 +88,14 @@ export function SignupBonusSection({
                 : result.status === 'blacklisted'
                   ? m.billing_signup_blacklisted()
                   : result.status === 'unverified'
-                    ? m.billing_signup_unverified()
-                    : m.billing_signup_unavailable(),
+                    ? m.billing_signup_unverified({}, { locale: pageLocale })
+                    : m.billing_signup_unavailable({}, { locale: pageLocale }),
         )
       }
-    } catch {
-      setMessage(m.billing_signup_error())
+    } catch (error) {
+      setMessage(
+        sessionEndMessage(error, pageLocale) ?? m.billing_signup_error({}, { locale: pageLocale }),
+      )
     } finally {
       setBusy(false)
     }

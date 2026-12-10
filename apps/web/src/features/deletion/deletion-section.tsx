@@ -1,11 +1,12 @@
-import { ACCOUNT_SWITCHED } from '@xuanxue/auth/account-user'
 import { Button } from '@xuanxue/ui'
 import { useEffect, useState } from 'react'
 import { m } from '../../paraglide/messages.js'
-import { getLocale, localizeHref } from '../../paraglide/runtime.js'
+import { localizeHref } from '../../paraglide/runtime.js'
 import { signOut as signOutClient } from '../auth/auth-client.ts'
+import { sessionEndMessage } from '../auth/session-end.ts'
 import { forgetSignedIn } from '../i18n/home-locale.ts'
 import { usePageLocale } from '../i18n/page-locale.ts'
+import { knownErrorMessage } from '../settings/copy.ts'
 import { removeAccount, removeWorkspace } from './deletion.functions.ts'
 
 export function DeletionSection({
@@ -39,20 +40,22 @@ export function DeletionSection({
       if (result.ok) {
         // 账号已删除：清除客户端登录信号与首页语言标记
         if (!workspace) forgetSignedIn()
-        window.location.assign(workspace ? '/app' : localizeHref('/login', { locale: getLocale() }))
+        window.location.assign(workspace ? '/app' : localizeHref('/login', { locale: pageLocale }))
         return
       }
       setCompleted(result.deletionCompleted)
       setError(
-        result.code === ACCOUNT_SWITCHED
-          ? m.account_errors_account_switched({}, { locale: pageLocale })
-          : result.deletionCompleted
-            ? m.account_deletion_completed()
-            : result.message,
+        knownErrorMessage(result.code, pageLocale) ??
+          (result.deletionCompleted
+            ? m.account_deletion_completed({}, { locale: pageLocale })
+            : result.message),
       )
       setBlocked(result.workspaces)
-    } catch {
-      setError(m.account_deletion_failed())
+    } catch (error) {
+      setError(
+        sessionEndMessage(error, pageLocale) ??
+          m.account_deletion_failed({}, { locale: pageLocale }),
+      )
     } finally {
       setBusy(false)
     }
@@ -62,9 +65,9 @@ export function DeletionSection({
     try {
       const result = await signOutClient()
       if (result.error) throw new Error(result.error.message)
-      window.location.assign(localizeHref('/login?redirect=%2Faccount', { locale: getLocale() }))
+      window.location.assign(localizeHref('/login?redirect=%2Faccount', { locale: pageLocale }))
     } catch {
-      setError(m.account_deletion_sign_out_failed())
+      setError(m.account_deletion_sign_out_failed({}, { locale: pageLocale }))
       setBusy(false)
     }
   }
@@ -117,7 +120,7 @@ export function DeletionSection({
       {completed && (
         <a
           className="underline"
-          href={workspace ? '/app' : localizeHref('/login', { locale: getLocale() })}
+          href={workspace ? '/app' : localizeHref('/login', { locale: pageLocale })}
         >
           {m.account_deletion_continue()}
         </a>
