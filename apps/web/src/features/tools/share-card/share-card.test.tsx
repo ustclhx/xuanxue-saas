@@ -4,6 +4,8 @@ import { type BirthInput, computeChart } from '@xuanxue/bazi'
 import { computeZiwei } from '@xuanxue/bazi/ziwei'
 import { lifePath } from '@xuanxue/numerology'
 import { describe, expect, it, vi } from 'vitest'
+import { m } from '../../../paraglide/messages.js'
+import type { EastLocale } from '../../i18n/locales.ts'
 import { CHART_COLOR_SLOTS, type ChartColors } from '../charts/colors.ts'
 import { estimateTextWidth } from '../charts/layout/pillars.ts'
 import { renderChartMarkup } from '../charts/render-static.ts'
@@ -132,6 +134,57 @@ describe('分享图模型与版式', () => {
         }
       }
     }
+  })
+
+  // 曾因四柱区固定高度，下半张留出约 400 像素空白而被退回（share-card-east 设计稿）：
+  // 各语言、时辰有无、是否显示生日、页脚声明一行或两行时，「四柱加结论」都须在页眉与页脚之间垂直居中、格子放大。
+  it('四柱：「四柱加结论」在页眉与页脚之间垂直居中，下方不留大片空白', () => {
+    const cases: [EastLocale, 'bazi' | 'manseryeok', BirthInput['time']][] = [
+      ['zh-Hant', 'bazi', SAMPLE.time],
+      ['zh-Hans', 'bazi', null],
+      ['ja', 'bazi', SAMPLE.time],
+      ['ko', 'manseryeok', SAMPLE.time],
+      ['ko', 'manseryeok', null],
+    ]
+    const disclaimers = ['short', 'long '.repeat(60)]
+    for (const [locale, tool, time] of cases) {
+      messages.locale = locale
+      const base = baziShareCard(
+        computeChart({ ...SAMPLE, time }, { referenceYear: 2026 }),
+        tool,
+        locale,
+      )
+      for (const disclaimer of disclaimers) {
+        for (const includeBirth of [false, true]) {
+          const ops = layoutShareCard({ ...base, disclaimer }, { includeBirth }, env)
+          const footTop = ops.find((op) => op.op === 'line')?.y1 ?? 0
+          const cells = ops.filter(
+            (op): op is Extract<DrawOp, { op: 'rect' }> => op.op === 'rect' && op.y > 0,
+          )
+          const groupTop = Math.min(...cells.map((cell) => cell.y)) - 40
+          const lastBaseline = Math.max(
+            ...ops.flatMap((op) => (op.op === 'text' && op.y < footTop ? [op.y] : [])),
+          )
+          const above = groupTop - 160
+          const below = footTop - 48 - lastBaseline
+          const label = `${locale} ${tool} time=${Boolean(time)} birth=${includeBirth} ${disclaimer.length}`
+          expect(Math.abs(above - below), label).toBeLessThanOrEqual(1)
+          expect(below, label).toBeLessThanOrEqual(120)
+          expect(Math.min(...cells.map((cell) => cell.height)), label).toBeGreaterThanOrEqual(280)
+        }
+      }
+    }
+  })
+
+  it('日主「天干加五行」：英文中间留空格，中文不留', () => {
+    const headline = (locale: 'en' | 'zh-Hant') => {
+      messages.locale = locale
+      // 第三个参数只区分是否韩语排列；文案语言由 messages.locale 决定
+      return baziShareCard(computeChart(SAMPLE, { referenceYear: 2026 }), 'bazi', 'zh-Hant')
+        .headline
+    }
+    expect(headline('en')).toContain(`庚 ${m.bazi_element_metal({}, { locale: 'en' })}`)
+    expect(headline('zh-Hant')).toContain(`庚${m.bazi_element_metal({}, { locale: 'zh-Hant' })}`)
   })
 
   it('断行：中韩按字、拉丁按词，超出行数时以省略号结尾', () => {

@@ -5,9 +5,11 @@ import type {
   PillarKey,
   ShenshaBasis,
   ShenshaKey,
+  Stem,
   TenGod,
 } from '@xuanxue/bazi'
 import { m } from '../../../paraglide/messages.js'
+import { STEM_ELEMENT, STEM_HANZI } from './glyphs.ts'
 
 /**
  * 引擎结果只含稳定 key（决策 2），这里把 key 映射到 messages/<locale>/bazi.json 的文案函数。
@@ -21,6 +23,12 @@ export const ELEMENT_LABEL: Record<Element, Message> = {
   earth: m.bazi_element_earth,
   metal: m.bazi_element_metal,
   water: m.bazi_element_water,
+}
+
+/** 天干加五行，如「庚金」「庚금」；五行名是拉丁字母时（英文）中间留空格：「乙 Wood」 */
+export function stemWithElement(stem: Stem): string {
+  const element = ELEMENT_LABEL[STEM_ELEMENT[stem]]()
+  return `${STEM_HANZI[stem]}${/^[A-Za-z]/.test(element) ? ' ' : ''}${element}`
 }
 
 export const TEN_GOD_LABEL: Record<TenGod, Message> = {

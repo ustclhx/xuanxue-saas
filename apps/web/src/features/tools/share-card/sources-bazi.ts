@@ -5,11 +5,10 @@ import {
   BRANCH_HANGUL,
   BRANCH_HANZI,
   formatDateTime,
-  STEM_ELEMENT,
   STEM_HANGUL,
   STEM_HANZI,
 } from '../bazi/glyphs.ts'
-import { ELEMENT_LABEL, PILLAR_LABEL } from '../bazi/labels.ts'
+import { ELEMENT_LABEL, PILLAR_LABEL, stemWithElement } from '../bazi/labels.ts'
 import { PILLAR_ORDER } from '../charts/layout/pillars.ts'
 import { shareCardBrand, shareCardCommon } from './common.ts'
 import type { ShareCardModel, ShareCardPillar } from './model.ts'
@@ -45,13 +44,12 @@ export function baziShareCard(
   const title = tool === 'manseryeok' ? m.share_card_title_manseryeok : m.share_card_title_bazi
   const verdict =
     chart.strength.verdict === 'strong' ? m.bazi_strength_strong() : m.bazi_strength_weak()
-  const dayMaster = `${STEM_HANZI[chart.dayMaster]}${ELEMENT_LABEL[STEM_ELEMENT[chart.dayMaster]]()}`
   return {
     ...shareCardCommon('east', tool),
     title: title({ brand: shareCardBrand('east') }),
     eyebrow: null,
     body: { kind: 'pillars', pillars },
-    headline: `${m.bazi_day_master()} ${dayMaster} · ${verdict}`,
+    headline: `${m.bazi_day_master()} ${stemWithElement(chart.dayMaster)} · ${verdict}`,
     line: primary
       ? m.bazi_useful_primary({
           primary: ELEMENT_LABEL[primary](),
