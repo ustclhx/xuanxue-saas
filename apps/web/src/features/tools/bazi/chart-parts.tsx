@@ -25,6 +25,7 @@ import {
   PILLAR_LABEL,
   pillarList,
   SHENSHA_LABEL,
+  stemWithElement,
   TEN_GOD_LABEL,
 } from './labels.ts'
 
@@ -218,10 +219,7 @@ export function StrengthBody({ chart, compact = false }: { chart: BaziChart; com
       <p className="m-0 flex flex-wrap items-center gap-x-1.5 text-body text-ink">
         {m.bazi_day_master()}
         <ElementDot element={STEM_ELEMENT[dayMaster]} />
-        <strong className={heading}>
-          {STEM_HANZI[dayMaster]}
-          {ELEMENT_LABEL[STEM_ELEMENT[dayMaster]]()}
-        </strong>
+        <strong className={heading}>{stemWithElement(dayMaster)}</strong>
         <span aria-hidden="true">·</span>
         <strong
           data-verdict={strength.verdict}

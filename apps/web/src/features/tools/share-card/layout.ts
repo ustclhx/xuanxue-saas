@@ -285,18 +285,30 @@ function eastSummaryHeight(model: ShareCardModel, options: ShareCardOptions, env
   )
 }
 
+/** 四柱格子高度上限与字号比例（「分享图东方站」画布 share-card-east，设计师 2026-12-03 确认） */
+const CELL_MAX = 320
+const GLYPH_RATIO = 0.44
+const READING_SIZE = 34
+/** 标签行 40 + 两排格子间距 20 */
+const PILLAR_CHROME = 60
+const PILLAR_ROW_GAP = 20
+/** 四柱区与结论区的间距 */
+const SUMMARY_GAP = 40
+// 汉字在 alphabetic 基线以上约 0.36 字号处为字面中心，据此把字面放到格子的视觉中心
+const GLYPH_CENTER = 0.36
+
 /** 一柱的天干或地支格：日柱天干反色；时辰未知时为虚线空格 */
 function glyphCell(
   env: CardEnv,
   x: number,
   y: number,
   width: number,
+  height: number,
   glyph: string | null,
   reading: string | undefined,
   inverse: boolean,
 ): DrawOp[] {
   const { colors } = env
-  const height = 168
   if (!glyph)
     return [
       {
@@ -323,6 +335,11 @@ function glyphCell(
       },
     ]
   const fg = inverse ? colors.onInverse : colors.ink
+  const size = Math.round(height * GLYPH_RATIO)
+  // 字（行高 1.1 倍字号）与读音（行高 40、间距 4）作为一组在格内垂直居中
+  const glyphLine = size * 1.1
+  const groupH = reading ? glyphLine + 4 + 40 : glyphLine
+  const groupTop = y + (height - groupH) / 2
   const ops: DrawOp[] = [
     {
       op: 'rect',
@@ -337,9 +354,8 @@ function glyphCell(
       op: 'text',
       text: glyph,
       x: x + width / 2,
-      // 有韩文读音时字形上移，读音写在格内下方
-      y: y + (reading ? 104 : 112),
-      size: 80,
+      y: Math.round(groupTop + glyphLine / 2 + size * GLYPH_CENTER),
+      size,
       font: 'heading',
       weight: 500,
       color: fg,
@@ -351,8 +367,8 @@ function glyphCell(
       op: 'text',
       text: reading,
       x: x + width / 2,
-      y: y + 146,
-      size: 26,
+      y: Math.round(groupTop + glyphLine + 4 + 20 + READING_SIZE * GLYPH_CENTER),
+      size: READING_SIZE,
       font: 'body',
       weight: 400,
       color: inverse ? colors.onInverse : colors.inkMuted,
@@ -361,11 +377,27 @@ function glyphCell(
   return ops
 }
 
+/** 四柱区几何：格高随页眉与页脚之间的可用高度变化（上限 320），「四柱加结论」整组垂直居中 */
+export function pillarsGeometry(
+  bodyTop: number,
+  footTop: number,
+  summaryH: number,
+): { top: number; cellH: number; bottom: number } {
+  const available = footTop - 48 - summaryH - SUMMARY_GAP - bodyTop
+  const cellH = Math.min(CELL_MAX, Math.floor((available - PILLAR_CHROME) / 2))
+  const pillarsH = PILLAR_CHROME + cellH * 2
+  const groupH = pillarsH + SUMMARY_GAP + summaryH
+  const offset = Math.floor((footTop - 48 - bodyTop - groupH) / 2)
+  const top = bodyTop + offset
+  return { top, cellH, bottom: top + pillarsH }
+}
+
 function pillarsBody(
   pillars: ShareCardPillar[],
   env: CardEnv,
   top: number,
-): { ops: DrawOp[]; bottom: number } {
+  cellH: number,
+): DrawOp[] {
   const gap = 20
   const columns = Math.max(1, pillars.length)
   const width = (INNER - gap * (columns - 1)) / columns
@@ -383,10 +415,21 @@ function pillarsBody(
       color: env.colors.inkSubtle,
       align: 'center',
     })
-    ops.push(...glyphCell(env, x, top + 40, width, pillar.stem, pillar.stemReading, pillar.day))
-    ops.push(...glyphCell(env, x, top + 224, width, pillar.branch, pillar.branchReading, false))
+    ops.push(
+      ...glyphCell(env, x, top + 40, width, cellH, pillar.stem, pillar.stemReading, pillar.day),
+      ...glyphCell(
+        env,
+        x,
+        top + 40 + cellH + PILLAR_ROW_GAP,
+        width,
+        cellH,
+        pillar.branch,
+        pillar.branchReading,
+        false,
+      ),
+    )
   })
-  return { ops, bottom: top + 392 }
+  return ops
 }
 
 /** 西方站生命灵数：居中的星金圆环与大号数字、主题词、一句摘要 */
@@ -485,8 +528,11 @@ export function layoutShareCard(
   const top = PAD + 88
   const { body } = model
   if (body.kind === 'pillars') {
-    const pillars = pillarsBody(body.pillars, env, top)
-    ops.push(...pillars.ops, ...eastSummary(model, options, env, pillars.bottom + 28))
+    const geometry = pillarsGeometry(top, foot.top, eastSummaryHeight(model, options, env))
+    ops.push(
+      ...pillarsBody(body.pillars, env, geometry.top, geometry.cellH),
+      ...eastSummary(model, options, env, geometry.bottom + SUMMARY_GAP),
+    )
   } else if (body.kind === 'life-path') {
     ops.push(...lifePathBody(model, body.value, body.master, options, env))
   } else {
