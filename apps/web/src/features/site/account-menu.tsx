@@ -109,7 +109,7 @@ export function AccountMenu({ viewer: seed }: { viewer?: Viewer | undefined }) {
         {m.app_shell_sign_out()}
       </button>
       {signOutFailed ? (
-        <p role="alert" className="m-0 px-3 text-caption text-danger">
+        <p role="alert" className="m-0 max-w-64 px-3 text-caption text-danger">
           {m.app_shell_sign_out_failed()}
         </p>
       ) : null}
