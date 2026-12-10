@@ -47,7 +47,7 @@ test('另一标签页换号后，旧页面的保存资料与偏好、领取积�
     const [owner] = await setup<{ id: string }[]>`
       update "user" set email_verified = true where email = ${a} returning id`
     if (!owner) throw new Error('Registered user missing from isolated database')
-    await setup`insert into organization (id,name,slug) values (${teamId},${teamName},${teamSlug})`
+    await setup`insert into organization (id,site,name,slug) values (${teamId},'west',${teamName},${teamSlug})`
     await setup`insert into member (id,organization_id,user_id,role) values (${newId()},${teamId},${owner.id},'owner')`
   } finally {
     await setup.end()
