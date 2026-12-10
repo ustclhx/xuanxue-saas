@@ -351,6 +351,7 @@ export const ZH_PAGE_PATHS: ReadonlySet<string> = new Set([
   '/zh-hant/塔羅/牌義/two-of-wands',
   '/zh-hant/塔羅/牌義/wheel-of-fortune',
   '/zh-hant/工具',
+  '/zh-hant/日主查詢',
   '/zh-hant/每日運勢',
   '/zh-hant/紫微斗數排盤',
   '/zh-hant/農民曆',

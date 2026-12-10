@@ -98,6 +98,8 @@ describe('预渲染范围（tasks.md 3.1、3.3）', () => {
       { path: '/zh-hant/八字排盤' },
       { path: '/zh-hant/紫微斗數排盤' },
       { path: '/zh-hant/命盤查詢' },
+      // 日干查询入口四页（先不收录，仍预渲染）
+      { path: '/zh-hant/日主查詢' },
       // 八字合盘多语言版（content-growth-v2-tools 12.3）
       { path: '/zh-hant/八字合盤' },
       // 塔罗牌阵（openspec add-tarot-reading）
@@ -135,6 +137,7 @@ describe('预渲染范围（tasks.md 3.1、3.3）', () => {
       { path: '/zh-hans/2027流年' },
       { path: '/ko' },
       { path: '/ko/만세력' },
+      { path: '/ko/일간' },
       { path: '/ko/사주궁합' },
       { path: '/ko/타로' },
       { path: '/ko/타로/오늘의-카드' },
@@ -154,6 +157,7 @@ describe('预渲染范围（tasks.md 3.1、3.3）', () => {
       { path: '/ja' },
       { path: '/ja/四柱推命' },
       { path: '/ja/紫微斗数' },
+      { path: '/ja/日干' },
       { path: '/ja/四柱推命相性' },
       { path: '/ja/タロット' },
       { path: '/ja/タロット/一枚引き' },
@@ -165,6 +169,7 @@ describe('预渲染范围（tasks.md 3.1、3.3）', () => {
       // 东方站根路径英文（5b）：预渲染文件在 `/en/…` 命名空间，对外地址无前缀（features/east-en/paths.ts）
       { path: '/en/bazi-calculator' },
       { path: '/en/zi-wei-dou-shu' },
+      { path: '/en/day-master-calculator' },
       { path: '/en/bazi-compatibility' },
       { path: '/en/tarot-spreads' },
       { path: '/en/tarot-spreads/one-card' },
