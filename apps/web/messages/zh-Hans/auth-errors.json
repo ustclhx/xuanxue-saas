@@ -27,5 +27,10 @@
   "auth_error_state_mismatch": "登录失败，请重试。",
   "auth_error_unable_to_get_user_info": "无法获取第三方账号信息，请重试。",
   "auth_error_unknown": "操作失败，请重试。",
-  "auth_error_turnstile_unavailable": "验证服务暂时不可用，请稍后重试。"
+  "auth_error_turnstile_unavailable": "验证服务暂时不可用，请稍后重试。",
+  "auth_error_two_factor_invalid_code": "验证码不正确，请输入验证器应用当前显示的验证码。",
+  "auth_error_two_factor_invalid_backup_code": "备用码不正确或已用过，请重新输入或换一个。",
+  "auth_error_two_factor_expired": "这次验证已失效，请重新输入密码。",
+  "auth_error_two_factor_too_many_attempts": "两步验证输错次数过多，请重新输入密码。",
+  "auth_error_two_factor_locked": "输错次数过多，验证已暂时锁定，请 15 分钟后重试。如果不是你多次输错，请立即重设密码。"
 }

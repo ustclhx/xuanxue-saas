@@ -1,6 +1,6 @@
 import { m } from '../../paraglide/messages.js'
 import { type WorkspacePage, WorkspaceSwitcher } from '../workspace/components.tsx'
-import { workspaceRoleLabel } from '../workspace/display.ts'
+import { workspaceRoleLabel } from '../workspace/labels.ts'
 
 /**
  * 工作台首页（侧边栏布局）：问候、角色与多空间切换。原顶部布局头部的这些信息移到这里；

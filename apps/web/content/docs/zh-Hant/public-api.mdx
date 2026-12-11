@@ -8,15 +8,15 @@ requires: publicApi
 
 {{appName}} 提供相容 OpenAI 的 Chat Completions 介面與非同步圖片 / 影片任務。使用現有 OpenAI SDK
 呼叫對話時，只需把 base URL 指向
-`{{appUrl}}/api/v1` 即可使用。呼叫按積分計費，規則與應用內對話相同，從金鑰所屬空間扣除。
+`{{appUrl}}/api/v1` 即可使用。呼叫按積分計費，規則與應用內對話相同，從金鑰所屬帳戶扣除。
 
 ## 建立 API Key
 
-1. 登入後進入空間的 **API keys** 頁面。只有空間 owner 與 admin 可以管理金鑰，且目前套餐需包含該功能。
+1. 登入後進入個人帳戶或團隊帳戶的 **API keys** 頁面。只有帳戶 owner 與 admin 可以管理金鑰，且目前套餐需包含該功能。
 2. 建立金鑰時可設定到期時間。完整金鑰（`sk_…`）**只顯示一次**，請儲存到金鑰管理工具中。
 3. 可隨時在同一頁面撤銷。被撤銷或過期的金鑰會立即傳回 `401`。
 
-只有當建立者仍是該空間的 owner 或 admin 時，金鑰才繼續有效。
+只有當建立者仍是該帳戶的 owner 或 admin 時，金鑰才繼續有效。
 
 ## 驗證
 
@@ -102,7 +102,7 @@ print(completion.choices[0].message.content)
 - `model` 是本站設定的模型 key，不是服務商的模型 ID。
 - `params` 必須符合該模型參數 schema 中的必填欄位、類型與範圍。範例使用接受
   `prompt` 的模型；請按所選模型補充其他必填參數。
-- 頂層只接受 `model` 和 `params`。空間由 API Key 決定，請勿傳入空間 ID。
+- 頂層只接受 `model` 和 `params`。帳戶由 API Key 決定，請勿傳入帳戶 ID。
 - 參數校驗、模型權益、任務併發上限、儲存配額、積分預扣與結算均遵循站內媒體生成的規則。
   參數非法時傳回 `400 INVALID_PARAMS`，且不會預扣積分。
 
@@ -121,7 +121,7 @@ print(completion.choices[0].message.content)
 
 `GET {{appUrl}}/api/v1/tasks/{id}`
 
-使用相同的 Bearer 驗證。查詢金鑰所屬空間之外的任務傳回 `404 NOT_FOUND`。
+使用相同的 Bearer 驗證。查詢金鑰所屬帳戶之外的任務傳回 `404 NOT_FOUND`。
 `200 OK` 回應包含：
 
 | 欄位 | 含義 |
@@ -158,7 +158,7 @@ curl --fail-with-body --silent --show-error "{{appUrl}}/api/v1/tasks/$TASK_ID" \
   | python3 -c 'import json, sys; task = json.load(sys.stdin); print(task["id"], task["status"])'
 ```
 
-任務為 `queued` 或 `running` 時重複 GET。兩個介面均按金鑰和空間限速；
+任務為 `queued` 或 `running` 時重複 GET。兩個介面均按金鑰和帳戶限速；
 遇到 `429` 時按 `Retry-After`（目前為 60 秒）等待後重試。
 
 ### Python：提交、輪詢並下載圖片
@@ -261,5 +261,5 @@ except (RuntimeError, TimeoutError) as error:
 | 402 | `INSUFFICIENT_CREDITS` / `CREDIT_DEBT` | 積分不足，或存在未償還的欠費 |
 | 403 | `UPGRADE_REQUIRED` | 目前套餐不包含 API 或該模型 |
 | 404 | `MODEL_UNAVAILABLE` | 模型不存在或已停用 |
-| 404 | `NOT_FOUND` | 任務不存在或不屬於金鑰所屬空間；公開 API 關閉時也傳回此錯誤 |
-| 429 | `RATE_LIMITED` | 該金鑰或空間請求過多，按 `Retry-After` 秒數後重試 |
+| 404 | `NOT_FOUND` | 任務不存在或不屬於金鑰所屬帳戶；公開 API 關閉時也傳回此錯誤 |
+| 429 | `RATE_LIMITED` | 該金鑰或帳戶請求過多，按 `Retry-After` 秒數後重試 |

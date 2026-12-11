@@ -13,7 +13,7 @@ import {
 import { authErrorMessage } from '../../features/auth/errors.ts'
 import { OAuthButton } from '../../features/auth/oauth-button.tsx'
 import { getAuthUiOptions } from '../../features/auth/options.functions.ts'
-import { goAfterSignIn } from '../../features/auth/sign-in-destination.ts'
+import { finishSignIn } from '../../features/auth/sign-in-outcome.ts'
 import { SiteAccountsHint } from '../../features/auth/site-accounts.tsx'
 import { useTurnstile } from '../../features/auth/turnstile.tsx'
 import { useAuthRequest } from '../../features/auth/use-auth-request.ts'
@@ -158,8 +158,7 @@ function RegisterForm({ siteKey }: { siteKey: string | null }) {
       )
       if (!data) return
       // 强制验证邮箱时注册不登录（token 为 null），提示去邮箱验证；否则已登录，进入应用区
-      if (data.token) goAfterSignIn()
-      else setVerifyEmail(value.email)
+      finishSignIn(data, () => setVerifyEmail(value.email))
     },
   })
 

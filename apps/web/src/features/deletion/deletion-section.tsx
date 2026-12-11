@@ -1,13 +1,25 @@
 import { Button } from '@xuanxue/ui'
 import { useEffect, useState } from 'react'
 import { m } from '../../paraglide/messages.js'
-import { localizeHref } from '../../paraglide/runtime.js'
+import { type Locale, localizeHref } from '../../paraglide/runtime.js'
 import { signOut as signOutClient } from '../auth/auth-client.ts'
 import { sessionEndMessage } from '../auth/session-end.ts'
 import { forgetSignedIn } from '../i18n/home-locale.ts'
 import { usePageLocale } from '../i18n/page-locale.ts'
 import { knownErrorMessage } from '../settings/copy.ts'
 import { removeAccount, removeWorkspace } from './deletion.functions.ts'
+
+/** 服务端错误码对应的界面文字；未收录的显示服务端原文 */
+const errorMessages: Record<
+  string,
+  (inputs: Record<string, never>, options: { locale: Locale }) => string
+> = {
+  SESSION_REQUIRED: m.account_errors_session_required,
+  REAUTHENTICATION_REQUIRED: m.account_deletion_error_reauth,
+  SOLE_WORKSPACE_OWNER: m.account_deletion_error_sole_owner,
+  WORKSPACE_NOT_FOUND: m.account_deletion_error_not_found,
+  WORKSPACE_PERMISSION: m.account_deletion_error_permission,
+}
 
 export function DeletionSection({
   accountUserId,
@@ -48,7 +60,7 @@ export function DeletionSection({
         knownErrorMessage(result.code, pageLocale) ??
           (result.deletionCompleted
             ? m.account_deletion_completed({}, { locale: pageLocale })
-            : result.message),
+            : (errorMessages[result.code]?.({}, { locale: pageLocale }) ?? result.message)),
       )
       setBlocked(result.workspaces)
     } catch (error) {
@@ -76,7 +88,11 @@ export function DeletionSection({
       <h2 className="font-semibold text-title">
         {workspace ? m.account_deletion_heading_workspace() : m.account_deletion_heading_account()}
       </h2>
-      <p>{workspace ? m.account_deletion_intro_workspace() : m.account_deletion_intro_account()}</p>
+      <p>
+        {workspace
+          ? m.account_deletion_intro_workspace({ name: workspace.name })
+          : m.account_deletion_intro_account()}
+      </p>
       {/* 句间空格写在各语言文案里：中文、日文句号后不留空格 */}
       <p>
         {m.account_deletion_refund_policy()}

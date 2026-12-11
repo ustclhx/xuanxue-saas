@@ -77,7 +77,7 @@ async function owner(tx: WebhookTransaction, userId: string, workspaceId: string
       ),
     )
   if (!owned || owned.account.banned || owned.account.email === `deleted+${userId}@invalid`)
-    fail('WORKSPACE_OWNER_REQUIRED', 'An active workspace owner is required', 403)
+    fail('WORKSPACE_OWNER_REQUIRED', 'An active account owner is required', 403)
 }
 async function admin(tx: WebhookTransaction, userId: string) {
   const [account] = await tx.select().from(user).where(eq(user.id, userId)).for('share')
@@ -99,7 +99,7 @@ async function lockedRequest(tx: WebhookTransaction, id: string, assertSite?: Re
       .select({ site: organization.site })
       .from(organization)
       .where(eq(organization.id, found.workspaceId))
-    if (!workspace) fail('REFUND_REQUEST_NOT_FOUND', 'Refund workspace not found', 404)
+    if (!workspace) fail('REFUND_REQUEST_NOT_FOUND', 'Refund account not found', 404)
     assertSite(workspace.site)
   }
   const [request] = await tx

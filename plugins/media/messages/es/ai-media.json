@@ -18,7 +18,7 @@
   "media_error": "No se pudo enviar la tarea. Vuelve a intentarlo.",
   "media_upload_error": "Falló la subida o la confirmación. Vuelve a intentarlo.",
   "media_quota": "Almacenamiento usado: {bytes} bytes",
-  "media_readonly": "Este espacio es de solo lectura.",
+  "media_readonly": "Esta cuenta es de solo lectura.",
   "media_credits_error": "No tienes suficientes créditos disponibles. Ve a facturación para continuar.",
   "media_upgrade_error": "Tu plan no permite esta solicitud. Ve a facturación para revisar tu plan.",
   "media_quota_error": "Se superó la cuota de almacenamiento o de tareas. Libera archivos o vuelve a intentarlo más tarde.",

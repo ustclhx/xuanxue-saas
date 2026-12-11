@@ -74,6 +74,11 @@ jobs:
             timeout: 20
             step_timeout: 13
             command: pnpm --filter @xuanxue/web exec playwright test -c playwright.disconnect.config.ts --reporter=github,html --global-timeout=720000
+          # 登录第二步（docs/04-auth-and-tenancy.md「两步验证」）：独立 Vite 配置打开默认关闭的 auth.twoFactor；模板实测约 3 分钟
+          - suite: two-factor
+            timeout: 20
+            step_timeout: 13
+            command: pnpm --filter @xuanxue/web exec playwright test -c playwright.two-factor.config.ts --reporter=github,html --global-timeout=720000
     # 服务与连接配置沿用 ci.yml/e2e-smoke；全量夹具要求独立库使用 xuanxue_wt_ 前缀。
     services:
       postgres:
@@ -266,10 +271,13 @@ jobs:
           run_date=$(date -u +%F)
           title="[Nightly] ${run_date}: ${failed_jobs}"
           body_file="$RUNNER_TEMP/nightly-failure.md"
-          printf '日期（UTC）：%s\n\n失败 job：%s\n\n运行：%s\n' "$run_date" "$failed_jobs" "$RUN_URL" > "$body_file"
+          printf '日期（UTC）：%s\n\n未通过的 job：%s\n\n运行：%s\n' "$run_date" "$failed_jobs" "$RUN_URL" > "$body_file"
+          if jq -e 'any(.[]; .result == "cancelled")' <<< "$JOB_RESULTS" > /dev/null; then
+            printf '\n超时或被取消：job 没有跑完（超过 timeout-minutes，或运行被手动取消），结果不完整。看日志里最后在跑的步骤和耗时，常见原因是用例变慢或卡住、累计超过时限；不要只调大时限掩盖。\n' >> "$body_file"
+          fi
           # e2e 与生成器的指引不适用于 pvuv 巡检，按失败的 job 分别追加。
           if jq -e 'to_entries | any((.value.result == "failure" or .value.result == "cancelled") and .key != "pvuv-fjs-check")' <<< "$JOB_RESULTS" > /dev/null; then
-            printf '\ne2e 与生成器验证：请检查日志与 Playwright artifact（e2e 矩阵按套件分开：full、subject-chat、pvuv、chat-disconnect），区分过时断言与真实缺陷；不得跳过、删除用例或增加 retry 掩盖失败。cancelled 多为超过时长上限，见 docs/ci.md「Nightly」。\n' >> "$body_file"
+            printf '\ne2e 与生成器验证：请检查日志与 Playwright artifact（e2e 矩阵按套件分开：full、subject-chat、pvuv、two-factor、chat-disconnect），区分过时断言与真实缺陷；不得跳过、删除用例或增加 retry 掩盖失败。cancelled 多为超过时长上限，见 docs/ci.md「Nightly」。\n' >> "$body_file"
           fi
           if jq -e '."pvuv-fjs-check".result == "failure"' <<< "$JOB_RESULTS" > /dev/null; then
             case "$PVUV_REASON" in

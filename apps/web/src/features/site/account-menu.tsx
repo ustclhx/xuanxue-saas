@@ -15,11 +15,11 @@ export function loginWithReturn(loginHref: string, here: string): string {
 }
 
 /**
- * 页头右上角的账户控件。未登录：进入登录页，点击时带上当前页面；已登录：列出可进入的空间和「退出登录」。
+ * 页头右上角的个人菜单。未登录：进入登录页，点击时带上当前页面；已登录：列出可进入的账户、「个人资料与安全」和「退出登录」。
  * 应用区用顶部布局（template.config.ts ui.appLayout = 'topbar'），这里是前台唯一的退出入口，电脑与手机共用。
  * 服务端只输出未登录结构，水合后再查询空间，不让会话读取阻塞营销页预渲染。
  * 会话 Cookie 是 HttpOnly，客户端读不到，因此不做前置判断：未登录时服务端直接返回，代价只是一次轻量请求。
- * 应用区布局传入 `viewer`（来自布局 loader 的登录用户与空间），服务端直接输出账户菜单，已登录用户不会先看到「登录」。
+ * 应用区布局传入 `viewer`（来自布局 loader 的登录用户与空间），服务端直接输出个人菜单，已登录用户不会先看到「登录」。
  * 登录链接的 href 固定为不带参数的登录页并加 nofollow：曾在水合后改写为 `/login?redirect=<当前页>`，
  * 爬虫渲染后每个公开页都会多出一个登录地址变体（openspec fix-seo-canonical-indexing design.md 决策 7）。
  */
@@ -75,7 +75,7 @@ export function AccountMenu({ viewer: seed }: { viewer?: Viewer | undefined }) {
 
   return (
     <HeaderMenu label={m.site_account_menu()} icon={<UserIcon />} text={m.site_account_menu()}>
-      {/* 长姓名或空间名不把面板撑出手机屏幕（退出按钮会被挤出可视区）：名称限宽截断 */}
+      {/* 长姓名或账户名不把面板撑出手机屏幕（退出按钮会被挤出可视区）：名称限宽截断 */}
       <p className="max-w-64 truncate px-3 pt-1 pb-0.5 text-body text-ink-muted">{viewer.name}</p>
       <p className="px-3 pb-1 text-caption text-ink-subtle">{m.site_account_spaces()}</p>
       {viewer.spaces.map((space) => (
@@ -86,7 +86,7 @@ export function AccountMenu({ viewer: seed }: { viewer?: Viewer | undefined }) {
           onClick={(event) => closeHeaderMenu(event.currentTarget)}
           className={headerMenuItem}
         >
-          {/* 默认名称的个人空间只显示「个人空间」，不另带新文案进首页包（personal-name.ts） */}
+          {/* 默认名称的个人账户只显示「个人账户」，不另带新文案进首页包（personal-name.ts） */}
           {hasDefaultPersonalName(space) ? (
             <span>{m.app_personal_workspace()}</span>
           ) : (
@@ -100,6 +100,14 @@ export function AccountMenu({ viewer: seed }: { viewer?: Viewer | undefined }) {
         </Link>
       ))}
       <hr className="mx-3 my-1 border-line" />
+      {/* 登录者本人的资料、密码与登录方式；手机与电脑共用这一个菜单 */}
+      <Link
+        to="/account"
+        onClick={(event) => closeHeaderMenu(event.currentTarget)}
+        className={headerMenuItem}
+      >
+        {m.app_shell_account_settings()}
+      </Link>
       <button
         type="button"
         onClick={() => void signOut()}

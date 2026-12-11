@@ -1,6 +1,6 @@
 {
   "api_keys_title": "Claves de API",
-  "api_keys_description": "La clave completa solo se muestra al crearla. Guárdala en un lugar seguro. Las llamadas usan los créditos del espacio de trabajo actual.",
+  "api_keys_description": "La clave completa solo se muestra al crearla. Guárdala en un lugar seguro. Las llamadas usan los créditos de la cuenta actual.",
   "api_keys_error": "No se pudo completar la operación",
   "api_keys_save_secret": "Guárdala ahora. No podrás volver a verla después de cerrar:",
   "api_keys_close_secret": "Ya la guardé, cerrar",

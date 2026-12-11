@@ -17,7 +17,7 @@ export interface AppLayoutProps {
 /**
  * 应用区布局登记表：template.config.ts 的 ui.appLayout 每个取值对应一个布局（类型要求齐全）。
  * 本项目的 topbar 是自己的 SiteLayout（站点页头），不用模板的 topbar-layout.tsx。
- * 每个布局都要有退出入口（模板的 account-menu.tsx 或页头的 features/site/account-menu.tsx），layouts.test.tsx 逐个核对。
+ * 每个布局都要有退出入口（个人菜单 account-menu.tsx 或页头的 features/site/account-menu.tsx），layouts.test.tsx 逐个核对。
  */
 export const APP_LAYOUTS: Record<UiAppLayout, (props: AppLayoutProps) => ReactElement> = {
   sidebar: ({ page, sidebarOpen }) => (

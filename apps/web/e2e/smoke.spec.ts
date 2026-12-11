@@ -1,7 +1,14 @@
 import { randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import { completeOfflineCheckout } from './billing-actions-helper.ts'
-import { APP_URL, login, register, signOutFromAccountMenu, simulateClientIp } from './fixtures.ts'
+import {
+  APP_URL,
+  login,
+  message,
+  register,
+  signOutFromAccountMenu,
+  simulateClientIp,
+} from './fixtures.ts'
 import { chooseOption } from './select.ts'
 import { SMOKE_PACK_KEY } from './smoke-setup.ts'
 import { stubTurnstile } from './turnstile.ts'
@@ -24,7 +31,9 @@ test('register, sign out/in, and buy a credit pack through the local provider', 
   const email = `ci-smoke-${randomUUID()}@example.com`
   await register(page, email)
   await expect(page.getByTestId('current-user')).toContainText(email)
-  await expect(page.locator('#main').getByText('Personal workspace', { exact: true })).toBeVisible()
+  await expect(
+    page.locator('#main').getByText(message('app_personal_workspace'), { exact: true }),
+  ).toBeVisible()
   // 电脑宽度经页头账户菜单退出（东方站用例在手机宽度下退出）
   await signOutFromAccountMenu(page, 'Workspace Owner')
   await login(page, email)

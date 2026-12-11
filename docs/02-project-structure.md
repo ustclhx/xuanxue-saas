@@ -146,7 +146,8 @@ xuanxue/
 固定中英文，语言按后台侧栏的语言切换（Cookie `admin_locale`，只在管理员主动选择时写）→ 浏览器语言（任何中文变体都用中文，权重为 0 的不算）→ 英文，由服务端解析（`features/admin/admin-locale.ts`），
 不读也不改账号的前台语言；后台代码只从 `paraglide-admin` 导入文案，由 `pnpm check` 的 `scripts/check-admin-copy.mjs` 守着。
 
-`billing.appId` 只写入 Stripe 结账元数据，支付通知照原流程处理。启用计费时，根配置测试要求填写
+`billing.appId` 写入 Stripe 结账元数据，并用来忽略同一 Stripe 账户下明确属于别的项目的付款通知
+（规则见 [计费 §3](05-billing.md#3-webhook-处理流程)）。启用计费时，根配置测试要求填写
 2–16 位小写字母、数字或连字符，首位为字母或数字。同一 Stripe 账户下的项目使用不同标识，上线后保持固定。
 配置函数默认取 `null`。生成器从项目名称填入标识，单字符名称末尾补 `0`，长名称使用前 11 位、连字符和完整名称的 4 位短哈希。
 
@@ -227,6 +228,7 @@ export default defineTemplateConfig({
   admin: {
     stepUpMinutes: 10,                 // 后台敏感操作重新验证的有效期（分钟，1–60）
     timeZone: 'Asia/Shanghai',         // 后台时间显示的时区（IANA 名称）；每日汇总仍按 UTC 日切分
+    testEmailDomains: [],              // 测试邮箱域名：注册时自动标为测试账号、不计入统计（示例域名已内置）
   },
   ai: {
     text: { enabled: true, thinking: { default: 'off', userToggle: false }, reasoning: { display: false }, failedReplyRefund: 'no-visible-output' },

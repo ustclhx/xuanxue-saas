@@ -6,6 +6,7 @@ import { loginMethodName, memberRoleLabel } from '../../../features/admin/labels
 import { OtherSiteNotice, siteLabel } from '../../../features/admin/site-ui.tsx'
 import { isStepUpCancelled } from '../../../features/admin/step-up/client.ts'
 import { useStepUpCall } from '../../../features/admin/step-up/step-up-provider.tsx'
+import { TestAccountControl } from '../../../features/admin/test-account-control.tsx'
 import {
   AdminPage,
   AdminSection,
@@ -158,6 +159,17 @@ function UserDetail() {
         <OtherSiteNotice site={data.user.site} />
       ) : (
         <>
+          <AdminSection title={m.admin_test_account_badge()}>
+            {isAdminUser ? (
+              <p className="text-muted-foreground text-body">{m.admin_not_counted_in_stats()}</p>
+            ) : (
+              <TestAccountControl
+                userId={data.user.id}
+                testAccount={data.user.testAccount}
+                onChanged={() => router.invalidate()}
+              />
+            )}
+          </AdminSection>
           <AdminSection title={m.admin_impersonation()}>
             <div className="flex flex-wrap items-center gap-3">
               <Button

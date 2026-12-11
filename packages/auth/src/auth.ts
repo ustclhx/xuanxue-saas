@@ -1,5 +1,5 @@
 import { apiKey } from '@better-auth/api-key'
-import type { SiteId, TemplateConfig } from '@xuanxue/config'
+import { isTestAccountEmail, type SiteId, type TemplateConfig } from '@xuanxue/config'
 import type { Database } from '@xuanxue/db'
 import * as schema from '@xuanxue/db/schema'
 import type { KeyValueStore, RateLimiter } from '@xuanxue/platform'
@@ -33,6 +33,7 @@ import { sessionStorageOptions } from './session.ts'
 import { signOutGuard } from './sign-out-guard.ts'
 import { siteFields, siteScopedAdapter } from './site-adapter.ts'
 import { type ResolveMaxSeats, teamWorkspaces } from './team-workspaces.ts'
+import { dropTrustDeviceCookie, twoFactorGuard } from './two-factor-guard.ts'
 import { verificationReservation } from './verification-reservation.ts'
 import { workspaceLifecyclePlugin } from './workspace-lifecycle.ts'
 
@@ -148,14 +149,16 @@ export function createAuth(env: AuthEnv, db: Database, deps: CreateAuthDeps) {
       ...workspaceHooks,
       user: {
         create: {
-          ...(deps.beforeUserCreate && {
-            before: async (
-              user: { email: string },
-              context: { headers?: Headers | undefined; request?: Request | undefined } | null,
-            ) => {
-              await deps.beforeUserCreate?.(user, context?.request?.headers ?? context?.headers)
-            },
-          }),
+          before: async (
+            user: { email: string },
+            context: { headers?: Headers | undefined; request?: Request | undefined } | null,
+          ) => {
+            await deps.beforeUserCreate?.(user, context?.request?.headers ?? context?.headers)
+            // 测试邮箱域名的账号与建用户同一条写入标为测试账号：注册事件发送时据此不发，第一次就不计入
+            // （exclude-test-accounts-from-metrics 决策 6）；后台代建账号同样经过这里
+            if (isTestAccountEmail(user.email, config.admin.testEmailDomains))
+              return { data: { ...user, testAccount: true } }
+          },
           after: async (user, context) => {
             await workspaceHooks.user.create.after(user)
             await bootstrapAdmin(user.id, 'user.create')
@@ -203,12 +206,20 @@ export function createAuth(env: AuthEnv, db: Database, deps: CreateAuthDeps) {
     },
     user: {
       deleteUser: { enabled: false },
-      // 用户设置中的语言与时区（tasks.md 5.2），取值由校验器限定
-      // 站点字段 input: false，不进入 updateUser 等入参，客户端无法写入；
-      // 对外只暴露设置字段的类型，避免 Better Auth 把站点推断进 body 类型
+      // 用户设置中的语言与时区（tasks.md 5.2），取值由校验器限定；测试账号标记只给统计用，
+      // 注册与资料更新不可写、会话与资料接口不返回（exclude-test-accounts-from-metrics 决策 1）。
+      // 站点字段与测试账号标记 input: false，不进入 updateUser 等入参，客户端无法写入；
+      // 对外只暴露设置字段的类型，避免 Better Auth 把它们推断进 body 类型
       additionalFields: {
         ...userSettingsFields(config),
         ...siteFields(site),
+        testAccount: {
+          type: 'boolean',
+          required: false,
+          defaultValue: false,
+          input: false,
+          returned: false,
+        },
       } as ReturnType<typeof userSettingsFields>,
     },
     emailAndPassword: {
@@ -244,6 +255,8 @@ export function createAuth(env: AuthEnv, db: Database, deps: CreateAuthDeps) {
         turnstileTimeoutMs: deps.turnstileTimeoutMs,
         checkAccountUser: accountUserCheck(db, site),
       }),
+      // 两步验证不接受「信任此设备」等参数（two-factor-guard.ts）
+      twoFactorGuard(),
       // 敏感接口按数据库实时校验会话与封禁（fresh-session.ts）
       freshSessionGuard(db, site),
       // 退出登录一定删掉数据库会话，删不掉返回失败（sign-out-guard.ts）
@@ -276,14 +289,14 @@ export function createAuth(env: AuthEnv, db: Database, deps: CreateAuthDeps) {
           beforeCreateOrganization: async () => {
             throw APIError.from('FORBIDDEN', {
               code: 'USE_WORKSPACE_CREATION',
-              message: 'Use authenticated workspace creation',
+              message: 'Use authenticated team account creation',
             })
           },
           // Native server-only addMember cannot skip workspace admission.
           beforeAddMember: async () => {
             throw APIError.from('FORBIDDEN', {
               code: 'USE_WORKSPACE_INVITATION',
-              message: 'Use the workspace invitation flow',
+              message: 'Use the team account invitation flow',
             })
           },
         },
@@ -348,6 +361,7 @@ export function createAuth(env: AuthEnv, db: Database, deps: CreateAuthDeps) {
       const headers = new Headers(request.headers)
       headers.delete(CLIENT_IP_HEADER)
       if (deps.clientIp) headers.set(CLIENT_IP_HEADER, deps.clientIp)
+      dropTrustDeviceCookie(headers)
       return auth.handler(new Request(request, { headers }))
     },
   }

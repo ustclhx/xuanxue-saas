@@ -44,14 +44,14 @@
   "media_tasks_cancel_checking": "キャンセル条件を確認しています…",
   "media_tasks_cancel_confirm_title": "このタスクをキャンセルしますか？",
   "media_tasks_cancel_unstarted": "プロバイダーはまだ生成を開始していません。キャンセルすると、確保したクレジットがすべて返却され、無料キャンセルの回数も消費しません。",
-  "media_tasks_cancel_free_started": "プロバイダーはすでに生成を開始しています。生成開始後のタスクは、ワークスペースごとに1回まで無料でキャンセルできます。今回のキャンセルでその1回を使用し、確保したクレジットはすべて返却されます。2回目以降の生成開始後のキャンセルでは、全額が請求されます。",
+  "media_tasks_cancel_free_started": "プロバイダーはすでに生成を開始しています。生成開始後のタスクは、アカウントごとに1回まで無料でキャンセルできます。今回のキャンセルでその1回を使用し、確保したクレジットはすべて返却されます。2回目以降の生成開始後のキャンセルでは、全額が請求されます。",
   "media_tasks_cancel_charged": [
     {
       "declarations": ["input credits", "local creditsPlural = credits: plural"],
       "selectors": ["creditsPlural"],
       "match": {
-        "creditsPlural=one": "プロバイダーはすでに生成を開始しており、このワークスペースは無料キャンセルを使用済みです。キャンセルすると、全額の{credits}クレジットが請求されます。",
-        "creditsPlural=other": "プロバイダーはすでに生成を開始しており、このワークスペースは無料キャンセルを使用済みです。キャンセルすると、全額の{credits}クレジットが請求されます。"
+        "creditsPlural=one": "プロバイダーはすでに生成を開始しており、このアカウントは無料キャンセルを使用済みです。キャンセルすると、全額の{credits}クレジットが請求されます。",
+        "creditsPlural=other": "プロバイダーはすでに生成を開始しており、このアカウントは無料キャンセルを使用済みです。キャンセルすると、全額の{credits}クレジットが請求されます。"
       }
     }
   ],

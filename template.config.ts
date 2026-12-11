@@ -69,7 +69,7 @@ export default defineTemplateConfig({
   },
   billing: {
     enabled: true, // 计费依赖积分；关闭计费时同时关闭 AI
-    // 只写入 Stripe 结账元数据。同一 Stripe 账户下各项目使用不同标识，上线后保持固定；按项目不按站点
+    // 写入 Stripe 结账元数据，并用来忽略同账户下别的项目的付款通知。同一 Stripe 账户下各项目使用不同标识，上线后保持固定；按项目不按站点
     appId: 'xuanxue',
     // 订阅付款卡账单上的站名只作单站默认；两站共用一个 Stripe 账户，积分包按站点品牌名生成后缀
     // （features/billing/checkout-presentation.ts），这里保持 null
