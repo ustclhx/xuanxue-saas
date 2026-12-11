@@ -39,6 +39,17 @@ describe('注册时自动标记', () => {
     expect(example).not.toHaveProperty('testAccount')
   })
 
+  it('东西两站注册示例邮箱都会自动标记，且各自归属对应站点', async () => {
+    for (const site of ['west', 'east'] as const) {
+      const s = setup({ site })
+      const address = marked.email(`site-${site}`)
+      const created = await signUp(s, address)
+      const row = await s.db.query.user.findFirst({ where: (u, { eq }) => eq(u.id, created.id) })
+      expect(row?.testAccount).toBe(true)
+      expect(row?.site).toBe(site)
+    }
+  })
+
   it('请求体里带上标记不生效', async () => {
     const s = setup()
     const user = await signUp(s, real.email('forged'), { testAccount: true })

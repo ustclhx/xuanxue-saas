@@ -1,11 +1,11 @@
 Acme
 
 
-Únete a Research Lab
+Únete a la cuenta de equipo «Research Lab»
 
 Hola:
 
-Grace te invitó a unirte al espacio de trabajo Research Lab en Acme como administrador.
+Grace te invitó a unirte a la cuenta de equipo «Research Lab» en Acme como administrador.
 
 La invitación vence en 7 días.
 

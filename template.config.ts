@@ -95,8 +95,11 @@ export default defineTemplateConfig({
   // 每日登录赠送：额度、天数上限、有效期与验证邮箱要求用运行时设置默认值 10/10/7 天/要求验证
   // （enable-subscriptions-daily-credits D6）；同一邮箱的两站账户共享每日与每月额度
   credits: { enabled: true, dailyEnabled: true },
-  // 后台时间显示的时区（IANA 名称）：列表、详情与导出按它显示；每日汇总仍按 UTC 日切分。运营在北京时间
-  admin: { timeZone: 'Asia/Shanghai' },
+  // 后台时间显示的时区（IANA 名称）：列表、详情与导出按它显示；每日汇总仍按 UTC 日切分。运营在北京时间。
+  // testEmailDomains 留空：本站注册不强制验证邮箱（auth.requireEmailVerification: false），
+  // 填自家域名会让外人冒填的地址被自动标成测试账号而漏出统计；自己人账号逐个手动标。
+  // 示例邮箱（example.com 等）由模板内置规则自动标，不受此项影响。
+  admin: { timeZone: 'Asia/Shanghai', testEmailDomains: [] },
   marketing: {
     enabled: true,
     // 预渲染营销页的首屏关键路径（模板 0.5.4，docs/02-project-structure.md §3）：

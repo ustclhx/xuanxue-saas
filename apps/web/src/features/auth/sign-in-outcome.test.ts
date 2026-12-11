@@ -111,17 +111,31 @@ describe('登录结果只经 finishSignIn 判断', () => {
 describe('finishSignIn', () => {
   afterEach(() => vi.unstubAllGlobals())
 
-  it.each([
-    ['普通登录', { redirect: false, token: 'session', user: {} }, '/app', []],
-    ['需要第二步', { twoFactorRedirect: true, twoFactorMethods: ['totp'] }, null, ['two-factor']],
-    ['注册后须先验证邮箱', { token: null, user: {} }, null, ['no-session']],
-    ['未知返回', {}, null, ['no-session']],
-  ])('%s', (_name, data, destination, pending) => {
+  const signInOn = (href: string, data: object) => {
     const assign = vi.fn()
-    vi.stubGlobal('window', { location: { search: '', assign } })
+    const { search, hash, pathname, origin } = new URL(href)
+    vi.stubGlobal('window', { location: { href, search, hash, pathname, origin, assign } })
     const onPending = vi.fn()
     finishSignIn(data, onPending)
-    expect(assign.mock.calls.flat()).toEqual(destination === null ? [] : [destination])
-    expect(onPending.mock.calls.flat()).toEqual(pending)
+    return { visited: assign.mock.calls.flat(), pending: onPending.mock.calls.flat() }
+  }
+  const session = { redirect: false, token: 'session', user: {} }
+
+  it.each([
+    ['普通登录', session, ['/'], []],
+    ['需要第二步', { twoFactorRedirect: true, twoFactorMethods: ['totp'] }, [], ['two-factor']],
+    ['注册后须先验证邮箱', { token: null, user: {} }, [], ['no-session']],
+    ['未知返回', {}, [], ['no-session']],
+  ])('%s', (_name, data, visited, pending) => {
+    expect(signInOn('https://site.test/login', data)).toEqual({ visited, pending })
+  })
+
+  it('回到登录前那一页：应用区带上原来那一节，公开页不带片段，外站地址回首页', () => {
+    const back = (redirect: string, hash: string) =>
+      signInOn(`https://site.test/login?redirect=${encodeURIComponent(redirect)}${hash}`, session)
+        .visited
+    expect(back('/app/me/readings/r1', '#career')).toEqual(['/app/me/readings/r1#career'])
+    expect(back('/tools/numerology', '#r=1990-01-01')).toEqual(['/tools/numerology'])
+    expect(back('https://evil.test/', '')).toEqual(['/'])
   })
 })

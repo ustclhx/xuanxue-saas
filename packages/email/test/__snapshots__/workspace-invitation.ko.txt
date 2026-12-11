@@ -1,11 +1,11 @@
 Acme
 
 
-Research Lab 참여하기
+팀 계정 ‘Research Lab’ 참여하기
 
 안녕하세요.
 
-Grace 님이 Acme의 Research Lab 워크스페이스에 관리자(으)로 초대했습니다.
+Grace 님이 Acme의 팀 계정 ‘Research Lab’에 관리자(으)로 초대했습니다.
 
 초대는 7일 동안 유효합니다.
 

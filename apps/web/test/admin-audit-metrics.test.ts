@@ -1,4 +1,6 @@
+import { countedUser, user } from '@xuanxue/db'
 import { newId } from '@xuanxue/shared'
+import { and, count, lt } from 'drizzle-orm'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { listAuditLogs } from '../src/features/admin/audit.ts'
 import { readAdminMetrics } from '../src/features/admin/metrics.ts'
@@ -13,6 +15,11 @@ const days = ['2002-03-01', '2002-03-02', '2002-03-03']
 // 按站点指标：区间放在 1998 年，统计结果只包含本测试的数据
 const siteUsers = { west: [newId(), newId()], east: [newId(), newId(), newId()] }
 const siteSpaces = { west: [newId()], east: [newId(), newId()] }
+// 两站各一个测试账号和一个管理员，连同各自的个人空间都不计入；东方站那个测试账号的空间还有付费订阅
+const uncounted = (['west', 'east'] as const).flatMap((site) => [
+  { id: newId(), site, role: 'user', testAccount: true },
+  { id: newId(), site, role: 'user, admin', testAccount: false },
+])
 const sitePlan = newId(),
   sitePrice = newId()
 beforeAll(async () => {
@@ -35,19 +42,25 @@ beforeAll(async () => {
   for (const [site, ids] of Object.entries(siteSpaces))
     for (const id of ids)
       await sql`insert into organization (id,name,slug,site,created_at) values (${id},'Site metrics',${id},${site},'1998-01-01T00:00:00Z')`
+  for (const { id, site, role, testAccount } of uncounted) {
+    await sql`insert into "user" (id,name,email,site,role,test_account,created_at) values (${id},'Uncounted',${`${id}@site-metrics.test`},${site},${role},${testAccount},'1998-02-10T12:00:00Z')`
+    await sql`insert into organization (id,name,slug,site,is_personal,created_at) values (${id},'Uncounted',${id},${site},true,'1998-01-01T00:00:00Z')`
+  }
   await sql`insert into plan (id,key,name,type,credits,features) values (${sitePlan},${sitePlan},'Site metrics','subscription',100,'{}')`
   await sql`insert into plan_price (id,plan_id,provider,provider_price_id,interval,amount,currency) values (${sitePrice},${sitePlan},'stripe',${sitePrice},'month',1200,'USD')`
-  await sql`insert into subscription (id,workspace_id,plan_id,plan_price_id,provider,provider_subscription_id,status,cancel_at_period_end,current_period_start,current_period_end,last_event_at,created_at)
-    values (${newId()},${siteSpaces.east[0] ?? ''},${sitePlan},${sitePrice},'stripe',${newId()},'active',false,'1998-02-01T00:00:00Z','1998-03-01T00:00:00Z','1998-02-01T00:00:00Z','1998-02-01T00:00:00Z')`
+  for (const space of [siteSpaces.east[0] ?? '', uncounted[2]?.id ?? ''])
+    await sql`insert into subscription (id,workspace_id,plan_id,plan_price_id,provider,provider_subscription_id,status,cancel_at_period_end,current_period_start,current_period_end,last_event_at,created_at)
+      values (${newId()},${space},${sitePlan},${sitePrice},'stripe',${newId()},'active',false,'1998-02-01T00:00:00Z','1998-03-01T00:00:00Z','1998-02-01T00:00:00Z','1998-02-01T00:00:00Z')`
 })
 afterAll(async () => {
   const sql = createAdminTestDb('migrator').$client
-  const spaces = [...siteSpaces.west, ...siteSpaces.east]
+  const hidden = uncounted.map(({ id }) => id)
+  const spaces = [...siteSpaces.west, ...siteSpaces.east, ...hidden]
   await sql`delete from subscription where workspace_id in ${sql(spaces)}`
   await sql`delete from plan_price where id=${sitePrice}`
   await sql`delete from plan where id=${sitePlan}`
   await sql`delete from organization where id in ${sql(spaces)}`
-  await sql`delete from "user" where id in ${sql([...siteUsers.west, ...siteUsers.east])}`
+  await sql`delete from "user" where id in ${sql([...siteUsers.west, ...siteUsers.east, ...hidden])}`
   await sql`delete from audit_log where workspace_id=${workspaceId}`
   await sql`delete from metrics_daily where day in ${sql(days)}`
   await sql`delete from organization where id=${workspaceId}`
@@ -102,7 +115,7 @@ it('看板按区间累计增量、按样本加权成功率、取最后一日存�
     (await readAdminMetrics(db, { from: '2002-04-01', to: '2002-04-02' })).successRate,
   ).toBeNull()
 })
-it('看板按站点统计注册数、用户数、空间数与付费数', async () => {
+it('看板按站点统计注册数、用户数、空间数与付费数，测试账号与管理员不计，各站之和等于总数', async () => {
   const data = await readAdminMetrics(db, { from: '1998-02-01', to: '1998-02-14' })
   expect(data.bySite).toEqual([
     {
@@ -122,4 +135,10 @@ it('看板按站点统计注册数、用户数、空间数与付费数', async (
       paidConversion: 0,
     },
   ])
+  // 与每日汇总用的同一条件（countedUser）直接数一遍总数
+  const [all] = await db
+    .select({ n: count() })
+    .from(user)
+    .where(and(countedUser(), lt(user.createdAt, new Date('1998-02-15T00:00:00Z'))))
+  expect(data.bySite.reduce((sum, row) => sum + row.totalUsers, 0)).toBe(all?.n)
 })

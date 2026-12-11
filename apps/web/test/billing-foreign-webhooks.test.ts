@@ -2,7 +2,10 @@ import { createPaymentRuntime } from '@xuanxue/billing'
 import type { Database } from '@xuanxue/db'
 import { newId } from '@xuanxue/shared'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { handleBillingWebhook } from '../src/features/billing/webhook-http.ts'
+import {
+  handleBillingWebhook,
+  resetRejectedAlertMemo,
+} from '../src/features/billing/webhook-http.ts'
 import { createAdminTestDb } from './admin-test-resources.ts'
 
 // 同一 Stripe 账户下的几个站都会收到全账户的通知。这里用离线签名从 HTTP 入口走到隔离库与队列：
@@ -353,6 +356,8 @@ async function deliver(
     livemode: false,
     data: { object },
   })
+  // 「回调被拒」告警每个实例每天只发一条：清掉合并记录，每次投递才各自可比
+  resetRejectedAlertMemo()
   const response = await handleBillingWebhook(options.request?.(request) ?? request, 'stripe', {
     db: options.db ?? db,
     providers: runtime.providers,

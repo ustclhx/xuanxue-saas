@@ -23,7 +23,7 @@ function supportSentence(locale: Locale) {
 
 describe('deletion support link reads as one sentence', () => {
   it.each([
-    ['en', 'you gave. |Contact support| before deleting', 'pending requests. |Review billing'],
+    ['en', 'you provided. |Contact support| before deleting', 'pending requests. |Review billing'],
     ['es', 'que indicaste. |Contacta a soporte| antes de eliminar', 'pendientes. |Revisar'],
     ['ko', '삭제하기 전에 |고객 지원팀에 문의|하시기 바랍니다.', '있습니다. |결제 및'],
     ['ja', '削除の前に|サポートにお問い合わせください|。', 'あります。|お支払いと'],

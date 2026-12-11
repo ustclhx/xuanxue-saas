@@ -61,7 +61,7 @@
   "account_deletion_heading_account": "Delete user account",
   "account_deletion_intro_workspace": "This deletes the team account \"{name}\". All members lose access immediately, and any published works are unpublished immediately. 30 days after deletion, any remaining content starts being permanently deleted. The user account you sign in with and your personal account aren't affected.",
   "account_deletion_intro_account": "The user account you sign in with on this site and your personal account will be deleted. You’ll lose your readings, birth profiles and chats, and won’t be able to sign in again. For security, sign out and sign back in, then delete within ten minutes.",
-  "account_deletion_refund_policy": "Any active subscription on the account being deleted will be canceled immediately, with no automatic refund. Review refundable payments before deleting. Pending refund requests will still be processed, and updates will go to the contact email you provided.",
+  "account_deletion_refund_policy": "Any active subscription on the account being deleted will be canceled immediately, with no automatic refund. Review refundable payments before deleting. Pending refund requests will still be processed, and updates will go to the contact email you provided. ",
   "account_deletion_support_link": "Contact support",
   "account_deletion_support_suffix": " before deleting if you need help with a payment.",
   "account_deletion_refund_summary": "{eligible} payments in the refund window; {pending} pending requests. ",
