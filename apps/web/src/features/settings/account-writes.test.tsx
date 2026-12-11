@@ -135,7 +135,7 @@ const FORMS: readonly (readonly [string, () => void, (locale: Locale) => string]
     (l) => m.account_profile_submit({}, { locale: l }),
   ],
   [
-    '语言与时区',
+    '语言时区表单',
     () => void render(<PreferencesSection user={user} locales={['en', 'es', 'zh-Hant']} />),
     (l) => m.account_preferences_submit({}, { locale: l }),
   ],
@@ -145,7 +145,7 @@ const FORMS: readonly (readonly [string, () => void, (locale: Locale) => string]
     (l) => m.account_verification_send({}, { locale: l }),
   ],
   [
-    '密码',
+    '改密码表单',
     () => {
       const { container } = render(<PasswordSection user={user} hasPassword />)
       for (const input of container.querySelectorAll('input'))
@@ -232,7 +232,7 @@ describe.each(LANGUAGES)('%s 页面语言 %s，另一标签页换成 %s', (_site
       },
     },
     {
-      action: '领取注册积分',
+      action: '领取赠送积分',
       fn: signup.claimSignupBonus,
       path: '/account',
       show: async () => {
