@@ -9,7 +9,8 @@ import type { Locale } from '../../paraglide/runtime.js'
 import { createChatContextLink } from '../ai/chat-context.functions.ts'
 import { trackEvent, trackProductEvent } from '../analytics/track.ts'
 import { checkoutCustomer } from '../billing/customer.functions.ts'
-import { resetViewer } from '../workspace/viewer-store.ts'
+import { getViewerSpaces } from '../workspace/viewer.functions.ts'
+import { loadViewer, resetViewer } from '../workspace/viewer-store.ts'
 import {
   createReadingUnlock,
   getReading,
@@ -18,7 +19,7 @@ import {
   type ReadingOffer,
 } from './readings.functions.ts'
 import { ReadingUnlock } from './unlock-card.tsx'
-import { checkReadingOffer } from './unlock-check.functions.ts'
+import { checkGuestUnlock, checkReadingOffer } from './unlock-check.functions.ts'
 
 // 付款回跳后等待 webhook 入账（PayPal capture 回调可能晚到数分钟）：
 // 前 30 秒每 2 秒、之后每 5 秒轮询余额，约 5 分钟后改为「付款已收到，点此生成」。
@@ -35,8 +36,10 @@ vi.mock('./readings.functions.ts', () => ({
   openReadingUnlock: vi.fn(),
 }))
 vi.mock('./unlock-check.functions.ts', () => ({
+  checkGuestUnlock: vi.fn(),
   checkReadingOffer: vi.fn(),
 }))
+vi.mock('../workspace/viewer.functions.ts', () => ({ getViewerSpaces: vi.fn() }))
 vi.mock('../billing/customer.functions.ts', () => ({ checkoutCustomer: vi.fn() }))
 vi.mock('../ai/chat-context.functions.ts', () => ({ createChatContextLink: vi.fn() }))
 vi.mock('../analytics/track.ts', () => ({ trackEvent: vi.fn(), trackProductEvent: vi.fn() }))
@@ -78,6 +81,8 @@ beforeEach(() => {
   locale = 'en'
   vi.mocked(getReadingOffer).mockImplementation(async () => offer(balance))
   vi.mocked(checkReadingOffer).mockImplementation(async (args) => getReadingOffer(args as never))
+  vi.mocked(checkGuestUnlock).mockReset().mockResolvedValue({ status: 'guest' })
+  vi.mocked(getViewerSpaces).mockReset()
   vi.mocked(createChatContextLink).mockReset()
   resetViewer()
   vi.mocked(openReadingUnlock).mockResolvedValue({ kind: KIND } as never)
@@ -806,8 +811,10 @@ describe('旧页面换号、登录失效、封禁与访客中途登老号防护'
     window.sessionStorage.clear()
     vi.mocked(createReadingUnlock).mockReset()
     vi.mocked(checkoutCustomer).mockReset()
+    vi.mocked(getReadingOffer).mockClear()
     vi.mocked(checkReadingOffer).mockReset()
     vi.mocked(checkReadingOffer).mockImplementation(async () => offer(balance))
+    vi.mocked(checkGuestUnlock).mockReset().mockResolvedValue({ status: 'guest' })
   })
 
   it('已登录页点解锁走 checkReadingOffer，409 换号留页提示且不调 /api/readings', async () => {
@@ -897,52 +904,120 @@ describe('旧页面换号、登录失效、封禁与访客中途登老号防护'
     ).toBe(m.account_errors_account_switched({}, { locale: 'zh-Hans' }))
   })
 
-  it('结账回跳期间换号：核对 pending.userId 不一致即中止，不自动扣新号积分', async () => {
+  it('结账回跳期间换号/过期/封禁：首查与挂载全部走 checkReadingOffer，绝不走公开 getReadingOffer，三态提示准确并清续跑', async () => {
+    for (const [err, expected] of [
+      [new Error(ACCOUNT_SWITCHED), m.account_errors_account_switched({}, { locale: 'en' })],
+      [redirect({ href: '/login' }), m.account_errors_session_required({}, { locale: 'en' })],
+      [
+        redirect({ href: '/login?error=USER_BANNED' }),
+        m.account_errors_user_banned({}, { locale: 'en' }),
+      ],
+    ] as const) {
+      act(() => root.unmount())
+      root = createRoot(container)
+      locale = 'en'
+      vi.mocked(getReadingOffer).mockClear()
+      vi.mocked(checkReadingOffer).mockReset().mockRejectedValueOnce(err)
+      window.history.replaceState(null, '', '/life-path-number?unlock=tok-ret&checkout=success')
+      window.sessionStorage.setItem(
+        'xuanxue.readings.pending-unlock',
+        JSON.stringify({ token: 'tok-ret', kind: KIND, input: INPUT, userId: 'user-a' }),
+      )
+      await mount()
+      await advance(0)
+      expect(getReadingOffer).not.toHaveBeenCalled()
+      expect(checkReadingOffer).toHaveBeenCalledWith({
+        data: { kind: KIND, locale: 'en', accountUserId: 'user-a' },
+      })
+      expect(window.sessionStorage.getItem('xuanxue.readings.pending-unlock')).toBeNull()
+      expect(generated()).toBe(0)
+      expect(
+        container.querySelector('[data-testid="reading-unlock"] [role="alert"]')?.textContent,
+      ).toBe(expected)
+    }
+  })
+
+  it('结账回跳轮询中途换号/封禁：每次轮询均走 checkReadingOffer 且绝不调公开 getReadingOffer，遇 409 立刻中止轮询', async () => {
     locale = 'en'
-    window.history.replaceState(null, '', '/life-path-number?unlock=tok-ret&checkout=success')
+    balance = 0
+    vi.mocked(getReadingOffer).mockClear()
+    vi.mocked(checkReadingOffer)
+      .mockReset()
+      .mockResolvedValueOnce(offer(0))
+      .mockRejectedValueOnce(new Error(ACCOUNT_SWITCHED))
+    window.history.replaceState(null, '', '/life-path-number?unlock=tok-poll&checkout=success')
     window.sessionStorage.setItem(
       'xuanxue.readings.pending-unlock',
-      JSON.stringify({ token: 'tok-ret', kind: KIND, input: INPUT, userId: 'user-a' }),
+      JSON.stringify({ token: 'tok-poll', kind: KIND, input: INPUT, userId: 'user-a' }),
     )
-    vi.mocked(getReadingOffer).mockImplementation(async () => ({
-      ...offer(200),
-      viewer: {
-        userId: 'user-b',
-        slug: 'other',
-        balance: 200,
-        subscribed: false,
-        signupBonusReason: null,
-      },
-    }))
     await mount()
-    await advance(0)
+    await advance(2_000)
+    expect(getReadingOffer).not.toHaveBeenCalled()
+    expect(checkReadingOffer).toHaveBeenCalledTimes(2)
     expect(generated()).toBe(0)
     expect(
       container.querySelector('[data-testid="reading-unlock"] [role="alert"]')?.textContent,
     ).toBe(m.account_errors_account_switched({}, { locale: 'en' }))
   })
 
-  it('未登录访客页中途在另一标签页登老号，回旧页点解锁拦截不扣费并提示刷新', async () => {
+  it('未登录访客页中途登老号或被封禁：点击走 checkGuestUnlock（不调公开 getReadingOffer），拦截并留页提示', async () => {
     locale = 'en'
-    vi.mocked(getReadingOffer)
-      .mockResolvedValueOnce({ ...offer(0), viewer: null })
-      .mockResolvedValueOnce({
-        ...offer(500),
-        viewer: {
-          userId: 'user-b',
-          slug: 'other',
-          balance: 500,
-          subscribed: false,
-          signupBonusReason: null,
-        },
-      })
+    vi.mocked(getReadingOffer).mockResolvedValueOnce({ ...offer(0), viewer: null })
+    vi.mocked(checkGuestUnlock).mockResolvedValueOnce({ status: 'account_switched' })
     await mount()
+    expect(getReadingOffer).toHaveBeenCalledTimes(1)
     await act(async () => button().click())
+    expect(checkGuestUnlock).toHaveBeenCalledTimes(1)
+    expect(getReadingOffer).toHaveBeenCalledTimes(1)
     expect(generated()).toBe(0)
     expect(createReadingUnlock).not.toHaveBeenCalled()
     expect(
       container.querySelector('[data-testid="reading-unlock"] [role="alert"]')?.textContent,
     ).toBe(m.account_errors_account_switched({}, { locale: 'en' }))
+
+    vi.mocked(checkGuestUnlock).mockResolvedValueOnce({ status: 'banned' })
+    await act(async () => button().click())
+    expect(
+      container.querySelector('[data-testid="reading-unlock"] [role="alert"]')?.textContent,
+    ).toBe(m.account_errors_user_banned({}, { locale: 'en' }))
+  })
+
+  it('页头已确认访客、卡片延迟挂载后报价返回账号 B：绝不锁存 B，POST /api/readings 0 次且显示换号提示', async () => {
+    locale = 'en'
+    vi.mocked(getViewerSpaces).mockResolvedValueOnce({ signedIn: false, name: '', spaces: [] })
+    await loadViewer()
+    vi.mocked(getReadingOffer).mockResolvedValueOnce({
+      ...offer(500),
+      viewer: {
+        userId: 'user-b',
+        slug: 'other',
+        balance: 500,
+        subscribed: false,
+        signupBonusReason: null,
+      },
+    })
+    vi.mocked(checkGuestUnlock).mockResolvedValueOnce({ status: 'account_switched' })
+    await mount()
+    expect(getReadingOffer).toHaveBeenCalledWith({
+      data: { kind: KIND, locale: 'en', guest: true },
+    })
+    await act(async () => button().click())
+    expect(generated()).toBe(0)
+    expect(checkReadingOffer).not.toHaveBeenCalled()
+    expect(
+      container.querySelector('[data-testid="reading-unlock"] [role="alert"]')?.textContent,
+    ).toBe(m.account_errors_account_switched({}, { locale: 'en' }))
+
+    vi.mocked(createChatContextLink).mockResolvedValueOnce({ status: 'account_switched' })
+    await act(async () =>
+      (container.querySelector('[data-testid="ask-ai-button"]') as HTMLButtonElement).click(),
+    )
+    expect(createChatContextLink).toHaveBeenCalledWith({
+      data: expect.objectContaining({ expectedGuest: true }),
+    })
+    expect(vi.mocked(createChatContextLink).mock.calls.at(-1)?.[0]?.data).not.toHaveProperty(
+      'accountUserId',
+    )
   })
 
   it('AskAiEntry 透传锁存的 accountUserId，遇换号/过期/封禁原地告警不跳登录', async () => {

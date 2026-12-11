@@ -118,8 +118,12 @@ const { checkoutCustomer, manageCustomerSubscription, confirmCustomerCheckout } 
   '../features/billing/customer.functions.ts'
 )
 const { requestCustomerRefund } = await import('../features/billing/refund.functions.ts')
-const { deleteReading } = await import('../features/readings/readings.functions.ts')
-const { checkReadingOffer } = await import('../features/readings/unlock-check.functions.ts')
+const { deleteReading, getReadingOffer } = await import(
+  '../features/readings/readings.functions.ts'
+)
+const { checkGuestUnlock, checkReadingOffer } = await import(
+  '../features/readings/unlock-check.functions.ts'
+)
 const { createConversation, renameConversation, setConversationArchived } = await import(
   '../features/ai/conversations.functions.ts'
 )
@@ -304,6 +308,44 @@ describe('13 个空间写 Server Function 与 checkReadingOffer 均接 withAccou
     )
     expect(mocks.checkDaily).not.toHaveBeenCalled()
   })
+
+  it('checkGuestUnlock 在查余额与领每日积分之前核对访客会话：未登录返回 guest、已登录设 409、封禁设 403', async () => {
+    const { handler } = rec(checkGuestUnlock)
+
+    mocks.readSession.mockRejectedValueOnce(
+      new AppError('SESSION_REQUIRED', 'session required', { status: 401 }),
+    )
+    expect(await handler?.({ data: undefined, context: {} })).toEqual({ status: 'guest' })
+    expect(mocks.setStatus).not.toHaveBeenCalled()
+
+    mocks.readSession.mockResolvedValueOnce({ user: { id: 'user-b' } })
+    expect(await handler?.({ data: undefined, context: {} })).toEqual({
+      status: 'account_switched',
+    })
+    expect(mocks.setStatus).toHaveBeenCalledWith(409)
+
+    mocks.setStatus.mockReset()
+    mocks.readSession.mockRejectedValueOnce(
+      new AppError('USER_BANNED', 'account suspended', { status: 403 }),
+    )
+    expect(await handler?.({ data: undefined, context: {} })).toEqual({ status: 'banned' })
+    expect(mocks.setStatus).toHaveBeenCalledWith(403)
+    expect(mocks.loadOffer).not.toHaveBeenCalled()
+    expect(mocks.checkDaily).not.toHaveBeenCalled()
+  })
+
+  it('getReadingOffer 带 guest: true 时以 session: null 读取公开报价，不触碰会话与每日积分', async () => {
+    mocks.loadOffer.mockResolvedValueOnce({ available: true, viewer: null })
+    await rec(getReadingOffer).handler?.({
+      data: { kind: 'numerology-full', locale: 'en', guest: true },
+      context: {},
+    })
+    expect(mocks.loadOffer).toHaveBeenCalledWith(
+      { kind: 'numerology-full', locale: 'en', guest: true },
+      { session: null },
+    )
+    expect(mocks.checkDaily).not.toHaveBeenCalled()
+  })
 })
 
 describe('createChatContextLink 换号、过期、封禁与真访客分流', () => {
@@ -360,5 +402,14 @@ describe('createChatContextLink 换号、过期、封禁与真访客分流', () 
     const banned = await rec(createChatContextLink).handler?.({ data: baseData, context: {} })
     expect(banned).toEqual({ status: 'banned' })
     expect(mocks.setStatus).toHaveBeenCalledWith(403)
+
+    mocks.setStatus.mockReset()
+    mocks.readSession.mockResolvedValueOnce({ user: { id: 'user-b' } })
+    const guestSwitched = await rec(createChatContextLink).handler?.({
+      data: { ...baseData, expectedGuest: true },
+      context: {},
+    })
+    expect(guestSwitched).toEqual({ status: 'account_switched' })
+    expect(mocks.setStatus).toHaveBeenCalledWith(409)
   })
 })

@@ -162,7 +162,7 @@ export async function loadReadingOffer(
     readonly locale: string
     readonly bonusReason?: boolean | undefined
   },
-  options: { readonly session: FreshSession | 'optional'; readonly adminPreview?: boolean },
+  options: { readonly session: FreshSession | 'optional' | null; readonly adminPreview?: boolean },
 ): Promise<ReadingOffer> {
   if (!templateConfig.billing.enabled || !templateConfig.ai.text.enabled) return UNAVAILABLE_OFFER
   const definition = readingDefinition(input.kind, input.locale)
@@ -178,9 +178,11 @@ export async function loadReadingOffer(
   if (!status.available) return { ...UNAVAILABLE_OFFER, comingSoon: true, chatAvailable }
   const [{ packs, plans }, viewer] = await Promise.all([
     readingPurchases(input.locale),
-    options.session === 'optional'
-      ? optionalViewer(status.config.credits, input.bonusReason === true)
-      : viewerFromSession(options.session, status.config.credits, input.bonusReason === true),
+    options.session === null
+      ? Promise.resolve(null)
+      : options.session === 'optional'
+        ? optionalViewer(status.config.credits, input.bonusReason === true)
+        : viewerFromSession(options.session, status.config.credits, input.bonusReason === true),
   ])
   return {
     available: true,

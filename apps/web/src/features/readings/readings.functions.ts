@@ -89,11 +89,13 @@ export const getReadingOffer = createServerFn({ method: 'GET' })
       locale: z.string().min(2).max(35),
       // 解锁登录回跳：一并读取注册赠送没到账的原因（见 viewer.signupBonusReason）
       bonusReason: z.boolean().optional(),
+      // 页面初始已确认为访客（如年度页延迟挂载）：只取公开目录与价格，不读会话、不领每日积分、不查余额
+      guest: z.boolean().optional(),
     }),
   )
   .handler(async ({ data }): Promise<ReadingOffer> => {
     try {
-      return await loadReadingOffer(data, { session: 'optional' })
+      return await loadReadingOffer(data, { session: data.guest ? null : 'optional' })
     } catch (error) {
       log.warn('readings.offer_failed', { kind: data.kind, error })
       return UNAVAILABLE_OFFER

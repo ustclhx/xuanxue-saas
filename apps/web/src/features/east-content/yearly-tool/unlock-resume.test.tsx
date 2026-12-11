@@ -10,7 +10,10 @@ import {
   openReadingUnlock,
   type ReadingOffer,
 } from '../../readings/readings.functions.ts'
+import { checkGuestUnlock, checkReadingOffer } from '../../readings/unlock-check.functions.ts'
 import { SiteContext } from '../../site/context.tsx'
+import { getViewerSpaces } from '../../workspace/viewer.functions.ts'
+import { resetViewer } from '../../workspace/viewer-store.ts'
 import { COPY } from './copy/zh-Hant.ts'
 import { pickKeyMonth } from './key-month.ts'
 import { YearlyToolPage } from './page.tsx'
@@ -29,8 +32,10 @@ vi.mock('../../readings/readings.functions.ts', () => ({
   openReadingUnlock: vi.fn(),
 }))
 vi.mock('../../readings/unlock-check.functions.ts', () => ({
+  checkGuestUnlock: vi.fn(),
   checkReadingOffer: vi.fn(),
 }))
+vi.mock('../../workspace/viewer.functions.ts', () => ({ getViewerSpaces: vi.fn() }))
 vi.mock('../../readings/annual-unlock.functions.ts', () => ({ getAnnualUnlockKind: vi.fn() }))
 vi.mock('../../billing/customer.functions.ts', () => ({ checkoutCustomer: vi.fn() }))
 vi.mock('../../analytics/track.ts', () => ({ trackEvent: vi.fn(), trackProductEvent: vi.fn() }))
@@ -56,7 +61,14 @@ vi.mock('../../tools/bazi/use-birth-tool.ts', async (original) => {
   return {
     ...actual,
     useBirthTool: ({ locale }: { locale: string }) => {
-      const values = { ...defaultBirthValues(locale), year: '1990', month: '5', day: '15' }
+      const values = {
+        ...defaultBirthValues(locale),
+        year: '1990',
+        month: '5',
+        day: '15',
+        time: '10:30',
+        gender: 'male' as const,
+      }
       const chart = computeChart(birth, { referenceYear: 2026 })
       return {
         values,
@@ -115,10 +127,18 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('fetch', fetchMock)
   fetchMock.mockReset().mockResolvedValue({ ok: false, status: 500, body: null })
+  resetViewer()
+  vi.mocked(getViewerSpaces)
+    .mockReset()
+    .mockResolvedValue({ signedIn: false, name: '', spaces: [] })
+  vi.mocked(checkGuestUnlock).mockReset().mockResolvedValue({ status: 'guest' })
   vi.mocked(getReadingOffer).mockReset()
   vi.mocked(getReadingOffer).mockImplementation(async ({ data }: { data: { kind: string } }) =>
     offer(data.kind, 0),
   )
+  vi.mocked(checkReadingOffer)
+    .mockReset()
+    .mockImplementation(async ({ data }: { data: { kind: string } }) => offer(data.kind, 0))
   vi.mocked(openReadingUnlock)
     .mockReset()
     .mockResolvedValue({ kind: 'annual-east' } as never)
@@ -193,5 +213,46 @@ describe('流年页回跳：解锁卡类型固定为令牌类型', () => {
     await advance(0)
     expect(getAnnualUnlockKind).toHaveBeenCalledTimes(1)
     expect(offerKinds()).toEqual(new Set(['bazi-full']))
+  })
+
+  it('访客打开流年页，年度判定期间在另一标签页登录 B 后卡片延迟挂载：绝不锁存 B 或发 /api/readings', async () => {
+    window.history.replaceState(null, '', '/')
+    window.sessionStorage.clear()
+    let resolveKind: (value: { kind: 'annual-east' }) => void = () => {}
+    vi.mocked(getAnnualUnlockKind).mockReturnValue(
+      new Promise((resolve) => {
+        resolveKind = resolve
+      }),
+    )
+    vi.mocked(getViewerSpaces).mockResolvedValueOnce({ signedIn: false, name: '', spaces: [] })
+    vi.mocked(getReadingOffer).mockImplementation(async ({ data }: { data: { kind: string } }) => ({
+      ...offer(data.kind, 500),
+      viewer: {
+        userId: 'user-b',
+        slug: 'other',
+        balance: 500,
+        subscribed: false,
+        signupBonusReason: null,
+      },
+    }))
+    vi.mocked(checkGuestUnlock).mockResolvedValueOnce({ status: 'account_switched' })
+
+    await mount()
+    await advance(0)
+    // 年度判定未完成前卡片尚未挂载，此时页头 viewer-store 已确认访客
+    expect(button()).toBeNull()
+
+    // 年度判定完成后卡片延迟挂载，即使报价返回 B，仍按已锁存的访客身份拦下
+    await act(async () => {
+      resolveKind({ kind: 'annual-east' })
+    })
+    await advance(0)
+    expect(button()).not.toBeNull()
+    await act(async () => button()?.click())
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(checkReadingOffer).not.toHaveBeenCalled()
+    expect(
+      container.querySelector('[data-testid="reading-unlock"] [role="alert"]')?.textContent,
+    ).toBe(m.account_errors_account_switched({}, { locale: 'zh-Hant' }))
   })
 })

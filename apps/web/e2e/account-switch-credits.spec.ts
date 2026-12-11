@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs'
 import { expect as baseExpect, type Page, test } from '@playwright/test'
 import { grant } from '@xuanxue/credits'
 import { newId } from '@xuanxue/shared'
+import { signUnlockToken } from '../src/features/readings/unlock.ts'
 import { encodeShareInput } from '../src/features/tools/share.ts'
 import { actionDb, actor, serializer } from './billing-actions-helper.ts'
 import { removeModel, seedChatModel } from './chat-fixtures.ts'
@@ -17,15 +19,25 @@ import { DUMMY_TURNSTILE_TOKEN, stubTurnstile } from './turnstile.ts'
 
 // 事项 255 端到端验收：
 // 1. 公开工具结果页（西方站 es + 东方站 ko）：已登录旧页遇封禁/过期/换号点「解锁详批」与「用这个结果问 AI」均留页按初始语言提示、
-//    不跳登录页、出生信息不泄露、新号积分/每日积分/报告/对话 0 变化；访客页中途在另一标签页登老号后点解锁拦截提示刷新；
+//    不跳登录页、出生信息不泄露、新号积分/每日积分/报告/对话 0 变化；访客页中途在另一标签页登已验证老号 B 后点解锁/问 AI 及
+//    支付回跳中途换号均由服务端 409 拦截，且 B 每日积分记录为 0、余额不变；
 // 2. 应用区（东方站 zh-Hans）：换号且另一标签页改语言 Cookie 后，报告列表删报告（409 与 500）、对话列表新建/改名/归档、
-//    对话页发消息与菜单新建/归档、账单页购包均按初始语言提示，原草稿/报告保留，按钮不卡死，新号零扣分零写入。
+//    对话页发消息均按初始语言提示，原草稿/报告保留，按钮不卡死，新号零扣分零写入。
 
 const expect = baseExpect.configure({ timeout: 30_000 })
 
 const MODEL_KEY = `e2e-switch-credits-${newId()}`
 const PACK_PLAN = newId()
 const PACK_PRICE = newId()
+
+function authSecret(): string {
+  const fromEnv = process.env.BETTER_AUTH_SECRET?.trim()
+  if (fromEnv) return fromEnv
+  const vars = readFileSync(new URL('../.dev.vars', import.meta.url), 'utf8')
+  const secret = vars.match(/^BETTER_AUTH_SECRET=(.+)$/m)?.[1]?.trim()
+  if (!secret) throw new Error('apps/web/.dev.vars 缺少 BETTER_AUTH_SECRET')
+  return secret
+}
 
 function serverFnId(url: string): string {
   const segment = new URL(url).pathname.split('/').at(-1) ?? ''
@@ -153,7 +165,7 @@ for (const item of TOOL_CASES)
       const otherEmail = await signUp(page, `other-${item.site}`)
       const otherActor = await grantCredits(otherEmail, 500)
       const ownerEmail = await signUp(page, `owner-${item.site}`)
-      await grantCredits(ownerEmail, 500)
+      const ownerActor = await grantCredits(ownerEmail, 500)
 
       const endSessions = () =>
         sql`delete from session where user_id in
@@ -244,7 +256,8 @@ for (const item of TOOL_CASES)
       expect(loginRedirects).toEqual([])
       expect(fragmentLeaks).toEqual([])
 
-      // 4) 访客打开旧页，另一标签页登老号 B，回旧页点解锁 → 拦截不扣费提示刷新（在 localhost 西方站验证，避免 route.fetch 经系统代理访问 *.localhost）
+      // 4) 访客打开旧页，另一标签页登已验证老号 B，回旧页点解锁/问 AI 及支付回跳中途换号 →
+      //    均拦截提示刷新，且 B 每日积分领取记录为 0、余额不变（在 localhost 西方站验证，避免 route.fetch 经系统代理访问 *.localhost）
       if (item.site === 'west') {
         const visitorCtx = await browser.newContext({ baseURL: origin.origin, locale: 'en-US' })
         try {
@@ -293,24 +306,87 @@ for (const item of TOOL_CASES)
           await tab.waitForURL((target) => target.pathname === item.path, { timeout: 60_000 })
           await tab.close()
 
+          // 将 B 标为已验证邮箱：若点击旧访客页或支付回跳走公开报价，服务端会替 B 领取 5 每日积分并令余额变 505
+          await sql`update "user" set email_verified = true where email = ${otherEmail}`
+
+          const guestConflict = visitor.waitForResponse(
+            (res) => res.status() === 409 && serverFnId(res.url()).includes('checkGuestUnlock'),
+          )
           await visitor.getByTestId('reading-unlock-button').click()
+          await guestConflict
           await expect(visitor.getByTestId('reading-unlock').getByRole('alert')).toHaveText(
             text('account_errors_account_switched'),
           )
           await expect(visitor).toHaveURL(url)
+
+          const guestAskConflict = visitor.waitForResponse(
+            (res) =>
+              res.status() === 409 && serverFnId(res.url()).includes('createChatContextLink'),
+          )
+          await visitor.getByTestId('ask-ai-button').click()
+          await guestAskConflict
+          await expect(visitor.getByTestId('ask-ai-entry').getByRole('alert')).toHaveText(
+            text('account_errors_account_switched'),
+          )
+
+          // 5) 支付回跳中途换号（发起账号 A，回到工具页时 Cookie 已是已验证账号 B）：
+          //    首查与挂载全部走 checkReadingOffer，409 留页提示、保结果、清续跑，绝不替 B 领每日积分
+          const returnToken = await signUnlockToken(authSecret(), {
+            kind: item.kind,
+            share: item.share,
+            returnTo: item.path,
+          })
+          await visitor.evaluate(
+            ({ token, kind, input, userId }) => {
+              window.sessionStorage.setItem(
+                'xuanxue.readings.pending-unlock',
+                JSON.stringify({ token, kind, input, userId }),
+              )
+            },
+            {
+              token: returnToken,
+              kind: item.kind,
+              input: { year: 1987, month: 11, day: 29 },
+              userId: ownerActor.userId,
+            },
+          )
+          const returnConflict = visitor.waitForResponse(
+            (res) => res.status() === 409 && serverFnId(res.url()).includes('checkReadingOffer'),
+          )
+          await visitor.goto(
+            `${origin.origin}${item.path}?unlock=${encodeURIComponent(returnToken)}&checkout=success`,
+          )
+          await returnConflict
+          await expect(visitor.getByTestId('reading-unlock').getByRole('alert')).toHaveText(
+            text('account_errors_account_switched'),
+          )
+          await expect(visitor.locator(item.result)).toBeVisible()
+          expect(
+            await visitor.evaluate(() =>
+              window.sessionStorage.getItem('xuanxue.readings.pending-unlock'),
+            ),
+          ).toBeNull()
           await visitor.unrouteAll({ behavior: 'ignoreErrors' })
         } finally {
           await visitorCtx.close()
         }
       }
 
-      // 核对新账号 B 数据库零扣分、零报告、零对话
-      const [check] = await sql<{ credits: number; readings: number; conversations: number }[]>`
+      // 核对新账号 B 数据库零扣分、零每日积分领取、零报告、零对话
+      const [check] = await sql<
+        {
+          credits: number
+          dailyGrants: number
+          readings: number
+          conversations: number
+        }[]
+      >`
         select
           coalesce((select sum(remaining)::int from credit_grant where workspace_id = ${otherActor.workspaceId}), 0) as credits,
+          (select count(*)::int from credit_grant where workspace_id = ${otherActor.workspaceId} and source = 'daily') as "dailyGrants",
           (select count(*)::int from reading where workspace_id = ${otherActor.workspaceId}) as readings,
           (select count(*)::int from ai_conversation where workspace_id = ${otherActor.workspaceId}) as conversations`
-      expect(check).toEqual({ credits: 500, readings: 0, conversations: 0 })
+      expect(check).toEqual({ credits: 500, dailyGrants: 0, readings: 0, conversations: 0 })
     } finally {
       await page.unrouteAll({ behavior: 'ignoreErrors' })
       await sql.end()
@@ -400,12 +476,20 @@ test('应用区旧页换号与切语言：删报告、对话列表与对话页�
       await expect(readingDeleteBtn()).toBeEnabled()
       await readingsPage.unrouteAll({ behavior: 'ignoreErrors' })
 
-      // 2) 对话列表新建与归档：均 409 换号提示 zh-Hans 且按钮恢复可点
+      // 2) 对话列表新建、改名与归档：均 409 换号提示 zh-Hans 且按钮恢复可点
       const listNewConflict = chatsPage.waitForResponse((res) => res.status() === 409)
       await chatsPage.getByRole('button', { name: text('ai_chat_new_chat') }).click()
       await listNewConflict
       await expect(chatsPage.getByRole('alert')).toHaveText(text('account_errors_account_switched'))
       await expect(chatsPage.locator('main button').first()).toBeEnabled()
+
+      await chatsPage.locator('main li button').first().click()
+      await chatsPage.locator(`#title-${conversationId}`).fill('换号改名')
+      const listRenameConflict = chatsPage.waitForResponse((res) => res.status() === 409)
+      await chatsPage.locator('main li form button[type="submit"]').click()
+      await listRenameConflict
+      await expect(chatsPage.getByRole('alert')).toHaveText(text('account_errors_account_switched'))
+      await chatsPage.locator('main li form button[type="button"]').click()
 
       const archiveBtn = chatsPage.locator('main li button').last()
       const listArchiveConflict = chatsPage.waitForResponse((res) => res.status() === 409)

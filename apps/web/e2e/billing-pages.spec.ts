@@ -89,7 +89,17 @@ test('PayPal return captures once automatically and routes each result', async (
   test.setTimeout(90_000)
   await simulateClientIp(page)
   await stubTurnstile(page)
-  await register(page, `billing-return-${randomUUID()}@example.com`)
+  const email = `billing-return-${randomUUID()}@example.com`
+  await register(page, email)
+  const sql = fixtureDb()
+  let accountUserId: string
+  try {
+    const [account] = await sql<{ id: string }[]>`select id from "user" where email = ${email}`
+    if (!account) throw new Error('Missing registered billing-return account')
+    accountUserId = account.id
+  } finally {
+    await sql.end()
+  }
   const workspacePath = new URL(page.url()).pathname.replace(/\/$/, '')
   // 本地没有 PayPal 凭据：按与 A 组约定的契约模拟 confirmCustomerCheckout 的返回（design D2）
   const captures: Record<string, unknown>[] = []
@@ -152,11 +162,22 @@ test('PayPal return captures once automatically and routes each result', async (
     await expect(notice).toContainText('결제를 확인하지 못했습니다')
     await expect(confirmButton).toHaveCount(0)
     expect(captures).toEqual([
-      { slug: expect.any(String), provider: 'paypal', providerRef: 'ORDER-TOKEN' },
+      {
+        slug: expect.any(String),
+        accountUserId,
+        provider: 'paypal',
+        providerRef: 'ORDER-TOKEN',
+      },
     ])
     await page.getByRole('button', { name: '다시 시도', exact: true }).click()
     await expect(page).toHaveURL(/\/ko\/pricing\?checkout=success$/)
     expect(captures).toHaveLength(2)
+    expect(captures[1]).toEqual({
+      slug: expect.any(String),
+      accountUserId,
+      provider: 'paypal',
+      providerRef: 'ORDER-TOKEN',
+    })
   })
 
   await test.step('success without returnTo goes to billing', async () => {

@@ -116,6 +116,7 @@ async function offlinePayPal(page: Page, email: string, purchases: string[]) {
     const request = route.request()
     const offerFn = isOfferFn(request.url())
     if (request.method() === 'POST' && !offerFn) {
+      if (!request.postData()) return route.continue()
       const data = requestData(route)
       if (data.providerRef && String(data.providerRef).startsWith('e2e-reading:')) {
         const owner = await actor(email)
@@ -244,6 +245,7 @@ async function offlineSubscription(page: Page, email: string, subscribed: string
     const request = route.request()
     const offerFn = isOfferFn(request.url())
     if (request.method() === 'POST' && !offerFn) {
+      if (!request.postData()) return route.continue()
       const data = requestData(route)
       if (data.planPriceId !== PLAN_PRICE) return route.continue()
       subscribed.push(String(data.provider))

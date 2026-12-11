@@ -24,7 +24,7 @@ export const getViewerSpaces = createServerFn({ method: 'GET' }).handler(async (
     const spaces = (await userWorkspaces(runtime.db, user.id))
       .filter((space) => templateConfig.tenancy.multiTenant || space.isPersonal)
       .sort((a, b) => Number(b.isPersonal) - Number(a.isPersonal))
-    return { signedIn: true as const, name: user.name, spaces }
+    return { signedIn: true as const, userId: user.id, name: user.name, spaces }
   } catch (error) {
     if (error instanceof AppError && [401, 403].includes(error.status))
       return { signedIn: false as const, name: '', spaces: [] }

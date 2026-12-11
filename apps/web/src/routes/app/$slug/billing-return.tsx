@@ -109,6 +109,10 @@ function BillingReturnPage() {
 function BillingReturn() {
   const search = Route.useSearch()
   const { slug } = Route.useParams()
+  // 直接从父路由 /app/$slug 已加载的上下文取页面账号（早于父布局 useEffect 中的 usePageAccount），
+  // 确保首次自动 confirmCustomerCheckout 与重试都携带 accountUserId
+  const routeContext = Route.useRouteContext()
+  const routeAccountUserId = routeContext?.workspacePage?.user.id ?? null
   const providerRef = search.providerRef ?? search.token
   const canConfirm = needsConfirm(search)
   const returnTo = safeReturnPath(search.returnTo, templateConfig.i18n.locales)
@@ -130,7 +134,7 @@ function BillingReturn() {
     try {
       // 请求挂起期间不让脚本分块失效触发的自动刷新打断（即使已点「返回账单」离开本页）
       const provider = search.provider
-      const accountUserId = pageAccountId()
+      const accountUserId = routeAccountUserId ?? pageAccountId()
       const result = await holdReloadDuring(() =>
         confirmCustomerCheckout({
           data: {
@@ -159,7 +163,7 @@ function BillingReturn() {
       setSessionEnd(sessionEndMessage(error, locale))
       setPhase('error')
     }
-  }, [canConfirm, search.provider, providerRef, slug, returnTo, locale])
+  }, [canConfirm, search.provider, providerRef, slug, returnTo, locale, routeAccountUserId])
 
   // 挂载后自动 capture（design D1：GET 不应产生扣款副作用，所以放在客户端）；
   // ref 防止 StrictMode 双调用或重渲染重复提交。重试沿用服务端同一幂等键，不会重复扣款。

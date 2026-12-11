@@ -94,12 +94,68 @@ function unwrap(node: Node): Node {
   return current
 }
 
-/** 调用的名字：`save()`、`store.save()`、`this.#save()`、`(save as T)()` 都是 save */
+/** 从字符串字面量或无插值模板字面量提取静态字符串 */
+function staticString(node: Node | undefined): string | undefined {
+  if (!node) return undefined
+  const target = unwrap(node)
+  if (target.type === 'Literal' && typeof target.value === 'string') return target.value
+  if (
+    target.type === 'TemplateLiteral' &&
+    Array.isArray(target.expressions) &&
+    target.expressions.length === 0 &&
+    Array.isArray(target.quasis) &&
+    target.quasis.length === 1
+  ) {
+    const quasi = target.quasis[0] as { value?: { cooked?: string | null; raw?: string } }
+    return quasi?.value?.cooked ?? quasi?.value?.raw
+  }
+  return undefined
+}
+
+/** 成员访问的静态属性名：支持 `obj.foo`、`obj.#foo`、`obj['foo']`、`` obj[`foo`] `` */
+function memberPropertyName(member: Node): string | undefined {
+  if (member.type !== 'MemberExpression') return undefined
+  const prop = member.property as Node | undefined
+  if (!prop) return undefined
+  if (!member.computed)
+    return prop.type === 'Identifier' || prop.type === 'PrivateIdentifier'
+      ? String(prop.name)
+      : undefined
+  return staticString(prop)
+}
+
+/** 是否为 `Promise.<method>(...)` 调用（兼容点号与字符串字面量下标） */
+function isPromiseMethod(node: Node, methods: readonly string[]): boolean {
+  if (node.type !== 'CallExpression') return false
+  const callee = unwrap(node.callee as Node)
+  if (callee.type !== 'MemberExpression') return false
+  const obj = unwrap(callee.object as Node)
+  const prop = memberPropertyName(callee)
+  return (
+    obj.type === 'Identifier' &&
+    obj.name === 'Promise' &&
+    prop !== undefined &&
+    methods.includes(prop)
+  )
+}
+
+/** `.then(onFulfilled, onRejected)` 带真实 onRejected 回调时返回该节点（否则 rejection 继续向外传播） */
+function thenRejectionHandler(call: Node): Node | undefined {
+  if (call.type !== 'CallExpression' || calledName(call) !== 'then') return undefined
+  const second = (call.arguments as Node[] | undefined)?.[1]
+  if (!second) return undefined
+  const target = unwrap(second)
+  if (target.type === 'Identifier' && target.name === 'undefined') return undefined
+  if (target.type === 'Literal' && target.value === null) return undefined
+  return target
+}
+
+/** 调用的名字：`save()`、`store.save()`、`store['save']()`、`this.#save()`、`(save as T)()` 都是 save */
 function calledName(node: Node): string | undefined {
   if (node.type !== 'CallExpression') return undefined
   const callee = unwrap(node.callee as Node)
-  const id = callee.type === 'MemberExpression' ? (callee.property as Node) : callee
-  return id.type === 'Identifier' || id.type === 'PrivateIdentifier' ? String(id.name) : undefined
+  if (callee.type === 'MemberExpression') return memberPropertyName(callee)
+  return callee.type === 'Identifier' ? String(callee.name) : undefined
 }
 
 const callsSessionEnd = (node: Node) => {
@@ -126,7 +182,7 @@ function paramName(body: readonly Node[], name: string, index: number): string |
   return found
 }
 
-/** 同一 BlockStatement 中，`varName` 在声明之后是否被 await（含 Promise.all 等）或 `.catch()` */
+/** 同一 BlockStatement 中，`varName` 在声明之后是否被真正传播 rejection 的 await（如 Promise.all，不含 Promise.allSettled）或 `.catch()` / `.then(ok, err)` 处理 */
 function varHandledInBlock(
   block: Node,
   declStatement: Node,
@@ -142,31 +198,39 @@ function varHandledInBlock(
       // 不跨进嵌套函数，只看当前块同步执行的等待/捕获
       if (parents.some(isFunction)) return
       if (node.type === 'Identifier' && node.name === varName) {
-        const parent = parents.at(-1)
-        const grandparent = parents.at(-2)
-        if (
-          parent?.type === 'MemberExpression' &&
-          parent.object === node &&
-          grandparent?.type === 'CallExpression' &&
-          grandparent.callee === parent &&
-          calledName(grandparent) === 'catch'
-        ) {
-          caught = callsSessionEnd(grandparent) ? 'caught-yes' : 'caught-swallowed'
-          return
-        }
-        // `await p` 或 `await Promise.all([p, ...])` / `Promise.race` / `Promise.any` / `Promise.allSettled`
+        // 沿祖先链检查 rejection 是否被 `.catch` / `.then(ok, err)` 接住，或经会传播 rejection 的表达式传给 `await`
         let inner: Node = node
         let voided = false
+        let propagates = true
         for (const anc of [...parents].reverse()) {
-          if (anc.type === 'UnaryExpression' && anc.operator === 'void') voided = true
-          if (anc.type === 'AwaitExpression' && !voided) {
+          if (anc.type === 'UnaryExpression' && anc.operator === 'void') {
+            voided = true
+            propagates = false
+          }
+          if (
+            inner.type === 'MemberExpression' &&
+            anc.type === 'CallExpression' &&
+            anc.callee === inner
+          ) {
+            if (calledName(anc) === 'catch') {
+              caught = callsSessionEnd(anc) ? 'caught-yes' : 'caught-swallowed'
+              return
+            }
+            const onRejected = thenRejectionHandler(anc)
+            if (onRejected) {
+              caught = callsSessionEnd(onRejected) ? 'caught-yes' : 'caught-swallowed'
+              return
+            }
+          }
+          // `Promise.allSettled([p])` / `Promise.any([p])` 吞掉单个元素拒绝，外层 await 不会把拒绝抛给 try/catch
+          if (isPromiseMethod(anc, ['allSettled', 'any'])) propagates = false
+          if (anc.type === 'AwaitExpression' && !voided && propagates) {
             awaited = true
             return
           }
           if (isFunction(anc)) return
           inner = anc
         }
-        void inner
       }
     })
   }
@@ -177,24 +241,42 @@ function varHandledInBlock(
 type Outcome = { handled: 'yes' | 'swallowed' | 'uncaught'; owner?: string; next?: string }
 
 /**
- * 一次调用的错误归谁：包着它的 catch 或 `.catch()` 是否交给 sessionEndMessage；都没有时，`owner` 是所在函数的名字。
+ * 一次调用的错误归谁：包着它的 catch 或 `.catch()` / `.then(ok, err)` 是否交给 sessionEndMessage；都没有时，`owner` 是所在函数的名字。
  * 写成 `act(() => save())` 时由 act 调用那个参数，`next` 为参数名，改查它。
- * TryStatement 必须经过同作用域 `await`（含 `const p = fn(); await p`、`await Promise.all([fn()])`）且未经未 await 的 `void`。
+ * TryStatement 必须经过同作用域且真正传播 rejection 的 `await`（如 `await fn()`、`const p = fn(); await p`、`await Promise.all([fn()])`，
+ * 不含 `Promise.allSettled` / `Promise.any` 与未 await 的 `void`）。
  */
 function resolveCall(body: readonly Node[], node: Node, parents: readonly Node[]): Outcome {
   let inner = node
   let crossed = false
   let awaited = false
   let voided = false
+  let propagates = true
   let assignedVar: string | undefined
   for (const parent of [...parents].reverse()) {
-    if (parent.type === 'UnaryExpression' && parent.operator === 'void' && !awaited) voided = true
-    if (parent.type === 'AwaitExpression' && !voided) awaited = true
+    if (parent.type === 'UnaryExpression' && parent.operator === 'void' && !awaited) {
+      voided = true
+      propagates = false
+    }
+    if (
+      inner.type === 'MemberExpression' &&
+      parent.type === 'CallExpression' &&
+      parent.callee === inner
+    ) {
+      if (calledName(parent) === 'catch')
+        return { handled: callsSessionEnd(parent) ? 'yes' : 'swallowed' }
+      const onRejected = thenRejectionHandler(parent)
+      if (onRejected) return { handled: callsSessionEnd(onRejected) ? 'yes' : 'swallowed' }
+    }
+    // `Promise.allSettled([fn()])` / `Promise.any([fn()])` 吞掉子任务拒绝，外层 await 不会进入 catch
+    if (!awaited && isPromiseMethod(parent, ['allSettled', 'any'])) propagates = false
+    if (parent.type === 'AwaitExpression' && !voided && propagates) awaited = true
     if (
       parent.type === 'VariableDeclarator' &&
       parent.init === inner &&
       !awaited &&
       !voided &&
+      propagates &&
       isNode(parent.id) &&
       parent.id.type === 'Identifier'
     )
@@ -211,12 +293,6 @@ function resolveCall(body: readonly Node[], node: Node, parents: readonly Node[]
       if (!awaited) return { handled: 'uncaught', owner: 'unawaited-in-try' }
       return { handled: callsSessionEnd(parent.handler) ? 'yes' : 'swallowed' }
     }
-    if (
-      inner.type === 'MemberExpression' &&
-      parent.callee === inner &&
-      calledName(parent) === 'catch'
-    )
-      return { handled: callsSessionEnd(parent) ? 'yes' : 'swallowed' }
     if (isFunction(inner) && parent.type === 'CallExpression') {
       const callee = parent.callee as Node
       const next =
@@ -226,7 +302,7 @@ function resolveCall(body: readonly Node[], node: Node, parents: readonly Node[]
       if (next) return { handled: 'uncaught', next }
     }
     // 表达式语句中未 await 就丢弃的 Promise，外层函数/try 均无法接住
-    if (parent.type === 'ExpressionStatement' && !awaited) voided = true
+    if (parent.type === 'ExpressionStatement' && !awaited && propagates) voided = true
     // 函数的名字：`const save = () => …`（含 useCallback 包着的）、`function save`、`save() {}`、`onClick={() => …}`
     const id = (
       parent.type === 'FunctionDeclaration' || parent.type === 'VariableDeclarator'
@@ -315,10 +391,7 @@ function bindingsOf(
     walk(statement, (node, parents) => {
       if (node.type !== 'ImportExpression') return
       const sourceNode = node.source as Node | undefined
-      const value =
-        sourceNode?.type === 'Literal' && typeof sourceNode.value === 'string'
-          ? sourceNode.value
-          : ''
+      const value = staticString(sourceNode) ?? ''
       if (!value.startsWith('.')) return
       const target = join(dir, value)
       if (accept(target, '*')) matchedTargets.add(target)
@@ -379,28 +452,20 @@ function bindingsOf(
   return { locals, namespaces, matchedTargets }
 }
 
-/** 检测直接成员调用 `(await import('./x')).fn(...)` */
+/** 检测直接动态导入成员调用 `(await import('./x')).fn(...)` / `(await import('./x'))['fn'](...)` */
 function directDynamicImportWrite(
   file: string,
-  node: Node,
+  obj: Node,
+  propName: string,
   accept: (target: string, name: string) => boolean,
 ): string | undefined {
-  if (node.type !== 'CallExpression') return undefined
-  const callee = unwrap(node.callee as Node)
-  if (callee.type !== 'MemberExpression') return undefined
-  const prop = callee.property as Node | undefined
-  if (prop?.type !== 'Identifier') return undefined
-  const obj = unwrap(callee.object as Node)
   if (obj.type !== 'AwaitExpression') return undefined
   const arg = unwrap(obj.argument as Node)
   if (arg.type !== 'ImportExpression') return undefined
-  const sourceNode = arg.source as Node | undefined
-  const value =
-    sourceNode?.type === 'Literal' && typeof sourceNode.value === 'string' ? sourceNode.value : ''
+  const value = staticString(arg.source as Node | undefined) ?? ''
   if (!value.startsWith('.')) return undefined
   const target = join(dirname(file), value)
-  const name = String(prop.name)
-  return accept(target, name) ? name : undefined
+  return accept(target, propName) ? propName : undefined
 }
 
 const isCalled = (body: readonly Node[], name: string) => {
@@ -481,14 +546,15 @@ function scanImportedWrites(
       if (callee.type === 'Identifier') {
         exported = locals.get(String(callee.name))
       } else if (callee.type === 'MemberExpression') {
-        const obj = unwrap(callee.object as Node)
-        const prop = callee.property as Node | undefined
-        if (obj.type === 'Identifier' && prop?.type === 'Identifier') {
-          const target = namespaces.get(String(obj.name))
-          const propName = String(prop.name)
-          if (target && accept(target, propName)) exported = propName
-        } else {
-          exported = directDynamicImportWrite(file, node, accept)
+        const propName = memberPropertyName(callee)
+        if (propName) {
+          const obj = unwrap(callee.object as Node)
+          if (obj.type === 'Identifier') {
+            const target = namespaces.get(String(obj.name))
+            if (target && accept(target, propName)) exported = propName
+          } else {
+            exported = directDynamicImportWrite(file, obj, propName, accept)
+          }
         }
       }
       if (!exported) return
@@ -707,6 +773,92 @@ describe('写入按钮处理会话失效与封禁', () => {
       const result = scanImportedWrites('features/demo/page.tsx', code, acceptDemo)
       expect(result).toHaveLength(3)
       expect(result.every((item) => item.handled === 'yes')).toBe(true)
+    })
+
+    it('抓出 try 中经 Promise.allSettled / Promise.any 或 .then(ok, err) 吞掉拒绝的伪捕获', () => {
+      const code = `
+        import * as api from './api.functions.ts'
+        export async function a(locale: string) {
+          try {
+            await Promise.allSettled([api.saveItem()])
+          } catch (error) {
+            sessionEndMessage(error, locale)
+          }
+        }
+        export async function b(locale: string) {
+          try {
+            const pending = api.saveItem()
+            await Promise.allSettled([pending])
+          } catch (error) {
+            sessionEndMessage(error, locale)
+          }
+        }
+        export async function c(locale: string) {
+          try {
+            await api.saveItem().then(() => {}, () => {})
+          } catch (error) {
+            sessionEndMessage(error, locale)
+          }
+        }
+        export async function d(locale: string) {
+          try {
+            const pending = api.saveItem()
+            await pending.then(() => {}, () => {})
+          } catch (error) {
+            sessionEndMessage(error, locale)
+          }
+        }
+      `
+      const result = scanImportedWrites('features/demo/page.tsx', code, acceptDemo)
+      expect(result).toHaveLength(4)
+      expect(result.every((item) => item.handled !== 'yes')).toBe(true)
+    })
+
+    it('合法的 Promise.all 与 .then(ok, sessionEndMessage) 及单参 .then(ok) 经 catch 通过', () => {
+      const code = `
+        import * as api from './api.functions.ts'
+        export async function a(locale: string) {
+          try {
+            await Promise.all([api.saveItem()])
+          } catch (error) {
+            sessionEndMessage(error, locale)
+          }
+        }
+        export async function b(locale: string) {
+          await api.saveItem().then(() => {}, (error) => sessionEndMessage(error, locale))
+        }
+        export async function c(locale: string) {
+          try {
+            await api.saveItem().then((res) => res)
+          } catch (error) {
+            sessionEndMessage(error, locale)
+          }
+        }
+      `
+      const result = scanImportedWrites('features/demo/page.tsx', code, acceptDemo)
+      expect(result).toHaveLength(3)
+      expect(result.every((item) => item.handled === 'yes')).toBe(true)
+    })
+
+    it('抓出静态命名空间与动态 import() 的字符串字面量/无插值模板字面量下标成员调用', () => {
+      const code = `
+        import * as api from './api.functions.ts'
+        export async function a() {
+          await api['saveItem']()
+        }
+        export async function b() {
+          await api[\`saveItem\`]()
+        }
+        export async function c() {
+          await (await import('./api.functions.ts'))['saveItem']()
+        }
+        export async function d() {
+          await (await import(\`./api.functions.ts\`))[\`saveItem\`]()
+        }
+      `
+      const result = scanImportedWrites('features/demo/page.tsx', code, acceptDemo)
+      expect(result).toHaveLength(4)
+      expect(result.every((item) => item.handled === 'uncaught')).toBe(true)
     })
   })
 })

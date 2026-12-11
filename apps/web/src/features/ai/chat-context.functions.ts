@@ -33,6 +33,7 @@ export const createChatContextLink = createServerFn({ method: 'POST' })
       input: z.unknown(),
       returnTo: z.string().max(1024),
       accountUserId: z.string().min(1).optional(),
+      expectedGuest: z.boolean().optional(),
     }),
   )
   .handler(async ({ data }): Promise<ChatContextLink> => {
@@ -69,6 +70,10 @@ export const createChatContextLink = createServerFn({ method: 'POST' })
     }
     if (data.accountUserId !== undefined && accountSwitched(user.id, data.accountUserId))
       return { status: 'account_switched' }
+    if (data.accountUserId === undefined && data.expectedGuest) {
+      setResponseStatus(409)
+      return { status: 'account_switched' }
+    }
     const recomputed = definition.recompute(data.input, new Date())
     const resolved = await resolveDefaultWorkspace(runtime.db, user, null, runtime.site)
     if (!resolved) return { status: 'unavailable' }

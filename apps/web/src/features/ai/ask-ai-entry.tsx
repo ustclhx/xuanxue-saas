@@ -54,11 +54,14 @@ export function AskAiEntry({
   kind,
   request,
   accountUserId,
+  expectedGuest = false,
 }: {
   kind: string
   request: UnlockRequest | null
   /** 已登录页面锁存的初始账号 id；传入时换号/过期/封禁均留在本页告警，不跳登录页 */
   accountUserId?: string | null | undefined
+  /** 页面初始已确认为访客：中途在另一标签页登了账号时由服务端 409 拦截，不默默带入新号对话 */
+  expectedGuest?: boolean | undefined
 }) {
   const pageLocale = usePageLocale()
   const locale = getLocale()
@@ -82,7 +85,11 @@ export function AskAiEntry({
           locale,
           input,
           returnTo,
-          ...(accountUserId ? { accountUserId } : {}),
+          ...(accountUserId
+            ? { accountUserId }
+            : share && expectedGuest
+              ? { expectedGuest: true }
+              : {}),
         },
       })
       if (link.status === 'ok') return window.location.assign(link.href)

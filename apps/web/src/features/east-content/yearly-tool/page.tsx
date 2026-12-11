@@ -46,6 +46,7 @@ import { ToolArticle } from '../../tools/tool-article.tsx'
 import { toolHref } from '../../tools/tool-href.ts'
 import type { ToolLink } from '../../tools/tool-links.tsx'
 import { ToolPage } from '../../tools/tool-page.tsx'
+import { useInitialViewerState } from '../../workspace/viewer-store.ts'
 import { ZODIAC_HUB_PATHS, ZODIAC_HUB_TITLES } from '../zodiac/paths.ts'
 import { AnnualSample, annualSampleLoader } from './annual-sample.tsx'
 import { fill, type YearlyToolCopy } from './copy/types.ts'
@@ -139,6 +140,8 @@ export function YearlyToolPage({
   })
   usePrefetch(loadBazi)
   const done = tool.state.status === 'done'
+  // 顶层挂载期即固定页面初始身份三态，避免年度判定异步完成后才挂载的解锁卡吞并中途登录的账号
+  const initialViewer = useInitialViewerState()
   // 解锁卡挂年度详批还是终身详批由服务端判定（design 决策 4）；读取中不渲染，免得先出终身详批再换
   const kind = useAnnualUnlockKind()
   const sample = kind === 'annual-east' ? annualSampleLoader(locale) : null
@@ -219,6 +222,7 @@ export function YearlyToolPage({
           <ReadingUnlock
             kind={kind}
             request={done ? birthUnlock(tool.submitted ?? tool.values) : null}
+            initialViewer={initialViewer}
           />
         )}
         {done && sample && <AnnualSample load={sample} copy={copy.sample} />}
