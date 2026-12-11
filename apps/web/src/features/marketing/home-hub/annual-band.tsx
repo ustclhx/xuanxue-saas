@@ -154,7 +154,13 @@ export function AnnualBand({
                 ))}
             </div>
           </div>
-          <div aria-hidden="true" className={`flex min-w-0 flex-col gap-4 ${artSpan}`}>
+          {/* 图形栏（大字与十二个月格）整栏是装饰：首屏文字元素上限不计它（data-fold-graphic，e2e/visual-rules，设计师 2026-12-10）。
+              这一栏里以后放了要人读的句子或能点的东西，要去掉该标记重新计入 */}
+          <div
+            aria-hidden="true"
+            data-fold-graphic
+            className={`flex min-w-0 flex-col gap-4 ${artSpan}`}
+          >
             {site === 'east' ? (
               annual.mark && (
                 <p className="m-0 font-heading text-display text-on-inverse">{annual.mark}</p>

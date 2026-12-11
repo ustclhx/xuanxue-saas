@@ -13,9 +13,7 @@ export const Route = createFileRoute('/admin/confirmations')({
   loaderDeps: ({ search }) => search,
   // 标题经 import() 取：beforeLoad 与 head 不拆包，静态导入后台文案会进所有页面的水合脚本（任务 5.4）
   beforeLoad: async ({ context }) => ({
-    title: (await import('../../src/web/admin-titles.ts')).adminTitles.confirmations(
-      context.admin.locale,
-    ),
+    title: (await import('../../src/web/admin-titles.ts')).adminTitles.confirmations(context.admin),
   }),
   loader: ({ deps }) =>
     listAdminConfirmations({ data: { view: deps.view ?? 'pending', offset: deps.offset } }),

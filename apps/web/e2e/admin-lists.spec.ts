@@ -59,8 +59,8 @@ async function adminWithPayments(page: Page) {
   if (!account || !workspace) throw new Error('Missing account fixture')
   await sql`update "user" set role='admin' where id=${account.id}`
   await grantStepUp(sql, account.id)
-  await sql`insert into "user"(id,name,email) values(${payerId},'List payer',${payerEmail})`
-  await sql`insert into organization(id,name,slug) values(${payerWorkspace},'List payer',${payerWorkspace})`
+  await sql`insert into "user"(id,name,email,site) values(${payerId},'List payer',${payerEmail},'west')`
+  await sql`insert into organization(id,name,slug,site) values(${payerWorkspace},'List payer',${payerWorkspace},'west')`
   await sql`insert into member(id,organization_id,user_id,role) values(${randomUUID()},${payerWorkspace},${payerId},'owner')`
   await sql`insert into plan(id,key,name,type,credits,features) values(${plan},${plan},'List fixture','credit_pack',100,'{"models":[],"maxConcurrentTasks":1,"maxSeats":1,"storageGb":1,"publicApi":false,"priorityQueue":false,"watermark":true}'::jsonb)`
   await sql`insert into plan_price(id,plan_id,provider,provider_price_id,amount,currency) values(${price},${plan},'stripe',${price},1500,'USD')`

@@ -8,6 +8,8 @@
   "common_error_title": "Algo salió mal",
   "common_error_body": "No se pudo cargar esta página. Inténtalo de nuevo o vuelve al inicio.",
   "common_error_retry": "Reintentar",
+  "common_unavailable_title": "No disponible temporalmente",
+  "common_unavailable_body": "No se puede conectar con el servicio en este momento. Inténtalo de nuevo en unos instantes.",
   "common_cancel": "Cancelar",
   "common_table_previous": "Anterior",
   "common_table_next": "Siguiente",
