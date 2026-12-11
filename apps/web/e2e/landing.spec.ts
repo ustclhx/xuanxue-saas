@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-import { type Browser, expect, type Page, test } from '@playwright/test'
+import { type Browser, type BrowserContextOptions, expect, type Page, test } from '@playwright/test'
 import { hydrated } from './fixtures.ts'
 
 // 品牌落地页（openspec separate-landing-homepage tasks 4.1–4.3，specs/home-hub）：
@@ -45,21 +45,32 @@ const stripMetrics = (page: Page) =>
       host: box(host),
       lines,
       block: box(block),
-      // 相对位置：未执行脚本的页面不加载站点字体，上方文字折行可能不同，不比较绝对位置
       gapToNext: next.getBoundingClientRect().top - block.getBoundingClientRect().bottom,
     }
   }, TODAY_HOST)
 
+/**
+ * 两次测量都不下载字体：站点字体由脚本插入，不执行脚本的页面没有；字体不同时所在区块里其他卡片的
+ * 标题折行不同，区块高度会差出整行（CI 的韩文系统字体下 390px 差 56px），与当日信息是否填入无关。
+ */
+async function fontlessContext(browser: Browser, options: BrowserContextOptions) {
+  const context = await browser.newContext(options)
+  await context.route('**/*', (route) =>
+    route.request().resourceType() === 'font' ? route.abort() : route.fallback(),
+  )
+  return context
+}
+
 async function measure(browser: Browser, url: string, viewport: { width: number; height: number }) {
   // 未执行脚本时的页面即服务端输出的骨架
-  const staticContext = await browser.newContext({ viewport, javaScriptEnabled: false })
+  const staticContext = await fontlessContext(browser, { viewport, javaScriptEnabled: false })
   const staticPage = await staticContext.newPage()
   await staticPage.goto(url)
   const skeleton = await stripMetrics(staticPage)
   const skeletonText = await staticPage.locator('main [data-today]').innerText()
   await staticContext.close()
 
-  const context = await browser.newContext({ viewport })
+  const context = await fontlessContext(browser, { viewport })
   const page = await context.newPage()
   await page.goto(url)
   // 当日信息在水合后的 effect 里填入；CI 的 dev 服务器水合需 4–6 秒（fixtures.ts hydrated，#391）
