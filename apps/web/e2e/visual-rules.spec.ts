@@ -226,6 +226,78 @@ const minParagraphSize = (page: Page) =>
     return sizes.length > 0 ? Math.min(...sizes) : null
   })
 
+/**
+ * 页面大标题（h1）的换行处：返回断在词中间的行（「上一行 / 下一行」）。按字符位置找出每行的第一个字，
+ * 换行处必须是 Intl.Segmenter 按页面语言切出的词边界（空格、标点之后都是边界），否则算断在词中间。
+ */
+const h1WordBreaks = (page: Page) =>
+  page.evaluate(() => {
+    const bad: string[] = []
+    const lang = document.documentElement.lang || 'en'
+    for (const h1 of document.querySelectorAll('main h1')) {
+      if (h1.getClientRects().length === 0) continue
+      const text = h1.textContent ?? ''
+      const starts: number[] = []
+      let offset = 0
+      let top: number | null = null
+      const walker = document.createTreeWalker(h1, NodeFilter.SHOW_TEXT)
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const data = (node as Text).data
+        for (let i = 0; i < data.length; i += 1) {
+          const range = document.createRange()
+          range.setStart(node, i)
+          range.setEnd(node, i + 1)
+          const rect = range.getClientRects()[0]
+          if (!rect || rect.width === 0 || /\s/.test(data[i] ?? '')) continue
+          if (top !== null && rect.top - top > rect.height / 2) starts.push(offset + i)
+          if (top === null || rect.top - top > rect.height / 2) top = rect.top
+        }
+        offset += data.length
+      }
+      const boundaries = new Set(
+        [...new Intl.Segmenter(lang, { granularity: 'word' }).segment(text)].map((s) => s.index),
+      )
+      for (const start of starts)
+        if (!boundaries.has(start) && !/\s/.test(text[start - 1] ?? ''))
+          bad.push(`${text.slice(0, start)} / ${text.slice(start)}`)
+    }
+    return bad
+  })
+
+/**
+ * 中日韩大标题不在词中间换行（styles/brand.css：中文、韩文只在标点与空格处换行，日文按词组换行）。
+ * 首页三种语言加各类内容页里标题较长、改前断在词中间的页面；四个宽度都查。
+ */
+const H1_WRAP_PAGES = [
+  '/zh-hant',
+  '/zh-hans',
+  '/ja',
+  '/ko',
+  '/zh-hant/八字/神煞',
+  '/zh-hant/八字/十神',
+  '/zh-hant/2027生肖運勢',
+  '/zh-hant/2027太歲',
+  '/zh-hant/八字合盤/戀人',
+  '/zh-hans/八字排盘',
+  '/ja/四柱推命相性/仕事',
+  '/ja/タロット/意味/queen-of-cups',
+  '/ja/年間運勢',
+] as const
+
+test('大标题不在词中间换行（中文、日文、韩文）', async ({ page }) => {
+  test.slow()
+  for (const path of H1_WRAP_PAGES) {
+    const url = new URL(path, test.info().project.use.baseURL)
+    url.hostname = 'east.localhost'
+    await page.goto(url.href)
+    await page.evaluate(() => document.fonts.ready)
+    for (const width of [390, 768, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 900 })
+      expect(await h1WordBreaks(page), `${path} ${width}px`).toEqual([])
+    }
+  }
+})
+
 for (const target of PAGES) {
   test.describe(target.name, () => {
     // ---- 页头：对全部页面生效 ----
