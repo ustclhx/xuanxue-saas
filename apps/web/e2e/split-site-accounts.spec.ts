@@ -14,6 +14,7 @@ import {
   adminMessage,
   grantStepUp,
   login,
+  message,
   register,
   simulateClientIp,
 } from './fixtures.ts'
@@ -178,8 +179,13 @@ test('same email on east and west: independent balances, sessions and deletion',
 
     // 4. 西方站删号后，东方站同邮箱账户仍能用密码登录，余额不变
     await westUser.page.goto('/account')
-    const confirm = westUser.page.getByLabel('Type DELETE to confirm')
-    const deleteButton = westUser.page.getByRole('button', { name: 'Delete account', exact: true })
+    const confirm = westUser.page.getByLabel(
+      message('account_deletion_confirm_label').replace('{label}', 'DELETE'),
+    )
+    const deleteButton = westUser.page.getByRole('button', {
+      name: message('account_deletion_submit_account'),
+      exact: true,
+    })
     await expect
       .poll(async () => {
         await confirm.fill('')
