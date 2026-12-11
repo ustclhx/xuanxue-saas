@@ -61,7 +61,7 @@
   "account_deletion_heading_account": "刪除登入帳號",
   "account_deletion_intro_workspace": "將刪除團隊帳戶「{name}」。所有成員會立即失去存取權限，已發布的作品（如有）會立即取消發布；刪除滿 30 天後，開始永久清除仍保留的內容。你的登入帳號和個人帳戶不受影響。",
   "account_deletion_intro_account": "你在本站的登入帳號和個人帳戶將被刪除，詳批、出生檔案和對話都會消失，之後無法再登入。為了安全，請先登出再重新登入，並在十分鐘內完成刪除。",
-  "account_deletion_refund_policy": "刪除會立即取消訂閱，但不會自動退款。請先查看可退款的付款；仍在處理的退款申請會照常審核，結果寄到你留下的聯絡信箱。如需付款方面的協助，請在刪除前",
+  "account_deletion_refund_policy": "要刪除的帳戶如有生效中的訂閱，確認刪除後會立即取消，且不會自動退款。請先查看可退款的付款；仍在處理的退款申請會照常審核，結果寄到你留下的聯絡信箱。如需付款方面的協助，請在刪除前",
   "account_deletion_support_link": "聯絡客服",
   "account_deletion_support_suffix": "。",
   "account_deletion_refund_summary": "{eligible} 筆付款仍在退款期限內；{pending} 筆申請待處理。",

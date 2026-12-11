@@ -1,6 +1,6 @@
 {
   "workspace_error_workspace_read_only": "チーム機能が無効の間、チームアカウントは閲覧のみ可能です。",
-  "workspace_error_invalid_workspace_slug": "半角の小文字、数字、ハイフンを使い、3〜64文字で入力してください。予約済みのURLは使えない場合があります。",
+  "workspace_error_invalid_workspace_slug": "半角の小文字、数字、ハイフンを使い、3〜64文字で入力してください。このURLは使えない場合があります。",
   "workspace_error_slug_taken": "このアカウントのURLはすでに使われています。",
   "workspace_error_workspace_limit": "1人が所有できるチームアカウント数の上限に達しました。",
   "workspace_error_workspace_permission": "これらのメンバーを管理する権限がありません。",

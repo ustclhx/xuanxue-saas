@@ -61,7 +61,7 @@
   "account_deletion_heading_account": "删除登录账号",
   "account_deletion_intro_workspace": "将删除团队账户「{name}」。所有成员会立即失去访问权限，已发布的作品（如有）会立即取消发布；删除满 30 天后，开始永久清理仍保留的内容。你的登录账号和个人账户不受影响。",
   "account_deletion_intro_account": "你在本站的登录账号和个人账户将被删除，详批、出生档案和对话都会消失，之后无法再登录。为了安全，请先退出再重新登录，并在十分钟内完成删除。",
-  "account_deletion_refund_policy": "删除会立即取消订阅，但不会自动退款。请先查看可退款的付款；仍在处理的退款申请会照常审核，结果发到你留下的联系邮箱。如需付款方面的帮助，请在删除前",
+  "account_deletion_refund_policy": "要删除的账户如有生效中的订阅，确认删除后会立即取消，且不会自动退款。请先查看可退款的付款；仍在处理的退款申请会照常审核，结果发到你留下的联系邮箱。如需付款方面的帮助，请在删除前",
   "account_deletion_support_link": "联系客服",
   "account_deletion_support_suffix": "。",
   "account_deletion_refund_summary": "{eligible} 笔付款仍在退款期限内；{pending} 笔申请待处理。",

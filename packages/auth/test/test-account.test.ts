@@ -1,5 +1,6 @@
 import { env } from 'cloudflare:workers'
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { authCacheKey } from '../src/session.ts'
 import { cookieHeader, mockTurnstile, PASSWORD, setup, signUpBody, testUsers } from './helpers.ts'
 
 // 测试账号标记（exclude-test-accounts-from-metrics 决策 1、6）：测试域名注册时自动标记；
@@ -81,7 +82,7 @@ describe('普通用户读不到也改不了', () => {
     expect(decoded).toContain(user.id)
     expect(decoded).not.toContain('testAccount')
     // KV 会话缓存是服务端内部存储（含完整用户行），不经任何接口返回，不在此限
-    expect(await env.CACHE.get(`auth:${token}`)).toContain(token)
+    expect(await env.CACHE.get(authCacheKey('west', token))).toContain(token)
 
     // 没有 Cookie 缓存时会话从服务端缓存读出，返回前同样去掉这个字段
     const uncached = cookie

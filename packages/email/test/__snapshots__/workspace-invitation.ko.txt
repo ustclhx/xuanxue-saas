@@ -5,7 +5,7 @@ Acme
 
 안녕하세요.
 
-Grace 님이 Acme의 팀 계정 ‘Research Lab’에 관리자(으)로 초대했습니다.
+Grace 님이 Acme의 팀 계정 ‘Research Lab’에 관리자로 초대했습니다.
 
 초대는 7일 동안 유효합니다.
 

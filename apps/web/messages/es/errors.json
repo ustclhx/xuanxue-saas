@@ -1,6 +1,6 @@
 {
   "workspace_error_workspace_read_only": "Las cuentas de equipo son de solo lectura mientras las funciones de equipo estén desactivadas.",
-  "workspace_error_invalid_workspace_slug": "Usa de 3 a 64 letras minúsculas, números y guiones. Es posible que este identificador esté reservado.",
+  "workspace_error_invalid_workspace_slug": "Usa de 3 a 64 letras minúsculas, números o guiones. Es posible que esta URL no esté disponible.",
   "workspace_error_slug_taken": "Esta URL de cuenta ya está en uso.",
   "workspace_error_workspace_limit": "Se alcanzó el máximo de cuentas de equipo por persona.",
   "workspace_error_workspace_permission": "No tienes permiso para administrar a estos miembros.",

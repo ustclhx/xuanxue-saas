@@ -18,7 +18,7 @@
   "workspace_seats_exceeded": "此團隊帳戶的成員數已超過席位上限。擁有者需要增加席位或移除成員，才能繼續邀請。",
   "workspace_seats_full": "席位已全部用完。擁有者需要增加席位或移除成員，才能繼續邀請。",
   "workspace_invite_form": "邀請成員加入此團隊帳戶",
-  "workspace_invite_email": "受邀者電子郵件",
+  "workspace_invite_email": "受邀者信箱",
   "workspace_invite_role": "受邀者角色",
   "workspace_invite_submit": "傳送邀請",
   "workspace_members": "成員",
@@ -38,5 +38,5 @@
   "workspace_personal_name": "個人",
   "workspace_validation_min_characters": "請至少輸入 {count} 個字元。",
   "workspace_validation_max_characters": "最多可輸入 {count} 個字元。",
-  "workspace_validation_slug_format": "請使用小寫字母、數字，以及字母或數字之間的連字元。"
+  "workspace_validation_slug_format": "請使用小寫字母、數字，以及字母或數字之間的連字號（-）。"
 }

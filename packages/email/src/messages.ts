@@ -452,11 +452,11 @@ const zhHans: CopyBuilders = {
 
   'reading-ready': ({ url, title }, { appName, recipientName }) => ({
     subject: title ? `${title} | ${appName}` : `你的 ${appName} 完整分析已完成`,
-    preview: '完整分析已存储在你的账户中。',
+    preview: '完整分析已保存在你的账户中。',
     heading: title ?? '完整分析已完成',
     greeting: greetingZh(recipientName),
     paragraphs: [
-      '你的完整分析已生成并存储在账户中，登录后可随时在任何装置重新打开。',
+      '你的完整分析已生成并保存在账户中，登录后可随时在任何设备重新打开。',
       '本报告仅供参考与自我探索，不构成医疗、法律或投资建议。',
     ],
     action: { label: '查看我的报告', url },
@@ -690,7 +690,7 @@ const ko: CopyBuilders = {
     heading: `팀 계정 ‘${workspaceName}’ 참여하기`,
     greeting: greetingKo(recipientName),
     paragraphs: [
-      `${inviterName} 님이 ${appName}의 팀 계정 ‘${workspaceName}’에 ${{ owner: '소유자', admin: '관리자', member: '멤버' }[role]}(으)로 초대했습니다.`,
+      `${inviterName} 님이 ${appName}의 팀 계정 ‘${workspaceName}’에 ${{ owner: '소유자', admin: '관리자', member: '멤버' }[role]}로 초대했습니다.`,
       `초대는 ${expiresInDays}일 동안 유효합니다.`,
     ],
     action: { label: '초대 수락', url },

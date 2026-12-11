@@ -5,7 +5,7 @@
   "workspace_remove_confirm_description": "移除后，{name} 将无法访问此团队账户，其登录账号不会被删除。",
   "workspace_switch_label": "切换账户",
   "workspace_switch_personal": "{name}（个人账户）",
-  "workspace_create_team": "新建团队账户",
+  "workspace_create_team": "创建团队账户",
   "workspace_create_name": "团队名称",
   "workspace_create_url": "账户网址",
   "workspace_create_url_hint": "仅限小写字母、数字和短横线（-）。",
@@ -38,5 +38,5 @@
   "workspace_personal_name": "个人",
   "workspace_validation_min_characters": "请至少输入 {count} 个字符。",
   "workspace_validation_max_characters": "最多可输入 {count} 个字符。",
-  "workspace_validation_slug_format": "请使用小写字母、数字，以及字母或数字之间的连字符。"
+  "workspace_validation_slug_format": "请使用小写字母、数字，以及字母或数字之间的短横线（-）。"
 }

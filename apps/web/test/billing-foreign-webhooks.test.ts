@@ -371,6 +371,14 @@ async function deliver(
     status: response.status,
     row: row ? { status: String(row.status), error: row.error as string | null } : null,
     messages: send.mock.calls.length,
+    sentKinds: send.mock.calls.flatMap(([message]) => {
+      if (!message || typeof message !== 'object') return ['unknown']
+      if ('deliveryId' in message) return ['delivery']
+      if ('operations' in message && Array.isArray(message.operations))
+        return message.operations.map((op: { event?: string }) => op.event ?? 'op')
+      if ('event' in message && typeof message.event === 'string') return [message.event]
+      return ['unknown']
+    }),
     stripeCalls: api.mock.calls.length,
   }
 }
@@ -887,7 +895,13 @@ describe('查本站记录失败', () => {
         // 整个库连不上，和只有这次查询失败，都不能应答成功
         for (const broken of [{ db: refused }, { lookupDb: refused }]) {
           const failed = await deliver(s, delivery, { ...broken, eventId: `evt_${s.sub}` })
-          expect(failed).toMatchObject({ status: 500, row: null, messages: 0 })
+          // 本项目 webhook-http.ts 对入库前失败（stage: intake）的带签名回调发 1 条 webhook.rejected 告警，不发计费后处理消息
+          expect(failed).toMatchObject({
+            status: 500,
+            row: null,
+            messages: 1,
+            sentKinds: ['webhook.rejected'],
+          })
         }
       }
       expect(await counts()).toEqual(before)

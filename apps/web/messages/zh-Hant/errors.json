@@ -1,6 +1,6 @@
 {
   "workspace_error_workspace_read_only": "團隊功能已關閉，團隊帳戶目前僅可檢視。",
-  "workspace_error_invalid_workspace_slug": "請使用 3–64 位小寫字母、數字或連字元；該地址可能無法使用，請換一個。",
+  "workspace_error_invalid_workspace_slug": "請使用 3–64 位小寫字母、數字或連字號（-）；該地址可能無法使用，請換一個。",
   "workspace_error_slug_taken": "此帳戶網址已被使用。",
   "workspace_error_workspace_limit": "每人可擁有的團隊帳戶數量已達上限。",
   "workspace_error_workspace_permission": "你無權管理這些成員。",
