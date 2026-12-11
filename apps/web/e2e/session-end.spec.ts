@@ -137,3 +137,80 @@ for (const item of CASES)
       await context.close()
     }
   })
+
+// 个人空间首页带 #notifications（铃铛「查看全部通知」的去处）：会话失效后从通知区、页头铃铛标记已读，
+// 都转到本页语言的登录页，登录后回到同一页同一节；封禁留在本页提示
+for (const item of [CASES[0], CASES[2]])
+  test(`${item.site} ${item.page}：带 #notifications 的页面会话失效后重新登录，回到同一页同一节`, async ({
+    browser,
+    baseURL,
+  }) => {
+    test.setTimeout(180_000)
+    const origin = new URL(baseURL ?? 'http://localhost:3000')
+    if (item.site === 'east') origin.hostname = 'east.localhost'
+    const context = await browser.newContext({ baseURL: origin.origin, locale: 'en-US' })
+    const sql = fixtureDb()
+    const text = (key: string) => message(key, item.page)
+    const page = await context.newPage()
+    try {
+      await stubTurnstile(page)
+      await simulateClientIp(page)
+      await page.goto('/pricing')
+      const email = await signUp(page)
+      await context.addCookies([{ name: 'PARAGLIDE_LOCALE', value: item.page, url: origin.origin }])
+      await page.goto('/app')
+      await page.waitForURL(/\/app\/u-[a-z0-9]+\/?$/)
+      const home = new URL(page.url()).pathname
+      await sql`insert into notification (id, user_id, workspace_id, type, title)
+        select ${newId()}, u.id, o.id, 'test.completed', 'Fixture' from "user" u, organization o
+        where u.email = ${email} and o.slug = ${home.split('/')[2] as string}`
+      await page.goto(`${home}#notifications`)
+      await hydrated(page)
+
+      const center = page.locator('#notifications')
+      const bell = page.getByRole('dialog')
+      const markAll = { name: text('notifications_mark_all_read'), exact: true }
+      const writes = [
+        async () => {
+          await center.getByRole('button', markAll).click()
+          return center
+        },
+        async () => {
+          await page.getByTestId('notification-bell').click()
+          await bell.getByRole('button', markAll).click()
+          return bell
+        },
+      ]
+      for (const write of writes) {
+        // 通知读出来以后才封禁：已有数据时刷新失败保留列表
+        await expect(center.getByRole('button', markAll)).toBeEnabled()
+        await sql`update "user" set banned = true where email = ${email}`
+        const place = await write()
+        await expect(place.getByRole('alert')).toHaveText(text('account_errors_user_banned'))
+        await expect(page).toHaveURL(`${origin.origin}${home}#notifications`)
+        await sql`update "user" set banned = false where email = ${email}`
+        // 铃铛弹层仍开着：先收起，下一轮再打开
+        if (place === bell) await page.keyboard.press('Escape')
+
+        await sql`delete from session where user_id in (select id from "user" where email = ${email})`
+        await write()
+        await page.waitForURL(
+          (url) =>
+            url.pathname === item.login &&
+            url.searchParams.get('redirect') === home &&
+            url.hash === '#notifications',
+          { timeout: 60_000 },
+        )
+        await hydrated(page)
+        const form = page.getByRole('form', { name: text('auth_sign_in_with_password') })
+        await form.getByLabel(text('auth_email'), { exact: true }).fill(email)
+        await form.getByLabel(text('auth_password'), { exact: true }).fill(PASSWORD)
+        await form.getByRole('button', { name: text('auth_sign_in'), exact: true }).click()
+        await page.waitForURL(`${origin.origin}${home}#notifications`, { timeout: 60_000 })
+        await hydrated(page)
+      }
+    } finally {
+      await sql.end()
+      await context.close()
+    }
+  })
