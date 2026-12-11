@@ -1,6 +1,6 @@
 import { notFound } from '@tanstack/react-router'
 import { createMiddleware } from '@tanstack/react-start'
-import { getRequest, setResponseStatus } from '@tanstack/react-start/server'
+import { getRequest } from '@tanstack/react-start/server'
 import { ACCOUNT_SWITCHED, type FreshSession, requireFreshSession } from '@xuanxue/auth'
 import type { Database } from '@xuanxue/db'
 import {
@@ -13,6 +13,7 @@ import { z } from 'zod'
 import { assertRealSession } from '../features/admin/impersonation.ts'
 import { isLoginRedirect } from '../features/auth/session-end.ts'
 import { readRequestSession } from '../features/i18n/session.server.ts'
+import { accountSwitched } from './account-user.ts'
 import { requireFeature } from './feature-gates.ts'
 import { appPageReturnTo, buyReturnTo, loginRedirect } from './login-redirect.server.ts'
 import { getWebRuntime } from './runtime.ts'
@@ -91,10 +92,8 @@ export const withAccountUser = createMiddleware({ type: 'function' })
   .middleware([withSession])
   .validator(z.looseObject({ accountUserId: z.string().min(1).optional() }))
   .server(async ({ next, data, context }) => {
-    if (data.accountUserId !== undefined && data.accountUserId !== context.user.id) {
-      setResponseStatus(409)
+    if (data.accountUserId !== undefined && accountSwitched(context.user.id, data.accountUserId))
       throw new AppError(ACCOUNT_SWITCHED, ACCOUNT_SWITCHED, { status: 409 })
-    }
     return next()
   })
 
