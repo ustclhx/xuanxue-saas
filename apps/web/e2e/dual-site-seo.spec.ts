@@ -36,9 +36,10 @@ test('韩语浏览器打开东方站根路径停在英文首页，禁用 JS 同�
   await navigation.locator('summary').click()
   // 桌面导航的工具下拉（content-growth-v2-tools 决策 5，设计稿 Nav.dc.html，#294）：首页精选 5 项（主卡、季节位、副卡）、
   // 「역법과 띠」分组、末行「전체 도구」枢纽页；之后仍是一级项每日运势与定价。
-  // 按日期变化的只有两处（featured.ts、east-content/tojeong/paths.ts）：토정비결 在 12-01～02-28 是季节位，排在主卡之后、
-  // 带「2027」小标，其余时间排在精选末位；新工具的「새 도구」小标到期不渲染
-  const SEASONAL = /^토정비결(?:\d{4})?$/
+  // 按日期变化的只有一处位置（featured.ts）：季节窗口（12-01～次年 2 月末）内首页出现年度色带，季节位让位，
+  // 下拉第 2 位换成色带的年度报告页「<年份> 신년 사주」（带年份小标，annual-report-2027 决策 5，#398），토정비결
+  // 进了色带、不再出现在下拉里；窗口外토정비결排在精选末位。新工具的「새 도구」小标到期不渲染
+  const SEASONAL = /^(?:\d{4} 신년 사주\d{4}|토정비결(?:\d{4})?)$/
   const items = await navigation.locator('a, p').evaluateAll((nodes) =>
     nodes.map((node) => ({
       tag: node.tagName.toLowerCase(),
@@ -54,7 +55,7 @@ test('韩语浏览器打开东方站根路径停在英文首页，禁用 JS 同�
     '展开后不可见的链接',
   ).toEqual([])
   expect((await links.allTextContents()).map((text) => text.replace(/새 도구$/, ''))).toEqual(texts)
-  // 恰好一条完整匹配的季节链接，只能在第 2 位（主卡之后）或第 5 位（精选末位）
+  // 恰好一条完整匹配的季节链接，只能在第 2 位（窗口内的年度报告页）或第 5 位（窗口外的토정비결）
   const seasonal = texts.flatMap((text, index) => (SEASONAL.test(text) ? [index] : []))
   expect(seasonal, texts.join(' | ')).toHaveLength(1)
   expect([1, 4], texts.join(' | ')).toContain(seasonal[0])

@@ -1,5 +1,7 @@
+import type { SiteId } from '@xuanxue/config'
 import { m } from '../../paraglide-admin/messages.js'
 import type { AdminLocale } from './admin-locale.ts'
+import { adminPageTitle } from './admin-title.ts'
 import { applyAdminLocale } from './apply-admin-locale.ts'
 import { applyAdminReferenceTime } from './time.ts'
 
@@ -9,9 +11,9 @@ import { applyAdminReferenceTime } from './time.ts'
  * beforeLoad 与 head 不按路由拆包，会进所有页面（含首页）的水合脚本，所以本模块只经 import() 加载，
  * 别处不要静态导入它（被静态导入时打包会多出一个公共运行时分包，首页脚本变大）。
  */
-export function bootAdminLayout(locale: AdminLocale, now: number): string {
+export function bootAdminLayout(locale: AdminLocale, now: number, site: SiteId): string {
   applyAdminLocale(locale)
   applyAdminReferenceTime(now)
   // 标题用后台语言显式翻译：水合时 head 早于后台布局设置浏览器端语言，不带语言会取成英文
-  return m.admin_admin({}, { locale })
+  return adminPageTitle(m.admin_admin({}, { locale }), { locale, site })
 }

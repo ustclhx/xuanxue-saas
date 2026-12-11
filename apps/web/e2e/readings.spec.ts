@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test'
 import { newId } from '@xuanxue/shared'
-import { fixtureDb, login, register, simulateClientIp } from './fixtures.ts'
+import { fixtureDb, login, message, register, simulateClientIp } from './fixtures.ts'
 import { stubTurnstile } from './turnstile.ts'
 
 // add-reading-monetization tasks.md 3.2：换会话后在列表中打开报告；报告 noindex；非成员访问返回 404。
@@ -100,6 +100,12 @@ test('换会话后在列表中打开报告，报告页 noindex，非成员访问
   await register(stranger, `stranger-${newId()}@example.com`, 'Stranger')
   const response = await stranger.goto(`/app/${slug}/readings/${id}`)
   expect(response?.status()).toBe(404)
-  await expect(stranger.getByText('Life Path')).toHaveCount(0)
+  // 无权访问页带站点页头（#427，方便登错账号时退出），页头工具菜单里本来就有「Life Path」工具名；
+  // 报告的标题与内容只会出现在正文里：正文不出现报告标题与小节，整页不出现报告组件与报告正文
+  await expect(stranger.locator('main').getByText('Life Path')).toHaveCount(0)
+  await expect(stranger.getByTestId('reading-report')).toHaveCount(0)
+  await expect(stranger.getByText(message('readings_kind_numerology_full'))).toHaveCount(0)
+  await expect(stranger.getByText('is a master number')).toHaveCount(0)
+  await expect(stranger.getByText('Sensitive to atmosphere')).toHaveCount(0)
   await strangerContext.close()
 })

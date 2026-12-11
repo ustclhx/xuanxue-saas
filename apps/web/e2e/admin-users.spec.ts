@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { expect, type Page, test } from '@playwright/test'
 import { capture, grant, hold } from '@xuanxue/credits'
 import { DEFAULT_FREE_FEATURES } from '@xuanxue/entitlements'
+import { adminTitle } from './admin-title.ts'
 import { actionDb, actor } from './billing-actions-helper.ts'
 import { adminMessage, fixtureDb, grantStepUp, register, simulateClientIp } from './fixtures.ts'
 import { chooseOption } from './select.ts'
@@ -302,6 +303,6 @@ test('不存在或非 UUID 的用户与空间详情返回 404，页框与返回�
       await expect(page.getByText(message, { exact: true })).toBeVisible()
       await expect(page.getByRole('link', { name: back })).toBeVisible()
       // 404 时标签页标题仍是后台详情页原来的标题（项目：带站点名，本地按西方站）
-      await expect(page).toHaveTitle('Admin | Arcanumber')
+      await expect(page).toHaveTitle(adminTitle('admin_admin'))
     }
 })

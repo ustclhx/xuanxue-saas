@@ -60,7 +60,7 @@ export const Route = createFileRoute('/admin')({
       throw new Error(ADMIN_UNAVAILABLE)
     })
     const { bootAdminLayout } = await import('../../features/admin/layout-boot.ts')
-    return { admin, title: bootAdminLayout(admin.locale, admin.now) }
+    return { admin, title: bootAdminLayout(admin.locale, admin.now, admin.site) }
   },
   // 顶部验证状态、救援警示与导航计数；读取失败时降级为不显示，不影响后台页面
   // loader 不在 TanStack 默认的按路由拆包范围内：导航计数经 import() 加载，避免插件 server fn 进入所有页面的入口包

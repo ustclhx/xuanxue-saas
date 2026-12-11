@@ -2,8 +2,10 @@ import { expect, test } from '@playwright/test'
 import { brandName } from '@xuanxue/config'
 import templateConfig from '../../../template.config.ts'
 import { localePrefix } from '../src/features/i18n/url-prefix.ts'
+import { titleWithSite } from '../src/features/seo/metadata.ts'
 import { fitsWithBrand } from '../src/features/seo/page-title.ts'
 import { BLOG_PUBLISHED } from './blog-fixtures.ts'
+import { message } from './fixtures.ts'
 
 const { locales, defaultLocale } = templateConfig.i18n
 // 首页为品牌标题（站名在前、不再追加站名）；内页为「页面标题 + 分隔符 + 站名」
@@ -99,13 +101,18 @@ for (const locale of locales) {
   })
 }
 
-test('主工具页与登录页的标题带站名（D3a）', async ({ page }) => {
+// 标题「页面标题 + 分隔符 + 站名」超过显示宽度上限时不加站名（模板 0.17.0 #680），期望值与页面用同一个函数算出
+test('主工具页与登录页的标题按宽度规则带站名（D3a）', async ({ page }) => {
   for (const [path, title] of [
-    ['/life-path-number', 'Life Path Number Calculator: Free, With Every Step Shown | Arcanumber'],
-    ['/zh-hant/八字排盤', '免費八字排盤｜線上排出四柱八字，看大運流年與喜用神｜干支日'],
-    ['/zh-hans/八字排盘', '免费八字排盘｜在线生辰八字排盘、大运流年与喜用神解析｜干支日'],
-    ['/ko/만세력', '만세력 - 무료 사주 만세력 조회 (사주팔자 · 대운 · 신살) | 간지데이'],
-    ['/zh-hant/紫微斗數排盤', '紫微斗數排盤｜免費紫微命盤十二宮、主星與四化｜干支日'],
+    // 内容集合 frontmatter 的标题（apps/web/content/numerology/en/life-path-number.mdx）
+    [
+      '/life-path-number',
+      titleWithSite('Life Path Number Calculator: Free, With Every Step Shown', 'en'),
+    ],
+    ['/zh-hant/八字排盤', titleWithSite(message('bazi_home_seo_title', 'zh-Hant'), 'zh-Hant')],
+    ['/zh-hans/八字排盘', titleWithSite(message('bazi_home_seo_title', 'zh-Hans'), 'zh-Hans')],
+    ['/ko/만세력', titleWithSite(message('bazi_home_seo_title', 'ko'), 'ko')],
+    ['/zh-hant/紫微斗數排盤', titleWithSite(message('bazi_ziwei_seo_title', 'zh-Hant'), 'zh-Hant')],
   ] as const) {
     const response = await page.goto(path)
     expect(response?.status(), path).toBe(200)

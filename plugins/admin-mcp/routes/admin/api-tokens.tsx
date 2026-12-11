@@ -8,9 +8,7 @@ import { ApiTokensError } from '../../src/web/api-tokens-states.tsx'
 export const Route = createFileRoute('/admin/api-tokens')({
   // 标题经 import() 取：beforeLoad 与 head 不拆包，静态导入后台文案会进所有页面的水合脚本（任务 5.4）
   beforeLoad: async ({ context }) => ({
-    title: (await import('../../src/web/admin-titles.ts')).adminTitles.apiTokens(
-      context.admin.locale,
-    ),
+    title: (await import('../../src/web/admin-titles.ts')).adminTitles.apiTokens(context.admin),
   }),
   loader: () => getAdminApiTokens(),
   staleTime: 0,
