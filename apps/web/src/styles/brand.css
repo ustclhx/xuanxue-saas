@@ -311,23 +311,6 @@
   font-weight: 700;
 }
 
-/*
- * 中日韩大标题不在词中间换行（如「紫 / 微斗數」「四 / 柱推命」）：中文、韩文只在标点与空格处换行，
- * 日文按词组换行（auto-phrase，不支持的浏览器保持默认断行）；一整段没有换行点、放不下时才在任意处折断，不撑出横向滚动。
- * 标题文字与 HTML 不变。e2e/visual-rules.spec.ts「大标题不在词中间换行」守着。
- */
-@layer base {
-  h1:lang(zh),
-  h1:lang(ko) {
-    word-break: keep-all;
-    overflow-wrap: anywhere;
-  }
-  h1:lang(ja) {
-    word-break: auto-phrase;
-    overflow-wrap: anywhere;
-  }
-}
-
 :where(a, button).text-brand-ink {
   text-decoration-line: underline;
   text-underline-offset: 0.25em;
