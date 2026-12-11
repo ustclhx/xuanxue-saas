@@ -29,8 +29,8 @@ import type { BarNotice, ProfileBarTarget } from './profile-bar.tsx'
 import { FormAlert, RelationSelect } from './profile-editor.tsx'
 import {
   createBirthProfile,
-  listBirthProfiles,
   type ProfileFailureCode,
+  pickBirthProfiles,
 } from './profiles.functions.ts'
 import type { BirthProfile, ProfileIssue } from './schema.ts'
 
@@ -41,9 +41,9 @@ import type { BirthProfile, ProfileIssue } from './schema.ts'
 
 let cached: { slug: string; list: Promise<BirthProfile[]> } | undefined
 
-export function loadProfiles(slug: string): Promise<BirthProfile[]> {
+export function loadProfiles(slug: string, accountUserId: string): Promise<BirthProfile[]> {
   if (cached?.slug !== slug) {
-    const list = listBirthProfiles({ data: { slug } })
+    const list = pickBirthProfiles({ data: { slug, accountUserId } })
     cached = { slug, list }
     // 失败后允许下次打开时重试
     list.catch(() => {
@@ -96,17 +96,19 @@ export function fillFromProfile(
 
 type ListState =
   | { status: 'loading' }
-  | { status: 'error' }
+  | { status: 'error'; sessionEnd: string | null }
   | { status: 'ready'; profiles: BirthProfile[] }
 
 export default function ProfilePickerPanel({
   slug,
+  accountUserId,
   target,
   form,
   onBeforeFill,
   onDone,
 }: {
   slug: string
+  accountUserId: string
   target: ProfileBarTarget
   /** 所在的工具表单（数字命理直接写控件值） */
   form: () => HTMLFormElement | null
@@ -114,17 +116,21 @@ export default function ProfilePickerPanel({
   onBeforeFill?: (notice: BarNotice) => void
   onDone: (notice: BarNotice) => void
 }) {
+  const pageLocale = usePageLocale()
   const [state, setState] = useState<ListState>({ status: 'loading' })
   useEffect(() => {
     let active = true
-    loadProfiles(slug).then(
-      (profiles) => active && setState({ status: 'ready', profiles }),
-      () => active && setState({ status: 'error' }),
-    )
+    loadProfiles(slug, accountUserId)
+      .then((profiles) => {
+        if (active) setState({ status: 'ready', profiles })
+      })
+      .catch((error: unknown) => {
+        if (active) setState({ status: 'error', sessionEnd: sessionEndMessage(error, pageLocale) })
+      })
     return () => {
       active = false
     }
-  }, [slug])
+  }, [slug, accountUserId, pageLocale])
 
   if (state.status === 'loading')
     return (
@@ -135,7 +141,7 @@ export default function ProfilePickerPanel({
   if (state.status === 'error')
     return (
       <p role="alert" className="m-0 text-caption text-danger">
-        {m.profiles_pick_error()}
+        {state.sessionEnd ?? m.profiles_pick_error()}
       </p>
     )
   if (state.profiles.length === 0)
@@ -228,11 +234,13 @@ export function draftFromForm(
  */
 export function SaveProfileDialog({
   slug,
+  accountUserId,
   target,
   form,
   onDone,
 }: {
   slug: string
+  accountUserId: string
   target: ProfileBarTarget
   form: HTMLFormElement
   onDone: (notice: BarNotice | null) => void
@@ -263,6 +271,7 @@ export function SaveProfileDialog({
       const result = await createBirthProfile({
         data: {
           slug,
+          accountUserId,
           profile: {
             label: label || null,
             relation,

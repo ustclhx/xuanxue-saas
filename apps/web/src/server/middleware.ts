@@ -1,7 +1,7 @@
 import { notFound } from '@tanstack/react-router'
 import { createMiddleware } from '@tanstack/react-start'
-import { getRequest } from '@tanstack/react-start/server'
-import { type FreshSession, requireFreshSession } from '@xuanxue/auth'
+import { getRequest, setResponseStatus } from '@tanstack/react-start/server'
+import { ACCOUNT_SWITCHED, type FreshSession, requireFreshSession } from '@xuanxue/auth'
 import type { Database } from '@xuanxue/db'
 import {
   type EntitlementRequirement,
@@ -80,6 +80,22 @@ export const withRealSession = createMiddleware({ type: 'function' })
     })
     assertRealSession(fresh.session)
     return next({ context: fresh })
+  })
+
+/**
+ * 写当前用户自己的空间、又会留在旧页面上的入口：入参 `accountUserId` 是页面加载时的用户，与当前会话不一致
+ * （另一标签页换了账号）时 409 拒绝。放在 withWorkspace 之前：旧页面带的是原账号的空间，否则先得到「不存在」。
+ * 抛出的错误到浏览器只剩 message，所以 message 就是错误码，由 sessionEndMessage 换成账号已切换的提示。
+ */
+export const withAccountUser = createMiddleware({ type: 'function' })
+  .middleware([withSession])
+  .validator(z.looseObject({ accountUserId: z.string().min(1).optional() }))
+  .server(async ({ next, data, context }) => {
+    if (data.accountUserId !== undefined && data.accountUserId !== context.user.id) {
+      setResponseStatus(409)
+      throw new AppError(ACCOUNT_SWITCHED, ACCOUNT_SWITCHED, { status: 409 })
+    }
+    return next()
   })
 
 /** server function 的输入来自客户端，按形状校验；是否有权访问由下方查库判断 */

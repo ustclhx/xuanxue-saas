@@ -1,8 +1,11 @@
 // @vitest-environment happy-dom
+import { redirect } from '@tanstack/react-router'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { ACCOUNT_SWITCHED } from '@xuanxue/auth/account-user'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { m } from '../../paraglide/messages.js'
+import { baseLocale, overwriteGetLocale } from '../../paraglide/runtime.js'
 import { ToolContext } from '../tools/context.tsx'
 import { TOOL_EVENT_FIELDS, toolEventPayload } from '../tools/events.ts'
 import { TextField, ToolForm } from '../tools/form.tsx'
@@ -12,15 +15,16 @@ import type { BirthProfile } from './schema.ts'
 // add-birth-profiles-daily-horoscope tasks 6.1 / 6.2 / 6.3 / 6.5：工具表单的档案入口。
 const fns = vi.hoisted(() => ({
   getViewerSpaces: vi.fn(),
-  listBirthProfiles: vi.fn(),
+  pickBirthProfiles: vi.fn(),
   createBirthProfile: vi.fn(),
 }))
 vi.mock('../workspace/viewer.functions.ts', () => ({ getViewerSpaces: fns.getViewerSpaces }))
 vi.mock('./profiles.functions.ts', () => ({
-  listBirthProfiles: fns.listBirthProfiles,
+  pickBirthProfiles: fns.pickBirthProfiles,
   createBirthProfile: fns.createBirthProfile,
 }))
-vi.mock('@tanstack/react-router', () => ({
+vi.mock('@tanstack/react-router', async (original) => ({
+  ...(await original<typeof import('@tanstack/react-router')>()),
   Link: ({ children }: { children: ReactNode }) => <a href="/app">{children}</a>,
   useRouter: () => undefined,
 }))
@@ -92,23 +96,25 @@ describe('档案入口的显示与按需读取', () => {
     await waitFor(() => expect(fns.getViewerSpaces).toHaveBeenCalledTimes(1))
     await act(async () => {})
     expect(container.innerHTML).toBe('')
-    expect(fns.listBirthProfiles).not.toHaveBeenCalled()
+    expect(fns.pickBirthProfiles).not.toHaveBeenCalled()
   })
 
   it('登录后页面加载不请求档案；首次打开选择器才请求一次，之后复用', async () => {
     fns.getViewerSpaces.mockResolvedValue(SIGNED_IN)
-    fns.listBirthProfiles.mockResolvedValue([EAST])
+    fns.pickBirthProfiles.mockResolvedValue([EAST])
     render(<ProfileBar target={{ kind: 'birth', tool: 'bazi', onFill: vi.fn() }} />)
     const open = await screen.findByRole('button', { name: m.profiles_pick() })
-    expect(fns.listBirthProfiles).not.toHaveBeenCalled()
+    expect(fns.pickBirthProfiles).not.toHaveBeenCalled()
     fireEvent.click(open)
     await screen.findByRole('button', { name: /Mom/ })
-    expect(fns.listBirthProfiles).toHaveBeenCalledTimes(1)
-    expect(fns.listBirthProfiles).toHaveBeenCalledWith({ data: { slug: 'u-owner' } })
+    expect(fns.pickBirthProfiles).toHaveBeenCalledTimes(1)
+    expect(fns.pickBirthProfiles).toHaveBeenCalledWith({
+      data: { slug: 'u-owner', accountUserId: 'w' },
+    })
     fireEvent.click(open)
     fireEvent.click(open)
     await screen.findByRole('button', { name: /Mom/ })
-    expect(fns.listBirthProfiles).toHaveBeenCalledTimes(1)
+    expect(fns.pickBirthProfiles).toHaveBeenCalledTimes(1)
   })
 
   it('页头与入口共用一次 viewer 读取', async () => {
@@ -127,7 +133,7 @@ describe('档案入口的显示与按需读取', () => {
 describe('从档案填入', () => {
   it('东方站：填入已有字段，缺性别时提示补全，不猜测', async () => {
     fns.getViewerSpaces.mockResolvedValue(SIGNED_IN)
-    fns.listBirthProfiles.mockResolvedValue([EAST])
+    fns.pickBirthProfiles.mockResolvedValue([EAST])
     const onFill = vi.fn()
     render(<ProfileBar target={{ kind: 'birth', tool: 'bazi', onFill }} />)
     fireEvent.click(await screen.findByRole('button', { name: m.profiles_pick() }))
@@ -148,7 +154,7 @@ describe('从档案填入', () => {
 
   it('西方站：填入日期与全名到所在表单；提交只上报白名单字段', async () => {
     fns.getViewerSpaces.mockResolvedValue(SIGNED_IN)
-    fns.listBirthProfiles.mockResolvedValue([WEST])
+    fns.pickBirthProfiles.mockResolvedValue([WEST])
     const track = vi.fn()
     const onSubmit = vi.fn()
     const { container } = render(
@@ -213,6 +219,7 @@ describe('另存为档案', () => {
     expect(await screen.findByText(m.profiles_saved_as({ name: 'Sam' }))).toBeTruthy()
     expect(fns.createBirthProfile.mock.calls[0]?.[0].data).toMatchObject({
       slug: 'u-owner',
+      accountUserId: 'w',
       profile: {
         label: 'Sam',
         relation: 'self',
@@ -223,4 +230,84 @@ describe('另存为档案', () => {
     const outer = container.querySelector('form') as HTMLFormElement
     expect((outer.elements.namedItem('birthDate') as HTMLInputElement).value).toBe('1991-12-24')
   })
+})
+
+// 公开工具页的输入与结果只在本页（带 `#r=` 的分享地址也不随登录回跳带出去）：登录失效时留在原页提示，不跳登录页。
+// 两站各取两种语言，提示按页面语言。
+describe.each([
+  { page: '/ko/%EB%A7%8C%EC%84%B8%EB%A0%A5', locale: 'ko' },
+  { page: '/zh-hant/%E5%85%AB%E5%AD%97%E6%8E%92%E7%9B%A4', locale: 'zh-Hant' },
+  { page: '/life-path-number', locale: 'en' },
+  { page: '/es/numero-de-vida', locale: 'es' },
+] as const)('$page 打开后登录状态变了', ({ page, locale }) => {
+  const assign = vi.fn()
+  beforeEach(() => {
+    assign.mockReset()
+    overwriteGetLocale(() => locale)
+    vi.stubGlobal(
+      'location',
+      Object.assign(new URL(`http://localhost${page}#r=eyJkYXRlIjoiMTk4Ny0xMS0yOSJ9`), { assign }),
+    )
+    fns.getViewerSpaces.mockResolvedValue(SIGNED_IN)
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    overwriteGetLocale(() => baseLocale)
+  })
+
+  const BUTTONS = [
+    {
+      button: '从档案带入',
+      fail: async (error: unknown) => {
+        fns.pickBirthProfiles.mockRejectedValue(error)
+        fireEvent.click(await screen.findByRole('button', { name: m.profiles_pick() }))
+      },
+      retry: m.profiles_pick_error,
+    },
+    {
+      button: '另存为档案',
+      fail: async (error: unknown) => {
+        fns.createBirthProfile.mockRejectedValue(error)
+        fireEvent.click(await screen.findByRole('button', { name: m.profiles_save_as() }))
+        fireEvent.submit(await screen.findByRole('form', { name: m.profiles_save_title() }))
+      },
+      retry: m.profiles_error_generic,
+    },
+  ]
+  const CASES = [
+    {
+      state: '会话失效',
+      error: () => redirect({ href: '/login?redirect=%2F' }),
+      text: () => m.account_errors_session_required({}, { locale }),
+    },
+    {
+      state: '封禁',
+      error: () => redirect({ href: '/login?error=USER_BANNED' }),
+      text: () => m.account_errors_user_banned({}, { locale }),
+    },
+    {
+      // server function 抛出的错误到浏览器只剩 message
+      state: '换了账号',
+      error: () => new Error(ACCOUNT_SWITCHED),
+      text: () => m.account_errors_account_switched({}, { locale }),
+    },
+    { state: '服务器错误', error: () => new Error('Internal error'), text: null },
+  ]
+  for (const { button, fail, retry } of BUTTONS)
+    for (const { state, error, text } of CASES)
+      it(`${button}：${state}时留在原页提示，输入不变`, async () => {
+        const { container } = render(
+          <form>
+            <ProfileBar target={{ kind: 'numerology', date: true, name: true }} />
+            <input name="birthDate" defaultValue="1991-12-24" />
+          </form>,
+        )
+        await fail(error())
+        const alert = await screen.findByRole('alert')
+        expect(alert.textContent).toContain(text?.() ?? retry({}, { locale }))
+        expect(assign).not.toHaveBeenCalled()
+        expect(container.querySelector<HTMLInputElement>('[name=birthDate]')?.value).toBe(
+          '1991-12-24',
+        )
+      })
 })

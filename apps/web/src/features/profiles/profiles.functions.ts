@@ -3,7 +3,7 @@ import { notFound } from '@xuanxue/db'
 import { AppError } from '@xuanxue/shared'
 import { log } from '@xuanxue/shared/log'
 import { z } from 'zod'
-import { withWorkspace } from '../../server/middleware.ts'
+import { withAccountUser, withWorkspace } from '../../server/middleware.ts'
 import { getWebRuntime } from '../../server/runtime.ts'
 import { type BirthProfile, type ProfileIssue, profileFieldsInput } from './schema.ts'
 import {
@@ -97,15 +97,29 @@ export const listBirthProfiles = createServerFn({ method: 'GET' })
   .inputValidator(slugInput)
   .handler(({ context }) => listProfiles(personal(context)))
 
+/**
+ * 公开工具页「从档案带入」的列表。用 POST：会话中间件只在 POST 时标出封禁（打开页面的读取照旧），
+ * 旧页面上的按钮才能分别提示登录过期、封禁与换了账号。
+ */
+export const pickBirthProfiles = createServerFn({ method: 'POST' })
+  .middleware([withAccountUser, withWorkspace])
+  .inputValidator(slugInput.extend({ accountUserId: z.string().min(1) }))
+  .handler(({ context }) => listProfiles(personal(context)))
+
 export const getBirthProfile = createServerFn({ method: 'GET' })
   .middleware([withWorkspace])
   .inputValidator(idInput)
   .handler(({ context, data }) => getProfile(personal(context), data.id))
 
+/** accountUserId：公开工具页「另存为档案」带上页面加载时的用户，换了账号时拒绝（withAccountUser） */
 export const createBirthProfile = createServerFn({ method: 'POST' })
-  .middleware([withWorkspace])
+  .middleware([withAccountUser, withWorkspace])
   .inputValidator(
-    slugInput.extend({ profile: profileFieldsInput, makeDefault: z.boolean().optional() }),
+    slugInput.extend({
+      accountUserId: z.string().min(1).optional(),
+      profile: profileFieldsInput,
+      makeDefault: z.boolean().optional(),
+    }),
   )
   .handler(({ context, data }) =>
     written(context, (ctx) =>

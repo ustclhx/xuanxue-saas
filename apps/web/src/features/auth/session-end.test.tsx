@@ -12,6 +12,7 @@ import {
   NotificationsContext,
   type NotificationsState,
 } from '../notifications/store.tsx'
+import { sessionEndMessage } from './session-end.ts'
 import { signInCallbackURL } from './sign-in-destination.ts'
 
 // 个人空间页面上的写入（页头铃铛、通知区、对话回复评分）：会话失效转到本页语言的登录页，登录后回到同一页同一节；
@@ -157,6 +158,32 @@ describe.each([
   it.each(WRITES)('$write 时服务器出错：仍提示重试', async ({ show, retry }) => {
     const text = await submit(show, new Error('down'))
     expect([page, other].map((locale) => retry({}, { locale }))).toContain(text)
+    expect(assign).not.toHaveBeenCalled()
+  })
+})
+
+describe('会话失效时跳不跳登录页，只看离开这一页会不会丢内容', () => {
+  const lost = () => redirect({ href: '/login?redirect=%2F' })
+  it.each([
+    ['/app/u-1/profiles', 'ko', '/ko/login?redirect=%2Fapp%2Fu-1%2Fprofiles'],
+    ['/account', 'es', '/es/login?redirect=%2Faccount'],
+  ] as const)('%s：内容在账号里，转到登录页', (path, locale, login) => {
+    visit(path)
+    expect(sessionEndMessage(lost(), locale)).toBe(
+      m.account_errors_session_required({}, { locale }),
+    )
+    expect(assign.mock.calls).toEqual([[login]])
+  })
+  it.each([
+    ['/ko/%EB%A7%8C%EC%84%B8%EB%A0%A5#r=eyJ5ZWFyIjoiMTk5MCJ9', 'ko'],
+    ['/zh-hans/%E5%85%AB%E5%AD%97%E6%8E%92%E7%9B%98', 'zh-Hans'],
+    ['/numerology-calculator#r=eyJkYXRlIjoiMTk4Ny0xMS0yOSJ9', 'en'],
+    ['/es/numero-de-vida', 'es'],
+  ] as const)('%s：输入与结果只在本页，留下并提示', (path, locale) => {
+    visit(path)
+    expect(sessionEndMessage(lost(), locale)).toBe(
+      m.account_errors_session_required({}, { locale }),
+    )
     expect(assign).not.toHaveBeenCalled()
   })
 })

@@ -49,6 +49,18 @@ export function emailCallbackURL() {
     : destination
 }
 
+/**
+ * OAuth 或魔法链接失败时回到当前登录页（保留语言前缀与 redirect，再次登录仍回到原处），Better Auth 追加 `error`。
+ * 这个地址会随登录请求发给服务器：片段与成功回跳同一条规则，只在回个人空间时带，工具页的 `#r=`（含出生信息）不带。
+ */
+export function signInErrorCallbackURL() {
+  const url = new URL(window.location.href)
+  url.searchParams.delete('error')
+  const destination = signInDestination(url.search)
+  const keepHash = withPageFragment(destination, url.hash) !== destination
+  return `${url.pathname}${url.search}${keepHash ? url.hash : ''}`
+}
+
 /** 整页跳转：让服务端以新的会话 Cookie 渲染应用区 */
 export function goAfterSignIn() {
   window.location.assign(signInCallbackURL())

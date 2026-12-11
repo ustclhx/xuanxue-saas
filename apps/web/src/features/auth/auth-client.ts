@@ -85,13 +85,6 @@ export function renewSession(now = Date.now()): void {
     .catch(() => {})
 }
 
-/** OAuth 失败时回到当前登录页（保留语言前缀、redirect 与片段，再次登录仍回到原处），Better Auth 追加 `error` */
-export function signInErrorCallbackURL() {
-  const url = new URL(window.location.href)
-  url.searchParams.delete('error')
-  return `${url.pathname}${url.search}${url.hash}`
-}
-
 /**
  * 退出登录：调用 Better Auth，成功后清除客户端登录信号与首页语言标记（multilingual-seo 4.4，home-locale.ts）。
  * 所有退出入口都应经过这里，公开页才不会在退出后继续按旧登录状态跳转。

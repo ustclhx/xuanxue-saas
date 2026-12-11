@@ -2,7 +2,7 @@ import { createFileRoute, Link, useHydrated } from '@tanstack/react-router'
 import { Button, useAppForm } from '@xuanxue/ui'
 import { useState } from 'react'
 import { z } from 'zod'
-import { authClient, signInErrorCallbackURL } from '../../features/auth/auth-client.ts'
+import { authClient } from '../../features/auth/auth-client.ts'
 import {
   AuthDivider,
   AuthLayout,
@@ -14,7 +14,11 @@ import { authErrorMessage } from '../../features/auth/errors.ts'
 import { LastUsedBadge, OAuthButton } from '../../features/auth/oauth-button.tsx'
 import { getAuthUiOptions } from '../../features/auth/options.functions.ts'
 import type { AuthUiOptions, LastLoginMethod } from '../../features/auth/options.ts'
-import { emailCallbackURL, goAfterSignIn } from '../../features/auth/sign-in-destination.ts'
+import {
+  emailCallbackURL,
+  goAfterSignIn,
+  signInErrorCallbackURL,
+} from '../../features/auth/sign-in-destination.ts'
 import { SignInFailure } from '../../features/auth/site-accounts.tsx'
 import { useTurnstile } from '../../features/auth/turnstile.tsx'
 import { useAuthRequest } from '../../features/auth/use-auth-request.ts'

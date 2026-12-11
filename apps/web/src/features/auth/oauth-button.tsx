@@ -3,11 +3,11 @@ import { type ReactNode, useState } from 'react'
 import { m } from '../../paraglide/messages.js'
 import { getLocale } from '../../paraglide/runtime.js'
 import { rememberLocale } from '../i18n/preference.ts'
-import { authClient, signInErrorCallbackURL } from './auth-client.ts'
+import { authClient } from './auth-client.ts'
 import { FormAlert } from './auth-layout.tsx'
 import { authErrorMessage } from './errors.ts'
 import type { AuthUiOptions } from './options.ts'
-import { signInCallbackURL } from './sign-in-destination.ts'
+import { signInCallbackURL, signInErrorCallbackURL } from './sign-in-destination.ts'
 
 /** 登录页「上次使用」标记（Better Auth lastLoginMethod Cookie，按 Host 下发，两站各记各的） */
 export function LastUsedBadge() {
