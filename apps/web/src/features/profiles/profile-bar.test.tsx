@@ -257,7 +257,7 @@ describe.each([
 
   const BUTTONS = [
     {
-      button: '从档案带入',
+      button: '选档案',
       fail: async (error: unknown) => {
         fns.pickBirthProfiles.mockRejectedValue(error)
         fireEvent.click(await screen.findByRole('button', { name: m.profiles_pick() }))
@@ -265,7 +265,7 @@ describe.each([
       retry: m.profiles_pick_error,
     },
     {
-      button: '另存为档案',
+      button: '存为新档案',
       fail: async (error: unknown) => {
         fns.createBirthProfile.mockRejectedValue(error)
         fireEvent.click(await screen.findByRole('button', { name: m.profiles_save_as() }))
