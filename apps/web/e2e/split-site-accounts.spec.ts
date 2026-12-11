@@ -20,7 +20,7 @@ import {
 import { stubTurnstile } from './turnstile.ts'
 
 // openspec split-site-accounts 4.1：两站账户按站点独立。同一邮箱在 east.localhost 与 west.localhost
-// 各注册一次（东方站无前缀认证页跳到繁体中文，表单用 zh-Hant 文案），依次验证余额独立、会话 Cookie 不跨站、西方站删号不影响东方站。
+// 各注册一次（东方站在繁体中文认证页注册，表单用 zh-Hant 文案），依次验证余额独立、会话 Cookie 不跨站、西方站删号不影响东方站。
 // 本地按 Host 识别站点（features/site/site.ts）；CI 随 smoke 配置运行，库为 xuanxue_ci_e2e。
 
 /** 与 smoke-setup 相同的隔离库校验：只连本机 worktree 库或 CI 的 e2e 库，绝不写共享库。 */

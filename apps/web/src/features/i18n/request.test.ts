@@ -192,12 +192,15 @@ describe.runIf(templateConfig.i18n.enabled)('应用区按本站语言回退', ()
     expect(await localeOf(`${east}/app`, { cookie: 'PARAGLIDE_LOCALE=es' })).toBe('zh-Hant')
     expect(await localeOf(`${east}/app`, { referer: `${origin}/es` })).toBe('zh-Hant')
     expect(await localeOf(`${east}/app`, { referer: `${east}/app/u-1` })).toBe('zh-Hant')
-    // 东方站无前缀页面没有默认语言
-    expect(await localeOf(`${east}/app`, { referer: `${east}/` })).toBe('zh-Hant')
+    // 东方站无前缀页面是英文页面（英文首页、英文工具页、英文认证页）
+    for (const path of ['/', '/bazi-calculator', '/pricing', '/login'])
+      expect(await localeOf(`${east}/app`, { referer: `${east}${path}` }), path).toBe('en')
+    // 语言无从判断（没有来源页、没有 Cookie）时仍回退到繁体中文
+    expect(await localeOf(`${east}/app`, {})).toBe('zh-Hant')
     expect(await localeOf(`${origin}/app`, { 'x-page-lang': 'ja' })).toBe('en')
   })
 
-  // 来源页这一级只认路径第一段恰好是本站已开放的语言前缀；没有前缀（含无前缀英文页）或前缀不认识都跳过，交给 Cookie
+  // 来源页这一级只认本站已开放的语言前缀与东方站无前缀英文页面；西方站没有前缀或前缀不认识都跳过，交给 Cookie
   it('来源页没有本站语言前缀时跳过，继续用有效的 Cookie', async () => {
     for (const path of [
       '/fil/pricing',
@@ -216,7 +219,7 @@ describe.runIf(templateConfig.i18n.enabled)('应用区按本站语言回退', ()
         }),
         path,
       ).toBe('es')
-    for (const path of ['/fr/pricing', '/es/pricing', '/'])
+    for (const path of ['/fr/pricing', '/es/pricing'])
       expect(
         await localeOf(`${east}/app`, { referer: `${east}${path}`, cookie: 'PARAGLIDE_LOCALE=ko' }),
         path,
@@ -238,6 +241,40 @@ describe.runIf(templateConfig.i18n.enabled)('应用区按本站语言回退', ()
         cookie: 'PARAGLIDE_LOCALE=es',
       }),
     ).toBe('es')
+  })
+
+  it('后台界面语言不写成前台语言：从后台发出的请求忽略页面语言头', async () => {
+    const admin = { referer: `${east}/admin/users`, 'x-page-lang': 'en' }
+    expect(await localeOf(`${east}/_serverFn/x`, admin)).toBe('zh-Hant')
+    expect(await localeOf(`${east}/_serverFn/x`, { ...admin, cookie: 'PARAGLIDE_LOCALE=ko' })).toBe(
+      'ko',
+    )
+  })
+
+  it('邮件链接带的语言：没设语言的账号按它显示并记进 Cookie，账号设了语言的不变', async () => {
+    const open = async (url: string, headers: Record<string, string> = {}) => {
+      const response = await localizeRequest(
+        new Request(url, { headers: { 'x-user': 'one', ...headers } }),
+        runtime,
+        async () => new Response(getLocale()),
+      )
+      return [await response.text(), response.headers.get('set-cookie')?.split(';')[0] ?? null]
+    }
+    const path = '/app/u-1/readings/r-1'
+    for (const locale of ['en', 'ko', 'ja', 'zh-Hans'])
+      expect(await open(`${east}${path}?lang=${locale}`), locale).toEqual([
+        locale,
+        `PARAGLIDE_LOCALE=${locale}`,
+      ])
+    expect((await open(`${east}${path}?lang=en`, { cookie: 'PARAGLIDE_LOCALE=ko' }))[0]).toBe('en')
+    // 不属于本站、不认识的值忽略
+    expect((await open(`${east}${path}?lang=es`))[0]).toBe('zh-Hant')
+    expect((await open(`${east}${path}?lang=%3Cscript%3E`))[0]).toBe('zh-Hant')
+    expect((await open(`${east}${path}?lang=en`, { 'x-locale': 'ko' }))[0]).toBe('ko')
+    // 后台地址带语言参数不理会
+    expect((await open(`${east}/admin?lang=en`, { cookie: 'PARAGLIDE_LOCALE=ko' }))[0]).not.toBe(
+      'en',
+    )
   })
 
   it('账号设了语言时照旧以账号为准，不看进来的语言与 Cookie', async () => {
@@ -281,6 +318,13 @@ describe.runIf(templateConfig.i18n.enabled)('未登录的应用区不沿用外�
     )
     return { locale: await response.text(), setCookie: response.headers.get('set-cookie') }
   }
+
+  it('未登录打开邮件里的应用区链接：按链接语言处理并记进 Cookie', async () => {
+    const result = await signedOut(`${east}/app/u-1/readings/r-1?lang=en`, '')
+    expect(result.locale).toBe('en')
+    expect(result.setCookie).toContain('PARAGLIDE_LOCALE=en')
+    expect((await signedOut(`${east}/app?lang=es`, 'PARAGLIDE_LOCALE=ko')).locale).toBe('ko')
+  })
 
   it('西方站残留 zh-Hans Cookie：按英文处理并更正 Cookie（登录跳转不生成 /zh-hans/login）', async () => {
     const result = await signedOut(`${origin}/app?buy=reading_single`, 'PARAGLIDE_LOCALE=zh-Hans')

@@ -354,10 +354,10 @@ export async function waitForPvuv(page: Page) {
 
 /**
  * 访客所在页面（按 <html lang>）未登录进入应用区时应落到的登录页：本站、同语言前缀
- * （server/login-redirect.server.ts）。东方站没有无前缀的英文登录页，英文转繁中。
+ * （server/login-redirect.server.ts）。两站英文页面都进无前缀的英文登录页。
  */
 const LOGIN_PREFIX: Record<'east' | 'west', Record<string, string>> = {
-  east: { en: '/zh-hant', 'zh-Hant': '/zh-hant', 'zh-Hans': '/zh-hans', ko: '/ko', ja: '/ja' },
+  east: { en: '', 'zh-Hant': '/zh-hant', 'zh-Hans': '/zh-hans', ko: '/ko', ja: '/ja' },
   west: { en: '', es: '/es' },
 }
 

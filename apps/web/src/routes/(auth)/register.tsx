@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from '@tanstack/react-router'
+import { createFileRoute, Link, useHydrated } from '@tanstack/react-router'
 import { useAppForm } from '@xuanxue/ui'
 import { useState } from 'react'
 import { z } from 'zod'
@@ -20,8 +20,9 @@ import { useAuthRequest } from '../../features/auth/use-auth-request.ts'
 import { UnlockRegisterHint } from '../../features/readings/unlock-sign-in.tsx'
 import { compactSearch, optionalString } from '../../features/routing/search.ts'
 import { authPageHead } from '../../features/seo/metadata.ts'
+import { rootSite } from '../../features/seo/site-title.ts'
 import { m } from '../../paraglide/messages.js'
-import { getLocale } from '../../paraglide/runtime.js'
+import { getLocale, localizeHref } from '../../paraglide/runtime.js'
 
 /** 按当前请求或页面语言读取文案，避免在模块初始化时固定语言。 */
 const COPY = {
@@ -87,20 +88,28 @@ export const Route = createFileRoute('/(auth)/register')({
     }),
   loader: () => getAuthUiOptions(),
   // head 随路由树进入所有页面的首屏脚本：只取标题这一条文案，整份文案对象留在页面组件分包
-  head: () => authPageHead('/register', getLocale(), m.auth_create_account()),
+  head: ({ matches }) =>
+    authPageHead('/register', getLocale(), m.auth_create_account(), rootSite(matches)),
   component: RegisterPage,
 })
 
 function RegisterPage() {
   const options = Route.useLoaderData()
   const { error: callbackError, redirect } = Route.useSearch()
+  // 登录页与注册页互转时带着地址里的片段（登录后回到报告原来那一节）；服务端看不到片段，水合后再加
+  const keepHash = useHydrated()
   return (
     <AuthLayout
       title={COPY.title}
       footer={
         <p>
           {COPY.haveAccount} {/* 项目改动：保留回跳地址（openspec unlock-login-funnel） */}
-          <Link to="/login" search={{ redirect } as never} className={authLinkClassName}>
+          <Link
+            to="/login"
+            search={{ redirect } as never}
+            hash={keepHash || ''}
+            className={authLinkClassName}
+          >
             {COPY.signIn}
           </Link>
         </p>
@@ -142,8 +151,8 @@ function RegisterForm({ siteKey }: { siteKey: string | null }) {
         authClient().signUp.email({
           ...value,
           name: value.name.trim(),
-          // 验证邮件中的回跳地址（结果页）
-          callbackURL: '/verify-email',
+          // 验证邮件中的回跳地址（结果页），带当前页面的语言：无前缀地址是英文页面
+          callbackURL: localizeHref('/verify-email', { locale: getLocale() }),
           fetchOptions: { headers },
         }),
       )

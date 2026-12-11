@@ -363,15 +363,21 @@ export const AUTH_ROBOTS = 'noindex, nofollow'
 /**
  * 认证页 head（specs/seo「认证页不进索引」）：robots noindex，canonical 为当前语言、不带查询参数的地址，
  * `?redirect=` 等变体都声明同一个 canonical（openspec fix-seo-canonical-indexing design.md 决策 6）。
+ * `site`：请求所在站点（根 loader 的 site，未登记的 Host 不传）。同一语言在两站各有认证页（无前缀英文），
+ * 标题站名与 canonical 的域名按站点取，东方站英文认证页是 Ganjiday 与 ganjiday.com。
  */
-export function authPageHead(path: AuthPagePath, locale: string, title?: string) {
+export function authPageHead(path: AuthPagePath, locale: string, title?: string, site?: SiteId) {
+  const own = site && siteServesLocale(site, locale, templateConfig) ? site : undefined
   return {
     meta: [
-      ...(title === undefined ? [] : [{ title: titleWithSite(title, locale) }]),
+      ...(title === undefined ? [] : [{ title: titleWithSite(title, locale, own) }]),
       { name: 'robots', content: AUTH_ROBOTS },
     ],
     links: [
-      { rel: 'canonical', href: absoluteUrl(localeOrigin(locale), localizedPath(path, locale)) },
+      {
+        rel: 'canonical',
+        href: absoluteUrl(localeOrigin(locale, own), localizedPath(path, locale)),
+      },
     ],
   }
 }

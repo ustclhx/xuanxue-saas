@@ -67,6 +67,11 @@ export interface CreateAuthDeps {
    */
   readonly hosts?: readonly string[] | undefined
   /**
+   * 第三方登录找不到授权状态时回到的页面（完整地址，Better Auth 追加 `error`）；不提供时是 Better Auth 自带的
+   * 英文错误页。授权状态有效时仍用发起登录时传的 `errorCallbackURL`。
+   */
+  readonly errorUrl?: string | undefined
+  /**
    * 账户站点（openspec split-site-accounts 决策 1、2）：只来自可信入口按请求 Host 解析的结果，
    * 不接受请求体、查询参数或 Cookie。user / account / verification 的读写都按站点隔离（site-adapter.ts），
    * 会话三层读取也按站点校验（session.ts、fresh-session.ts）。
@@ -109,6 +114,7 @@ export function createAuth(env: AuthEnv, db: Database, deps: CreateAuthDeps) {
     appName: config.app.name,
     baseURL: baseURLOption(vars.APP_URL, deps.hosts),
     basePath: '/api/auth',
+    ...(deps.errorUrl && { onAPIError: { errorURL: deps.errorUrl } }),
     // 禁用独立 OTP 校验；空间绑定与角色校验只经应用管理入口，原生 HTTP 接口不能绕过。
     disabledPaths: [
       '/email-otp/check-verification-otp',

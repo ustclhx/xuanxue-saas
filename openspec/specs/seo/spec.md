@@ -146,6 +146,10 @@
 - **WHEN** 搜索引擎抓取 `https://ganjiday.com/ko/register`
 - **THEN** 响应与页面声明 noindex，canonical 为 `https://ganjiday.com/ko/register`
 
+#### Scenario: 东方站英文认证页
+- **WHEN** 搜索引擎抓取 `https://ganjiday.com/login?redirect=/bazi-calculator`
+- **THEN** 返回 200（不跳转），响应与页面声明 noindex，canonical 为 `https://ganjiday.com/login`，标题站名为 Ganjiday
+
 #### Scenario: 公开页面的登录入口
 - **WHEN** 匿名访客或爬虫渲染西方站 `/tarot`
 - **THEN** 页头登录链接为不带查询参数的 `/login` 且带 `rel="nofollow"`；访客点击后进入 `/login?redirect=/tarot`，登录后回到 `/tarot`

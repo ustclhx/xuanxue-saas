@@ -59,6 +59,7 @@ describe('页面标题带站名', () => {
     expect(titleOf(authPageHead('/login', 'zh-Hant', '測試頁'))).toBe('測試頁｜干支日')
     expect(titleOf(authPageHead('/login', 'ko', '테스트 로그인'))).toBe('테스트 로그인 | 간지데이')
     expect(titleOf(authPageHead('/login', 'en', 'Test page'))).toBe('Test page | Arcanumber')
+    expect(titleOf(authPageHead('/login', 'en', 'Test page', 'east'))).toBe('Test page | Ganjiday')
   })
 
   it('应用区、账户页、后台与分享页用当前站点的站名：语言不属于本站时改用本站第一个语言', () => {

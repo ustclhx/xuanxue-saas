@@ -42,7 +42,7 @@ test('signup credits require email verification and repeat claims grant only onc
       page.getByText('Verification email sent. Your credits will be added after verification.'),
     ).toBeVisible()
     await page.goto(await emailLink(email))
-    await expect(page).toHaveURL(/\/account\/?$/)
+    await expect(page).toHaveURL(/\/account\?lang=en$/)
     // 验证时已经发放：账户页显示「已到账」，不再给领取按钮
     await expect(page.getByText('You’ve received your signup credits.')).toBeVisible()
     await expect(

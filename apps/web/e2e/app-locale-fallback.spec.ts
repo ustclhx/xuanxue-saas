@@ -1,7 +1,7 @@
 import { expect, type Page, test } from '@playwright/test'
 import { newId } from '@xuanxue/shared'
-import { fixtureDb, PASSWORD, simulateClientIp } from './fixtures.ts'
-import { DUMMY_TURNSTILE_TOKEN } from './turnstile.ts'
+import { fixtureDb, message, PASSWORD, simulateClientIp } from './fixtures.ts'
+import { DUMMY_TURNSTILE_TOKEN, stubTurnstile } from './turnstile.ts'
 
 // 账号没设语言时，应用区按访客进来的站点语言显示（不再一律繁中）；账号设了语言照旧以账号为准。
 const siteOrigin = (baseURL: string | undefined, site: 'east' | 'west') => {
@@ -55,6 +55,8 @@ const ENTRIES = [
   { site: 'east', home: '/ko', locale: 'ko' },
   { site: 'east', home: '/zh-hans', locale: 'zh-Hans' },
   { site: 'east', home: '/zh-hant', locale: 'zh-Hant' },
+  // 东方站英文首页（无前缀）进应用区：英文
+  { site: 'east', home: '/', locale: 'en' },
   { site: 'west', home: '/es', locale: 'es' },
   { site: 'west', home: '/', locale: 'en' },
 ] as const
@@ -148,4 +150,39 @@ test('未登录进应用区：外站语言 Cookie 仍更正为本站默认语言
   await expect(page).toHaveURL(/\/es\/login/)
   const cookies = await page.context().cookies(origin)
   expect(cookies.find((cookie) => cookie.name === 'PARAGLIDE_LOCALE')?.value).toBe('en')
+})
+
+// 东方站英文访客：英文首页点「Sign in」→ 东方站英文登录页（Ganjiday、不跳繁中）→ 登录回到原页面 → 应用区英文
+test('东方站英文首页登录：英文登录页、东方站品牌，登录后回到首页，应用区英文', async ({
+  page,
+  baseURL,
+}) => {
+  test.setTimeout(120_000)
+  await stubTurnstile(page)
+  await simulateClientIp(page)
+  const origin = siteOrigin(baseURL, 'east')
+  await page.goto(`${origin}/`, { waitUntil: 'networkidle' })
+  const email = await signUp(page)
+  await page.context().clearCookies()
+  await page.goto(`${origin}/`, { waitUntil: 'networkidle' })
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page
+    .getByRole('banner')
+    .getByRole('link', { name: message('marketing_nav_sign_in') })
+    .click()
+  await page.waitForURL(`${origin}/login?redirect=%2F`)
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+  await expect(page).toHaveTitle(/Ganjiday/)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(message('auth_sign_in'))
+  await expect(page.locator('main > a').first()).toHaveText('Ganjiday')
+  await expect(page.locator('body')).not.toContainText('Arcanumber')
+  const form = page.getByRole('form', { name: message('auth_sign_in_with_password') })
+  await form.getByLabel(message('auth_email'), { exact: true }).fill(email)
+  await form.getByLabel(message('auth_password'), { exact: true }).fill(PASSWORD)
+  await form.getByRole('button', { name: message('auth_sign_in'), exact: true }).click()
+  await page.waitForURL(`${origin}/`, { timeout: 30_000 })
+  await clientNavigate(page, '/app')
+  await page.waitForURL(/\/app\/u-[a-z0-9]+\/?$/, { timeout: 30_000 })
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+  expect(await accountLocale(email)).toBeNull()
 })

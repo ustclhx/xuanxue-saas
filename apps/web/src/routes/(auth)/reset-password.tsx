@@ -12,6 +12,7 @@ import {
 import { AUTH_ERROR_MESSAGES, authErrorMessage } from '../../features/auth/errors.ts'
 import { compactSearch, optionalString } from '../../features/routing/search.ts'
 import { authPageHead } from '../../features/seo/metadata.ts'
+import { rootSite } from '../../features/seo/site-title.ts'
 import { m } from '../../paraglide/messages.js'
 import { getLocale } from '../../paraglide/runtime.js'
 
@@ -74,7 +75,8 @@ export const Route = createFileRoute('/(auth)/reset-password')({
       error: optionalString(search.error),
     }),
   // head 随路由树进入所有页面的首屏脚本：只取标题这一条文案，整份文案对象留在页面组件分包
-  head: () => authPageHead('/reset-password', getLocale(), m.auth_set_a_new_password()),
+  head: ({ matches }) =>
+    authPageHead('/reset-password', getLocale(), m.auth_set_a_new_password(), rootSite(matches)),
   component: ResetPasswordPage,
 })
 

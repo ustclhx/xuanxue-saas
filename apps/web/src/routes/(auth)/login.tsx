@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from '@tanstack/react-router'
+import { createFileRoute, Link, useHydrated } from '@tanstack/react-router'
 import { Button, useAppForm } from '@xuanxue/ui'
 import { useState } from 'react'
 import { z } from 'zod'
@@ -14,13 +14,14 @@ import { authErrorMessage } from '../../features/auth/errors.ts'
 import { LastUsedBadge, OAuthButton } from '../../features/auth/oauth-button.tsx'
 import { getAuthUiOptions } from '../../features/auth/options.functions.ts'
 import type { AuthUiOptions, LastLoginMethod } from '../../features/auth/options.ts'
-import { goAfterSignIn, signInCallbackURL } from '../../features/auth/sign-in-destination.ts'
+import { emailCallbackURL, goAfterSignIn } from '../../features/auth/sign-in-destination.ts'
 import { SignInFailure } from '../../features/auth/site-accounts.tsx'
 import { useTurnstile } from '../../features/auth/turnstile.tsx'
 import { useAuthRequest } from '../../features/auth/use-auth-request.ts'
 import { UnlockSignInPage } from '../../features/readings/unlock-sign-in.tsx'
 import { compactSearch, optionalString } from '../../features/routing/search.ts'
 import { authPageHead } from '../../features/seo/metadata.ts'
+import { rootSite } from '../../features/seo/site-title.ts'
 import { m } from '../../paraglide/messages.js'
 import { getLocale } from '../../paraglide/runtime.js'
 
@@ -130,7 +131,7 @@ export const Route = createFileRoute('/(auth)/login')({
     return { ...options, unlock }
   },
   // head 随路由树进入所有页面的首屏脚本：只取标题这一条文案，整份文案对象留在页面组件分包
-  head: () => authPageHead('/login', getLocale(), m.auth_sign_in()),
+  head: ({ matches }) => authPageHead('/login', getLocale(), m.auth_sign_in(), rootSite(matches)),
   component: LoginPage,
 })
 
@@ -145,6 +146,8 @@ function enabledModes(options: AuthUiOptions): Mode[] {
 function LoginPage() {
   const options = Route.useLoaderData()
   const { error: callbackError, redirect } = Route.useSearch()
+  // 登录页与注册页互转时带着地址里的片段（登录后回到报告原来那一节）；服务端看不到片段，水合后再加
+  const keepHash = useHydrated()
   const modes = enabledModes(options)
   // 上次用邮箱类方式登录时默认展开该方式；OAuth 在按钮上标出
   const lastMode = options.lastMethod ? LAST_METHOD_MODE[options.lastMethod] : undefined
@@ -179,7 +182,12 @@ function LoginPage() {
           <p>
             {COPY.noAccount}{' '}
             {/* 项目改动：保留回跳地址，从解锁来的访客注册后回到原结果页（openspec unlock-login-funnel） */}
-            <Link to="/register" search={{ redirect } as never} className={authLinkClassName}>
+            <Link
+              to="/register"
+              search={{ redirect } as never}
+              hash={keepHash || ''}
+              className={authLinkClassName}
+            >
               {COPY.register}
             </Link>
           </p>
@@ -248,7 +256,7 @@ function PasswordSignIn({ siteKey }: { siteKey: string | null }) {
         authClient().signIn.email({
           ...value,
           // Verification links and successful sign-in resume the same local destination.
-          callbackURL: signInCallbackURL(),
+          callbackURL: emailCallbackURL(),
           fetchOptions: { headers },
         }),
       )
@@ -406,7 +414,7 @@ function MagicLinkSignIn({ siteKey }: { siteKey: string | null }) {
       const data = await run((headers) =>
         authClient().signIn.magicLink({
           email: value.email,
-          callbackURL: signInCallbackURL(),
+          callbackURL: emailCallbackURL(),
           errorCallbackURL: signInErrorCallbackURL(),
           fetchOptions: { headers },
         }),

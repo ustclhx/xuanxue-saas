@@ -135,6 +135,7 @@ export interface SetupOptions {
   readonly db?: Database
   readonly maxSeats?: number
   readonly hosts?: readonly string[]
+  readonly errorUrl?: string
   /** 认证实例的站点；APP_URL 是未登记的 localhost，与生产入口一样按西方站处理（决策 1） */
   readonly site?: SiteId
   /** siteverify 超时（默认 8 s）；超时用例取很小的值 */
@@ -176,6 +177,7 @@ export function setup(options: SetupOptions = {}) {
       rateLimiter,
       clientIp,
       hosts: options.hosts,
+      errorUrl: options.errorUrl,
       site: options.site ?? 'west',
       config: defineTemplateConfig({ app, ...options.config }),
       resolveMaxSeats: async () => options.maxSeats ?? null,

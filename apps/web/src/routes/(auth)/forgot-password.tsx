@@ -13,8 +13,9 @@ import { getAuthUiOptions } from '../../features/auth/options.functions.ts'
 import { useTurnstile } from '../../features/auth/turnstile.tsx'
 import { useAuthRequest } from '../../features/auth/use-auth-request.ts'
 import { authPageHead } from '../../features/seo/metadata.ts'
+import { rootSite } from '../../features/seo/site-title.ts'
 import { m } from '../../paraglide/messages.js'
-import { getLocale } from '../../paraglide/runtime.js'
+import { getLocale, localizeHref } from '../../paraglide/runtime.js'
 
 /** 按当前请求或页面语言读取文案，避免在模块初始化时固定语言。 */
 const COPY = {
@@ -51,7 +52,8 @@ const schema = () => z.object({ email: z.email(COPY.invalidEmail) })
 export const Route = createFileRoute('/(auth)/forgot-password')({
   loader: () => getAuthUiOptions(),
   // head 随路由树进入所有页面的首屏脚本：只取标题这一条文案，整份文案对象留在页面组件分包
-  head: () => authPageHead('/forgot-password', getLocale(), m.auth_forgot_password()),
+  head: ({ matches }) =>
+    authPageHead('/forgot-password', getLocale(), m.auth_forgot_password(), rootSite(matches)),
   component: ForgotPasswordPage,
 })
 
@@ -87,8 +89,9 @@ function ForgotPasswordForm({ siteKey }: { siteKey: string | null }) {
       const data = await run((headers) =>
         authClient().requestPasswordReset({
           email: value.email,
-          // 邮件链接经 /api/auth/reset-password/:token 校验后回到该页，带 ?token= 或 ?error=
-          redirectTo: '/reset-password',
+          // 邮件链接经 /api/auth/reset-password/:token 校验后回到该页，带 ?token= 或 ?error=；
+          // 带当前页面的语言（无前缀地址是英文页面）
+          redirectTo: localizeHref('/reset-password', { locale: getLocale() }),
           fetchOptions: { headers },
         }),
       )

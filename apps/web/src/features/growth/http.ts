@@ -5,7 +5,10 @@ import { log } from '@xuanxue/shared/log'
 import { z } from 'zod'
 import { getWebRuntime, type WebRuntime } from '../../server/runtime.ts'
 import { templateConfig } from '../../server/template-config.ts'
+import { authPagePath } from '../i18n/auth-locale.ts'
+import { ENTRY_LOCALE_PARAM } from '../i18n/entry-locale.ts'
 import { readingOptinSchema } from '../readings/optin-schema.ts'
+import { resolveSite } from '../site/site.ts'
 import {
   type GrowthContext,
   joinWaitlist,
@@ -128,14 +131,20 @@ export async function acceptWaitlistLink(
   return growthResponse(async () => {
     requireGrowthFeature(templateConfig, 'waitlist')
     runtime ??= getWebRuntime()
-    const token = new URL(request.url).searchParams.get('token') ?? ''
+    const url = new URL(request.url)
+    const token = url.searchParams.get('token') ?? ''
     if (!(await verifyGrowthToken(runtime.config.BETTER_AUTH_SECRET, token, 'waitlist')))
       throw new AppError('INVALID_TOKEN', 'Invalid or expired invitation', { status: 400 })
     // OAuth 回跳也能取到邀请；凭据绑定数据库邮箱，不能用于任意新账号。
     return new Response(null, {
       status: 302,
       headers: {
-        location: '/register',
+        location: authPagePath(
+          '/register',
+          url.searchParams.get(ENTRY_LOCALE_PARAM),
+          resolveSite(url.host, templateConfig).id,
+          templateConfig,
+        ),
         'cache-control': 'no-store',
         'set-cookie': `waitlist-invitation=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800${new URL(runtime.config.APP_URL).protocol === 'https:' ? '; Secure' : ''}`,
       },

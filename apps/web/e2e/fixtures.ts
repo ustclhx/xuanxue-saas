@@ -213,9 +213,13 @@ export async function seedWorkspaceSeats(slug: string) {
   }
 }
 
-/** 认证表单的可访问名称；东方站无前缀认证页跳到繁体中文（features/i18n/auth-locale.ts），用 zh-Hant 文案 */
+/**
+ * 认证表单的可访问名称与认证页地址前缀：两站无前缀认证页都是英文；东方站要在繁体中文认证页注册、登录的用例
+ * 用 zh-Hant（地址 `/zh-hant/register`、`/zh-hant/login`）
+ */
 export const AUTH_FORM_COPY = {
   en: {
+    prefix: '',
     registerForm: 'Create an account',
     registerButton: 'Create account',
     name: 'Name',
@@ -225,6 +229,7 @@ export const AUTH_FORM_COPY = {
     signInButton: 'Sign in',
   },
   'zh-Hant': {
+    prefix: '/zh-hant',
     registerForm: '建立帳號',
     registerButton: '建立帳號',
     name: '姓名',
@@ -286,7 +291,7 @@ export async function register(
   name = 'Workspace Owner',
   copy: AuthFormCopy = AUTH_FORM_COPY.en,
 ) {
-  await page.goto('/register')
+  await page.goto(`${copy.prefix}/register`)
   const form = page.getByRole('form', { name: copy.registerForm })
   await form.getByLabel(copy.name, { exact: true }).fill(name)
   await form.getByLabel(copy.email, { exact: true }).fill(email)
@@ -311,7 +316,7 @@ export async function login(
   path = '/login',
   copy: AuthFormCopy = AUTH_FORM_COPY.en,
 ) {
-  await page.goto(path)
+  await page.goto(path === '/login' ? `${copy.prefix}/login` : path)
   const form = page.getByRole('form', { name: copy.signInForm })
   await form.getByLabel(copy.email, { exact: true }).fill(email)
   await form.getByLabel(copy.password, { exact: true }).fill(PASSWORD)

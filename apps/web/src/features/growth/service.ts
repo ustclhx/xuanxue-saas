@@ -14,6 +14,7 @@ import { getLogContext, log } from '@xuanxue/shared/log'
 import { and, eq, inArray } from 'drizzle-orm'
 import { userLocaleByEmail } from '../../server/auth-email.ts'
 import type { AdminActionScope } from '../admin/action.ts'
+import { ENTRY_LOCALE_PARAM } from '../i18n/entry-locale.ts'
 import { optinToolPath } from '../readings/optin-email.ts'
 import { type ReadingOptin, readingOptinSchema } from '../readings/optin-schema.ts'
 import { growthLink } from './links.ts'
@@ -92,10 +93,13 @@ export async function sendWaitlistInvitations(
       nonce: row.invitationNonce,
       expires: row.invitationExpiresAt.getTime(),
     })
+    const message = await base(ctx, row.email, `waitlist:${row.id}:${row.invitationNonce}`)
     const url = growthLink(ctx, '/api/waitlist/invitation')
     url.searchParams.set('token', token)
+    // 打开后进注册页：带上邮件的语言（acceptWaitlistLink）
+    url.searchParams.set(ENTRY_LOCALE_PARAM, message.locale)
     await queue.send({
-      ...(await base(ctx, row.email, `waitlist:${row.id}:${row.invitationNonce}`)),
+      ...message,
       template: 'waitlist-invitation',
       props: { url: url.href },
     })

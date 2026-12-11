@@ -2,7 +2,9 @@ import { useRouter } from '@tanstack/react-router'
 import { Button } from '@xuanxue/ui'
 import { useEffect, useState } from 'react'
 import { m } from '../../paraglide/messages.js'
+import { getLocale } from '../../paraglide/runtime.js'
 import { authClient } from '../auth/auth-client.ts'
+import { withEntryLocale } from '../i18n/entry-locale.ts'
 import { claimSignupBonus } from './signup.functions.ts'
 import type { SignupBonusReason } from './signup-eligibility.ts'
 
@@ -48,7 +50,10 @@ export function SignupBonusSection({
     setMessage('')
     try {
       if (!verified) {
-        const result = await authClient().sendVerificationEmail({ email, callbackURL: '/account' })
+        const result = await authClient().sendVerificationEmail({
+          email,
+          callbackURL: withEntryLocale('/account', getLocale()),
+        })
         if (result.error)
           throw new Error(result.error.message ?? 'Unable to send verification email')
         setMessage(m.billing_signup_verification_sent())

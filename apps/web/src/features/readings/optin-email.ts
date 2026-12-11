@@ -36,7 +36,8 @@ export function optinToolPath(input: ReadingOptin, config: TemplateConfig): stri
           result.cards.every((card) => CARDS.some((entry) => entry.id === card.cardId))
   if (!path || !kindMatches || !config.sites[site].locales.includes(locale))
     throw new AppError('INVALID_INPUT', 'Invalid reading source', { status: 400 })
-  const prefix = config.sites[site].defaultLocale === locale ? '' : `/${localeUrlSegment(locale)}`
+  // 两站英文页面都在无前缀地址（东方站 defaultLocale 为 null，不能按它判断）
+  const prefix = config.i18n.defaultLocale === locale ? '' : `/${localeUrlSegment(locale)}`
   return path === '/' ? prefix || '/' : `${prefix}${encodeURI(path)}`
 }
 
