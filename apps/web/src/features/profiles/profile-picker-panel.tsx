@@ -36,25 +36,19 @@ import type { BirthProfile, ProfileIssue } from './schema.ts'
 
 /**
  * 工具页档案入口的按需部分（profile-bar.tsx 点击后才加载）：档案选择列表与「另存为档案」对话框。
- * 档案列表在首次打开时请求一次，同一页面会话内缓存在内存中；保存新档案后清除缓存。
+ * 档案列表每次展开都重新请求，由服务端核对会话与账号（另一标签页可能已退出、被封禁或换了账号），不留到下次展开；
+ * 只合并同一时刻尚未完成的请求（合盘页两个人各有一个入口）。
  */
 
-let cached: { slug: string; list: Promise<BirthProfile[]> } | undefined
+let inFlight: { slug: string; list: Promise<BirthProfile[]> } | undefined
 
-export function loadProfiles(slug: string, accountUserId: string): Promise<BirthProfile[]> {
-  if (cached?.slug !== slug) {
-    const list = pickBirthProfiles({ data: { slug, accountUserId } })
-    cached = { slug, list }
-    // 失败后允许下次打开时重试
-    list.catch(() => {
-      if (cached?.list === list) cached = undefined
-    })
-  }
-  return cached.list
-}
-
-export function clearProfileCache(): void {
-  cached = undefined
+function loadProfiles(slug: string, accountUserId: string): Promise<BirthProfile[]> {
+  if (inFlight?.slug === slug) return inFlight.list
+  const list = pickBirthProfiles({ data: { slug, accountUserId } }).finally(() => {
+    if (inFlight?.list === list) inFlight = undefined
+  })
+  inFlight = { slug, list }
+  return list
 }
 
 const MISSING_TEXT: Record<BirthPrefillField | NumerologyPrefillField, () => string> = {
@@ -285,7 +279,8 @@ export function SaveProfileDialog({
         setFailure({ code: result.code, issues: result.issues })
         return
       }
-      clearProfileCache()
+      // 保存前发出、还没返回的列表里没有这份新档案，下次展开不接着用它
+      inFlight = undefined
       onDone({ text: m.profiles_saved_as({ name: profileName(result.value) }), hints: [] })
     } catch (error) {
       setFailure({

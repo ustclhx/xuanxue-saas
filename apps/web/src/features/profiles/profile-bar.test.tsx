@@ -31,7 +31,7 @@ vi.mock('@tanstack/react-router', async (original) => ({
 
 const { ProfileBar } = await import('./profile-bar.tsx')
 // 预先加载按需块，lazy() 在测试中立即可用（真实页面在点击时才加载）
-const { clearProfileCache } = await import('./profile-picker-panel.tsx')
+await import('./profile-picker-panel.tsx')
 
 // 对话框的 motion 动效在 happy-dom 中走原生 Animation，卸载时 cancel() 会抛出未处理的 AbortError；
 // 去掉原生实现，motion 改用 JS 动画
@@ -78,9 +78,19 @@ const WEST: BirthProfile = {
   fullName: 'Jane Doe',
 }
 
+/** 由用例决定何时返回或失败的列表请求 */
+function deferredList() {
+  let resolve: (list: BirthProfile[]) => void = () => {}
+  let reject: (error: unknown) => void = () => {}
+  const promise = new Promise<BirthProfile[]>((ok, fail) => {
+    resolve = ok
+    reject = fail
+  })
+  return { promise, resolve, reject }
+}
+
 beforeEach(() => {
   resetViewer()
-  clearProfileCache()
 })
 afterEach(() => {
   cleanup()
@@ -99,21 +109,44 @@ describe('档案入口的显示与按需读取', () => {
     expect(fns.pickBirthProfiles).not.toHaveBeenCalled()
   })
 
-  it('登录后页面加载不请求档案；首次打开选择器才请求一次，之后复用', async () => {
+  it('登录后页面加载不请求档案；每次展开都重新请求，拿到新结果前只显示加载状态', async () => {
     fns.getViewerSpaces.mockResolvedValue(SIGNED_IN)
-    fns.pickBirthProfiles.mockResolvedValue([EAST])
+    fns.pickBirthProfiles.mockResolvedValueOnce([EAST])
     render(<ProfileBar target={{ kind: 'birth', tool: 'bazi', onFill: vi.fn() }} />)
     const open = await screen.findByRole('button', { name: m.profiles_pick() })
     expect(fns.pickBirthProfiles).not.toHaveBeenCalled()
     fireEvent.click(open)
     await screen.findByRole('button', { name: /Mom/ })
-    expect(fns.pickBirthProfiles).toHaveBeenCalledTimes(1)
-    expect(fns.pickBirthProfiles).toHaveBeenCalledWith({
-      data: { slug: 'u-owner', accountUserId: 'w' },
-    })
+    expect(fns.pickBirthProfiles.mock.calls).toEqual([
+      [{ data: { slug: 'u-owner', accountUserId: 'w' } }],
+    ])
+    const next = deferredList()
+    fns.pickBirthProfiles.mockReturnValueOnce(next.promise)
     fireEvent.click(open)
     fireEvent.click(open)
-    await screen.findByRole('button', { name: /Mom/ })
+    await act(async () => {})
+    expect(fns.pickBirthProfiles).toHaveBeenCalledTimes(2)
+    expect(screen.getByRole('status').textContent).toBe(m.profiles_pick_loading())
+    expect(screen.queryByText('Mom')).toBeNull()
+    await act(async () => next.resolve([WEST]))
+    await screen.findByRole('button', { name: /Me/ })
+    expect(screen.queryByText('Mom')).toBeNull()
+  })
+
+  it('两个入口同时展开只发一次请求', async () => {
+    fns.getViewerSpaces.mockResolvedValue(SIGNED_IN)
+    const list = deferredList()
+    fns.pickBirthProfiles.mockReturnValue(list.promise)
+    render(
+      <>
+        <ProfileBar target={{ kind: 'birth', tool: 'bazi', prefix: 'a_', onFill: vi.fn() }} />
+        <ProfileBar target={{ kind: 'birth', tool: 'bazi', prefix: 'b_', onFill: vi.fn() }} />
+      </>,
+    )
+    for (const open of await screen.findAllByRole('button', { name: m.profiles_pick() }))
+      fireEvent.click(open)
+    await act(async () => list.resolve([EAST]))
+    expect(await screen.findAllByRole('button', { name: /Mom/ })).toHaveLength(2)
     expect(fns.pickBirthProfiles).toHaveBeenCalledTimes(1)
   })
 
@@ -230,6 +263,30 @@ describe('另存为档案', () => {
     const outer = container.querySelector('form') as HTMLFormElement
     expect((outer.elements.namedItem('birthDate') as HTMLInputElement).value).toBe('1991-12-24')
   })
+
+  it('保存后再展开能看到新档案，不接着用保存前发出、还没返回的列表', async () => {
+    fns.getViewerSpaces.mockResolvedValue(SIGNED_IN)
+    const saved = { ...WEST, label: 'Sam' }
+    fns.createBirthProfile.mockResolvedValue({ ok: true, value: saved })
+    const before = deferredList()
+    fns.pickBirthProfiles.mockReturnValueOnce(before.promise).mockResolvedValue([EAST, saved])
+    render(
+      <form>
+        <ProfileBar target={{ kind: 'numerology', date: true, name: true }} />
+        <input name="birthDate" defaultValue="1991-12-24" />
+      </form>,
+    )
+    const open = await screen.findByRole('button', { name: m.profiles_pick() })
+    fireEvent.click(open)
+    fireEvent.click(screen.getByRole('button', { name: m.profiles_save_as() }))
+    fireEvent.submit(await screen.findByRole('form', { name: m.profiles_save_title() }))
+    await screen.findByText(m.profiles_saved_as({ name: 'Sam' }))
+    fireEvent.click(open)
+    await screen.findByRole('button', { name: /Sam/ })
+    await act(async () => before.resolve([EAST]))
+    expect(screen.getByRole('button', { name: /Sam/ })).toBeTruthy()
+    expect(fns.pickBirthProfiles).toHaveBeenCalledTimes(2)
+  })
 })
 
 // 公开工具页的输入与结果只在本页（带 `#r=` 的分享地址也不随登录回跳带出去）：登录失效时留在原页提示，不跳登录页。
@@ -310,4 +367,25 @@ describe.each([
           '1991-12-24',
         )
       })
+
+  for (const { state, error, text } of CASES)
+    it(`先成功展开、收起，${state}后再展开：不显示原账号的档案，提示正确`, async () => {
+      fns.pickBirthProfiles.mockResolvedValueOnce([WEST])
+      render(<ProfileBar target={{ kind: 'numerology', date: true, name: true }} />)
+      const open = await screen.findByRole('button', { name: m.profiles_pick() })
+      fireEvent.click(open)
+      await screen.findByText('Me')
+      fireEvent.click(open)
+      const next = deferredList()
+      fns.pickBirthProfiles.mockReturnValueOnce(next.promise)
+      fireEvent.click(open)
+      await act(async () => {})
+      expect(screen.getByRole('status').textContent).toBe(m.profiles_pick_loading())
+      expect(screen.queryByText('Me')).toBeNull()
+      await act(async () => next.reject(error()))
+      const alert = await screen.findByRole('alert')
+      expect(alert.textContent).toBe(text?.() ?? m.profiles_pick_error())
+      expect(screen.queryByText('Me')).toBeNull()
+      expect(assign).not.toHaveBeenCalled()
+    })
 })

@@ -1,4 +1,4 @@
-import { expect as baseExpect, type Page, test } from '@playwright/test'
+import { expect as baseExpect, type Page, type Route, test } from '@playwright/test'
 import { newId } from '@xuanxue/shared'
 import { encodeShareInput } from '../src/features/tools/share.ts'
 import { fixtureDb, hydrated, message, PASSWORD, simulateClientIp } from './fixtures.ts'
@@ -6,6 +6,7 @@ import { DUMMY_TURNSTILE_TOKEN, stubTurnstile } from './turnstile.ts'
 
 // 公开工具页开着时登录状态变了，再点「从档案带入」「另存为档案」：留在原页，输入与结果不变，按页面语言分别提示
 // 封禁、登录过期、换了账号、服务器错误；在另一标签页用原账号登录后，回来再点就能存进去。
+// 「从档案带入」先成功展开、收起过，登录状态变了再展开时，等待期间与失败后都不露出原账号的档案。
 
 const expect = baseExpect.configure({ timeout: 30_000 })
 
@@ -75,11 +76,23 @@ for (const item of CASES)
       const other = await signUp(page, 'other')
       const owner = await signUp(page, 'owner')
       const saved = async () => {
-        const rows = await sql<{ email: string }[]>`
-          select u.email from birth_profile p join "user" u on u.id = p.user_id
-          where u.email in (${owner}, ${other})`
-        return rows.map((row) => row.email)
+        const rows = await sql<{ email: string; label: string }[]>`
+          select u.email, p.label from birth_profile p join "user" u on u.id = p.user_id
+          where u.email in (${owner}, ${other}) order by p.created_at`
+        return rows.map((row) => `${row.email} ${row.label}`)
       }
+      // 原账号已有一份档案（个人空间的 id 就是用户 id）
+      await sql`insert into birth_profile
+          (id, workspace_id, user_id, label, relation, is_default, birth)
+        select ${newId()}, id, id, 'Original', 'family', true, ${sql.json({
+          calendar: 'solar',
+          year: 1962,
+          month: 9,
+          day: 3,
+          time: null,
+          gender: null,
+          location: null,
+        })} from "user" where email = ${owner}`
       const endSessions = () =>
         sql`delete from session where user_id in
           (select id from "user" where email in (${owner}, ${other}))`
@@ -112,10 +125,34 @@ for (const item of CASES)
       const before = { result: await result.innerText(), input: await input.inputValue() }
       expect(before.input).not.toBe('')
 
-      /** 两个按钮都点一遍，各自显示 `expected`；人留在原页，输入与结果不变 */
-      const bothSay = async (pickText: string, saveText = pickText) => {
+      const FUNCTIONS = '**/_serverFn/**'
+      const original = bar.getByRole('button', { name: /Original/ })
+      /** 登录状态还正常时成功展开一次再收起：之后登录状态变了，不能再露出这份列表 */
+      const openAndCollapse = async () => {
         await pick.click()
+        await expect(original).toBeVisible()
+        await pick.click()
+        await expect(original).toHaveCount(0)
+      }
+      /** 两个按钮都点一遍，各自显示对应的提示；人留在原页，输入与结果不变 */
+      const bothSay = async (pickText: string, saveText = pickText) => {
+        // 把这次核对压住：等待期间只有加载状态
+        let release: () => void = () => {}
+        const released = new Promise<void>((resolve) => {
+          release = resolve
+        })
+        const hold = async (route: Route) => {
+          await released
+          await route.fallback()
+        }
+        await page.route(FUNCTIONS, hold)
+        await pick.click()
+        await expect(bar.getByRole('status')).toHaveText(text('profiles_pick_loading'))
+        await expect(original).toHaveCount(0)
+        release()
         await expect(bar.getByRole('alert')).toHaveText(pickText)
+        await expect(original).toHaveCount(0)
+        await page.unroute(FUNCTIONS, hold)
         await pick.click()
         await save.click()
         await dialog.getByRole('button', { name: text('profiles_save'), exact: true }).click()
@@ -128,28 +165,33 @@ for (const item of CASES)
         )
       }
 
+      await openAndCollapse()
       await sql`update "user" set banned = true where email = ${owner}`
       await bothSay(text('account_errors_user_banned'))
       await sql`update "user" set banned = false where email = ${owner}`
 
-      const FUNCTIONS = '**/_serverFn/**'
-      await page.route(FUNCTIONS, (route) => route.fulfill({ status: 500, body: '{}' }))
+      await openAndCollapse()
+      const broken = (route: Route) => route.fulfill({ status: 500, body: '{}' })
+      await page.route(FUNCTIONS, broken)
       await bothSay(text('profiles_pick_error'), text('profiles_error_generic'))
-      await page.unroute(FUNCTIONS)
+      await page.unroute(FUNCTIONS, broken)
 
+      await openAndCollapse()
       await endSessions()
       await bothSay(text('account_errors_session_required'))
 
+      await signInElsewhere(owner)
+      await openAndCollapse()
       await signInElsewhere(other)
       await bothSay(text('account_errors_account_switched'))
-      expect(await saved()).toEqual([])
+      expect(await saved()).toEqual([`${owner} Original`])
 
       await signInElsewhere(owner)
       await save.click()
       await dialog.getByRole('textbox').fill('Fixture')
       await dialog.getByRole('button', { name: text('profiles_save'), exact: true }).click()
       await expect(dialog).toHaveCount(0)
-      expect(await saved()).toEqual([owner])
+      expect(await saved()).toEqual([`${owner} Original`, `${owner} Fixture`])
       await expect(page).toHaveURL(url)
       await pick.click()
       await expect(bar.getByRole('button', { name: /Fixture/ })).toBeVisible()
