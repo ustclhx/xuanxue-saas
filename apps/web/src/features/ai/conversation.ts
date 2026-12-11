@@ -1,6 +1,7 @@
 import type { ChatStatus, UIMessage } from 'ai'
 import { z } from 'zod'
 import { m } from '../../paraglide/messages.js'
+import type { Locale } from '../../paraglide/runtime.js'
 import type { ChatRequest } from './chat.ts'
 
 /**
@@ -194,21 +195,33 @@ export function streamingMessageId(
   return last?.role === 'assistant' ? last.metadata?.messageId : undefined
 }
 
-const CHAT_ERRORS: Record<string, () => string> = {
-  INSUFFICIENT_CREDITS: () => m.chat_error_insufficient_credits(),
-  CREDIT_DEBT: () => m.chat_error_credit_debt(),
-  RATE_LIMITED: () => m.chat_error_rate_limited(),
-  UPGRADE_REQUIRED: () => m.chat_error_upgrade_required(),
-  MODEL_UNAVAILABLE: () => m.chat_error_model_unavailable(),
-  AI_PROVIDER_NOT_CONFIGURED: () => m.chat_error_ai_provider_not_configured(),
-  INPUT_TOO_LONG: () => m.chat_error_input_too_long(),
-  WORKSPACE_READ_ONLY: () => m.chat_error_workspace_read_only(),
-  NOT_FOUND: () => m.chat_error_not_found(),
-  INVALID_REQUEST: () => m.chat_error_invalid_request(),
+const CHAT_ERRORS: Record<string, (locale?: Locale) => string> = {
+  ACCOUNT_SWITCHED: (locale) =>
+    m.account_errors_account_switched({}, locale ? { locale } : undefined),
+  SESSION_REQUIRED: (locale) =>
+    m.account_errors_session_required({}, locale ? { locale } : undefined),
+  USER_BANNED: (locale) => m.account_errors_user_banned({}, locale ? { locale } : undefined),
+  INSUFFICIENT_CREDITS: (locale) =>
+    m.chat_error_insufficient_credits({}, locale ? { locale } : undefined),
+  CREDIT_DEBT: (locale) => m.chat_error_credit_debt({}, locale ? { locale } : undefined),
+  RATE_LIMITED: (locale) => m.chat_error_rate_limited({}, locale ? { locale } : undefined),
+  UPGRADE_REQUIRED: (locale) => m.chat_error_upgrade_required({}, locale ? { locale } : undefined),
+  MODEL_UNAVAILABLE: (locale) =>
+    m.chat_error_model_unavailable({}, locale ? { locale } : undefined),
+  AI_PROVIDER_NOT_CONFIGURED: (locale) =>
+    m.chat_error_ai_provider_not_configured({}, locale ? { locale } : undefined),
+  INPUT_TOO_LONG: (locale) => m.chat_error_input_too_long({}, locale ? { locale } : undefined),
+  WORKSPACE_READ_ONLY: (locale) =>
+    m.chat_error_workspace_read_only({}, locale ? { locale } : undefined),
+  NOT_FOUND: (locale) => m.chat_error_not_found({}, locale ? { locale } : undefined),
+  INVALID_REQUEST: (locale) => m.chat_error_invalid_request({}, locale ? { locale } : undefined),
 }
 
-export function chatErrorMessage(code: string | undefined): string {
-  return (code && CHAT_ERRORS[code]?.()) || m.chat_error_unknown()
+export function chatErrorMessage(code: string | undefined, locale?: Locale): string {
+  return (
+    (code && CHAT_ERRORS[code]?.(locale)) ||
+    m.chat_error_unknown({}, locale ? { locale } : undefined)
+  )
 }
 
 const errorBody = z.object({ error: z.object({ code: z.string() }) })

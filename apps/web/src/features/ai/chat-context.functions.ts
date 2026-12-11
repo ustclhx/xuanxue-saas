@@ -1,8 +1,9 @@
 import { createServerFn } from '@tanstack/react-start'
-import { getRequest } from '@tanstack/react-start/server'
+import { getRequest, setResponseStatus } from '@tanstack/react-start/server'
 import { AppError } from '@xuanxue/shared'
 import { log } from '@xuanxue/shared/log'
 import { z } from 'zod'
+import { accountSwitched } from '../../server/account-user.ts'
 import { getWebRuntime } from '../../server/runtime.ts'
 import { templateConfig } from '../../server/template-config.ts'
 import { resolveDefaultWorkspace } from '../../server/workspace-context.ts'
@@ -10,9 +11,12 @@ import { readRequestSession } from '../i18n/session.server.ts'
 import { readingDefinition } from '../readings/catalog.ts'
 import { safeReturnPath } from '../site/return-path.ts'
 
-/** 结果页「用这个结果问 AI」的结果：未登录时由页面跳转登录，成功时跳到对话页 */
+/** 结果页「用这个结果问 AI」的结果：真访客未登录由页面跳转登录，已登录页换号/过期/封禁留在本页提示 */
 export type ChatContextLink =
   | { readonly status: 'login' }
+  | { readonly status: 'session_required' }
+  | { readonly status: 'banned' }
+  | { readonly status: 'account_switched' }
   | { readonly status: 'ok'; readonly href: string }
   | { readonly status: 'unavailable' }
 
@@ -28,6 +32,7 @@ export const createChatContextLink = createServerFn({ method: 'POST' })
       locale: z.string().min(2).max(35),
       input: z.unknown(),
       returnTo: z.string().max(1024),
+      accountUserId: z.string().min(1).optional(),
     }),
   )
   .handler(async ({ data }): Promise<ChatContextLink> => {
@@ -47,10 +52,23 @@ export const createChatContextLink = createServerFn({ method: 'POST' })
         headers: getRequest().headers,
       }))
     } catch (error) {
-      if (error instanceof AppError && (error.status === 401 || error.status === 403))
-        return { status: 'login' }
+      if (error instanceof AppError) {
+        if (error.status === 403) {
+          setResponseStatus(403)
+          return { status: 'banned' }
+        }
+        if (error.status === 401) {
+          if (data.accountUserId !== undefined) {
+            setResponseStatus(401)
+            return { status: 'session_required' }
+          }
+          return { status: 'login' }
+        }
+      }
       throw error
     }
+    if (data.accountUserId !== undefined && accountSwitched(user.id, data.accountUserId))
+      return { status: 'account_switched' }
     const recomputed = definition.recompute(data.input, new Date())
     const resolved = await resolveDefaultWorkspace(runtime.db, user, null, runtime.site)
     if (!resolved) return { status: 'unavailable' }

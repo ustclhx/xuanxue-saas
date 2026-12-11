@@ -2,7 +2,11 @@ import { Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { Button, Input, Label } from '@xuanxue/ui'
 import { useState } from 'react'
 import { m } from '../../paraglide/messages.js'
+import type { Locale } from '../../paraglide/runtime.js'
 import { FormAlert } from '../auth/auth-layout.tsx'
+import { pageAccountId } from '../auth/page-account.ts'
+import { sessionEndMessage } from '../auth/session-end.ts'
+import { usePageLocale } from '../i18n/page-locale.ts'
 import { HydratedControls } from '../workspace/components.tsx'
 import { CONVERSATION_TITLE_LENGTH, conversationTitle } from './conversation.ts'
 import {
@@ -15,31 +19,41 @@ import {
 type ConversationListPage = Awaited<ReturnType<typeof listConversations>>
 type ConversationItem = ConversationListPage['active'][number]
 
-const LIST_ERRORS: Record<string, () => string> = {
-  WORKSPACE_READ_ONLY: () => m.conversation_error_workspace_read_only(),
-  NOT_FOUND: () => m.conversation_error_not_found(),
+const LIST_ERRORS: Record<string, (locale: Locale) => string> = {
+  WORKSPACE_READ_ONLY: (locale) => m.conversation_error_workspace_read_only({}, { locale }),
+  NOT_FOUND: (locale) => m.conversation_error_not_found({}, { locale }),
 }
-const listError = (code: string) => LIST_ERRORS[code]?.() ?? m.conversation_error_unknown()
+const listError = (code: string, locale: Locale) =>
+  LIST_ERRORS[code]?.(locale) ?? m.conversation_error_unknown({}, { locale })
 
 /** 对话列表（tasks.md 3.1）：新建、重命名、归档 / 取消归档；只列出当前用户自己的对话 */
 export function ConversationList({ slug, page }: { slug: string; page: ConversationListPage }) {
   const navigate = useNavigate()
+  const pageLocale = usePageLocale()
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
 
   async function create() {
     setPending(true)
     setError(null)
-    const result = await createConversation({ data: { slug } })
-    if (!result.ok) {
-      setError(listError(result.error))
+    try {
+      const accountUserId = pageAccountId()
+      const result = await createConversation({
+        data: { slug, ...(accountUserId ? { accountUserId } : {}) },
+      })
+      if (!result.ok) {
+        setError(listError(result.error, pageLocale))
+        return
+      }
+      await navigate({
+        to: '/app/$slug/chat/$conversationId',
+        params: { slug, conversationId: result.result.id },
+      })
+    } catch (err) {
+      setError(sessionEndMessage(err, pageLocale) ?? listError('UNKNOWN', pageLocale))
+    } finally {
       setPending(false)
-      return
     }
-    await navigate({
-      to: '/app/$slug/chat/$conversationId',
-      params: { slug, conversationId: result.result.id },
-    })
   }
 
   return (
@@ -98,6 +112,7 @@ function ConversationRow({
   onError: (message: string | null) => void
 }) {
   const router = useRouter()
+  const pageLocale = usePageLocale()
   const [editing, setEditing] = useState(false)
   const [title, setTitle] = useState(item.title)
   const [pending, setPending] = useState(false)
@@ -106,12 +121,17 @@ function ConversationRow({
   async function run(action: () => Promise<{ ok: true } | { ok: false; error: string }>) {
     setPending(true)
     onError(null)
-    const result = await action()
-    if (result.ok) {
-      setEditing(false)
-      await router.invalidate()
-    } else onError(listError(result.error))
-    setPending(false)
+    try {
+      const result = await action()
+      if (result.ok) {
+        setEditing(false)
+        await router.invalidate()
+      } else onError(listError(result.error, pageLocale))
+    } catch (err) {
+      onError(sessionEndMessage(err, pageLocale) ?? listError('UNKNOWN', pageLocale))
+    } finally {
+      setPending(false)
+    }
   }
 
   if (editing)
@@ -124,8 +144,16 @@ function ConversationRow({
             event.preventDefault()
             const next = title.trim()
             if (!next) return
+            const accountUserId = pageAccountId()
             void run(() =>
-              renameConversation({ data: { slug, conversationId: item.id, title: next } }),
+              renameConversation({
+                data: {
+                  slug,
+                  conversationId: item.id,
+                  title: next,
+                  ...(accountUserId ? { accountUserId } : {}),
+                },
+              }),
             )
           }}
         >
@@ -182,13 +210,19 @@ function ConversationRow({
         variant="outline"
         size="sm"
         disabled={pending || readOnly}
-        onClick={() =>
+        onClick={() => {
+          const accountUserId = pageAccountId()
           void run(() =>
             setConversationArchived({
-              data: { slug, conversationId: item.id, archived: !item.archived },
+              data: {
+                slug,
+                conversationId: item.id,
+                archived: !item.archived,
+                ...(accountUserId ? { accountUserId } : {}),
+              },
             }),
           )
-        }
+        }}
       >
         {item.archived ? m.ai_chat_unarchive() : m.ai_chat_archive()}
       </Button>

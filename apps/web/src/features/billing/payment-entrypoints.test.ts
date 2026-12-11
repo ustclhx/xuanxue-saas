@@ -54,7 +54,11 @@ vi.mock('@tanstack/react-start/server', () => ({
   setResponseStatus: mocks.status,
   getRequest: () => new Request(mocks.requestUrl),
 }))
-vi.mock('../../server/middleware.ts', () => ({ withRealSession: {}, withWorkspace: {} }))
+vi.mock('../../server/middleware.ts', () => ({
+  withAccountUser: {},
+  withRealSession: {},
+  withWorkspace: {},
+}))
 vi.mock('../admin/admin.functions.ts', () => ({ adminMiddleware: {} }))
 vi.mock('../admin/action.server.ts', () => ({
   withAdminAction: vi.fn(),

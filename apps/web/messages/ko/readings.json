@@ -45,6 +45,7 @@
   "readings_open": "열기",
   "readings_delete": "삭제",
   "readings_delete_confirm": "이 리포트를 삭제할까요? 삭제하면 되돌릴 수 없습니다.",
+  "readings_delete_failed": "이 리포트를 삭제하지 못했습니다. 다시 시도해 주세요.",
   "readings_load_more": "더 보기",
   "readings_report_back": "리포트 목록",
   "readings_report_generating_note": "리포트를 작성하고 있습니다. 페이지가 자동으로 갱신됩니다.",

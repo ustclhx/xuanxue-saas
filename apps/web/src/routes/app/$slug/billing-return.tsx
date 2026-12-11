@@ -7,6 +7,7 @@ import {
 import { Button } from '@xuanxue/ui'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { SpacePage } from '../../../features/app-shell/space-frame.tsx'
+import { pageAccountId } from '../../../features/auth/page-account.ts'
 import { sessionEndMessage } from '../../../features/auth/session-end.ts'
 import { confirmCustomerCheckout } from '../../../features/billing/customer.functions.ts'
 import { PaymentStatus } from '../../../features/billing/payment-status.tsx'
@@ -129,8 +130,16 @@ function BillingReturn() {
     try {
       // 请求挂起期间不让脚本分块失效触发的自动刷新打断（即使已点「返回账单」离开本页）
       const provider = search.provider
+      const accountUserId = pageAccountId()
       const result = await holdReloadDuring(() =>
-        confirmCustomerCheckout({ data: { slug, provider, providerRef } }),
+        confirmCustomerCheckout({
+          data: {
+            slug,
+            ...(accountUserId ? { accountUserId } : {}),
+            provider,
+            providerRef,
+          },
+        }),
       )
       if (result.ok) {
         setPhase('redirecting')

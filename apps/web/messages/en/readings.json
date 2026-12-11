@@ -45,6 +45,7 @@
   "readings_open": "Open",
   "readings_delete": "Delete",
   "readings_delete_confirm": "Delete this reading? This cannot be undone.",
+  "readings_delete_failed": "Could not delete this reading. Please try again.",
   "readings_load_more": "Load more",
   "readings_report_back": "All readings",
   "readings_report_generating_note": "This reading is still being written. The page updates automatically.",

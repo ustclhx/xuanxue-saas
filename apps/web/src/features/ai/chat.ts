@@ -46,6 +46,7 @@ import { log, setLogContext } from '@xuanxue/shared/log'
 import type { ModelMessage } from 'ai'
 import { and, eq, inArray, type SQL, sql } from 'drizzle-orm'
 import { z } from 'zod'
+import { assertRequestAccountUser } from '../../server/account-user-header.ts'
 import { templateConfig } from '../../server/template-config.ts'
 import { resolveWorkspaceBySlug } from '../../server/workspace-context.ts'
 import { sessionFaultAccess } from './fault-access.ts'
@@ -174,6 +175,7 @@ async function startChat(request: Request, deps: ChatDeps): Promise<Response> {
   const { db } = deps
   const fresh = await requireFreshSession({ auth: deps.auth, db, headers: request.headers })
   const { user } = fresh
+  assertRequestAccountUser(request, user.id)
   const input = await readRequest(request)
   const resolved = await resolveWorkspaceBySlug(db, user.id, input.slug, deps.auth.site)
   if (!resolved) throw new AppError('NOT_FOUND', 'Not found', { status: 404 })
@@ -606,6 +608,7 @@ async function stopChat(
 ): Promise<ChatStopResponse> {
   const { db } = deps
   const { user } = await requireFreshSession({ auth: deps.auth, db, headers: request.headers })
+  assertRequestAccountUser(request, user.id)
   const parsed = stopRequestSchema.safeParse(await request.json().catch(() => undefined))
   if (!parsed.success) throw new AppError('INVALID_REQUEST', 'Invalid stop request')
   // 本 isolate 中发起者本人的进行中回复：先中止上游再解析空间、查库，缩短从点停止到真正停止之间
@@ -723,6 +726,7 @@ async function stopChatRequest(
 ): Promise<ChatRequestStopResponse> {
   const { db } = deps
   const { user } = await requireFreshSession({ auth: deps.auth, db, headers: request.headers })
+  assertRequestAccountUser(request, user.id)
   const parsed = requestStopSchema.safeParse(await request.json().catch(() => undefined))
   if (!parsed.success) throw new AppError('INVALID_REQUEST', 'Invalid stop request')
   const { slug, conversationId, requestId } = parsed.data

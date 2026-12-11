@@ -43,6 +43,11 @@ export function loadViewer(): Promise<Viewer | undefined> {
   return pending
 }
 
+/** 只读返回内存缓存里个人空间对应的用户 id，不发网络请求；未读取或未登录时为 null */
+export function peekViewerUserId(): string | null {
+  return current?.signedIn ? (current.spaces.find((item) => item.isPersonal)?.id ?? null) : null
+}
+
 /** 测试与登录状态变化后清除缓存 */
 export function resetViewer(): void {
   pending = undefined

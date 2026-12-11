@@ -45,6 +45,7 @@
   "readings_open": "打开",
   "readings_delete": "删除",
   "readings_delete_confirm": "确定要删除这份报告吗？删除后无法恢复。",
+  "readings_delete_failed": "无法删除这份报告，请重试。",
   "readings_load_more": "加载更多",
   "readings_report_back": "返回报告列表",
   "readings_report_generating_note": "报告仍在生成中，页面会自动更新。",

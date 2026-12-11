@@ -45,6 +45,7 @@
   "readings_open": "開く",
   "readings_delete": "削除",
   "readings_delete_confirm": "この鑑定を削除しますか？元に戻すことはできません。",
+  "readings_delete_failed": "この鑑定を削除できませんでした。もう一度お試しください。",
   "readings_load_more": "さらに読み込む",
   "readings_report_back": "すべての鑑定",
   "readings_report_generating_note": "この鑑定は作成中です。ページは自動で更新されます。",

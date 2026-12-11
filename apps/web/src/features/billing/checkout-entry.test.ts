@@ -58,6 +58,7 @@ vi.mock('@tanstack/react-start/server', () => ({
 vi.mock('../../server/middleware.ts', async () => {
   const { createMiddleware } = await import('@tanstack/react-start')
   return {
+    withAccountUser: createMiddleware({ type: 'function' }).server(({ next }) => next()),
     withRealSession: createMiddleware({ type: 'function' }).server(({ next }) => {
       mocks.sessionReads++
       return next()

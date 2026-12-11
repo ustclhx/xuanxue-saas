@@ -11,7 +11,7 @@ import { requireCapability } from '@xuanxue/platform'
 import { AppError } from '@xuanxue/shared'
 import { z } from 'zod'
 import { withBilling } from '../../server/feature-gates.ts'
-import { withRealSession, withWorkspace } from '../../server/middleware.ts'
+import { withAccountUser, withRealSession, withWorkspace } from '../../server/middleware.ts'
 import { getWebRuntime } from '../../server/runtime.ts'
 import { templateConfig } from '../../server/template-config.ts'
 import { enqueueRefundOperations } from '../notifications/operations.ts'
@@ -103,9 +103,10 @@ export const getCustomerRefunds = createServerFn({ method: 'GET' })
     }
   })
 export const requestCustomerRefund = createServerFn({ method: 'POST' })
-  .middleware([withBilling, withWorkspace, withRealSession])
+  .middleware([withBilling, withAccountUser, withWorkspace, withRealSession])
   .inputValidator(
     workspace.extend({
+      accountUserId: z.string().min(1).optional(),
       paymentId: z.uuid(),
       reason: z.string().trim().min(1).max(2000),
       contactEmail: z.email().max(254),

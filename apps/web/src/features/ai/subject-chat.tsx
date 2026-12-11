@@ -12,6 +12,7 @@ import { History, SquarePen } from '@xuanxue/ui/icons'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { m } from '../../paraglide/messages.js'
 import { FormAlert } from '../auth/auth-layout.tsx'
+import { pageAccountId } from '../auth/page-account.ts'
 import { legacyToolPath } from '../tools/tool-href.ts'
 import { ChatComposer } from './chat-composer.tsx'
 import { SuggestionChips } from './chat-extras.tsx'
@@ -168,8 +169,13 @@ function EnabledSubjectChat({
       data={state.data}
       models={state.data.models}
       start={async () => {
+        const accountUserId = pageAccountId()
         const result = await startSubjectConversation({
-          data: { slug, subject: { type: subjectType, id: subjectId } },
+          data: {
+            slug,
+            ...(accountUserId ? { accountUserId } : {}),
+            subject: { type: subjectType, id: subjectId },
+          },
         })
         if (!result.ok) throw new Error(result.error)
         return result.result.id
@@ -476,7 +482,10 @@ export function TemporarySubjectChat({
         start={
           page.status === 'ok'
             ? async () => {
-                const result = await startTemporarySubjectConversation({ data: { slug, token } })
+                const accountUserId = pageAccountId()
+                const result = await startTemporarySubjectConversation({
+                  data: { slug, ...(accountUserId ? { accountUserId } : {}), token },
+                })
                 if (!result.ok) throw new Error(result.error)
                 if (result.result.status !== 'ok') throw new Error(result.result.status)
                 return result.result.id

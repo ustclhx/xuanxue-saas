@@ -28,6 +28,9 @@ vi.mock('../../readings/readings.functions.ts', () => ({
   getReadingOffer: vi.fn(),
   openReadingUnlock: vi.fn(),
 }))
+vi.mock('../../readings/unlock-check.functions.ts', () => ({
+  checkReadingOffer: vi.fn(),
+}))
 vi.mock('../../readings/annual-unlock.functions.ts', () => ({ getAnnualUnlockKind: vi.fn() }))
 vi.mock('../../billing/customer.functions.ts', () => ({ checkoutCustomer: vi.fn() }))
 vi.mock('../../analytics/track.ts', () => ({ trackEvent: vi.fn(), trackProductEvent: vi.fn() }))
@@ -93,7 +96,7 @@ const offer = (kind: string, balance: number): ReadingOffer =>
     sample: 'sample',
     packs: [{ planPriceId: 'p', provider: 'paypal', credits: 10, amount: 199, currency: 'USD' }],
     plans: [],
-    viewer: { slug: 'me', balance, subscribed: false, signupBonusReason: null },
+    viewer: { userId: 'user-a', slug: 'me', balance, subscribed: false, signupBonusReason: null },
     kind,
   }) as ReadingOffer
 

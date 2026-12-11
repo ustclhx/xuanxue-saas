@@ -40,6 +40,7 @@ export const FEEDBACK_SHARED_PRIOR_MESSAGES = 3
 
 export const feedbackInputSchema = z.strictObject({
   slug: z.string().min(1).max(64),
+  accountUserId: z.string().min(1).optional(),
   messageId: z.uuid(),
   /** null = 撤销 */
   rating: z.enum(['up', 'down']).nullable(),

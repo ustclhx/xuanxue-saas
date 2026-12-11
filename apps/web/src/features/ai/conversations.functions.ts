@@ -8,7 +8,7 @@ import { and, asc, desc, eq, inArray, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
 import { getLocale } from '../../paraglide/runtime.js'
 import { withAiText } from '../../server/feature-gates.ts'
-import { withWorkspace } from '../../server/middleware.ts'
+import { withAccountUser, withWorkspace } from '../../server/middleware.ts'
 import { templateConfig } from '../../server/template-config.ts'
 import { listedConversation } from '../readings/conversation-visibility.ts'
 import { conversationTitleSchema, messageDisplayParts } from './conversation.ts'
@@ -211,8 +211,8 @@ export const getChatMessage = createServerFn({ method: 'GET' })
 
 /** 新建空对话；标题在首轮回复完成后由对话页按首条消息填入，模型在发送时选择 */
 export const createConversation = createServerFn({ method: 'POST' })
-  .middleware([withAiText, withWorkspace])
-  .inputValidator(workspace)
+  .middleware([withAiText, withAccountUser, withWorkspace])
+  .inputValidator(workspace.extend({ accountUserId: z.string().min(1).optional() }))
   .handler(({ context }) =>
     mutation(context.workspaceReadOnly, async () => {
       const [row] = await scoped(context.db, context.workspace.id)
@@ -224,8 +224,13 @@ export const createConversation = createServerFn({ method: 'POST' })
   )
 
 export const renameConversation = createServerFn({ method: 'POST' })
-  .middleware([withAiText, withWorkspace])
-  .inputValidator(conversationInput.extend({ title: conversationTitleSchema }))
+  .middleware([withAiText, withAccountUser, withWorkspace])
+  .inputValidator(
+    conversationInput.extend({
+      accountUserId: z.string().min(1).optional(),
+      title: conversationTitleSchema,
+    }),
+  )
   .handler(({ context, data }) =>
     mutation(context.workspaceReadOnly, () =>
       updateOwn(context.db, context.workspace.id, context.user.id, data.conversationId, {
@@ -235,8 +240,13 @@ export const renameConversation = createServerFn({ method: 'POST' })
   )
 
 export const setConversationArchived = createServerFn({ method: 'POST' })
-  .middleware([withAiText, withWorkspace])
-  .inputValidator(conversationInput.extend({ archived: z.boolean() }))
+  .middleware([withAiText, withAccountUser, withWorkspace])
+  .inputValidator(
+    conversationInput.extend({
+      accountUserId: z.string().min(1).optional(),
+      archived: z.boolean(),
+    }),
+  )
   .handler(({ context, data }) =>
     mutation(context.workspaceReadOnly, () =>
       updateOwn(context.db, context.workspace.id, context.user.id, data.conversationId, {

@@ -101,6 +101,12 @@ function serverFnId(url: string): string {
   return Buffer.from(segment, 'base64url').toString('utf8')
 }
 
+/** 判断是否为解锁卡报价请求（公开 GET getReadingOffer 或已登录点击前的 POST checkReadingOffer） */
+const isOfferFn = (url: string) => {
+  const id = serverFnId(url)
+  return id.includes('getReadingOffer') || id.includes('checkReadingOffer')
+}
+
 /**
  * 离线 PayPal：报价中注入本测试的积分包（本地没有 PayPal 凭据，readiness 为不可用）；
  * Checkout 返回 billing-return 地址，自动 capture 时模拟入账。其余 Server Function 照常访问真实服务。
@@ -108,7 +114,8 @@ function serverFnId(url: string): string {
 async function offlinePayPal(page: Page, email: string, purchases: string[]) {
   await page.route('**/_serverFn/**', async (route) => {
     const request = route.request()
-    if (request.method() === 'POST') {
+    const offerFn = isOfferFn(request.url())
+    if (request.method() === 'POST' && !offerFn) {
       const data = requestData(route)
       if (data.providerRef && String(data.providerRef).startsWith('e2e-reading:')) {
         const owner = await actor(email)
@@ -132,8 +139,8 @@ async function offlinePayPal(page: Page, email: string, purchases: string[]) {
       const url = `/app/${owner.slug}/billing-return?provider=paypal&token=${ref}&returnTo=${encodeURIComponent(String(data.returnTo))}`
       return reply(route, { ok: true, result: { url } })
     }
-    // 只改写解锁卡的报价；其余 GET 照常
-    if (!serverFnId(request.url()).includes('getReadingOffer')) return route.continue()
+    // 只改写解锁卡的报价（含已登录点击前校验 checkReadingOffer）；其余照常
+    if (!offerFn) return route.continue()
     const response = await route.fetch()
     const body = await response.json()
     const envelope = serializer.fromCrossJSON(body, { refs: new Map() })
@@ -235,7 +242,8 @@ const PLAN_PRICE = newId()
 async function offlineSubscription(page: Page, email: string, subscribed: string[]) {
   await page.route('**/_serverFn/**', async (route) => {
     const request = route.request()
-    if (request.method() === 'POST') {
+    const offerFn = isOfferFn(request.url())
+    if (request.method() === 'POST' && !offerFn) {
       const data = requestData(route)
       if (data.planPriceId !== PLAN_PRICE) return route.continue()
       subscribed.push(String(data.provider))
@@ -256,7 +264,7 @@ async function offlineSubscription(page: Page, email: string, subscribed: string
         result: { url: `${String(data.returnTo)}&checkout=success` },
       })
     }
-    if (!serverFnId(request.url()).includes('getReadingOffer')) return route.continue()
+    if (!offerFn) return route.continue()
     const response = await route.fetch()
     const body = await response.json()
     const envelope = serializer.fromCrossJSON(body, { refs: new Map() })

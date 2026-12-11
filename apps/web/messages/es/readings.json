@@ -45,6 +45,7 @@
   "readings_open": "Abrir",
   "readings_delete": "Eliminar",
   "readings_delete_confirm": "¿Eliminar esta lectura? Esta acción no se puede deshacer.",
+  "readings_delete_failed": "No se pudo eliminar esta lectura. Inténtalo de nuevo.",
   "readings_load_more": "Cargar más",
   "readings_report_back": "Todas las lecturas",
   "readings_report_generating_note": "Esta lectura todavía se está escribiendo. La página se actualiza automáticamente.",

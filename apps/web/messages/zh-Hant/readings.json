@@ -45,6 +45,7 @@
   "readings_open": "開啟",
   "readings_delete": "刪除",
   "readings_delete_confirm": "確定要刪除這份報告嗎？刪除後無法復原。",
+  "readings_delete_failed": "無法刪除這份報告，請重試。",
   "readings_load_more": "載入更多",
   "readings_report_back": "返回報告列表",
   "readings_report_generating_note": "報告仍在生成中，頁面會自動更新。",

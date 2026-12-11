@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { m } from '../../paraglide/messages.js'
 import { getLocale, localizeHref } from '../../paraglide/runtime.js'
+import { usePageLocale } from '../i18n/page-locale.ts'
 import { createReadingUnlock } from '../readings/readings.functions.ts'
 import { UNLOCK_PARAM, unlockReturnPath } from '../readings/unlock.ts'
 import type { UnlockRequest } from '../readings/unlock-card.tsx'
@@ -49,9 +50,21 @@ function takePending(): Pending | null {
   return null
 }
 
-export function AskAiEntry({ kind, request }: { kind: string; request: UnlockRequest | null }) {
+export function AskAiEntry({
+  kind,
+  request,
+  accountUserId,
+}: {
+  kind: string
+  request: UnlockRequest | null
+  /** 已登录页面锁存的初始账号 id；传入时换号/过期/封禁均留在本页告警，不跳登录页 */
+  accountUserId?: string | null | undefined
+}) {
+  const pageLocale = usePageLocale()
   const locale = getLocale()
-  const [state, setState] = useState<'idle' | 'busy' | 'error'>('idle')
+  const [state, setState] = useState<
+    { readonly status: 'idle' | 'busy' } | { readonly status: 'error'; readonly message: string }
+  >({ status: 'idle' })
   const resumeToken = useRef<string | null>(null)
 
   // 解锁卡在 useEffect 中清掉 `?unlock=`，这里在布局阶段先读出来
@@ -60,13 +73,36 @@ export function AskAiEntry({ kind, request }: { kind: string; request: UnlockReq
   }, [])
 
   const open = async (input: unknown, share: ShareInput | null) => {
-    setState('busy')
+    setState({ status: 'busy' })
     try {
       const returnTo = window.location.pathname
-      const link = await createChatContextLink({ data: { kind, locale, input, returnTo } })
+      const link = await createChatContextLink({
+        data: {
+          kind,
+          locale,
+          input,
+          returnTo,
+          ...(accountUserId ? { accountUserId } : {}),
+        },
+      })
       if (link.status === 'ok') return window.location.assign(link.href)
+      if (link.status === 'account_switched')
+        return setState({
+          status: 'error',
+          message: m.account_errors_account_switched({}, { locale: pageLocale }),
+        })
+      if (link.status === 'session_required')
+        return setState({
+          status: 'error',
+          message: m.account_errors_session_required({}, { locale: pageLocale }),
+        })
+      if (link.status === 'banned')
+        return setState({
+          status: 'error',
+          message: m.account_errors_user_banned({}, { locale: pageLocale }),
+        })
       // 回跳后自动继续时仍未登录（会话已失效）：不再循环跳转，由用户重新点击
-      if (link.status === 'login' && share) {
+      if (link.status === 'login' && share && !accountUserId) {
         const { token } = await createReadingUnlock({
           // 标为对话意图：登录页不显示「免费获取详批」的注册说明（openspec unlock-login-funnel 决策 4）
           data: { kind, share: { ...share }, returnTo, intent: 'chat' },
@@ -74,12 +110,18 @@ export function AskAiEntry({ kind, request }: { kind: string; request: UnlockReq
         savePending({ token, kind, input })
         const redirect = unlockReturnPath(returnTo, token)
         return window.location.assign(
-          localizeHref(`/login?redirect=${encodeURIComponent(redirect)}`, { locale }),
+          localizeHref(`/login?redirect=${encodeURIComponent(redirect)}`, { locale: pageLocale }),
         )
       }
-      setState('error')
+      setState({
+        status: 'error',
+        message: m.ai_chat_ask_error({}, { locale: pageLocale }),
+      })
     } catch {
-      setState('error')
+      setState({
+        status: 'error',
+        message: m.ai_chat_ask_error({}, { locale: pageLocale }),
+      })
     }
   }
 
@@ -93,22 +135,22 @@ export function AskAiEntry({ kind, request }: { kind: string; request: UnlockReq
   }, [])
 
   // 结果出现前不显示；登录回跳自动继续时结果可能尚未恢复，仍显示进行中的状态
-  if (!request && state === 'idle') return null
+  if (!request && state.status === 'idle') return null
   const label = kind === 'saju-compat' ? m.compat_ask() : m.ai_chat_ask()
   return (
     <div className="flex flex-col gap-1.5" data-testid="ask-ai-entry">
       <button
         type="button"
         onClick={() => request && void open(request.input, request.share)}
-        disabled={state === 'busy' || !request}
+        disabled={state.status === 'busy' || !request}
         data-testid="ask-ai-button"
         className="inline-flex min-h-11 items-center self-start rounded-lg border border-line-strong bg-transparent px-5 font-semibold text-ink transition-colors hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-70"
       >
-        {state === 'busy' ? m.ai_chat_ask_busy() : label}
+        {state.status === 'busy' ? m.ai_chat_ask_busy() : label}
       </button>
       <p className="m-0 text-ink-muted text-caption">
-        {state === 'error' ? (
-          <span role="alert">{m.ai_chat_ask_error()}</span>
+        {state.status === 'error' ? (
+          <span role="alert">{state.message}</span>
         ) : (
           m.ai_chat_ask_note()
         )}
