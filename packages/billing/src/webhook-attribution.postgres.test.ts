@@ -159,6 +159,13 @@ describe('webhook 事件归属', () => {
   })
 })
 
+/** 这里的事件都属于本站：不该被判成别的项目的通知 */
+async function processOwn(options: Parameters<typeof processWebhook>[0]) {
+  const result = await processWebhook(options)
+  if (result.status === 'foreign') throw new Error('Own webhook was treated as foreign')
+  return result
+}
+
 describe('回调管线写入归属', () => {
   function delivery(payload: Record<string, unknown>) {
     const providerEventId = `${prefix}-${sequence++}`
@@ -194,7 +201,7 @@ describe('回调管线写入归属', () => {
   it('提交时带上 handler 在同一事务写入的本地记录', async () => {
     const providerOrderId = `${prefix}-order-${sequence++}`
     const opts = delivery({ data: { object: { id: providerOrderId } } })
-    const result = await processWebhook({
+    const result = await processOwn({
       ...opts,
       handler: async (tx, event) => {
         await effect(tx, event)
@@ -212,7 +219,7 @@ describe('回调管线写入归属', () => {
     const opts = delivery({
       data: { object: { id: providerOrderId, metadata: { workspaceId: west } } },
     })
-    const failed = await processWebhook({
+    const failed = await processOwn({
       ...opts,
       handler: async () => {
         throw new Error('temporary')
@@ -234,7 +241,7 @@ describe('回调管线写入归属', () => {
     expect(replayed.delivery).toMatchObject(both)
 
     await db.$client`delete from purchase where provider_order_id=${providerOrderId}`
-    expect((await processWebhook({ ...opts, handler: effect })).status).toBe('duplicate')
+    expect((await processOwn({ ...opts, handler: effect })).status).toBe('duplicate')
     expect(await attribution(failed.delivery.id)).toEqual(both)
   })
 })

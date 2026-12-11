@@ -20,7 +20,7 @@
 - **触发时必须通过**：`Selfhost images`、`Selfhost disabled features`、`Selfhost deployment gates`。
   它们只在改到自建部署相关路径（见 §5）或打 `template-v*` 标签时运行，没有触发不阻塞合并，不设为分支保护的必需检查。
 - `PR description` 要在编辑说明时重跑，`Template release checks` 是生成器会删掉的模板专用文件，所以两者不并进 `ci.yml`；它们各约 1 分钟。
-  `Template release checks` 按与 CI `docs` 模式相同的规则判断，只改文档时跳过发版脚本测试、只做迁移与升级说明的校验，检查照常给出结果。
+  `Template release checks` 按与 CI `docs` 模式相同的规则判断，只改文档时跳过发版脚本测试、只做迁移、项目自有文件（与最近发布版本比，改了就失败）与升级说明的校验，检查照常给出结果。
 - 分支保护（或规则集）只需把 `CI result`、`UI copy review recorded` 设为必需检查；仓库目前不设分支保护，协调者按上述规则判断「全绿」后合并，不等未触发或与本 PR 无关的检查。
 
 ## 2. CI 模式与合并前整套检查
@@ -29,7 +29,7 @@
 
 | 模式 | 条件 | 运行内容 |
 | --- | --- | --- |
-| `docs` | 变更全部是 `docs/**`、`openspec/**`、根目录 `*.md`、`.agents/.claude/.omp` 下的 `.md` | `lint` 只跑 `pnpm check:docs`（biome、第三方登记表、技能一致性这些读取文档与技能的校验），不跑测试 |
+| `docs` | 变更全部是 `docs/**`、`openspec/**`、根目录 `*.md`、`.agents/.claude/.omp` 下的 `.md` | `lint` 只跑 `pnpm check:docs`（biome、第三方登记表、升级说明里的核验 SQL、技能一致性这些读取文档与技能的校验），不跑测试 |
 | `fast` | PR 含代码或配置，且没有「可以合并」标签 | 快检查：`lint`、`build` 只做类型检查、`test-packages` 与 `test-web` 只跑单元测试（连接串留空，集成测试自动跳过） |
 | `full` | PR 有「可以合并」标签；main 上不能复用的 push；手动运行 | 全部任务（整套检查） |
 | `reuse` | main 上的 push，提交树与其 PR 最近一次成功 CI 测过的合并树完全相同 | 跳过全部重任务，直接成功并触发 staging |
@@ -132,6 +132,7 @@
 | `playwright.subject-chat.config.ts` | 否 | `e2e (subject-chat)` | — |
 | `playwright.disconnect.config.ts` | 否 | `e2e (chat-disconnect)` | 改对话流式输出、断连或 hold 回收时本地先跑 |
 | `playwright.agents.config.ts` | 否 | 本项目未启用 agents 插件，不跑；启用时在 `e2e` 矩阵加一个套件 | 改 agents 插件或升级其 SDK 时本地先跑 |
+| `playwright.two-factor.config.ts` | 否 | `e2e (two-factor)` | 改登录页、两步验证或升级 Better Auth 时本地先跑 |
 | `playwright.selfhost.config.ts` | `Selfhost disabled features`（按路径触发） | 否 | main push 全量 |
 | `playwright.pvuv.config.ts` | 否 | `e2e (pvuv)`（另有 `pvuv-fjs-check` 哈希巡检） | 按需，时机见下 |
 | `playwright.touch-targets.config.ts` | 否 | 否 | 按需截图，时机见下 |

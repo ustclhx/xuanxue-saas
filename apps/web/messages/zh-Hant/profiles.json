@@ -28,7 +28,7 @@
   "profiles_delete_title": "刪除「{name}」？",
   "profiles_delete_body": "檔案會立即永久刪除，無法復原；已生成的報告不受影響。",
   "profiles_cancel": "取消",
-  "profiles_footnote": "刪除檔案不影響已生成的報告；刪除帳戶時檔案一併刪除。出生資料不會寫入分享連結、統計或 AI 對話。",
+  "profiles_footnote": "刪除檔案不影響已生成的報告；刪除登入帳號時檔案一併刪除。出生資料不會寫入分享連結、統計或 AI 對話。",
   "profiles_empty_title": "還沒有出生檔案",
   "profiles_empty_body": "存好自己和家人的生辰，排盤時一鍵帶入。",
   "profiles_empty_cta": "新增第一份檔案",

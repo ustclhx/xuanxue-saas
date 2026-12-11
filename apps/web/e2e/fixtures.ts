@@ -366,7 +366,11 @@ export async function verifyInvitation(
   await page.goto(await emailLink(email))
   await expect(page).toHaveURL(new RegExp(`/accept-invitation\\?id=${id}$`))
   await expect(
-    page.getByText(`You are invited to ${workspaceName}`, { exact: false }),
+    page.getByText(
+      message('auth_you_are_invited_to_as')
+        .replace('{workspace}', workspaceName)
+        .split('{role}')[0] ?? '',
+    ),
   ).toBeVisible()
 }
 

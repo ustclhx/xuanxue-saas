@@ -18,7 +18,7 @@
   "media_error": "任務提交失敗，請重試。",
   "media_upload_error": "檔案上傳失敗，請重試。",
   "media_quota": "已用儲存：{bytes} 位元組",
-  "media_readonly": "此空間為只讀。",
+  "media_readonly": "目前帳戶僅可檢視。",
   "media_credits_error": "可用積分不足，請前往計費頁面檢視餘額或取得積分。",
   "media_upgrade_error": "目前套餐不支援此請求，請前往計費頁面檢視套餐。",
   "media_quota_error": "儲存空間或任務數量已達上限，請刪除部分檔案或稍後重試。",

@@ -1,6 +1,6 @@
 {
   "api_keys_title": "API 金鑰",
-  "api_keys_description": "金鑰僅在建立時顯示完整值，請妥善保存。呼叫將使用目前空間的積分。",
+  "api_keys_description": "金鑰僅在建立時顯示完整值，請妥善保存。呼叫將使用目前帳戶的積分。",
   "api_keys_error": "操作失敗",
   "api_keys_save_secret": "請立即保存，關閉後無法再次查看：",
   "api_keys_close_secret": "已保存，關閉",

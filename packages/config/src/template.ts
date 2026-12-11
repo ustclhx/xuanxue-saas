@@ -299,6 +299,9 @@ export interface SeoLinkingInput {
 }
 
 /** 主题预设名单（packages/ui/src/styles/presets/*.css）；@xuanxue/web 的测试断言它与 @xuanxue/ui 的 UI_PRESETS 一致 */
+/** `billing.appId` 的格式；支付通知里的 `app` 标记也按它判断是否合法 */
+export const BILLING_APP_ID_PATTERN = /^[a-z0-9][a-z0-9-]{1,15}$/
+
 export const uiPresets = ['neutral', 'blue', 'violet', 'green'] as const
 export const uiShapes = ['sharp', 'rounded', 'pill'] as const
 export const uiDensities = ['default', 'compact'] as const
@@ -402,7 +405,10 @@ export interface TemplateConfig<L extends string = string> {
   }
   readonly billing: {
     readonly enabled: boolean
-    /** 项目标识，只写入 Stripe 结账元数据。 */
+    /**
+     * 项目标识：写入 Stripe 结账元数据；收到明确标着别的项目、且本站没有对应记录的 Stripe 通知时直接忽略。
+     * 同一 Stripe 账户下各项目不同，上线后保持固定。
+     */
     readonly appId: string | null
     /**
      * 订阅付款在买家卡账单上的站名（Stripe）：价格同步之后新建的订阅商品描述设为「账户缩短前缀 后缀」，
@@ -444,6 +450,12 @@ export interface TemplateConfig<L extends string = string> {
      * 概况页脚的「数据到 …」也按它换算；每日汇总仍按 UTC 日切分（admin-charts-console 决策 9）。
      */
     readonly timeZone: string
+    /**
+     * 测试邮箱域名（openspec exclude-test-accounts-from-metrics）：以这些域名或其子域的邮箱注册的账号
+     * 自动标为测试账号，不计入后台统计。内置示例域名（example.com/net/org、.test、.example）不必列出。
+     * 只影响之后的注册；已有账号经后台用户页或 MCP `users.set_test_account` 补标。
+     */
+    readonly testEmailDomains: readonly string[]
   }
   readonly credits: {
     readonly enabled: boolean
@@ -632,7 +644,7 @@ export const templateConfigDefaults = {
     refundWindowDays: 30,
   },
   credits: { enabled: true, dailyEnabled: false },
-  admin: { stepUpMinutes: 10, timeZone: 'Asia/Shanghai' },
+  admin: { stepUpMinutes: 10, timeZone: 'Asia/Shanghai', testEmailDomains: [] },
   shareCards: { defaultTtlDays: 90 },
   marketing: {
     enabled: true,
@@ -854,6 +866,43 @@ export function resolveSeoLinking(input: SeoLinkingInput | undefined): SeoLinkin
 }
 
 /** 合并用户配置与默认值；数组整体替换，不与默认值合并。 */
+function isEmailDomain(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length <= 253 &&
+    /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/.test(value)
+  )
+}
+
+/**
+ * 内置的测试邮箱域名：RFC 2606 / 6761 保留的示例域名，真实用户收不到这些邮箱。不含 `.invalid`：
+ * 删号后的邮箱改写为 `deleted+<id>@invalid`，不能因此被当成测试账号。
+ */
+export const BUILTIN_TEST_EMAIL_DOMAINS = [
+  'example.com',
+  'example.net',
+  'example.org',
+  'test',
+  'example',
+] as const
+
+/** 邮箱域名的统一写法：去首尾空白、转小写、去一个尾点。迁移补标与后台按域名查找用 SQL 写了同一规则 */
+export const normalizeEmailDomain = (domain: string) =>
+  domain.trim().toLowerCase().replace(/\.$/, '')
+
+/**
+ * 邮箱是否属于测试域名：`@` 之后的域名（不区分大小写）等于或是内置示例域名、配置域名之一的子域。
+ * 只看域名，不按本地部分是否含 test 猜测。
+ */
+export function isTestAccountEmail(email: string, configured: readonly string[]): boolean {
+  const at = email.lastIndexOf('@')
+  if (at < 0) return false
+  const domain = normalizeEmailDomain(email.slice(at + 1))
+  return [...BUILTIN_TEST_EMAIL_DOMAINS, ...configured].some(
+    (entry) => domain === entry || domain.endsWith(`.${entry}`),
+  )
+}
+
 function isTimeZone(value: unknown): value is string {
   if (typeof value !== 'string' || !value) return false
   // 新版 Intl 也接受「+01:00」这类固定偏移，但它不随夏令时变化，后台时区只收 IANA 名称
@@ -943,6 +992,13 @@ export function defineTemplateConfig<const L extends string = DefaultLocale>(
     throw new RangeError(
       "template config: admin.timeZone must be an IANA time zone such as 'Asia/Shanghai' or 'UTC'",
     )
+  if (
+    !Array.isArray(config.admin.testEmailDomains) ||
+    !config.admin.testEmailDomains.every(isEmailDomain)
+  )
+    throw new RangeError(
+      "template config: admin.testEmailDomains must be lowercase domains such as 'bots.example-corp.io' (no '@')",
+    )
   const sessionDays = config.auth.sessionDays
   if (!Number.isInteger(sessionDays) || sessionDays < 1 || sessionDays > 365)
     throw new RangeError('template config: auth.sessionDays must be an integer from 1 to 365')
@@ -996,7 +1052,7 @@ export function defineTemplateConfig<const L extends string = DefaultLocale>(
     )
 
   const { appId } = config.billing
-  if (appId !== null && (typeof appId !== 'string' || !/^[a-z0-9][a-z0-9-]{1,15}$/.test(appId))) {
+  if (appId !== null && (typeof appId !== 'string' || !BILLING_APP_ID_PATTERN.test(appId))) {
     throw new RangeError(
       'template config: billing.appId must be null or 2–16 lowercase letters, digits or hyphens, starting with a letter or digit',
     )

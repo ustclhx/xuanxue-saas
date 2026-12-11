@@ -28,7 +28,7 @@
   "profiles_delete_title": "¿Eliminar «{name}»?",
   "profiles_delete_body": "El perfil se elimina de inmediato y no se puede recuperar. Los informes que ya tienes no cambian.",
   "profiles_cancel": "Cancelar",
-  "profiles_footnote": "Eliminar un perfil no afecta los informes existentes; eliminar tu cuenta elimina todos los perfiles. Los datos de nacimiento nunca se incluyen en enlaces para compartir, analíticas ni chats con IA.",
+  "profiles_footnote": "Eliminar un perfil no afecta los informes existentes; eliminar tu cuenta de usuario elimina todos los perfiles. Los datos de nacimiento nunca se incluyen en enlaces para compartir, analíticas ni chats con IA.",
   "profiles_empty_title": "Todavía no tienes perfiles de nacimiento",
   "profiles_empty_body": "Guarda los datos de nacimiento tuyos y de las personas que te importan, y completa cualquier calculadora con un toque.",
   "profiles_empty_cta": "Agrega tu primer perfil",

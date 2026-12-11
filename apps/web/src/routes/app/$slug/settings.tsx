@@ -1,5 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { SpacePage, SpacePanel } from '../../../features/app-shell/space-frame.tsx'
+import { siteTitle } from '../../../features/seo/site-title.ts'
 import { WorkspaceSettings } from '../../../features/workspace/components.tsx'
 import { getWorkspacePage } from '../../../features/workspace/workspace.functions.ts'
 import { m } from '../../../paraglide/messages.js'
@@ -10,6 +11,8 @@ export const Route = createFileRoute('/app/$slug/settings')({
   }),
   loader: ({ context }) => context.workspacePage,
   staleTime: 0,
+  // 与入口、页内标题同名；不写时沿用上级路由的「账户名 · 账户」，和本人那页分不清
+  head: ({ matches }) => ({ meta: [{ title: siteTitle(m.app_workspace_settings(), matches) }] }),
   component: WorkspaceSettingsPage,
 })
 

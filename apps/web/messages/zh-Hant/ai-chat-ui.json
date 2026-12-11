@@ -28,7 +28,7 @@
   "chat_ui_empty_title": "有什麼可以幫你？",
   "chat_ui_empty_description": "回覆會依所選模型消耗積分，傳送按鈕旁會顯示預計消耗。",
   "chat_ui_disclaimer": "回覆由 AI 產生，重要資訊請自行查證。",
-  "chat_ui_read_only": "目前空間僅可檢視。",
+  "chat_ui_read_only": "目前帳戶僅可檢視。",
   "chat_ui_jump_latest": "跳到最新",
   "chat_ui_go_billing": "前往帳單頁",
   "chat_ui_stop_failed": "無法停止，回覆可能仍會繼續產生。",

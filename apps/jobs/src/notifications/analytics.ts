@@ -4,12 +4,15 @@ import { normalizeSiteHost, type PlausibleSite, type SiteId } from '@xuanxue/con
 import {
   analyticsDelivery,
   type Database,
-  member,
+  isCountedUser,
   payment,
+  paymentExcluded,
   plan,
   planPrice,
+  populationCtes,
   user,
   userAttribution,
+  workspaceOwner,
 } from '@xuanxue/db'
 import { AppError } from '@xuanxue/shared'
 import {
@@ -19,7 +22,7 @@ import {
   type ServerAnalyticsEvent,
 } from '@xuanxue/shared/analytics'
 import { log } from '@xuanxue/shared/log'
-import { and, asc, eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import templateConfig from '../../../../template.config.ts'
 
 /**
@@ -63,6 +66,8 @@ async function attributionOf(db: Database, userId: string) {
       signupHost: userAttribution.signupHost,
       site: user.site,
       locale: user.locale,
+      role: user.role,
+      testAccount: user.testAccount,
     })
     .from(user)
     .leftJoin(userAttribution, eq(userAttribution.userId, user.id))
@@ -79,10 +84,23 @@ function accountHost(row: { signupHost: string | null; site: SiteId } | undefine
   return row?.signupHost ?? (row ? (templateConfig.sites[row.site]?.hosts[0] ?? null) : null)
 }
 
+/** 付款人是否不计入统计，以及付款空间的代表所有者（事件按他的来源归因） */
+async function paymentSubject(db: Database, provider: string, providerPaymentId: string) {
+  const sql = db.$client
+  const [row] = await sql<{ excluded: boolean; owner: string | null }[]>`
+    with ${populationCtes(sql)}
+    select ${paymentExcluded(sql)} as excluded, ${workspaceOwner(sql, 'p.workspace_id')} as owner
+    from payment p left join purchase pu on pu.id = p.purchase_id
+    where p.provider = ${provider} and p.provider_payment_id = ${providerPaymentId}`
+  return row
+}
+
 async function resolve(db: Database, event: ServerAnalyticsEvent): Promise<ResolvedEvent | null> {
   if (event.event === 'sign_up') {
     const row = await attributionOf(db, event.userId)
-    if (!row) return null
+    // 测试账号与管理员不发（exclude-test-accounts-from-metrics 决策 6）：标记与建用户同一条写入、
+    // 入队在管理员自动提升之后，第一次就不发
+    if (!row || !isCountedUser(row)) return null
     return {
       name: 'sign_up',
       sourceId: event.userId,
@@ -101,7 +119,6 @@ async function resolve(db: Database, event: ServerAnalyticsEvent): Promise<Resol
   }
   const [paid] = await db
     .select({
-      workspaceId: payment.workspaceId,
       amount: payment.amount,
       currency: payment.currency,
       status: payment.status,
@@ -119,14 +136,11 @@ async function resolve(db: Database, event: ServerAnalyticsEvent): Promise<Resol
     .limit(1)
   // 事务已提交后才入队；查不到或已退款都不算一次成功付款。
   if (paid?.status !== 'succeeded') return null
-  // 空间付款归因到所有者：个人空间即付款人本人，团队空间由所有者代表。
-  const [owner] = await db
-    .select({ userId: member.userId })
-    .from(member)
-    .where(and(eq(member.organizationId, paid.workspaceId), eq(member.role, 'owner')))
-    .orderBy(asc(member.createdAt))
-    .limit(1)
-  const row = owner ? await attributionOf(db, owner.userId) : undefined
+  // 付款人不计入统计（测试账号、管理员）时不发：与后台收入同一归属规则（一次性看下单人，订阅看代表所有者）
+  const subject = await paymentSubject(db, event.provider, event.providerPaymentId)
+  if (subject?.excluded) return null
+  // 空间付款归因到代表所有者：个人空间即付款人本人，团队空间为最早加入的所有者
+  const row = subject?.owner ? await attributionOf(db, subject.owner) : undefined
   return {
     name: 'payment_success',
     sourceId: `${event.provider}:${event.providerPaymentId}`,

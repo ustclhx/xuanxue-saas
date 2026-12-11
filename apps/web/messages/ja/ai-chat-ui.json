@@ -28,7 +28,7 @@
   "chat_ui_empty_title": "何をお手伝いしましょうか？",
   "chat_ui_empty_description": "返信には、選択したモデルに応じたクレジットを消費します。目安は送信ボタンの横に表示されます。",
   "chat_ui_disclaimer": "返信はAIが生成したものです。重要な事柄は、ご自身でご確認ください。",
-  "chat_ui_read_only": "このワークスペースは閲覧専用です。",
+  "chat_ui_read_only": "このアカウントは閲覧専用です。",
   "chat_ui_jump_latest": "最新へ移動",
   "chat_ui_go_billing": "お支払いページへ",
   "chat_ui_stop_failed": "返信を停止できませんでした。返信の作成が続く場合があります。",

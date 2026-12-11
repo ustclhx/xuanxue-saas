@@ -398,7 +398,7 @@ export const deleteReading = createServerFn({ method: 'POST' })
   .validator(readingInput)
   .handler(async ({ context, data }) => {
     if (context.workspaceReadOnly)
-      throw new AppError('WORKSPACE_READ_ONLY', 'Workspace is read-only', { status: 403 })
+      throw new AppError('WORKSPACE_READ_ONLY', 'Account is read-only', { status: 403 })
     const deleted = await deleteReadingWithContent(context.db, context.workspace.id, data.id)
     if (!deleted) throw new AppError('NOT_FOUND', 'Not found', { status: 404 })
     return { ok: true as const }

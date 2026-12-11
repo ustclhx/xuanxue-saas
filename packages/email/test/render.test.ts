@@ -33,8 +33,8 @@ describe('renderEmail', () => {
 
   it.each([
     ['en', 'as an owner', '7 days'],
-    ['zh-Hant', '以所有者身份', '7 天'],
-    ['ko', '소유자(으)로', '7일'],
+    ['zh-Hant', '以擁有者身份', '7 天'],
+    ['ko', '소유자로', '7일'],
   ] as const)('renders owner invitations in %s', async (locale, roleCopy, expiryCopy) => {
     const email = await renderEmail(
       'workspace-invitation',

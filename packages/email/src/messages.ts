@@ -42,7 +42,7 @@ export interface EmailTemplateProps {
   'magic-link': { readonly url: string; readonly expiresInMinutes: number }
   /** 找回密码 */
   'reset-password': { readonly url: string; readonly expiresInMinutes: number }
-  /** 团队空间邀请 */
+  /** 团队账户邀请 */
   'workspace-invitation': {
     readonly url: string
     readonly workspaceName: string
@@ -151,7 +151,7 @@ const en: CopyBuilders = {
       `For help, contact ${supportEmail}.`,
     ],
     linkHint: '',
-    footer: "You'll still get refund updates at this email even after deleting your account.",
+    footer: "You'll still get refund updates at this email even after deleting your user account.",
   }),
 
   'reading-ready': ({ url, title }, { appName, recipientName }) => ({
@@ -239,12 +239,12 @@ const en: CopyBuilders = {
     { url, workspaceName, inviterName, role, expiresInDays },
     { appName, recipientName },
   ) => ({
-    subject: `${inviterName} invited you to join ${workspaceName} on ${appName}`,
-    preview: `Join the ${workspaceName} workspace on ${appName}.`,
-    heading: `Join ${workspaceName}`,
+    subject: `${inviterName} invited you to join the team account ${workspaceName} on ${appName}`,
+    preview: `Join the team account ${workspaceName} on ${appName}.`,
+    heading: `Join the team account ${workspaceName}`,
     greeting: greetingEn(recipientName),
     paragraphs: [
-      `${inviterName} has invited you to join the ${workspaceName} workspace on ${appName} as ${{ owner: 'an owner', admin: 'an admin', member: 'a member' }[role]}.`,
+      `${inviterName} has invited you to join the team account ${workspaceName} on ${appName} as ${{ owner: 'an owner', admin: 'an admin', member: 'a member' }[role]}.`,
       `This invitation expires in ${daysEn(expiresInDays)}.`,
     ],
     action: { label: 'Accept invitation', url },
@@ -302,16 +302,16 @@ const zhHant: CopyBuilders = {
       `如需協助，請聯絡 ${supportEmail}。`,
     ],
     linkHint: '',
-    footer: '刪除帳號後，退款結果仍會傳送至申請時儲存的聯絡電子郵件。',
+    footer: '即使刪除登入帳號，退款進度仍會寄到申請時留下的信箱。',
   }),
 
   'reading-ready': ({ url, title }, { appName, recipientName }) => ({
     subject: title ? `${title} | ${appName}` : `你的 ${appName} 完整分析已完成`,
-    preview: '完整分析已儲存在你的帳號中。',
+    preview: '完整分析已儲存在你的帳戶中。',
     heading: title ?? '完整分析已完成',
     greeting: greetingZh(recipientName),
     paragraphs: [
-      '你的完整分析已生成並儲存在帳號中，登入後可隨時在任何裝置重新開啟。',
+      '你的完整分析已生成並儲存在帳戶中，登入後可隨時在任何裝置重新開啟。',
       '本報告僅供參考與自我探索，不構成醫療、法律或投資建議。',
     ],
     action: { label: '查看我的報告', url },
@@ -384,12 +384,12 @@ const zhHant: CopyBuilders = {
     { url, workspaceName, inviterName, role, expiresInDays },
     { appName, recipientName },
   ) => ({
-    subject: `${inviterName} 邀請你加入 ${appName} 上的 ${workspaceName}`,
-    preview: `加入 ${appName} 上的 ${workspaceName} 空間。`,
-    heading: `加入 ${workspaceName}`,
+    subject: `${inviterName} 邀請你加入 ${appName} 的團隊帳戶「${workspaceName}」`,
+    preview: `加入 ${appName} 的團隊帳戶「${workspaceName}」。`,
+    heading: `加入團隊帳戶「${workspaceName}」`,
     greeting: greetingZh(recipientName),
     paragraphs: [
-      `${inviterName} 邀請你以${{ owner: '所有者', admin: '管理員', member: '成員' }[role]}身份加入 ${appName} 上的 ${workspaceName} 空間。`,
+      `${inviterName} 邀請你以${{ owner: '擁有者', admin: '管理員', member: '成員' }[role]}身份加入 ${appName} 的團隊帳戶「${workspaceName}」。`,
       `邀請 ${expiresInDays} 天內有效。`,
     ],
     action: { label: '接受邀請', url },
@@ -447,16 +447,16 @@ const zhHans: CopyBuilders = {
       `如需协助，请联络 ${supportEmail}。`,
     ],
     linkHint: '',
-    footer: '删除账号后，退款结果仍会发送至申请时存储的联络电子邮件。',
+    footer: '即使删除登录账号，退款进度仍会发送到申请时留的邮箱。',
   }),
 
   'reading-ready': ({ url, title }, { appName, recipientName }) => ({
     subject: title ? `${title} | ${appName}` : `你的 ${appName} 完整分析已完成`,
-    preview: '完整分析已存储在你的账号中。',
+    preview: '完整分析已保存在你的账户中。',
     heading: title ?? '完整分析已完成',
     greeting: greetingZh(recipientName),
     paragraphs: [
-      '你的完整分析已生成并存储在账号中，登录后可随时在任何装置重新打开。',
+      '你的完整分析已生成并保存在账户中，登录后可随时在任何设备重新打开。',
       '本报告仅供参考与自我探索，不构成医疗、法律或投资建议。',
     ],
     action: { label: '查看我的报告', url },
@@ -529,12 +529,12 @@ const zhHans: CopyBuilders = {
     { url, workspaceName, inviterName, role, expiresInDays },
     { appName, recipientName },
   ) => ({
-    subject: `${inviterName} 邀请你加入 ${appName} 的 ${workspaceName}`,
-    preview: `加入 ${appName} 的 ${workspaceName} 空间。`,
-    heading: `加入 ${workspaceName}`,
+    subject: `${inviterName} 邀请你加入 ${appName} 的团队账户「${workspaceName}」`,
+    preview: `加入 ${appName} 的团队账户「${workspaceName}」。`,
+    heading: `加入团队账户「${workspaceName}」`,
     greeting: greetingZh(recipientName),
     paragraphs: [
-      `${inviterName} 邀请你以${{ owner: '所有者', admin: '管理员', member: '成员' }[role]}身份加入 ${appName} 的 ${workspaceName} 空间。`,
+      `${inviterName} 邀请你以${{ owner: '所有者', admin: '管理员', member: '成员' }[role]}身份加入 ${appName} 的团队账户「${workspaceName}」。`,
       `邀请 ${expiresInDays} 天内有效。`,
     ],
     action: { label: '接受邀请', url },
@@ -596,7 +596,7 @@ const ko: CopyBuilders = {
       `도움이 필요하시면 ${supportEmail}(으)로 문의하세요.`,
     ],
     linkHint: '',
-    footer: '계정을 삭제하더라도 환불 결과는 요청 시 남긴 연락용 이메일로 발송됩니다.',
+    footer: '로그인 계정을 삭제하더라도 환불 결과는 요청 시 남긴 연락용 이메일로 발송됩니다.',
   }),
 
   'reading-ready': ({ url, title }, { appName, recipientName }) => ({
@@ -685,12 +685,12 @@ const ko: CopyBuilders = {
     { url, workspaceName, inviterName, role, expiresInDays },
     { appName, recipientName },
   ) => ({
-    subject: `${inviterName} 님이 ${appName}의 ${workspaceName}에 초대했습니다`,
-    preview: `${appName}의 ${workspaceName} 워크스페이스에 참여하세요.`,
-    heading: `${workspaceName} 참여하기`,
+    subject: `${inviterName} 님이 ${appName}의 팀 계정 ‘${workspaceName}’에 초대했습니다`,
+    preview: `${appName}의 팀 계정 ‘${workspaceName}’에 참여하세요.`,
+    heading: `팀 계정 ‘${workspaceName}’ 참여하기`,
     greeting: greetingKo(recipientName),
     paragraphs: [
-      `${inviterName} 님이 ${appName}의 ${workspaceName} 워크스페이스에 ${{ owner: '소유자', admin: '관리자', member: '구성원' }[role]}(으)로 초대했습니다.`,
+      `${inviterName} 님이 ${appName}의 팀 계정 ‘${workspaceName}’에 ${{ owner: '소유자', admin: '관리자', member: '멤버' }[role]}로 초대했습니다.`,
       `초대는 ${expiresInDays}일 동안 유효합니다.`,
     ],
     action: { label: '초대 수락', url },
@@ -756,7 +756,8 @@ const es: CopyBuilders = {
       `Si necesitas ayuda, escríbenos a ${supportEmail}.`,
     ],
     linkHint: '',
-    footer: 'Te enviamos esta actualización por correo aunque hayas eliminado tu cuenta.',
+    footer:
+      'Te enviamos esta actualización por correo aunque hayas eliminado tu cuenta de usuario.',
   }),
 
   'reading-ready': ({ url, title }, { appName, recipientName }) => ({
@@ -844,12 +845,12 @@ const es: CopyBuilders = {
     { url, workspaceName, inviterName, role, expiresInDays },
     { appName, recipientName },
   ) => ({
-    subject: `${inviterName} te invitó a ${workspaceName} en ${appName}`,
-    preview: `Únete al espacio de trabajo ${workspaceName} en ${appName}.`,
-    heading: `Únete a ${workspaceName}`,
+    subject: `${inviterName} te invitó a la cuenta de equipo «${workspaceName}» en ${appName}`,
+    preview: `Únete a la cuenta de equipo «${workspaceName}» en ${appName}.`,
+    heading: `Únete a la cuenta de equipo «${workspaceName}»`,
     greeting: greetingEs(recipientName),
     paragraphs: [
-      `${inviterName} te invitó a unirte al espacio de trabajo ${workspaceName} en ${appName} como ${{ owner: 'propietario', admin: 'administrador', member: 'miembro' }[role]}.`,
+      `${inviterName} te invitó a unirte a la cuenta de equipo «${workspaceName}» en ${appName} como ${{ owner: 'propietario', admin: 'administrador', member: 'miembro' }[role]}.`,
       `La invitación vence en ${daysEs(expiresInDays)}.`,
     ],
     action: { label: 'Aceptar invitación', url },
@@ -912,7 +913,7 @@ const ja: CopyBuilders = {
     ],
     linkHint: '',
     footer:
-      'アカウントを削除された場合も、返金の結果はリクエスト時の連絡先メールアドレスにお送りします。',
+      'ユーザーアカウントを削除された場合も、返金の結果はリクエスト時の連絡先メールアドレスにお送りします。',
   }),
 
   'reading-ready': ({ url, title }, { appName, recipientName }) => ({
@@ -1001,12 +1002,12 @@ const ja: CopyBuilders = {
     { url, workspaceName, inviterName, role, expiresInDays },
     { appName, recipientName },
   ) => ({
-    subject: `${inviterName}さんから${appName}の「${workspaceName}」への招待が届いています`,
-    preview: `${appName}のワークスペース「${workspaceName}」に参加しましょう。`,
-    heading: `「${workspaceName}」に参加`,
+    subject: `${inviterName}さんから${appName}のチームアカウント「${workspaceName}」への招待が届いています`,
+    preview: `${appName}のチームアカウント「${workspaceName}」に参加しましょう。`,
+    heading: `チームアカウント「${workspaceName}」に参加`,
     greeting: greetingJa(recipientName),
     paragraphs: [
-      `${inviterName}さんが、${appName}のワークスペース「${workspaceName}」に${{ owner: 'オーナー', admin: '管理者', member: 'メンバー' }[role]}としてあなたを招待しました。`,
+      `${inviterName}さんが、${appName}のチームアカウント「${workspaceName}」に${{ owner: 'オーナー', admin: '管理者', member: 'メンバー' }[role]}としてあなたを招待しました。`,
       `招待の有効期限は${expiresInDays}日間です。`,
     ],
     action: { label: '招待を承認', url },

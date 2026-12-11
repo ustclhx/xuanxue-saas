@@ -17,7 +17,7 @@ import {
 import { ACCOUNT_COPY } from '../../features/settings/copy.ts'
 import { m } from '../../paraglide/messages.js'
 
-// 用户设置页（tasks.md 5.2）：不在 /app/$slug 下，属于用户本人而非某个空间
+// 用户设置页（tasks.md 5.2）：不在 /app/$slug 下，属于用户本人而非某个账户
 export const Route = createFileRoute('/account/')({
   // 邮箱验证链接失败时 Better Auth 重定向回 callbackURL 并带上 ?error=
   validateSearch: (search: Record<string, unknown>) =>
@@ -37,7 +37,7 @@ function AccountPage() {
   const { user } = account
   // 写账号设置的全局控件带上本页加载的账号（page-account.ts）
   usePageAccount(user.id)
-  // 与应用区同一页头：回到站点、进入空间和「退出登录」都在页头账户菜单里，帐户页不再是没有出口的单页
+  // 与应用区同一页头：回到站点、进入账户和「退出登录」都在页头个人菜单里，本页不再是没有出口的单页
   return (
     <div className="flex min-h-svh flex-col bg-background text-foreground">
       <SiteHeader />

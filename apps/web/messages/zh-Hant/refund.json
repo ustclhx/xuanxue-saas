@@ -1,7 +1,7 @@
 {
   "refund_title": "申請退款",
-  "refund_window_notice": "{days} 天內符合條件的付款可以申請退款，需審核核准後才會退款；取消訂閱或刪除帳號不會自動退款。",
-  "refund_contact_retention_notice": "我們會保留你的聯絡信箱，讓你刪除帳號後仍能收到審核結果；處理完成 30 天後刪除。",
+  "refund_window_notice": "{days} 天內符合條件的付款可以申請退款，需審核核准後才會退款；取消訂閱或刪除登入帳號不會自動退款。",
+  "refund_contact_retention_notice": "我們會保留你的聯絡信箱，讓你刪除登入帳號後仍能收到審核結果；處理完成 30 天後刪除。",
   "refund_payment": "付款",
   "refund_choose_payment": "選擇付款",
   "refund_reason": "原因",

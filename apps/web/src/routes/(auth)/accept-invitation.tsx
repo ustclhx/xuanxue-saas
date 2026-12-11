@@ -17,8 +17,8 @@ import {
   workspaceAction,
   workspaceError,
 } from '../../features/workspace/client.ts'
-import { workspaceRoleLabel } from '../../features/workspace/display.ts'
 import { invitationSearch } from '../../features/workspace/invitation-search.ts'
+import { workspaceRoleLabel } from '../../features/workspace/labels.ts'
 import { getInvitationPage } from '../../features/workspace/workspace.functions.ts'
 import { m } from '../../paraglide/messages.js'
 import { getLocale, localizeHref } from '../../paraglide/runtime.js'
