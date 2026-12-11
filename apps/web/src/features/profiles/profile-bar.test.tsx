@@ -133,23 +133,6 @@ describe('档案入口的显示与按需读取', () => {
     expect(screen.queryByText('Mom')).toBeNull()
   })
 
-  it('两个入口同时展开只发一次请求', async () => {
-    fns.getViewerSpaces.mockResolvedValue(SIGNED_IN)
-    const list = deferredList()
-    fns.pickBirthProfiles.mockReturnValue(list.promise)
-    render(
-      <>
-        <ProfileBar target={{ kind: 'birth', tool: 'bazi', prefix: 'a_', onFill: vi.fn() }} />
-        <ProfileBar target={{ kind: 'birth', tool: 'bazi', prefix: 'b_', onFill: vi.fn() }} />
-      </>,
-    )
-    for (const open of await screen.findAllByRole('button', { name: m.profiles_pick() }))
-      fireEvent.click(open)
-    await act(async () => list.resolve([EAST]))
-    expect(await screen.findAllByRole('button', { name: /Mom/ })).toHaveLength(2)
-    expect(fns.pickBirthProfiles).toHaveBeenCalledTimes(1)
-  })
-
   it('页头与入口共用一次 viewer 读取', async () => {
     fns.getViewerSpaces.mockResolvedValue(SIGNED_IN)
     render(
@@ -387,5 +370,22 @@ describe.each([
       expect(alert.textContent).toBe(text?.() ?? m.profiles_pick_error())
       expect(screen.queryByText('Mom')).toBeNull()
       expect(assign).not.toHaveBeenCalled()
+    })
+
+  for (const { state, error, text } of CASES)
+    it(`展开后没等返回就收起，${state}后再展开：重新核对，晚到的原账号档案不显示`, async () => {
+      const before = deferredList()
+      fns.pickBirthProfiles.mockReturnValueOnce(before.promise).mockRejectedValueOnce(error())
+      render(<ProfileBar target={{ kind: 'numerology', date: true, name: true }} />)
+      const open = await screen.findByRole('button', { name: m.profiles_pick() })
+      fireEvent.click(open)
+      await waitFor(() => expect(fns.pickBirthProfiles).toHaveBeenCalledTimes(1))
+      fireEvent.click(open)
+      fireEvent.click(open)
+      const alert = await screen.findByRole('alert')
+      expect(fns.pickBirthProfiles).toHaveBeenCalledTimes(2)
+      await act(async () => before.resolve([EAST]))
+      expect(alert.textContent).toBe(text?.() ?? m.profiles_pick_error())
+      expect(screen.queryByText('Mom')).toBeNull()
     })
 })

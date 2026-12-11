@@ -36,20 +36,9 @@ import type { BirthProfile, ProfileIssue } from './schema.ts'
 
 /**
  * 工具页档案入口的按需部分（profile-bar.tsx 点击后才加载）：档案选择列表与「另存为档案」对话框。
- * 档案列表每次展开都重新请求，由服务端核对会话与账号（另一标签页可能已退出、被封禁或换了账号），不留到下次展开；
- * 只合并同一时刻尚未完成的请求（合盘页两个人各有一个入口）。
+ * 档案列表每次展开都单独请求，由服务端核对会话与账号（另一标签页可能已退出、被封禁或换了账号）：
+ * 结果不留到下次展开，还没返回的请求也不接着用（它是按展开前的账号核对的）。
  */
-
-let inFlight: { slug: string; list: Promise<BirthProfile[]> } | undefined
-
-function loadProfiles(slug: string, accountUserId: string): Promise<BirthProfile[]> {
-  if (inFlight?.slug === slug) return inFlight.list
-  const list = pickBirthProfiles({ data: { slug, accountUserId } }).finally(() => {
-    if (inFlight?.list === list) inFlight = undefined
-  })
-  inFlight = { slug, list }
-  return list
-}
 
 const MISSING_TEXT: Record<BirthPrefillField | NumerologyPrefillField, () => string> = {
   gender: m.profiles_missing_gender,
@@ -114,7 +103,7 @@ export default function ProfilePickerPanel({
   const [state, setState] = useState<ListState>({ status: 'loading' })
   useEffect(() => {
     let active = true
-    loadProfiles(slug, accountUserId)
+    pickBirthProfiles({ data: { slug, accountUserId } })
       .then((profiles) => {
         if (active) setState({ status: 'ready', profiles })
       })
@@ -279,8 +268,6 @@ export function SaveProfileDialog({
         setFailure({ code: result.code, issues: result.issues })
         return
       }
-      // 保存前发出、还没返回的列表里没有这份新档案，下次展开不接着用它
-      inFlight = undefined
       onDone({ text: m.profiles_saved_as({ name: profileName(result.value) }), hints: [] })
     } catch (error) {
       setFailure({
