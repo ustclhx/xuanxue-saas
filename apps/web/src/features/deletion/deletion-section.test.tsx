@@ -13,6 +13,7 @@ function supportSentence(locale: Locale) {
   overwriteGetLocale(() => locale)
   const html = renderToStaticMarkup(
     <DeletionSection
+      accountUserId="user-a"
       supportEmail="help@example.com"
       refundReminder={{ eligibleCount: 1, pendingCount: 0, billingHref: '/app/x/billing' }}
     />,

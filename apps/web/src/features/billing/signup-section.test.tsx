@@ -7,8 +7,11 @@ import { SignupBonusSection } from './signup-section.tsx'
 const api = vi.hoisted(() => ({ claimSignupBonus: vi.fn() }))
 const router = vi.hoisted(() => ({ invalidate: vi.fn() }))
 vi.mock('./signup.functions.ts', () => api)
-vi.mock('../auth/auth-client.ts', () => ({ authClient: vi.fn() }))
-vi.mock('@tanstack/react-router', () => ({ useRouter: () => router }))
+vi.mock('../auth/auth-client.ts', () => ({ accountAuthClient: vi.fn() }))
+vi.mock('@tanstack/react-router', async (original) => ({
+  ...(await original<typeof import('@tanstack/react-router')>()),
+  useRouter: () => router,
+}))
 
 beforeEach(() => {
   api.claimSignupBonus.mockReset()
@@ -25,7 +28,7 @@ async function clickClaim() {
 describe('SignupBonusSection 手动领取', () => {
   it('领到后立即显示已到账、去掉领取按钮，并刷新账户数据', async () => {
     api.claimSignupBonus.mockResolvedValue({ status: 'granted', credits: 15 })
-    render(<SignupBonusSection email="a@example.com" verified credits={15} />)
+    render(<SignupBonusSection userId="user-a" email="a@example.com" verified credits={15} />)
     await clickClaim()
     expect(screen.getByRole('status').textContent).toBe(m.billing_signup_granted({ credits: 15 }))
     expect(screen.queryByRole('button')).toBeNull()
@@ -38,7 +41,7 @@ describe('SignupBonusSection 手动领取', () => {
     ['blacklisted', () => m.billing_signup_blacklisted()],
   ] as const)('领取时查明拿不到（%s）：显示原因、去掉领取按钮', async (status, text) => {
     api.claimSignupBonus.mockResolvedValue({ status })
-    render(<SignupBonusSection email="a@example.com" verified credits={15} />)
+    render(<SignupBonusSection userId="user-a" email="a@example.com" verified credits={15} />)
     await clickClaim()
     expect(screen.getByRole('status').textContent).toBe(text())
     expect(screen.queryByRole('button')).toBeNull()
@@ -46,7 +49,7 @@ describe('SignupBonusSection 手动领取', () => {
 
   it('出错时保留领取按钮，可以重试', async () => {
     api.claimSignupBonus.mockRejectedValue(new Error('network'))
-    render(<SignupBonusSection email="a@example.com" verified credits={15} />)
+    render(<SignupBonusSection userId="user-a" email="a@example.com" verified credits={15} />)
     await clickClaim()
     expect(screen.getByRole('status').textContent).toBe(m.billing_signup_error())
     expect(screen.getByRole('button', { name: m.billing_signup_claim() })).toBeTruthy()

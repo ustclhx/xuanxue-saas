@@ -25,7 +25,7 @@ function WorkspaceSettingsPage() {
             className="inline-flex min-h-11 w-fit items-center rounded-lg border border-destructive px-4 font-semibold text-destructive"
             href={`/app/${page.workspace.slug}/delete`}
           >
-            {m.deletion_team_title()}
+            {m.account_deletion_heading_workspace()}
           </a>
         </SpacePanel>
       ) : null}

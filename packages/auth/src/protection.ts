@@ -3,12 +3,13 @@ import { AppError } from '@xuanxue/shared'
 import { log } from '@xuanxue/shared/log'
 import type { BetterAuthPlugin } from 'better-auth'
 import { APIError, createAuthMiddleware } from 'better-auth/api'
+import type { accountUserCheck } from './account-user-guard.ts'
 import type { TurnstileAction } from './turnstile-actions.ts'
 
 /**
  * 认证入口防刷（specs/user-auth「认证入口防刷」，docs/04-auth-and-tenancy.md §1）：
  * 注册、登录、发送验证码 / 魔法链接、找回密码在执行前依次检查
- * 1. RL_AUTH 按 IP 限流；2. Turnstile 令牌（启用时）；3. RL_AUTH 按邮箱限流。
+ * 1. RL_AUTH 按 IP 限流；2. 带账号标记（帐户页）时核对会话；3. Turnstile 令牌（启用时）；4. RL_AUTH 按邮箱限流。
  * Turnstile 令牌被拒（含动作名与接口不符）返回 403 `TURNSTILE_FAILED`，校验服务不可用返回 503 `TURNSTILE_UNAVAILABLE`，两者都不放行。
  * 验证邮箱与重置密码的消费接口只检查同一组 IP / 邮箱额度，不要求 Turnstile。
  * 任一不通过即返回错误，接口本身不执行，因此不会创建用户或发送邮件。
@@ -73,6 +74,12 @@ export interface AuthProtectionOptions {
   readonly turnstileSecret: string | null
   /** 可信运行时入口解析的本请求 IP；业务不读取转发头。 */
   readonly clientIp?: string | null | undefined
+  /**
+   * 带账号标记的请求（account-user-guard.ts 的 accountUserCheck）在人机验证之前核对会话：帐户页发验证邮件时没有
+   * 人机验证令牌，会话已失效时要报会话失效、封禁时报封禁，而不是人机验证失败。核对只会拒绝请求，
+   * 通过后人机验证照常按接口规则执行。
+   */
+  readonly checkAccountUser?: ReturnType<typeof accountUserCheck> | undefined
   /** 仅测试注入 siteverify 超时；业务调用方不传 */
   readonly turnstileTimeoutMs?: number | undefined
 }
@@ -284,6 +291,8 @@ export function authProtection(options: AuthProtectionOptions) {
             if (!(await allow(`auth:ip:${ip}`))) {
               tooManyRequests()
             }
+
+            await options.checkAccountUser?.(ctx)
 
             const signedIn =
               TURNSTILE_OPTIONAL_WITH_SESSION.has(ctx.path ?? '') &&

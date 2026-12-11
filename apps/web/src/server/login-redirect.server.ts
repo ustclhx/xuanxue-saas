@@ -1,5 +1,6 @@
-import { isRedirect, redirect } from '@tanstack/react-router'
+import { redirect } from '@tanstack/react-router'
 import { getRequest } from '@tanstack/react-start/server'
+import { BANNED_ERROR } from '../features/auth/session-end.ts'
 import { planKey } from '../features/billing/plan-key.ts'
 import { loginLocation, PAGE_LOCALE_HEADER } from '../features/i18n/auth-locale.ts'
 import { readCookie } from '../features/i18n/preference.ts'
@@ -14,20 +15,22 @@ import { templateConfig } from './template-config.ts'
  * 不带前缀的应用区，语言被当成英文：韩语、中文等页面的访客会落到英文登录页。
  * 服务端代码只经这里跳转登录页（server/login-redirect.test.ts 守住）。只在服务端函数与中间件的服务端部分调用，
  * 客户端打包时随之去掉。
+ * `banned`：账号被封禁，地址带上错误码，登录页与 sessionEndMessage 据此显示封禁提示。
  */
-export function loginRedirect(returnTo?: string) {
+export function loginRedirect(returnTo?: string, { banned = false } = {}) {
   const request = getRequest()
+  const href = loginLocation({
+    requestUrl: request.url,
+    pageLocale: request.headers.get(PAGE_LOCALE_HEADER),
+    referer: request.headers.get('referer'),
+    cookieLocale: languageCookie(request.headers),
+    currentLocale: getLocale(),
+    returnTo,
+    config: templateConfig,
+  })
   return redirect({
     reloadDocument: true,
-    href: loginLocation({
-      requestUrl: request.url,
-      pageLocale: request.headers.get(PAGE_LOCALE_HEADER),
-      referer: request.headers.get('referer'),
-      cookieLocale: languageCookie(request.headers),
-      currentLocale: getLocale(),
-      returnTo,
-      config: templateConfig,
-    }),
+    href: banned ? `${href}${href.includes('?') ? '&' : '?'}error=${BANNED_ERROR}` : href,
   })
 }
 
@@ -75,10 +78,4 @@ export function buyReturnTo(data: unknown): string | undefined {
   const back = optionalString(input.returnTo, 1024)
   if (back) search.set('returnTo', back)
   return `/app?${search}`
-}
-
-/** 会话中间件转登录页的跳转（loginRedirect 生成）：整页加载、目标是登录页 */
-export function isLoginRedirect(error: unknown): boolean {
-  if (!isRedirect(error) || !error.options.href) return false
-  return new URL(error.options.href, 'http://x').pathname.endsWith('/login')
 }

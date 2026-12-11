@@ -2,7 +2,7 @@ import { expect, type Page, type Response, test } from '@playwright/test'
 import templateConfig from '../../../template.config.ts'
 import {
   message,
-  signOutFromHeader,
+  signOutFromAccountMenu,
   simulateClientIp,
   siteverifyFixtureResults,
 } from './fixtures.ts'
@@ -100,10 +100,10 @@ test('注册 → 回到首页并进入 /app；退出后登录 → 回到首页',
   await expect(page.getByTestId('current-user')).toContainText(email)
   await expect(page.locator('#main').getByText('Personal workspace', { exact: true })).toBeVisible()
 
-  // 帐户设置页同样有页头退出入口（手机宽度）；Cookie、服务端会话的核对见 signOutFromHeader
+  // 帐户设置页同样有页头退出入口（手机宽度）；Cookie、服务端会话的核对见 signOutFromAccountMenu
   await page.goto('/account')
   await page.setViewportSize({ width: 390, height: 844 })
-  await signOutFromHeader(page)
+  await signOutFromAccountMenu(page, 'E2E User')
   await page.setViewportSize({ width: 1280, height: 720 })
 
   await signIn(page, email, PASSWORD)
