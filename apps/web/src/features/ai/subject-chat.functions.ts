@@ -6,7 +6,7 @@ import { log } from '@xuanxue/shared/log'
 import { z } from 'zod'
 import { getLocale } from '../../paraglide/runtime.js'
 import { withAiText } from '../../server/feature-gates.ts'
-import { withWorkspace } from '../../server/middleware.ts'
+import { withAccountUser, withWorkspace } from '../../server/middleware.ts'
 import { getWebRuntime } from '../../server/runtime.ts'
 import { templateConfig } from '../../server/template-config.ts'
 import { feedbackInputSchema } from './feedback.ts'
@@ -18,6 +18,7 @@ import { SUBJECT_ID_MAX_LENGTH, SUBJECT_TYPE_PATTERN } from './subjects.ts'
 // 不进入浏览器 bundle。
 
 const slug = z.string().min(1).max(64)
+const accountUserId = z.string().min(1).optional()
 const subjectRef = z.strictObject({
   type: z.string().regex(SUBJECT_TYPE_PATTERN),
   id: z.string().min(1).max(SUBJECT_ID_MAX_LENGTH),
@@ -79,8 +80,8 @@ export const getSubjectChat = createServerFn({ method: 'GET' })
 
 /** 为对象新建对话（上下文由服务端构建并写成首条 system 消息） */
 export const startSubjectConversation = createServerFn({ method: 'POST' })
-  .middleware([withAiText, withWorkspace])
-  .inputValidator(z.strictObject({ slug, subject: subjectRef }))
+  .middleware([withAiText, withAccountUser, withWorkspace])
+  .inputValidator(z.strictObject({ slug, subject: subjectRef, accountUserId }))
   .handler(({ context, data }) =>
     mutation(context.workspaceReadOnly, async () => {
       const { startSubjectConversation } = await import('./subject-chat.server.ts')
@@ -100,8 +101,8 @@ export const getTemporarySubjectChat = createServerFn({ method: 'GET' })
 
 /** 凭临时上下文令牌新建对话 */
 export const startTemporarySubjectConversation = createServerFn({ method: 'POST' })
-  .middleware([withAiText, withWorkspace])
-  .inputValidator(z.strictObject({ slug, token }))
+  .middleware([withAiText, withAccountUser, withWorkspace])
+  .inputValidator(z.strictObject({ slug, token, accountUserId }))
   .handler(({ context, data }) =>
     mutation(context.workspaceReadOnly, async () => {
       const { startTemporarySubjectConversation } = await import('./subject-chat.server.ts')
@@ -111,7 +112,7 @@ export const startTemporarySubjectConversation = createServerFn({ method: 'POST'
 
 /** 设置、修改或撤销对助手回复的评分 */
 export const setMessageFeedback = createServerFn({ method: 'POST' })
-  .middleware([withAiText, withWorkspace])
+  .middleware([withAiText, withAccountUser, withWorkspace])
   .inputValidator(feedbackInputSchema)
   .handler(({ context, data }) =>
     mutation(context.workspaceReadOnly, async () => {
@@ -125,8 +126,8 @@ export const setMessageFeedback = createServerFn({ method: 'POST' })
 
 /** 某条助手回复的后续推荐问题；配置关闭时返回空列表 */
 export const getFollowUps = createServerFn({ method: 'POST' })
-  .middleware([withAiText, withWorkspace])
-  .inputValidator(z.strictObject({ slug, messageId: z.uuid() }))
+  .middleware([withAiText, withAccountUser, withWorkspace])
+  .inputValidator(z.strictObject({ slug, messageId: z.uuid(), accountUserId }))
   .handler(async ({ context, data }) => {
     if (!templateConfig.ai.text.followUps.enabled || context.workspaceReadOnly)
       return { questions: [] }

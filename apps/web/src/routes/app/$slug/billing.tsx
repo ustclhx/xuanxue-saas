@@ -18,6 +18,7 @@ import {
 import { useEffect, useId, useRef, useState } from 'react'
 import { trackEvent } from '../../../features/analytics/track.ts'
 import { SpacePage } from '../../../features/app-shell/space-frame.tsx'
+import { pageAccountId } from '../../../features/auth/page-account.ts'
 import { sessionEndMessage } from '../../../features/auth/session-end.ts'
 import {
   entitlementPlanName,
@@ -192,11 +193,13 @@ function BillingPage() {
     setBusy(true)
     setMessage('')
     try {
+      const accountUserId = pageAccountId()
       // 请求挂起期间不让脚本分块失效触发的自动刷新打断（即使已离开本页）
       const result = await holdReloadDuring(() =>
         manageCustomerSubscription({
           data: {
             slug,
+            ...(accountUserId ? { accountUserId } : {}),
             subscriptionId,
             action,
             ...(action === 'change' ? { planPriceId: priceId } : {}),
@@ -239,11 +242,13 @@ function BillingPage() {
     })
     try {
       const idempotencyKey = intent.current.uuid
+      const accountUserId = pageAccountId()
       // 请求挂起期间不让脚本分块失效触发的自动刷新打断（刷新会丢掉结账标识，重按会另建支付会话）
       const result = await holdReloadDuring(() =>
         checkoutCustomer({
           data: {
             slug,
+            ...(accountUserId ? { accountUserId } : {}),
             provider: target.provider,
             planPriceId: target.id,
             idempotencyKey,

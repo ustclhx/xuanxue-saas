@@ -256,3 +256,18 @@ describe('mergeStoredReply', () => {
     expect(merged.metadata?.status).toBe('failed')
   })
 })
+
+describe('chatErrorMessage 换号、过期、封禁与语言锁定', () => {
+  it('按传入的页面语言返回对应提示', () => {
+    expect(chatErrorMessage('ACCOUNT_SWITCHED', 'zh-Hans')).toBe(
+      m.account_errors_account_switched({}, { locale: 'zh-Hans' }),
+    )
+    expect(chatErrorMessage('SESSION_REQUIRED', 'ko')).toBe(
+      m.account_errors_session_required({}, { locale: 'ko' }),
+    )
+    expect(chatErrorMessage('USER_BANNED', 'es')).toBe(
+      m.account_errors_user_banned({}, { locale: 'es' }),
+    )
+    expect(chatErrorMessage('UNKNOWN_CODE', 'ja')).toBe(m.chat_error_unknown({}, { locale: 'ja' }))
+  })
+})

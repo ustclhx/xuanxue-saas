@@ -7,7 +7,9 @@ import { InputMessage } from '@xuanxue/ui/chat'
 import { CircleAlert } from '@xuanxue/ui/icons'
 import { type RefObject, useEffect, useId, useState } from 'react'
 import { m } from '../../paraglide/messages.js'
+import type { Locale } from '../../paraglide/runtime.js'
 import { trackEvent } from '../analytics/track.ts'
+import { usePageLocale } from '../i18n/page-locale.ts'
 import { pricingSnapshot } from '../marketing/pricing-snapshot.ts'
 import { ProjectComposerEstimate } from './chat-composer.project.tsx'
 import { CreditsDialog, formatNumber } from './chat-extras.tsx'
@@ -47,11 +49,16 @@ export function ChatErrorAlert({
   slug,
   error,
   inputRef,
+  locale,
 }: {
   slug: string
   error: Error
   inputRef: RefObject<HTMLTextAreaElement | null> | undefined
+  /** 由长驻页面的 ChatSession/ChatComposer 传入挂载时锁定的语言；缺省回退到 usePageLocale() */
+  locale?: Locale | undefined
 }) {
+  const fallbackLocale = usePageLocale()
+  const pageLocale = locale ?? fallbackLocale
   const code = chatErrorCode(error)
   const insufficient = parseInsufficientCredits(error)
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -69,7 +76,7 @@ export function ChatErrorAlert({
     >
       <CircleAlert aria-hidden className="mt-0.5 size-4 text-destructive" strokeWidth={1.5} />
       <div className="flex min-w-0 flex-1 basis-48 flex-col gap-0.5">
-        <span className="font-medium text-destructive">{chatErrorMessage(code)}</span>
+        <span className="font-medium text-destructive">{chatErrorMessage(code, pageLocale)}</span>
         {insufficient ? <CreditAmounts details={insufficient} /> : null}
       </div>
       {insufficient ? (
@@ -180,7 +187,14 @@ export function ChatComposer({
 
   return (
     <div className={cn('flex min-w-0 flex-col gap-2', className)}>
-      {error ? <ChatErrorAlert slug={session.slug} error={error} inputRef={inputRef} /> : null}
+      {error ? (
+        <ChatErrorAlert
+          slug={session.slug}
+          error={error}
+          inputRef={inputRef}
+          locale={session.pageLocale}
+        />
+      ) : null}
       {notices.map((notice) => (
         <p key={notice} role="alert" className="text-caption text-destructive">
           {notice}

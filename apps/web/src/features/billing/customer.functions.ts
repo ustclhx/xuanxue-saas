@@ -17,7 +17,7 @@ import { z } from 'zod'
 import { m } from '../../paraglide/messages.js'
 import { getLocale, type Locale } from '../../paraglide/runtime.js'
 import { withBilling, withCredits } from '../../server/feature-gates.ts'
-import { withRealSession, withWorkspace } from '../../server/middleware.ts'
+import { withAccountUser, withRealSession, withWorkspace } from '../../server/middleware.ts'
 import { getWebRuntime } from '../../server/runtime.ts'
 import { templateConfig } from '../../server/template-config.ts'
 import { safeReturnPath } from '../site/return-path.ts'
@@ -169,9 +169,10 @@ export const getCustomerUsage = createServerFn({ method: 'GET' })
     ),
   )
 export const checkoutCustomer = createServerFn({ method: 'POST' })
-  .middleware([withBilling, withEnabledProvider, withWorkspace, withRealSession])
+  .middleware([withBilling, withEnabledProvider, withAccountUser, withWorkspace, withRealSession])
   .inputValidator(
     workspace.extend({
+      accountUserId: z.string().min(1).optional(),
       provider,
       planPriceId: z.uuid(),
       idempotencyKey: z.uuid(),
@@ -211,9 +212,10 @@ export const checkoutCustomer = createServerFn({ method: 'POST' })
     }),
   )
 export const manageCustomerSubscription = createServerFn({ method: 'POST' })
-  .middleware([withBilling, withWorkspace, withRealSession])
+  .middleware([withBilling, withAccountUser, withWorkspace, withRealSession])
   .inputValidator(
     workspace.extend({
+      accountUserId: z.string().min(1).optional(),
       subscriptionId: z.uuid(),
       action: z.enum(['cancel', 'resume', 'portal', 'change']),
       planPriceId: z.uuid().optional(),
@@ -276,8 +278,14 @@ export const getCheckoutReceipt = createServerFn({ method: 'GET' })
     ),
   }))
 export const confirmCustomerCheckout = createServerFn({ method: 'POST' })
-  .middleware([withBilling, withEnabledProvider, withWorkspace, withRealSession])
-  .inputValidator(workspace.extend({ provider, providerRef: z.string().min(1).max(255) }))
+  .middleware([withBilling, withEnabledProvider, withAccountUser, withWorkspace, withRealSession])
+  .inputValidator(
+    workspace.extend({
+      accountUserId: z.string().min(1).optional(),
+      provider,
+      providerRef: z.string().min(1).max(255),
+    }),
+  )
   .handler(({ context, data }) =>
     safe(context.workspaceReadOnly, async () => {
       await confirmCheckout(service(context.db), {

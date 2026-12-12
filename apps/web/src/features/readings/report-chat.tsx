@@ -9,6 +9,7 @@ import { getSubjectChat, startSubjectConversation } from '../ai/subject-chat.fun
 import type { SubjectChatData } from '../ai/subject-chat.server.ts'
 import { SubjectChatView } from '../ai/subject-chat.tsx'
 import { FormAlert } from '../auth/auth-layout.tsx'
+import { pageAccountId } from '../auth/page-account.ts'
 import { READING_SUBJECT_TYPE } from './subject-type.ts'
 
 /**
@@ -104,7 +105,10 @@ export default function ReportChat({ slug, readingId }: { slug: string; readingI
           data={data}
           models={data.models}
           start={async () => {
-            const result = await startSubjectConversation({ data: { slug, subject } })
+            const accountUserId = pageAccountId()
+            const result = await startSubjectConversation({
+              data: { slug, ...(accountUserId ? { accountUserId } : {}), subject },
+            })
             if (!result.ok) throw new Error(result.error)
             return result.result.id
           }}

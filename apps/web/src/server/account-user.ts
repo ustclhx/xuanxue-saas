@@ -2,6 +2,8 @@ import { setResponseStatus } from '@tanstack/react-start/server'
 import { ACCOUNT_SWITCHED, assertAccountUser } from '@xuanxue/auth'
 import { AppError } from '@xuanxue/shared'
 
+export { assertRequestAccountUser } from './account-user-header.ts'
+
 /**
  * server function 核对页面加载时的用户（@xuanxue/auth/account-user）：与当前会话一致返回 false；
  * 不一致时把响应设为 409 并返回 true，调用方返回带 ACCOUNT_SWITCHED 的结果，前端显示翻译后的提示。

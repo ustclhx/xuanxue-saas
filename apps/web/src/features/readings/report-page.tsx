@@ -13,6 +13,9 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { m } from '../../paraglide/messages.js'
 import { getLocale } from '../../paraglide/runtime.js'
 import { templateConfig } from '../../server/template-config.ts'
+import { pageAccountId } from '../auth/page-account.ts'
+import { sessionEndMessage } from '../auth/session-end.ts'
+import { usePageLocale } from '../i18n/page-locale.ts'
 import { formatDisplayTime, LocalDateTime, useHydrated } from '../shared/local-date-time.tsx'
 import { useSiteId } from '../site/context.tsx'
 import { siteNavLocale } from '../site/site.ts'
@@ -284,11 +287,27 @@ export function ReadingsListPage({
       setBusy(false)
     }
   }
+  const pageLocale = usePageLocale()
   // 删除前用 AlertDialog 确认（docs/design-system.md：不用 window.confirm）
   const [deleting, setDeleting] = useState<string | null>(null)
+  const [deletingBusy, setDeletingBusy] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
   const remove = async (id: string) => {
-    await deleteReading({ data: { slug, id } })
-    setItems((current) => current.filter((item) => item.id !== id))
+    if (deletingBusy) return
+    setDeleteError(null)
+    setDeletingBusy(true)
+    try {
+      const accountUserId = pageAccountId()
+      await deleteReading({ data: { slug, id, ...(accountUserId ? { accountUserId } : {}) } })
+      setItems((current) => current.filter((item) => item.id !== id))
+    } catch (error) {
+      setDeleteError(
+        sessionEndMessage(error, pageLocale) ??
+          m.readings_delete_failed({}, { locale: pageLocale }),
+      )
+    } finally {
+      setDeletingBusy(false)
+    }
   }
 
   return (
@@ -296,6 +315,16 @@ export function ReadingsListPage({
       <h2 id="readings-title" className="m-0 font-heading text-display text-ink">
         {m.readings_list_title()}
       </h2>
+      <div aria-live="polite">
+        {deleteError ? (
+          <p
+            role="alert"
+            className="m-0 rounded-field bg-surface-2 px-4 py-3 text-body text-danger"
+          >
+            {deleteError}
+          </p>
+        ) : null}
+      </div>
       {items.length === 0 ? (
         <EmptyReadings unlockable={unlockable} />
       ) : (
@@ -330,8 +359,9 @@ export function ReadingsListPage({
                 {item.status !== 'generating' && (
                   <button
                     type="button"
+                    disabled={deletingBusy}
                     onClick={() => setDeleting(item.id)}
-                    className="min-h-11 rounded-lg px-4 text-body text-ink-muted hover:bg-surface-2"
+                    className="min-h-11 rounded-lg px-4 text-body text-ink-muted hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     {m.readings_delete()}
                   </button>

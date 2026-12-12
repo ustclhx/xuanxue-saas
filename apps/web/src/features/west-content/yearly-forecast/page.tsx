@@ -16,6 +16,7 @@ import { toolHref } from '../../tools/tool-href.ts'
 import type { ToolLink } from '../../tools/tool-links.tsx'
 import { ToolPage } from '../../tools/tool-page.tsx'
 import { useShareFragment } from '../../tools/use-share-fragment.ts'
+import { useInitialViewerState } from '../../workspace/viewer-store.ts'
 import { ordinal } from '../natal-chart/model.ts'
 import { NATAL_PATHS } from '../natal-chart/paths.ts'
 import { type LabeledPlace, placeFromShare, usePlaceField } from '../natal-chart/place-field.tsx'
@@ -126,6 +127,8 @@ export function YearlyForecastPage({
   // 分享片段恢复时重新挂载分段输入（非受控），带入默认值
   const [formKey, setFormKey] = useState(0)
   const place = usePlaceField(locale)
+  // 顶层挂载期即固定页面初始身份三态，避免年度判定异步完成后才挂载的解锁卡吞并中途登录的账号
+  const initialViewer = useInitialViewerState()
   const kind = useAnnualUnlockKind('west')
   const sample = kind === 'annual-west' ? annualSampleLoader(locale, 'annual-west') : null
 
@@ -262,7 +265,7 @@ export function YearlyForecastPage({
             {kind === 'annual-west' ? copy.result.unlockLeadAnnual : copy.result.unlockLead}
           </p>
         )}
-        {kind && <ReadingUnlock kind={kind} request={request} />}
+        {kind && <ReadingUnlock kind={kind} request={request} initialViewer={initialViewer} />}
         {done && sample && <AnnualSample load={sample} copy={copy.sample} />}
       </ReadingSlots>
     </ToolPage>

@@ -1,9 +1,14 @@
 // @vitest-environment happy-dom
+import { redirect } from '@tanstack/react-router'
+import { ACCOUNT_SWITCHED } from '@xuanxue/auth/account-user'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { m } from '../../paraglide/messages.js'
+import { usePageAccount } from '../auth/page-account.ts'
 import { SiteContext } from '../site/context.tsx'
 import { sectionId } from './markdown.tsx'
+import { deleteReading } from './readings.functions.ts'
 import { freeToolLinks, ReadingsListPage, tableOfContents } from './report-page.tsx'
 
 // product-improve-ai-content tasks.md 2.6：报告列表空态跟随详批可用性
@@ -13,6 +18,14 @@ vi.mock('../../paraglide/runtime.js', async (original) => {
   const actual = await original<typeof import('../../paraglide/runtime.js')>()
   return { ...actual, getLocale: () => locale.current }
 })
+vi.mock('@tanstack/react-router', async (original) => ({
+  ...(await original<typeof import('@tanstack/react-router')>()),
+  Link: ({ children, to, ...props }: { children: React.ReactNode; to: string }) => (
+    <a href={to} {...props}>
+      {children}
+    </a>
+  ),
+}))
 vi.mock('./readings.functions.ts', () => ({
   deleteReading: vi.fn(),
   getReading: vi.fn(),
@@ -21,6 +34,9 @@ vi.mock('./readings.functions.ts', () => ({
 
 let container: HTMLDivElement
 let root: Root
+
+// happy-dom 的 Web Animations 在 AlertDialog 退场取消时会抛出未处理的 AbortError
+Object.defineProperty(Element.prototype, 'animate', { value: undefined, configurable: true })
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
@@ -108,5 +124,80 @@ describe('报告页目录', () => {
       sectionId('2027 丁未', 3),
     ])
     expect(contents[2]?.id).toBe(sectionId('**结语**', 4))
+  })
+})
+
+describe('删除报告出错提示与账号核对', () => {
+  const sampleItem = {
+    id: '01900000-0000-7000-8000-000000000001',
+    kind: 'bazi-full' as const,
+    status: 'ready' as const,
+    locale: 'zh-Hans',
+    createdAt: '2026-12-12T00:00:00.000Z',
+  }
+
+  function WithAccount({ userId, children }: { userId: string; children: React.ReactNode }) {
+    usePageAccount(userId)
+    return <>{children}</>
+  }
+
+  const renderList = () =>
+    act(async () =>
+      root.render(
+        <SiteContext.Provider value="east">
+          <WithAccount userId="user-a">
+            <ReadingsListPage
+              slug="me"
+              initial={{ items: [sampleItem], nextCursor: null }}
+              unlockable={true}
+            />
+          </WithAccount>
+        </SiteContext.Provider>,
+      ),
+    )
+
+  const confirmDelete = async () => {
+    const deleteBtn = container.querySelector(
+      `[data-reading-id="${sampleItem.id}"] button`,
+    ) as HTMLButtonElement
+    await act(async () => deleteBtn.click())
+    const dialogButtons = [...document.querySelectorAll('[role="alertdialog"] button')]
+    const confirmBtn = dialogButtons.at(-1) as HTMLButtonElement
+    await act(async () => confirmBtn.click())
+  }
+
+  it('409 换号、403 封禁与 500 失败均按页面初始语言提示，并保留列表项与按钮可点', async () => {
+    locale.current = 'zh-Hans'
+    await renderList()
+    // 另一标签页切语言后，旧页报错仍保持初始语言
+    locale.current = 'en'
+
+    vi.mocked(deleteReading).mockRejectedValueOnce(new Error(ACCOUNT_SWITCHED))
+    await confirmDelete()
+    expect(deleteReading).toHaveBeenLastCalledWith({
+      data: { slug: 'me', id: sampleItem.id, accountUserId: 'user-a' },
+    })
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe(
+      m.account_errors_account_switched({}, { locale: 'zh-Hans' }),
+    )
+    expect(container.querySelector(`[data-reading-id="${sampleItem.id}"]`)).not.toBeNull()
+
+    vi.mocked(deleteReading).mockRejectedValueOnce(
+      redirect({ href: '/zh-hans/login?error=USER_BANNED' }),
+    )
+    await confirmDelete()
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe(
+      m.account_errors_user_banned({}, { locale: 'zh-Hans' }),
+    )
+
+    vi.mocked(deleteReading).mockRejectedValueOnce(new Error('server error'))
+    await confirmDelete()
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe(
+      m.readings_delete_failed({}, { locale: 'zh-Hans' }),
+    )
+    const retryBtn = container.querySelector(
+      `[data-reading-id="${sampleItem.id}"] button`,
+    ) as HTMLButtonElement
+    expect(retryBtn.disabled).toBe(false)
   })
 })

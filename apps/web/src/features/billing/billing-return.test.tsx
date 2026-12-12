@@ -6,11 +6,13 @@ import { act, cleanup, render, waitFor } from '@testing-library/react'
 import type { ComponentType, ReactNode } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { overwriteGetLocale } from '../../paraglide/runtime.js'
+import { pageAccountId, usePageAccount } from '../auth/page-account.ts'
 import { SiteContext } from '../site/context.tsx'
 
 const state = vi.hoisted(() => ({
   providers: ['stripe'] as string[],
   search: {} as Record<string, string>,
+  workspacePage: { user: { id: 'user-a' } } as { user: { id: string } } | undefined,
   confirm: vi.fn(async () => ({ ok: true })),
   receipt: vi.fn(async () => ({ received: false })),
 }))
@@ -19,6 +21,7 @@ vi.mock('@tanstack/react-router', () => ({
     options,
     useParams: () => ({ slug: 'personal' }),
     useSearch: () => state.search,
+    useRouteContext: () => ({ workspacePage: state.workspacePage }),
   }),
   notFound: () => new Error('not found'),
   redirect: (options: { href: string }) => ({ redirect: options.href }),
@@ -64,6 +67,7 @@ function beforeLoad(search: Record<string, string>) {
 
 afterEach(() => {
   cleanup()
+  state.workspacePage = { user: { id: 'user-a' } }
   vi.clearAllMocks()
 })
 
@@ -105,9 +109,71 @@ it('PayPal back on (config only): the PayPal return confirms the order again', a
   render(<options.component />)
   await waitFor(() =>
     expect(state.confirm).toHaveBeenCalledWith({
-      data: { slug: 'personal', provider: 'paypal', providerRef: 'ORDER-TOKEN' },
+      data: {
+        slug: 'personal',
+        accountUserId: 'user-a',
+        provider: 'paypal',
+        providerRef: 'ORDER-TOKEN',
+      },
     }),
   )
+})
+
+it('父子布局真实挂载顺序：子组件首次自动确认早于父布局 usePageAccount effect，仍携带 accountUserId（含失败后手动重试）', async () => {
+  state.providers = ['stripe', 'paypal']
+  state.search = { provider: 'paypal', token: 'ORDER-TOKEN' }
+  state.workspacePage = { user: { id: 'user-parent' } }
+  const seenPageAccountAtCall: (string | null)[] = []
+  state.confirm
+    .mockImplementationOnce(async () => {
+      // 真实 React 挂载顺序：子组件的 useEffect 先于父布局的 useEffect，此时全局 pageAccountId() 仍为 null
+      seenPageAccountAtCall.push(pageAccountId())
+      return { ok: false, error: 'BILLING_UNAVAILABLE' }
+    })
+    .mockImplementationOnce(async () => {
+      seenPageAccountAtCall.push(pageAccountId())
+      return { ok: true }
+    })
+
+  function ParentLayout({ children }: { children: ReactNode }) {
+    usePageAccount('user-parent')
+    return <>{children}</>
+  }
+
+  const view = render(
+    <ParentLayout>
+      <options.component />
+    </ParentLayout>,
+  )
+  await waitFor(() => expect(state.confirm).toHaveBeenCalledTimes(1))
+  expect(seenPageAccountAtCall[0]).toBeNull()
+  expect(state.confirm).toHaveBeenNthCalledWith(1, {
+    data: {
+      slug: 'personal',
+      accountUserId: 'user-parent',
+      provider: 'paypal',
+      providerRef: 'ORDER-TOKEN',
+    },
+  })
+
+  const retryButton = await waitFor(() => {
+    const btn = view.container.querySelector('button')
+    expect(btn).not.toBeNull()
+    return btn as HTMLButtonElement
+  })
+  await act(async () => {
+    retryButton.click()
+  })
+  await waitFor(() => expect(state.confirm).toHaveBeenCalledTimes(2))
+  expect(seenPageAccountAtCall[1]).toBe('user-parent')
+  expect(state.confirm).toHaveBeenNthCalledWith(2, {
+    data: {
+      slug: 'personal',
+      accountUserId: 'user-parent',
+      provider: 'paypal',
+      providerRef: 'ORDER-TOKEN',
+    },
+  })
 })
 
 // 两站都有英文：45 秒仍未到账时的客服邮箱按请求站点（根布局按 Host 解析的 SiteContext），不按语言

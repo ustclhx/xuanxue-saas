@@ -1,10 +1,12 @@
 import { Chat } from '@ai-sdk/react'
+import { ACCOUNT_SWITCHED, ACCOUNT_USER_HEADER } from '@xuanxue/auth/account-user'
 import { DefaultChatTransport } from 'ai'
 import { useSyncExternalStore } from 'react'
 import { m } from '../../paraglide/messages.js'
 import { getLocale, type Locale } from '../../paraglide/runtime.js'
 import { templateConfig } from '../../server/template-config.ts'
 import { trackEvent } from '../analytics/track.ts'
+import { pageAccountId } from '../auth/page-account.ts'
 import { sessionEndMessage } from '../auth/session-end.ts'
 import {
   type ChatMessageStatus,
@@ -62,6 +64,8 @@ export interface ChatSessionOptions {
   readonly defaultModelKey?: string | null | undefined
   readonly initialFeedback?: Readonly<Record<string, MessageFeedbackValue>>
   readonly readOnly: boolean
+  /** 可选覆盖页面初始账号 id；缺省在首次发请求时从 `pageAccountId()` 懒锁存 */
+  readonly accountUserId?: string | null | undefined
   /** 新建对话并返回 ID；还没有对话且为 undefined 时不能发送（如临时令牌已过期） */
   readonly start?: (() => Promise<string>) | undefined
   /** 新建对话成功（SubjectChat 据此更新历史列表与缓存） */
@@ -95,6 +99,8 @@ export class ChatSession {
   readonly #reconcileDelays: readonly number[]
   /** 本轮发送的请求 ID：收到 start 事件（回复 ID）之前点停止时据此通知服务端 */
   #requestId: string | undefined
+  /** 首次发请求时懒锁存页面加载时的账号 id（usePageAccount 在 useEffect 登记，不能在 constructor 读） */
+  #accountUserId: string | null
 
   constructor(options: ChatSessionOptions) {
     this.slug = options.slug
@@ -103,6 +109,7 @@ export class ChatSession {
     this.conversationId = options.conversationId
     this.#models = options.models
     this.#pageLocale = getLocale()
+    this.#accountUserId = options.accountUserId ?? null
     this.#start = options.start
     this.#onStarted = options.onStarted
     const model =
@@ -122,17 +129,21 @@ export class ChatSession {
     }
     const transport = new DefaultChatTransport<ChatUIMessage>({
       api: '/api/ai/chat',
-      // 发送时读取当前的模型与 Thinking 开关
-      prepareSendMessagesRequest: ({ messages }) => ({
-        body: chatRequestBody({
-          slug: this.slug,
-          modelId: this.#state.modelId ?? '',
-          conversationId: this.conversationId ?? '',
-          messages,
-          ...(this.canToggleThinking ? { thinking: this.#state.thinking } : {}),
-          ...(this.#requestId ? { requestId: this.#requestId } : {}),
-        }),
-      }),
+      // 发送时读取当前的模型与 Thinking 开关，并懒锁存页面初始账号头
+      prepareSendMessagesRequest: ({ messages }) => {
+        const accountUserId = this.#resolveAccountUserId()
+        return {
+          ...(accountUserId ? { headers: { [ACCOUNT_USER_HEADER]: accountUserId } } : {}),
+          body: chatRequestBody({
+            slug: this.slug,
+            modelId: this.#state.modelId ?? '',
+            conversationId: this.conversationId ?? '',
+            messages,
+            ...(this.canToggleThinking ? { thinking: this.#state.thinking } : {}),
+            ...(this.#requestId ? { requestId: this.#requestId } : {}),
+          }),
+        }
+      },
     })
     sequence += 1
     this.chat = new Chat<ChatUIMessage>({
@@ -145,6 +156,11 @@ export class ChatSession {
 
   get state(): ChatSessionState {
     return this.#state
+  }
+
+  /** 页面挂载时锁定的语言，供动态挂载的 ChatErrorAlert 使用 */
+  get pageLocale(): Locale {
+    return this.#pageLocale
   }
 
   readonly subscribe = (listener: () => void) => {
@@ -237,10 +253,14 @@ export class ChatSession {
     const requestId = !messageId && this.busy ? this.#requestId : undefined
     const conversationId = this.conversationId
     this.set({ stopError: null, stopping: true })
+    const accountUserId = this.#resolveAccountUserId()
     const post = (url: string, body: unknown) =>
       fetch(url, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: {
+          'content-type': 'application/json',
+          ...(accountUserId ? { [ACCOUNT_USER_HEADER]: accountUserId } : {}),
+        },
         body: JSON.stringify(body),
       })
     const request = messageId
@@ -256,9 +276,28 @@ export class ChatSession {
     let stoppedId = messageId
     try {
       const response = await request
-      const json: unknown = await response.json()
+      const json: unknown = await response.json().catch(() => null)
+      if (!response.ok) {
+        const code =
+          typeof json === 'object' &&
+          json !== null &&
+          'error' in json &&
+          typeof (json as { error?: { code?: unknown } }).error?.code === 'string'
+            ? (json as { error: { code: string } }).error.code
+            : undefined
+        const stopError =
+          code === ACCOUNT_SWITCHED || response.status === 409
+            ? m.account_errors_account_switched({}, { locale: this.#pageLocale })
+            : code === 'USER_BANNED' || response.status === 403
+              ? m.account_errors_user_banned({}, { locale: this.#pageLocale })
+              : code === 'SESSION_REQUIRED' || response.status === 401
+                ? m.account_errors_session_required({}, { locale: this.#pageLocale })
+                : m.chat_ui_stop_failed({}, { locale: this.#pageLocale })
+        this.set({ stopping: false, stopError })
+        return
+      }
       const parsed = stopResponseSchema.safeParse(json)
-      if (!response.ok || !parsed.success) throw new Error('stop failed')
+      if (!parsed.success) throw new Error('stop failed')
       if (!messageId) {
         // 按请求 ID 停止时回复 ID 来自响应；为 null 表示回复没有入库，没有可对齐的消息
         const byRequest = requestStopResponseSchema.safeParse(json)
@@ -270,7 +309,10 @@ export class ChatSession {
         ...(stoppedId ? { ended: { ...this.#state.ended, [stoppedId]: parsed.data.status } } : {}),
       })
     } catch {
-      this.set({ stopping: false, stopError: m.chat_ui_stop_failed() })
+      this.set({
+        stopping: false,
+        stopError: m.chat_ui_stop_failed({}, { locale: this.#pageLocale }),
+      })
     }
     // 服务端从客户端停止到真正中止之间可能多生成一段并计费：换成已保存的正文与积分
     if (stoppedId) void this.reconcile(stoppedId)
@@ -307,9 +349,11 @@ export class ChatSession {
   }
 
   async saveFeedback(messageId: string, next: MessageFeedbackValue | null): Promise<void> {
+    const accountUserId = this.#resolveAccountUserId()
     const result = await setMessageFeedback({
       data: {
         slug: this.slug,
+        ...(accountUserId ? { accountUserId } : {}),
         messageId,
         rating: next?.rating ?? null,
         ...(next?.comment ? { comment: next.comment } : {}),
@@ -320,6 +364,12 @@ export class ChatSession {
     if (!result.ok) throw new Error(result.error)
     const { [messageId]: _, ...rest } = this.#state.feedback
     this.set({ feedback: result.result ? { ...rest, [messageId]: result.result } : rest })
+  }
+
+  /** 首次发请求时锁存页面登记的账号 id，避免 constructor 早于 WorkspaceLayout 的 useEffect */
+  #resolveAccountUserId(): string | null {
+    this.#accountUserId ??= pageAccountId()
+    return this.#accountUserId
   }
 
   /** 持有者挂载（含 StrictMode 的重新挂载）时调用，撤销之前的 dispose */
@@ -342,8 +392,15 @@ export class ChatSession {
     const replyId = last?.metadata?.messageId
     // 结束（完成、出错、断开）后与已保存的消息对齐；停止由 stop() 在停止接口返回后对齐
     if (!isAbort && last?.role === 'assistant' && replyId) void this.reconcile(replyId)
+    const accountUserId = this.#resolveAccountUserId()
     if (!isError && !isAbort && replyId && templateConfig.ai.text.followUps.enabled)
-      void getFollowUps({ data: { slug: this.slug, messageId: replyId } })
+      void getFollowUps({
+        data: {
+          slug: this.slug,
+          messageId: replyId,
+          ...(accountUserId ? { accountUserId } : {}),
+        },
+      })
         .then((result) => {
           if (result.questions.length)
             this.set({ followUps: { messageId: replyId, questions: result.questions } })
@@ -356,7 +413,12 @@ export class ChatSession {
     if (!title) return
     this.set({ title })
     void renameConversation({
-      data: { slug: this.slug, conversationId: this.conversationId, title },
+      data: {
+        slug: this.slug,
+        conversationId: this.conversationId,
+        title,
+        ...(accountUserId ? { accountUserId } : {}),
+      },
     })
   }
 }

@@ -1,7 +1,7 @@
 import type { Viewer } from './viewer-store.ts'
 
 type WorkspacePageViewer = {
-  user: { name: string }
+  user: { id?: string | undefined; name: string }
   workspace: Viewer['spaces'][number]
   multiTenant: boolean
   spaces: Viewer['spaces']
@@ -16,5 +16,10 @@ export function pageViewer(page: WorkspacePageViewer): Viewer {
     .filter((space) => page.multiTenant || space.isPersonal)
     .map(({ id, name, slug, isPersonal }) => ({ id, name, slug, isPersonal }))
     .sort((a, b) => Number(b.isPersonal) - Number(a.isPersonal))
-  return { signedIn: true, name: page.user.name, spaces }
+  return {
+    signedIn: true,
+    ...(page.user.id ? { userId: page.user.id } : {}),
+    name: page.user.name,
+    spaces,
+  }
 }

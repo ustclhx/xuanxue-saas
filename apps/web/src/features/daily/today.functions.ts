@@ -3,7 +3,7 @@ import { AppError } from '@xuanxue/shared'
 import { log } from '@xuanxue/shared/log'
 import { z } from 'zod'
 import { getLocale } from '../../paraglide/runtime.js'
-import { withWorkspace } from '../../server/middleware.ts'
+import { withAccountUser, withWorkspace } from '../../server/middleware.ts'
 import { getWebRuntime } from '../../server/runtime.ts'
 import { templateConfig } from '../../server/template-config.ts'
 import {
@@ -46,10 +46,11 @@ export const getTodayPanel = createServerFn({ method: 'GET' })
  * 临时上下文令牌，返回 `/app/<slug>/chat/context?token=`。日期取访客本地日期，只接受参考日期 ±1 天。
  */
 export const createDailyChatLink = createServerFn({ method: 'POST' })
-  .middleware([withWorkspace])
+  .middleware([withAccountUser, withWorkspace])
   .inputValidator(
     z.object({
       slug: z.string().min(1).max(64),
+      accountUserId: z.string().min(1).optional(),
       profile: profileParam,
       date: z.string().max(10),
     }),

@@ -53,7 +53,10 @@ vi.mock('@tanstack/react-start/server', () => ({
   setResponseStatus: mocks.status,
   getRequest: () => new Request('https://app.test'),
 }))
-vi.mock('../../server/middleware.ts', () => ({ withWorkspace: mocks.workspace }))
+vi.mock('../../server/middleware.ts', () => ({
+  withAccountUser: vi.fn(({ next }: { next: () => unknown }) => next()),
+  withWorkspace: mocks.workspace,
+}))
 vi.mock('./chat.ts', () => ({
   handleChatRequest: mocks.handled,
   handleChatRequestStopRequest: mocks.handled,

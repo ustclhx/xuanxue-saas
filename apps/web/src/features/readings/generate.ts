@@ -17,6 +17,7 @@ import { AppError, toErrorResponse } from '@xuanxue/shared'
 import { getLogContext, log, setLogContext } from '@xuanxue/shared/log'
 import { and, desc, eq, gt, inArray, type SQL, sql } from 'drizzle-orm'
 import { z } from 'zod'
+import { assertRequestAccountUser } from '../../server/account-user-header.ts'
 import { templateConfig } from '../../server/template-config.ts'
 import { resolveDefaultWorkspace } from '../../server/workspace-context.ts'
 import { isPlatformAdmin } from '../admin/guard.ts'
@@ -131,6 +132,7 @@ const notFound = () => new AppError('NOT_FOUND', 'Not found', { status: 404 })
 async function startReading(request: Request, deps: ReadingDeps): Promise<Response> {
   const { db } = deps
   const { user } = await requireFreshSession({ auth: deps.auth, db, headers: request.headers })
+  assertRequestAccountUser(request, user.id)
   const parsed = requestSchema.safeParse(await request.json().catch(() => undefined))
   if (!parsed.success) throw new AppError('INVALID_REQUEST', 'Invalid reading request')
   const body = parsed.data

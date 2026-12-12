@@ -7,7 +7,15 @@ import { getViewerSpaces } from './viewer.functions.ts'
  * 只在浏览器水合后读取。服务端确认的访客（布局 loader 给的 seed）只用来在 store 为空时初始化它；
  * 任何一次读取成功（含换了账号、已退出）都覆盖 store 并通知所有订阅者；读取失败不写 store、不缓存，允许之后重读。
  */
-export type Viewer = Awaited<ReturnType<typeof getViewerSpaces>>
+type ViewerSpace = Awaited<ReturnType<typeof getViewerSpaces>>['spaces'][number]
+export type Viewer =
+  | {
+      readonly signedIn: true
+      readonly userId?: string | undefined
+      readonly name: string
+      readonly spaces: ViewerSpace[]
+    }
+  | { readonly signedIn: false; readonly name: string; readonly spaces: ViewerSpace[] }
 
 const SIGNED_OUT: Viewer = { signedIn: false, name: '', spaces: [] }
 let pending: Promise<Viewer | undefined> | undefined
@@ -41,6 +49,69 @@ export function loadViewer(): Promise<Viewer | undefined> {
     return viewer
   }, failed)
   return pending
+}
+
+/** 页面初始身份三态：区分「尚未加载」、「已确认访客」与「已确认登录账号」 */
+export type ViewerState =
+  | { readonly status: 'unknown' }
+  | { readonly status: 'guest' }
+  | { readonly status: 'signed_in'; readonly userId: string }
+
+/** 将 Viewer 快照归为三态；旧数据或 seed 缺少 userId 时保持 unknown，不误认成访客 */
+export function viewerStateOf(viewer: Viewer | null | undefined): ViewerState {
+  if (!viewer) return { status: 'unknown' }
+  if (!viewer.signedIn) return { status: 'guest' }
+  return viewer.userId ? { status: 'signed_in', userId: viewer.userId } : { status: 'unknown' }
+}
+
+/** 只读返回内存缓存里的访客身份三态，不发网络请求；未读取时为 unknown */
+export function peekViewerState(): ViewerState {
+  return viewerStateOf(current)
+}
+
+/**
+ * 锁存页面首次打开时的身份三态：挂载时若 store 已有结果立即锁定，否则等 `loadViewer()` 首次落定后锁定，
+ * 之后不再随 store 变更覆盖；读取失败时不误判成访客。供年度页等延迟挂载解锁卡的页面把初始身份传给解锁卡与问 AI。
+ */
+export function useInitialViewerState(): ViewerState {
+  const stored = useSyncExternalStore(
+    subscribe,
+    () => current,
+    () => null,
+  )
+  const [locked, setLocked] = useState<ViewerState>(() => peekViewerState())
+  useEffect(() => {
+    if (locked.status !== 'unknown') return
+    if (stored) {
+      const next = viewerStateOf(stored)
+      if (next.status !== 'unknown') setLocked(next)
+      return
+    }
+    void loadViewer()
+  }, [locked.status, stored])
+  return locked
+}
+
+/** 被动订阅 store 变化（不主动发起请求），同步锁存首次确认的访客/登录身份 */
+export function useLatchedViewerState(initial?: ViewerState): ViewerState {
+  const stored = useSyncExternalStore(
+    subscribe,
+    () => current,
+    () => null,
+  )
+  const [locked, setLocked] = useState<ViewerState>(() =>
+    initial && initial.status !== 'unknown' ? initial : peekViewerState(),
+  )
+  useEffect(() => {
+    if (locked.status !== 'unknown') return
+    if (initial && initial.status !== 'unknown') {
+      setLocked(initial)
+      return
+    }
+    const next = viewerStateOf(stored)
+    if (next.status !== 'unknown') setLocked(next)
+  }, [initial, locked.status, stored])
+  return locked
 }
 
 /** 测试与登录状态变化后清除缓存 */

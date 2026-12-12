@@ -1,10 +1,14 @@
 // @vitest-environment happy-dom
+import { redirect } from '@tanstack/react-router'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { ACCOUNT_SWITCHED, ACCOUNT_USER_HEADER } from '@xuanxue/auth/account-user'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { m } from '../../paraglide/messages.js'
 import { baseLocale, locales, overwriteGetLocale } from '../../paraglide/runtime.js'
+import { usePageAccount } from '../auth/page-account.ts'
 import { fakeChatServer, startReply } from './chat-test-stream.ts'
 import type { StoredMessage } from './conversation.ts'
+import { createConversation, setConversationArchived } from './conversations.functions.ts'
 import type { PickerModel } from './model-picker.ts'
 
 const state = vi.hoisted(() => ({
@@ -43,7 +47,8 @@ vi.mock('./chat-cost.functions.ts', () => ({
     minOutputTokens: 256,
   })),
 }))
-vi.mock('@tanstack/react-router', () => ({
+vi.mock('@tanstack/react-router', async (original) => ({
+  ...(await original<typeof import('@tanstack/react-router')>()),
   Link: ({ children, to, ...props }: { children: React.ReactNode; to: string }) => (
     <a href={to} {...props}>
       {children}
@@ -494,5 +499,165 @@ describe('回复结束后与保存的消息对齐', () => {
     expect(item?.textContent).toContain('Local answer')
     expect(item?.textContent).not.toContain(m.chat_ui_status_failed())
     expect(screen.queryByRole('alert')).toBeNull()
+  })
+})
+
+describe('旧页面换号、401 保草稿与对话菜单出错提示', () => {
+  function WithAccount({ userId, children }: { userId: string; children: React.ReactNode }) {
+    usePageAccount(userId)
+    return <>{children}</>
+  }
+
+  it('懒锁存 usePageAccount 登记的账号，发消息 401/409 均带请求头、留页保草稿并按页面语言提示', async () => {
+    overwriteGetLocale(() => 'zh-Hans')
+    const headersSeen: (string | null)[] = []
+    const fetchStub = vi.fn(async (_url: string, init?: RequestInit) => {
+      const headers = new Headers(init?.headers)
+      headersSeen.push(headers.get(ACCOUNT_USER_HEADER))
+      const code = headersSeen.length === 1 ? 'SESSION_REQUIRED' : ACCOUNT_SWITCHED
+      const status = headersSeen.length === 1 ? 401 : 409
+      return new Response(JSON.stringify({ error: { code, message: code } }), {
+        status,
+        headers: { 'content-type': 'application/json' },
+      })
+    })
+    vi.stubGlobal('fetch', fetchStub)
+
+    render(
+      <WithAccount userId="user-a">
+        <ChatPage
+          slug="personal"
+          conversation={{ id: 'c', title: 'Test' }}
+          storedMessages={[]}
+          models={[model]}
+          readOnly={false}
+        />
+      </WithAccount>,
+    )
+    // 另一标签页切了语言，旧页提示仍按初始语言显示
+    overwriteGetLocale(() => 'en')
+
+    const box = screen.getByRole('textbox') as HTMLTextAreaElement
+    fireEvent.change(box, { target: { value: 'Keep my draft please' } })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toContain(
+        m.account_errors_session_required({}, { locale: 'zh-Hans' }),
+      ),
+    )
+    expect(box.value).toBe('Keep my draft please')
+    expect(headersSeen[0]).toBe('user-a')
+
+    // 409 换号同样留页保草稿并提示换号
+    fireEvent.keyDown(box, { key: 'Enter' })
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toContain(
+        m.account_errors_account_switched({}, { locale: 'zh-Hans' }),
+      ),
+    )
+    expect(box.value).toBe('Keep my draft please')
+    expect(headersSeen[1]).toBe('user-a')
+  })
+
+  it('停止接口返回 409 换号时带请求头并显示换号提示', async () => {
+    overwriteGetLocale(() => 'ko')
+    const server = fakeChatServer({ stopStatus: 'aborted' })
+    const stopHeaders: (string | null)[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url.endsWith('/stop')) {
+          stopHeaders.push(new Headers(init?.headers).get(ACCOUNT_USER_HEADER))
+          return new Response(JSON.stringify({ error: { code: ACCOUNT_SWITCHED } }), {
+            status: 409,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        return server.fetch(url, init)
+      }),
+    )
+    render(
+      <WithAccount userId="user-a">
+        <ChatPage
+          slug="personal"
+          conversation={{ id: 'c', title: 'Test' }}
+          storedMessages={[]}
+          models={[model]}
+          readOnly={false}
+        />
+      </WithAccount>,
+    )
+    await send('Prompt to stop')
+    await waitFor(() => expect(server.streams).toHaveLength(1))
+    const stream = server.streams[0]
+    if (!stream) throw new Error('no stream')
+    act(() => {
+      startReply(stream, 'r1')
+      stream.send({ type: 'text-start', id: 't1' })
+      stream.send({ type: 'text-delta', id: 't1', delta: 'Partial' })
+    })
+    await waitFor(() => expect(assistantItems()[0]?.textContent).toContain('Partial'))
+    fireEvent.click(screen.getByRole('button', { name: m.chat_ui_stop({}, { locale: 'ko' }) }))
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toBe(
+        m.account_errors_account_switched({}, { locale: 'ko' }),
+      ),
+    )
+    expect(stopHeaders).toEqual(['user-a'])
+  })
+
+  it('对话菜单新建与归档透传 accountUserId，遇换号/封禁/失败均提示且不卡死', async () => {
+    overwriteGetLocale(() => 'zh-Hans')
+    render(
+      <WithAccount userId="user-a">
+        <ChatPage
+          slug="personal"
+          conversation={{ id: 'c', title: 'Test' }}
+          storedMessages={[]}
+          models={[model]}
+          readOnly={false}
+        />
+      </WithAccount>,
+    )
+    overwriteGetLocale(() => 'en')
+    const trigger = screen.getByRole('button', {
+      name: m.chat_ui_actions({}, { locale: 'zh-Hans' }),
+    })
+
+    vi.mocked(createConversation).mockRejectedValueOnce(new Error(ACCOUNT_SWITCHED))
+    fireEvent.pointerDown(trigger)
+    fireEvent.click(trigger)
+    fireEvent.click(
+      await screen.findByRole('menuitem', {
+        name: m.chat_ui_new_chat({}, { locale: 'zh-Hans' }),
+      }),
+    )
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toBe(
+        m.account_errors_account_switched({}, { locale: 'zh-Hans' }),
+      ),
+    )
+    expect(createConversation).toHaveBeenCalledWith({
+      data: { slug: 'personal', accountUserId: 'user-a' },
+    })
+
+    vi.mocked(setConversationArchived).mockRejectedValueOnce(
+      redirect({ href: '/zh-hans/login?error=USER_BANNED' }),
+    )
+    fireEvent.pointerDown(trigger)
+    fireEvent.click(trigger)
+    fireEvent.click(
+      await screen.findByRole('menuitem', {
+        name: m.chat_ui_archive(),
+      }),
+    )
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toBe(
+        m.account_errors_user_banned({}, { locale: 'zh-Hans' }),
+      ),
+    )
+    expect(setConversationArchived).toHaveBeenCalledWith({
+      data: { slug: 'personal', conversationId: 'c', archived: true, accountUserId: 'user-a' },
+    })
   })
 })

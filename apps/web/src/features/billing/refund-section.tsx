@@ -13,6 +13,7 @@ import {
 import { useEffect, useId, useState } from 'react'
 import { m } from '../../paraglide/messages.js'
 import { getLocale } from '../../paraglide/runtime.js'
+import { pageAccountId } from '../auth/page-account.ts'
 import { sessionEndMessage } from '../auth/session-end.ts'
 import { usePageLocale } from '../i18n/page-locale.ts'
 import { holdReloadDuring } from '../routing/chunk-reload.ts'
@@ -53,9 +54,18 @@ export function RefundSection({
     setBusy(true)
     setMessage('')
     try {
+      const accountUserId = pageAccountId()
       // 请求挂起期间不让脚本分块失效触发的自动刷新打断（即使已离开本页）
       const result = await holdReloadDuring(() =>
-        requestCustomerRefund({ data: { slug, paymentId, reason, contactEmail } }),
+        requestCustomerRefund({
+          data: {
+            slug,
+            ...(accountUserId ? { accountUserId } : {}),
+            paymentId,
+            reason,
+            contactEmail,
+          },
+        }),
       )
       setMessage(
         result.ok
