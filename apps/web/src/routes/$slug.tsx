@@ -50,6 +50,11 @@ const GunghapPage = lazyRouteComponent(
   () => import('../features/tools/bazi/gunghap-page.tsx'),
   'GunghapPage',
 )
+// 日干（日主）查询入口页（`/ko/일간`、`/zh-hant/日主查詢`、`/ja/日干`、`/day-master-calculator`）
+const DayMasterPage = lazyRouteComponent(
+  () => import('../features/tools/bazi/day-master-page.tsx'),
+  'DayMasterPage',
+)
 const NumerologySlugPage = lazyRouteComponent(
   () => import('../features/tools/numerology/slug-page.tsx'),
   'NumerologySlugPage',
@@ -92,6 +97,8 @@ function pageComponent(id: EasternPageId, locale: string) {
       return MingpanPage
     case 'gunghap':
       return GunghapPage
+    case 'day-master':
+      return DayMasterPage
   }
 }
 
@@ -132,6 +139,14 @@ export const Route = createFileRoute('/$slug')({
     // 合盘地址随本组预留，正式发布语言以工具注册表为准。
     if (id === 'gunghap' && !TOOL_ROUTES.find((tool) => tool.id === 'saju-gunghap')?.paths[locale])
       throw notFound()
+    if (id === 'day-master') {
+      // head 在 loader 中按需加载（文案与 noindex 开关不进首页包），见 tools/bazi/day-master-head.ts
+      const [{ dayMasterHead }] = await Promise.all([
+        import('../features/tools/bazi/day-master-head.ts'),
+        DayMasterPage.preload?.(),
+      ])
+      return { easternTool: id, toolHead: dayMasterHead(locale) }
+    }
     if (id) {
       await pageComponent(id, locale).preload?.()
       if (locale === 'en' && (id === 'bazi' || id === 'ziwei')) {
@@ -160,6 +175,7 @@ export const Route = createFileRoute('/$slug')({
   },
   head: ({ params, matches, loaderData }) => {
     if (loaderData?.eastEnToolHead) return loaderData.eastEnToolHead
+    if (loaderData?.toolHead) return loaderData.toolHead
     if (loaderData?.eastContent) return loaderData.eastContent.head
     if (loaderData?.westContent) return loaderData.westContent.head
     if (loaderData?.tarot) return loaderData.tarot.head

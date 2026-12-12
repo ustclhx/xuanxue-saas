@@ -17,8 +17,8 @@ export function easternToolHead(
   return pageHead(page, appUrl, structuredData)
 }
 
-/** 页面的 SEO 标题与描述（按当前语言的文案） */
-export function easternPageCopy(id: EasternPageId): {
+/** 页面的 SEO 标题与描述（按当前语言的文案）；日干查询页的 head 另见 day-master-head.ts */
+export function easternPageCopy(id: Exclude<EasternPageId, 'day-master'>): {
   title: string
   description: string
 } {

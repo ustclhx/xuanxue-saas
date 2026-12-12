@@ -21,6 +21,7 @@ import {
   CONCEPT_SLUGS,
   type ConceptKey,
   conceptPath,
+  DAY_MASTER_PATHS,
   EAST_EN_TOOL_PATHS,
 } from './bazi/eastern-routes.ts'
 import { TOOLS_HUB_ROUTES } from './hub/routes.ts'
@@ -246,6 +247,16 @@ export const TOOL_ROUTES = defineToolRoutes([
       'zh-Hant': '免費命盤查詢：四柱、藏干、十神與大運流年表。',
       'zh-Hans': '免费命盘查询：四柱、藏干、十神与大运流年表。',
     }),
+  },
+  // 日干（日主）查询入口页（geo-chatgpt 补充 12-04 第二条）：不进页头与全部工具页，先 noindex（seo/noindex-families.ts）
+  {
+    id: 'day-master',
+    site: 'east',
+    directoryGroup: 'chart',
+    freeLabel: 'free_lookup',
+    nav: false,
+    paths: DAY_MASTER_PATHS,
+    titles: { ko: '일간', 'zh-Hant': '日主查詢', ja: '日干', en: 'Day Master Calculator' },
   },
   {
     id: 'saju-gunghap',
