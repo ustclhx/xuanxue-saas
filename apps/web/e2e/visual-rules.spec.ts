@@ -227,20 +227,25 @@ const minParagraphSize = (page: Page) =>
   })
 
 /**
- * 页面大标题（h1）的换行处：返回断在词中间的行（「上一行 / 下一行」）。按字符位置找出每行的第一个字，
+ * 页面各级标题（h1–h6 与卡片标题）的换行处：返回断在词中间的行（「[h2] 上一行 / 下一行」）。按字符位置找出每行的第一个字，
  * 换行处必须是 Intl.Segmenter 按页面语言切出的词边界（空格、标点之后都是边界），否则算断在词中间。
  */
-const h1WordBreaks = (page: Page) =>
+const headingWordBreaks = (page: Page) =>
   page.evaluate(() => {
     const bad: string[] = []
     const lang = document.documentElement.lang || 'en'
-    for (const h1 of document.querySelectorAll('main h1')) {
-      if (h1.getClientRects().length === 0) continue
-      const text = h1.textContent ?? ''
+    for (const heading of document.querySelectorAll(
+      'main :is(h1, h2, h3, h4, h5, h6, [data-slot="card-title"])',
+    )) {
+      if (heading.closest('svg, [aria-hidden="true"]')) continue
+      if (!/^H[1-6]$/.test(heading.tagName) && heading.querySelector('h1, h2, h3, h4, h5, h6'))
+        continue
+      if (heading.getClientRects().length === 0) continue
+      const text = heading.textContent ?? ''
       const starts: number[] = []
       let offset = 0
       let top: number | null = null
-      const walker = document.createTreeWalker(h1, NodeFilter.SHOW_TEXT)
+      const walker = document.createTreeWalker(heading, NodeFilter.SHOW_TEXT)
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
         const data = (node as Text).data
         for (let i = 0; i < data.length; i += 1) {
@@ -259,16 +264,21 @@ const h1WordBreaks = (page: Page) =>
       )
       for (const start of starts)
         if (!boundaries.has(start) && !/\s/.test(text[start - 1] ?? ''))
-          bad.push(`${text.slice(0, start)} / ${text.slice(start)}`)
+          bad.push(
+            `[${heading.tagName.toLowerCase()}] ${text.slice(0, start)} / ${text.slice(start)}`,
+          )
     }
     return bad
   })
 
 /**
- * 中日韩大标题不在词中间换行（styles/brand.css：中文、韩文只在标点与空格处换行，日文按词组换行）。
- * 首页三种语言加各类内容页里标题较长、改前断在词中间的页面；四个宽度都查。
+ * 中日韩各级标题不在词中间换行（styles/brand.css：中文、韩文用 keep-all 各浏览器都生效；日文按词组换行依赖 auto-phrase）。
+ * 本用例只在 Chromium 跑（见 playwright.config.ts），其中日文断言依赖 Chromium 支持的 word-break: auto-phrase，
+ * WebKit、Firefox 等不支持该属性的浏览器保持默认断行，不在此处断言。
+ * 首页四种语言加各类内容页里一至三级标题改前断在词中间的样本（含繁中神煞、日文杯后牌义、日文年运与简中/韩语概念及工具页）；
+ * 360–1440 五个宽度都查，同时确认不撑出横向滚动。
  */
-const H1_WRAP_PAGES = [
+const HEADING_WRAP_PAGES = [
   '/zh-hant',
   '/zh-hans',
   '/ja',
@@ -279,21 +289,29 @@ const H1_WRAP_PAGES = [
   '/zh-hant/2027太歲',
   '/zh-hant/八字合盤/戀人',
   '/zh-hans/八字排盘',
+  '/zh-hans/八字/神煞',
   '/ja/四柱推命相性/仕事',
   '/ja/タロット/意味/queen-of-cups',
   '/ja/年間運勢',
+  '/ko/사주/신살',
+  '/ko/토정비결',
+  '/ko/2027-신년-사주',
 ] as const
 
-test('大标题不在词中间换行（中文、日文、韩文）', async ({ page }) => {
+test('标题不在词中间换行（中文、日文、韩文）', async ({ page }) => {
   test.slow()
-  for (const path of H1_WRAP_PAGES) {
+  for (const path of HEADING_WRAP_PAGES) {
     const url = new URL(path, test.info().project.use.baseURL)
     url.hostname = 'east.localhost'
     await page.goto(url.href)
     await page.evaluate(() => document.fonts.ready)
-    for (const width of [390, 768, 1280, 1440]) {
+    for (const width of [360, 390, 768, 1280, 1440]) {
       await page.setViewportSize({ width, height: 900 })
-      expect(await h1WordBreaks(page), `${path} ${width}px`).toEqual([])
+      expect(await headingWordBreaks(page), `${path} ${width}px`).toEqual([])
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+        `${path} ${width}px 横向溢出`,
+      ).toBeLessThanOrEqual(width)
     }
   }
 })
