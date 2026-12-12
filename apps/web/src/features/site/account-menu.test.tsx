@@ -18,6 +18,9 @@ const viewer = vi.hoisted(() => ({ getViewerSpaces: vi.fn() }))
 vi.mock('../workspace/viewer.functions.ts', () => viewer)
 
 const { AccountMenu, loginWithReturn } = await import('./account-menu.tsx')
+const { forgetSignedIn, markSignedIn, SIGNED_IN_ATTR, SIGNED_IN_KEY, signedInHint } = await import(
+  '../i18n/home-locale.ts'
+)
 const { pageViewer } = await import('../workspace/page-viewer.ts')
 const { loadViewer, resetViewer, useViewer } = await import('../workspace/viewer-store.ts')
 const { m } = await import('../../paraglide/messages.js')
@@ -175,82 +178,99 @@ describe('应用区页头的账户菜单', () => {
     cleanup()
     viewer.getViewerSpaces.mockClear()
   })
+})
 
-  it('store 残留登录前的未登录缓存时，新路由传入已登录 seed 立即切换为账户菜单并重新核对', async () => {
-    state.locale = 'en'
-    resetViewer()
-    viewer.getViewerSpaces.mockResolvedValueOnce({ signedIn: false, name: '', spaces: [] })
-    await loadViewer()
-    expect(viewer.getViewerSpaces).toHaveBeenCalledTimes(1)
+describe('登录信号与访客读取中的页头表现', () => {
+  const personal = { id: 'p', name: 'Space A', slug: 'u-1', isPersonal: true }
 
-    const seed = pageViewer({
-      user: { id: 'u-1', name: 'Signed In User' },
-      workspace: personal,
-      multiTenant: false,
-      spaces: [],
+  function stubStorage() {
+    const store = new Map<string, string>()
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => void store.set(key, value),
+      removeItem: (key: string) => void store.delete(key),
     })
-    viewer.getViewerSpaces.mockResolvedValueOnce(seed)
-    const { container } = render(<AccountMenu viewer={seed} />)
-    await waitFor(() => expect(container.querySelector('details')).not.toBeNull())
-    expect(container.querySelector('details')?.textContent).toContain('Signed In User')
-    expect(screen.queryByRole('link', { name: m.marketing_nav_sign_in() })).toBeNull()
-    expect(viewer.getViewerSpaces).toHaveBeenCalledTimes(2)
-    cleanup()
-    viewer.getViewerSpaces.mockClear()
-  })
+    return store
+  }
 
-  it('已核对为退出后，父组件用内容相同的新 seed 对象重渲染不会把登录入口改回旧账户菜单', async () => {
+  it('有信号 + 读取中：不显示登录入口，服务端输出仍保留预渲染登录链接，读到已登录后显示账户菜单', async () => {
     state.locale = 'en'
+    const store = stubStorage()
     resetViewer()
-    const makeSeed = () =>
-      pageViewer({
-        user: { id: 'u-1', name: 'Viewer C' },
-        workspace: personal,
-        multiTenant: false,
-        spaces: [],
-      })
-    viewer.getViewerSpaces.mockResolvedValueOnce({ signedIn: false, name: '', spaces: [] })
-    const { container, rerender } = render(<AccountMenu viewer={makeSeed()} />)
-    await waitFor(() =>
-      expect(screen.getByRole('link', { name: m.marketing_nav_sign_in() })).toBeTruthy(),
+    markSignedIn()
+    expect(store.has(SIGNED_IN_KEY)).toBe(true)
+    expect(document.documentElement.hasAttribute(SIGNED_IN_ATTR)).toBe(true)
+
+    // 预渲染 / 服务端输出保持登录链接并带待核对标记，由首帧样式隐藏、不影响公开页预渲染
+    const html = renderToString(<AccountMenu />)
+    expect(html).toContain('href="/login"')
+    expect(html).toContain('data-sign-in-pending')
+
+    let resolveSpaces: (v: unknown) => void = () => {}
+    viewer.getViewerSpaces.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveSpaces = resolve
+      }),
     )
-    expect(container.querySelector('details')).toBeNull()
-
-    // 父组件重渲染传入新引用的同一份 seed，不应覆盖已核对的退出态，也不再发请求
-    rerender(<AccountMenu viewer={makeSeed()} />)
-    await act(async () => {})
-    expect(screen.getByRole('link', { name: m.marketing_nav_sign_in() })).toBeTruthy()
-    expect(container.querySelector('details')).toBeNull()
-    expect(viewer.getViewerSpaces).toHaveBeenCalledTimes(1)
-    cleanup()
-    viewer.getViewerSpaces.mockClear()
-  })
-
-  it('往返缓存（bfcache）恢复页面时重新核对会话，登录前的「登录」入口更新为账户菜单', async () => {
-    state.locale = 'en'
-    resetViewer()
-    viewer.getViewerSpaces.mockResolvedValueOnce({ signedIn: false, name: '', spaces: [] })
     const { container } = render(<AccountMenu />)
+    expect(screen.queryByRole('link', { name: m.marketing_nav_sign_in() })).toBeNull()
+    expect(container.querySelector('[data-account-pending]')).not.toBeNull()
+    expect(container.querySelector('details')).toBeNull()
+
+    await act(async () => {
+      resolveSpaces({ signedIn: true, userId: 'u-1', name: 'Viewer B', spaces: [personal] })
+    })
+    await waitFor(() => expect(container.querySelector('details')).not.toBeNull())
+    expect(container.querySelector('[data-account-pending]')).toBeNull()
+    expect(container.querySelector('details')?.textContent).toContain('Viewer B')
+    cleanup()
+    forgetSignedIn()
+    vi.unstubAllGlobals()
+    viewer.getViewerSpaces.mockClear()
+  })
+
+  it('有信号 + 读到未登录：立即显示登录入口并清除登录信号与根元素标记', async () => {
+    state.locale = 'en'
+    const store = stubStorage()
+    resetViewer()
+    markSignedIn()
+
+    let resolveSpaces: (v: unknown) => void = () => {}
+    viewer.getViewerSpaces.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveSpaces = resolve
+      }),
+    )
+    const { container } = render(<AccountMenu />)
+    expect(screen.queryByRole('link', { name: m.marketing_nav_sign_in() })).toBeNull()
+
+    await act(async () => {
+      resolveSpaces({ signedIn: false, name: '', spaces: [] })
+    })
     await waitFor(() =>
       expect(screen.getByRole('link', { name: m.marketing_nav_sign_in() })).toBeTruthy(),
     )
-
-    const signedIn = {
-      signedIn: true as const,
-      userId: 'u-2',
-      name: 'Back User',
-      spaces: [personal],
-    }
-    viewer.getViewerSpaces.mockResolvedValueOnce(signedIn)
-    await act(async () => {
-      const event = new Event('pageshow')
-      Object.defineProperty(event, 'persisted', { value: true })
-      window.dispatchEvent(event)
-    })
-    await waitFor(() => expect(container.querySelector('details')).not.toBeNull())
-    expect(container.querySelector('details')?.textContent).toContain('Back User')
-    expect(viewer.getViewerSpaces).toHaveBeenCalledTimes(2)
+    expect(container.querySelector('details')).toBeNull()
+    expect(container.querySelector('[data-sign-in-pending]')).toBeNull()
+    expect(store.has(SIGNED_IN_KEY)).toBe(false)
+    expect(signedInHint()).toBe(false)
+    expect(document.documentElement.hasAttribute(SIGNED_IN_ATTR)).toBe(false)
     cleanup()
+    vi.unstubAllGlobals()
+    viewer.getViewerSpaces.mockClear()
+  })
+
+  it('无信号：读取中照旧直接显示登录入口', async () => {
+    state.locale = 'en'
+    stubStorage()
+    resetViewer()
+    forgetSignedIn()
+    viewer.getViewerSpaces.mockReturnValueOnce(new Promise(() => {}))
+    const { container } = render(<AccountMenu />)
+    expect(screen.getByRole('link', { name: m.marketing_nav_sign_in() })).toBeTruthy()
+    expect(container.querySelector('[data-account-pending]')).toBeNull()
+    cleanup()
+    vi.unstubAllGlobals()
     viewer.getViewerSpaces.mockClear()
   })
 })

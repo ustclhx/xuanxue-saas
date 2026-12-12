@@ -2,8 +2,10 @@
 // 只用 localStorage：公开页不查库、不读会话，爬虫与匿名访客没有这些记录，天然不跳转。
 // 所有读写都包在 try/catch 里：隐私模式或禁用存储时读写失败，结果只是「不跳转」「不记住」。
 
-/** 客户端登录信号：已登录的应用区页面挂载时写入（带过期时间），退出登录时清除 */
+/** 客户端登录信号：已登录的应用区页面挂载或登录成功时写入（带过期时间），退出或确认未登录时清除 */
 export const SIGNED_IN_KEY = 'saas:signed-in'
+/** 标在 <html> 上的登录信号属性：首帧脚本据此在水合与 getViewerSpaces 返回前隐藏预渲染页头的登录链接 */
+export const SIGNED_IN_ATTR = 'data-signed-in'
 /** 首页记住语言的标记：已登录用户在语言切换器中手动选择的语言 */
 export const HOME_LOCALE_KEY = 'saas:home-locale'
 /**
@@ -39,9 +41,10 @@ function write(key: string, value: string | null, store = storage()): void {
   }
 }
 
-/** 已登录的页面（工作台、账号、后台）挂载时调用 */
+/** 已登录的页面（工作台、账号、后台）挂载、登录成功或确认会话有效时调用 */
 export function markSignedIn(now = Date.now(), store = storage()): void {
   write(SIGNED_IN_KEY, String(now + SIGNED_IN_TTL_MS), store)
+  if (typeof document !== 'undefined') document.documentElement.setAttribute(SIGNED_IN_ATTR, '')
 }
 
 /** 客户端是否认为处于登录状态：信号存在且未过期 */
@@ -50,10 +53,21 @@ export function signedInHint(now = Date.now(), store = storage()): boolean {
   return Number.isFinite(expires) && expires > now
 }
 
-/** 退出登录（或注销账号）时调用：清除登录信号与首页语言标记 */
+/** 退出登录、注销账号或服务端确认未登录时调用：清除登录信号、根元素标记与首页语言标记 */
 export function forgetSignedIn(store = storage()): void {
   write(SIGNED_IN_KEY, null, store)
   write(HOME_LOCALE_KEY, null, store)
+  if (typeof document !== 'undefined') document.documentElement.removeAttribute(SIGNED_IN_ATTR)
+}
+
+/**
+ * 首帧内联脚本（__root.tsx）：在首次绘制前读取客户端登录信号，有效时给 <html> 写 data-signed-in，
+ * 由样式表在预渲染公开页水合与 getViewerSpaces 返回前隐藏登录入口；未登录访客无此记录，行为不变。
+ */
+export function signedInHintScript(): string {
+  const key = JSON.stringify(SIGNED_IN_KEY)
+  const attr = JSON.stringify(SIGNED_IN_ATTR)
+  return `(function(){try{var v=Number(localStorage.getItem(${key}));if(Number.isFinite(v)&&v>Date.now())document.documentElement.setAttribute(${attr},'')}catch(e){}})()`
 }
 
 /** 已登录用户手动选择语言时调用；未登录时不写 */

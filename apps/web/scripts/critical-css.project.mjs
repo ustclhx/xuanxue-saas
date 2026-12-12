@@ -6,5 +6,6 @@
  * @returns {readonly (string | RegExp)[]}
  */
 export function projectCriticalCssAllowRules(defaults) {
-  return defaults
+  // data-signed-in 由首帧脚本按 localStorage 写入，预渲染 HTML 里不存在，须保留进关键样式
+  return [...defaults, /\[data-signed-in\]/]
 }

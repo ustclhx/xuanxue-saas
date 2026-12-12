@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { type Node, parseSync, Visitor } from 'oxc-parser'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { SIGNED_IN_KEY } from '../i18n/home-locale.ts'
 import { finishSignIn } from './sign-in-outcome.ts'
 
 // 「没有会话却当成登录成功」的守卫（add-two-factor-sign-in）：
@@ -113,21 +114,43 @@ describe('finishSignIn', () => {
 
   const signInOn = (href: string, data: object) => {
     const assign = vi.fn()
+    const storage = new Map<string, string>()
     const { search, hash, pathname, origin } = new URL(href)
-    vi.stubGlobal('window', { location: { href, search, hash, pathname, origin, assign } })
+    vi.stubGlobal('window', {
+      location: { href, search, hash, pathname, origin, assign },
+      localStorage: {
+        getItem: (key: string) => storage.get(key) ?? null,
+        setItem: (key: string, value: string) => void storage.set(key, value),
+        removeItem: (key: string) => void storage.delete(key),
+      },
+    })
     const onPending = vi.fn()
     finishSignIn(data, onPending)
-    return { visited: assign.mock.calls.flat(), pending: onPending.mock.calls.flat() }
+    return {
+      visited: assign.mock.calls.flat(),
+      pending: onPending.mock.calls.flat(),
+      signedInMarked: storage.has(SIGNED_IN_KEY),
+    }
   }
   const session = { redirect: false, token: 'session', user: {} }
 
   it.each([
-    ['普通登录', session, ['/'], []],
-    ['需要第二步', { twoFactorRedirect: true, twoFactorMethods: ['totp'] }, [], ['two-factor']],
-    ['注册后须先验证邮箱', { token: null, user: {} }, [], ['no-session']],
-    ['未知返回', {}, [], ['no-session']],
-  ])('%s', (_name, data, visited, pending) => {
-    expect(signInOn('https://site.test/login', data)).toEqual({ visited, pending })
+    ['普通登录', session, ['/'], [], true],
+    [
+      '需要第二步',
+      { twoFactorRedirect: true, twoFactorMethods: ['totp'] },
+      [],
+      ['two-factor'],
+      false,
+    ],
+    ['注册后须先验证邮箱', { token: null, user: {} }, [], ['no-session'], false],
+    ['未知返回', {}, [], ['no-session'], false],
+  ])('%s', (_name, data, visited, pending, signedInMarked) => {
+    expect(signInOn('https://site.test/login', data)).toEqual({
+      visited,
+      pending,
+      signedInMarked,
+    })
   })
 
   it('回到登录前那一页：应用区带上原来那一节，公开页不带片段，外站地址回首页', () => {

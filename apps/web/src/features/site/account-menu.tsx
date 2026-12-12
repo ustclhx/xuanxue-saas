@@ -1,10 +1,13 @@
 import { Link } from '@tanstack/react-router'
-import { type MouseEvent, useState } from 'react'
+import { type MouseEvent, useState, useSyncExternalStore } from 'react'
 import { m } from '../../paraglide/messages.js'
 import { getLocale, localizeHref } from '../../paraglide/runtime.js'
+import { signedInHint } from '../i18n/home-locale.ts'
 import { hasDefaultPersonalName } from '../workspace/personal-name.ts'
-import { resetViewer, useViewer, type Viewer } from '../workspace/viewer-store.ts'
+import { useViewer, type Viewer } from '../workspace/viewer-store.ts'
 import { closeHeaderMenu, HeaderMenu, headerMenuItem, UserIcon } from './header-menu.tsx'
+
+const NOOP_SUBSCRIBE = () => () => {}
 
 /**
  * 登录入口附加回跳地址（specs/user-auth「登录后的去向」）：`here` 为当前页面的路径与查询（含语言前缀）。
@@ -26,6 +29,12 @@ export function loginWithReturn(loginHref: string, here: string): string {
 export function AccountMenu({ viewer: seed }: { viewer?: Viewer | undefined }) {
   // 与工具页的档案入口共用一次读取（viewer-store.ts）；有布局访客信息时水合后仍核对，已退出就换成登录入口
   const viewer = useViewer(seed)
+  // 服务端与水合阶段为 false（与服务端输出一致，避免水合错位），水合提交后立即切为 true
+  const hydrated = useSyncExternalStore(
+    NOOP_SUBSCRIBE,
+    () => true,
+    () => false,
+  )
   const loginHref = localizeHref('/login', { locale: getLocale() })
   const [signingOut, setSigningOut] = useState(false)
   const [signOutFailed, setSignOutFailed] = useState(false)
@@ -38,7 +47,6 @@ export function AccountMenu({ viewer: seed }: { viewer?: Viewer | undefined }) {
       const { signOut: signOutClient } = await import('../auth/auth-client.ts')
       const result = await signOutClient()
       if (result.error) throw new Error(result.error.message)
-      resetViewer()
       window.location.assign(loginHref)
     } catch {
       setSignOutFailed(true)
@@ -56,11 +64,25 @@ export function AccountMenu({ viewer: seed }: { viewer?: Viewer | undefined }) {
     )
   }
 
+  // 有客户端登录信号且访客信息尚未返回时，水合后以同尺寸图标占位，不渲染登录链接；
+  // 水合前由首帧脚本写 data-signed-in + 样式隐藏下方带 data-sign-in-pending 的链接，首屏到水合全程不闪现登录入口
+  if (viewer === null && hydrated && signedInHint())
+    return (
+      <span
+        aria-hidden="true"
+        data-account-pending=""
+        className="flex min-h-11 min-w-11 items-center justify-center rounded-field text-ink-muted md:min-w-0"
+      >
+        <UserIcon />
+      </span>
+    )
+
   if (!viewer?.signedIn)
     return (
       <a
         href={loginHref}
         rel="nofollow"
+        data-sign-in-pending={viewer === null ? '' : undefined}
         onClick={goLogin}
         aria-label={m.marketing_nav_sign_in()}
         title={m.marketing_nav_sign_in()}

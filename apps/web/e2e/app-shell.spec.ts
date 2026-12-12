@@ -5,7 +5,6 @@ import templateConfig from '../../../template.config.ts'
 import { actor } from './billing-actions-helper.ts'
 import { removeModel, seedChatModel } from './chat-fixtures.ts'
 import {
-  APP_URL,
   expectHeadingsWithoutSkips,
   fixtureDb,
   HOME_URL,
@@ -16,6 +15,7 @@ import {
   signOutFromAccountMenu,
   simulateClientIp,
 } from './fixtures.ts'
+import { collectHydrationErrors } from './hydration-errors.ts'
 import { stubTurnstile } from './turnstile.ts'
 
 // 工作台侧边栏（openspec add-ui-design-system tasks 8.3）：两种 App 布局、折叠持久化、移动抽屉与 390px 无横向滚动。
@@ -498,62 +498,101 @@ test.describe('topbar 布局', () => {
     }
   })
 
-  // 事项 101 B：访客页缓存过未登录结果后，登录完成并客户端跳转（或正常登录后首屏）页头不再残留登录入口
-  test('登录前已缓存未登录结果，登录后客户端跳转与整页回跳页头均为账户菜单', async ({
-    browser,
+  // 事项 101 B：登录后回到公开首页，从首屏到水合完成（即使 getViewerSpaces 延迟返回）页头都不出现登录入口且无水合报错；
+  // 服务端确认会话失效后立即恢复显示登录入口并清掉登录信号
+  test('登录后回到首页：首屏到水合完成（访客读取延迟期间）不出现登录入口且无水合报错', async ({
+    page,
     baseURL,
   }) => {
-    test.slow()
+    test.setTimeout(120_000)
     const signIn = 'header a[href$="/login"]'
     const account = `header summary[aria-label="${message('site_account_menu')}"]`
     const key = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
     const email = `header-b-${key}@example.com`
 
-    const context = await browser.newContext({ ...(baseURL ? { baseURL } : {}) })
-    try {
-      // Tab 1 以访客打开首页并等待 viewer-store 落定未登录结果
-      const tab1 = await context.newPage()
-      await tab1.goto('/')
-      await hydrated(tab1)
-      await expect(tab1.locator(signIn).first()).toBeVisible()
-      await expect(tab1.locator(account)).toHaveCount(0)
+    await simulateClientIp(page)
+    await stubTurnstile(page)
+    await register(page, email, 'Header B User')
+    await signOutFromAccountMenu(page, 'Header B User')
+    expect(await page.evaluate(() => localStorage.getItem('saas:signed-in'))).toBeNull()
 
-      // Tab 2 完成注册登录，同一浏览器获得有效会话
-      const tab2 = await context.newPage()
-      await simulateClientIp(tab2)
-      await stubTurnstile(tab2)
-      await register(tab2, email, 'Header B User')
+    // 拦截首页的 getViewerSpaces 人为延迟，核对首屏到水合后整段等待期间都不出现登录入口
+    let releaseViewer = () => {}
+    let viewerRequested = () => {}
+    const viewerGate = new Promise<void>((resolve) => {
+      releaseViewer = resolve
+    })
+    const viewerHit = new Promise<void>((resolve) => {
+      viewerRequested = resolve
+    })
+    let interceptHomeViewer = false
+    await page.route('**/_serverFn/**', async (route) => {
+      const id = new URL(route.request().url()).pathname.split('/_serverFn/')[1] ?? ''
+      if (
+        interceptHomeViewer &&
+        Buffer.from(id, 'base64url').toString().includes('getViewerSpaces')
+      ) {
+        viewerRequested()
+        await viewerGate
+      }
+      await route.fallback()
+    })
 
-      // Tab 1 带着登录前缓存的未登录 store，客户端跳转到公开页与应用区，页头均须更新为账户菜单
-      await tab1.evaluate(() =>
-        (
-          window as unknown as { __TSR_ROUTER__: { navigate(o: { href: string }): Promise<void> } }
-        ).__TSR_ROUTER__.navigate({ href: '/pricing' }),
-      )
-      await expect(tab1).toHaveURL(/\/pricing$/)
-      await expect(tab1.locator(account)).toBeVisible()
-      await expect(tab1.locator(signIn)).toHaveCount(0)
+    // 从首页解析的第一帧起记录：页头任何时刻出现可见登录链接即失败；同时监听 pageerror 与水合报错
+    const hydrationErrors = collectHydrationErrors(page)
+    const pageErrors: string[] = []
+    page.on('pageerror', (error) => pageErrors.push(error.message))
+    await page.addInitScript((selector) => {
+      const flags = window as unknown as { sawVisibleSignIn?: boolean }
+      const check = () => {
+        if (window.location.pathname !== '/') return
+        for (const el of document.querySelectorAll(selector)) {
+          const style = window.getComputedStyle(el)
+          if (style.visibility !== 'hidden' && style.display !== 'none')
+            flags.sawVisibleSignIn = true
+        }
+      }
+      new MutationObserver(check).observe(document, { childList: true, subtree: true })
+      document.addEventListener('DOMContentLoaded', check)
+    }, signIn)
 
-      await tab1.evaluate(() =>
-        (
-          window as unknown as { __TSR_ROUTER__: { navigate(o: { href: string }): Promise<void> } }
-        ).__TSR_ROUTER__.navigate({ href: '/app' }),
-      )
-      await expect(tab1).toHaveURL(APP_URL)
-      await expect(tab1.locator(account)).toBeVisible()
-      await expect(tab1.locator(signIn)).toHaveCount(0)
+    interceptHomeViewer = true
+    await login(page, email, '/login?redirect=%2F')
+    await expect(page).toHaveURL(HOME_URL)
+    await expect(page.locator('html')).toHaveAttribute('data-signed-in', '')
+    await hydrated(page)
+    await viewerHit
 
-      // 退出后从登录页正常登录回到首页，首屏水合后页头即为账户菜单
-      await signOutFromAccountMenu(tab1, 'Header B User')
-      await stubTurnstile(tab1)
-      await login(tab1, email, '/login?redirect=%2F')
-      await expect(tab1).toHaveURL(HOME_URL)
-      await hydrated(tab1)
-      await expect(tab1.locator(account)).toBeVisible()
-      await expect(tab1.locator(signIn)).toHaveCount(0)
-    } finally {
-      await context.close()
-    }
+    // 访客接口延迟 10 秒期间：页头不出现登录入口，无水合错误、无未捕获异常
+    await expect(page.locator(signIn)).toBeHidden()
+    await page.waitForTimeout(10_000)
+    await expect(page.locator(signIn)).toBeHidden()
+    expect(
+      await page.evaluate(
+        () => (window as unknown as { sawVisibleSignIn?: boolean }).sawVisibleSignIn,
+      ),
+    ).toBeUndefined()
+    expect(hydrationErrors).toEqual([])
+    expect(pageErrors).toEqual([])
+
+    // 放行访客接口后立即变为账户菜单
+    releaseViewer()
+    await expect(page.locator(account)).toBeVisible()
+    await expect(page.locator(signIn)).toHaveCount(0)
+
+    // 会话在服务端失效但本地仍残留登录信号：打开首页读到未登录后立即恢复显示登录入口并清除信号
+    interceptHomeViewer = false
+    const out = await page.request.post('/api/auth/sign-out', {
+      headers: { origin: baseURL ?? '' },
+      data: {},
+    })
+    expect(out.ok()).toBe(true)
+    await page.goto('/')
+    await hydrated(page)
+    await expect(page.locator(signIn).first()).toBeVisible()
+    await expect(page.locator(account)).toHaveCount(0)
+    expect(await page.evaluate(() => localStorage.getItem('saas:signed-in'))).toBeNull()
+    await expect(page.locator('html')).not.toHaveAttribute('data-signed-in')
   })
 
   test('页头个人菜单可退出登录（手机宽度）：Cookie 清除，旧会话被拒', async ({ page }) => {
