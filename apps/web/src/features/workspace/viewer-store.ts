@@ -1,5 +1,4 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { forgetSignedIn, markSignedIn } from '../i18n/home-locale.ts'
 import { getViewerSpaces } from './viewer.functions.ts'
 
 /**
@@ -46,10 +45,6 @@ export function loadViewer(): Promise<Viewer | undefined> {
     // 服务端函数收到不是框架格式的失败响应（如 500 的 JSON 报错体）时不抛错而是解析成 undefined，
     // 同样按读取失败处理，不能在页面上留下未捕获异常
     if (typeof viewer?.signedIn !== 'boolean') return failed()
-    // 确认已登录时刷新客户端登录信号（覆盖 OAuth 等未经过 finishSignIn 的路径）；确认未登录时清除信号，
-    // 让页头立即恢复显示登录入口，下一次访问也不再误隐藏
-    if (viewer.signedIn) markSignedIn()
-    else forgetSignedIn()
     publish(viewer)
     return viewer
   }, failed)

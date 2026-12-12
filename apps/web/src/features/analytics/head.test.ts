@@ -18,7 +18,6 @@ vi.mock('../i18n/language-select.tsx', () => ({ LanguageSelect: () => null }))
 import { baseLocale, getLocale, overwriteGetLocale } from '../../paraglide/runtime.js'
 import { Route } from '../../routes/__root.tsx'
 import { templateConfig } from '../../server/template-config.ts'
-import { signedInHintScript } from '../i18n/home-locale.ts'
 import { headerMenuDismissScript } from '../site/header-menu-script.ts'
 import { siteFontScript, siteThemeScript } from '../site/theme.ts'
 import { analyticsHeadScripts } from './head.ts'
@@ -66,7 +65,6 @@ describe('分析脚本页面 head', () => {
       // 站点默认主题须排在模板主题脚本之前（西方站首次到访写入浅色，features/site/theme.ts）
       { children: siteThemeScript() },
       { children: themeInitScript() },
-      { children: signedInHintScript() },
       // 页头菜单水合前也能 Esc / 点外部关闭（features/site/header-menu.tsx）
       { children: headerMenuDismissScript() },
       { children: siteFontScript('west', getLocale()) },

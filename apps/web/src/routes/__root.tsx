@@ -8,7 +8,6 @@ import { AnnouncementBanner } from '../features/app-shell/announcement-banner.ts
 import { ImpersonationBanner } from '../features/app-shell/impersonation-banner.tsx'
 import { RootError, RootNotFound } from '../features/app-shell/root-fallbacks.project.tsx'
 import { getDocumentLang } from '../features/i18n/document-lang.isomorphic.ts'
-import { signedInHintScript } from '../features/i18n/home-locale.ts'
 import { LocalePromptLoader } from '../features/i18n/locale-prompt-loader.tsx'
 import { getBlogLocales } from '../features/marketing/content.functions.ts'
 import { privateMeta, titleWithSite } from '../features/seo/metadata.ts'
@@ -76,8 +75,6 @@ export const Route = createRootRoute({
     scripts: [
       { children: siteThemeScript() },
       { children: themeInitScript() },
-      // 有登录信号时首帧即在 <html> 标出 data-signed-in，公开页水合与会话读取返回前不闪现登录入口（home-locale.ts）
-      { children: signedInHintScript() },
       // 页头与设置行的 <details> 菜单：点击外部与 Esc 关闭，水合前同样生效（features/site/header-menu-script.ts，只在服务端输出）
       { children: headerMenuDismissHeadScript() },
       // 没有站点字体的语言不输出条目（空脚本会与客户端的页头菜单空脚本被路由去重，水合错位）

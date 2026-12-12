@@ -18,9 +18,6 @@ const viewer = vi.hoisted(() => ({ getViewerSpaces: vi.fn() }))
 vi.mock('../workspace/viewer.functions.ts', () => viewer)
 
 const { AccountMenu, loginWithReturn } = await import('./account-menu.tsx')
-const { forgetSignedIn, markSignedIn, SIGNED_IN_ATTR, SIGNED_IN_KEY, signedInHint } = await import(
-  '../i18n/home-locale.ts'
-)
 const { pageViewer } = await import('../workspace/page-viewer.ts')
 const { loadViewer, resetViewer, useViewer } = await import('../workspace/viewer-store.ts')
 const { m } = await import('../../paraglide/messages.js')
@@ -176,101 +173,6 @@ describe('应用区页头的账户菜单', () => {
     await waitFor(() => expect(container.querySelector('details')).toBeNull())
     expect(screen.getByTestId('profile-entry').textContent).toBe('')
     cleanup()
-    viewer.getViewerSpaces.mockClear()
-  })
-})
-
-describe('登录信号与访客读取中的页头表现', () => {
-  const personal = { id: 'p', name: 'Space A', slug: 'u-1', isPersonal: true }
-
-  function stubStorage() {
-    const store = new Map<string, string>()
-    vi.stubGlobal('localStorage', {
-      getItem: (key: string) => store.get(key) ?? null,
-      setItem: (key: string, value: string) => void store.set(key, value),
-      removeItem: (key: string) => void store.delete(key),
-    })
-    return store
-  }
-
-  it('有信号 + 读取中：不显示登录入口，服务端输出仍保留预渲染登录链接，读到已登录后显示账户菜单', async () => {
-    state.locale = 'en'
-    const store = stubStorage()
-    resetViewer()
-    markSignedIn()
-    expect(store.has(SIGNED_IN_KEY)).toBe(true)
-    expect(document.documentElement.hasAttribute(SIGNED_IN_ATTR)).toBe(true)
-
-    // 预渲染 / 服务端输出保持登录链接并带待核对标记，由首帧样式隐藏、不影响公开页预渲染
-    const html = renderToString(<AccountMenu />)
-    expect(html).toContain('href="/login"')
-    expect(html).toContain('data-sign-in-pending')
-
-    let resolveSpaces: (v: unknown) => void = () => {}
-    viewer.getViewerSpaces.mockReturnValueOnce(
-      new Promise((resolve) => {
-        resolveSpaces = resolve
-      }),
-    )
-    const { container } = render(<AccountMenu />)
-    expect(screen.queryByRole('link', { name: m.marketing_nav_sign_in() })).toBeNull()
-    expect(container.querySelector('[data-account-pending]')).not.toBeNull()
-    expect(container.querySelector('details')).toBeNull()
-
-    await act(async () => {
-      resolveSpaces({ signedIn: true, userId: 'u-1', name: 'Viewer B', spaces: [personal] })
-    })
-    await waitFor(() => expect(container.querySelector('details')).not.toBeNull())
-    expect(container.querySelector('[data-account-pending]')).toBeNull()
-    expect(container.querySelector('details')?.textContent).toContain('Viewer B')
-    cleanup()
-    forgetSignedIn()
-    vi.unstubAllGlobals()
-    viewer.getViewerSpaces.mockClear()
-  })
-
-  it('有信号 + 读到未登录：立即显示登录入口并清除登录信号与根元素标记', async () => {
-    state.locale = 'en'
-    const store = stubStorage()
-    resetViewer()
-    markSignedIn()
-
-    let resolveSpaces: (v: unknown) => void = () => {}
-    viewer.getViewerSpaces.mockReturnValueOnce(
-      new Promise((resolve) => {
-        resolveSpaces = resolve
-      }),
-    )
-    const { container } = render(<AccountMenu />)
-    expect(screen.queryByRole('link', { name: m.marketing_nav_sign_in() })).toBeNull()
-
-    await act(async () => {
-      resolveSpaces({ signedIn: false, name: '', spaces: [] })
-    })
-    await waitFor(() =>
-      expect(screen.getByRole('link', { name: m.marketing_nav_sign_in() })).toBeTruthy(),
-    )
-    expect(container.querySelector('details')).toBeNull()
-    expect(container.querySelector('[data-sign-in-pending]')).toBeNull()
-    expect(store.has(SIGNED_IN_KEY)).toBe(false)
-    expect(signedInHint()).toBe(false)
-    expect(document.documentElement.hasAttribute(SIGNED_IN_ATTR)).toBe(false)
-    cleanup()
-    vi.unstubAllGlobals()
-    viewer.getViewerSpaces.mockClear()
-  })
-
-  it('无信号：读取中照旧直接显示登录入口', async () => {
-    state.locale = 'en'
-    stubStorage()
-    resetViewer()
-    forgetSignedIn()
-    viewer.getViewerSpaces.mockReturnValueOnce(new Promise(() => {}))
-    const { container } = render(<AccountMenu />)
-    expect(screen.getByRole('link', { name: m.marketing_nav_sign_in() })).toBeTruthy()
-    expect(container.querySelector('[data-account-pending]')).toBeNull()
-    cleanup()
-    vi.unstubAllGlobals()
     viewer.getViewerSpaces.mockClear()
   })
 })

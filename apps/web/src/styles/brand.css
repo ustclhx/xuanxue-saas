@@ -491,13 +491,3 @@ html:not([data-theme-ready])[data-theme-pref="system"] [data-theme-option="syste
   background-color: var(--tint);
   box-shadow: 0 0 0 1px var(--tint);
 }
-
-/*
- * 已登录用户的预渲染公开页：首帧脚本按 saas:signed-in 给 <html> 标出 data-signed-in，
- * 在水合与 getViewerSpaces 返回前隐藏登录入口并保留占位，避免登录后首屏闪现「登录」；
- * 读到未登录或退出登录后清掉属性，立即恢复显示。规则经 critical-css.project.mjs 保留进关键样式。
- */
-html[data-signed-in] [data-sign-in-pending] {
-  visibility: hidden;
-  pointer-events: none;
-}

@@ -2,7 +2,6 @@
 import { THEME_STORAGE_KEY } from '@xuanxue/ui'
 import { themeInitScript } from '@xuanxue/ui/project'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { SIGNED_IN_ATTR, SIGNED_IN_KEY, signedInHintScript } from '../i18n/home-locale.ts'
 import { SITE_THEME_DEFAULT_MARK, siteThemeScript } from './theme.ts'
 
 // 站点默认主题脚本（refresh-visual-system-warm D3）：与模板 themeInitScript 按 __root.tsx 中的顺序先后执行
@@ -55,36 +54,5 @@ describe('siteThemeScript', () => {
     expect(boot('east', false)).toBe(false)
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBeNull()
     expect(localStorage.getItem(SITE_THEME_DEFAULT_MARK)).toBeNull()
-  })
-})
-
-describe('signedInHintScript', () => {
-  beforeEach(() => {
-    document.documentElement.removeAttribute(SIGNED_IN_ATTR)
-    const store = new Map<string, string>()
-    vi.stubGlobal('localStorage', {
-      getItem: (key: string) => store.get(key) ?? null,
-      setItem: (key: string, value: string) => void store.set(key, value),
-      removeItem: (key: string) => void store.delete(key),
-    })
-  })
-
-  function runHint() {
-    // biome-ignore lint/security/noGlobalEval: 测试中执行将写入 <head> 的内联脚本
-    ;(0, eval)(signedInHintScript())
-    return document.documentElement.hasAttribute(SIGNED_IN_ATTR)
-  }
-
-  it('有未过期的登录信号时首帧在 <html> 打上 data-signed-in 标记', () => {
-    localStorage.setItem(SIGNED_IN_KEY, String(Date.now() + 60_000))
-    expect(runHint()).toBe(true)
-  })
-
-  it('无信号、已过期或格式非法时不打标记', () => {
-    expect(runHint()).toBe(false)
-    localStorage.setItem(SIGNED_IN_KEY, String(Date.now() - 1000))
-    expect(runHint()).toBe(false)
-    localStorage.setItem(SIGNED_IN_KEY, 'yes')
-    expect(runHint()).toBe(false)
   })
 })

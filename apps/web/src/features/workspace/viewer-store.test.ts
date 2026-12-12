@@ -47,37 +47,4 @@ describe('loadViewer 读取失败时返回空、允许重读', () => {
     // 必须返回真实的 userId，而不是个人空间的 organization.id
     expect(peekViewerState()).toEqual({ status: 'signed_in', userId: 'user-a' })
   })
-
-  it('loadViewer 读到已登录时写入登录信号，读到未登录时清除登录信号，失败时不误清', async () => {
-    const store = new Map<string, string>()
-    vi.stubGlobal('window', {
-      localStorage: {
-        getItem: (key: string) => store.get(key) ?? null,
-        setItem: (key: string, value: string) => void store.set(key, value),
-        removeItem: (key: string) => void store.delete(key),
-      },
-    })
-    try {
-      const { SIGNED_IN_KEY } = await import('../i18n/home-locale.ts')
-      viewer.getViewerSpaces.mockResolvedValueOnce({
-        signedIn: true,
-        userId: 'user-a',
-        name: 'A',
-        spaces: [],
-      })
-      await loadViewer()
-      expect(store.has(SIGNED_IN_KEY)).toBe(true)
-
-      resetViewer()
-      viewer.getViewerSpaces.mockRejectedValueOnce(new Error('500'))
-      await loadViewer()
-      expect(store.has(SIGNED_IN_KEY)).toBe(true)
-
-      viewer.getViewerSpaces.mockResolvedValueOnce({ signedIn: false, name: '', spaces: [] })
-      await loadViewer()
-      expect(store.has(SIGNED_IN_KEY)).toBe(false)
-    } finally {
-      vi.unstubAllGlobals()
-    }
-  })
 })
