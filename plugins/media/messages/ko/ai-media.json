@@ -18,7 +18,7 @@
   "media_error": "작업을 제출하지 못했습니다. 다시 시도해 주세요.",
   "media_upload_error": "업로드 또는 확인에 실패했습니다. 다시 시도해 주세요.",
   "media_quota": "사용한 저장 공간: {bytes}바이트",
-  "media_readonly": "읽기 전용 워크스페이스입니다.",
+  "media_readonly": "읽기 전용 계정입니다.",
   "media_credits_error": "사용 가능한 크레딧이 부족합니다. 결제 페이지에서 계속하세요.",
   "media_upgrade_error": "현재 요금제로는 이 요청을 할 수 없습니다. 결제 페이지에서 요금제를 확인하세요.",
   "media_quota_error": "저장 공간 또는 작업 한도를 초과했습니다. 파일을 정리하거나 나중에 다시 시도해 주세요.",

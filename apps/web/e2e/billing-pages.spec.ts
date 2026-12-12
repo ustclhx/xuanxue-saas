@@ -463,7 +463,7 @@ test('用量页枚举值、日期与空间标签页标题跟随账号语言', as
     const cases = [
       {
         locale: 'en',
-        title: 'Personal · Workspace | Arcanumber',
+        title: `${message('app_document_title', 'en').replace('{name}', message('workspace_personal_name', 'en'))} | Arcanumber`,
         plan: 'Current plan: Free',
         batch: [message('usage_page_source_admin', 'en'), 'Active', 'Jan 1, 2030'],
         ledger: [message('usage_page_type_grant', 'en'), 'Usage'],
@@ -473,8 +473,8 @@ test('用量页枚举值、日期与空间标签页标题跟随账号语言', as
       {
         locale: 'zh-Hans',
         // 本地 localhost 不是登记的站点，按语言取站名
-        title: '个人 · 空间｜干支日',
-        // 套餐名与默认个人空间名按语言显示，数据库里仍是英文
+        title: `${message('app_document_title', 'zh-Hans').replace('{name}', message('workspace_personal_name', 'zh-Hans'))}｜干支日`,
+        // 套餐名与默认个人账户名按语言显示，数据库里仍是英文
         plan: '当前套餐：免费',
         batch: ['管理员发放', '生效中', '2030年1月1日'],
         ledger: ['发放', '消耗'],

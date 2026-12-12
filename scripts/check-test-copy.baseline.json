@@ -145,7 +145,6 @@
       "User banned.": 1,
       "User not found.": 1,
       "User unbanned.": 1,
-      "Workspace not found": 1,
       "Workspace not found.": 1,
       "Workspace restored. Original owners can access it again.": 1
     },
@@ -278,9 +277,6 @@
       "Upgrade your plan": 1,
       "Usage": 5,
       "View plans": 2,
-      "Workspace": 1,
-      "Workspace not found": 1,
-      "Workspace settings": 2,
       "任务详情": 1
     },
     "apps/web/e2e/auth.spec.ts": {
@@ -296,7 +292,6 @@
       "Name": 4,
       "Password": 5,
       "Password must be at least 8 characters": 4,
-      "Personal workspace": 3,
       "Request a new link": 1,
       "Send code": 1,
       "Sign in": 2,
@@ -430,23 +425,13 @@
     },
     "apps/web/e2e/deletion.spec.ts": {
       "Accept invitation": 1,
-      "Create team": 1,
-      "Create team workspace": 1,
-      "Delete account": 1,
-      "Delete team workspace": 2,
-      "Delete workspace": 1,
       "Email": 1,
       "Incorrect email or password.": 1,
-      "Invite email": 1,
       "Password": 1,
-      "Send invitation": 1,
       "Send verification email": 1,
       "Sign in": 1,
       "Sign in with password": 1,
-      "Team name": 1,
       "Verification email sent. Check your inbox and open the link.": 1,
-      "Workspace not found": 1,
-      "Workspace URL": 1,
       "Your email address is verified.": 1
     },
     "apps/web/e2e/dual-site-seo.spec.ts": {
@@ -480,7 +465,6 @@
       "Sign in with password": 1,
       "Verification code": 2,
       "Verification email sent. Check your inbox and open the link.": 1,
-      "You are invited to ": 1,
       "使用密碼登入": 1,
       "姓名": 1,
       "密碼": 1,
@@ -743,12 +727,10 @@
       "Billing": 1,
       "Buy": 1,
       "Payment method": 1,
-      "Personal workspace": 1,
       "Sign in with password": 1
     },
     "apps/web/e2e/split-site-accounts.spec.ts": {
       "Available credits: ": 1,
-      "Delete account": 1,
       "可用積分：": 1
     },
     "apps/web/e2e/staging-acceptance/accounts.ts": {
@@ -796,12 +778,10 @@
       "Create account": 1,
       "Create an account": 1,
       "Date of birth": 1,
-      "Delete account": 1,
       "Email": 1,
       "Life Path Number Calculator": 1,
       "Name": 2,
       "Password": 1,
-      "Personal workspace": 1,
       "Pricing": 1
     },
     "apps/web/e2e/studio-gallery.spec.ts": {
@@ -912,7 +892,6 @@
       "Save": 1
     },
     "apps/web/e2e/touch-pages.spec.ts": {
-      "Account menu: ": 1,
       "Add fallback model": 1,
       "Add mapping": 1,
       "All chats": 1,
@@ -935,14 +914,12 @@
       "Works under review": 2
     },
     "apps/web/e2e/touch-targets.spec.ts": {
-      "Account menu: ": 1,
       "Members": 1,
       "Navigation": 2,
       "Open navigation": 1,
       "Save operations notifications": 1,
       "Save profile": 1,
-      "Sign in with password": 2,
-      "Workspace settings": 1
+      "Sign in with password": 2
     },
     "apps/web/e2e/ui-preview.spec.ts": {
       "Preset": 1,
@@ -964,34 +941,15 @@
     },
     "apps/web/e2e/workspace.spec.ts": {
       "Accept invitation": 1,
-      "Admin": 1,
       "Cancel": 3,
       "Create account": 2,
       "Create an account": 2,
-      "Create team": 1,
-      "Create team workspace": 2,
       "Email": 2,
-      "Invite email": 2,
-      "Invite member": 4,
       "Name": 2,
       "Password": 2,
-      "Personal": 1,
-      "Remove": 5,
-      "Remove member?": 1,
-      "Revoke invitation": 1,
       "Save profile": 1,
-      "Send invitation": 2,
       "Send verification email": 1,
-      "Sign in with the email address that received this invitation.": 1,
-      "Switch workspace": 3,
-      "Team features are disabled. This workspace is read-only.": 1,
-      "Team name": 1,
-      "Transfer ownership": 3,
-      "Transfer ownership?": 1,
       "Verification email sent. Check your inbox and open the link.": 1,
-      "Workspace settings": 3,
-      "Workspace URL": 1,
-      "You do not have permission to manage these members.": 1,
       "Your email address is verified.": 1
     },
     "apps/web/scripts/check-links-graph.test.ts": {
@@ -2073,7 +2031,6 @@
       "成员": 7,
       "概览": 6,
       "点击收起": 1,
-      "空间设置": 2,
       "设置": 2,
       "账单": 4,
       "项目": 1
@@ -2083,13 +2040,11 @@
       "Enter a valid email": 2
     },
     "packages/ui/test/tabs.reduced-motion.test.tsx": {
-      "概览": 1,
-      "账户": 2
+      "概览": 1
     },
     "packages/ui/test/tabs.test.tsx": {
       "Home": 1,
-      "概览": 2,
-      "账户": 3
+      "概览": 2
     },
     "packages/ui/test/theme.test.tsx": {
       "Dark": 4,

@@ -18,6 +18,7 @@ import {
 import { useEffect, useId, useRef, useState } from 'react'
 import { trackEvent } from '../../../features/analytics/track.ts'
 import { SpacePage } from '../../../features/app-shell/space-frame.tsx'
+import { sessionEndMessage } from '../../../features/auth/session-end.ts'
 import {
   entitlementPlanName,
   formatCredits,
@@ -34,6 +35,7 @@ import { planKey } from '../../../features/billing/plan-key.ts'
 import { planDisplayName } from '../../../features/billing/plan-name.ts'
 import { getCustomerRefunds } from '../../../features/billing/refund.functions.ts'
 import { RefundSection } from '../../../features/billing/refund-section.tsx'
+import { usePageLocale } from '../../../features/i18n/page-locale.ts'
 import { displayPrices } from '../../../features/marketing/pricing-data.ts'
 import { paypalUsdNotice } from '../../../features/readings/price.ts'
 import { getReadingPricing } from '../../../features/readings/readings.functions.ts'
@@ -135,6 +137,7 @@ function BillingPage() {
   const planId = useId()
   const confirmId = useId()
   const [priceId, setPriceId] = useState('')
+  const pageLocale = usePageLocale()
   const [confirmed, setConfirmed] = useState(false)
   const intent = useRef<{ key: string; uuid: string } | null>(null)
   const autoBuy = useRef(false)
@@ -214,8 +217,8 @@ function BillingPage() {
           : m.billing_subscription_updated(),
       )
       await router.invalidate()
-    } catch {
-      setMessage(m.billing_error_unknown())
+    } catch (error) {
+      setMessage(sessionEndMessage(error, pageLocale) ?? m.billing_error_unknown())
     } finally {
       setBusy(false)
     }
@@ -255,8 +258,8 @@ function BillingPage() {
         setMessage(m.billing_checkout_redirecting())
         window.location.assign(result.result.url)
       } else setMessage(errorMessage(result.error))
-    } catch {
-      setMessage(m.billing_checkout_error())
+    } catch (error) {
+      setMessage(sessionEndMessage(error, pageLocale) ?? m.billing_checkout_error())
     } finally {
       setBusy(false)
     }

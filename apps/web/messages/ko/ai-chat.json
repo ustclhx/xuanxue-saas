@@ -42,7 +42,7 @@
   "ai_chat_messages_label": "메시지",
   "ai_chat_go_to_billing": "결제 페이지로 이동",
   "ai_chat_stop_error": "서버에서 응답을 중지하지 못했습니다. 백그라운드에서 계속 생성될 수 있습니다.",
-  "ai_chat_readonly": "이 워크스페이스는 읽기 전용입니다.",
+  "ai_chat_readonly": "이 계정은 읽기 전용입니다.",
   "ai_chat_send_message_label": "메시지 보내기",
   "ai_chat_thinking": "사고 모드",
   "ai_chat_message_label": "메시지",

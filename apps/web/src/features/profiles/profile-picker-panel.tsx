@@ -12,6 +12,8 @@ import {
 } from '@xuanxue/ui'
 import { type FormEvent, useEffect, useState } from 'react'
 import { m } from '../../paraglide/messages.js'
+import { sessionEndMessage } from '../auth/session-end.ts'
+import { usePageLocale } from '../i18n/page-locale.ts'
 import { readBirthForm, toBirthInput } from '../tools/bazi/birth-form-state.ts'
 import { CheckboxField, TextField } from '../tools/form.tsx'
 import { setControl } from '../tools/form-control.ts'
@@ -27,33 +29,16 @@ import type { BarNotice, ProfileBarTarget } from './profile-bar.tsx'
 import { FormAlert, RelationSelect } from './profile-editor.tsx'
 import {
   createBirthProfile,
-  listBirthProfiles,
   type ProfileFailureCode,
+  pickBirthProfiles,
 } from './profiles.functions.ts'
 import type { BirthProfile, ProfileIssue } from './schema.ts'
 
 /**
  * 工具页档案入口的按需部分（profile-bar.tsx 点击后才加载）：档案选择列表与「另存为档案」对话框。
- * 档案列表在首次打开时请求一次，同一页面会话内缓存在内存中；保存新档案后清除缓存。
+ * 档案列表每次展开都单独请求，由服务端核对会话与账号（另一标签页可能已退出、被封禁或换了账号）：
+ * 结果不留到下次展开，还没返回的请求也不接着用（它是按展开前的账号核对的）。
  */
-
-let cached: { slug: string; list: Promise<BirthProfile[]> } | undefined
-
-export function loadProfiles(slug: string): Promise<BirthProfile[]> {
-  if (cached?.slug !== slug) {
-    const list = listBirthProfiles({ data: { slug } })
-    cached = { slug, list }
-    // 失败后允许下次打开时重试
-    list.catch(() => {
-      if (cached?.list === list) cached = undefined
-    })
-  }
-  return cached.list
-}
-
-export function clearProfileCache(): void {
-  cached = undefined
-}
 
 const MISSING_TEXT: Record<BirthPrefillField | NumerologyPrefillField, () => string> = {
   gender: m.profiles_missing_gender,
@@ -94,17 +79,19 @@ export function fillFromProfile(
 
 type ListState =
   | { status: 'loading' }
-  | { status: 'error' }
+  | { status: 'error'; sessionEnd: string | null }
   | { status: 'ready'; profiles: BirthProfile[] }
 
 export default function ProfilePickerPanel({
   slug,
+  accountUserId,
   target,
   form,
   onBeforeFill,
   onDone,
 }: {
   slug: string
+  accountUserId: string
   target: ProfileBarTarget
   /** 所在的工具表单（数字命理直接写控件值） */
   form: () => HTMLFormElement | null
@@ -112,17 +99,21 @@ export default function ProfilePickerPanel({
   onBeforeFill?: (notice: BarNotice) => void
   onDone: (notice: BarNotice) => void
 }) {
+  const pageLocale = usePageLocale()
   const [state, setState] = useState<ListState>({ status: 'loading' })
   useEffect(() => {
     let active = true
-    loadProfiles(slug).then(
-      (profiles) => active && setState({ status: 'ready', profiles }),
-      () => active && setState({ status: 'error' }),
-    )
+    pickBirthProfiles({ data: { slug, accountUserId } })
+      .then((profiles) => {
+        if (active) setState({ status: 'ready', profiles })
+      })
+      .catch((error: unknown) => {
+        if (active) setState({ status: 'error', sessionEnd: sessionEndMessage(error, pageLocale) })
+      })
     return () => {
       active = false
     }
-  }, [slug])
+  }, [slug, accountUserId, pageLocale])
 
   if (state.status === 'loading')
     return (
@@ -133,7 +124,7 @@ export default function ProfilePickerPanel({
   if (state.status === 'error')
     return (
       <p role="alert" className="m-0 text-caption text-danger">
-        {m.profiles_pick_error()}
+        {state.sessionEnd ?? m.profiles_pick_error()}
       </p>
     )
   if (state.profiles.length === 0)
@@ -226,11 +217,13 @@ export function draftFromForm(
  */
 export function SaveProfileDialog({
   slug,
+  accountUserId,
   target,
   form,
   onDone,
 }: {
   slug: string
+  accountUserId: string
   target: ProfileBarTarget
   form: HTMLFormElement
   onDone: (notice: BarNotice | null) => void
@@ -240,7 +233,9 @@ export function SaveProfileDialog({
   const [failure, setFailure] = useState<{
     code: ProfileFailureCode | 'UNKNOWN'
     issues: ProfileIssue[]
+    sessionEnd?: string | null
   } | null>(null)
+  const pageLocale = usePageLocale()
   const [busy, setBusy] = useState(false)
   useEffect(() => {
     if (!draft) onDone({ text: m.profiles_save_incomplete(), hints: [] })
@@ -259,6 +254,7 @@ export function SaveProfileDialog({
       const result = await createBirthProfile({
         data: {
           slug,
+          accountUserId,
           profile: {
             label: label || null,
             relation,
@@ -272,10 +268,13 @@ export function SaveProfileDialog({
         setFailure({ code: result.code, issues: result.issues })
         return
       }
-      clearProfileCache()
       onDone({ text: m.profiles_saved_as({ name: profileName(result.value) }), hints: [] })
-    } catch {
-      setFailure({ code: 'UNKNOWN', issues: [] })
+    } catch (error) {
+      setFailure({
+        code: 'UNKNOWN',
+        issues: [],
+        sessionEnd: sessionEndMessage(error, pageLocale),
+      })
     } finally {
       setBusy(false)
     }
@@ -287,7 +286,7 @@ export function SaveProfileDialog({
       ? null
       : failure.code === 'INVALID_PROFILE' && issue
         ? profileIssueMessage(issue)
-        : profileFailureMessage(failure.code)
+        : (failure.sessionEnd ?? profileFailureMessage(failure.code))
   return (
     <Dialog open onOpenChange={(open) => !open && onDone(null)}>
       <DialogContent closeLabel={m.profiles_close()}>

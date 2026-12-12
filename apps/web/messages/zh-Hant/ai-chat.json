@@ -42,7 +42,7 @@
   "ai_chat_messages_label": "訊息",
   "ai_chat_go_to_billing": "前往帳單頁",
   "ai_chat_stop_error": "無法在伺服器上停止回覆，回覆可能仍在背景繼續產生。",
-  "ai_chat_readonly": "此空間為只讀。",
+  "ai_chat_readonly": "目前帳戶僅可檢視。",
   "ai_chat_send_message_label": "傳送訊息",
   "ai_chat_thinking": "思考模式",
   "ai_chat_message_label": "訊息",

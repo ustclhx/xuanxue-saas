@@ -1,6 +1,6 @@
 import { createScheduledController } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
-import { createDb } from '@xuanxue/db'
+import { createDb, METRICS_VERSION } from '@xuanxue/db'
 import { newId } from '@xuanxue/shared'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import { METRICS_DAILY_CRON, summarizeDailyMetrics } from '../src/cron/metrics-daily.ts'
@@ -104,18 +104,19 @@ it('固定种子按 UTC 边界、月化价格、去重空间与结算时间汇�
     total_users: 2,
     total_workspaces: 4,
     paid_workspaces: 2,
+    snapshot_workspaces: 4,
     mrr_by_currency: { USD: 2200, EUR: 1200 },
-    credits_consumed: 150,
+    credits_consumed: '150',
     daily_grant_count: 2,
     daily_grant_credits: '4294967294',
-    overage_absorbed: 10,
+    overage_absorbed: '10',
     overage_by_model: { 'model-a': 3, 'model-b': 7 },
     text_completed: 2,
     text_failed: 1,
     text_aborted: 1,
     media_succeeded: 0,
     media_failed: 0,
-    metrics_version: 2,
+    metrics_version: METRICS_VERSION,
   })
   expect(new Date(String(result?.data_through)).toISOString()).toBe('2001-02-04T00:00:00.000Z')
   await db.$client`update metrics_daily set credits_consumed=999,daily_grant_count=999,daily_grant_credits=999 where day=${day}`
@@ -129,7 +130,7 @@ it('固定种子按 UTC 边界、月化价格、去重空间与结算时间汇�
   const rows = await db.$client`select * from metrics_daily where day=${day}`
   expect(rows).toHaveLength(1)
   expect(rows[0]).toMatchObject({
-    credits_consumed: 150,
+    credits_consumed: '150',
     daily_grant_count: 2,
     daily_grant_credits: '4294967294',
   })

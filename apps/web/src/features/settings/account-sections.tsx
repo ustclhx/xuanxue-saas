@@ -9,11 +9,12 @@ import {
   SelectTrigger,
   useAppForm,
 } from '@xuanxue/ui'
-import { type ReactNode, useId, useState } from 'react'
+import { type ReactNode, useEffect, useId, useState } from 'react'
 import { baseLocale, getLocale, isLocale } from '../../paraglide/runtime.js'
 import { templateConfig } from '../../server/template-config.ts'
-import { authClient } from '../auth/auth-client.ts'
+import { accountAuthClient } from '../auth/auth-client.ts'
 import { withEntryLocale } from '../i18n/entry-locale.ts'
+import { usePageLocale } from '../i18n/page-locale.ts'
 import { rememberLocale } from '../i18n/preference.ts'
 import { LOCALE_AUTONYMS } from '../site/theme.ts'
 import type { AccountView } from './account.ts'
@@ -80,17 +81,18 @@ const submitHandler = (submit: () => unknown) => (e: React.FormEvent) => {
 
 export function ProfileSection({ user }: { readonly user: User }) {
   const router = useRouter()
+  const pageLocale = usePageLocale()
   const [status, setStatus] = useState<Status>(null)
   const form = useAppForm({
     defaultValues: { name: user.name, image: user.image ?? '' },
     validators: { onSubmit: profileFormSchema },
     onSubmit: async ({ value }) => {
       setStatus(null)
-      const { error } = await authClient().updateUser({
+      const { error } = await accountAuthClient(user.id).updateUser({
         name: value.name.trim(),
         image: emptyToNull(value.image),
       })
-      if (error) return setStatus({ kind: 'error', message: errorMessage(error) })
+      if (error) return setStatus({ kind: 'error', message: errorMessage(error, pageLocale) })
       setStatus({ kind: 'success', message: ACCOUNT_COPY.profile.saved })
       await router.invalidate()
     },
@@ -156,6 +158,7 @@ export function PreferencesSection({
   readonly user: User
   readonly locales: readonly string[]
 }) {
+  const pageLocale = usePageLocale()
   const [status, setStatus] = useState<Status>(null)
   const form = useAppForm({
     // 保存过另一站语言（如迁移出的副本账户）时按「默认」显示，避免选项里没有、提交时校验失败
@@ -166,11 +169,11 @@ export function PreferencesSection({
     validators: { onSubmit: preferencesFormSchema(locales) },
     onSubmit: async ({ value }) => {
       setStatus(null)
-      const { error } = await authClient().updateUser({
+      const { error } = await accountAuthClient(user.id).updateUser({
         locale: emptyToNull(value.locale),
         timezone: emptyToNull(value.timezone),
       })
-      if (error) return setStatus({ kind: 'error', message: errorMessage(error) })
+      if (error) return setStatus({ kind: 'error', message: errorMessage(error, pageLocale) })
       if (templateConfig.i18n.enabled)
         rememberLocale(isLocale(value.locale) ? value.locale : baseLocale)
       window.location.reload()
@@ -264,6 +267,7 @@ export function EmailVerificationSection({
   /** 验证链接回调到 /account 时带回的错误（链接无效或过期） */
   readonly callbackError: string | undefined
 }) {
+  const pageLocale = usePageLocale()
   const [status, setStatus] = useState<Status>(
     callbackError && !user.emailVerified
       ? { kind: 'error', message: ACCOUNT_COPY.verification.callbackFailed }
@@ -282,14 +286,14 @@ export function EmailVerificationSection({
     setSending(true)
     setStatus(null)
     // POST /api/auth/send-verification-email：已登录时免 Turnstile，按 IP + 邮箱限流
-    const { error } = await authClient().sendVerificationEmail({
+    const { error } = await accountAuthClient(user.id).sendVerificationEmail({
       email: user.email,
       callbackURL: withEntryLocale('/account', getLocale()),
     })
     setSending(false)
     setStatus(
       error
-        ? { kind: 'error', message: errorMessage(error) }
+        ? { kind: 'error', message: errorMessage(error, pageLocale) }
         : { kind: 'success', message: copy.sent },
     )
   }
@@ -304,20 +308,27 @@ export function EmailVerificationSection({
   )
 }
 
-export function PasswordSection({ hasPassword }: { readonly hasPassword: boolean }) {
+export function PasswordSection({
+  user,
+  hasPassword,
+}: {
+  readonly user: Pick<User, 'id'>
+  readonly hasPassword: boolean
+}) {
+  const pageLocale = usePageLocale()
   const [status, setStatus] = useState<Status>(null)
   const form = useAppForm({
     defaultValues: { currentPassword: '', newPassword: '', confirmPassword: '' },
-    validators: { onSubmit: changePasswordFormSchema },
+    validators: { onSubmit: changePasswordFormSchema(pageLocale) },
     onSubmit: async ({ value, formApi }) => {
       setStatus(null)
       // 服务端总会吊销其他会话（packages/auth 的 accountSettings），这里显式传入以表达意图
-      const { error } = await authClient().changePassword({
+      const { error } = await accountAuthClient(user.id).changePassword({
         currentPassword: value.currentPassword,
         newPassword: value.newPassword,
         revokeOtherSessions: true,
       })
-      if (error) return setStatus({ kind: 'error', message: errorMessage(error) })
+      if (error) return setStatus({ kind: 'error', message: errorMessage(error, pageLocale) })
       formApi.reset()
       setStatus({ kind: 'success', message: ACCOUNT_COPY.password.changed })
     },
@@ -379,9 +390,13 @@ export function TwoFactorSection({
   readonly hasPassword: boolean
 }) {
   const router = useRouter()
+  const pageLocale = usePageLocale()
   const [status, setStatus] = useState<Status>(null)
   // 开启流程第一步返回的密钥与备用码；验证 TOTP 后才真正开启
   const [setup, setSetup] = useState<{ totpURI: string; backupCodes: string[] } | null>(null)
+  // 接口成功后立即改状态，不等整页数据重新读取；重新读取后以服务端为准
+  const [enabled, setEnabled] = useState(user.twoFactorEnabled)
+  useEffect(() => setEnabled(user.twoFactorEnabled), [user.twoFactorEnabled])
   const copy = ACCOUNT_COPY.twoFactor
 
   const passwordForm = useAppForm({
@@ -389,19 +404,22 @@ export function TwoFactorSection({
     validators: { onSubmit: passwordOnlyFormSchema },
     onSubmit: async ({ value, formApi }) => {
       setStatus(null)
-      if (user.twoFactorEnabled) {
-        const { error } = await authClient().twoFactor.disable({ password: value.password })
-        if (error) return setStatus({ kind: 'error', message: errorMessage(error) })
+      if (enabled) {
+        const { error } = await accountAuthClient(user.id).twoFactor.disable({
+          password: value.password,
+        })
+        if (error) return setStatus({ kind: 'error', message: errorMessage(error, pageLocale) })
         formApi.reset()
+        setEnabled(false)
         setStatus({ kind: 'success', message: copy.turnedOff })
         await router.invalidate()
         return
       }
-      const { data, error } = await authClient().twoFactor.enable({
+      const { data, error } = await accountAuthClient(user.id).twoFactor.enable({
         password: value.password,
         method: 'totp',
       })
-      if (error) return setStatus({ kind: 'error', message: errorMessage(error) })
+      if (error) return setStatus({ kind: 'error', message: errorMessage(error, pageLocale) })
       formApi.reset()
       if (data.method === 'totp') setSetup({ totpURI: data.totpURI, backupCodes: data.backupCodes })
     },
@@ -412,9 +430,10 @@ export function TwoFactorSection({
     validators: { onSubmit: totpCodeFormSchema },
     onSubmit: async ({ value }) => {
       setStatus(null)
-      const { error } = await authClient().twoFactor.verifyTotp({ code: value.code })
-      if (error) return setStatus({ kind: 'error', message: errorMessage(error) })
+      const { error } = await accountAuthClient(user.id).twoFactor.verifyTotp({ code: value.code })
+      if (error) return setStatus({ kind: 'error', message: errorMessage(error, pageLocale) })
       setSetup(null)
+      setEnabled(true)
       setStatus({ kind: 'success', message: copy.turnedOn })
       await router.invalidate()
     },
@@ -430,7 +449,7 @@ export function TwoFactorSection({
 
   return (
     <Section title={copy.heading}>
-      <p>{user.twoFactorEnabled ? copy.enabled : copy.disabled}</p>
+      <p>{enabled ? copy.enabled : copy.disabled}</p>
       {setup ? (
         <div>
           <p>{copy.setupIntro}</p>
@@ -485,7 +504,7 @@ export function TwoFactorSection({
               </p>
             )}
           </passwordForm.Field>
-          <Button type="submit">{user.twoFactorEnabled ? copy.disable : copy.enable}</Button>
+          <Button type="submit">{enabled ? copy.disable : copy.enable}</Button>
         </form>
       )}
       <StatusMessage status={status} />

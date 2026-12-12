@@ -441,6 +441,19 @@ describe.runIf(templateConfig.i18n.enabled)('公开页语言只由 URL 决定（
       }
     }
   })
+
+  it('写入请求（POST）不改语言 Cookie：旧标签页换号后的提示保持旧页语言', async () => {
+    const response = await localizeRequest(
+      new Request(`${east}/account`, {
+        method: 'POST',
+        headers: { 'x-user': 'one', 'x-locale': 'ko' },
+      }),
+      runtime,
+      async () => new Response(getLocale()),
+    )
+    expect(await response.text()).toBe('ko')
+    expect(response.headers.get('set-cookie')).toBeNull()
+  })
 })
 
 describe('数据库故障时公开页导航降级（public-site-availability）', () => {

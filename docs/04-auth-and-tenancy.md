@@ -3,13 +3,13 @@
 ## 1. 认证（Better Auth）
 
 ### 登录方式（由 `template.config.ts` 开关）
-- 邮箱 + 密码。**默认不强制验证邮箱**（`auth.requireEmailVerification = false`）：注册后即可登录使用，注册时不发送验证邮件；用户领取注册赠送积分时才触发验证（发送验证邮件，验证完成后发放，见 05-billing §4「注册赠送防刷」），也可以在账号设置中主动验证。设为 `true` 时注册即发送验证邮件，未验证不能登录。OAuth 提供方返回已验证邮箱的账号直接视为已验证。
-  - 「发送验证邮件」入口：`POST /api/auth/send-verification-email`（`{ email, callbackURL }`，客户端为 `authClient.sendVerificationEmail`），账号设置与领取注册赠送积分都用它；已登录时只能为自己的邮箱发送，免 Turnstile，但与其他发信入口一样按 IP + 邮箱限流。
+- 邮箱 + 密码。**默认不强制验证邮箱**（`auth.requireEmailVerification = false`）：注册后即可登录使用，注册时不发送验证邮件；用户领取注册赠送积分时才触发验证（发送验证邮件，验证完成后发放，见 05-billing §4「注册赠送防刷」），也可以在「个人资料与安全」页中主动验证。设为 `true` 时注册即发送验证邮件，未验证不能登录。OAuth 提供方返回已验证邮箱的账号直接视为已验证。
+  - 「发送验证邮件」入口：`POST /api/auth/send-verification-email`（`{ email, callbackURL }`，客户端为 `authClient.sendVerificationEmail`），「个人资料与安全」页与领取注册赠送积分都用它；已登录时只能为自己的邮箱发送，免 Turnstile，但与其他发信入口一样按 IP + 邮箱限流。
   - 强制验证时，未验证账号的密码登录返回 403 `EMAIL_NOT_VERIFIED`，并自动重发一封验证邮件（`sendOnSignIn`）；点击链接后自动登录。实现见 `packages/auth/src/email-verification.ts`。
 - 邮箱验证码（`emailOTP` 插件，开关 `auth.emailOtp`）
 - 魔法链接（`magicLink` 插件，开关 `auth.magicLink`）；两者可同时开启
 - OAuth：Google、GitHub（可扩展其他 provider）
-- 可选：两步验证（`twoFactor`）、Passkey（后续）
+- 可选：两步验证（开关 `auth.twoFactor`，默认关，只作用于密码登录，见下文「两步验证」）、Passkey（后续）
 
 ### 插件
 | 插件 | 用途 |
@@ -19,7 +19,7 @@
 | `apiKey` | 公开 API 的密钥（`features.publicApi=true` 时启用） |
 | `emailOTP` | 邮箱验证码登录（`auth.emailOtp`） |
 | `magicLink` | 魔法链接登录（`auth.magicLink`） |
-| `twoFactor` | 可选 |
+| `twoFactor` | 两步验证：验证器验证码与备用码（`auth.twoFactor`） |
 
 ### 跨运行时适配要点
 - 每个请求创建 `auth` 实例（`createAuth(env, db, deps)`），env 仅含标量配置；`deps.cache`、`deps.rateLimiter`、`deps.clientIp` 由可信入口注入。内部用本请求的 Drizzle facade（Drizzle adapter，provider `pg`）；Node facade 借用进程池，CF 使用请求客户端。
@@ -29,17 +29,42 @@
   1. `session.cookieCache`（签名 Cookie，`maxAge` 5 分钟）：普通 Better Auth 会话读取可不读 KV、不查库；应用页面使用下述实时守卫。
   2. `secondaryStorage` 接 KV（绑定 `CACHE`，键前缀 `auth:`）：cookie 缓存过期后读 KV；KV 命中的会话副本再按数据库确认这条会话还在（`select 1 from session where token=…`），查无会话时按未命中处理，并尝试删掉副本（持续删不掉时等它随缓存自行过期），数据库不可达时不放行；KV 未命中时回退查库。Better Auth 读会话时 KV 命中就直接采信、续期也只看 KV 副本，不确认的话，清 KV 失败留下的副本会被放行，并在每个续期点被续长。这次确认查库只在 KV 命中会话副本时发生，没带会话的请求不因此增加查库。
   3. 同时保留数据库中的 session 表（`session.storeSessionInDatabase`），作为吊销与审计的事实来源。
-  - 吊销必须经 Better Auth，它同时删除数据库行与 KV 副本。撤销入口：用户撤销单条会话、撤销全部会话、退出登录、改密码（撤销其他会话）、找回密码重置、改邮箱等账号变更后的会话换发、删号（`/deletion/account`）、后台封号、结束模拟登录；Better Auth 的后台独立撤销接口（`/admin/revoke-user-session(s)`）与按缓存设备列表工作的 `/revoke-other-sessions`、`/list-sessions` 在模板里保持关闭（404）。其中撤销单条会话与退出登录先清 KV 再删数据库：会话副本只放宽删除失败、设备列表（`active-sessions-<用户>`）放宽写入与删除失败：只记错误日志 `auth.session_cache_write_failed`（不带令牌）、按成功返回，数据库照常删除（缓存持续失败时另发运营通知 `cache.failing`，见运营通知运行手册）；设备列表因此可能漏登记会话，按它枚举会话的「退出其他设备」（`/revoke-other-sessions`）与「设备列表」（`/list-sessions`）两个接口关闭（404），要做设备管理须改为按数据库会话列出和撤销；以上都以 KV 会话副本按数据库确认（A）为前提，其他键（验证值等）和会话副本自身的写入失败照旧抛错（遇到这类未放宽的错误时，退出登录会吞掉会话删除异常、照样清浏览器 Cookie，可能仍返回成功；撤销单条会话返回错误）；按用户撤销全部会话的入口（撤销全部、封号、找回密码等）先删数据库、提交后清 KV，清 KV 失败只记日志（删号不同：按原逻辑返回错误并记清单重试），留下的副本由上面的数据库确认拒绝，读到时尝试删除，持续删不掉或读不到的随会话 TTL 过期。只在数据库中删除会话行（如手写 SQL）留下的 KV 副本同样不会被放行。
+  - 吊销必须经 Better Auth，它同时删除数据库行与 KV 副本。撤销入口：用户撤销单条会话、撤销全部会话、退出登录、改密码（撤销其他会话）、找回密码重置、改邮箱等账号变更后的会话换发、删号（`/deletion/account`）、后台封号、结束模拟登录；Better Auth 的后台独立撤销接口（`/admin/revoke-user-session(s)`）与按缓存设备列表工作的 `/revoke-other-sessions`、`/list-sessions` 在模板里保持关闭（404）。其中撤销单条会话先清 KV 再删数据库：会话副本只放宽删除失败、设备列表（`active-sessions-<用户>`）放宽写入与删除失败：只记错误日志 `auth.session_cache_write_failed`（不带令牌）、按成功返回，数据库照常删除（缓存持续失败时另发运营通知 `cache.failing`，见运营通知运行手册）；设备列表因此可能漏登记会话，按它枚举会话的「退出其他设备」（`/revoke-other-sessions`）与「设备列表」（`/list-sessions`）两个接口关闭（404），要做设备管理须改为按数据库会话列出和撤销；以上都以 KV 会话副本按数据库确认（A）为前提，其他键（验证值等）和会话副本自身的写入失败照旧抛错（遇到这类未放宽的错误时撤销单条会话返回错误）。退出登录由模板自己处理（`packages/auth/src/sign-out-guard.ts`，在 Better Auth 原生退出之前执行并代替它返回）：Better Auth 的原生退出删库前要先读 KV 里的会话副本与设备列表，读失败就跳过删库，还会吞掉删除异常、照样清 Cookie 返回成功。模板按以下顺序处理：① 按签名 Cookie 里的会话令牌直接删一次数据库会话，这是唯一一次权威删除；删不掉返回 500（`SIGN_OUT_FAILED`）且不清 Cookie，前端提示退出失败，可再点一次。② 删除成功后尝试删 KV 会话副本，失败只记日志 `auth.sign_out_cache_cleanup_failed`，不改变退出结果；设备列表不在退出时更新，残留条目只影响已关闭的两个设备接口，随 TTL 过期。③ 清会话 Cookie 并返回成功。退出相关日志只记固定错误类型与数据库错误码（`packages/auth/src/safe-error.ts`），不带含令牌的原始异常。按用户撤销全部会话的入口（撤销全部、封号、找回密码等）先删数据库、提交后清 KV，清 KV 失败只记日志（删号不同：按原逻辑返回错误并记清单重试），留下的副本由上面的数据库确认拒绝，读到时尝试删除，持续删不掉或读不到的随会话 TTL 过期。只在数据库中删除会话行（如手写 SQL）留下的 KV 副本同样不会被放行。
   - 数据库不可达时，KV 副本无法确认：Cookie 缓存过期后，或请求跳过 Cookie 缓存时（前端续期 `renewSession()` 即如此），取会话等接口返回 500（`FAILED_TO_GET_SESSION`），不再由副本兜底；不清 Cookie，已打开的页面不被踢出，数据库恢复后照常。
   - 验证码、魔法链接、重置密码等验证值只从数据库签发、读取并原子消费（`verification.storeInDatabase`）。删除插件排除 secondaryStorage 的 `verification:` 键，防止旧缓存验证码绑定到同邮箱重新注册的账号；历史 KV 验证值不再读取，按原 TTL 到期。会话缓存仍保留。
   - Better Auth 1.7.7 的 OTP / 魔法链接单次消费预留使用非 UUID 主键，不能直接写入本项目的 UUID 列。`verificationReservation` 在请求执行前替换内部预留方法：按原始 identifier 获取事务锁，未过期预留只允许一个请求成功，新行用 UUIDv7；过期预留可重新使用。真实未验证邮箱的 OTP / 魔法链接登录保留 Better Auth 的凭据清理行为，不通过预先设置已验证来绕过。
   - 业务 TTL 向上取整为至少 1 秒；CF adapter 按 KV 约束提升至至少 60 秒。键使用 `auth:` 前缀。
   - Better Auth 自带的 rateLimit 改用 isolate 内存，不存 KV：每个请求写同一个键会触发 KV「同一键每秒最多写 1 次」的限制，且计数最终一致。认证入口的限流以 `RL_AUTH` 为准（见下文）。
-- **吊销不是即时的**：应用页面按数据库即时判断；KV 副本也按数据库确认，但签名 Cookie 缓存在 `maxAge` 内不读 KV 也不查库，改密码 / 封禁 / 撤销会话后，仍带有效 Cookie 缓存的普通 Better Auth 接口最多还认旧会话约五分钟。可接受的场景照常使用；以下**敏感操作不走缓存，直接查库**校验会话与 `user.banned`：
-  - 修改密码 / 邮箱 / 2FA、删除账号
+- **旧标签页换号**（`packages/auth/src/account-user.ts`）：帐户页的写入（资料、语言与时区、发验证邮件、改密码、两步验证、领取注册积分、删号）、删除团队空间，以及侧边栏布局的语言下拉（`features/i18n/locale-switch.ts`）带上页面加载时的用户 id（语言下拉经 `features/auth/page-account.ts` 取当前页面的账号）。页头与页脚的语言菜单是普通链接，只换地址、不写账号，不需要标记。Better Auth 接口经请求头 `x-xuanxue-account-user`（前端 `accountAuthClient(user.id)`，`account-user-guard.ts` 按数据库会话核对，带标记的请求必须通过实时核对），server function 经入参 `accountUserId`（`assertAccountUser`）；与当前会话用户不一致时返回 409 `ACCOUNT_SWITCHED`，页面提示刷新。各入口在会话缺失或封禁时的状态：Better Auth 接口与语言下拉（`saveLanguagePreference` 带 `accountUserId` 时）返回 401 `SESSION_REQUIRED` / 403 `USER_BANNED`，页面提示后保持原状态（语言不切换）；删号、删团队空间与领取注册积分经 `withSession` 系列中间件，会话缺失或封禁时按原逻辑转到登录页。公开页的语言切换不带标记，匿名切换照常。公开工具页的「从档案带入」「另存为档案」同样带 `accountUserId`（`withAccountUser`，在解析空间之前核对），换了账号时不写入并提示账号已切换；会话缺失时留在原页提示、不转登录页（`features/auth/session-end.ts`：公开页的输入与结果只在本页，离开就没了），封禁时留在原页提示。登录的回跳地址都不带工具页的 `#r=` 片段（含出生信息）。`usePageAccount` 每次登记单独撤销：外层布局与子页可同时登记同一账号，子页卸载不影响外层布局；帐户页与应用区布局已登记，自己的页面不在这两处布局内、又显示某个账号的数据时才需要自行登记。帐户页组件不得引入 `authClient`（`account-writes.scan.test.ts` 检查）。
+- **吊销不是即时的**：应用页面按数据库即时判断；KV 副本也按数据库确认，但签名 Cookie 缓存在 `maxAge` 内不读 KV 也不查库，改密码 / 封禁 / 撤销会话后，仍带有效 Cookie 缓存的普通 Better Auth 接口最多还认旧会话约五分钟（退出登录同样如此：退出已清掉浏览器 Cookie；退出前复制出去的完整 Cookie，在缓存有效期内调用默认的 `/api/auth/get-session` 仍可能返回旧会话信息。这是有意保留的：会话缓存就是为了不每次查库，「旧会话被拒」守的是应用页面、server function 与下列写入，它们都立即拒绝）。可接受的场景照常使用；以下**敏感操作不走缓存，直接查库**校验会话与 `user.banned`：
+  - 修改资料与偏好（`/update-user`）、修改密码 / 邮箱 / 2FA、删除账号
+  - 带页面账号标记（`x-xuanxue-account-user`）的 Better Auth 请求：未登录或会话失效 401、封禁 403、账号不一致 409
   - 计费操作（结账、取消订阅、门户）、成员与角色管理、创建 API Key
   - `/admin` 下的所有请求
-- **实时校验的实现**（`packages/auth/src/fresh-session.ts`）：`requireFreshSession({ auth, db, headers })` 只从签名 Cookie 取会话 token（校验 HMAC 签名），会话与用户直接查库；会话不存在或已过期返回 401 `SESSION_REQUIRED`，用户被封禁（`banned` 且 `banExpires` 为空或未到）返回 403 `USER_BANNED`。业务代码（计费、`/admin`、成员管理的 server function 等）在 handler 开头调用它。Better Auth 自带的敏感接口（`/change-password`、`/change-email`、`/two-factor/*`、`/delete-user`、`/revoke-*`、`/admin/*`、`/api-key/create`、organization 的成员与邀请管理）由同文件中的插件在执行前做同样的校验——Better Auth 的 `sensitiveSessionMiddleware` 只绕过 Cookie 缓存，仍会读 KV。
+- **实时校验的实现**（`packages/auth/src/fresh-session.ts`）：`requireFreshSession({ auth, db, headers })` 只从签名 Cookie 取会话 token（校验 HMAC 签名），会话与用户直接查库；会话不存在或已过期返回 401 `SESSION_REQUIRED`，用户被封禁（`banned` 且 `banExpires` 为空或未到）返回 403 `USER_BANNED`。业务代码（计费、`/admin`、成员管理的 server function 等）在 handler 开头调用它。Better Auth 自带的敏感接口（`/change-password`、`/change-email`、`/two-factor/*`、`/delete-user`、`/revoke-*`、`/admin/*`、`/api-key/create`、organization 的成员与邀请管理）由同文件中的插件在执行前做同样的校验（登录第二步的两个接口例外，见下文「两步验证」）——Better Auth 的 `sensitiveSessionMiddleware` 只绕过 Cookie 缓存，仍会读 KV。
+
+### 两步验证（`auth.twoFactor`，默认关）
+
+开关打开后，用户在「个人资料与安全」页绑定验证器并保存备用码。之后**只有密码登录要求第二步**（Better Auth 1.7.7 源码 `dist/plugins/two-factor/index.mjs` 只匹配 `/sign-in/email`、`/sign-in/username`、`/sign-in/phone-number`，2026-12-11 核对；除第三方登录外由 `packages/auth/test/two-factor-sign-in.test.ts` 经真实接口验证）：
+
+| 方式 | 是否要求第二步 |
+|---|---|
+| 邮箱 + 密码 | 要求 |
+| 邮箱验证码、魔法链接 | 不要求，直接登录 |
+| 验证邮件里的链接（验证后自动登录） | 不要求，直接登录 |
+| Google / GitHub | 不要求，由提供方负责 |
+| 找回密码 | 只重设密码并吊销会话，不登录；之后用密码登录仍要求 |
+
+因此开了两步验证的账号，能进其邮箱的人仍可用邮箱验证码（模板默认开启）等方式直接登录。
+
+- **登录第二步**：密码通过后接口返回 200 与 `twoFactorRedirect`，**没有会话**，只有 10 分钟有效的第二步 Cookie。登录页在原位显示第二步（`features/auth/two-factor-sign-in.tsx`），提交 `/two-factor/verify-totp` 或 `/two-factor/verify-backup-code` 后才建立会话，去往的地址与普通登录相同。
+- **不提供「信任此设备」**（`packages/auth/src/two-factor-guard.ts`）：`/two-factor/verify-*` 的请求体只要带 `trustDevice` 或 `disableSession`（不论取值、是否已登录）就返回 400，接口不执行（Better Auth 只收 JSON，表单格式在解析时返回 415）。前者会发一份改密码也收不回的 30 天免第二步凭据，后者不建会话就返回用户资料、绕过封禁检查。请求里已有的 `trust_device` Cookie 在进入 Better Auth 前去掉，密码登录仍要求第二步。
+- **登录成功只在一处判断**：所有登录、注册调用的返回都交给 `finishSignIn`（`features/auth/sign-in-outcome.ts`），确有会话才跳转，否则调用方必须处理第二步或未登录。由 `sign-in-outcome.test.ts` 按 `signIn.email(…)`、`twoFactor.verifyTotp(…)` 这类「对象.方法」的调用写法检查（先取 client 或解构出来再调用也认得）；把方法赋给变量、用方括号取方法名、先自行跳转再调用 `finishSignIn`、`onPending` 传空函数的写法拦不住，靠审查。
+- **会话例外**：`/two-factor/*` 其余接口都要求已登录；上面两个接口（`TWO_FACTOR_SIGN_IN_PATHS`）允许不带会话，由 Better Auth 核对第二步 Cookie。带着已失效会话、被封禁或模拟登录的请求仍被拒绝。
+- **防刷**：两个接口未登录时与登录入口一样按 IP 限流并要求 Turnstile（动作名 `two-factor`）；请求不含邮箱，不扣邮箱额度。已登录（绑定验证器时）免 Turnstile。Better Auth 另有两层：一次登录最多错 5 次，之后要重新输入密码；同一账号**连续**错 10 次（跨多次登录、验证码与备用码合计）锁定 15 分钟，第二步成功一次就清零，只输对密码不清零。锁定只影响第二步，期间仍可重设密码。验证码与备用码不进日志。
+- **已知限制**（Better Auth 原有行为，未改）：
+  - 同一个验证码在有效时间内可以重复用于登录，登录用过的码也还能再通过一次后台重新验证（后台重新验证自身会拒绝重复的码）。对管理员来说，密码加一个被截获的验证码就能登录并通过后台验证。
+  - 改密码不会作废已经通过密码步骤的第二步，10 分钟内仍可用有效的验证码或备用码完成登录。
 
 ### 密码哈希（2.4 实测，2026-10-04）
 
@@ -65,11 +90,11 @@
 - Cloudflare 文档规定 Workers 的 PBKDF2 最多 100,000 次迭代，本地 workerd 并不限制（实测 100,001 次被接受），因此迭代次数取 100,000，不随本地结果调高。100,000 次低于 OWASP 对 PBKDF2-SHA256 的建议（600,000），是 Workers 平台上限下的折中；迭代次数随哈希保存，平台放宽后可调高，已有哈希不受影响。
 - staging 实测（2026-10-04，Wrangler tail 的单次样本，非 p95）：成功注册 `cpuTime` 为 85 / 54 ms、墙钟为 6966 / 5347 ms；成功密码登录为 40 ms / 2682 ms，错误密码登录为 60 ms / 390 ms。已使用 PBKDF2；注册 CPU 仍高于本地测量，样本不足以作为稳定基准。远程浏览器验收将等待预算设为 30 秒，避免沿用本地 5 秒断言时截断尚未完成的跨地域请求；业务断言不变。
 - Cookie：`SameSite=Lax`、`Secure`；使用自定义域名，web 与 API 同源，避免跨站 Cookie 问题。
-- **防刷**（`packages/auth/src/protection.ts`）：注册（`/sign-up/email`）、登录（`/sign-in/email`、`/sign-in/email-otp`、`/sign-in/magic-link`）、发送验证码（`/email-otp/send-verification-otp`）、找回密码（`/request-password-reset`、`/forget-password/email-otp`、`/email-otp/request-password-reset`）以及发送验证邮件（`/send-verification-email`）在接口执行前依次检查：
+- **防刷**（`packages/auth/src/protection.ts`）：注册（`/sign-up/email`）、登录（`/sign-in/email`、`/sign-in/email-otp`、`/sign-in/magic-link`）、登录第二步（`/two-factor/verify-totp`、`/two-factor/verify-backup-code`）、发送验证码（`/email-otp/send-verification-otp`）、找回密码（`/request-password-reset`、`/forget-password/email-otp`、`/email-otp/request-password-reset`）以及发送验证邮件（`/send-verification-email`）在接口执行前依次检查：
   1. 平台 `rateLimiter.limit('auth', key)` 按可信入口注入的客户端 IP 限流（CF 入口取 `cf-connecting-ip`，不读取客户端可伪造的 XFF 头）；
-  2. Turnstile（`auth.turnstile=true` 时）：请求头 `x-turnstile-token`，服务端经 `requireTurnstile`（`@xuanxue/auth`）调用 siteverify（带 `remoteip`），等待上限 8 s（`TURNSTILE_SITEVERIFY_TIMEOUT_MS`，同一 signal 覆盖读取响应体）。只有 siteverify 返回 2xx、`success === true` 且返回的 `action` 等于该入口的动作名时才放行，其余一律拒绝（fail closed）；已登录用户调用 `/send-verification-email` 时免检。失败分两类，响应体只有 `code` 与 `message`，不带 Cloudflare 的 error-codes：
+  2. Turnstile（`auth.turnstile=true` 时）：请求头 `x-turnstile-token`，服务端经 `requireTurnstile`（`@xuanxue/auth`）调用 siteverify（带 `remoteip`），等待上限 8 s（`TURNSTILE_SITEVERIFY_TIMEOUT_MS`，同一 signal 覆盖读取响应体）。只有 siteverify 返回 2xx、`success === true` 且返回的 `action` 等于该入口的动作名时才放行，其余一律拒绝（fail closed）；已登录用户调用 `/send-verification-email` 与两个登录第二步接口时免检。失败分两类，响应体只有 `code` 与 `message`，不带 Cloudflare 的 error-codes：
      - 令牌被拒 → 403 `TURNSTILE_FAILED`：令牌缺失、为空或超过 2048 字符（不调用 siteverify），`success: false` 且错误码为 `invalid-input-response`、`timeout-or-duplicate`、`bad-request` 等（含未知错误码），以及动作名不符或缺失。不新增日志。
-     - 动作名：每个入口固定一个，前端 `useTurnstile(siteKey, action)` 渲染小组件时传入（必填），服务端 `requireTurnstile` 的 `expectedAction` 传同一个值，取值见 `packages/auth/src/turnstile-actions.ts`。认证接口按路径对应（`AUTH_TURNSTILE_ACTIONS`）：注册 `sign-up`、密码登录 `sign-in`、发验证码 `send-otp`、验证码登录 `sign-in-otp`、魔法链接 `magic-link`、三个找回密码接口 `reset-password`、未登录发验证邮件 `verify-email`（当前没有匿名页面）；等候名单与订阅表单分别为 `waitlist`、`newsletter`，studio 匿名举报为 `studio_report`。这样在一个入口拿到的令牌不能拿去调用另一个入口。不核对 hostname。前后端是否一致由 `apps/web/src/features/auth/turnstile-actions.scan.test.ts` 检查。
+     - 动作名：每个入口固定一个，前端 `useTurnstile(siteKey, action)` 渲染小组件时传入（必填），服务端 `requireTurnstile` 的 `expectedAction` 传同一个值，取值见 `packages/auth/src/turnstile-actions.ts`。认证接口按路径对应（`AUTH_TURNSTILE_ACTIONS`）：注册 `sign-up`、密码登录 `sign-in`、发验证码 `send-otp`、验证码登录 `sign-in-otp`、登录第二步的两个接口 `two-factor`、魔法链接 `magic-link`、三个找回密码接口 `reset-password`、未登录发验证邮件 `verify-email`（当前没有匿名页面）；等候名单与订阅表单分别为 `waitlist`、`newsletter`，studio 匿名举报为 `studio_report`。这样在一个入口拿到的令牌不能拿去调用另一个入口。不核对 hostname。前后端是否一致由 `apps/web/src/features/auth/turnstile-actions.scan.test.ts` 检查。
      - 测试 secret：官方始终通过的测试 secret（`1x0000000000000000000000000000000AA`）的成功响应不含 `action`（官方文档写明，2026-12-03 实测相同），只有用这个 secret 且响应不含 `action` 时才不核对动作名；判断看我方配置的 secret，不看响应里的字段，生产 secret 下响应缺少 `action` 一律拒绝。出处：[Turnstile 测试](https://developers.cloudflare.com/turnstile/troubleshooting/testing/)、[小组件参数 action](https://developers.cloudflare.com/turnstile/get-started/client-side-rendering/widget-configurations/)（最多 32 个字母、数字、`_` 或 `-`），2026-12-03 核对。
      - 校验服务不可用 → 503 `TURNSTILE_UNAVAILABLE`：超时、网络错误、非 2xx、响应不是 JSON 或 `success` 不是布尔值、`internal-error`，记 warn `turnstile.siteverify.unavailable`（字段 `source`、`reason`、`httpStatus`、`durationMs`、`errorName`）；我方密钥缺失或无效（`missing-input-secret`、`invalid-input-secret`）同样回 503，改记 error `turnstile.siteverify.misconfigured`（只带 `source` 与 `errorCodes`）。日志不含令牌、secret、IP 或异常 message。
      - 仓库没有按状态码或 error 日志自动告警的规则；运维可在 Workers Logs 或容器日志上按 `event=turnstile.siteverify.misconfigured`（`level=error`）配置告警，按 `turnstile.siteverify.*` 检索不可用记录。自托管服务器需要能访问 `https://challenges.cloudflare.com`。
@@ -199,7 +224,7 @@ MCP 等无会话的调用一律不能以「无会话」绕过（AI 发起的敏�
 ### 席位
 - 接受邀请、新增成员时与 AI 任务提交一样，先取空间级事务锁 `pg_advisory_xact_lock(hashtextextended('ws:' || $ws, 0))`，再在同一事务内检查 `count(member) < maxSeats` 并插入，避免并发接受邀请导致超员。
 - P1 的 `ResolveMaxSeats(workspaceId, sql)` 提供同一事务读取本地权益的接入点；web 共用 `resolveWorkspaceMaxSeats`，当前返回 `null`（不限席位），有限套餐数据由 P2 接入。接受邀请与直接新增成员共用锁和计数，测试验证最后一个席位并发时仅一人成功。
-- 降级到席位更少的套餐时不自动移除成员：超员期间禁止新增成员，并在空间设置页提示 owner 处理。
+- 降级到席位更少的套餐时不自动移除成员：超员期间禁止新增成员，并在「账户设置」页提示 owner 处理。
 
 ### 数据隔离
 - **共享库 + 共享表 + `workspace_id` 列**。

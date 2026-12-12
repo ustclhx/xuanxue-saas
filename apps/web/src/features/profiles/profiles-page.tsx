@@ -21,6 +21,8 @@ import {
 import { Ellipsis } from '@xuanxue/ui/icons'
 import { useEffect, useRef, useState } from 'react'
 import { m } from '../../paraglide/messages.js'
+import { sessionEndMessage } from '../auth/session-end.ts'
+import { usePageLocale } from '../i18n/page-locale.ts'
 import { toShareInput } from '../tools/bazi/birth-form-state.ts'
 import { pageHref } from '../tools/bazi/common.tsx'
 import { loadBazi } from '../tools/bazi/engine.ts'
@@ -56,7 +58,7 @@ export type ProfilesSnapshot = { profiles: readonly BirthProfile[]; at: number }
 type Editing = { open: boolean; profile?: BirthProfile | undefined }
 type Notice =
   | { kind: 'status'; text: string }
-  | { kind: 'error'; code: ProfileFailureCode | 'UNKNOWN' }
+  | { kind: 'error'; code: ProfileFailureCode | 'UNKNOWN'; sessionEnd?: string | null }
 
 /** 东方站：日主「庚金」；引擎按需加载，失败时该列留空 */
 function useDayMasters(profiles: readonly BirthProfile[], site: SiteId) {
@@ -132,6 +134,7 @@ export function ProfilesPage({
   const [editing, setEditing] = useState<Editing>({ open: false })
   const [deleting, setDeleting] = useState<BirthProfile | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
+  const pageLocale = usePageLocale()
   const dayMasters = useDayMasters(profiles, site)
   const full = profiles.length >= MAX_PROFILES
   const hasSelf = profiles.some((profile) => profile.relation === 'self')
@@ -163,8 +166,12 @@ export function ProfilesPage({
       // 写入已提交但列表没读到：按已保存处理，提示重新加载
       if (result.profiles) applyWrite(seq, result.profiles)
       setNotice({ kind: 'status', text: result.profiles ? text : m.profiles_status_saved_stale() })
-    } catch {
-      setNotice({ kind: 'error', code: 'UNKNOWN' })
+    } catch (error) {
+      setNotice({
+        kind: 'error',
+        code: 'UNKNOWN',
+        sessionEnd: sessionEndMessage(error, pageLocale),
+      })
     }
   }
   const openNew = () => {
@@ -200,7 +207,7 @@ export function ProfilesPage({
           </p>
         ) : notice?.kind === 'error' ? (
           <FormAlert title={m.profiles_failed_title()}>
-            {profileFailureMessage(notice.code)}
+            {notice.sessionEnd ?? profileFailureMessage(notice.code)}
           </FormAlert>
         ) : null}
       </div>

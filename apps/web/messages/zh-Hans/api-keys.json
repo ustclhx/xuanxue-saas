@@ -1,6 +1,6 @@
 {
   "api_keys_title": "API 密钥",
-  "api_keys_description": "密钥仅在创建时显示完整值，请妥善保存。调用将使用当前空间的积分。",
+  "api_keys_description": "密钥仅在创建时显示完整值，请妥善保存。调用将使用当前账户的积分。",
   "api_keys_error": "操作失败",
   "api_keys_save_secret": "请立即保存，关闭后无法再次查看：",
   "api_keys_close_secret": "已保存，关闭",

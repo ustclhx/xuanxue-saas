@@ -42,7 +42,7 @@
   "ai_chat_messages_label": "消息",
   "ai_chat_go_to_billing": "前往账单页",
   "ai_chat_stop_error": "无法在服务器上停止回复，回复可能仍在后台继续生成。",
-  "ai_chat_readonly": "此空间为只读。",
+  "ai_chat_readonly": "当前账户仅可查看。",
   "ai_chat_send_message_label": "发送消息",
   "ai_chat_thinking": "思考模式",
   "ai_chat_message_label": "消息",

@@ -1,7 +1,7 @@
 // 每日汇总的新指标、漏斗、留存与补历史（admin-charts-console 任务 1.1、1.2）。
 // 日期选在 1998–1999 年，避免与其他测试文件共用测试库时互相影响。
 import { env } from 'cloudflare:workers'
-import { createDb } from '@xuanxue/db'
+import { createDb, METRICS_VERSION } from '@xuanxue/db'
 import { newId } from '@xuanxue/shared'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
@@ -10,6 +10,7 @@ import {
   METRICS_RECOMPUTE_DAYS,
   runMetricsDailyRound,
 } from '../src/cron/metrics-daily.ts'
+import { runMetricsJsonbScenario } from './fixtures/metrics-jsonb.ts'
 
 const db = createDb(env.HYPERDRIVE)
 // D 是周日：所在 ISO 周从 03-22 开始，汇总截止 03-29 00:00
@@ -175,7 +176,7 @@ describe('每日汇总新指标', { timeout: 60_000 }, () => {
       credits_granted: '150',
       media_succeeded: 1,
       media_failed: 1,
-      metrics_version: 2,
+      metrics_version: METRICS_VERSION,
       // D 当天注册的 u4 只付过款
       cohort_activated: 0,
       cohort_paid: 1,
@@ -216,22 +217,19 @@ describe('补历史', { timeout: 60_000 }, () => {
     expect(await backfillDailyMetrics(db, BACKFILL_END, new Date(Date.now() + 10 * 60_000))).toBe(0)
   })
 
-  it('90 天旧版本行分轮补齐（近 35 天每轮重算），MRR 与付费空间不变，第 4 轮不写', async () => {
+  it('90 天旧版本行一轮补齐（近 35 天每轮重算），MRR 与付费空间不变，之后不再写', async () => {
     const before = await db.$client<{ day: string; mrr: unknown; paid: number }[]>`
       select to_char(day,'YYYY-MM-DD') as day, mrr_by_currency as mrr, paid_workspaces as paid
       from metrics_daily where day in ${db.$client(backfillDays.slice(0, -1))} order by day`
     const counts: number[] = []
     for (let round = 0; round < 3; round++)
       counts.push((await runMetricsDailyRound(db, BACKFILL_END)).backfilled)
-    // 最近 35 天每轮整段重算，首次补齐只需补更早的 89 - 34 天
-    expect(counts).toEqual([
-      METRICS_BACKFILL_CAP,
-      89 - (METRICS_RECOMPUTE_DAYS - 1) - METRICS_BACKFILL_CAP,
-      0,
-    ])
+    // 最近 35 天每轮整段重算，更早的 55 天首轮全部补完
+    expect(METRICS_BACKFILL_CAP).toBe(90 - METRICS_RECOMPUTE_DAYS)
+    expect(counts).toEqual([METRICS_BACKFILL_CAP, 0, 0])
     const versions = await db.$client<{ v: number }[]>`
       select distinct metrics_version as v from metrics_daily where day in ${db.$client(backfillDays)}`
-    expect(versions).toEqual([{ v: 2 }])
+    expect(versions).toEqual([{ v: METRICS_VERSION }])
     const after = await db.$client`
       select to_char(day,'YYYY-MM-DD') as day, mrr_by_currency as mrr, paid_workspaces as paid
       from metrics_daily where day in ${db.$client(backfillDays.slice(0, -1))} order by day`
@@ -239,3 +237,8 @@ describe('补历史', { timeout: 60_000 }, () => {
     expect((await runMetricsDailyRound(db, BACKFILL_END)).backfilled).toBe(0)
   })
 })
+
+// Workers（Hyperdrive）连接下的 jsonb 写入回归
+it('已有旧行与缺行同批补算、常规重算遇已有行，jsonb 列都存为对象', { timeout: 60_000 }, () =>
+  runMetricsJsonbScenario(db, createDb(env.HYPERDRIVE_MIGRATOR), 2090),
+)

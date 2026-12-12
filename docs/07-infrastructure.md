@@ -289,7 +289,7 @@ pnpm --filter @xuanxue/web test:e2e:smoke
 
 `.github/workflows/nightly.yml`（Actions 中的 **Nightly**）本项目每周日 UTC 19:00（北京时间周一 03:00）定时运行（仓库变量 `NIGHTLY_FREQUENCY=weekly`，见 [CI 规范 §8](ci.md#8-nightly)），每次同步模板合并进 `main`（改动 `.template-base.json`）后再跑一次，也支持 `workflow_dispatch` 手动触发（可只跑指定 job）；所有入口都仅运行 `main`。频率为省 GitHub Actions 用量而定，模板默认是每天。四个 job 独立执行，互不阻塞：
 
-- `e2e`（矩阵，四个套件各自一个并行 job，时长上限见 [CI 规范 §8](ci.md#8-nightly)）：使用临时 Postgres 17。`full` 运行 `pnpm --filter @xuanxue/web test:e2e`，采用默认 `playwright.config.ts` 的离线测试范围，不需要外部服务密钥；不包含 Stripe 专用测试、staging / production 项目及 `ai-chat-disconnect`（由 `chat-disconnect` 套件跑）。`subject-chat` 跑嵌入式对话配置；`pvuv` 用 `playwright.pvuv.config.ts`（启用 pvuv 的开发服务器、下载真实 f.js、上报在浏览器内拦截），所以它不进合并检查。
+- `e2e`（矩阵，五个套件各自一个并行 job，时长上限见 [CI 规范 §8](ci.md#8-nightly)）：使用临时 Postgres 17。`full` 运行 `pnpm --filter @xuanxue/web test:e2e`，采用默认 `playwright.config.ts` 的离线测试范围，不需要外部服务密钥；不包含 Stripe 专用测试、staging / production 项目及 `ai-chat-disconnect`（由 `chat-disconnect` 套件跑）。`subject-chat` 跑嵌入式对话配置；`two-factor` 跑开启两步验证的登录与个人资料页；`pvuv` 用 `playwright.pvuv.config.ts`（启用 pvuv 的开发服务器、下载真实 f.js、上报在浏览器内拦截），所以它不进合并检查。
 - `e2e-multi-tenant`：在 runner 的检出副本中用 `sed` 把 `template.config.ts` 改为 `multiTenant: true`，运行 `e2e/workspace.spec.ts` 与 `e2e/app-shell.spec.ts`，覆盖团队空间创建、邀请、成员管理与侧边栏工作区菜单（默认配置只覆盖单空间分支）；使用独立的 `xuanxue_wt_multi_tenant` 库。
 - `create-project-verify`：运行 `pnpm test:create-project:verify`，验证生成项目的真实副本；衍生项目不包含该模板维护脚本，生成时去掉整个 job。
 - `pvuv-fjs-check`：运行 `node scripts/check-pvuv-fjs.mjs`，只读下载 pvuv 的 `f.js`，核对固定的 SHA-256 与传输方式，不需要凭据。变化时按 [pvuv f.js 巡检](runbooks/pvuv-fjs.md) 核对后更新哈希。
@@ -339,7 +339,7 @@ Cloudflare 回滚先读取生产 `/api/health.version`，逐条检查当前版�
 | 日志 | Workers Logs（结构化 JSON，含 requestId、workspaceId、userId） |
 | 流量 | Cloudflare Web Analytics；产品漏斗默认自建 Plausible，可选 PostHog，见 [埋点](analytics.md) |
 | AI | AI Gateway 仪表盘 |
-| 业务指标 | 管理后台：注册、付费转化、MRR、积分消耗、任务成功率 |
+| 业务指标 | 管理后台：注册、付费转化、MRR、积分消耗、任务成功率（不含测试账号与管理员，[口径](analytics.md#9-后台统计口径)） |
 | 数据库 | pg_stat_statements、导出器指标、备份状态 |
 
 Sentry 只在服务端启用，接入 web fetch 与 jobs fetch / Queue / Cron / Workflow；事件经统一

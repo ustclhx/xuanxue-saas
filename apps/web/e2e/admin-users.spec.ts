@@ -4,7 +4,14 @@ import { capture, grant, hold } from '@xuanxue/credits'
 import { DEFAULT_FREE_FEATURES } from '@xuanxue/entitlements'
 import { adminTitle } from './admin-title.ts'
 import { actionDb, actor } from './billing-actions-helper.ts'
-import { adminMessage, fixtureDb, grantStepUp, register, simulateClientIp } from './fixtures.ts'
+import {
+  adminMessage,
+  fixtureDb,
+  grantStepUp,
+  message,
+  register,
+  simulateClientIp,
+} from './fixtures.ts'
 import { chooseOption } from './select.ts'
 import { stubTurnstile } from './turnstile.ts'
 
@@ -111,6 +118,68 @@ test('用户封禁后旧会话结账立即被拒绝，解封与自封禁约束�
   }
 })
 
+test('示例邮箱注册的账号自动标为测试账号，可移除与重新标记，列表按标记筛选', async ({
+  page,
+  browser,
+}) => {
+  test.slow()
+  await makeAdmin(page)
+  const context = await browser.newContext()
+  const targetPage = await context.newPage()
+  const sql = fixtureDb()
+  try {
+    await simulateClientIp(targetPage)
+    await stubTurnstile(targetPage)
+    const email = `test-account-${randomUUID()}@example.com`
+    await register(targetPage, email)
+    const target = await actor(email)
+    const flag = async () =>
+      (await sql`select test_account from "user" where id=${target.userId}`)[0]?.test_account
+    const filter = async (option: 'admin_test_accounts_only' | 'admin_test_accounts_exclude') => {
+      await page.goto(`/admin/users?q=${encodeURIComponent(email)}`)
+      await chooseOption(
+        page.getByRole('combobox', { name: adminMessage('admin_test_accounts'), exact: true }),
+        adminMessage(option),
+      )
+      await page.getByRole('button', { name: adminMessage('admin_apply'), exact: true }).click()
+      await expect(page).toHaveURL(/test=(only|exclude)/)
+    }
+    const confirm = async (
+      name: 'admin_test_account_mark' | 'admin_test_account_unmark',
+      body: 'admin_test_account_mark_confirm' | 'admin_test_account_unmark_confirm',
+    ) => {
+      await page.getByRole('button', { name: adminMessage(name), exact: true }).click()
+      const dialog = page.getByRole('alertdialog')
+      await expect(dialog).toContainText(adminMessage(body))
+      await dialog.getByRole('button', { name: adminMessage(name), exact: true }).click()
+      await expect(dialog).toHaveCount(0)
+    }
+
+    await filter('admin_test_accounts_only')
+    const row = page.getByRole('row').filter({ hasText: email })
+    await expect(row).toContainText(adminMessage('admin_test_account_badge'))
+    await page.getByRole('link', { name: email, exact: true }).click()
+    await confirm('admin_test_account_unmark', 'admin_test_account_unmark_confirm')
+    await expect(
+      page.getByRole('button', { name: adminMessage('admin_test_account_mark'), exact: true }),
+    ).toBeVisible()
+    expect(await flag()).toBe(false)
+
+    await filter('admin_test_accounts_exclude')
+    await page.getByRole('link', { name: email, exact: true }).click()
+    await confirm('admin_test_account_mark', 'admin_test_account_mark_confirm')
+    await expect(
+      page.getByRole('button', { name: adminMessage('admin_test_account_unmark'), exact: true }),
+    ).toBeVisible()
+    expect(await flag()).toBe(true)
+    await filter('admin_test_accounts_exclude')
+    await expect(page.getByRole('link', { name: email, exact: true })).toHaveCount(0)
+  } finally {
+    await sql.end()
+    await context.close()
+  }
+})
+
 test('模拟登录横幅、退出与双重身份审计，真实结账及其他敏感操作被拒绝', async ({
   page,
   browser,
@@ -137,7 +206,7 @@ test('模拟登录横幅、退出与双重身份审计，真实结账及其他�
     expect(result.rejected).toBe(true)
     expect(result.message).toContain('Sensitive actions')
     const refundAndDeletion = await page.evaluate(
-      async ({ slug }) => {
+      async ({ slug, userId }) => {
         const refundSource = '/src/features/billing/refund.functions.ts'
         const deletionSource = '/src/features/deletion/deletion.functions.ts'
         const { requestCustomerRefund } = await import(refundSource)
@@ -153,7 +222,7 @@ test('模拟登录横幅、退出与双重身份审计，真实结账及其他�
                 contactEmail: 'test@example.com',
               },
             }),
-          () => removeAccount(),
+          () => removeAccount({ data: { accountUserId: userId } }),
         ]) {
           try {
             await action()
@@ -164,7 +233,7 @@ test('模拟登录横幅、退出与双重身份审计，真实结账及其他�
         }
         return messages
       },
-      { slug: target.slug },
+      { slug: target.slug, userId: target.userId },
     )
     expect(refundAndDeletion).toEqual([
       expect.stringContaining('Sensitive actions'),
@@ -253,7 +322,9 @@ test('空间详情展示积分、重叠订阅，并恢复原 owner 的访问', a
     await sql`update organization set deleted_at=now() where id=${workspaceId}`
     await sql`delete from member where organization_id=${workspaceId}`
     await ownerPage.goto(`/app/${slug}`)
-    await expect(ownerPage.getByRole('heading', { name: 'Workspace not found' })).toBeVisible()
+    await expect(
+      ownerPage.getByRole('heading', { name: message('app_workspace_not_found') }),
+    ).toBeVisible()
     await page.goto('/admin/workspaces')
     await page.getByLabel('Search workspaces').fill(workspaceId)
     // DataTable 筛选下拉为 @xuanxue/ui Select（add-ui-design-system 4.2）

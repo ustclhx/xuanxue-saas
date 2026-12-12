@@ -1,7 +1,7 @@
 {
   "refund_title": "Request a refund",
-  "refund_window_notice": "You can request a refund for eligible payments made within {days} days. Refunds require approval; canceling a subscription or deleting your account does not automatically refund payments.",
-  "refund_contact_retention_notice": "The contact email is retained so you can receive the decision after deleting your account. It is cleared 30 days after a final decision.",
+  "refund_window_notice": "You can request a refund for eligible payments made within {days} days. Refunds require approval; canceling a subscription or deleting your user account does not automatically refund payments.",
+  "refund_contact_retention_notice": "The contact email is retained so you can receive the decision after deleting your user account. It is cleared 30 days after a final decision.",
   "refund_payment": "Payment",
   "refund_choose_payment": "Choose a payment",
   "refund_reason": "Reason",

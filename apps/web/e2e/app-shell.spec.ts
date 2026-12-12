@@ -10,6 +10,7 @@ import {
   hydrated,
   message,
   register,
+  signOutFromAccountMenu,
   simulateClientIp,
 } from './fixtures.ts'
 import { stubTurnstile } from './turnstile.ts'
@@ -35,7 +36,7 @@ async function newUser(page: Page) {
 }
 
 const shell = (page: Page) => page.locator('[data-slot="sidebar"]')
-const nav = (page: Page) => page.getByRole('navigation', { name: 'Workspace' })
+const nav = (page: Page) => page.getByRole('navigation', { name: message('app_shell_nav_label') })
 
 async function noHorizontalScroll(page: Page) {
   const overflow = await page.evaluate(
@@ -77,7 +78,11 @@ test.describe('sidebar 布局', () => {
     await expect(page.getByTestId('notification-unread')).toHaveCount(0)
     // 底部升级与账户入口
     await expect(page.getByRole('link', { name: 'View plans' })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Account menu: Shell Tester' })).toBeVisible()
+    await expect(
+      page.getByRole('button', {
+        name: message('app_shell_account_menu').replace('{name}', 'Shell Tester'),
+      }),
+    ).toBeVisible()
 
     await workspaceNav.getByRole('link', { name: 'Usage' }).click()
     await expect(page).toHaveURL(/\/usage$/)
@@ -153,11 +158,13 @@ test.describe('sidebar 布局', () => {
 
     await menu.click()
     await expect(drawer).toBeVisible()
-    await drawer.getByRole('link', { name: 'Workspace settings' }).click()
+    await drawer.getByRole('link', { name: message('app_workspace_settings') }).click()
     await expect(page).toHaveURL(/\/settings$/)
     await expect(drawer).toBeHidden()
     await expect(menu).toBeFocused()
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Workspace settings')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      message('app_workspace_settings'),
+    )
     await noHorizontalScroll(page)
 
     const base = page.url().replace(/\/settings$/, '')
@@ -315,8 +322,8 @@ test.describe('topbar 布局', () => {
     await noHorizontalScroll(page)
   })
 
-  // 页头账户菜单由布局 loader 的登录信息直接输出：已登录用户进入空间时，脚本运行前、水合中与水合后都不出现「登录」
-  test('已登录进入空间：页头直接是账户菜单，桌面与手机宽度都不闪现登录入口', async ({
+  // 页头个人菜单由布局 loader 的登录信息直接输出：已登录用户进入空间时，脚本运行前、水合中与水合后都不出现「登录」
+  test('已登录进入空间：页头直接是个人菜单，桌面与手机宽度都不闪现登录入口', async ({
     page,
     browser,
     baseURL,
@@ -327,7 +334,7 @@ test.describe('topbar 布局', () => {
     const account = 'header summary[aria-label="Account"]'
     const storageState = await page.context().storageState()
 
-    // 禁用脚本：服务端输出就是账户菜单
+    // 禁用脚本：服务端输出就是个人菜单
     const noScript = await browser.newContext({
       ...(baseURL ? { baseURL } : {}),
       javaScriptEnabled: false,
@@ -375,7 +382,7 @@ test.describe('topbar 布局', () => {
   })
 
   // 布局带来的登录状态只用于首屏：水合后照常核对一次，已退出或会话失效时换成「登录」
-  test('页面打开期间已退出：水合后的会话核对把账户菜单换成登录入口', async ({ page, baseURL }) => {
+  test('页面打开期间已退出：水合后的会话核对把个人菜单换成登录入口', async ({ page, baseURL }) => {
     test.slow()
     const app = new URL(await newUser(page)).pathname
     // 页面请求访客信息时，先在服务端退出，再放行这次请求
@@ -395,6 +402,29 @@ test.describe('topbar 布局', () => {
     await expect(page.locator('header summary[aria-label="Account"]')).toHaveCount(0)
   })
 
+  test('页头个人菜单可退出登录（手机宽度）：Cookie 清除，旧会话被拒', async ({ page }) => {
+    await newUser(page)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await noHorizontalScroll(page)
+    await signOutFromAccountMenu(page, 'Shell Tester')
+    await page.goto('/app')
+    await expect(page).toHaveURL(/\/login/)
+  })
+
+  test('390px 下长且不含空格的姓名截断，个人菜单里的退出按钮仍在屏幕内', async ({ page }) => {
+    await simulateClientIp(page)
+    await stubTurnstile(page)
+    const email = `shell-long-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@example.com`
+    await register(page, email, 'Longname'.repeat(12))
+    await page.setViewportSize({ width: 390, height: 844 })
+    await hydrated(page)
+    await noHorizontalScroll(page)
+    await page.locator(`summary[aria-label="${message('site_account_menu')}"]`).click()
+    await expect(
+      page.getByRole('button', { name: message('app_shell_sign_out'), exact: true }),
+    ).toBeInViewport({ ratio: 1 })
+  })
+
   // 顶部布局没有顶部条标题：每页由正文渲染唯一的 h1（设计规范 §3.2、§6）
   test('每页只有一个 h1，标题层级不跳级', async ({ page }) => {
     test.setTimeout(240_000)
@@ -408,7 +438,11 @@ test.describe('topbar 布局', () => {
     const pages: { path: string; h1: string; status?: number }[] = [
       // 项目：空间概览的页面标题是空间名（SpacePage）
       { path: base, h1: 'Personal' },
-      { path: `/app/no-such-space-${missing}`, h1: 'Workspace not found', status: 404 },
+      {
+        path: `/app/no-such-space-${missing}`,
+        h1: message('app_workspace_not_found'),
+        status: 404,
+      },
     ]
     let chatModelId: string | undefined
     if (templateConfig.ai.text.enabled) {

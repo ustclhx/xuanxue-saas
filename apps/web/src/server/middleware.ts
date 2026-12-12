@@ -1,7 +1,7 @@
 import { notFound } from '@tanstack/react-router'
 import { createMiddleware } from '@tanstack/react-start'
 import { getRequest } from '@tanstack/react-start/server'
-import { type FreshSession, requireFreshSession } from '@xuanxue/auth'
+import { ACCOUNT_SWITCHED, type FreshSession, requireFreshSession } from '@xuanxue/auth'
 import type { Database } from '@xuanxue/db'
 import {
   type EntitlementRequirement,
@@ -11,14 +11,11 @@ import {
 import { AppError } from '@xuanxue/shared'
 import { z } from 'zod'
 import { assertRealSession } from '../features/admin/impersonation.ts'
+import { isLoginRedirect } from '../features/auth/session-end.ts'
 import { readRequestSession } from '../features/i18n/session.server.ts'
+import { accountSwitched } from './account-user.ts'
 import { requireFeature } from './feature-gates.ts'
-import {
-  appPageReturnTo,
-  buyReturnTo,
-  isLoginRedirect,
-  loginRedirect,
-} from './login-redirect.server.ts'
+import { appPageReturnTo, buyReturnTo, loginRedirect } from './login-redirect.server.ts'
 import { getWebRuntime } from './runtime.ts'
 import { templateConfig } from './template-config.ts'
 import { resolveDefaultWorkspace, resolveWorkspaceBySlug } from './workspace-context.ts'
@@ -47,7 +44,10 @@ export const withSession = createMiddleware({ type: 'function' }).server(async (
     })
   } catch (error) {
     if (error instanceof AppError && (error.status === 401 || error.status === 403))
-      throw loginRedirect(appPageReturnTo())
+      // 封禁只在提交（POST）时标出来：页面上的按钮据此显示封禁提示（features/auth/session-end.ts），打开页面照旧
+      throw loginRedirect(appPageReturnTo(), {
+        banned: error.status === 403 && getRequest().method === 'POST',
+      })
     throw error
   }
   return next({ context: { db, user: result.user, session: result.session } })
@@ -81,6 +81,20 @@ export const withRealSession = createMiddleware({ type: 'function' })
     })
     assertRealSession(fresh.session)
     return next({ context: fresh })
+  })
+
+/**
+ * 写当前用户自己的空间、又会留在旧页面上的入口：入参 `accountUserId` 是页面加载时的用户，与当前会话不一致
+ * （另一标签页换了账号）时 409 拒绝。放在 withWorkspace 之前：旧页面带的是原账号的空间，否则先得到「不存在」。
+ * 抛出的错误到浏览器只剩 message，所以 message 就是错误码，由 sessionEndMessage 换成账号已切换的提示。
+ */
+export const withAccountUser = createMiddleware({ type: 'function' })
+  .middleware([withSession])
+  .validator(z.looseObject({ accountUserId: z.string().min(1).optional() }))
+  .server(async ({ next, data, context }) => {
+    if (data.accountUserId !== undefined && accountSwitched(context.user.id, data.accountUserId))
+      throw new AppError(ACCOUNT_SWITCHED, ACCOUNT_SWITCHED, { status: 409 })
+    return next()
   })
 
 /** server function 的输入来自客户端，按形状校验；是否有权访问由下方查库判断 */
@@ -134,7 +148,7 @@ export function withEntitlement<const Capability extends string = never>(
     .middleware([withWorkspace])
     .server(async ({ context, data, next }) => {
       if (access === 'write' && context.workspaceReadOnly)
-        throw new AppError('WORKSPACE_READ_ONLY', 'Team workspace writes are disabled', {
+        throw new AppError('WORKSPACE_READ_ONLY', 'Team account is read-only', {
           status: 403,
         })
       requireFeature('billing')
