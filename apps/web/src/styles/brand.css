@@ -312,17 +312,19 @@
 }
 
 /*
- * 中日韩大标题不在词中间换行（如「紫 / 微斗數」「四 / 柱推命」）：中文、韩文只在标点与空格处换行，
+ * 中日韩各级标题不在词中间换行（如「紫 / 微斗數」「天乙貴 / 人」「セル / フケア」「紫微斗 / 数」）：
+ * 覆盖 h1–h6 与卡片标题（CardTitle 的 data-slot="card-title"）；中文、韩文只在标点与空格处换行，
  * 日文按词组换行（auto-phrase，不支持的浏览器保持默认断行）；一整段没有换行点、放不下时才在任意处折断，不撑出横向滚动。
- * 标题文字与 HTML 不变。e2e/visual-rules.spec.ts「大标题不在词中间换行」守着。
+ * 不扩大到普通 .font-heading（表格单元格与单字干支等非标题元素也在用该字体类，避免影响列宽）；只匹配中日韩语言，
+ * 不影响英文与西方站西班牙文。标题文字与 HTML 不变。e2e/visual-rules.spec.ts「标题不在词中间换行」守着。
  */
 @layer base {
-  h1:lang(zh),
-  h1:lang(ko) {
+  :is(h1, h2, h3, h4, h5, h6, [data-slot="card-title"]):lang(zh),
+  :is(h1, h2, h3, h4, h5, h6, [data-slot="card-title"]):lang(ko) {
     word-break: keep-all;
     overflow-wrap: anywhere;
   }
-  h1:lang(ja) {
+  :is(h1, h2, h3, h4, h5, h6, [data-slot="card-title"]):lang(ja) {
     word-break: auto-phrase;
     overflow-wrap: anywhere;
   }
