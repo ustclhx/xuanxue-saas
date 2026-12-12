@@ -22,7 +22,10 @@ vi.mock('@tanstack/react-start', () => ({
     return builder
   },
 }))
-vi.mock('../../server/middleware.ts', () => ({ withWorkspace: {} }))
+vi.mock('../../server/middleware.ts', () => ({
+  withAccountUser: {},
+  withWorkspace: {},
+}))
 vi.mock('../../server/runtime.ts', () => ({ getWebRuntime: () => ({ site: 'east' }) }))
 
 const { createBirthProfile, deleteBirthProfile } = await import('./profiles.functions.ts')

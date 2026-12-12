@@ -27,5 +27,10 @@
   "auth_error_state_mismatch": "登入失敗，請重試。",
   "auth_error_unable_to_get_user_info": "無法取得第三方帳號資訊，請重試。",
   "auth_error_unknown": "操作失敗，請重試。",
-  "auth_error_turnstile_unavailable": "驗證服務暫時無法使用，請稍後重試。"
+  "auth_error_turnstile_unavailable": "驗證服務暫時無法使用，請稍後重試。",
+  "auth_error_two_factor_invalid_code": "驗證碼不正確，請輸入驗證器應用程式目前顯示的驗證碼。",
+  "auth_error_two_factor_invalid_backup_code": "備用碼不正確或已使用過，請重新輸入或換一個。",
+  "auth_error_two_factor_expired": "這次驗證已失效，請重新輸入密碼。",
+  "auth_error_two_factor_too_many_attempts": "兩步驗證輸入錯誤次數過多，請重新輸入密碼。",
+  "auth_error_two_factor_locked": "輸入錯誤次數過多，驗證已暫時鎖定，請 15 分鐘後重試。如果不是你本人操作，請立即重設密碼。"
 }

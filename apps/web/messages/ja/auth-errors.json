@@ -27,5 +27,10 @@
   "auth_error_state_mismatch": "ログインに失敗しました。もう一度お試しください。",
   "auth_error_unable_to_get_user_info": "提供元からアカウント情報を取得できませんでした。",
   "auth_error_unknown": "問題が発生しました。もう一度お試しください。",
-  "auth_error_turnstile_unavailable": "セキュリティ確認が一時的に利用できません。しばらくしてから、もう一度お試しください。"
+  "auth_error_turnstile_unavailable": "セキュリティ確認が一時的に利用できません。しばらくしてから、もう一度お試しください。",
+  "auth_error_two_factor_invalid_code": "コードが正しくありません。認証アプリに現在表示されているコードを入力してください。",
+  "auth_error_two_factor_invalid_backup_code": "バックアップコードが正しくないか、すでに使用済みです。入力し直すか、別のコードをお試しください。",
+  "auth_error_two_factor_expired": "この認証は無効になりました。もう一度パスワードを入力してください。",
+  "auth_error_two_factor_too_many_attempts": "コードの入力ミスが上限に達しました。もう一度パスワードを入力してください。",
+  "auth_error_two_factor_locked": "コードの入力ミスが多いため、認証を一時的にロックしました。15分後にもう一度お試しください。心当たりがない場合は、すぐにパスワードを再設定してください。"
 }

@@ -3,10 +3,10 @@ import { expect, test } from '@playwright/test'
 import { completeOfflineCheckout } from './billing-actions-helper.ts'
 import {
   APP_URL,
-  AUTH_FORM_COPY,
   login,
+  message,
   register,
-  signOutFromHeader,
+  signOutFromAccountMenu,
   simulateClientIp,
 } from './fixtures.ts'
 import { chooseOption } from './select.ts'
@@ -31,9 +31,11 @@ test('register, sign out/in, and buy a credit pack through the local provider', 
   const email = `ci-smoke-${randomUUID()}@example.com`
   await register(page, email)
   await expect(page.getByTestId('current-user')).toContainText(email)
-  await expect(page.locator('#main').getByText('Personal workspace', { exact: true })).toBeVisible()
+  await expect(
+    page.locator('#main').getByText(message('app_personal_workspace'), { exact: true }),
+  ).toBeVisible()
   // 电脑宽度经页头账户菜单退出（东方站用例在手机宽度下退出）
-  await signOutFromHeader(page)
+  await signOutFromAccountMenu(page, 'Workspace Owner')
   await login(page, email)
   await expect(page).toHaveURL(APP_URL)
   await expect(page.getByTestId('current-user')).toContainText(email)
@@ -97,13 +99,13 @@ test('east site sign-in and checkout return to the originating /ko/만세력 pag
 
   const tool = `/ko/${encodeURI('만세력')}`
   const email = `ci-smoke-east-${randomUUID()}@example.com`
-  // 东方站无前缀认证页跳到繁体中文（auth-locale.ts），表单按繁体文案填写
-  await register(page, email, undefined, AUTH_FORM_COPY['zh-Hant'])
+  // 东方站无前缀认证页是英文页面（东方站品牌），在英文注册、登录后回到韩语工具页
+  await register(page, email)
   // 手机宽度经页头账户菜单退出
   await page.setViewportSize({ width: 390, height: 844 })
-  await signOutFromHeader(page)
+  await signOutFromAccountMenu(page, 'Workspace Owner')
   await page.setViewportSize({ width: 1280, height: 720 })
-  await login(page, email, `/login?redirect=${encodeURIComponent(tool)}`, AUTH_FORM_COPY['zh-Hant'])
+  await login(page, email, `/login?redirect=${encodeURIComponent(tool)}`)
   await korean(new RegExp(`^${east.origin}${tool}$`))
 
   // 公开页面的购买入口：/app?returnTo=&buy= 进入计费页后直接跳转支付页，

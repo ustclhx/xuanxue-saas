@@ -18,6 +18,10 @@ export function safeReturnPath(
 ): string | undefined {
   if (!value || value.length > MAX_LENGTH || !RETURN_PATH.test(value)) return undefined
   const [pathname = '/'] = value.split('?')
+  // 浏览器会先解码再合并 `.`、`..` 路径段（`/app/../api/x`、`/app/%2e%2e/login`），合并后才是真正去的地址；
+  // 编码的斜杠与点不是正常页面地址会有的写法，连同点路径段一律不接受，下面的限制才查得准
+  if (/%(?:2e|2f|5c)/i.test(pathname) || pathname.split('/').some((s) => s === '.' || s === '..'))
+    return undefined
   const [, first = ''] = pathname.split('/')
   if (first.startsWith('_')) return undefined
   // 带语言前缀的认证页（`/ko/login`）与无前缀的同样排除

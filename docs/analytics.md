@@ -45,6 +45,8 @@ xuanxue 详批解锁卡（`features/readings/unlock-card.tsx`）也上报字典�
 
 `payment_success` 没有用户的 IP 和 UA，Plausible 不会把它与同一访客的页面浏览串联，每次还会多算一个来源为 Direct / None 的访客。按渠道看付款请用事件属性 `source`，或用第 3 节的 SQL。实例丢弃事件时响应头带 `x-plausible-dropped`，记日志 `analytics.event_dropped`。
 
+测试账号与管理员不发服务端事件：`sign_up` 看注册账号，`payment_success` 看付款人（与后台收入同一归属规则，见[后台统计口径](#9-后台统计口径)），在占投递位之前判断。注册时自动标记的账号第一次就不发；已发出的历史事件不撤回，取消标记后也不补发。浏览器事件不受影响。
+
 路径中的空间 slug 与 UUID 替换为 `:slug` / `:id`，URL 查询参数只保留 UTM。
 
 ## 3. 首触归因
@@ -184,3 +186,41 @@ pvuv 默认关闭。在 web 的对应环境配置下列公开值，Cloudflare �
 配置 pvuv 后，CSP 才在 `script-src` 放行 `https://www.pvuv.ai`，在 `connect-src` 放行 `https://in.pvuv.ai`。配置为空时页面和 CSP 沿用原输出。只建议配置 `PVUV_SITES` 映射：`PVUV_SITE` 兜底会让所有未登记的访问域名（预览地址、别名）都计入该 site。建站或查询 site ID 可用 `pnpm growth:provision --only pvuv`。 [接入步骤](runbooks/growth-provision.md#pvuv) · [pvuv 浏览器接入](https://api.pvuv.ai/docs/tracking.md)（2026-12-02 核对）
 
 本项目：生产 `PVUV_SITES` 为 `arcanumber.com=9WXDSwET,ganjiday.com=jphDLWjj`（`template.config.ts` 的 `analytics.pvuvSites` 写同一映射，供 `growth:provision` 核对），不设 `PVUV_SITE`；staging 不配置、不统计。工具页的 `#r=` 与结果页的 `?unlock=`、`&checkout=` 由同一套改写去掉。
+
+## 9. 后台统计口径
+
+后台概况、管理员 MCP 的 `metrics.summary` 与 `metrics.dashboard`、总控台都读每日汇总（`apps/jobs/src/cron/metrics-daily.ts`）。谁计入、数据归谁只写在 `packages/db/src/metrics.ts`。
+
+**谁不计入**：标为测试账号的账号，以及当前角色是管理员的账号（升降管理员后，其全部历史按新身份重算）。测试账号有两个来源：
+
+- 注册时自动标记：邮箱域名（去首尾空白、转小写、去一个结尾的点）等于或属于 `example.com`、`example.net`、`example.org`、`.test`、`.example`，或 `template.config.ts` 的 `admin.testEmailDomains`。改配置只影响之后的注册，已有账号用下面的办法补标。
+- 管理员在后台用户详情，或用 MCP `users.set_test_account` 标记与取消。按域名补标：先 `users.search { emailDomain: "<域名>" }` 找出账号（域名相等或是子域，与自动标记同一规则；不用 `q`，它会命中姓名和前缀相同的其他域名），翻完所有页、核对每个地址，再批量标记。
+
+标记只影响统计，用户自己看不到，注销后保留。订单、退款、积分流水、用户列表与对账不过滤。
+
+**数据归谁**：有操作用户的（生成、积分消耗、超额）归该用户；只有空间的（空间数、发放、订阅）归空间的代表所有者，即个人空间的本人（注销后没有成员行也认得出）、团队空间最早加入的现任所有者（同时加入按成员记录先后），只在 `workspaceOwner` 一处定义，外部统计的付款归因也用它；付款归付款人（一次性购买为下单用户，订阅为代表所有者），退款随原付款。没有所有者的空间计入。
+
+**历史重算**：`metrics_daily.population_digest` 记下算这一行时的不计入名单摘要。每日汇总（UTC 03:00）发现名单变了就重算，不论标记来自后台、MCP、迁移还是直接改库：近 35 天每轮都重算，其余过期的天最早优先一次补完（每轮上限 55 天，正好是 35 天以前的全部），一晚补完近 90 天。限制：
+
+- 文字回复、图片视频生成次数与超额吸收依赖对话、消息和媒体任务，这些内容删空间、删号后按保留期清理。这几列只在这一天的名单或指标版本变了时重写，没变的天保留原值；必须重写时，已清理的内容补不回来，按剩下的算。漏斗的激活人数：近 35 个注册日每晚按现有数据重算并覆盖，内容清理后可能变少；近 90 天内名单变了、要补算的注册日同样重算；其余注册日保留历史值（近 90 天以前名单变了也不改，那段的漏斗显示为缺值）。留存人数在名单与人群人数都没变时保留原值，变了才按现有数据重算覆盖，已清理的部分补不回来。
+- 积分消耗、超额吸收、每日赠送与发出积分按 64 位整数精确求和后存储；后台与 MCP 读出时转成 JavaScript 数字，单日合计超过 2^53 − 1（约 9×10^15）后末位可能不准。
+
+- 每月订阅收入与付费空间数是每天的快照，不回算。指标页的付费转化用同一次快照记下的空间数（`snapshot_workspaces`）当分母，不用随名单重算的总空间数；同一次快照还记下付费空间数（`snapshot_paid_workspaces`），`paid_workspaces` 与它不相等（被旧版本任务覆写过）时，那天的付费转化为空。
+- 空间转让后，转让前的付款与发放按新所有者统计，只有近 35 天会跟着改。
+- 「较上期」要求两段里首个用户注册以来的每一天都有汇总行、是第 4 版、且按现在的名单算过（付款人数也一样，人数本身从付款记录去重现算）；名单刚变还没重算时不显示，升级后（或标记一个更早注册的账号后）约 90 天内 90 天区间不显示涨跌。
+- 漏斗后两步与付费转化要求分子分母出自同一次刷新、同一份名单（`funnel_digest` 核实标记），确认不了显示为缺值。两段分开核实：只有上一段缺天时，本期的漏斗与付费转化照常显示，只是没有较上期。
+
+**衍生项目**：自己统计用户时（如按站点分用户数）一律用 `@xuanxue/db` 的共用判定，不另写规则，否则各站之和对不上用户总数：
+
+```ts
+import { countedUser, user, userAttribution } from '@xuanxue/db'
+
+await db
+  .select({ host: userAttribution.signupHost, users: count() })
+  .from(user)
+  .leftJoin(userAttribution, eq(userAttribution.userId, user.id))
+  .where(countedUser())
+  .groupBy(userAttribution.signupHost)
+```
+
+postgres.js 查询用 `populationCtes`（不计入的账号与空间）和 `paymentExcluded`，内存里判断用 `isCountedUser`。

@@ -28,7 +28,7 @@
   "chat_ui_empty_title": "¿En qué te puedo ayudar?",
   "chat_ui_empty_description": "Las respuestas usan créditos según el modelo elegido. El costo estimado aparece junto al botón de enviar.",
   "chat_ui_disclaimer": "Las respuestas las genera una IA. Verifica los datos importantes.",
-  "chat_ui_read_only": "Este espacio es de solo lectura.",
+  "chat_ui_read_only": "Esta cuenta es de solo lectura.",
   "chat_ui_jump_latest": "Ir a lo más reciente",
   "chat_ui_go_billing": "Ir a facturación",
   "chat_ui_stop_failed": "No se pudo detener la respuesta. Puede que siga generándose.",

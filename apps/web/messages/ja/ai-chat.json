@@ -42,7 +42,7 @@
   "ai_chat_messages_label": "メッセージ",
   "ai_chat_go_to_billing": "お支払いページへ",
   "ai_chat_stop_error": "サーバー側で返信を停止できませんでした。バックグラウンドで続行される場合があります。",
-  "ai_chat_readonly": "このワークスペースは閲覧専用です。",
+  "ai_chat_readonly": "このアカウントは閲覧専用です。",
   "ai_chat_send_message_label": "メッセージを送信",
   "ai_chat_thinking": "考え中",
   "ai_chat_message_label": "メッセージ",

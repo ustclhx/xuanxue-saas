@@ -27,7 +27,8 @@ vi.mock('./conversations.functions.ts', () => ({
   getChatMessage: vi.fn(async () => null),
 }))
 vi.mock('../marketing/pricing-snapshot.ts', () => ({ pricingSnapshot: { plans: [] } }))
-vi.mock('@tanstack/react-router', () => ({
+vi.mock('@tanstack/react-router', async (original) => ({
+  ...(await original<typeof import('@tanstack/react-router')>()),
   Link: ({ children }: { children: React.ReactNode }) => <a href="/">{children}</a>,
   useNavigate: () => vi.fn(),
   useRouterState: () => undefined,

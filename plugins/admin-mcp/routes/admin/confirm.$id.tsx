@@ -7,9 +7,7 @@ import { getAdminConfirmation } from '../../src/web/confirmations.functions.ts'
 export const Route = createFileRoute('/admin/confirm/$id')({
   // 标题经 import() 取：beforeLoad 与 head 不拆包，静态导入后台文案会进所有页面的水合脚本（任务 5.4）
   beforeLoad: async ({ context }) => ({
-    title: (await import('../../src/web/admin-titles.ts')).adminTitles.confirmation(
-      context.admin.locale,
-    ),
+    title: (await import('../../src/web/admin-titles.ts')).adminTitles.confirmation(context.admin),
   }),
   loader: ({ params }) => getAdminConfirmation({ data: { id: params.id } }),
   staleTime: 0,

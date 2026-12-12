@@ -21,6 +21,7 @@ const state = vi.hoisted(() => ({
 }))
 
 vi.mock('@tanstack/react-router', () => ({
+  useHydrated: () => true,
   createFileRoute: () => (options: object) => ({
     options,
     useLoaderData: () => state.options,

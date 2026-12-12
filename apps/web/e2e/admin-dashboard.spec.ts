@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { expect, type Page, test } from '@playwright/test'
+import { METRICS_VERSION } from '@xuanxue/db'
+import { markMetricsVerified } from '../test/metrics-verified.ts'
 import {
   adminMessage,
   fixtureDb,
@@ -70,7 +72,8 @@ async function insertDay(
   },
 ) {
   await sql`insert into metrics_daily (day,registrations,total_users,total_workspaces,paid_workspaces,mrr_by_currency,credits_consumed,overage_absorbed,overage_by_model,text_completed,text_failed,text_aborted,media_succeeded,media_failed,revenue_one_time,revenue_subscription,refunds_one_time,cohort_activated,cohort_paid,funnel_through,metrics_version,data_through)
-    values (${seed.day},${seed.registrations},10,5,1,${sql.json({ USD: 1200 })},${seed.creditsConsumed},3,${sql.json({ 'e2e-model': 3 })},10,1,0,0,0,${sql.json(seed.revenueOneTime ?? { USD: seed.oneTime })},${sql.json({ USD: seed.subscription })},${sql.json(seed.refundsOneTime ?? {})},1,${seed.paid ?? 0},${seed.funnelThrough === undefined ? FUNNEL_THROUGH : seed.funnelThrough},2,${new Date(Date.parse(`${seed.day}T00:00:00Z`) + DAY_MS).toISOString()})`
+    values (${seed.day},${seed.registrations},10,5,1,${sql.json({ USD: 1200 })},${seed.creditsConsumed},3,${sql.json({ 'e2e-model': 3 })},10,1,0,0,0,${sql.json(seed.revenueOneTime ?? { USD: seed.oneTime })},${sql.json({ USD: seed.subscription })},${sql.json(seed.refundsOneTime ?? {})},1,${seed.paid ?? 0},${seed.funnelThrough === undefined ? FUNNEL_THROUGH : seed.funnelThrough},${METRICS_VERSION},${new Date(Date.parse(`${seed.day}T00:00:00Z`) + DAY_MS).toISOString()})`
+  await markMetricsVerified(sql, [seed.day])
 }
 
 /** 昨天一笔已付的一次性购买，让付款人数为 1；返回清理函数 */
@@ -82,8 +85,8 @@ async function seedPayment(sql: Sql) {
     randomUUID(),
     randomUUID(),
   ]
-  await sql`insert into "user" (id,name,email) values (${user},'Dashboard e2e',${`${user}@example.com`})`
-  await sql`insert into organization (id,name,slug) values (${workspace},'Dashboard e2e',${workspace})`
+  await sql`insert into "user" (id,name,email,site) values (${user},'Dashboard e2e',${`${user}@example.com`},'west')`
+  await sql`insert into organization (id,name,slug,site) values (${workspace},'Dashboard e2e',${workspace},'west')`
   await sql`insert into plan (id,key,name,type,credits,features) values (${plan},${plan},'Dashboard e2e','credit_pack',1,'{}')`
   await sql`insert into plan_price (id,plan_id,provider,provider_price_id,amount,currency) values (${price},${plan},'stripe',${price},1000,'USD')`
   await sql`insert into purchase (id,workspace_id,user_id,plan_id,plan_price_id,provider,provider_order_id,status,amount,currency) values (${purchase},${workspace},${user},${plan},${price},'stripe',${purchase},'paid',1000,'USD')`
@@ -249,7 +252,11 @@ test('数据不全时较上期与漏斗为「—」；只有退款时收入图�
   const days = seedDays().slice(-14)
   const currencies = ['AUD', 'CAD', 'CHF', 'EUR', 'GBP', 'JPY', 'SEK', 'USD']
   const sql = fixtureDb()
+  // 首个用户注册以前缺的汇总按 0 算；全新的测试库里用户都是今天注册的，
+  // 先放一个更早注册的用户，漏掉的那天才算数据不全
+  const early = randomUUID()
   try {
+    await sql`insert into "user" (id,name,email,created_at,site) values (${early},'Dashboard e2e',${`${early}@example.com`},${`${seedDays()[0]?.day}T00:00:00Z`},'west')`
     await sql`delete from metrics_daily where day >= ${seedDays()[0]?.day ?? ''}`
     for (const [index, seed] of days.entries()) {
       // 上期漏一天汇总；本期有一天漏斗未刷新
@@ -291,6 +298,7 @@ test('数据不全时较上期与漏斗为「—」；只有退款时收入图�
     await expect(revenue.getByRole('status')).toContainText('−$20')
   } finally {
     await sql`delete from metrics_daily where day >= ${seedDays()[0]?.day ?? ''}`
+    await sql`delete from "user" where id=${early}`
     await sql.end()
   }
 })
@@ -353,15 +361,15 @@ test('数据库拒绝连接时直接打开后台是可重试的 503 错误页，
     const response = await page.goto('/admin?range=7')
     expect(response?.status()).toBe(503)
     await expect(
-      page.getByRole('heading', { name: message('marketing_unavailable_title') }),
+      page.getByRole('heading', { name: message('common_unavailable_title') }),
     ).toBeVisible()
-    await expect(page.getByText(message('marketing_unavailable_body'))).toBeVisible()
+    await expect(page.getByText(message('common_unavailable_body'))).toBeVisible()
     // 鉴权闭合：不渲染任何后台内容
     await expect(page.locator('[data-slot="kpi-card"]')).toHaveCount(0)
     await hydrated(page)
     await restore()
     restored = true
-    await page.getByRole('button', { name: message('marketing_error_retry') }).click()
+    await page.getByRole('button', { name: message('common_error_retry') }).click()
     // 重试重新核验管理员并读取概况，机器繁忙时可能要十几秒
     await expect(kpi(page, 'admin_dashboard_registrations')).toBeVisible({ timeout: 30_000 })
     await expect(page).toHaveURL(/\/admin\?range=7$/)
@@ -384,10 +392,10 @@ test('后台内导航时鉴权读取失败显示可重试的错误页，恢复�
   })
   await page.getByRole('link', { name: adminMessage('admin_overview'), exact: true }).click()
   await expect(
-    page.getByRole('heading', { name: message('marketing_unavailable_title') }),
+    page.getByRole('heading', { name: message('common_unavailable_title') }),
   ).toBeVisible()
   fail = false
-  await page.getByRole('button', { name: message('marketing_error_retry') }).click()
+  await page.getByRole('button', { name: message('common_error_retry') }).click()
   await expect(kpi(page, 'admin_dashboard_registrations')).toBeVisible()
   await expect(page).toHaveURL(/\/admin\/?$/)
 })

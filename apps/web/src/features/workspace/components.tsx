@@ -26,18 +26,9 @@ import { m } from '../../paraglide/messages.js'
 import { useAppShellBarAvailable } from '../app-shell/bar.tsx'
 import { FormAlert } from '../auth/auth-layout.tsx'
 import { actionResult, activateWorkspace, workspaceAction } from './client.ts'
-import { workspaceDisplayName, workspaceRoleLabel } from './display.ts'
+import { workspaceDisplayName } from './display.ts'
+import { invitationStatusLabel, workspaceRoleLabel } from './labels.ts'
 import type { getWorkspacePage } from './workspace.functions.ts'
-
-const invitationStatusLabels: Record<string, () => string> = {
-  pending: () => m.workspace_invitation_pending(),
-  accepted: () => m.workspace_invitation_accepted(),
-  rejected: () => m.workspace_invitation_rejected(),
-  canceled: () => m.workspace_invitation_canceled(),
-}
-function invitationStatusLabel(status: string) {
-  return invitationStatusLabels[status]?.() ?? status
-}
 
 export type WorkspacePage = Awaited<ReturnType<typeof getWorkspacePage>>
 export function HydratedControls({ children }: { children: ReactNode }) {
@@ -57,7 +48,7 @@ export function WorkspaceSwitcher({ page }: { page: WorkspacePage }) {
   const spaces = page.spaces.map((space) => ({
     ...space,
     label: space.isPersonal
-      ? `${workspaceDisplayName(space)} · ${m.app_personal_workspace()}`
+      ? m.workspace_switch_personal({ name: workspaceDisplayName(space) })
       : space.name,
   }))
   const currentSpace = spaces.find((space) => space.id === page.workspace.id)
@@ -139,22 +130,25 @@ export function CreateTeam() {
   return (
     <>
       <Button variant="outline" onClick={() => setOpen(!open)}>
-        {m.workspace_create_team_workspace()}
+        {m.workspace_create_team()}
       </Button>
       {open ? (
         <form.AppForm>
-          <form.Form aria-label={m.workspace_create_team_workspace()}>
+          <form.Form aria-label={m.workspace_create_team()}>
             <FormAlert message={error} />
             <form.AppField name="name">
-              {(field) => <field.TextField label={m.workspace_team_name()} />}
+              {(field) => <field.TextField label={m.workspace_create_name()} />}
             </form.AppField>
             <form.AppField name="slug">
               {(field) => (
-                <field.TextField label={m.workspace_url()} description={m.workspace_url_hint()} />
+                <field.TextField
+                  label={m.workspace_create_url()}
+                  description={m.workspace_create_url_hint()}
+                />
               )}
             </form.AppField>
-            <form.SubmitButton pendingLabel={m.workspace_creating()}>
-              {m.workspace_create_team()}
+            <form.SubmitButton pendingLabel={m.workspace_create_pending()}>
+              {m.workspace_create_submit()}
             </form.SubmitButton>
           </form.Form>
         </form.AppForm>
@@ -163,12 +157,9 @@ export function CreateTeam() {
   )
 }
 
-function memberRoleOptions() {
-  return [
-    { value: 'member', label: m.workspace_option_member() },
-    { value: 'admin', label: m.workspace_option_admin() },
-  ]
-}
+// 角色名在渲染时取文案，避免模块加载时固定成默认语言
+const memberRoles = () =>
+  ['member', 'admin'].map((value) => ({ value, label: workspaceRoleLabel(value) }))
 
 type ConfirmationTarget = {
   action: 'remove' | 'transfer'
@@ -183,14 +174,14 @@ export function WorkspaceSettings({ page }: { page: WorkspacePage }) {
   const [role, setRole] = useState('member')
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [confirmTarget, setConfirmTarget] = useState<ConfirmationTarget | null>(null)
-  const memberRoles = memberRoleOptions()
-  const invitationRole = memberRoles.find((option) => option.value === role)
+  const roleOptions = memberRoles()
+  const invitationRole = roleOptions.find((option) => option.value === role)
   const confirmCopy =
     confirmTarget?.action === 'transfer'
       ? {
           title: m.workspace_transfer_confirm_title(),
           description: m.workspace_transfer_confirm_description({ name: confirmTarget.item.name }),
-          action: m.workspace_transfer_ownership(),
+          action: m.workspace_transfer_action(),
           variant: 'default' as const,
         }
       : {
@@ -198,7 +189,7 @@ export function WorkspaceSettings({ page }: { page: WorkspacePage }) {
           description: m.workspace_remove_confirm_description({
             name: confirmTarget?.item.name ?? '',
           }),
-          action: m.workspace_remove(),
+          action: m.workspace_remove_action(),
           variant: 'destructive' as const,
         }
   const seatsFull = page.maxSeats !== null && page.memberCount >= page.maxSeats
@@ -222,7 +213,7 @@ export function WorkspaceSettings({ page }: { page: WorkspacePage }) {
   }
   return (
     <Card>
-      {/* 工作台顶部条已显示「空间设置」标题（h1），不再重复 */}
+      {/* 工作台顶部条已显示「账户设置」标题（h1），不再重复 */}
       {inShell ? null : (
         <CardHeader>
           <CardTitle>{m.app_workspace_settings()}</CardTitle>
@@ -231,8 +222,8 @@ export function WorkspaceSettings({ page }: { page: WorkspacePage }) {
       <CardContent className="grid gap-6">
         <p>
           {m.workspace_seats({
-            count: page.memberCount,
-            limit: page.maxSeats ?? m.workspace_unlimited(),
+            used: page.memberCount,
+            limit: page.maxSeats ?? m.workspace_seats_unlimited(),
           })}
         </p>
         {seatsFull ? (
@@ -248,7 +239,7 @@ export function WorkspaceSettings({ page }: { page: WorkspacePage }) {
           <fieldset disabled={pending} className="grid gap-6">
             {page.canManage ? (
               <form
-                aria-label={m.workspace_invite_member()}
+                aria-label={m.workspace_invite_form()}
                 onSubmit={(event) => {
                   event.preventDefault()
                   void run('invite-member', { email, role })
@@ -263,7 +254,7 @@ export function WorkspaceSettings({ page }: { page: WorkspacePage }) {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                 />
-                <Label htmlFor="invite-role">{m.workspace_invitation_role()}</Label>
+                <Label htmlFor="invite-role">{m.workspace_invite_role()}</Label>
                 <Select
                   value={invitationRole?.value ?? ''}
                   disabled={pending}
@@ -272,11 +263,11 @@ export function WorkspaceSettings({ page }: { page: WorkspacePage }) {
                   <SelectTrigger
                     id="invite-role"
                     className="w-full"
-                    placeholder={m.workspace_invitation_role()}
+                    placeholder={m.workspace_invite_role()}
                     valueLabel={invitationRole?.label}
                   />
                   <SelectContent>
-                    {memberRoles.map((option, index) => (
+                    {roleOptions.map((option, index) => (
                       <SelectItem key={option.value} index={index} value={option.value}>
                         {option.label}
                       </SelectItem>
@@ -284,14 +275,14 @@ export function WorkspaceSettings({ page }: { page: WorkspacePage }) {
                   </SelectContent>
                 </Select>
                 <Button type="submit" disabled={seatsFull}>
-                  {m.workspace_send_invitation()}
+                  {m.workspace_invite_submit()}
                 </Button>
               </form>
             ) : null}
             <h2 className="font-semibold">{m.workspace_members()}</h2>
             <ul className="grid gap-4">
               {page.members.map((member) => {
-                const selectedRole = memberRoles.find((option) => option.value === member.role)
+                const selectedRole = roleOptions.find((option) => option.value === member.role)
                 return (
                   <li key={member.id} className="flex flex-wrap items-center gap-3">
                     <span>
@@ -316,7 +307,7 @@ export function WorkspaceSettings({ page }: { page: WorkspacePage }) {
                             valueLabel={selectedRole?.label}
                           />
                           <SelectContent>
-                            {memberRoles.map((option, index) => (
+                            {roleOptions.map((option, index) => (
                               <SelectItem key={option.value} index={index} value={option.value}>
                                 {option.label}
                               </SelectItem>
@@ -330,7 +321,7 @@ export function WorkspaceSettings({ page }: { page: WorkspacePage }) {
                             setConfirmOpen(true)
                           }}
                         >
-                          {m.workspace_remove()}
+                          {m.workspace_remove_action()}
                         </Button>
                         {page.role === 'owner' ? (
                           <Button
@@ -340,7 +331,7 @@ export function WorkspaceSettings({ page }: { page: WorkspacePage }) {
                               setConfirmOpen(true)
                             }}
                           >
-                            {m.workspace_transfer_ownership()}
+                            {m.workspace_transfer_action()}
                           </Button>
                         ) : null}
                       </>
@@ -355,7 +346,7 @@ export function WorkspaceSettings({ page }: { page: WorkspacePage }) {
                 <ul className="grid gap-3">
                   {page.invitations.map((i) => (
                     <li key={i.id}>
-                      {i.email} · {workspaceRoleLabel(i.role ?? '')} ·{' '}
+                      {i.email} · {i.role ? `${workspaceRoleLabel(i.role)} · ` : null}
                       {invitationStatusLabel(i.status)} ·{' '}
                       {m.workspace_invitation_expires({
                         date: new Date(i.expiresAt).toISOString().slice(0, 10),
@@ -365,7 +356,7 @@ export function WorkspaceSettings({ page }: { page: WorkspacePage }) {
                           variant="outline"
                           onClick={() => void run('cancel-invitation', { invitationId: i.id })}
                         >
-                          {m.workspace_revoke_invitation()}
+                          {m.workspace_invitation_revoke()}
                         </Button>
                       ) : null}
                     </li>

@@ -1,0 +1,45 @@
+{
+  "description": "用户能看到的文字里允许保留「空间」「工作空间」「workspace」的地方（scripts/check-account-wording.mjs）。只登记词义不同或只给管理员看的文字，每条写明文件、原文与原因；指「账户」的文字一律改掉。衍生项目自己的例外也写在这里。",
+  "entries": [
+    {
+      "file": "packages/auth/src/workspace-lifecycle.ts",
+      "text": "Deleted workspace not found",
+      "reason": "恢复已删除数据的后台接口，只有管理员会看到"
+    },
+    {
+      "file": "packages/auth/src/workspace-lifecycle.ts",
+      "text": "Workspace retention period has ended",
+      "reason": "恢复已删除数据的后台接口，只有管理员会看到"
+    },
+    {
+      "file": "packages/auth/src/workspace-lifecycle.ts",
+      "text": "Original owner workspace limit reached",
+      "reason": "恢复已删除数据的后台接口，只有管理员会看到"
+    },
+    {
+      "file": "plugins/agents/src/agents.project.ts",
+      "text": "Answers questions, checks the current time, lists recent workspace files, and can generate images or videos after your approval.",
+      "reason": "项目自有文件：模板交付后不再修改（scripts/template-release.mjs 的 projectOwnedFiles），衍生项目按升级说明自己改成 account"
+    },
+    {
+      "file": "plugins/agents/src/agents.project.ts",
+      "text": "You are a workspace assistant. Reply in the user’s language. Use the available tools to verify the current time or list recent workspace files when asked. When the user asks for an image or a video and a generation tool is available, call it; the user approves each generation before it runs.",
+      "reason": "项目自有文件：模板交付后不再修改（scripts/template-release.mjs 的 projectOwnedFiles），衍生项目按升级说明自己改成 account"
+    },
+    {
+      "file": "apps/web/messages/zh-Hans/numerology.json",
+      "text": "生命灵数1与主动性有关：将想法化为第一步行动并为之负责，同时为他人的意见留出空间。",
+      "reason": "数字含义的解读：「为他人的意见留出空间」是余地的意思"
+    },
+    {
+      "file": "apps/web/messages/zh-Hant/numerology.json",
+      "text": "生命靈數1與主動性有關：將想法化為第一步行動並為之負責，同時為他人的意見留出空間。",
+      "reason": "數字含義的解讀：「為他人的意見留出空間」是餘地的意思"
+    },
+    {
+      "file": "apps/web/src/features/daily/rules/en.ts",
+      "text": "Tidy a system you rely on: a schedule, a list, a workspace.",
+      "reason": "每日指引的行动建议：workspace 指工作的地方"
+    }
+  ]
+}

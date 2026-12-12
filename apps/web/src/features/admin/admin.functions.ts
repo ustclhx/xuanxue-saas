@@ -5,6 +5,7 @@ import { getWebRuntime } from '../../server/runtime.ts'
 import { resolveAdminLocale } from './admin-locale.ts'
 import { isAdminNotFound, requireAdmin } from './guard.ts'
 import { adminRequestNow } from './request-time.server.ts'
+import { adminSignInHref } from './sign-in-href.server.ts'
 
 /**
  * `/admin` 下所有 server function 都必须挂这个中间件（路由的 `beforeLoad` 只管页面，
@@ -47,6 +48,8 @@ export const getAdminViewer = createServerFn({ method: 'GET' })
       email: context.admin.email,
       // 项目扩展：按 Host 解析的当前站点（split-site-accounts 决策 7）
       site: context.site,
+      /** 退出后去的登录页（访客的前台语言，不是后台界面语言） */
+      signInHref: adminSignInHref(getRequest(), context.admin.locale),
       locale,
       // 后台时间「今年不带年份」的参照时刻：与本次请求的服务端渲染同一份（请求存储里只取一次），
       // 浏览器端水合与之后的渲染都用它

@@ -122,6 +122,8 @@ async function invite(address: string) {
   ])
   const message = messages.at(-1)
   if (message?.template !== 'waitlist-invitation') throw new Error('Missing invite email')
+  // 邀请链接带邮件的语言，打开后进同语言的注册页
+  expect(new URL(message.props.url).searchParams.get('lang')).toBe(message.locale)
   return new URL(message.props.url).searchParams.get('token') ?? ''
 }
 

@@ -1,3 +1,5 @@
+export { ACCOUNT_SWITCHED, ACCOUNT_USER_HEADER } from './account-user.ts'
+export { assertAccountUser } from './account-user-guard.ts'
 export {
   type AdminStepUpDeps,
   type AdminStepUpService,
@@ -66,6 +68,7 @@ export {
   TURNSTILE_TOKEN_HEADER,
   type TurnstileResult,
   type TurnstileSource,
+  TWO_FACTOR_SIGN_IN_PATHS,
   turnstileFailed,
 } from './protection.ts'
 export { authCacheKey, CROSS_SITE_SESSION_EVENT, SESSION_COOKIE_CACHE_MAX_AGE } from './session.ts'

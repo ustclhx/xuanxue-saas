@@ -27,5 +27,10 @@
   "auth_error_state_mismatch": "로그인에 실패했습니다. 다시 시도해 주세요.",
   "auth_error_unable_to_get_user_info": "외부 서비스에서 계정 정보를 가져오지 못했습니다.",
   "auth_error_unknown": "문제가 발생했습니다. 다시 시도해 주세요.",
-  "auth_error_turnstile_unavailable": "보안 확인을 일시적으로 사용할 수 없습니다. 잠시 후 다시 시도해 주세요."
+  "auth_error_turnstile_unavailable": "보안 확인을 일시적으로 사용할 수 없습니다. 잠시 후 다시 시도해 주세요.",
+  "auth_error_two_factor_invalid_code": "코드가 올바르지 않습니다. 인증 앱에 지금 표시된 코드를 입력해 주세요.",
+  "auth_error_two_factor_invalid_backup_code": "백업 코드가 올바르지 않거나 이미 사용되었습니다. 다시 입력하거나 다른 코드를 사용해 주세요.",
+  "auth_error_two_factor_expired": "이번 인증은 더 이상 유효하지 않습니다. 비밀번호를 다시 입력해 주세요.",
+  "auth_error_two_factor_too_many_attempts": "잘못된 코드를 너무 많이 입력했습니다. 비밀번호를 다시 입력해 주세요.",
+  "auth_error_two_factor_locked": "잘못된 코드를 너무 많이 입력해 인증이 일시적으로 잠겼습니다. 15분 후에 다시 시도해 주세요. 본인이 시도한 것이 아니라면 지금 바로 비밀번호를 재설정해 주세요."
 }

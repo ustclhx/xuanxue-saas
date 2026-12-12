@@ -15,7 +15,12 @@ import {
   providerName,
   purchaseStatusLabel,
 } from './labels.ts'
-import { ADMIN_EXPORT_LIMIT, ADMIN_SORTS, EXPORT_TRUNCATED_HEADER } from './list.ts'
+import {
+  ADMIN_EXPORT_LIMIT,
+  ADMIN_SORTS,
+  EXPORT_TRUNCATED_HEADER,
+  TEST_ACCOUNT_FILTERS,
+} from './list.ts'
 import { ADMIN_ALL_SITES } from './site.ts'
 import { formatExportDateTime } from './time.ts'
 import { listAdminUsers } from './users.ts'
@@ -33,6 +38,7 @@ const filters = z.object({
   status: z.string().trim().max(40).optional().catch(undefined),
   // 项目（xuanxue）：与列表页一致，默认只导出当前站点，site=all 导出两站（split-site-accounts 决策 7）
   site: z.literal(ADMIN_ALL_SITES).optional().catch(undefined),
+  test: z.enum(TEST_ACCOUNT_FILTERS).optional().catch(undefined),
 })
 type Filters = z.infer<typeof filters>
 
@@ -148,6 +154,7 @@ const tables = {
         limit: ADMIN_EXPORT_LIMIT,
         q: filter.q,
         sort: filter.sort,
+        test: filter.test,
         site: filter.site,
       },
       site,

@@ -1,11 +1,13 @@
 import { Badge, Button } from '@xuanxue/ui'
 import { type ReactNode, useState } from 'react'
 import { m } from '../../paraglide/messages.js'
-import { authClient, signInErrorCallbackURL } from './auth-client.ts'
+import { getLocale } from '../../paraglide/runtime.js'
+import { rememberLocale } from '../i18n/preference.ts'
+import { authClient } from './auth-client.ts'
 import { FormAlert } from './auth-layout.tsx'
 import { authErrorMessage } from './errors.ts'
 import type { AuthUiOptions } from './options.ts'
-import { signInCallbackURL } from './sign-in-destination.ts'
+import { signInCallbackURL, signInErrorCallbackURL } from './sign-in-destination.ts'
 
 /** 登录页「上次使用」标记（Better Auth lastLoginMethod Cookie，按 Host 下发，两站各记各的） */
 export function LastUsedBadge() {
@@ -31,6 +33,8 @@ export function OAuthButton({
   const onClick = async () => {
     setPending(true)
     setError(null)
+    // 从第三方回来是整页跳转、没有本站来源页：先记下当前页面的语言，应用区与授权失败时的登录页沿用
+    rememberLocale(getLocale())
     // OAuth callbacks use the same validated destination as password and OTP sign-in.
     const { data, error } = await authClient().signIn.social({
       provider,

@@ -71,6 +71,7 @@ export function ProfileBar({
     // 只接收刚刚发生的填入，避免旧提示出现在之后打开的页面
     return entry && Date.now() - entry.at < CARRY_MS ? entry.notice : null
   })
+  // 个人空间的 id 就是用户 id（packages/auth 的 personal-workspace.ts），作为页面加载时的账号交给服务端核对
   const space = viewer?.signedIn ? viewer.spaces.find((item) => item.isPersonal) : undefined
   if (!space) return null
   const canSave = target.kind === 'birth' || target.date
@@ -117,6 +118,7 @@ export function ProfileBar({
         <Suspense fallback={loading}>
           <PickerPanel
             slug={space.slug}
+            accountUserId={space.id}
             target={target}
             form={() => ref.current?.closest('form') ?? null}
             onBeforeFill={(next) => carried.set(carryKey(target), { notice: next, at: Date.now() })}
@@ -141,6 +143,7 @@ export function ProfileBar({
         <Suspense fallback={null}>
           <SaveDialog
             slug={space.slug}
+            accountUserId={space.id}
             target={target}
             form={saveForm}
             onDone={(next) => {

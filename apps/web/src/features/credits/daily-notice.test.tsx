@@ -156,7 +156,13 @@ describe('daily credit presentation', () => {
   it('shows why a new account got no signup credits instead of a claim button', () => {
     const render = (reason: 'already_claimed' | 'blacklisted' | null) =>
       renderToStaticMarkup(
-        <SignupBonusSection email="a@example.com" verified credits={15} reason={reason} />,
+        <SignupBonusSection
+          userId="user-a"
+          email="a@example.com"
+          verified
+          credits={15}
+          reason={reason}
+        />,
       ).replaceAll('&#x27;', "'")
     const used = render('already_claimed')
     expect(used).toContain(m.billing_signup_already_claimed())
@@ -171,7 +177,7 @@ describe('daily credit presentation', () => {
 
   it('shows received instead of a claim button once this account got its signup credits', () => {
     const html = renderToStaticMarkup(
-      <SignupBonusSection email="a@example.com" verified credits={15} granted />,
+      <SignupBonusSection userId="user-a" email="a@example.com" verified credits={15} granted />,
     )
     expect(html).toContain(m.billing_signup_received())
     expect(html).not.toContain('<button')
@@ -192,7 +198,7 @@ describe('daily credit presentation', () => {
     const html = renderToStaticMarkup(
       <>
         <EmailVerificationSection user={user} callbackError={undefined} />
-        <SignupBonusSection email={user.email} verified={false} credits={0} />
+        <SignupBonusSection userId="u" email={user.email} verified={false} credits={0} />
       </>,
     )
     expect(html).toContain(`>${m.account_verification_send()}</button>`)

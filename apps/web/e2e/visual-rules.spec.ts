@@ -163,7 +163,11 @@ const foldActions = (page: Page) =>
       }))
   })
 
-/** 首屏内的文字元素数（标题、段落、列表项、按钮与链接；不含包着这些元素的容器） */
+/**
+ * 首屏内的文字元素数（标题、段落、列表项、按钮与链接；不含包着这些元素的容器）。
+ * 只排除专门标了 `data-fold-graphic` 的装饰图形栏（年度色带右栏的大字与十二个月格，设计师 2026-12-10 定为图形）；
+ * 不按读屏隐藏一概排除，免得把文字标成隐藏就绕过上限。该栏以后放了要人读的句子或能点的东西，要去掉标记重新计入。
+ */
 const foldTextElements = (page: Page) =>
   page.evaluate(() => {
     const CARD = 'a:has(h2, h3), li:has(:is(h2, h3) > a)'
@@ -173,6 +177,7 @@ const foldTextElements = (page: Page) =>
         const rect = element.getBoundingClientRect()
         return (
           rect.width > 0 &&
+          !element.closest('[data-fold-graphic]') &&
           rect.top < fold &&
           rect.bottom > 0 &&
           (element.textContent ?? '').trim().length > 2 &&
@@ -307,6 +312,14 @@ for (const target of PAGES) {
           expect(actions.length, label).toBeLessThanOrEqual(3)
           expect(actions.filter((action) => action.filled).length, label).toBe(1)
           expect(await foldTextElements(page)).toBeLessThanOrEqual(12)
+          // 不计入的图形栏只能是装饰：对读屏隐藏，里面没有可点、可填的东西
+          const graphics = await page.locator('main [data-fold-graphic]').evaluateAll((nodes) =>
+            nodes.map((node) => ({
+              hidden: node.getAttribute('aria-hidden') === 'true',
+              interactive: node.querySelectorAll('a, button, input, select, textarea').length,
+            })),
+          )
+          for (const graphic of graphics) expect(graphic).toEqual({ hidden: true, interactive: 0 })
         }
       })
 

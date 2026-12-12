@@ -137,7 +137,8 @@ const CJK = /[㐀-鿿]/
 /** 候选文字是否写死了某条文案：完全相同，或（≥ PREFIX_MIN 字符）是文案开头 */
 export function matchMessage(candidate, messages) {
   const text = candidate.text
-  if (!/[\p{L}]/u.test(text)) return undefined
+  // 去掉 {name} 这类占位符再看有没有文字：测试里替换占位符（.replace('{name}', …)）不是写死文案
+  if (!/[\p{L}]/u.test(text.replace(/\{[^{}]*\}/g, ''))) return undefined
   // 单字只认中文整条文案（如「张」）；英文单字母不算
   if (text.trim().length < 2 && !(candidate.exact && CJK.test(text))) return undefined
   // 全小写、无空格的英文像标识符或数据取值（如 'image'、'unavailable'），不当界面文字

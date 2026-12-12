@@ -21,6 +21,7 @@ import { templateConfig } from '../../server/template-config.ts'
 import { resolveDefaultWorkspace } from '../../server/workspace-context.ts'
 import { isPlatformAdmin } from '../admin/guard.ts'
 import { startWorkspaceChat, type WorkspaceChatDeps } from '../ai/chat.ts'
+import { withEntryLocale } from '../i18n/entry-locale.ts'
 import { siteOrigin } from '../site/site.ts'
 import {
   ANNUAL_MONTHS_SECTION_INDEX,
@@ -268,7 +269,8 @@ async function startReading(request: Request, deps: ReadingDeps): Promise<Respon
           email: {
             to: user.email,
             site: user.site,
-            url: `${origin}/app/${workspace.slug}/readings/${created.id}`,
+            // 换浏览器打开时应用区没有别的语言线索：链接带报告语言（邮件正文同为报告语言）
+            url: `${origin}${withEntryLocale(`/app/${workspace.slug}/readings/${created.id}`, body.locale)}`,
           },
           emailQueue: deps.emailQueue,
         }),

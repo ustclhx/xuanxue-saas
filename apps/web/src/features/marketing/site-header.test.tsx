@@ -22,6 +22,7 @@ vi.mock('../../paraglide/runtime.js', async (original) => {
 vi.mock('@tanstack/react-router', async () => {
   const { localizeHref } = await import('../../paraglide/runtime.js')
   return {
+    useHydrated: () => true,
     Link: ({ to, children, className }: { to: string; children: ReactNode; className: string }) => (
       <a href={localizeHref(to, { locale: state.locale as never })} className={className}>
         {children}

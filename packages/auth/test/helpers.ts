@@ -70,8 +70,9 @@ export function silenceExpectedErrors(...patterns: RegExp[]) {
 }
 
 /** 每个测试文件一个邮箱域名，结束时按域名清理 */
-export function testUsers(prefix: string) {
-  const domain = `${newId()}.${prefix}.auth-test.example`
+/** 测试账号的邮箱域名：默认为保留的 .example（注册时自动标为测试账号）；要真实域名的用例传 tld */
+export function testUsers(prefix: string, tld = 'example') {
+  const domain = `${newId()}.${prefix}.auth-test.${tld}`
   const createdOrgs: string[] = []
   return {
     email: (name: string) => `${name}-${newId()}@${domain}`,
@@ -135,6 +136,7 @@ export interface SetupOptions {
   readonly db?: Database
   readonly maxSeats?: number
   readonly hosts?: readonly string[]
+  readonly errorUrl?: string
   /** 认证实例的站点；APP_URL 是未登记的 localhost，与生产入口一样按西方站处理（决策 1） */
   readonly site?: SiteId
   /** siteverify 超时（默认 8 s）；超时用例取很小的值 */
@@ -176,6 +178,7 @@ export function setup(options: SetupOptions = {}) {
       rateLimiter,
       clientIp,
       hosts: options.hosts,
+      errorUrl: options.errorUrl,
       site: options.site ?? 'west',
       config: defineTemplateConfig({ app, ...options.config }),
       resolveMaxSeats: async () => options.maxSeats ?? null,

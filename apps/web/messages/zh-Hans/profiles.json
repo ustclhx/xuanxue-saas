@@ -28,7 +28,7 @@
   "profiles_delete_title": "删除「{name}」？",
   "profiles_delete_body": "档案会立即永久删除，无法恢复；已生成的报告不受影响。",
   "profiles_cancel": "取消",
-  "profiles_footnote": "删除档案不影响已生成的报告；删除账户时档案一并删除。出生资料不会写入分享链接、统计或 AI 对话。",
+  "profiles_footnote": "删除档案不影响已生成的报告；删除登录账号时档案一并删除。出生资料不会写入分享链接、统计或 AI 对话。",
   "profiles_empty_title": "还没有出生档案",
   "profiles_empty_body": "存好自己和家人的生辰，排盘时一键带入。",
   "profiles_empty_cta": "新增第一份档案",

@@ -27,8 +27,8 @@ export function rememberLocale(locale: Locale): void {
 }
 
 /**
- * Accept-Language 按权重匹配配置语言；q=0 的语言不参与。项目保留（模板 0.5.10 已删除）：
- * 东方站根路径跳转（east-home.ts）与认证页语言（auth-locale.ts）在服务端使用。
+ * Accept-Language 按权重匹配配置语言；q=0 的语言不参与。项目保留（模板 0.5.10 已删除）。
+ * 页面语言只由地址决定，服务端不再按它选语言；目前只有中文地区归类等测试引用。
  */
 export function preferredLocale(header: string | null): Locale {
   const preferences = (header ?? '')

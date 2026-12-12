@@ -42,7 +42,7 @@
   "ai_chat_messages_label": "Messages",
   "ai_chat_go_to_billing": "Go to billing",
   "ai_chat_stop_error": "Could not stop the reply on the server. It may continue in the background.",
-  "ai_chat_readonly": "This workspace is read-only.",
+  "ai_chat_readonly": "This account is read-only.",
   "ai_chat_send_message_label": "Send a message",
   "ai_chat_thinking": "Thinking",
   "ai_chat_message_label": "Message",

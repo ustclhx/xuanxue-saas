@@ -1,8 +1,8 @@
-import { createFileRoute, Link } from '@tanstack/react-router'
+import { createFileRoute, Link, useHydrated } from '@tanstack/react-router'
 import { Button, useAppForm } from '@xuanxue/ui'
 import { useState } from 'react'
 import { z } from 'zod'
-import { authClient, signInErrorCallbackURL } from '../../features/auth/auth-client.ts'
+import { authClient } from '../../features/auth/auth-client.ts'
 import {
   AuthDivider,
   AuthLayout,
@@ -10,17 +10,23 @@ import {
   FormAlert,
   StatusAlert,
 } from '../../features/auth/auth-layout.tsx'
-import { authErrorMessage } from '../../features/auth/errors.ts'
+import { AUTH_ERROR_MESSAGES, authErrorMessage } from '../../features/auth/errors.ts'
 import { LastUsedBadge, OAuthButton } from '../../features/auth/oauth-button.tsx'
 import { getAuthUiOptions } from '../../features/auth/options.functions.ts'
 import type { AuthUiOptions, LastLoginMethod } from '../../features/auth/options.ts'
-import { goAfterSignIn, signInCallbackURL } from '../../features/auth/sign-in-destination.ts'
+import {
+  emailCallbackURL,
+  signInErrorCallbackURL,
+} from '../../features/auth/sign-in-destination.ts'
+import { finishSignIn } from '../../features/auth/sign-in-outcome.ts'
 import { SignInFailure } from '../../features/auth/site-accounts.tsx'
 import { useTurnstile } from '../../features/auth/turnstile.tsx'
+import { TwoFactorSignIn } from '../../features/auth/two-factor-sign-in.tsx'
 import { useAuthRequest } from '../../features/auth/use-auth-request.ts'
 import { UnlockSignInPage } from '../../features/readings/unlock-sign-in.tsx'
 import { compactSearch, optionalString } from '../../features/routing/search.ts'
 import { authPageHead } from '../../features/seo/metadata.ts'
+import { rootSite } from '../../features/seo/site-title.ts'
 import { m } from '../../paraglide/messages.js'
 import { getLocale } from '../../paraglide/runtime.js'
 
@@ -130,7 +136,7 @@ export const Route = createFileRoute('/(auth)/login')({
     return { ...options, unlock }
   },
   // head 随路由树进入所有页面的首屏脚本：只取标题这一条文案，整份文案对象留在页面组件分包
-  head: () => authPageHead('/login', getLocale(), m.auth_sign_in()),
+  head: ({ matches }) => authPageHead('/login', getLocale(), m.auth_sign_in(), rootSite(matches)),
   component: LoginPage,
 })
 
@@ -145,6 +151,8 @@ function enabledModes(options: AuthUiOptions): Mode[] {
 function LoginPage() {
   const options = Route.useLoaderData()
   const { error: callbackError, redirect } = Route.useSearch()
+  // 登录页与注册页互转时带着地址里的片段（登录后回到报告原来那一节）；服务端看不到片段，水合后再加
+  const keepHash = useHydrated()
   const modes = enabledModes(options)
   // 上次用邮箱类方式登录时默认展开该方式；OAuth 在按钮上标出
   const lastMode = options.lastMethod ? LAST_METHOD_MODE[options.lastMethod] : undefined
@@ -153,8 +161,26 @@ function LoginPage() {
   )
   const otherModes = modes.filter((m) => m !== mode)
   const hasAny = modes.length > 0 || options.oauth.length > 0
-  // 从解锁进入：先显示针对这份详批的注册界面，「已有账号？登录」后回到下面的原登录界面
+  // 密码通过、账号开了两步验证时在原位显示第二步；第二步作废后带着邮箱与原因回到密码步骤
+  const [secondStepFor, setSecondStepFor] = useState<string | null>(null)
   const [signIn, setSignIn] = useState(false)
+  const [passwordStart, setPasswordStart] = useState<PasswordStart>({ email: '', error: null })
+
+  if (secondStepFor !== null)
+    return (
+      <AuthLayout title={m.auth_two_factor_title()}>
+        <TwoFactorSignIn
+          siteKey={options.turnstileSiteKey}
+          onBack={(error) => {
+            setPasswordStart({ email: secondStepFor, error })
+            setMode('password')
+            setSecondStepFor(null)
+          }}
+        />
+      </AuthLayout>
+    )
+
+  // 从解锁进入：先显示针对这份详批的注册界面，「已有账号？登录」后回到下面的原登录界面
   if (options.unlock && options.emailOtp && !signIn)
     return (
       <UnlockSignInPage
@@ -164,6 +190,7 @@ function LoginPage() {
         emailForm={
           <OtpSignIn
             siteKey={options.turnstileSiteKey}
+            onTwoFactor={setSecondStepFor}
             submitLabel={m.readings_unlock_continue()}
           />
         }
@@ -179,7 +206,12 @@ function LoginPage() {
           <p>
             {COPY.noAccount}{' '}
             {/* 项目改动：保留回跳地址，从解锁来的访客注册后回到原结果页（openspec unlock-login-funnel） */}
-            <Link to="/register" search={{ redirect } as never} className={authLinkClassName}>
+            <Link
+              to="/register"
+              search={{ redirect } as never}
+              hash={keepHash || ''}
+              className={authLinkClassName}
+            >
               {COPY.register}
             </Link>
           </p>
@@ -210,8 +242,16 @@ function LoginPage() {
           <LastUsedBadge />
         </div>
       ) : null}
-      {mode === 'password' ? <PasswordSignIn siteKey={options.turnstileSiteKey} /> : null}
-      {mode === 'otp' ? <OtpSignIn siteKey={options.turnstileSiteKey} /> : null}
+      {mode === 'password' ? (
+        <PasswordSignIn
+          siteKey={options.turnstileSiteKey}
+          start={passwordStart}
+          onTwoFactor={setSecondStepFor}
+        />
+      ) : null}
+      {mode === 'otp' ? (
+        <OtpSignIn siteKey={options.turnstileSiteKey} onTwoFactor={setSecondStepFor} />
+      ) : null}
       {mode === 'magicLink' ? <MagicLinkSignIn siteKey={options.turnstileSiteKey} /> : null}
 
       {otherModes.length > 0 ? (
@@ -232,11 +272,25 @@ function LoginPage() {
 
 const emailSchema = () => z.email(COPY.invalidEmail)
 
-function PasswordSignIn({ siteKey }: { siteKey: string | null }) {
+/** 从第二步返回密码步骤时带回的邮箱与原因；首次打开时为空 */
+interface PasswordStart {
+  readonly email: string
+  readonly error: string | null
+}
+
+function PasswordSignIn({
+  siteKey,
+  start,
+  onTwoFactor,
+}: {
+  siteKey: string | null
+  start: PasswordStart
+  onTwoFactor: (email: string) => void
+}) {
   const turnstile = useTurnstile(siteKey, 'sign-in')
-  const { error, failure, run } = useAuthRequest(turnstile)
+  const { error, failure, setError, run } = useAuthRequest(turnstile, start.error)
   const form = useAppForm({
-    defaultValues: { email: '', password: '' },
+    defaultValues: { email: start.email, password: '' },
     validators: {
       onSubmit: z.object({
         email: emailSchema(),
@@ -248,11 +302,16 @@ function PasswordSignIn({ siteKey }: { siteKey: string | null }) {
         authClient().signIn.email({
           ...value,
           // Verification links and successful sign-in resume the same local destination.
-          callbackURL: signInCallbackURL(),
+          callbackURL: emailCallbackURL(),
           fetchOptions: { headers },
         }),
       )
-      if (data) goAfterSignIn()
+      if (data)
+        finishSignIn(data, (pending) =>
+          pending === 'two-factor'
+            ? onTwoFactor(value.email)
+            : setError(AUTH_ERROR_MESSAGES.UNKNOWN),
+        )
     },
   })
   return (
@@ -292,7 +351,15 @@ function PasswordSignIn({ siteKey }: { siteKey: string | null }) {
 }
 
 /** `submitLabel`：项目改动，从解锁进入时验证码提交写「继续」（新注册的人也走这一步，openspec unlock-login-funnel） */
-function OtpSignIn({ siteKey, submitLabel }: { siteKey: string | null; submitLabel?: string }) {
+function OtpSignIn({
+  siteKey,
+  submitLabel,
+  onTwoFactor,
+}: {
+  siteKey: string | null
+  submitLabel?: string
+  onTwoFactor: (email: string) => void
+}) {
   const [email, setEmail] = useState<string | null>(null)
   return email === null ? (
     <OtpRequest siteKey={siteKey} onSent={setEmail} />
@@ -301,6 +368,7 @@ function OtpSignIn({ siteKey, submitLabel }: { siteKey: string | null; submitLab
       siteKey={siteKey}
       email={email}
       submitLabel={submitLabel}
+      onTwoFactor={onTwoFactor}
       onBack={() => setEmail(null)}
     />
   )
@@ -349,15 +417,17 @@ function OtpVerify({
   siteKey,
   email,
   submitLabel,
+  onTwoFactor,
   onBack,
 }: {
   siteKey: string | null
   email: string
   submitLabel?: string | undefined
+  onTwoFactor: (email: string) => void
   onBack: () => void
 }) {
   const turnstile = useTurnstile(siteKey, 'sign-in-otp')
-  const { error, run } = useAuthRequest(turnstile)
+  const { error, setError, run } = useAuthRequest(turnstile)
   const form = useAppForm({
     defaultValues: { otp: '' },
     validators: { onSubmit: z.object({ otp: z.string().regex(/^\d{6}$/, COPY.invalidCode) }) },
@@ -365,7 +435,11 @@ function OtpVerify({
       const data = await run((headers) =>
         authClient().signIn.emailOtp({ email, otp: value.otp, fetchOptions: { headers } }),
       )
-      if (data) goAfterSignIn()
+      // 邮箱验证码登录目前不要求第二步（docs/04 §1「两步验证」），Better Auth 以后要求时也不会当成已登录
+      if (data)
+        finishSignIn(data, (pending) =>
+          pending === 'two-factor' ? onTwoFactor(email) : setError(AUTH_ERROR_MESSAGES.UNKNOWN),
+        )
     },
   })
   return (
@@ -406,7 +480,7 @@ function MagicLinkSignIn({ siteKey }: { siteKey: string | null }) {
       const data = await run((headers) =>
         authClient().signIn.magicLink({
           email: value.email,
-          callbackURL: signInCallbackURL(),
+          callbackURL: emailCallbackURL(),
           errorCallbackURL: signInErrorCallbackURL(),
           fetchOptions: { headers },
         }),

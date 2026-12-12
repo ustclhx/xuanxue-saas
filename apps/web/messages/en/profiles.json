@@ -28,7 +28,7 @@
   "profiles_delete_title": "Delete “{name}”?",
   "profiles_delete_body": "The profile is deleted right away and can’t be restored. Reports you already have stay as they are.",
   "profiles_cancel": "Cancel",
-  "profiles_footnote": "Deleting a profile doesn’t affect existing reports; deleting your account deletes all profiles. Birth details never go into share links, analytics or AI chats.",
+  "profiles_footnote": "Deleting a profile doesn’t affect existing reports; deleting your user account deletes all profiles. Birth details never go into share links, analytics or AI chats.",
   "profiles_empty_title": "No birth profiles yet",
   "profiles_empty_body": "Save birth details for yourself and the people you care about, then fill any calculator in one tap.",
   "profiles_empty_cta": "Add your first profile",

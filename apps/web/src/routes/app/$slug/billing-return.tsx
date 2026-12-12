@@ -7,6 +7,7 @@ import {
 import { Button } from '@xuanxue/ui'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { SpacePage } from '../../../features/app-shell/space-frame.tsx'
+import { sessionEndMessage } from '../../../features/auth/session-end.ts'
 import { confirmCustomerCheckout } from '../../../features/billing/customer.functions.ts'
 import { PaymentStatus } from '../../../features/billing/payment-status.tsx'
 import { checkoutKey, receiptQuery } from '../../../features/billing/return-status.ts'
@@ -113,6 +114,7 @@ function BillingReturn() {
   // 页面语言跟随发起购买的页面（returnTo 的语言前缀）；没有前缀时沿用应用区语言（账号 / Cookie）
   const locale = (returnTo && prefixLocale(returnTo.split('?')[0] ?? '', locales)) || getLocale()
   const [phase, setPhase] = useState<Phase>('confirming')
+  const [sessionEnd, setSessionEnd] = useState<string | null>(null)
   const started = useRef(false)
   // 不需要在本页确认的回跳（从账单页发起的 Stripe 结账、PayPal 订阅）按这一笔的编号查是否到账；
   // 从其他页面发起的已在 beforeLoad 跳回发起页，由那一页自己确认
@@ -123,6 +125,7 @@ function BillingReturn() {
   const confirm = useCallback(async () => {
     if (!canConfirm || !search.provider || !providerRef) return
     setPhase('confirming')
+    setSessionEnd(null)
     try {
       // 请求挂起期间不让脚本分块失效触发的自动刷新打断（即使已点「返回账单」离开本页）
       const provider = search.provider
@@ -143,10 +146,11 @@ function BillingReturn() {
         return
       }
       setPhase('error')
-    } catch {
+    } catch (error) {
+      setSessionEnd(sessionEndMessage(error, locale))
       setPhase('error')
     }
-  }, [canConfirm, search.provider, providerRef, slug, returnTo])
+  }, [canConfirm, search.provider, providerRef, slug, returnTo, locale])
 
   // 挂载后自动 capture（design D1：GET 不应产生扣款副作用，所以放在客户端）；
   // ref 防止 StrictMode 双调用或重渲染重复提交。重试沿用服务端同一幂等键，不会重复扣款。
@@ -164,7 +168,7 @@ function BillingReturn() {
         confirming: m.billing_return_confirming({}, { locale }),
         redirecting: m.billing_return_redirecting({}, { locale }),
         declined: m.billing_return_declined({}, { locale }),
-        error: m.billing_return_error({}, { locale }),
+        error: sessionEnd ?? m.billing_return_error({}, { locale }),
       }[phase]
   const busy = canConfirm && phase !== 'error'
 

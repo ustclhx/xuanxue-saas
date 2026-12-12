@@ -32,7 +32,7 @@ export default defineTemplateConfig({
     east: {
       hosts: ['ganjiday.com'],
       // en：东方站根路径英文页面（openspec add-locales-eu-ja 5b；无前缀，与西方站 en 各自一套页面），
-      // 追加在末尾：locales[0]（繁中）仍是认证页与 404 的导航语言；发布状态见 features/i18n/rollout.ts
+      // 追加在末尾：locales[0]（繁中）仍是语言无从判断时的回退语言与 404 的导航语言；发布状态见 features/i18n/rollout.ts
       locales: ['zh-Hant', 'zh-Hans', 'ko', 'ja', 'en'],
       defaultLocale: null,
       brand: {
@@ -69,7 +69,7 @@ export default defineTemplateConfig({
   },
   billing: {
     enabled: true, // 计费依赖积分；关闭计费时同时关闭 AI
-    // 只写入 Stripe 结账元数据。同一 Stripe 账户下各项目使用不同标识，上线后保持固定；按项目不按站点
+    // 写入 Stripe 结账元数据，并用来忽略同账户下别的项目的付款通知。同一 Stripe 账户下各项目使用不同标识，上线后保持固定；按项目不按站点
     appId: 'xuanxue',
     // 订阅付款卡账单上的站名只作单站默认；两站共用一个 Stripe 账户，积分包按站点品牌名生成后缀
     // （features/billing/checkout-presentation.ts），这里保持 null
@@ -95,8 +95,11 @@ export default defineTemplateConfig({
   // 每日登录赠送：额度、天数上限、有效期与验证邮箱要求用运行时设置默认值 10/10/7 天/要求验证
   // （enable-subscriptions-daily-credits D6）；同一邮箱的两站账户共享每日与每月额度
   credits: { enabled: true, dailyEnabled: true },
-  // 后台时间显示的时区（IANA 名称）：列表、详情与导出按它显示；每日汇总仍按 UTC 日切分。运营在北京时间
-  admin: { timeZone: 'Asia/Shanghai' },
+  // 后台时间显示的时区（IANA 名称）：列表、详情与导出按它显示；每日汇总仍按 UTC 日切分。运营在北京时间。
+  // testEmailDomains 留空：本站注册不强制验证邮箱（auth.requireEmailVerification: false），
+  // 填自家域名会让外人冒填的地址被自动标成测试账号而漏出统计；自己人账号逐个手动标。
+  // 示例邮箱（example.com 等）由模板内置规则自动标，不受此项影响。
+  admin: { timeZone: 'Asia/Shanghai', testEmailDomains: [] },
   marketing: {
     enabled: true,
     // 预渲染营销页的首屏关键路径（模板 0.5.4，docs/02-project-structure.md §3）：

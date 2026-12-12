@@ -12,7 +12,7 @@ import {
   serializer,
 } from './billing-actions-helper.ts'
 import { fillDate } from './date-field.ts'
-import { emailCode, emailLink, fixtureDb, PASSWORD, register } from './fixtures.ts'
+import { emailCode, emailLink, fixtureDb, message, PASSWORD, register } from './fixtures.ts'
 import { chooseOption } from './select.ts'
 import { signedInVisitor } from './session-fixture.ts'
 import { stubTurnstile } from './turnstile.ts'
@@ -406,7 +406,7 @@ test('新用户验证邮箱后经解锁卡登录回到结果页，首日共 20 �
     page.getByText('Verification email sent. Your credits will be added after verification.'),
   ).toBeVisible()
   await page.goto(await emailLink(email))
-  await expect(page).toHaveURL(/\/account\/?$/)
+  await expect(page).toHaveURL(/\/account\?lang=en$/)
   await page.context().clearCookies()
   await offlinePayPal(page, email, [])
   const generated: unknown[] = []
@@ -632,16 +632,21 @@ const UNLOCK_ENTRIES = [
   },
   { site: 'east', path: '/ko/만세력', login: '/ko/login', brand: '간지데이', signIn: '로그인' },
   { site: 'east', path: '/ja/四柱推命', login: '/ja/login', brand: '干支日', signIn: 'ログイン' },
-  // 东方站没有英文认证页：无前缀 /login 由服务端 302 到繁体中文（features/i18n/auth-locale.ts）；
-  // 解锁卡整页跳转，经过这次 302，仍是东方站与本站品牌
+  // 东方站英文工具页进英文登录页（无前缀 /login），品牌是东方站的 Ganjiday
   {
     site: 'east',
     path: '/bazi-calculator',
-    login: '/zh-hant/login',
-    brand: '干支日',
-    signIn: '登入',
+    login: '/login',
+    brand: 'Ganjiday',
+    signIn: message('auth_sign_in'),
   },
-  { site: 'west', path: TOOL, login: '/login', brand: 'Arcanumber', signIn: 'Sign in' },
+  {
+    site: 'west',
+    path: TOOL,
+    login: '/login',
+    brand: 'Arcanumber',
+    signIn: message('auth_sign_in'),
+  },
   {
     site: 'west',
     path: '/es/numero-de-vida',

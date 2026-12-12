@@ -8,6 +8,7 @@ import type { ReactNode } from 'react'
 import { m } from '../../paraglide/messages.js'
 import { getLocale, type Locale, localizeHref } from '../../paraglide/runtime.js'
 import { templateConfig } from '../../server/template-config.ts'
+import { isAdminUnavailable } from '../admin/unavailable.ts'
 import { contentLinks } from '../marketing/content-links.ts'
 import { ContentHead, ContentPage, inlineLinks } from '../marketing/content-page.tsx'
 import { MarketingShell } from '../marketing/marketing-shell.tsx'
@@ -71,15 +72,19 @@ export function RootNotFound() {
 /**
  * 兜底错误界面：渲染或数据读取发生未处理错误时代替框架默认错误页，沿用 404 页的版式；
  * 不显示错误详情，错误已由服务端入口记录与上报。重试会重新执行当前路由的 loader。
+ * 后台鉴权读不出数据库时（isAdminUnavailable，入口返回 503）改说「暂时不可用」，稍后重试即可（模板 ErrorPage 同一分支）。
  */
-export function RootError() {
+export function RootError({ error }: { readonly error?: unknown } = {}) {
   const router = useRouter()
   const locale = useNavLocale()
+  const unavailable = isAdminUnavailable(error)
   return (
     <StatusShell>
       <ContentPage>
-        <ContentHead title={m.common_error_title()}>
-          <p className="m-0 text-body text-ink-muted">{m.common_error_body()}</p>
+        <ContentHead title={unavailable ? m.common_unavailable_title() : m.common_error_title()}>
+          <p className="m-0 text-body text-ink-muted">
+            {unavailable ? m.common_unavailable_body() : m.common_error_body()}
+          </p>
           <p className="m-0 mt-3 flex flex-wrap gap-3">
             <HomeLink locale={locale} />
             <Button type="button" variant="outline" onClick={() => void router.invalidate()}>

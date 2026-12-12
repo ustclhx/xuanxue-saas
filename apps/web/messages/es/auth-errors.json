@@ -27,5 +27,10 @@
   "auth_error_state_mismatch": "No se pudo iniciar sesión. Inténtalo de nuevo.",
   "auth_error_unable_to_get_user_info": "No pudimos obtener los datos de tu cuenta. Inténtalo de nuevo o usa otro método para iniciar sesión.",
   "auth_error_unknown": "Algo salió mal. Inténtalo de nuevo.",
-  "auth_error_turnstile_unavailable": "La verificación humana no está disponible temporalmente. Inténtalo de nuevo en unos momentos."
+  "auth_error_turnstile_unavailable": "La verificación humana no está disponible temporalmente. Inténtalo de nuevo en unos momentos.",
+  "auth_error_two_factor_invalid_code": "El código es incorrecto. Escribe el que muestra ahora tu app de autenticación.",
+  "auth_error_two_factor_invalid_backup_code": "El código de respaldo es incorrecto o ya se usó. Inténtalo de nuevo o usa otro.",
+  "auth_error_two_factor_expired": "Esta verificación ya no es válida. Vuelve a escribir tu contraseña.",
+  "auth_error_two_factor_too_many_attempts": "Demasiados códigos incorrectos. Vuelve a escribir tu contraseña.",
+  "auth_error_two_factor_locked": "Demasiados códigos incorrectos. La verificación está bloqueada por ahora; inténtalo de nuevo en 15 minutos. Si no fuiste tú, restablece tu contraseña ahora mismo."
 }

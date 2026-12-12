@@ -60,7 +60,7 @@ export const Route = createFileRoute('/admin')({
       throw new Error(ADMIN_UNAVAILABLE)
     })
     const { bootAdminLayout } = await import('../../features/admin/layout-boot.ts')
-    return { admin, title: bootAdminLayout(admin.locale, admin.now) }
+    return { admin, title: bootAdminLayout(admin.locale, admin.now, admin.site) }
   },
   // 顶部验证状态、救援警示与导航计数；读取失败时降级为不显示，不影响后台页面
   // loader 不在 TanStack 默认的按路由拆包范围内：导航计数经 import() 加载，避免插件 server fn 进入所有页面的入口包
@@ -349,6 +349,7 @@ function MobileBar({ sections, current, counts }: Omit<NavProps, 'onNavigate'>) 
 
 /** 与账号删除页一致：Better Auth 客户端登出后整页跳转到登录页，清掉所有客户端状态 */
 function SignOutButton() {
+  const { admin } = Route.useRouteContext()
   const [ready, setReady] = useState(false)
   useEffect(() => setReady(true), [])
   const [busy, setBusy] = useState(false)
@@ -359,7 +360,7 @@ function SignOutButton() {
     try {
       const result = await signOutClient()
       if (result.error) throw new Error(result.error.message)
-      window.location.assign('/login')
+      window.location.assign(admin.signInHref)
     } catch {
       setError(ADMIN_COPY.signOutFailed)
       setBusy(false)

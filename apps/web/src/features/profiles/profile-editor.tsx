@@ -15,7 +15,9 @@ import {
 } from '@xuanxue/ui'
 import { type FormEvent, type ReactNode, useEffect, useId, useState } from 'react'
 import { m } from '../../paraglide/messages.js'
+import { sessionEndMessage } from '../auth/session-end.ts'
 import type { EastLocale } from '../i18n/locales.ts'
+import { usePageLocale } from '../i18n/page-locale.ts'
 import { BirthFields } from '../tools/bazi/birth-fields.tsx'
 import { readBirthForm, toBirthInput } from '../tools/bazi/birth-form-state.ts'
 import { CheckboxField, TextField } from '../tools/form.tsx'
@@ -79,7 +81,12 @@ const isoDate = (birth: BirthProfileBirth) =>
     : ''
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/
 
-type Failure = { code: ProfileFailureCode | 'UNKNOWN'; issues: ProfileIssue[] }
+type Failure = {
+  code: ProfileFailureCode | 'UNKNOWN'
+  issues: ProfileIssue[]
+  /** 会话失效或封禁的提示（features/auth/session-end.ts），优先于 code 的文案 */
+  sessionEnd?: string | null
+}
 
 /** 关系下拉（@xuanxue/ui Select，受控；值由调用方随表单一起提交） */
 export function RelationSelect({
@@ -202,6 +209,7 @@ export function ProfileForm({
   const [relation, setRelation] = useState<BirthProfileRelation>(
     profile?.relation ?? defaultRelation,
   )
+  const pageLocale = usePageLocale()
   const [failure, setFailure] = useState<Failure | null>(null)
   const [dateMissing, setDateMissing] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -266,8 +274,12 @@ export function ProfileForm({
         return
       }
       onSaved(result.profiles)
-    } catch {
-      setFailure({ code: 'UNKNOWN', issues: [] })
+    } catch (error) {
+      setFailure({
+        code: 'UNKNOWN',
+        issues: [],
+        sessionEnd: sessionEndMessage(error, pageLocale),
+      })
     } finally {
       setBusy(false)
     }
@@ -289,7 +301,7 @@ export function ProfileForm({
     >
       {generalError ? (
         <FormAlert title={m.profiles_failed_title()}>
-          {profileFailureMessage(failure.code)}
+          {failure.sessionEnd ?? profileFailureMessage(failure.code)}
         </FormAlert>
       ) : null}
       <TextField

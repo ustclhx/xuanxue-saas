@@ -21,6 +21,7 @@ import {
   fixtureDb,
   grantStepUp,
   hydrated,
+  message,
   register,
   simulateClientIp,
 } from './fixtures.ts'
@@ -358,8 +359,8 @@ test.beforeAll(async ({ browser }, testInfo) => {
     // 抽屉顶部的空间切换（#576 设计师评审）：只在开启团队空间且有两个以上空间时可点，另建一个团队空间
     if (templateConfig.tenancy.multiTenant) {
       const teamId = newId()
-      await sql`insert into organization (id,name,slug,is_personal,created_at)
-        values (${teamId},'Acme Studio',${`acme-${suffix}`},false,now())`
+      await sql`insert into organization (id,name,slug,is_personal,created_at,site)
+        values (${teamId},'Acme Studio',${`acme-${suffix}`},false,now(),'west')`
       await sql`insert into member (id,organization_id,user_id,role,created_at)
         values (${newId()},${teamId},${userId},'owner',now())`
     }
@@ -640,7 +641,9 @@ const cases: PageCase[] = [
     measure: (page) => {
       const drawer = page.getByRole('dialog', { name: 'Navigation' })
       return {
-        accountEntry: drawer.getByRole('button', { name: `Account menu: ${NAME}` }),
+        accountEntry: drawer.getByRole('button', {
+          name: message('app_shell_account_menu').replace('{name}', NAME),
+        }),
         // 只有一个空间时入口是不可点的 <div>，有多个空间时是按钮；两者同一套类名
         workspaceEntry: drawer
           .getByTestId('workspace-name')
