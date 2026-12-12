@@ -9,7 +9,7 @@ export const BAZI: ToolCopy = {
   nav: 'BaZi Calculator',
   h1: 'Free BaZi calculator (Four Pillars of Destiny)',
   intro:
-    'Enter your birth date, time and city. The calculator converts your local clock time, places it against the solar terms and writes out your four pillars, all in your browser and without an account. If you do not know your birth time, leave it blank and you will still get three pillars.',
+    'Enter your birth date, time and city. The calculator converts your local clock time, places it against the solar terms and writes out your four pillars, all in your browser and without an account. Not sure of the time? Check “I don’t know my birth time” and you will still get three pillars.',
   submit: 'Calculate my BaZi chart',
   articleTitle: 'How the BaZi calculator works',
   sections: [
@@ -64,7 +64,7 @@ export const BAZI: ToolCopy = {
     },
     {
       q: 'What if I don’t know my birth time?',
-      a: 'Leave the time empty. The calculator uses 12:00 to settle the date and hides the hour pillar, so you still get the year, month and day pillars and your Day Master. Anything that depends on the hour is left out rather than guessed.',
+      a: 'Check “I don’t know my birth time” before you submit. The calculator uses 12:00 to settle the date and hides the hour pillar, so you still get the year, month and day pillars and your Day Master. Anything that requires the hour is left out rather than guessed, and the age your luck pillars start is marked as approximate.',
       origin: 'local',
     },
     {

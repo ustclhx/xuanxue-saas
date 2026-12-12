@@ -34,6 +34,7 @@ import {
   ResultStatus,
   usePrefetch,
 } from './common.tsx'
+import { DayMasterEntry } from './day-master-entry.tsx'
 import { loadBazi } from './engine.ts'
 import { useBirthTool } from './use-birth-tool.ts'
 
@@ -88,6 +89,7 @@ export function ManseryeokHome({ focusBlock }: { focusBlock?: string }) {
           </ResultStatus>
         )
       }
+      nav={<DayMasterEntry />}
       links={[
         ...link(pageHref('gunghap', LOCALE), m.bazi_link_gunghap(), 'gunghap'),
         ...link(conceptHref(LOCALE, 'shensha'), m.bazi_link_shensha(), 'concept-shensha'),

@@ -8,6 +8,7 @@ import { BaziResult } from '../tools/bazi/bazi-home.tsx'
 import { BirthFields } from '../tools/bazi/birth-fields.tsx'
 import { toShareInput } from '../tools/bazi/birth-form-state.ts'
 import { computeBaziChart, ReadingSlots, ResultStatus, usePrefetch } from '../tools/bazi/common.tsx'
+import { DayMasterEntry } from '../tools/bazi/day-master-entry.tsx'
 import { loadBazi, loadZiwei } from '../tools/bazi/engine.ts'
 import { useBirthTool } from '../tools/bazi/use-birth-tool.ts'
 import { ZiweiResult } from '../tools/bazi/ziwei-page.tsx'
@@ -64,6 +65,7 @@ export function EastEnBaziPage() {
       }
       article={<EastEnArticle title={BAZI.articleTitle} sections={BAZI.sections} />}
       faq={eastEnFaq(BAZI.faq)}
+      nav={<DayMasterEntry />}
     >
       <ReadingSlots tool="bazi">
         <ReadingUnlock

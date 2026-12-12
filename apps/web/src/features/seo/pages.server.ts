@@ -36,7 +36,7 @@ import { angelSeoPages } from '../west-content/angel-numbers/seo-pages.ts'
 import { westContentRouteOf } from '../west-content/routes.ts'
 import { westernZodiacSeoPages } from '../west-content/zodiac/seo-pages.ts'
 import { pageSite, type SeoPage } from './metadata.ts'
-import { withoutNoindexAlternates } from './noindex-families.ts'
+import { isNoindexPage, withoutNoindexAlternates } from './noindex-families.ts'
 import { type PageLinks, pageLinks } from './page-links.ts'
 import { publicPages } from './pages.ts'
 
@@ -103,8 +103,16 @@ export function getPublicPages(site?: SiteId) {
   )
 }
 
+/**
+ * 经工具注册表进入清单的页面补 lastmod；按页登记 noindex 的单页（seo/noindex-families.ts 的 `pages`，
+ * 如日干查询入口页）在这里标为不可索引，不进站点地图与 llms.txt
+ */
 function withRegistryLastmod(pages: SeoPage[]): SeoPage[] {
-  return pages.map((page) => {
+  return pages.map((entry) => {
+    const page =
+      entry.indexable === undefined && isNoindexPage(pageSite(entry), entry.locale, entry.path)
+        ? { ...entry, indexable: false }
+        : entry
     if (page.lastmod) return page
     const lastmod = registryLastmod(page)
     return lastmod ? { ...page, lastmod } : page

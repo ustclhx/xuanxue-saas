@@ -8,6 +8,7 @@ import { BirthFields } from './birth-fields.tsx'
 import { KO_TRUE_SOLAR_DEFAULT, toShareInput } from './birth-form-state.ts'
 import { computeBaziChart, pageHref, ReadingSlots, ResultStatus } from './common.tsx'
 import type { ConceptPageData } from './concepts.ts'
+import { DayMasterEntry } from './day-master-entry.tsx'
 import { SajuResult } from './manseryeok-home.tsx'
 import { useBirthTool } from './use-birth-tool.ts'
 
@@ -20,6 +21,9 @@ const conceptProse =
 
 /** 韩语概念页中用主词「만세력」链接主工具页的概念（其余用「무료 만세력」，见 ConceptPage） */
 const KO_PLAIN_HOME_ANCHOR: ReadonlySet<string> = new Set(['ten-gods', 'day-pillar'])
+
+/** 讲到日干的概念页：在 FAQ 之后放日干查询入口（其余概念页不放） */
+const DAY_MASTER_CONCEPTS: ReadonlySet<string> = new Set(['ten-gods', 'day-pillar', 'strength'])
 
 /**
  * 八字 / 사주概念页（`/八字/<slug>`、`/사주/<slug>`）：套用工具页模板，H1、简介、表单 → 结果 → 概念长文 → FAQ → 内链。
@@ -72,6 +76,7 @@ export function ConceptPage({ page }: { page: ConceptPageData }) {
         )
       }
       faq={page.faq.map(({ q, a }) => ({ question: q, answer: a }))}
+      nav={DAY_MASTER_CONCEPTS.has(page.conceptKey) ? <DayMasterEntry /> : null}
       links={[{ href: home, title: homeTitle, target: 'bazi' }, ...page.links]}
     >
       <ReadingSlots

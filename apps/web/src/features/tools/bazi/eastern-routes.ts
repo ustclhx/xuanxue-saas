@@ -7,7 +7,18 @@ import type { EastLocale } from '../../i18n/locales.ts'
  * 由 routes/index.tsx 渲染。
  * 预渲染与注册表也会引用路径，因此不引用任何运行时模块。
  */
-export type EasternPageId = 'bazi' | 'ziwei' | 'mingpan' | 'gunghap'
+export type EasternPageId = 'bazi' | 'ziwei' | 'mingpan' | 'gunghap' | 'day-master'
+
+/**
+ * 日干（日主）查询入口页（geo-chatgpt tasks.md 补充 12-04 第二条）：各语言用当地主词作路径段，
+ * 在排盘引擎上只突出日干，再引到完整排盘。地址只在这里定义，注册表、noindex 开关与路由都从这里读取。
+ */
+export const DAY_MASTER_PATHS = {
+  ko: '/일간',
+  'zh-Hant': '/日主查詢',
+  ja: '/日干',
+  en: '/day-master-calculator',
+} as const
 
 /**
  * 东方站根路径英文的工具页（openspec add-locales-eu-ja 5b，关键词地图 keyword-maps/east-en.md）：
@@ -45,6 +56,11 @@ export const EASTERN_PAGES: readonly {
   { id: 'bazi', locale: 'en', slug: EAST_EN_TOOL_PATHS.bazi.slice(1) },
   { id: 'ziwei', locale: 'en', slug: EAST_EN_TOOL_PATHS.ziwei.slice(1) },
   { id: 'gunghap', locale: 'en', slug: EAST_EN_TOOL_PATHS.gunghap.slice(1) },
+  ...Object.entries(DAY_MASTER_PATHS).map(([locale, path]) => ({
+    id: 'day-master' as const,
+    locale: locale as EasternPageLocale,
+    slug: path.slice(1),
+  })),
 ]
 
 /** 路由参数可能是已解码的 Unicode，也可能保留百分号编码，两者都接受 */

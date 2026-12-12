@@ -95,8 +95,11 @@ export function useBirthTool<R>({
   focusBlock,
   focusItem,
   initial,
+  timeOptional = false,
 }: {
   locale: string
+  /** 时间留空时按「不知道时辰」计算，不要求勾选（日干查询页：日柱只看日期） */
+  timeOptional?: boolean
   /** 页面级默认值（如韩语页진태양시开关） */
   initial?: Partial<BirthFormValues>
   compute: (input: BirthInput) => Promise<R>
@@ -184,9 +187,9 @@ export function useBirthTool<R>({
     (data: FormData) => {
       const values = readBirthForm(data)
       update(values)
-      void run(values)
+      void run(timeOptional && values.time === '' ? { ...values, unknownTime: true } : values)
     },
-    [update, run],
+    [update, run, timeOptional],
   )
   const issues = state.status === 'invalid' ? state.issues : []
   return { ...person, state, submitted, issues, onChange, onSubmit }
