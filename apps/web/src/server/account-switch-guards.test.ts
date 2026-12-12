@@ -342,7 +342,7 @@ describe('13 个空间写 Server Function 与 checkReadingOffer 均接 withAccou
     })
     expect(mocks.loadOffer).toHaveBeenCalledWith(
       { kind: 'numerology-full', locale: 'en', guest: true },
-      { session: null },
+      { session: null, adminPreview: false },
     )
     expect(mocks.checkDaily).not.toHaveBeenCalled()
   })

@@ -8,7 +8,7 @@
 
 ## 2. 前端账号锁定、留页保护与出错提示补齐
 - [x] 2.1 在 `apps/web/src/features/workspace/viewer-store.ts` 新增三态只读快照 `peekViewerState()` 与挂载期身份锁存 `useInitialViewerState()` / `useLatchedViewerState()`（`viewer.functions.ts` 返回真实 `userId`）。
-- [x] 2.2 改造 `apps/web/src/features/readings/unlock-card.tsx`、`apps/web/src/features/ai/ask-ai-entry.tsx` 与双站年度页（`yearly-tool/page.tsx`、`yearly-forecast/page.tsx`）：区分 `unknown`/`guest`/`signed_in(userId)` 三态并锁定页面语言；已登录点解锁与支付回跳（首查/挂载/轮询）全部走 `checkReadingOffer`；访客点解锁走 `checkGuestUnlock` 不替新号领每日积分；换号/过期/封禁留页不跳登录不丢结果。
+- [x] 2.2 改造 `apps/web/src/features/readings/unlock-card.tsx`、`apps/web/src/features/ai/ask-ai-entry.tsx` 与双站年度页（`yearly-tool/page.tsx`、`yearly-forecast/page.tsx`）：区分 `unknown`/`guest`/`signed_in(userId)` 三态并锁定页面语言；已登录点解锁与保存了发起账号（`Pending.userId`）的支付回跳（首查/挂载/轮询）全部走 `checkReadingOffer`；访客点解锁走 `checkGuestUnlock` 不替新号领每日积分；换号/过期/封禁留页不跳登录不丢结果。
 - [x] 2.3 账单页、支付返回页（`billing-return.tsx` 直接读取父路由 `/app/$slug` 已加载上下文中的 `workspacePage.user.id` 并回落 `pageAccountId()`）、退款区、今日面板、AI 对话前端（含 `ChatSession` 懒锁存、`CHAT_ERRORS` 补齐、发消息 401 留页保草稿与停止错误提示）透传账号 ID。
 - [x] 2.4 补齐 `report-page.tsx`（删除报告）、`chat-page.tsx`（新建/归档）、`conversation-list.tsx`（新建/改名/归档）出错提示、页面语言锁定与防连点/防卡死。
 - [x] 2.5 在六语 `apps/web/messages/{en,es,ja,ko,zh-Hans,zh-Hant}/readings.json` 新增 `readings_delete_failed`，并经 Gemini 4 Neon 独立复审、存证至 `~/workspace/xuanxue-saas-evidence/item-255/neon-raw-1.txt`。

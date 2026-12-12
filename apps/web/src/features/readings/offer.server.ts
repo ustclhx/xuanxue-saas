@@ -168,7 +168,8 @@ export async function loadReadingOffer(
   const definition = readingDefinition(input.kind, input.locale)
   if (!definition) return UNAVAILABLE_OFFER
   const deps = publicAvailabilityDeps()
-  const adminPreview = options.adminPreview ?? (await viewerIsPlatformAdmin())
+  const adminPreview =
+    options.adminPreview ?? (options.session === null ? false : await viewerIsPlatformAdmin())
   // 评测门槛（add-locales-eu-ja D-10）：未通过评测的「类型 × 语言」不显示解锁卡；平台管理员可预览（staging 验收）
   if (!adminPreview && !readingEvalPassed(definition.kind, input.locale)) return UNAVAILABLE_OFFER
   const [status, chatAvailable] = await Promise.all([

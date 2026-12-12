@@ -95,7 +95,10 @@ export const getReadingOffer = createServerFn({ method: 'GET' })
   )
   .handler(async ({ data }): Promise<ReadingOffer> => {
     try {
-      return await loadReadingOffer(data, { session: data.guest ? null : 'optional' })
+      return await loadReadingOffer(
+        data,
+        data.guest ? { session: null, adminPreview: false } : { session: 'optional' },
+      )
     } catch (error) {
       log.warn('readings.offer_failed', { kind: data.kind, error })
       return UNAVAILABLE_OFFER

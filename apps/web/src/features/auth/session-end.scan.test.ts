@@ -182,7 +182,55 @@ function paramName(body: readonly Node[], name: string, index: number): string |
   return found
 }
 
-/** 同一 BlockStatement 中，`varName` 在声明之后是否被真正传播 rejection 的 await（如 Promise.all，不含 Promise.allSettled）或 `.catch()` / `.then(ok, err)` 处理 */
+/**
+ * 向上追踪 Promise 拒绝传递状态：
+ * `void` 与 `Promise.allSettled` / `Promise.any` 会切断原拒绝向外传递，
+ * 只有 `propagates && !voided && !awaited` 时，链上的 `.catch` / `.then(ok, err)` 或 `await` 才真正接到原拒绝。
+ */
+interface RejectionFlow {
+  awaited: boolean
+  voided: boolean
+  propagates: boolean
+}
+
+function canDeliverRejection(flow: RejectionFlow): boolean {
+  return flow.propagates && !flow.voided && !flow.awaited
+}
+
+/** 仅当原拒绝仍可传递时，检测当前节点是否为 `.catch(...)` 或带拒绝回调的 `.then(ok, err)` */
+function rejectionCallbackOutcome(
+  inner: Node,
+  parent: Node,
+  flow: RejectionFlow,
+): 'yes' | 'swallowed' | undefined {
+  if (!canDeliverRejection(flow)) return undefined
+  if (
+    inner.type !== 'MemberExpression' ||
+    parent.type !== 'CallExpression' ||
+    parent.callee !== inner
+  )
+    return undefined
+  if (calledName(parent) === 'catch') return callsSessionEnd(parent) ? 'yes' : 'swallowed'
+  const onRejected = thenRejectionHandler(parent)
+  if (onRejected) return callsSessionEnd(onRejected) ? 'yes' : 'swallowed'
+  return undefined
+}
+
+/** 根据当前祖先节点更新拒绝传递状态（`void`、`Promise.allSettled` / `Promise.any`、`await`） */
+function advanceRejectionFlow(parent: Node, flow: RejectionFlow): void {
+  if (parent.type === 'UnaryExpression' && parent.operator === 'void' && !flow.awaited) {
+    flow.voided = true
+    flow.propagates = false
+  }
+  // `Promise.allSettled([p])` / `Promise.any([p])` 吞掉单个元素拒绝，后续 `.catch`/`.then(_, err)` 与 `await` 均接不到原拒绝
+  if (!flow.awaited && isPromiseMethod(parent, ['allSettled', 'any'])) flow.propagates = false
+  if (parent.type === 'AwaitExpression' && canDeliverRejection(flow)) flow.awaited = true
+}
+
+/**
+ * 同一 BlockStatement 中，`varName` 在声明之后是否被真正传播 rejection 的 `.catch()` / `.then(ok, err)` 接住，
+ * 或经 `await` 交给同块内的就近 `try/catch` / 传给外层 `try`。
+ */
 function varHandledInBlock(
   block: Node,
   declStatement: Node,
@@ -198,39 +246,27 @@ function varHandledInBlock(
       // 不跨进嵌套函数，只看当前块同步执行的等待/捕获
       if (parents.some(isFunction)) return
       if (node.type === 'Identifier' && node.name === varName) {
-        // 沿祖先链检查 rejection 是否被 `.catch` / `.then(ok, err)` 接住，或经会传播 rejection 的表达式传给 `await`
+        // 沿祖先链检查 rejection 是否被可接到原拒绝的 `.catch` / `.then(ok, err)` 处理，或经 `await` 按就近 try/catch 判定
         let inner: Node = node
-        let voided = false
-        let propagates = true
+        const flow: RejectionFlow = { awaited: false, voided: false, propagates: true }
         for (const anc of [...parents].reverse()) {
-          if (anc.type === 'UnaryExpression' && anc.operator === 'void') {
-            voided = true
-            propagates = false
-          }
-          if (
-            inner.type === 'MemberExpression' &&
-            anc.type === 'CallExpression' &&
-            anc.callee === inner
-          ) {
-            if (calledName(anc) === 'catch') {
-              caught = callsSessionEnd(anc) ? 'caught-yes' : 'caught-swallowed'
-              return
-            }
-            const onRejected = thenRejectionHandler(anc)
-            if (onRejected) {
-              caught = callsSessionEnd(onRejected) ? 'caught-yes' : 'caught-swallowed'
-              return
-            }
-          }
-          // `Promise.allSettled([p])` / `Promise.any([p])` 吞掉单个元素拒绝，外层 await 不会把拒绝抛给 try/catch
-          if (isPromiseMethod(anc, ['allSettled', 'any'])) propagates = false
-          if (anc.type === 'AwaitExpression' && !voided && propagates) {
-            awaited = true
+          if (isFunction(anc)) return
+          const callbackOutcome = rejectionCallbackOutcome(inner, anc, flow)
+          if (callbackOutcome) {
+            if (callbackOutcome === 'swallowed') caught = 'caught-swallowed'
+            else if (!caught) caught = 'caught-yes'
             return
           }
-          if (isFunction(anc)) return
+          advanceRejectionFlow(anc, flow)
+          if (anc.type === 'TryStatement' && anc.block === inner && isNode(anc.handler)) {
+            if (!flow.awaited) return
+            if (!callsSessionEnd(anc.handler)) caught = 'caught-swallowed'
+            else if (!caught) caught = 'caught-yes'
+            return
+          }
           inner = anc
         }
+        if (flow.awaited) awaited = true
       }
     })
   }
@@ -249,48 +285,30 @@ type Outcome = { handled: 'yes' | 'swallowed' | 'uncaught'; owner?: string; next
 function resolveCall(body: readonly Node[], node: Node, parents: readonly Node[]): Outcome {
   let inner = node
   let crossed = false
-  let awaited = false
-  let voided = false
-  let propagates = true
+  const flow: RejectionFlow = { awaited: false, voided: false, propagates: true }
   let assignedVar: string | undefined
   for (const parent of [...parents].reverse()) {
-    if (parent.type === 'UnaryExpression' && parent.operator === 'void' && !awaited) {
-      voided = true
-      propagates = false
-    }
-    if (
-      inner.type === 'MemberExpression' &&
-      parent.type === 'CallExpression' &&
-      parent.callee === inner
-    ) {
-      if (calledName(parent) === 'catch')
-        return { handled: callsSessionEnd(parent) ? 'yes' : 'swallowed' }
-      const onRejected = thenRejectionHandler(parent)
-      if (onRejected) return { handled: callsSessionEnd(onRejected) ? 'yes' : 'swallowed' }
-    }
-    // `Promise.allSettled([fn()])` / `Promise.any([fn()])` 吞掉子任务拒绝，外层 await 不会进入 catch
-    if (!awaited && isPromiseMethod(parent, ['allSettled', 'any'])) propagates = false
-    if (parent.type === 'AwaitExpression' && !voided && propagates) awaited = true
+    const callbackOutcome = rejectionCallbackOutcome(inner, parent, flow)
+    if (callbackOutcome) return { handled: callbackOutcome }
+    advanceRejectionFlow(parent, flow)
     if (
       parent.type === 'VariableDeclarator' &&
       parent.init === inner &&
-      !awaited &&
-      !voided &&
-      propagates &&
+      canDeliverRejection(flow) &&
       isNode(parent.id) &&
       parent.id.type === 'Identifier'
     )
       assignedVar = String(parent.id.name)
-    if (parent.type === 'BlockStatement' && assignedVar && !awaited && !voided) {
+    if (parent.type === 'BlockStatement' && assignedVar && !flow.awaited && !flow.voided) {
       const check = varHandledInBlock(parent, inner, assignedVar)
-      if (check === 'awaited') awaited = true
+      if (check === 'awaited') flow.awaited = true
       else if (check === 'caught-yes') return { handled: 'yes' }
       else if (check === 'caught-swallowed') return { handled: 'swallowed' }
       assignedVar = undefined
     }
     if (parent.type === 'TryStatement' && parent.block === inner && isNode(parent.handler)) {
-      if (voided) return { handled: 'uncaught', owner: 'void-in-try' }
-      if (!awaited) return { handled: 'uncaught', owner: 'unawaited-in-try' }
+      if (flow.voided) return { handled: 'uncaught', owner: 'void-in-try' }
+      if (!flow.awaited) return { handled: 'uncaught', owner: 'unawaited-in-try' }
       return { handled: callsSessionEnd(parent.handler) ? 'yes' : 'swallowed' }
     }
     if (isFunction(inner) && parent.type === 'CallExpression') {
@@ -302,7 +320,8 @@ function resolveCall(body: readonly Node[], node: Node, parents: readonly Node[]
       if (next) return { handled: 'uncaught', next }
     }
     // 表达式语句中未 await 就丢弃的 Promise，外层函数/try 均无法接住
-    if (parent.type === 'ExpressionStatement' && !awaited && propagates) voided = true
+    if (parent.type === 'ExpressionStatement' && !flow.awaited && flow.propagates)
+      flow.voided = true
     // 函数的名字：`const save = () => …`（含 useCallback 包着的）、`function save`、`save() {}`、`onClick={() => …}`
     const id = (
       parent.type === 'FunctionDeclaration' || parent.type === 'VariableDeclarator'
@@ -859,6 +878,74 @@ describe('写入按钮处理会话失效与封禁', () => {
       const result = scanImportedWrites('features/demo/page.tsx', code, acceptDemo)
       expect(result).toHaveLength(4)
       expect(result.every((item) => item.handled === 'uncaught')).toBe(true)
+    })
+
+    it('抓出 Promise.allSettled / Promise.any 后接 .catch / .then 拒绝回调与内层空 catch 吞掉局部 Promise 的伪捕获', () => {
+      const code = `
+        import * as api from './api.functions.ts'
+        export async function a(locale: string) {
+          await Promise.allSettled([api.saveItem()]).catch((error) => sessionEndMessage(error, locale))
+        }
+        export async function b(locale: string) {
+          const pending = api.saveItem()
+          await Promise.any([pending]).catch((error) => sessionEndMessage(error, locale))
+        }
+        export async function c(locale: string) {
+          try {
+            const pending = api.saveItem()
+            try {
+              await pending
+            } catch {}
+          } catch (error) {
+            sessionEndMessage(error, locale)
+          }
+        }
+        export async function d(locale: string) {
+          await Promise.allSettled([api.saveItem()]).then(
+            () => {},
+            (error) => sessionEndMessage(error, locale),
+          )
+        }
+        export async function e(locale: string) {
+          const pending = api.saveItem()
+          await Promise.any([pending]).then(
+            () => {},
+            (error) => sessionEndMessage(error, locale),
+          )
+        }
+      `
+      const result = scanImportedWrites('features/demo/page.tsx', code, acceptDemo)
+      expect(result.map((item) => item.handled)).toEqual([
+        'uncaught',
+        'uncaught',
+        'swallowed',
+        'uncaught',
+        'uncaught',
+      ])
+    })
+
+    it('合法的 Promise.all 后接 .catch 与局部 Promise 在内层 try/catch 调用 sessionEndMessage 通过', () => {
+      const code = `
+        import * as api from './api.functions.ts'
+        export async function a(locale: string) {
+          await Promise.all([api.saveItem()]).catch((error) => sessionEndMessage(error, locale))
+        }
+        export async function b(locale: string) {
+          const pending = api.saveItem()
+          await Promise.all([pending]).catch((error) => sessionEndMessage(error, locale))
+        }
+        export async function c(locale: string) {
+          const pending = api.saveItem()
+          try {
+            await pending
+          } catch (error) {
+            sessionEndMessage(error, locale)
+          }
+        }
+      `
+      const result = scanImportedWrites('features/demo/page.tsx', code, acceptDemo)
+      expect(result).toHaveLength(3)
+      expect(result.every((item) => item.handled === 'yes')).toBe(true)
     })
   })
 })
