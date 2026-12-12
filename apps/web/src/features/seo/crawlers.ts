@@ -16,6 +16,7 @@ import {
   pageSite,
   staticPage,
 } from './metadata.ts'
+import { isNoindexPage } from './noindex-families.ts'
 import { localeOrigin, seoSiteOrigin } from './origins.ts'
 
 export function escapeXml(text: string): string {
@@ -227,8 +228,8 @@ const LLMS_INTRO: Record<SiteId, string> = {
 const REFERENCE_PAGE = /^(?:tarot-card-|bazi-concept-|life-path-\d)/
 
 /**
- * `/llms.txt`（llmstxt.org 格式）：站点简介与本站各语言核心工具、定价、常见问题的规范地址。
- * 未知 Host 与 robots 一致不对外提供，返回 null。
+ * `/llms.txt`（llmstxt.org 格式）：站点简介与本站各已发布语言的可索引核心工具（排除参考页与
+ * `isNoindexPage` 命中的不收录页）、定价、常见问题的规范地址。未知 Host 与 robots 一致不对外提供，返回 null。
  */
 export function llmsTxt(
   site: SiteId,
@@ -247,7 +248,14 @@ export function llmsTxt(
       const lines = tools.flatMap((tool) => {
         const path = tool.paths[locale]
         const title = tool.titles[locale]
-        if (tool.site !== site || !path || !title || REFERENCE_PAGE.test(tool.id)) return []
+        if (
+          tool.site !== site ||
+          !path ||
+          !title ||
+          REFERENCE_PAGE.test(tool.id) ||
+          isNoindexPage(site, locale, path)
+        )
+          return []
         if (seen.has(path)) return []
         seen.add(path)
         const description = tool.descriptions?.[locale]

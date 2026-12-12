@@ -197,8 +197,8 @@ export function alternateLinks(
       href: absoluteUrl(origin, EAST_ENGLISH_URL),
     })
   const { defaultLocale: siteDefault, locales: siteLocales } = templateConfig.sites[site]
-  // 两站的默认语言都是英语（使用者 2026-11-20）：东方站有英文版本（目前只有首页 `/`）时 x-default 指向它，
-  // 没有英文版本的页面仍取东方站第一个语言（繁体中文）
+  // 两站的默认语言都是英语（使用者 2026-11-20）：有英语版本时 x-default 用英语，
+  // 否则用站点语言顺序中第一个可用版本
   const fallback = [siteDefault ?? (site === 'east' ? EAST_ENGLISH_LOCALE : null), ...siteLocales]
     .map((language) => links.find((link) => link.hrefLang === language))
     .find((link) => link !== undefined)

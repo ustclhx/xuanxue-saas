@@ -3,7 +3,7 @@
 公开页面通过 `pageHead` 输出标题、描述、canonical、Open Graph、Twitter 与 hreflang。
 构建时从站点注册表及 `EAST_URL` / `WEST_URL` 固化站点地址；`/app`、`/account`、`/admin`、`/api` 禁止索引。
 `/sitemap.xml` 按 Host 输出本站的语言子地图（`/sitemap/zh-hant.xml`、`/sitemap/ko.xml` 或 `/sitemap/en.xml`）。
-robots 对 `AI_CRAWLERS` 中的 AI 爬虫逐个输出 `Allow: /` 分组，并在每组重复私有路径的 Disallow；`/llms.txt` 按 Host 列出站点简介与本站核心工具、定价、`/faq` 的规范地址，未知 Host 返回 404。
+robots 对 `AI_CRAWLERS` 中的 AI 爬虫逐个输出 `Allow: /` 分组，并在每组重复私有路径的 Disallow；`/llms.txt` 按 Host 与已发布语言列出站点简介与本站可索引核心工具（排除参考页与 `isNoindexPage` 命中的不收录页）、定价、`/faq` 的规范地址，未知 Host 返回 404。
 静态页标题与描述在 `metadata.ts` 的 `staticCopy` 中按全部语言必填，缺少语言时类型检查报错。
 站点地图与 OG 接口共用 `publicPages`，只收录功能开关已开启的页面、已发布的文章，排除草稿与未来文章。
 默认语言无前缀，其他语言使用 `/<locale>`。缺少译文的内容按 `i18n.untranslated` 处理：默认 `'hide'` 不发布
@@ -77,9 +77,9 @@ resvg 不为嵌入的 SVG 加载字体，图形中的 `<text>` 会被拆出、�
 
 ## 按页面族 noindex
 
-`noindex-families.ts` 的 `NOINDEX_FAMILIES` 按族登记要设为 noindex 的子页（站点、各语言枢纽页，子页是枢纽下一级的全部页面）。当前启用：东方站生肖配对子页（简中、韩、英各 78）与东方站英文塔罗感情子页（78），共 312 页；枢纽页仍可索引，西方站不受影响。没有枢纽的单页用 `pages` 按语言登记路径：东方站日干查询入口页 `eastDayMaster`（韩、繁中、日、英各一页，当前 `enabled: false` 已放开收录，四页进站点地图并互指 hreflang，x-default 为英文页；别的页面到它的入口按转化入口标为 `data-link-zone="action"`；如需收回收录只需把 `enabled` 改为 `true`）。启用的族：
+`noindex-families.ts` 的 `NOINDEX_FAMILIES` 按族登记要设为 noindex 的子页（站点、各语言枢纽页，子页是枢纽下一级的全部页面）。当前启用：东方站生肖配对子页（简中、韩、英各 78）与东方站英文塔罗感情子页（78），共 312 页；枢纽页仍可索引，西方站不受影响。没有枢纽的单页用 `pages` 按语言登记路径：东方站日干查询入口页 `eastDayMaster`（韩、繁中、日、英各一页，当前 `enabled: false` 已放开收录，四页进站点地图与 llms.txt 并互指 hreflang，x-default 为英文页；别的页面到它的入口按转化入口标为 `data-link-zone="action"`；如需收回收录只需把 `enabled` 改为 `true`）。启用的族：
 
-- 子页的清单条目为 `indexable: false`（`isNoindexPage`），因此不进站点地图与 llms.txt；页面 head 输出 `noindex, follow`、自指 canonical，不输出 hreflang；别的页面也不把它们列为 hreflang（东方站牌义页 x-default 回到繁中），语言切换器读工具注册表，仍可切过去；
+- 子页与按页登记的单页清单条目为 `indexable: false`（`isNoindexPage`），因此不进站点地图；`llms.txt` 遍历工具注册表时同样用 `isNoindexPage` 过滤；页面 head 输出 `noindex, follow`、自指 canonical，不输出 hreflang；别的页面也不把它们列为 hreflang（东方站牌义页 x-default 回到繁中），语言切换器读工具注册表，仍可切过去；
 - 枢纽页保留的子页入口（配对网格与选择器、78 张牌列表）标为导航区 `data-link-zone="nav"`（`isNoindexFamily`）；
 - 子页之间的相关配对、上一对与下一对、相关牌按 `isNoindexFamily` 隐藏，回到枢纽页走面包屑与相关区块里的枢纽入口；
 - 内容文件正文里指向子页的链接经 `indexableBodyLinks` 改指枢纽页（生肖资料页、配对页正文）；

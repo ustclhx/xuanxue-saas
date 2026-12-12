@@ -1,11 +1,18 @@
 import { expect, test } from '@playwright/test'
-import { NOINDEX_FAMILIES } from '../src/features/seo/noindex-families.ts'
 import { DAY_MASTER_PATHS } from '../src/features/tools/bazi/eastern-routes.ts'
 import { fillTimeByName } from './date-field.ts'
 import { hydrated, message } from './fixtures.ts'
 
 // 日干（日主）查询入口页（geo-chatgpt 补充 12-04 第二条）：访客不登录，提交后先看到日干，再带着同一组出生信息打开完整排盘。
 // 样例：1990-02-15 为辛亥日；同日 23:55 已换日，为壬子日（取 2 月避开夏令时；韩语默认真太阳时，23:55 换算后仍过 23 点）
+const CANONICALS = {
+  ko: 'https://ganjiday.com/ko/%EC%9D%BC%EA%B0%84',
+  'zh-Hant': 'https://ganjiday.com/zh-hant/%E6%97%A5%E4%B8%BB%E6%9F%A5%E8%A9%A2',
+  ja: 'https://ganjiday.com/ja/%E6%97%A5%E5%B9%B2',
+  en: 'https://ganjiday.com/day-master-calculator',
+} as const
+const EXPECTED_HREFLANG = { ...CANONICALS, 'x-default': CANONICALS.en } as const
+
 const PAGES = [
   { locale: 'ko', prefix: '/ko', tool: '/만세력', source: ['/만세력', '/사주/일주'] },
   {
@@ -42,9 +49,10 @@ for (const { locale, prefix, tool, source } of PAGES) {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(
       message('day_master_title', locale),
     )
-    await expect(page.locator('meta[name="robots"][content*="noindex"]')).toHaveCount(
-      NOINDEX_FAMILIES.eastDayMaster.enabled ? 1 : 0,
-    )
+    // 发布状态断言（不依赖 noindex 开关）：若 eastDayMaster 被误改回 true，此处直接失败
+    await expect(page.locator('meta[name="robots"][content*="noindex"]')).toHaveCount(0)
+    await expect(page.locator('link[rel="canonical"]')).toHaveCount(1)
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', CANONICALS[locale])
     const alternates = await page
       .locator('link[rel="alternate"][hreflang]')
       .evaluateAll((els) =>
@@ -52,19 +60,7 @@ for (const { locale, prefix, tool, source } of PAGES) {
           els.map((el) => [el.getAttribute('hreflang') ?? '', el.getAttribute('href') ?? '']),
         ),
       )
-    if (NOINDEX_FAMILIES.eastDayMaster.enabled) {
-      expect(alternates).toEqual({})
-    } else {
-      const origin = 'https://ganjiday.com'
-      const expected = {
-        ko: `${origin}/ko${encodeURI(DAY_MASTER_PATHS.ko)}`,
-        'zh-Hant': `${origin}/zh-hant${encodeURI(DAY_MASTER_PATHS['zh-Hant'])}`,
-        ja: `${origin}/ja${encodeURI(DAY_MASTER_PATHS.ja)}`,
-        en: `${origin}${DAY_MASTER_PATHS.en}`,
-        'x-default': `${origin}${DAY_MASTER_PATHS.en}`,
-      }
-      expect(alternates).toEqual(expected)
-    }
+    expect(alternates).toEqual(EXPECTED_HREFLANG)
     const submit = page.getByRole('button', {
       name: message('day_master_submit', locale),
       exact: true,

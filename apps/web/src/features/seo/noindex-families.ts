@@ -24,8 +24,8 @@ export const NOINDEX_FAMILIES = {
     hubs: { en: '/tarot-feelings' },
   },
   /**
-   * 东方站日干（日主）查询入口页（ko、zh-Hant、ja、en 各一页，2026-12-10 上线，已放开收录）：
-   * 关闭（false）时进站点地图、输出四页互指的 hreflang（x-default 为英文页）；如需收回收录改为 true。
+   * 东方站日干（日主）查询入口页（ko、zh-Hant、ja、en 各一页，v0.1.89 上线，已放开收录）：
+   * 关闭（false）时进站点地图与 llms.txt、输出四页互指的 hreflang（x-default 为英文页）；如需收回收录改为 true。
    */
   eastDayMaster: {
     enabled: false,
