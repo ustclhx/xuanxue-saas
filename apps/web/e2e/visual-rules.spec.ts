@@ -272,7 +272,9 @@ const headingWordBreaks = (page: Page) =>
   })
 
 /**
- * 中日韩各级标题不在词中间换行（styles/brand.css：中文、韩文只在标点与空格处换行，日文按词组换行）。
+ * 中日韩各级标题不在词中间换行（styles/brand.css：中文、韩文用 keep-all 各浏览器都生效；日文按词组换行依赖 auto-phrase）。
+ * 本用例只在 Chromium 跑（见 playwright.config.ts），其中日文断言依赖 Chromium 支持的 word-break: auto-phrase，
+ * WebKit、Firefox 等不支持该属性的浏览器保持默认断行，不在此处断言。
  * 首页四种语言加各类内容页里一至三级标题改前断在词中间的样本（含繁中神煞、日文杯后牌义、日文年运与简中/韩语概念及工具页）；
  * 360–1440 五个宽度都查，同时确认不撑出横向滚动。
  */
