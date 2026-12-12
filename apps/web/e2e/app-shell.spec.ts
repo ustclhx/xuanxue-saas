@@ -402,6 +402,99 @@ test.describe('topbar 布局', () => {
     await expect(page.locator('header summary[aria-label="Account"]')).toHaveCount(0)
   })
 
+  // 事项 101 A：已登录用户访问无权访问的空间根路径与帐户页，服务端直出与水合后页头都应是账户菜单，不闪现登录入口
+  test('已登录访问无权限空间根路径与帐户页：服务端直出与水合后页头均为账户菜单', async ({
+    browser,
+    baseURL,
+  }) => {
+    test.slow()
+    const signIn = 'header a[href$="/login"]'
+    const account = `header summary[aria-label="${message('site_account_menu')}"]`
+    const key = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+
+    // 先建一个别人拥有的空间，拿到真实存在的 slug
+    const otherContext = await browser.newContext({ ...(baseURL ? { baseURL } : {}) })
+    let otherSlug = ''
+    try {
+      const otherPage = await otherContext.newPage()
+      await simulateClientIp(otherPage)
+      await stubTurnstile(otherPage)
+      await register(otherPage, `other-${key}@example.com`, 'Other Owner')
+      otherSlug = new URL(otherPage.url()).pathname.split('/')[2] ?? ''
+      expect(otherSlug).toBeTruthy()
+    } finally {
+      await otherContext.close()
+    }
+
+    const userContext = await browser.newContext({ ...(baseURL ? { baseURL } : {}) })
+    try {
+      const userPage = await userContext.newPage()
+      await simulateClientIp(userPage)
+      await stubTurnstile(userPage)
+      await register(userPage, `viewer-${key}@example.com`, 'Viewer Owner')
+      const storageState = await userContext.storageState()
+
+      // 禁用脚本：服务端直出即带账户菜单，不输出登录链接
+      const noScript = await browser.newContext({
+        ...(baseURL ? { baseURL } : {}),
+        javaScriptEnabled: false,
+        storageState,
+      })
+      try {
+        const html = await noScript.newPage()
+        for (const [path, status] of [
+          [`/app/${otherSlug}`, 404],
+          [`/app/${otherSlug}/settings`, 404],
+          ['/account', 200],
+        ] as const) {
+          const response = await html.goto(path)
+          expect(response?.status(), path).toBe(status)
+          await expect(html.locator(account), path).toHaveCount(1)
+          await expect(html.locator(signIn), path).toHaveCount(0)
+        }
+      } finally {
+        await noScript.close()
+      }
+
+      // 启用脚本：从解析到水合全程不闪现登录入口，页面仍为 404 无权访问提示
+      const tab = await userContext.newPage()
+      await tab.addInitScript((selector) => {
+        const flags = window as unknown as { sawSignIn?: boolean }
+        const check = () => {
+          if (document.querySelector(selector)) flags.sawSignIn = true
+        }
+        new MutationObserver(check).observe(document, { childList: true, subtree: true })
+      }, signIn)
+      const response = await tab.goto(`/app/${otherSlug}`)
+      expect(response?.status()).toBe(404)
+      await hydrated(tab)
+      await expect(tab.getByRole('heading', { level: 1 })).toHaveText(
+        message('app_workspace_not_found'),
+      )
+      await expect(tab.locator(account)).toBeVisible()
+      await expect(tab.locator(signIn)).toHaveCount(0)
+      expect(
+        await tab.evaluate(() => (window as unknown as { sawSignIn?: boolean }).sawSignIn),
+      ).toBeUndefined()
+    } finally {
+      await userContext.close()
+    }
+
+    // 未登录访客访问同一无权路径仍跳登录页，首页仍显示登录入口
+    const guestContext = await browser.newContext({ ...(baseURL ? { baseURL } : {}) })
+    try {
+      const guest = await guestContext.newPage()
+      await guest.goto(`/app/${otherSlug}`)
+      await expect(guest).toHaveURL(/\/login\?redirect=/)
+      await guest.goto('/')
+      await hydrated(guest)
+      await expect(guest.locator(signIn).first()).toBeVisible()
+      await expect(guest.locator(account)).toHaveCount(0)
+    } finally {
+      await guestContext.close()
+    }
+  })
+
   test('页头个人菜单可退出登录（手机宽度）：Cookie 清除，旧会话被拒', async ({ page }) => {
     await newUser(page)
     await page.setViewportSize({ width: 390, height: 844 })

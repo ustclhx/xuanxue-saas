@@ -1,4 +1,9 @@
-import { createFileRoute } from '@tanstack/react-router'
+import {
+  createFileRoute,
+  isNotFound,
+  type NotFoundRouteProps,
+  notFound,
+} from '@tanstack/react-router'
 import { getChatAvailable } from '../../../features/ai/model-picker.functions.ts'
 import { APP_LAYOUTS } from '../../../features/app-shell/layouts.tsx'
 import { readSidebarOpen } from '../../../features/app-shell/sidebar-state.ts'
@@ -8,6 +13,8 @@ import { SiteHeader } from '../../../features/marketing/site-header.tsx'
 import { NotificationsProvider } from '../../../features/notifications/store.tsx'
 import { siteTitle } from '../../../features/seo/site-title.ts'
 import { workspaceDisplayName } from '../../../features/workspace/display.ts'
+import { getViewerSpaces } from '../../../features/workspace/viewer.functions.ts'
+import type { Viewer } from '../../../features/workspace/viewer-store.ts'
 import { getWorkspacePage } from '../../../features/workspace/workspace.functions.ts'
 import { m } from '../../../paraglide/messages.js'
 import { templateConfig } from '../../../server/template-config.ts'
@@ -15,7 +22,15 @@ import { templateConfig } from '../../../server/template-config.ts'
 export const Route = createFileRoute('/app/$slug')({
   beforeLoad: async ({ params }) => {
     const [workspacePage, chatAvailable] = await Promise.all([
-      getWorkspacePage({ data: { slug: params.slug } }),
+      getWorkspacePage({ data: { slug: params.slug } }).catch(async (error) => {
+        if (isNotFound(error)) {
+          // withWorkspace 已经通过 withSession 核对过当前会话：空间不存在或无权访问时带上登录访客，
+          // 服务端直出 WorkspaceNotFound 页头即为账户菜单，不先显示登录入口
+          const viewer = await getViewerSpaces().catch(() => undefined)
+          throw notFound({ data: viewer?.signedIn ? { viewer } : undefined })
+        }
+        throw error
+      }),
       // 对话入口只在空间有可用模型时显示；读取失败按不可用处理，不影响其他页面
       templateConfig.ai.text.enabled
         ? getChatAvailable({ data: { slug: params.slug } }).catch(() => false)
@@ -45,10 +60,14 @@ export const Route = createFileRoute('/app/$slug')({
  * 空间不存在：渲染在布局之外，套用当前布局的应用页容器（设计规范 §6.3），唯一的 h1 为 heading-lg 半粗。
  * 带站点页头：登错账号看到「无权访问」时可以从页头账户菜单退出换号。
  */
-function WorkspaceNotFound() {
+function WorkspaceNotFound({ data }: NotFoundRouteProps) {
+  const viewer =
+    data && typeof data === 'object' && 'viewer' in data
+      ? (data.viewer as Viewer | undefined)
+      : undefined
   return (
     <>
-      <SiteHeader />
+      <SiteHeader viewer={viewer} />
       <main
         className={
           templateConfig.ui.appLayout === 'sidebar'

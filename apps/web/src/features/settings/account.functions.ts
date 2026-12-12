@@ -8,6 +8,7 @@ import { getLocale } from '../../paraglide/runtime.js'
 import { loginRedirect } from '../../server/login-redirect.server.ts'
 import { getWebRuntime } from '../../server/runtime.ts'
 import { templateConfig } from '../../server/template-config.ts'
+import { viewerForUser } from '../../server/workspace-data.ts'
 import { signupBonusConfig, signupBonusState } from '../billing/signup-eligibility.ts'
 import { readRequestSession } from '../i18n/session.server.ts'
 import { loadAccount } from './account.ts'
@@ -30,7 +31,13 @@ export const getAccount = createServerFn({ method: 'GET' }).handler(async () => 
       where: (o, { eq }) => eq(o.id, user.id),
       columns: { slug: true },
     })
+    // 页头访客信息只用于服务端首帧直出：查询失败不拖垮账户设置页，交由页头水合后在客户端回读
+    const viewer = await viewerForUser(db, user).catch((error: unknown) => {
+      log.warn('account.viewer_load_failed', { error })
+      return undefined
+    })
     return {
+      viewer,
       deletionRefunds: {
         eligibleCount: reminders.eligiblePaymentIds.length,
         pendingCount: reminders.pendingRequests.length,
