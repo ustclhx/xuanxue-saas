@@ -104,8 +104,8 @@ export function getPublicPages(site?: SiteId) {
 }
 
 /**
- * 经工具注册表进入清单的页面补 lastmod；按页登记 noindex 的单页（seo/noindex-families.ts 的 `pages`，
- * 如日干查询入口页）在这里标为不可索引，不进站点地图与 llms.txt
+ * 经工具注册表进入清单的页面补 lastmod；按页登记且启用了 noindex 的单页（seo/noindex-families.ts 的
+ * `pages`，如日干查询入口页启用时）在这里标为不可索引，不进站点地图与 llms.txt
  */
 function withRegistryLastmod(pages: SeoPage[]): SeoPage[] {
   return pages.map((entry) => {

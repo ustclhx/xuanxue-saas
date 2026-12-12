@@ -5,8 +5,8 @@ import { localPageHref } from './common.tsx'
 
 /**
  * 排盘页与日干相关概念页通往日干查询入口页的一行入口；该语言没有这一页时（简中）不渲染。
- * 入口页先 noindex（seo/noindex-families.ts 的 eastDayMaster），因此标为转化入口 `data-link-zone="action"`：
- * 链接检查不允许可索引页在正文里链接到不可索引页。
+ * 标为转化入口 `data-link-zone="action"`（openspec seo-internal-linking「转化入口使用 action 区域」）：
+ * 不计入正文内链数与锚文本统计，仍计入孤岛与点击深度检查；日干页回退 noindex 时也不会触发 link-to-noindex。
  */
 export function DayMasterEntry() {
   const { track } = useTool()

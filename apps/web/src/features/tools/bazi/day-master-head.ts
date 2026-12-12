@@ -10,8 +10,8 @@ type DayMasterLocale = keyof typeof DAY_MASTER_PATHS
 /**
  * 日干查询入口页的 head。路由的 loader / head 进入客户端入口，因此 routes/$slug.tsx 只在 loader 中按需
  * `import()` 本模块并把结果作为 loader 数据下发（同 east-en/route-data.ts），noindex 配置与本页文案不进首页包。
- * 收录开关是 seo/noindex-families.ts 的 `eastDayMaster.enabled`：开启时 noindex、无 hreflang；
- * 关闭后四页互指 hreflang（x-default 为英文页，见 seo/metadata.ts alternateLinks）。
+ * 收录开关是 seo/noindex-families.ts 的 `eastDayMaster.enabled`（当前为 false，已放开收录，四页互指
+ * hreflang 且 x-default 为英文页，见 seo/metadata.ts alternateLinks；开启时 noindex、无 hreflang）。
  */
 export function dayMasterHead(locale: string) {
   const path = DAY_MASTER_PATHS[locale as DayMasterLocale]

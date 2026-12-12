@@ -45,6 +45,26 @@ for (const { locale, prefix, tool, source } of PAGES) {
     await expect(page.locator('meta[name="robots"][content*="noindex"]')).toHaveCount(
       NOINDEX_FAMILIES.eastDayMaster.enabled ? 1 : 0,
     )
+    const alternates = await page
+      .locator('link[rel="alternate"][hreflang]')
+      .evaluateAll((els) =>
+        Object.fromEntries(
+          els.map((el) => [el.getAttribute('hreflang') ?? '', el.getAttribute('href') ?? '']),
+        ),
+      )
+    if (NOINDEX_FAMILIES.eastDayMaster.enabled) {
+      expect(alternates).toEqual({})
+    } else {
+      const origin = 'https://ganjiday.com'
+      const expected = {
+        ko: `${origin}/ko${encodeURI(DAY_MASTER_PATHS.ko)}`,
+        'zh-Hant': `${origin}/zh-hant${encodeURI(DAY_MASTER_PATHS['zh-Hant'])}`,
+        ja: `${origin}/ja${encodeURI(DAY_MASTER_PATHS.ja)}`,
+        en: `${origin}${DAY_MASTER_PATHS.en}`,
+        'x-default': `${origin}${DAY_MASTER_PATHS.en}`,
+      }
+      expect(alternates).toEqual(expected)
+    }
     const submit = page.getByRole('button', {
       name: message('day_master_submit', locale),
       exact: true,

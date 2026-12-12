@@ -126,9 +126,13 @@ describe.each([
       pageHead(page, '').links.find((link) => link.rel === 'canonical')?.href ?? ''
     const expected = Object.fromEntries(found.map((page) => [page.locale, canonical(page)]))
     for (const page of found) {
-      const links = pageHead(page, '').links
+      const head = pageHead(page, '')
+      const hasRobots = head.meta.some((meta) => 'name' in meta && meta.name === 'robots')
+      if (family.enabled)
+        expect(head.meta, page.path).toContainEqual({ name: 'robots', content: NOINDEX_FOLLOW })
+      else expect(hasRobots, page.path).toBe(false)
       const hreflang = Object.fromEntries(
-        links.flatMap((link) => ('hrefLang' in link ? [[link.hrefLang, link.href]] : [])),
+        head.links.flatMap((link) => ('hrefLang' in link ? [[link.hrefLang, link.href]] : [])),
       )
       const listed = sitemap(pages, '', page.locale, family.site).includes(
         `<loc>${canonical(page)}</loc>`,

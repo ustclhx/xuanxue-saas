@@ -248,7 +248,7 @@ export const TOOL_ROUTES = defineToolRoutes([
       'zh-Hans': '免费命盘查询：四柱、藏干、十神与大运流年表。',
     }),
   },
-  // 日干（日主）查询入口页（geo-chatgpt 补充 12-04 第二条）：不进页头与全部工具页，先 noindex（seo/noindex-families.ts）
+  // 日干（日主）查询入口页（geo-chatgpt 补充 12-04 第二条）：不进页头与全部工具页，收录开关在 seo/noindex-families.ts（eastDayMaster）
   {
     id: 'day-master',
     site: 'east',

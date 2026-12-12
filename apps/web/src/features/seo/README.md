@@ -77,7 +77,7 @@ resvg 不为嵌入的 SVG 加载字体，图形中的 `<text>` 会被拆出、�
 
 ## 按页面族 noindex
 
-`noindex-families.ts` 的 `NOINDEX_FAMILIES` 按族登记要设为 noindex 的子页（站点、各语言枢纽页，子页是枢纽下一级的全部页面）。当前启用：东方站生肖配对子页（简中、韩、英各 78）与东方站英文塔罗感情子页（78），共 312 页；枢纽页仍可索引，西方站不受影响。没有枢纽的单页用 `pages` 按语言登记路径：东方站日干查询入口页 `eastDayMaster`（韩、繁中、日、英各一页），别的页面到它的入口标为转化入口 `data-link-zone="action"`；放开收录只需把它的 `enabled` 改为 `false`（四页进站点地图、互指 hreflang，x-default 为英文页）。启用的族：
+`noindex-families.ts` 的 `NOINDEX_FAMILIES` 按族登记要设为 noindex 的子页（站点、各语言枢纽页，子页是枢纽下一级的全部页面）。当前启用：东方站生肖配对子页（简中、韩、英各 78）与东方站英文塔罗感情子页（78），共 312 页；枢纽页仍可索引，西方站不受影响。没有枢纽的单页用 `pages` 按语言登记路径：东方站日干查询入口页 `eastDayMaster`（韩、繁中、日、英各一页，当前 `enabled: false` 已放开收录，四页进站点地图并互指 hreflang，x-default 为英文页；别的页面到它的入口按转化入口标为 `data-link-zone="action"`；如需收回收录只需把 `enabled` 改为 `true`）。启用的族：
 
 - 子页的清单条目为 `indexable: false`（`isNoindexPage`），因此不进站点地图与 llms.txt；页面 head 输出 `noindex, follow`、自指 canonical，不输出 hreflang；别的页面也不把它们列为 hreflang（东方站牌义页 x-default 回到繁中），语言切换器读工具注册表，仍可切过去；
 - 枢纽页保留的子页入口（配对网格与选择器、78 张牌列表）标为导航区 `data-link-zone="nav"`（`isNoindexFamily`）；
