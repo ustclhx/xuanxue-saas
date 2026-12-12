@@ -2,8 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { getRequest, setResponseHeader } from '@tanstack/react-start/server'
 import { AppError } from '@xuanxue/shared'
 import { getWebRuntime } from '../../server/runtime.ts'
-import { templateConfig } from '../../server/template-config.ts'
-import { userWorkspaces } from '../../server/workspace-data.ts'
+import { viewerForUser } from '../../server/workspace-data.ts'
 import { readRequestSession } from '../i18n/session.server.ts'
 
 /**
@@ -21,10 +20,7 @@ export const getViewerSpaces = createServerFn({ method: 'GET' }).handler(async (
       db: runtime.db,
       headers: getRequest().headers,
     })
-    const spaces = (await userWorkspaces(runtime.db, user.id))
-      .filter((space) => templateConfig.tenancy.multiTenant || space.isPersonal)
-      .sort((a, b) => Number(b.isPersonal) - Number(a.isPersonal))
-    return { signedIn: true as const, userId: user.id, name: user.name, spaces }
+    return await viewerForUser(runtime.db, user)
   } catch (error) {
     if (error instanceof AppError && [401, 403].includes(error.status))
       return { signedIn: false as const, name: '', spaces: [] }

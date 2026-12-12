@@ -71,6 +71,20 @@ export async function userWorkspaces(db: Database, userId: string) {
     o && !o.deletedAt ? [{ id: o.id, name: o.name, slug: o.slug, isPersonal: o.isPersonal }] : [],
   )
 }
+
+/**
+ * 页头账户菜单使用的已登录访客信息：个人空间排在最前；多租户关闭时只保留个人空间。
+ * 由 getViewerSpaces 与认证页面 loader 共用，保证服务端直出与客户端核对结构一致。
+ */
+export async function viewerForUser(
+  db: Database,
+  account: { readonly id: string; readonly name: string },
+) {
+  const spaces = (await userWorkspaces(db, account.id))
+    .filter((space) => templateConfig.tenancy.multiTenant || space.isPersonal)
+    .sort((a, b) => Number(b.isPersonal) - Number(a.isPersonal))
+  return { signedIn: true as const, userId: account.id, name: account.name, spaces }
+}
 /**
  * 邀请只在空间所在站点有效（openspec split-site-accounts「团队成员限同站用户」）：
  * 在另一站打开时与不存在的邀请相同，不比对邮箱，也不透露空间名称。

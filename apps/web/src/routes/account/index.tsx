@@ -40,7 +40,7 @@ function AccountPage() {
   // 与应用区同一页头：回到站点、进入账户和「退出登录」都在页头个人菜单里，本页不再是没有出口的单页
   return (
     <div className="flex min-h-svh flex-col bg-background text-foreground">
-      <SiteHeader />
+      <SiteHeader viewer={account.viewer} />
       <main id="main" className="mx-auto grid w-full max-w-2xl gap-6 px-4 py-12">
         <h1 className="font-semibold text-heading-lg">{ACCOUNT_COPY.heading}</h1>
         <ProfileSection user={user} />

@@ -175,4 +175,82 @@ describe('应用区页头的账户菜单', () => {
     cleanup()
     viewer.getViewerSpaces.mockClear()
   })
+
+  it('store 残留登录前的未登录缓存时，新路由传入已登录 seed 立即切换为账户菜单并重新核对', async () => {
+    state.locale = 'en'
+    resetViewer()
+    viewer.getViewerSpaces.mockResolvedValueOnce({ signedIn: false, name: '', spaces: [] })
+    await loadViewer()
+    expect(viewer.getViewerSpaces).toHaveBeenCalledTimes(1)
+
+    const seed = pageViewer({
+      user: { id: 'u-1', name: 'Signed In User' },
+      workspace: personal,
+      multiTenant: false,
+      spaces: [],
+    })
+    viewer.getViewerSpaces.mockResolvedValueOnce(seed)
+    const { container } = render(<AccountMenu viewer={seed} />)
+    await waitFor(() => expect(container.querySelector('details')).not.toBeNull())
+    expect(container.querySelector('details')?.textContent).toContain('Signed In User')
+    expect(screen.queryByRole('link', { name: m.marketing_nav_sign_in() })).toBeNull()
+    expect(viewer.getViewerSpaces).toHaveBeenCalledTimes(2)
+    cleanup()
+    viewer.getViewerSpaces.mockClear()
+  })
+
+  it('已核对为退出后，父组件用内容相同的新 seed 对象重渲染不会把登录入口改回旧账户菜单', async () => {
+    state.locale = 'en'
+    resetViewer()
+    const makeSeed = () =>
+      pageViewer({
+        user: { id: 'u-1', name: 'Viewer C' },
+        workspace: personal,
+        multiTenant: false,
+        spaces: [],
+      })
+    viewer.getViewerSpaces.mockResolvedValueOnce({ signedIn: false, name: '', spaces: [] })
+    const { container, rerender } = render(<AccountMenu viewer={makeSeed()} />)
+    await waitFor(() =>
+      expect(screen.getByRole('link', { name: m.marketing_nav_sign_in() })).toBeTruthy(),
+    )
+    expect(container.querySelector('details')).toBeNull()
+
+    // 父组件重渲染传入新引用的同一份 seed，不应覆盖已核对的退出态，也不再发请求
+    rerender(<AccountMenu viewer={makeSeed()} />)
+    await act(async () => {})
+    expect(screen.getByRole('link', { name: m.marketing_nav_sign_in() })).toBeTruthy()
+    expect(container.querySelector('details')).toBeNull()
+    expect(viewer.getViewerSpaces).toHaveBeenCalledTimes(1)
+    cleanup()
+    viewer.getViewerSpaces.mockClear()
+  })
+
+  it('往返缓存（bfcache）恢复页面时重新核对会话，登录前的「登录」入口更新为账户菜单', async () => {
+    state.locale = 'en'
+    resetViewer()
+    viewer.getViewerSpaces.mockResolvedValueOnce({ signedIn: false, name: '', spaces: [] })
+    const { container } = render(<AccountMenu />)
+    await waitFor(() =>
+      expect(screen.getByRole('link', { name: m.marketing_nav_sign_in() })).toBeTruthy(),
+    )
+
+    const signedIn = {
+      signedIn: true as const,
+      userId: 'u-2',
+      name: 'Back User',
+      spaces: [personal],
+    }
+    viewer.getViewerSpaces.mockResolvedValueOnce(signedIn)
+    await act(async () => {
+      const event = new Event('pageshow')
+      Object.defineProperty(event, 'persisted', { value: true })
+      window.dispatchEvent(event)
+    })
+    await waitFor(() => expect(container.querySelector('details')).not.toBeNull())
+    expect(container.querySelector('details')?.textContent).toContain('Back User')
+    expect(viewer.getViewerSpaces).toHaveBeenCalledTimes(2)
+    cleanup()
+    viewer.getViewerSpaces.mockClear()
+  })
 })

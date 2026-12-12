@@ -1,3 +1,4 @@
+import { resetViewer } from '../workspace/viewer-store.ts'
 import { signInCallbackURL } from './sign-in-destination.ts'
 
 /** 接口返回成功但还没有登录：`two-factor` 还要完成第二步，`no-session` 没有建立会话（如注册后须先验证邮箱） */
@@ -12,5 +13,8 @@ export type PendingSignIn = 'two-factor' | 'no-session'
 export function finishSignIn(data: object, onPending: (pending: PendingSignIn) => void): void {
   if ('twoFactorRedirect' in data && data.twoFactorRedirect) onPending('two-factor')
   else if (!('token' in data) || !data.token) onPending('no-session')
-  else window.location.assign(signInCallbackURL())
+  else {
+    resetViewer()
+    window.location.assign(signInCallbackURL())
+  }
 }

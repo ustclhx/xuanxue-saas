@@ -3,7 +3,11 @@ import { createIsomorphicFn } from '@tanstack/react-start'
 import { RootError } from './features/app-shell/root-fallbacks.project.tsx'
 import { isAppAreaPath } from './features/i18n/app-area.ts'
 import { localeRewrite } from './features/i18n/routing.ts'
-import { viewerSignedIn } from './features/workspace/viewer-store.ts'
+import {
+  invalidateViewer,
+  refreshViewerIfObserved,
+  viewerSignedIn,
+} from './features/workspace/viewer-store.ts'
 import { cookieName, isLocale } from './paraglide/runtime.js'
 import { routeTree } from './routeTree.gen'
 import { securityNonce } from './security-context.server.ts'
@@ -40,8 +44,8 @@ export function getRouter() {
   // （另一个标签页可能刚写成别的语言，公开页本身也不写）。跳转开始时先写成本标签页当前页面的语言，
   // 应用区首帧就不会按别的语言渲染；最终语言仍由服务端按账号语言与入口规则决定并回写 Cookie。
   // 只在页头已读到登录状态时写：未登录访客会被转到登录页，保持原来不写 Cookie 的行为。
-  if (typeof document !== 'undefined')
-    router.subscribe('onBeforeNavigate', ({ fromLocation, toLocation }) => {
+  if (typeof document !== 'undefined') {
+    router.subscribe('onBeforeNavigate', ({ fromLocation, toLocation, pathChanged }) => {
       const lang = document.documentElement.lang
       if (
         viewerSignedIn &&
@@ -52,7 +56,13 @@ export function getRouter() {
       )
         // biome-ignore lint/suspicious/noDocumentCookie: 与 preference.ts 的 rememberLocale 写同一 Cookie；这里内联，免得把该模块带进首页脚本
         document.cookie = `${cookieName}=${lang}; Path=/; Max-Age=31536000; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`
+      // 跨路径客户端导航时使访客读取失效，免得登录前缓存的未登录结果一直留到新页面
+      if (fromLocation && pathChanged) invalidateViewer()
     })
+    router.subscribe('onResolved', ({ fromLocation, pathChanged }) => {
+      if (fromLocation && pathChanged) refreshViewerIfObserved()
+    })
+  }
   return router
 }
 
