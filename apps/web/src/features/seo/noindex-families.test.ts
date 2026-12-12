@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { sitemap } from './crawlers.ts'
+import { llmsTxt, sitemap } from './crawlers.ts'
 import { NOINDEX_FOLLOW, pageHead, pageSite, type SeoPage } from './metadata.ts'
 import { indexableBodyLinks, isNoindexPage, NOINDEX_FAMILIES } from './noindex-families.ts'
 import { getPublicPages } from './pages.server.ts'
@@ -31,6 +31,12 @@ const FAMILY_SIZE: Readonly<Record<FamilyKey, number>> = {
   eastDayMaster: 4,
 }
 const HUBS = ['/生肖配对', '/띠궁합', '/chinese-zodiac-compatibility', '/tarot-feelings']
+const DAY_MASTER_CANONICALS = {
+  ko: 'https://ganjiday.com/ko/%EC%9D%BC%EA%B0%84',
+  'zh-Hant': 'https://ganjiday.com/zh-hant/%E6%97%A5%E4%B8%BB%E6%9F%A5%E8%A9%A2',
+  ja: 'https://ganjiday.com/ja/%E6%97%A5%E5%B9%B2',
+  en: 'https://ganjiday.com/day-master-calculator',
+} as const
 
 /** 测试中切换族的开关（撤回只改配置里的 enabled，其余逻辑在调用时读取它） */
 function setEnabled(key: FamilyKey, enabled: boolean) {
@@ -102,6 +108,7 @@ describe.each([
             name,
           ).toBe(false)
           expect(xml, name).not.toContain(`<loc>${loc}</loc>`)
+          expect(llmsTxt(family.site) ?? '', name).not.toContain(`(${loc})`)
         } else {
           // 撤回后：恢复可索引、回到站点地图
           expect(robots, name).toBe(false)
@@ -111,7 +118,7 @@ describe.each([
     }
   })
 
-  it('按页登记的单页都在清单里；关闭开关后进站点地图、各语言互指 hreflang，x-default 为英文页', () => {
+  it('按页登记的单页都在清单里；关闭开关后进站点地图与 llms.txt、各语言互指 hreflang，x-default 为英文页', () => {
     const pages = pagesNow()
     const family = NOINDEX_FAMILIES.eastDayMaster
     const entries = Object.entries(family.pages)
@@ -122,21 +129,26 @@ describe.each([
       if (!page) throw new Error(`清单里没有 ${locale} ${path}`)
       return page
     })
-    const canonical = (page: SeoPage) =>
-      pageHead(page, '').links.find((link) => link.rel === 'canonical')?.href ?? ''
-    const expected = Object.fromEntries(found.map((page) => [page.locale, canonical(page)]))
+    const llms = llmsTxt(family.site) ?? ''
+    const expectedHreflang = { ...DAY_MASTER_CANONICALS, 'x-default': DAY_MASTER_CANONICALS.en }
     for (const page of found) {
-      const links = pageHead(page, '').links
+      const expectedUrl = DAY_MASTER_CANONICALS[page.locale as keyof typeof DAY_MASTER_CANONICALS]
+      const head = pageHead(page, '')
+      const canonical = head.links.find((link) => link.rel === 'canonical')?.href ?? ''
+      expect(canonical, page.path).toBe(expectedUrl)
+      const hasRobots = head.meta.some((meta) => 'name' in meta && meta.name === 'robots')
+      if (family.enabled)
+        expect(head.meta, page.path).toContainEqual({ name: 'robots', content: NOINDEX_FOLLOW })
+      else expect(hasRobots, page.path).toBe(false)
       const hreflang = Object.fromEntries(
-        links.flatMap((link) => ('hrefLang' in link ? [[link.hrefLang, link.href]] : [])),
+        head.links.flatMap((link) => ('hrefLang' in link ? [[link.hrefLang, link.href]] : [])),
       )
       const listed = sitemap(pages, '', page.locale, family.site).includes(
-        `<loc>${canonical(page)}</loc>`,
+        `<loc>${expectedUrl}</loc>`,
       )
       expect(listed, page.path).toBe(!family.enabled)
-      expect(hreflang, page.path).toEqual(
-        family.enabled ? {} : { ...expected, 'x-default': expected.en },
-      )
+      expect(llms.includes(`(${expectedUrl})`), `llms.txt ${page.path}`).toBe(!family.enabled)
+      expect(hreflang, page.path).toEqual(family.enabled ? {} : expectedHreflang)
     }
   })
 

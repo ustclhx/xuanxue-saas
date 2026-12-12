@@ -98,7 +98,7 @@ describe('预渲染范围（tasks.md 3.1、3.3）', () => {
       { path: '/zh-hant/八字排盤' },
       { path: '/zh-hant/紫微斗數排盤' },
       { path: '/zh-hant/命盤查詢' },
-      // 日干查询入口四页（先不收录，仍预渲染）
+      // 日干查询入口四页（预渲染；收录开关在 seo/noindex-families.ts 的 eastDayMaster）
       { path: '/zh-hant/日主查詢' },
       // 八字合盘多语言版（content-growth-v2-tools 12.3）
       { path: '/zh-hant/八字合盤' },
