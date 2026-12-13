@@ -3,9 +3,10 @@
 // （如 postgres 的 Buffer.allocUnsafe），抛 Buffer is not defined，整页交互失效，还会把服务端实现暴露给浏览器。
 // 常见原因：*.functions.ts 等会进客户端的文件，模块顶层引用了服务端模块（处理函数以外的函数、typeof 服务端函数）。
 // 只按 sourcemap 判断（代码里的普通文字不算）；扫描客户端产物目录下全部 .js / .mjs（含子目录，不受营销预渲染开关影响）；
-// 缺少、无法解析或来源列表为空（含 null、空字符串）的 sourcemap，除纯 import/export 转发外一律报出，避免因缺映射漏判。
+// 缺少、无法解析或来源列表为空（含 null、空字符串）的 sourcemap，除纯 import/export 转发与已核对的打包器运行时外一律报出，避免因缺映射漏判。
 // 用法：node scripts/check-client-server-only.mjs [客户端产物目录]；Cloudflare 构建（dist/client）与
 // 自托管构建（.output/public，在清理公开 sourcemap 之前）都会执行。
+import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -62,10 +63,16 @@ function readMap(path) {
 }
 
 // 项目改动：本项目的客户端构建会单独产出打包器自身的运行时分包（rolldown-runtime-*.js，约 1 KB 的模块包装函数），
-// 它没有任何模块来源，因而没有 sourcemap。只放行这一种：文件名固定、体积很小、不引入任何模块。
+// 它没有任何模块来源，因而没有 sourcemap。这类分包要求文件名固定、体积很小、不引入任何模块。
 const BUNDLER_RUNTIME = /^rolldown-runtime-[\w-]+\.js$/
 const BUNDLER_RUNTIME_MAX_BYTES = 4096
+// Vite 的虚拟模块在独立分包时也没有来源映射。升级后若内容变化，先核对只含预加载逻辑，再更新摘要。
+const VITE_PRELOAD_HELPER_SHA256 =
+  'de5c467ce89321f64c1e0bcecb7bf7075c7d0186d3a48b01b9f3a0ccb7a53145'
 export function isBundlerRuntime(name, code) {
+  if (/^preload-helper-[\w-]+\.js$/.test(name)) {
+    return createHash('sha256').update(code).digest('hex') === VITE_PRELOAD_HELPER_SHA256
+  }
   return (
     BUNDLER_RUNTIME.test(name) &&
     code.length <= BUNDLER_RUNTIME_MAX_BYTES &&

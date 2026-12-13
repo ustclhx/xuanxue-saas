@@ -86,9 +86,18 @@ describe('客户端包不得打包服务端依赖', () => {
     script('assets/rolldown-runtime-B2.js', `import"./pg-1.js";${runtime}`)
     script('assets/rolldown-runtime-C3.js', `${runtime}/*${'x'.repeat(5000)}*/`)
     script('assets/other-runtime-D4.js', runtime)
+    script('assets/preload-helper-E5.js', runtime)
+    script('assets/preload-helper-F6.js', runtime, [POSTGRES])
     expect(isBundlerRuntime('rolldown-runtime-A1.js', runtime)).toBe(true)
     expect(findServerOnlyModules(dir)).toEqual([
       { file: join('assets', 'other-runtime-D4.js'), reason: 'missing-sourcemap' },
+      { file: join('assets', 'preload-helper-E5.js'), reason: 'missing-sourcemap' },
+      {
+        file: join('assets', 'preload-helper-F6.js'),
+        reason: 'server-only-package',
+        package: 'postgres',
+        source: POSTGRES,
+      },
       { file: join('assets', 'rolldown-runtime-B2.js'), reason: 'missing-sourcemap' },
       { file: join('assets', 'rolldown-runtime-C3.js'), reason: 'missing-sourcemap' },
     ])
