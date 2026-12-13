@@ -165,6 +165,8 @@ export function PricingPage({
   const perReading = readings.length
     ? Math.min(...readings.map((r) => r.credits))
     : DEFAULT_READING_CREDITS
+  // 开放的详批价格不一时只能说「起」「最多」，不能把最低价说成每份的固定价
+  const mixedReadingCredits = readings.some((r) => r.credits !== perReading)
   const refundDays = String(templateConfig.billing.refundWindowDays)
   const daily = templateConfig.credits.enabled && templateConfig.credits.dailyEnabled
   // 「版本 B」新用户首次登录共 20 积分 = 注册赠送 + 当天每日领取（文案写死合计数，与每日数一样）
@@ -332,7 +334,9 @@ export function PricingPage({
                     )}
                     <ul className={planList}>
                       <li>
-                        {m.pricing_sub_credits({
+                        {(mixedReadingCredits
+                          ? m.pricing_sub_credits_up_to
+                          : m.pricing_sub_credits)({
                           credits: String(sub.credits),
                           count: String(Math.floor(sub.credits / perReading)),
                         })}
@@ -396,7 +400,9 @@ export function PricingPage({
               ))}
             </ul>
             <p role="note" className="m-0 text-caption text-ink-subtle">
-              {m.pricing_unlock_note({ credits: String(perReading) })}
+              {(mixedReadingCredits ? m.pricing_unlock_note_from : m.pricing_unlock_note)({
+                credits: String(perReading),
+              })}
             </p>
           </section>
         )}

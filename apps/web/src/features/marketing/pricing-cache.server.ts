@@ -7,6 +7,8 @@ import { readPricingCatalog } from './pricing-read.ts'
 export const PRICING_CACHE_KEY = 'pricing:catalog:v1'
 const MEMORY_TTL_MS = 60_000
 const CACHE_TIMEOUT_MS = 500
+/** 共享缓存也没有目录时，首个请求最多等实时读取这么久，超时才退回构建快照 */
+export const COLD_READ_TIMEOUT_MS = 1500
 export const CATALOG_REFRESH_MS = 5 * 60_000
 
 interface Entry {
@@ -46,9 +48,9 @@ export function createPricingCache(now = Date.now) {
     cache: KeyValueStore,
     load: () => Promise<PricingCatalog>,
     source: 'background' | 'admin',
-  ) {
     // 以查库开始时间判断先后，避免较慢的旧查询反而得到更新的时间戳。
-    const fetchedAt = now()
+    fetchedAt = now(),
+  ) {
     const current = Symbol()
     refreshing = current
     try {
@@ -84,6 +86,9 @@ export function createPricingCache(now = Date.now) {
     if (time < expiresAt) return local?.catalog ?? snapshot
     // 按两份目录中较新的时间判断，避免共享副本滞后时每分钟都查库。
     if (shared && (!local || shared.fetchedAt >= local.fetchedAt)) local = shared
+    // 共享缓存里没有这个键（首次部署或被清掉）且本实例也没有：发布构建的快照不是真实目录，
+    // 先限时实时读取，超时或失败才退回快照。共享缓存本身超时（undefined）不在此列，照旧不等数据库。
+    if (shared === null && !local) return coldRead(runtime, snapshot, time)
     const catalog = local?.catalog ?? snapshot
     expiresAt = time + MEMORY_TTL_MS
     if (shared && local && time < local.fetchedAt + CATALOG_REFRESH_MS) {
@@ -95,6 +100,38 @@ export function createPricingCache(now = Date.now) {
       )
     }
     return catalog
+  }
+
+  async function coldRead(
+    runtime: Pick<WebRuntime, 'cache' | 'publicDb' | 'background'>,
+    snapshot: PricingCatalog,
+    fetchedAt: number,
+  ): Promise<PricingCatalog> {
+    // 本请求自己的查询：Worker 不能跨请求共用数据库 I/O，并发的首批请求各查各的
+    const load = readPricingCatalog(runtime.publicDb)
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const catalog = await Promise.race([
+      load,
+      new Promise<undefined>((resolve) => {
+        timer = setTimeout(() => resolve(undefined), COLD_READ_TIMEOUT_MS)
+      }),
+    ])
+      .catch(() => undefined)
+      .finally(() => clearTimeout(timer))
+    // 超时或失败：页面用快照，同一查询转后台继续，完成后补齐内存与共享缓存（失败由 refresh 记告警）
+    const task = refresh(runtime.cache, () => load, 'background', fetchedAt)
+    if (catalog) {
+      if (!local || local.fetchedAt <= fetchedAt) {
+        local = { catalog, fetchedAt }
+        expiresAt = fetchedAt + MEMORY_TTL_MS
+      }
+      // 写共享缓存（含写前复查）不拖住响应
+      runtime.background?.waitUntil(task)
+      return catalog
+    }
+    expiresAt = now() + MEMORY_TTL_MS
+    runtime.background?.waitUntil(task)
+    return snapshot
   }
 
   return { read, refresh }

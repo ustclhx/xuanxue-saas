@@ -80,7 +80,7 @@ CF `cloudflareTransactionalEnqueue()` 返回 available:false。`requireCapabilit
 
 `WebRuntime.files` 注入 `Capability<Storage>`，`publicDb` 为惰性的公开读 facade。文件 HTTP 与 RPC 在副作用前检查文件能力，媒体提交 POST 也先检查存储。Cloudflare storage 工厂在 web/jobs entry 装配，接口见 [storage README](../packages/storage/README.md)。
 
-公开定价先读实例内存与共享缓存，缺少目录时展示构建快照（详批开放状态的原始设置与模型随同一份目录缓存）。后台刷新通过 `WebRuntime.background` 延续并借用 Database。构建快照由脚本关闭自有池。
+公开定价先读实例内存与共享缓存，两者都没有目录时限时 1.5 秒实时读取，超时或失败才展示构建快照（详批开放状态的原始设置与模型随同一份目录缓存）。后台刷新通过 `WebRuntime.background` 延续并借用 Database。构建快照由脚本关闭自有池。
 
 ## 存储与缓存的临时错误重试
 

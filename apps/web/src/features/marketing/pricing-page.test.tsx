@@ -367,9 +367,26 @@ describe('定价页订阅档位（enable-subscriptions-daily-credits 4.1）', ()
         { kind: 'natal-full', credits: 40 },
       ] as Parameters<typeof PricingPage>[0]['readings'],
     })
+    // 价格不一：只说「起」与「最多」，不把最低价说成每份的固定价
+    expect(page).toContain(m.pricing_unlock_note_from({ credits: '30' }))
+    expect(page).not.toContain(m.pricing_unlock_note({ credits: '30' }))
+    expect(page).toContain(m.pricing_sub_credits_up_to({ credits: '100', count: '3' }))
+    expect(page).not.toContain(m.pricing_sub_credits({ credits: '100', count: '3' }))
+    expect(page).not.toContain(m.pricing_unlock_note_from({ credits: '10' }))
+  })
+
+  it('开放的详批同价时照旧说每份固定积分', () => {
+    language.locale = 'en'
+    const page = html({
+      catalog: catalog(true),
+      readings: [
+        { kind: 'numerology-full', credits: 30 },
+        { kind: 'natal-full', credits: 30 },
+      ] as Parameters<typeof PricingPage>[0]['readings'],
+    })
     expect(page).toContain(m.pricing_unlock_note({ credits: '30' }))
     expect(page).toContain(m.pricing_sub_credits({ credits: '100', count: '3' }))
-    expect(page).not.toContain(m.pricing_unlock_note({ credits: '10' }))
+    expect(page).not.toContain(m.pricing_unlock_note_from({ credits: '30' }))
   })
 
   it('英文页并列两档订阅与两个积分包，标明每月续费、可随时取消与每日领取', () => {

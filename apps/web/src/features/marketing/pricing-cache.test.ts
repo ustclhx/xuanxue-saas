@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { examplePricingCatalog } from '../../../scripts/pricing-snapshot.ts'
 import type { WebRuntime } from '../../server/runtime.ts'
 import { readMarketingPricing } from './pricing.server.ts'
-import { createPricingCache } from './pricing-cache.server.ts'
+import { COLD_READ_TIMEOUT_MS, createPricingCache } from './pricing-cache.server.ts'
 
 // 详批原始数据（设置与模型）另有用例（pricing-page.test.tsx），这里只看目录缓存本身
 vi.mock('../readings/availability.ts', () => ({
@@ -133,11 +133,12 @@ describe('公开定价目录', () => {
 
   it('共享写入挂起时记录告警并释放刷新标记，到期后可再次刷新', async () => {
     vi.useFakeTimers()
-    const { runtime, waitUntil, put } = fixture()
+    // 共享缓存有过期目录：走后台刷新（空缓存的首次实时读取另有用例）
+    const { runtime, waitUntil, put } = fixture(0)
     const cache = createPricingCache()
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     put.mockReturnValueOnce(new Promise(() => {}))
-    expect(await cache.read(runtime, snapshot)).toBe(snapshot)
+    expect(await cache.read(runtime, snapshot)).toBe(catalog)
     await vi.advanceTimersByTimeAsync(500)
     await expect(waitUntil.mock.calls[0]?.[0]).resolves.toBeUndefined()
     expect(warn.mock.calls.flat().join(' ')).toContain('pricing.cache_unavailable')
@@ -164,19 +165,35 @@ describe('公开定价目录', () => {
     await waitUntil.mock.calls[1]?.[0]
   })
 
-  it('首次无缓存且两次查询均挂起时，页面在数据库超时前返回快照', async () => {
+  it('首次无缓存且查询挂起时，页面等到 1.5 秒截止就返回快照，同一查询转后台', async () => {
     vi.useFakeTimers()
     const { runtime, waitUntil, put, orderBy } = fixture()
     orderBy.mockReturnValue(new Promise(() => {}))
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const result = await readMarketingPricing({
+    let settled = false
+    const pending = readMarketingPricing({
       ...runtime,
       config: { PAYMENT_MODE: 'test' } as WebRuntime['config'],
+    }).finally(() => {
+      settled = true
     })
+    await vi.advanceTimersByTimeAsync(COLD_READ_TIMEOUT_MS - 1)
+    expect(settled).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    const result = await pending
     expect(result.plans).toEqual(snapshot.plans)
     expect(waitUntil).toHaveBeenCalledTimes(1)
+    expect(orderBy).toHaveBeenCalledTimes(2)
     expect(warn.mock.calls.flat().join(' ')).not.toContain('pricing.database_unavailable')
-    await vi.advanceTimersByTimeAsync(3000)
+    // 同一实例 60 秒内的后续请求直接用快照，不再等待也不再查库
+    expect(
+      await readMarketingPricing({
+        ...runtime,
+        config: { PAYMENT_MODE: 'test' } as WebRuntime['config'],
+      }),
+    ).toMatchObject({ plans: snapshot.plans })
+    expect(orderBy).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(3000 - COLD_READ_TIMEOUT_MS)
     await expect(waitUntil.mock.calls[0]?.[0]).resolves.toBeUndefined()
     expect(warn.mock.calls.flat().join(' ')).toContain('pricing.database_unavailable')
     expect(put).not.toHaveBeenCalled()

@@ -1,7 +1,7 @@
 import type { PricingCatalog, PricingReadingEntry } from './pricing-data.ts'
 import { pricingSnapshot } from './pricing-snapshot.ts'
 
-/** Vite 将构建时读取的详批开放数据（设置与模型）只嵌入 Worker 产物，冷请求与缓存命中时页面一致。 */
+/** Vite 将构建时读取的详批开放数据（设置与模型）只嵌入 Worker 产物，数据库不可用且缓存为空时作兜底。 */
 declare const __PRICING_READINGS_SNAPSHOT__: readonly PricingReadingEntry[]
 
 /** 服务端的完整构建快照：公开套餐与价格，加上详批开放数据 */

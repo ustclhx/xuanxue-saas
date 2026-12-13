@@ -38,8 +38,8 @@ export async function readMarketingPricing(
 }
 
 /**
- * 公开定价页的详批价格：读同一份缓存目录（内存 → 共享缓存 → 构建快照，后台刷新），访客请求不等数据库。
- * 只有 AI 配置按当前请求判定。构建快照同样带详批开放数据，冷请求与缓存命中时显示一致。
+ * 公开定价页的详批价格：读同一份缓存目录（内存 → 共享缓存；两者都没有时限时实时读取，超时才用构建快照）。
+ * 缓存命中时访客请求不等数据库。只有 AI 配置按当前请求判定。
  * 应用区计费页与报告列表仍实时读取（getReadingPricing）。
  */
 export async function readMarketingReadingPricing(

@@ -6,7 +6,8 @@ import type { WebRuntime } from '../../server/runtime.ts'
 import type { PricingReadingEntry } from './pricing-data.ts'
 
 // 玄学自有的详批价格（定价页「可解锁的详批」与积分包是否出售）并入模板 #741 的公开定价缓存：
-// 访客请求只读内存 → 共享缓存 → 构建快照，数据库挂起时也不等待。每个用例重新加载模块，内存缓存互不影响。
+// 访客请求读内存 → 共享缓存；两者都没有时限时实时读取（约 1.5 秒），超时才用构建快照。
+// 内存或共享缓存命中时不等数据库。每个用例重新加载模块，内存缓存互不影响。
 vi.mock('./pricing-snapshot.ts', async () => {
   const { examplePricingCatalog } = await import('../../../scripts/pricing-snapshot.ts')
   return { pricingSnapshot: examplePricingCatalog() }
@@ -64,26 +65,107 @@ function runtime(shared: unknown, env: TextModelEnv | null = READY_ENV) {
 }
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.resetModules()
   vi.restoreAllMocks()
 })
 
+/** 在数据库挂起时读取：推进到实时读取截止时间，返回结果与所用时间 */
+async function withinColdDeadline<T>(read: () => Promise<T>) {
+  vi.useFakeTimers()
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const { COLD_READ_TIMEOUT_MS } = await import('./pricing-cache.server.ts')
+  let settled = false
+  const result = read().finally(() => {
+    settled = true
+  })
+  await vi.advanceTimersByTimeAsync(COLD_READ_TIMEOUT_MS - 1)
+  expect(settled).toBe(false)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(settled).toBe(true)
+  return result
+}
+
 describe('定价页的详批价格走公开定价缓存', () => {
-  it('数据库挂起且没有缓存时立即返回（按未开放处理），并只在后台刷新', async () => {
+  it('数据库挂起且没有缓存时等到实时读取截止（约 1.5 秒）即返回快照（按未开放处理），并转后台刷新', async () => {
     const { readMarketingReadingPricing } = await import('./pricing.server.ts')
     const { runtime: rt, waitUntil } = runtime(null)
-    const result = await readMarketingReadingPricing(rt, 'west', 'en')
+    const result = await withinColdDeadline(() => readMarketingReadingPricing(rt, 'west', 'en'))
     expect(result).toEqual([])
     expect(waitUntil).toHaveBeenCalledTimes(1)
   })
 
-  it('冷请求（没有内存与共享缓存）用构建快照里的详批数据，与缓存命中时内容一致', async () => {
+  it('共享缓存为空、数据库正常时，首个响应就是真实目录（详批开放、积分包有货），并写回共享缓存', async () => {
+    const live = {
+      plans: [
+        {
+          id: 'plan-pack',
+          key: 'credits-single',
+          name: 'Pack A',
+          type: 'credits' as const,
+          credits: 60,
+          creditExpiryDays: null,
+          features: [],
+        },
+      ],
+      prices: [
+        {
+          id: 'price-pack',
+          planId: 'plan-pack',
+          provider: 'stripe' as const,
+          currency: 'usd',
+          amount: 599,
+          interval: null,
+          active: true,
+          available: true,
+        },
+      ],
+      readings: entries,
+    }
+    const load = vi.fn().mockResolvedValue(live)
+    vi.doMock('./pricing-read.ts', () => ({ readPricingCatalog: load }))
+    const { readMarketingPricing, readMarketingReadingPricing } = await import(
+      './pricing.server.ts'
+    )
+    const { runtime: rt, put, waitUntil } = runtime(null)
+    const readings = await readMarketingReadingPricing(rt, 'west', 'en')
+    expect(readings.map((reading) => reading.kind)).toEqual([
+      'numerology-full',
+      'tarot-spread',
+      'natal-full',
+    ])
+    const pricing = await readMarketingPricing(rt)
+    expect(pricing.plans.map((plan) => plan.id)).toEqual(['plan-pack'])
+    expect(pricing.prices.map((price) => [price.id, price.amount])).toEqual([['price-pack', 599]])
+    // 第二个请求走内存，不再查库
+    expect(load).toHaveBeenCalledTimes(1)
+    await Promise.all(waitUntil.mock.calls.map(([task]) => task))
+    expect(JSON.parse(put.mock.calls[0]?.[1] as string).catalog).toEqual(live)
+    vi.doUnmock('./pricing-read.ts')
+  })
+
+  it('共享缓存命中时数据库挂起也不等待', async () => {
+    vi.useFakeTimers()
+    const { readMarketingReadingPricing } = await import('./pricing.server.ts')
+    const { runtime: rt, touched } = runtime({
+      catalog: { plans: [], prices: [], readings: entries },
+      fetchedAt: Date.now(),
+    })
+    const result = await readMarketingReadingPricing(rt, 'west', 'en')
+    expect(result).toHaveLength(3)
+    expect(touched).not.toHaveBeenCalled()
+  })
+
+  it('实时读取超时时用构建快照里的详批数据，与缓存命中时内容一致', async () => {
     vi.doMock('./pricing-snapshot.server.ts', async () => {
       const { examplePricingCatalog } = await import('../../../scripts/pricing-snapshot.ts')
       return { serverPricingSnapshot: { ...examplePricingCatalog(), readings: entries } }
     })
     const { readMarketingReadingPricing } = await import('./pricing.server.ts')
-    const cold = await readMarketingReadingPricing(runtime(null).runtime, 'west', 'en')
+    const cold = await withinColdDeadline(() =>
+      readMarketingReadingPricing(runtime(null).runtime, 'west', 'en'),
+    )
+    vi.useRealTimers()
     const warm = await readMarketingReadingPricing(
       runtime({ catalog: { plans: [], prices: [], readings: entries }, fetchedAt: Date.now() })
         .runtime,
