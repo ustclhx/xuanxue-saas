@@ -4,6 +4,7 @@ import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { type Browser, expect, type Page, test } from '@playwright/test'
 import templateConfig from '../../../template.config.ts'
+import { seedWestMetrics } from './admin-metrics.ts'
 import { adminMessage, fixtureDb, hydrated, register, simulateClientIp } from './fixtures.ts'
 import { stubTurnstile } from './turnstile.ts'
 
@@ -191,13 +192,16 @@ for (const locale of ['en', 'zh'] as const) {
       width: 390,
       height: 844,
     })
+    let cleanup: (() => Promise<void>) | undefined
     try {
+      cleanup = await seedWestMetrics()
       await page.goto('/admin')
       await hydrated(page)
       await expect(
         page.getByRole('heading', { name: adminMessage('admin_overview', locale), exact: true }),
       ).toBeInViewport()
       await expect(sectionNav(page, locale)).toHaveCount(0)
+      await expect(page.locator('[data-slot="kpi-card"]').first()).toBeVisible()
       await shoot(page, `mobile-390-${locale}-overview`)
 
       const button = menuButton(page, locale)
@@ -295,6 +299,7 @@ for (const locale of ['en', 'zh'] as const) {
         }
       }
     } finally {
+      await cleanup?.()
       await context.close()
     }
   })
