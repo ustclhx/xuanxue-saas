@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   cachedReadingAvailability,
   type ReadingAvailabilityDeps,
-  readReadingCatalog,
+  readingCatalogEntries,
 } from '../readings/availability.ts'
 import type { PublicPricingCatalog } from './pricing-data.ts'
 import { PricingPage } from './pricing-page.tsx'
@@ -59,7 +59,10 @@ const READY_ENV: TextModelEnv = { AI_TEXT_EGRESS: 'direct', DEEPSEEK_API_KEY: 't
 function deps(
   overrides: Partial<Record<SettingKey, unknown>> = {},
   options: { model?: boolean; env?: TextModelEnv | null } = {},
-): ReadingAvailabilityDeps & { settings: SettingsContext } {
+): ReadingAvailabilityDeps & {
+  settings: SettingsContext
+  models: { key: string; provider: string; providerModelId: string }[]
+} {
   const rows =
     options.model === false
       ? []
@@ -69,6 +72,7 @@ function deps(
     settings: settings(overrides),
     db: { select: () => query } as unknown as Database,
     aiEnv: options.env === undefined ? READY_ENV : options.env,
+    models: rows,
   }
 }
 
@@ -77,9 +81,9 @@ function deps(
  * 目录只在第一次需要时读取，不提供本语言时不读运营设置。
  */
 function readingPricing(site: SiteId, locale: string, ctx: ReturnType<typeof deps>) {
-  let entries: ReturnType<typeof readReadingCatalog> | undefined
+  let entries: ReturnType<typeof readingCatalogEntries> | undefined
   return siteReadingPricing(site, locale, async (kind) => {
-    entries ??= readReadingCatalog(ctx.settings, ctx.db)
+    entries ??= readingCatalogEntries(ctx.settings, ctx.models)
     return cachedReadingAvailability(await entries, kind, ctx.aiEnv)
   })
 }

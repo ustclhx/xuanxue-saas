@@ -1,5 +1,5 @@
 import { enabledCurrency } from '@xuanxue/billing/currency'
-import { type Database, dbSettingStore, plan, planPrice } from '@xuanxue/db'
+import { type Database, plan, planPrice } from '@xuanxue/db'
 import { asc, desc, eq } from 'drizzle-orm'
 import { readReadingCatalog } from '../readings/availability.ts'
 import type { PricingCatalog } from './pricing-data.ts'
@@ -40,7 +40,7 @@ export async function readPricingCatalog(db: Database): Promise<PricingCatalog> 
       // 停用的种子价格也要读出（下方按规则只保留未同步的那部分用于展示）
       db.select().from(planPrice).orderBy(desc(planPrice.createdAt), desc(planPrice.id)),
       // 详批价格与开放状态随同一份公开目录缓存，定价页访客请求不再单独查设置与模型
-      readReadingCatalog({ store: dbSettingStore(db) }, db),
+      readReadingCatalog(db),
     ])
     return {
       plans,
