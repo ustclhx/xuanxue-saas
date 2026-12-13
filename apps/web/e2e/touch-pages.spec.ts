@@ -25,6 +25,7 @@ import {
   register,
   simulateClientIp,
 } from './fixtures.ts'
+import { deleteLocalCacheKey } from './local-cache.ts'
 import { expectNoTouchHitOverlap } from './touch-hit.ts'
 import { stubTurnstile } from './turnstile.ts'
 import { changeWorkspaceName } from './workspace-switch.ts'
@@ -246,25 +247,7 @@ function actionDb() {
 
 /** 直接写模型夹具后，清除本地 Worker 的模型列表缓存（同 studio.spec.ts） */
 function clearModelCache() {
-  execFileSync(
-    'pnpm',
-    [
-      'exec',
-      'wrangler',
-      'kv',
-      'key',
-      'delete',
-      MODEL_CACHE_KEY,
-      '--config',
-      'wrangler.jsonc',
-      '--binding',
-      'CACHE',
-      '--local',
-      '--persist-to',
-      '.wrangler/state',
-    ],
-    { cwd: new URL('../', import.meta.url), timeout: 90_000 },
-  )
+  deleteLocalCacheKey(MODEL_CACHE_KEY)
 }
 
 test.beforeAll(async ({ browser }, testInfo) => {
@@ -283,7 +266,7 @@ test.beforeAll(async ({ browser }, testInfo) => {
     await grantStepUp(sql, userId)
 
     // 定价页月付 / 年付切换用的年付价格由本配置的 globalSetup（e2e/touch-targets-setup.ts）在任何用例之前启用、
-    // 全部用例后恢复：开发服务器把公开价格目录缓存 1 小时，在这里改会依赖用例顺序
+    // 全部用例后恢复：各用例共用定价缓存，在这里改会依赖用例顺序
 
     // 通知：铃铛弹层里有未读行（行尾「标为已读」小图标按钮）
     for (const title of ['Export finished', 'Credits granted', 'Weekly summary'])

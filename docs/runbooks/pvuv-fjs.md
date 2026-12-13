@@ -77,3 +77,6 @@ pvuv.ai 的统计脚本 `https://www.pvuv.ai/f.js` 是远程脚本，随时可�
 两站由模板实现 `apps/web/src/features/analytics/pvuv*.ts` 加载 f.js，生产配置是 `apps/web/wrangler.jsonc` 的
 `PVUV_SITES`（`arcanumber.com` 与 `ganjiday.com` 各自的 site，不设兜底），staging 不统计。
 只能有这一个加载器：`scripts/check-pvuv-single-loader.mjs`（在 `pnpm check` 中）拦住另写的 f.js 加载代码。
+
+公开页在浏览器空闲时才下载传输闸分包（空闲回调超时 4 秒，不支持时等页面加载完成后再延迟 1.5 秒）。传输闸生效后才插入 `f.js`。
+已配置 pvuv 的站点在插入或放弃插入脚本后，会在 `<html>` 上标记 `data-pvuv-settled`。等标记出现后再核对脚本数量，敏感页应为 0。

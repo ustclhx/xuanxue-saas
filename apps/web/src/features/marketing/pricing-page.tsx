@@ -20,7 +20,7 @@ import { siteOfLocale } from '../site/site.ts'
 import { AiDisclaimer } from '../tools/disclaimer.tsx'
 import { MarketingShell } from './marketing-shell.tsx'
 import { DEFAULT_READING_CREDITS } from './pricing-credits.ts'
-import { displayProvider, type PricingCatalog, selectDisplayPrice } from './pricing-data.ts'
+import { displayProvider, type PublicPricingCatalog, selectDisplayPrice } from './pricing-data.ts'
 
 const CURRENCY_NAMES: Record<string, () => string> = {
   USD: m.pricing_currency_usd,
@@ -29,7 +29,7 @@ const CURRENCY_NAMES: Record<string, () => string> = {
   JPY: m.pricing_currency_jpy,
 }
 
-type CatalogPlan = PricingCatalog['plans'][number]
+type CatalogPlan = PublicPricingCatalog['plans'][number]
 
 interface Offer {
   readonly key: string
@@ -47,7 +47,10 @@ interface Offer {
  * 订阅只在有订阅价格的平台上展示（enable-subscriptions-daily-credits D3，PayPal 不卖订阅）：
  * 按 template.config 顺序取第一个可用且有该套餐价格的平台，都不可用时取第一个有价格的平台。
  */
-function subscriptionProvider(catalog: PricingCatalog, prices: readonly { provider: string }[]) {
+function subscriptionProvider(
+  catalog: PublicPricingCatalog,
+  prices: readonly { provider: string }[],
+) {
   const priced = (id: string) => prices.some((price) => price.provider === id)
   return (
     catalog.providers.find((p) => p.available && priced(p.id))?.id ??
@@ -56,7 +59,7 @@ function subscriptionProvider(catalog: PricingCatalog, prices: readonly { provid
   )
 }
 
-function offer(catalog: PricingCatalog, plan: CatalogPlan, locale: string): Offer {
+function offer(catalog: PublicPricingCatalog, plan: CatalogPlan, locale: string): Offer {
   const subscription = plan.type === 'subscription'
   // 只有月付（D1）：订阅取 month 价格，积分包取一次性价格
   const prices = catalog.prices.filter(
@@ -79,7 +82,7 @@ function offer(catalog: PricingCatalog, plan: CatalogPlan, locale: string): Offe
  * 积分包价格按界面语言在主展示平台上选价（与结账同一规则，localize-checkout-currency D5）：
  * zh-Hant 为 TWD、ko 为 KRW，本地价格不可购买时回退 USD。
  */
-export function creditPacks(catalog: PricingCatalog, locale: string): Offer[] {
+export function creditPacks(catalog: PublicPricingCatalog, locale: string): Offer[] {
   return catalog.plans
     .filter((plan) => plan.type === 'credit_pack' && plan.credits > 0)
     .map((plan) => offer(catalog, plan, locale))
@@ -87,7 +90,7 @@ export function creditPacks(catalog: PricingCatalog, locale: string): Offer[] {
 }
 
 /** 在售订阅档位（不含免费档与没有月付价格的模板示例），按积分从少到多 */
-export function subscriptionPlans(catalog: PricingCatalog, locale: string): Offer[] {
+export function subscriptionPlans(catalog: PublicPricingCatalog, locale: string): Offer[] {
   return catalog.plans
     .filter(
       (plan) =>
@@ -143,7 +146,7 @@ export function PricingPage({
   catalog,
   readings,
 }: {
-  catalog: PricingCatalog
+  catalog: PublicPricingCatalog
   readings: ReadingPricing['readings']
 }) {
   const locale = getLocale()
@@ -453,7 +456,7 @@ function PayNote({
   packs,
   locale,
 }: {
-  catalog: PricingCatalog
+  catalog: PublicPricingCatalog
   packs: readonly Offer[]
   locale: string
 }) {

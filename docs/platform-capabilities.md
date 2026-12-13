@@ -78,7 +78,9 @@ CF `cloudflareTransactionalEnqueue()` 返回 available:false。`requireCapabilit
 
 `createWebAuth(config, db, deps)` 是中立认证工厂。composition 注入发信 sender、注册准入和删除步骤；CF 发信使用 EMAIL_QUEUE，仅等待入队。Server Function / API handler 使用 `const runtime = getWebRuntime()` 获取 db、auth、config；已有事务或其他 facade 时用 `runtime.createAuth(db)`。审计取 `runtime.requestMeta.clientIp`，防刷调用 `runtime.rateLimiter.limit('ai'|'api', key)`，不重新读取 CF/XFF 头。
 
-`WebRuntime.files` 注入 `Capability<Storage>`，`publicDb` 为惰性的公开读 facade。文件 HTTP 与 RPC 在副作用前检查文件能力，媒体提交 POST 也先检查存储。Cloudflare storage 工厂在 web/jobs entry 装配，接口见 [storage README](../packages/storage/README.md)。公开定价读取接受借用的 Database；公开页沿用数据库不可达降级。
+`WebRuntime.files` 注入 `Capability<Storage>`，`publicDb` 为惰性的公开读 facade。文件 HTTP 与 RPC 在副作用前检查文件能力，媒体提交 POST 也先检查存储。Cloudflare storage 工厂在 web/jobs entry 装配，接口见 [storage README](../packages/storage/README.md)。
+
+公开定价先读实例内存与共享缓存，缺少目录时展示构建快照（详批开放状态的原始设置与模型随同一份目录缓存）。后台刷新通过 `WebRuntime.background` 延续并借用 Database。构建快照由脚本关闭自有池。
 
 ## 存储与缓存的临时错误重试
 

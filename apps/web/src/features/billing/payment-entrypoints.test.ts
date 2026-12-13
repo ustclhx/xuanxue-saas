@@ -121,8 +121,8 @@ vi.mock('../../server/template-config.ts', () => ({
     },
   },
 }))
-vi.mock('../marketing/pricing-data.ts', () => ({
-  createPricingCache: () => async () => mocks.catalog,
+vi.mock('../marketing/pricing-cache.server.ts', () => ({
+  pricingCache: { read: async () => mocks.catalog },
 }))
 vi.mock('../marketing/pricing-snapshot.ts', () => ({ pricingSnapshot: {} }))
 

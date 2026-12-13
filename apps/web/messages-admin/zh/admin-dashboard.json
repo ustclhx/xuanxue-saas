@@ -71,9 +71,9 @@
   "admin_all_sites": "全部站点",
   "admin_dashboard_loading": "正在加载概况",
   "admin_dashboard_overview_error": "概况加载失败",
-  "admin_dashboard_site_pending": "{site} 的数据还在汇总",
+  "admin_dashboard_site_pending": "{site}的数据还在汇总",
   "admin_dashboard_totals_pending": "合计数据还在汇总",
-  "admin_dashboard_lagging_sites": "{sites} 的数据还在汇总。",
+  "admin_dashboard_lagging_sites": "{sites}的数据还在汇总。",
   "admin_dashboard_check_later": "请稍后再查看。",
   "admin_dashboard_unassigned_history": "未标明所属站点的历史记录仅计入「全部站点」。"
 }

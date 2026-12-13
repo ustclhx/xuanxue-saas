@@ -1,0 +1,145 @@
+import type { TextModelEnv } from '@xuanxue/ai'
+import { type Database, READING_KINDS } from '@xuanxue/db'
+import type { KeyValueStore } from '@xuanxue/platform'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { WebRuntime } from '../../server/runtime.ts'
+import type { PricingReadingEntry } from './pricing-data.ts'
+
+// 玄学自有的详批价格（定价页「可解锁的详批」与积分包是否出售）并入模板 #741 的公开定价缓存：
+// 访客请求只读内存 → 共享缓存 → 构建快照，数据库挂起时也不等待。每个用例重新加载模块，内存缓存互不影响。
+vi.mock('./pricing-snapshot.ts', async () => {
+  const { examplePricingCatalog } = await import('../../../scripts/pricing-snapshot.ts')
+  return { pricingSnapshot: examplePricingCatalog() }
+})
+
+const READY_ENV: TextModelEnv = { AI_TEXT_EGRESS: 'direct', DEEPSEEK_API_KEY: 'test-key' }
+
+/** 所有查询都挂起的数据库：只要被等待，用例就会超时 */
+function hangingDb() {
+  const touched = vi.fn()
+  const chain: unknown = new Proxy(() => {}, {
+    get(_target, property) {
+      touched(property)
+      // 被 await 时永远不 resolve
+      if (property === 'then') return () => {}
+      return chain
+    },
+    apply: () => chain,
+  })
+  return { db: chain as Database, touched }
+}
+
+const entries: PricingReadingEntry[] = READING_KINDS.map((kind) => ({
+  kind,
+  // 年度详批与生产一致保持关闭，验证关闭的详批不列出
+  enabled: !kind.startsWith('annual-'),
+  credits: 30,
+  modelKey: 'deepseek-flash',
+  model: { provider: 'deepseek', providerModelId: 'deepseek-chat' },
+}))
+
+function runtime(shared: unknown, env: TextModelEnv | null = READY_ENV) {
+  const { db, touched } = hangingDb()
+  const put = vi.fn()
+  const cache: KeyValueStore = {
+    get: vi.fn().mockResolvedValue(shared),
+    put,
+    delete: vi.fn(),
+  }
+  const waitUntil = vi.fn<(task: Promise<unknown>) => void>()
+  return {
+    runtime: {
+      cache,
+      publicDb: db,
+      background: { waitUntil },
+      ai: env
+        ? { available: true as const, value: { config: env } as never }
+        : { available: false as const },
+      config: { PAYMENT_MODE: 'test' } as WebRuntime['config'],
+    },
+    touched,
+    put,
+    waitUntil,
+  }
+}
+
+afterEach(() => {
+  vi.resetModules()
+  vi.restoreAllMocks()
+})
+
+describe('定价页的详批价格走公开定价缓存', () => {
+  it('数据库挂起且没有缓存时立即返回（按未开放处理），并只在后台刷新', async () => {
+    const { readMarketingReadingPricing } = await import('./pricing.server.ts')
+    const { runtime: rt, waitUntil } = runtime(null)
+    const result = await readMarketingReadingPricing(rt, 'west', 'en')
+    expect(result).toEqual([])
+    expect(waitUntil).toHaveBeenCalledTimes(1)
+  })
+
+  it('共享缓存有目录时按缓存列出详批，请求不等待数据库', async () => {
+    const { readMarketingReadingPricing } = await import('./pricing.server.ts')
+    const { runtime: rt } = runtime({
+      catalog: { plans: [], prices: [], readings: entries },
+      fetchedAt: Date.now(),
+    })
+    const result = await readMarketingReadingPricing(rt, 'west', 'en')
+    expect(result.map((reading) => reading.kind)).toEqual([
+      'numerology-full',
+      'tarot-spread',
+      'natal-full',
+    ])
+    expect(result.every((reading) => reading.credits === 30)).toBe(true)
+    // 东方站韩语从同一份目录判定，不另查库
+    const ko = await readMarketingReadingPricing(rt, 'east', 'ko')
+    expect(ko.map((reading) => reading.kind)).toEqual(['saju-full', 'saju-compat', 'tarot-spread'])
+  })
+
+  it('AI 配置按当前请求判定，不进缓存', async () => {
+    const { readMarketingReadingPricing } = await import('./pricing.server.ts')
+    const shared = { catalog: { plans: [], prices: [], readings: entries }, fetchedAt: Date.now() }
+    expect(await readMarketingReadingPricing(runtime(shared, null).runtime, 'west', 'en')).toEqual(
+      [],
+    )
+  })
+
+  it('后台刷新写入共享缓存的只有套餐、价格与详批目录，不含任何用户或会话数据', async () => {
+    const { createPricingCache } = await import('./pricing-cache.server.ts')
+    const cache = createPricingCache()
+    const { runtime: rt, put } = runtime(null)
+    await cache.refresh(
+      rt.cache,
+      async () => ({ plans: [], prices: [], readings: entries }),
+      'admin',
+    )
+    const stored = JSON.parse(put.mock.calls[0]?.[1] as string)
+    expect(Object.keys(stored)).toEqual(['catalog', 'fetchedAt'])
+    expect(Object.keys(stored.catalog)).toEqual(['plans', 'prices', 'readings'])
+  })
+
+  it('登录与未登录访客拿到同一份公开定价，下发浏览器的数据不含详批原始设置', async () => {
+    const { readMarketingPricing } = await import('./pricing.server.ts')
+    const shared = {
+      catalog: { plans: [], prices: [], readings: entries },
+      fetchedAt: Date.now(),
+    }
+    // 公开定价读取不接收请求与会话：两次请求（一次带登录 Cookie 的页面、一次访客）只靠运行时取数
+    const first = await readMarketingPricing(runtime(shared).runtime)
+    const second = await readMarketingPricing(runtime(shared).runtime)
+    expect(first).toEqual(second)
+    expect(first).not.toHaveProperty('readings')
+    expect(JSON.stringify(first)).not.toContain('deepseek')
+  })
+
+  it('pricing.server.ts 与公开定价函数不读取会话', async () => {
+    const { readFileSync } = await import('node:fs')
+    for (const file of [
+      './pricing.server.ts',
+      './pricing.functions.ts',
+      './pricing-cache.server.ts',
+    ])
+      expect(readFileSync(new URL(file, import.meta.url), 'utf8')).not.toMatch(
+        /getSession|withAccountUser|withWorkspace|auth\.api|cookie/i,
+      )
+  })
+})

@@ -56,7 +56,6 @@ export function examplePricingCatalog(
             })),
         ),
     ),
-    providers: [],
   }
 }
 
@@ -70,7 +69,9 @@ export async function buildPricingSnapshot(
     // 构建脚本拥有此连接；业务公开读取只借用运行时 facade。
     const db = createDb(connectionString)
     try {
-      return withEnabledProviders(await readPricingCatalog(db), providers)
+      // 详批原始数据（设置与模型）只在服务端判定用，快照会嵌入浏览器产物，不带
+      const { readings: _readings, ...catalog } = await readPricingCatalog(db)
+      return withEnabledProviders(catalog, providers)
     } finally {
       await db.$client.end({ timeout: 1 })
     }

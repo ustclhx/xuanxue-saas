@@ -3,10 +3,12 @@ import {
   type AiModel,
   aiModel,
   type Database,
+  READING_KINDS,
   type ReadingKind,
   type SettingsContext,
 } from '@xuanxue/db'
 import { and, eq } from 'drizzle-orm'
+import type { PricingReadingEntry } from '../marketing/pricing-data.ts'
 import {
   type ReadingConfig,
   type ReadingSwitches,
@@ -97,6 +99,55 @@ export async function loadReadingAvailability(
     languageModelFactory: deps.languageModelFactory,
   })
   return { ...result, config, model }
+}
+
+/**
+ * 公开定价目录里的详批原始数据：与 loadReadingAvailability 读同样的设置与模型（不含平台管理员预览），
+ * 由公开定价缓存在后台刷新时读取，访客请求不直接查库。
+ */
+export async function readReadingCatalog(
+  settings: SettingsContext,
+  db: Database,
+): Promise<PricingReadingEntry[]> {
+  return Promise.all(
+    READING_KINDS.map(async (kind) => {
+      const config = await readingConfig(settings, kind)
+      let model: PricingReadingEntry['model'] = null
+      if (readingAvailable(config)) {
+        const [row] = await db
+          .select({ provider: aiModel.provider, providerModelId: aiModel.providerModelId })
+          .from(aiModel)
+          .where(
+            and(
+              eq(aiModel.key, config.modelKey),
+              eq(aiModel.kind, 'text'),
+              eq(aiModel.enabled, true),
+            ),
+          )
+          .limit(1)
+        model = row ?? null
+      }
+      return {
+        kind,
+        enabled: config.enabled,
+        credits: config.credits,
+        modelKey: config.modelKey,
+        model,
+      }
+    }),
+  )
+}
+
+/** 用缓存的目录判定开放状态（与 loadReadingAvailability 同一判定）；目录里没有该详批时视为未开放 */
+export function cachedReadingAvailability(
+  entries: readonly PricingReadingEntry[] | undefined,
+  kind: ReadingKind,
+  env: TextModelEnv | null,
+): { readonly available: boolean; readonly credits: number } {
+  const entry = entries?.find((item) => item.kind === kind)
+  if (!entry) return { available: false, credits: 0 }
+  const result = evaluateReadingAvailability({ config: entry, model: entry.model, env })
+  return { available: result.available, credits: entry.credits }
 }
 
 /**

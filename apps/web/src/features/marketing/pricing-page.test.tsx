@@ -5,8 +5,12 @@ import { READING_KINDS } from '@xuanxue/db'
 import type { ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-import type { ReadingAvailabilityDeps } from '../readings/availability.ts'
-import type { PricingCatalog } from './pricing-data.ts'
+import {
+  cachedReadingAvailability,
+  type ReadingAvailabilityDeps,
+  readReadingCatalog,
+} from '../readings/availability.ts'
+import type { PublicPricingCatalog } from './pricing-data.ts'
 import { PricingPage } from './pricing-page.tsx'
 import { siteReadingPricing } from './reading-pricing.server.ts'
 
@@ -68,6 +72,18 @@ function deps(
   }
 }
 
+/**
+ * 公开定价页的实际路径：先读出缓存目录（设置与模型，后台刷新时读取），再按请求的 AI 配置判定。
+ * 目录只在第一次需要时读取，不提供本语言时不读运营设置。
+ */
+function readingPricing(site: SiteId, locale: string, ctx: ReturnType<typeof deps>) {
+  let entries: ReturnType<typeof readReadingCatalog> | undefined
+  return siteReadingPricing(site, locale, async (kind) => {
+    entries ??= readReadingCatalog(ctx.settings, ctx.db)
+    return cachedReadingAvailability(await entries, kind, ctx.aiEnv)
+  })
+}
+
 describe('定价页可解锁目录', () => {
   it.each([
     [
@@ -98,7 +114,7 @@ describe('定价页可解锁目录', () => {
     '%s / %s 只列出本站本语言可解析的详批（包含塔罗）',
     async (site, locale, kinds, labels) => {
       language.locale = locale
-      const readings = await siteReadingPricing(site, locale, deps())
+      const readings = await readingPricing(site, locale, deps())
       expect(readings.map((reading) => reading.kind)).toEqual(kinds)
       const html = renderToStaticMarkup(
         <PricingPage catalog={{ plans: [], prices: [], providers: [] }} readings={readings} />,
@@ -114,13 +130,13 @@ describe('定价页可解锁目录', () => {
     '拒绝 %s 站不提供的 %s 语言且不读取运营设置',
     async (site: SiteId, locale) => {
       const ctx = deps()
-      expect(await siteReadingPricing(site, locale, ctx)).toEqual([])
+      expect(await readingPricing(site, locale, ctx)).toEqual([])
       expect(ctx.settings.store.find).not.toHaveBeenCalled()
     },
   )
 
   it('东方站英文八字与紫微通过评测后出现在可解锁清单（readings-east-en@v3）', async () => {
-    const readings = await siteReadingPricing('east', 'en', deps())
+    const readings = await readingPricing('east', 'en', deps())
     expect(readings.map((reading) => reading.kind)).toEqual(['bazi-full', 'ziwei-full'])
   })
 
@@ -133,9 +149,9 @@ describe('定价页可解锁目录', () => {
       'readings.saju-full.enabled': false,
       'readings.tarot-spread.credits': 0,
     })
-    const readings = await siteReadingPricing('east', 'ko', ctx)
+    const readings = await readingPricing('east', 'ko', ctx)
     expect(readings.map((r) => r.kind)).toEqual(['saju-compat'])
-    expect(await siteReadingPricing('east', 'ko', deps(noModel))).toEqual([])
+    expect(await readingPricing('east', 'ko', deps(noModel))).toEqual([])
     const html = renderToStaticMarkup(
       <PricingPage catalog={{ plans: [], prices: [], providers: [] }} readings={[]} />,
     )
@@ -143,7 +159,7 @@ describe('定价页可解锁目录', () => {
   })
 
   it('单个详批未选模型时沿用同站已选模型，仍出现在可解锁清单', async () => {
-    const readings = await siteReadingPricing(
+    const readings = await readingPricing(
       'east',
       'ko',
       deps({ 'readings.saju-compat.modelKey': '' }),
@@ -158,10 +174,10 @@ describe('定价页与详批可用性一致', () => {
     ['生产缺 DEEPSEEK_API_KEY 且无 Gateway', deps({}, { env: { AI_TEXT_EGRESS: 'direct' } })],
     ['未装配 AI 能力', deps({}, { env: null })],
   ])('%s时不列出任何详批', async (_label, ctx) => {
-    expect(await siteReadingPricing('east', 'zh-Hant', ctx)).toEqual([])
+    expect(await readingPricing('east', 'zh-Hant', ctx)).toEqual([])
   })
 
-  const catalog = (available: boolean): PricingCatalog =>
+  const catalog = (available: boolean): PublicPricingCatalog =>
     ({
       plans: [
         {
@@ -187,7 +203,7 @@ describe('定价页与详批可用性一致', () => {
         },
       ],
       providers: [{ id: 'paypal', available: true }],
-    }) as unknown as PricingCatalog
+    }) as unknown as PublicPricingCatalog
 
   const render = (props: Parameters<typeof PricingPage>[0]) =>
     renderToStaticMarkup(<PricingPage {...props} />)
@@ -224,7 +240,7 @@ describe('定价页与详批可用性一致', () => {
     expect(html).toContain('線上付款即將開放')
   })
 
-  const localCatalog = (twdAvailable: boolean): PricingCatalog =>
+  const localCatalog = (twdAvailable: boolean): PublicPricingCatalog =>
     ({
       plans: catalog(true).plans,
       prices: [
@@ -246,7 +262,7 @@ describe('定价页与详批可用性一致', () => {
         { id: 'stripe', available: true },
         { id: 'paypal', available: true },
       ],
-    }) as unknown as PricingCatalog
+    }) as unknown as PublicPricingCatalog
   const shownPrice = (html: string) =>
     html.match(/data-testid="pricing-pack-price">([^<]*)</)?.[1] ?? ''
 
@@ -304,7 +320,7 @@ describe('定价页订阅档位（enable-subscriptions-daily-credits 4.1）', ()
     active: available,
     available,
   })
-  const catalog = (subsAvailable: boolean): PricingCatalog =>
+  const catalog = (subsAvailable: boolean): PublicPricingCatalog =>
     ({
       plans: [
         plan('free', 'free', 'subscription', 0),
@@ -331,7 +347,7 @@ describe('定价页订阅档位（enable-subscriptions-daily-credits 4.1）', ()
         { id: 'stripe', available: true },
         { id: 'paypal', available: true },
       ],
-    }) as unknown as PricingCatalog
+    }) as unknown as PublicPricingCatalog
   const readings = [{ kind: 'numerology-full', credits: 10 }]
   const html = (props: Parameters<typeof PricingPage>[0]) =>
     renderToStaticMarkup(<PricingPage {...props} />)
@@ -403,7 +419,7 @@ describe('定价页订阅档位（enable-subscriptions-daily-credits 4.1）', ()
     language.locale = 'zh-Hant'
     const base = catalog(true)
     const page = html({
-      catalog: { ...base, providers: [...base.providers].reverse() } as PricingCatalog,
+      catalog: { ...base, providers: [...base.providers].reverse() } as PublicPricingCatalog,
       readings,
     })
     expect(page).toContain('NT$162')
@@ -444,7 +460,7 @@ describe('定价页订阅档位（enable-subscriptions-daily-credits 4.1）', ()
           plan('pro', 'pro', 'subscription', 1000),
         ],
         prices: only.prices.filter((p) => p.interval === null),
-      } as PricingCatalog,
+      } as PublicPricingCatalog,
       readings,
     })
     expect(page).not.toContain('pricing-sub')

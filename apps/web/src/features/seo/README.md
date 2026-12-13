@@ -39,7 +39,7 @@ EAST_URL=https://east.example.com WEST_URL=https://west.example.com pnpm build
 
 使用 `cf-workers-og@3.0.1` 的 Node 入口（satori + resvg-wasm）在构建期为每个公开页面、各语言版本生成
 1200×630 PNG，包含定价、候补名单和通讯等未预渲染路由。图片按站点分目录输出到 `dist/client/og/<站点>/<语言>/`（`ogImagePath`；同一文件写两次或站点不符时构建失败），
-页面 `og:image` 指向静态资源；`_headers` 配置一天的公共缓存，不需要 Worker 运行时生成与 Cache API。
+页面 `og:image` 指向静态资源，[`apps/web/public/_headers`](../../../public/_headers) 配置一天的公共缓存，不需要 Worker 运行时生成与 Cache API。
 草稿与未到发布时间的文章不生成图片，定时文章到期后需要重新部署以更新预渲染列表、分享图与内容。
 本地开发使用同一生成器，仅对清单中的公开页面响应图片。
 
@@ -56,7 +56,7 @@ resvg 不为嵌入的 SVG 加载字体，图形中的 `<text>` 会被拆出、�
 本项目的站点解析在 `features/share-cards/share-cards.sites.ts`：构建期按页面语言（东方站英文入口页按路径），
 运行时按请求域名，换用站点品牌、规范域名（ganjiday.com / arcanumber.com）与 brand.css 对应的配色。
 
-字体保存在 `apps/web/public/fonts/share-card/`，作为静态资源发布（`_headers` 长期缓存与 `noindex`）：
+字体保存在 `apps/web/public/fonts/share-card/`，作为静态资源发布（[`apps/web/public/_headers`](../../../public/_headers) 配置一年缓存与 `noindex`）：
 
 - CJK：Noto Sans SC Regular 的完整简体中文子集 OTF，仅一个字重，原始体积 8,331,336 字节。构建期与 Node 从本地文件读取；
   Workers 只在待渲染文本含 CJK 时经 `ASSETS.fetch` 读取，不进入 Worker 包。
