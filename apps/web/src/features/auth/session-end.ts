@@ -2,7 +2,6 @@ import { isRedirect } from '@tanstack/react-router'
 import { ACCOUNT_SWITCHED } from '@xuanxue/auth/account-user'
 import { m } from '../../paraglide/messages.js'
 import { type Locale, localizeHref } from '../../paraglide/runtime.js'
-import { templateConfig } from '../../server/template-config.ts'
 import { isAppAreaPath } from '../i18n/app-area.ts'
 
 /** 会话中间件给被封禁用户的登录页地址带的 `error`（server/middleware.ts）；登录页按同一个错误码显示封禁提示 */
@@ -41,19 +40,11 @@ export function sessionEndMessage(error: unknown, locale: Locale): string | null
     return m.account_errors_user_banned({}, { locale })
   const signedOut = m.account_errors_session_required({}, { locale })
   if (losesInput(window.location.pathname)) return signedOut
-  return redirectToLogin(locale)
-}
-
-/** 按本页语言与多语言开关构造登录页地址 */
-export function loginHref(locale: Locale, href = '/login'): string {
-  return templateConfig.i18n.enabled ? localizeHref(href, { locale }) : href
-}
-
-/** 会话失效时按本页语言整页转到登录页（登录后回到本页同一节），返回跳转前显示的提示 */
-export function redirectToLogin(locale: Locale): string {
-  // 回跳地址不收片段，编进去整条会作废；片段留在登录页地址末尾，登录后由 signInCallbackURL 接回
+  // 回跳地址不收片段（site/return-path.ts），编进去整条会作废；片段留在登录页地址末尾，登录后由 signInCallbackURL 接回
   const { pathname, search, hash } = window.location
-  const login = loginHref(locale, `/login?redirect=${encodeURIComponent(`${pathname}${search}`)}`)
+  const login = localizeHref(`/login?redirect=${encodeURIComponent(`${pathname}${search}`)}`, {
+    locale,
+  })
   window.location.assign(`${login}${hash}`)
-  return m.account_errors_session_required({}, { locale })
+  return signedOut
 }
