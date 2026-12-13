@@ -26,9 +26,9 @@ vi.mock('../east-en/feelings.functions.ts', () => ({ getTarotFeelings: vi.fn() }
 vi.mock('../east-en/tarot-pages.tsx', () => ({ EastEnTarotPage: () => null }))
 vi.mock('./route-data.ts', () => ({
   EastContentPage: () => null,
-  loadEastContent: (route: EastContentRoute, date: unknown) => ({
+  loadEastContent: (route: EastContentRoute, search: unknown) => ({
     route,
-    content: date,
+    content: search,
     head: { meta: [{ title: route.id }] },
   }),
 }))

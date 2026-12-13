@@ -3,7 +3,7 @@ import { Suspense } from 'react'
 import { eastContentRouteOf } from '../features/east-content/routes.ts'
 import { eastEnContentRouteOf } from '../features/east-en/paths.ts'
 import { MarketingShell } from '../features/marketing/marketing-shell.tsx'
-import { pageSearchDeps } from '../features/routing/page-search.ts'
+import { contentSearch, pageSearchDeps } from '../features/routing/page-search.ts'
 import { originFromMatches } from '../features/seo/metadata.ts'
 import { siteOfLocale } from '../features/site/site.ts'
 import { type EasternPageId, easternPageOf } from '../features/tools/bazi/eastern-routes.ts'
@@ -129,7 +129,7 @@ export const Route = createFileRoute('/$slug')({
         import('../features/west-content/route-data.ts'),
         WestContentPage.preload?.(),
       ])
-      return { westContent: await loadWestContent(route, deps) }
+      return { westContent: await loadWestContent(route, contentSearch('west', route, deps)) }
     }
 
     if (site !== 'east') throw notFound()
@@ -162,7 +162,7 @@ export const Route = createFileRoute('/$slug')({
         import('../features/east-content/route-data.ts'),
         EastContentPage.preload?.(),
       ])
-      return { eastContent: await loadEastContent(route, deps.date, deps) }
+      return { eastContent: await loadEastContent(route, contentSearch('east', route, deps)) }
     }
     if (locale === 'en' && (path === '/tarot-spreads' || path === '/tarot-feelings')) {
       const [{ eastEnTarotData }] = await Promise.all([
