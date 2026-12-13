@@ -1,8 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { expect, type Page, test } from '@playwright/test'
-import { METRICS_VERSION } from '@xuanxue/db'
 import templateConfig from '../../../template.config.ts'
-import { markMetricsVerified } from '../test/metrics-verified.ts'
+import { DAY_MS, insertDay, isoDay, type SeedDay, seedWestMetrics } from './admin-metrics.ts'
 import {
   adminMessage,
   fixtureDb,
@@ -18,16 +17,7 @@ import { stubTurnstile } from './turnstile.ts'
 // 90 天悬停显示周起止、付款人数 / 漏斗 / 留存、上期为 0 与数据不全时较上期为「—」、只有退款时收入图可查看、
 // 手机宽度多币种不溢出、空库空状态、读取失败时只有区块报错、鉴权读取失败可重试、静置不轮询、旧指标页跳转。
 
-const DAY_MS = 86_400_000
 const SEED_DAYS = 60
-
-interface SeedDay {
-  day: string
-  registrations: number
-  creditsConsumed: number
-  oneTime: number
-  subscription: number
-}
 
 /** 截止昨天（UTC）的 60 天汇总行：本期与上期各 30 天 */
 function seedDays(): SeedDay[] {
@@ -50,33 +40,7 @@ const sum = (days: SeedDay[], pick: (day: SeedDay) => number) =>
 const integer = (value: number) => new Intl.NumberFormat('en').format(value)
 const percent = (ratio: number) =>
   new Intl.NumberFormat('en', { style: 'percent', maximumFractionDigits: 1 }).format(ratio)
-const isoDay = (offset: number) =>
-  new Date(
-    Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate()) +
-      offset * DAY_MS,
-  )
-    .toISOString()
-    .slice(0, 10)
-
 type Sql = ReturnType<typeof fixtureDb>
-/** 同一次漏斗刷新：所有行的完成标记相同，付费转化才算可信 */
-const FUNNEL_THROUGH = new Date().toISOString()
-
-/** 一行逐日汇总；current 为 true 的行算入本期付款（cohort_paid） */
-async function insertDay(
-  sql: Sql,
-  seed: SeedDay & {
-    paid?: number
-    funnelThrough?: string | null | undefined
-    revenueOneTime?: Record<string, number>
-    refundsOneTime?: Record<string, number>
-  },
-) {
-  await sql`insert into metrics_daily (day,registrations,total_users,total_workspaces,paid_workspaces,mrr_by_currency,credits_consumed,overage_absorbed,overage_by_model,text_completed,text_failed,text_aborted,media_succeeded,media_failed,revenue_one_time,revenue_subscription,refunds_one_time,cohort_activated,cohort_paid,funnel_through,metrics_version,data_through)
-    values (${seed.day},${seed.registrations},10,5,1,${sql.json({ USD: 1200 })},${seed.creditsConsumed},3,${sql.json({ 'e2e-model': 3 })},10,1,0,0,0,${sql.json(seed.revenueOneTime ?? { USD: seed.oneTime })},${sql.json({ USD: seed.subscription })},${sql.json(seed.refundsOneTime ?? {})},1,${seed.paid ?? 0},${seed.funnelThrough === undefined ? FUNNEL_THROUGH : seed.funnelThrough},${METRICS_VERSION},${new Date(Date.parse(`${seed.day}T00:00:00Z`) + DAY_MS).toISOString()})`
-  await markMetricsVerified(sql, [seed.day])
-}
-
 /** 昨天一笔已付的一次性购买，让付款人数为 1；返回清理函数 */
 async function seedPayment(sql: Sql) {
   const [user, workspace, plan, price, purchase] = [
@@ -358,31 +322,13 @@ test('没有汇总时提示稍后查看，汇总为零时各图表显示空状�
 })
 
 test.describe('概况读取恢复', () => {
-  // 恢复后的当前站必须有实际汇总，才能核对指标卡。
+  let cleanup: (() => Promise<void>) | undefined
   test.beforeEach(async () => {
-    const sql = fixtureDb()
-    try {
-      await insertDay(sql, {
-        day: isoDay(-1),
-        registrations: 12,
-        creditsConsumed: 10,
-        oneTime: 100,
-        subscription: 0,
-      })
-      await sql`insert into metrics_daily_site select (jsonb_populate_record(null::metrics_daily_site,
-        to_jsonb(m) || '{"site":"west"}'::jsonb)).* from metrics_daily m where m.day = ${isoDay(-1)}`
-    } finally {
-      await sql.end()
-    }
+    cleanup = await seedWestMetrics()
   })
   test.afterEach(async () => {
-    const sql = fixtureDb()
-    try {
-      await sql`delete from metrics_daily_site where day = ${isoDay(-1)} and site = 'west'`
-      await sql`delete from metrics_daily where day = ${isoDay(-1)}`
-    } finally {
-      await sql.end()
-    }
+    await cleanup?.()
+    cleanup = undefined
   })
 
   test('指标读取失败时只有指标区块报错，可重试；侧栏与公开首页照常', async ({ page }) => {
