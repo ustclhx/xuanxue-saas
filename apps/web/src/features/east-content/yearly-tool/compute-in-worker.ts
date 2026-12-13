@@ -124,5 +124,8 @@ export async function computeInWorker(
   }
   if (response?.issues)
     throw Object.assign(new Error(), { name: 'BaziInputError', issues: response.issues })
-  return (await import('./compute.ts')).computeYearly(input, YEARLY_TOOL_YEAR)
+  const { computeYearly } = await import('./compute.ts')
+  // 回退模块下载期间页面已取消（重新提交、换分享链接、离开）时，不再补算旧请求。
+  signal?.throwIfAborted()
+  return computeYearly(input, YEARLY_TOOL_YEAR)
 }

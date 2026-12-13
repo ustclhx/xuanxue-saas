@@ -139,6 +139,42 @@ it('页面取消挂起的请求时立即终止线程，不在页面补算', asyn
   expect(record.terminated).toBe(1)
 })
 
+it('线程出错后回退模块下载期间页面取消：放行下载后不在页面补算（审查 #444 第 3 轮 B1）', async () => {
+  const input = inputs[3]
+  assert.isDefined(input)
+  const terminate = vi.fn()
+  class ErroringWorker {
+    onerror?: (event: Event) => void
+    terminate = terminate
+    postMessage() {
+      this.onerror?.(new Event('error'))
+    }
+  }
+  vi.stubGlobal('Worker', ErroringWorker)
+  const computeCalls = vi.fn()
+  let releaseDownload: () => void = () => {}
+  const gate = new Promise<void>((resolve) => {
+    releaseDownload = resolve
+  })
+  // 回退模块的下载挂起，直到测试放行
+  vi.doMock('./compute.ts', async () => {
+    await gate
+    return { computeYearly: computeCalls }
+  })
+  const controller = new AbortController()
+  const settled = computeInWorker(input, controller.signal).then(
+    () => 'result',
+    (error: Error) => error.name,
+  )
+  await vi.dynamicImportSettled()
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  controller.abort()
+  releaseDownload()
+  expect(await settled).toBe('AbortError')
+  expect(computeCalls).not.toHaveBeenCalled()
+  vi.doUnmock('./compute.ts')
+})
+
 describe('预热时机', () => {
   function setup(readyState: 'loading' | 'complete', idle: boolean) {
     vi.useFakeTimers()
