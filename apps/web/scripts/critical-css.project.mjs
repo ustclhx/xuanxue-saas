@@ -6,5 +6,7 @@
  * @returns {readonly (string | RegExp)[]}
  */
 export function projectCriticalCssAllowRules(defaults) {
-  return defaults
+  // 根元素的语言规则由模板保留。标题的 :is(...):lang(...) 没有类名，裁剪器会误删，导致首帧后重新换行。
+  // 主题偏好由首帧脚本写入，静态 HTML 里还没有该属性，页脚选中项也要提前保留。
+  return [...defaults, /:is\([^)]+\):lang\((?:ja|zh|ko)\)/, /\[data-theme-pref=/]
 }

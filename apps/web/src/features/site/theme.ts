@@ -1,5 +1,6 @@
 import type { SiteId } from '@xuanxue/config'
 import { THEME_STORAGE_KEY } from '@xuanxue/ui'
+import eastEnFonts from '../../styles/fonts/east-en.css?url'
 import eastKoFonts from '../../styles/fonts/east-ko.css?url'
 import eastZhHansFonts from '../../styles/fonts/east-zh-hans.css?url'
 import eastZhHantFonts from '../../styles/fonts/east-zh-hant.css?url'
@@ -15,6 +16,7 @@ export function siteFontHref(site: SiteId, locale: string): string | null {
   // 日语页第一期不加载网页字体（add-locales-eu-ja 决策 11）：标题与正文都用系统日文字体（brand.css :lang(ja)），
   // 避免繁中字形与内联大量分片声明
   if (locale === 'ja') return null
+  if (locale === 'en') return eastEnFonts
   if (locale === 'ko') return eastKoFonts
   // 简中页用 Noto Sans SC：TC 缺一部分简体字形（使用者 2026-11-19 确认）
   return locale === 'zh-Hans' ? eastZhHansFonts : eastZhHantFonts
@@ -31,6 +33,7 @@ export function siteIconLinks(site: SiteId) {
 /**
  * 字体样式表不阻塞首屏（性能审计：繁中字体 CSS 约 260KB）：<head> 内脚本插入 <link>，
  * 字体到达前用 brand.css 中度量匹配的本机 fallback。换语言是整页导航，只需在首次加载时插入一次。
+ * 路由水合时可能再次执行整段脚本，在实际插入时按文档内的链接去重，覆盖两次执行都在等首帧的情况。
  * 未启用脚本时不加载站点字体，页面保持系统字体，属可接受的降级。
  *
  * 插入时机推迟到首次内容绘制（FCP）之后（redesign-home-chart-visuals 10.1 复测）：立即插入时，
@@ -43,7 +46,7 @@ export function siteFontScript(site: SiteId, locale: string): string {
   const source = siteFontHref(site, locale)
   if (source === null) return ''
   const href = JSON.stringify(source)
-  return `(function(){var d=0;function a(){if(d)return;d=1;var l=document.createElement('link');l.rel='stylesheet';l.href=${href};document.head.appendChild(l)}try{new PerformanceObserver(function(s){if(s.getEntriesByName('first-contentful-paint').length)setTimeout(a,0)}).observe({type:'paint',buffered:true})}catch(e){addEventListener('load',a)}setTimeout(a,3000)})()`
+  return `(function(){function a(){if(document.getElementById('site-font'))return;var l=document.createElement('link');l.id='site-font';l.rel='stylesheet';l.href=${href};document.head.appendChild(l)}try{new PerformanceObserver(function(s){if(s.getEntriesByName('first-contentful-paint').length)setTimeout(a,0)}).observe({type:'paint',buffered:true})}catch(e){addEventListener('load',a)}setTimeout(a,3000)})()`
 }
 
 /**

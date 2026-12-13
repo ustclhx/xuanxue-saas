@@ -1,4 +1,3 @@
-import type { BirthInput } from '@xuanxue/bazi'
 import { type ReactNode, useEffect } from 'react'
 import { m } from '../../../paraglide/messages.js'
 import type { ShareCardModel } from '../share-card/model.ts'
@@ -11,14 +10,9 @@ import {
   EASTERN_PAGES,
   type EasternPageId,
 } from './eastern-routes.ts'
-import { loadBazi } from './engine.ts'
 import type { ToolState } from './use-birth-tool.ts'
 
-/** 「当前流年」取访客本地的当前年份；分享链接复算时可能跨年，属预期 */
-export async function computeBaziChart(input: BirthInput) {
-  const engine = await loadBazi()
-  return engine.computeChart(input, { referenceYear: new Date().getFullYear() })
-}
+export { computeBaziChart } from './engine.ts'
 
 /** 首屏渲染后空闲时预取引擎 chunk，提交时通常已就绪；失败不影响之后按需加载 */
 export function usePrefetch(load: () => Promise<unknown>) {
