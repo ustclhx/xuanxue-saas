@@ -5,7 +5,7 @@ import { AppError } from '@xuanxue/shared'
 import { and, eq, isNull, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import type { AdminActionScope, AdminTransaction } from './action.ts'
-import { assertAdminSite } from './site.ts'
+import { assertAdminWriteSite } from './site.ts'
 
 export const creditAdjustmentInput = z.discriminatedUnion('kind', [
   z.object({
@@ -82,7 +82,7 @@ export async function adjustAdminCredits(
     (options?.expectedSite !== undefined && workspace.site !== options.expectedSite)
   )
     throw new AppError('WORKSPACE_NOT_FOUND', 'Workspace not found', { status: 404 })
-  if (currentSite) assertAdminSite(workspace.site, currentSite)
+  if (currentSite) assertAdminWriteSite(workspace.site, currentSite)
   await options?.beforeApply?.(tx)
   const result =
     data.kind === 'grant'

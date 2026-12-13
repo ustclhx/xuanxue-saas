@@ -10,7 +10,7 @@ import type { SiteId } from '@xuanxue/config'
 import { newId } from '@xuanxue/shared'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { runAdminAction } from '../src/features/admin/action.ts'
-import { assertAdminSite } from '../src/features/admin/site.ts'
+import { assertAdminWriteSite } from '../src/features/admin/site.ts'
 import {
   listAdminPayments,
   listAdminPurchases,
@@ -55,7 +55,7 @@ const options: RefundServiceOptions = {
   config: { refundWindowDays: 30 },
   notify,
 }
-const east = (site: SiteId) => assertAdminSite(site, 'east')
+const east = (site: SiteId) => assertAdminWriteSite(site, 'east')
 // 回调重放、积分调整等为敏感动作：东方站管理员先完成重新验证（step-up-fixtures）
 let session: StepUpSession | undefined
 const context = () => ({ db, admin: { id: f.east.admin }, ip: '203.0.113.9', session })
@@ -217,7 +217,7 @@ describe('账务后台写操作按站点', () => {
       requestId: f.west.refund,
       decision: 'approve',
       approvedAmount: 500,
-      assertSite: (site) => assertAdminSite(site, 'west'),
+      assertSite: (site) => assertAdminWriteSite(site, 'west'),
     })
     const evidence = { providerRefundId: `manual-${newId()}`, proof: 'Platform receipt' }
     await expect(
