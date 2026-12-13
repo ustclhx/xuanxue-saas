@@ -234,7 +234,7 @@ export class ChatSession {
         })
         return
       } finally {
-        this.set({ starting: false })
+        if (!this.#disposed) this.set({ starting: false })
       }
     }
     if (this.#disposed) return

@@ -8,6 +8,7 @@ import type { SiteId } from '@xuanxue/config'
 import type { ReactNode } from 'react'
 import { renderToString } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { testLocale } from '../i18n/test-locales.ts'
 
 vi.mock('../../styles/app.css?url', () => ({ default: '/app.css' }))
 vi.mock('./origin.functions.ts', () => ({
@@ -113,7 +114,7 @@ describe('站点 404', () => {
   ] as const)(
     '为 %s 的 %s 请求输出品牌标题、本语言正文与本站链接',
     async (site, locale, title, body, links) => {
-      overwriteGetLocale(() => locale)
+      overwriteGetLocale(() => testLocale(locale))
       vi.mocked(getCurrentSite).mockResolvedValue({ id: site as SiteId, known: true })
       const router = createRouter({
         routeTree: Route,

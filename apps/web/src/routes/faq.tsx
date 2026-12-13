@@ -1,6 +1,6 @@
 import { createFileRoute, lazyRouteComponent } from '@tanstack/react-router'
 import { ContentHead, ContentPage, linkPhrases } from '../features/marketing/content-page.tsx'
-import { faqSections } from '../features/marketing/faq.ts'
+import type { FaqSection } from '../features/marketing/faq.ts'
 import { MarketingShell } from '../features/marketing/marketing-shell.tsx'
 import { originFromMatches, pageHead, staticPage } from '../features/seo/metadata.ts'
 import { eastEnglishRouteData } from '../features/site/site.functions.ts'
@@ -8,7 +8,6 @@ import { ToolFaq } from '../features/tools/faq.tsx'
 import { faqPageData } from '../features/tools/numerology/seo.ts'
 import { m } from '../paraglide/messages.js'
 import { getLocale, localizeHref } from '../paraglide/runtime.js'
-import { templateConfig } from '../server/template-config.ts'
 
 // 常见问题汇总页（product-improve-ai-content 4.7）：纯静态文案，构建期预渲染，不读数据库；
 // 页面与 FAQPage 结构化数据共用 faqSections，保证问答与可见内容一致。
@@ -27,13 +26,22 @@ async function eastEnglish(root: Promise<{ readonly loaderData?: unknown }>) {
 }
 
 export const Route = createFileRoute('/faq')({
-  loader: async ({ parentMatchPromise }) => ({ eastEn: await eastEnglish(parentMatchPromise) }),
+  // 问答的文案涉及多个工具，只在进入 FAQ 时加载。页面和结构化数据使用同一批问答。
+  loader: async ({ parentMatchPromise }) => {
+    const eastEn = await eastEnglish(parentMatchPromise)
+    if (eastEn) {
+      const { sections, ...page } = eastEn
+      return { eastEn: page, sections }
+    }
+    const { faqSections } = await import('../features/marketing/faq.ts')
+    return { eastEn: null, sections: faqSections(getLocale()) }
+  },
   head: ({ matches, loaderData }) => {
     const locale = getLocale()
     const eastEn = loaderData?.eastEn ?? undefined
     return pageHead(eastEn?.page ?? staticPage('/faq', locale), originFromMatches(matches), [
       faqPageData(
-        (eastEn?.sections ?? faqSections(locale))
+        (loaderData?.sections ?? [])
           .flatMap((section) => section.items)
           .map((item) => ({
             question: item.question,
@@ -50,8 +58,7 @@ export const Route = createFileRoute('/faq')({
  * 页面上的分组：西班牙语把「账户」一问并入「隐私与计算方式」组（按本语言组织页面，design 决策 10）；
  * 问答与顺序不变，FAQPage 结构化数据仍与可见问答一致
  */
-function pageSections(locale: string) {
-  const sections = faqSections(locale as Parameters<typeof faqSections>[0])
+function pageSections(locale: string, sections: readonly FaqSection[]) {
   const account = sections.at(-1)
   const methods = sections.at(-2)
   if (locale !== 'es' || !account || !methods) return sections
@@ -68,7 +75,7 @@ function pageSections(locale: string) {
  */
 function FaqPage() {
   const locale = getLocale()
-  const eastEn = Route.useLoaderData()?.eastEn ?? undefined
+  const { eastEn, sections } = Route.useLoaderData()
   const phrases = [
     { phrase: m.marketing_footer_refund(), href: localizeHref('/refund', { locale }) },
     { phrase: m.marketing_footer_privacy(), href: localizeHref('/privacy', { locale }) },
@@ -92,7 +99,7 @@ function FaqPage() {
             </p>
           ))}
         </ContentHead>
-        {(eastEn?.sections ?? pageSections(locale)).map((section) => (
+        {pageSections(locale, sections).map((section) => (
           <ToolFaq
             key={section.title}
             title={section.title}

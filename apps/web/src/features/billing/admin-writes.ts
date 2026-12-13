@@ -4,7 +4,7 @@ import { organization, type PaymentProviderId, refundRequest, webhookEvent } fro
 import { AppError } from '@xuanxue/shared'
 import { eq } from 'drizzle-orm'
 import type { AdminActionScope } from '../admin/action.ts'
-import { assertAdminSite } from '../admin/site.ts'
+import { assertAdminWriteSite } from '../admin/site.ts'
 
 // 账务后台写操作在 adminAction 事务内的校验与审计（split-site-accounts 决策 7）：
 // 站点校验与审计同一事务，拒绝时整体回滚，不留下审计或状态变化。
@@ -39,7 +39,7 @@ export async function requestWebhookReplay(
   if (found?.status !== 'failed')
     throw new AppError('WEBHOOK_NOT_REPLAYABLE', 'Only failed records can be replayed')
   const other = found.sites.find((site) => site !== currentSite)
-  if (other) assertAdminSite(other, currentSite)
+  if (other) assertAdminWriteSite(other, currentSite)
   if (!providerAvailable(found.provider))
     throw new AppError('BILLING_PROVIDER_UNAVAILABLE', 'Provider unavailable')
   await audit({
@@ -63,7 +63,7 @@ export async function requestRefundNotificationRetry(
     .innerJoin(organization, eq(organization.id, refundRequest.workspaceId))
     .where(eq(refundRequest.id, requestId))
   if (!found) throw new AppError('NOT_FOUND', 'Refund request unavailable', { status: 404 })
-  assertAdminSite(found.site, currentSite)
+  assertAdminWriteSite(found.site, currentSite)
   await audit({
     workspaceId: found.request.workspaceId,
     action: 'billing.refund_notification_retry_requested',

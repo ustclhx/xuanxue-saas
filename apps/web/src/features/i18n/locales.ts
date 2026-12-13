@@ -1,11 +1,11 @@
 import type { EMAIL_LOCALES } from '@xuanxue/email/queue'
 import type { Locale as TarotPackageLocale } from '@xuanxue/tarot'
-import type { Locale } from '../../paraglide/runtime.js'
+import type { templateConfig } from '../../server/template-config.ts'
 
 /**
  * 项目语言类型的唯一来源（openspec add-locales-eu-ja tasks 1.3）。本文件归项目所有，template-sync 不覆盖。
  *
- * - `AppLocale` 是 Paraglide 按 template.config.ts `i18n.locales` 生成的语言联合：在配置中加一种语言后，
+ * - `AppLocale` 取自项目登记的 `i18n.locales`，即使只编译默认语言，其他语言的静态路由和内容也仍需登记：在配置中加一种语言后，
  *   所有 `Record<AppLocale, …>`（塔罗路径、合规规则、静态页文案等）在类型检查时报出缺少的登记。
  * - 站点语言：西方站按 `WEST_LOCALES` 显式登记，东方站为其余语言；与 template.config.ts 的 `sites` 一致
  *   由 locales.test.ts 检查。新的西方站语言（es 等）须加进 `WEST_LOCALES`，否则东方站的
@@ -16,7 +16,7 @@ import type { Locale } from '../../paraglide/runtime.js'
  *
  * 只含类型与字面量常量，不引用运行时模块，客户端、服务端与构建脚本都可引用。
  */
-export type AppLocale = Locale
+export type AppLocale = (typeof templateConfig.i18n.locales)[number]
 
 /** 西方站语言（template.config.ts `sites.west.locales`） */
 export const WEST_LOCALES = ['en', 'es'] as const

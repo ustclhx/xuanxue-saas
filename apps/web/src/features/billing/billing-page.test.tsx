@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { formatMoney } from '@xuanxue/billing/currency'
 import type { ComponentType, ReactNode } from 'react'
@@ -8,6 +9,7 @@ import { m } from '../../paraglide/messages.js'
 import { baseLocale, locales, overwriteGetLocale } from '../../paraglide/runtime.js'
 import { Route } from '../../routes/app/$slug/billing.tsx'
 import { DailyCreditsNotice } from '../credits/daily-notice.tsx'
+import { testLocale } from '../i18n/test-locales.ts'
 import { checkoutCustomer, manageCustomerSubscription } from './customer.functions.ts'
 
 const price = (
@@ -160,7 +162,7 @@ it('英文订阅记录卡保持原样：「stripe · active」「/ month」，�
 })
 
 it('其他语言的订阅记录卡状态与周期用本语言，已取消与已过期仍分开', () => {
-  overwriteGetLocale(() => 'zh-Hans')
+  overwriteGetLocale(() => testLocale('zh-Hans'))
   page.subscriptions = [
     { ...subscriptionFixture, interval: 'year', status: 'canceled' },
     { ...subscriptionFixture, id: 'old', status: 'expired' },
@@ -237,7 +239,7 @@ it('已配置的支付方式都没有可购买价格时给出说明而不是空�
 })
 
 it('繁体按新台币显示 Stripe 积分包；韩语选择 PayPal 时提示以美元结算', () => {
-  overwriteGetLocale(() => 'zh-Hant')
+  overwriteGetLocale(() => testLocale('zh-Hant'))
   page.catalog.prices = [
     price('pack-usd', 'pack', 199, true),
     { ...price('pack-twd', 'pack', 6500, true), currency: 'TWD' },
@@ -246,7 +248,7 @@ it('繁体按新台币显示 Stripe 积分包；韩语选择 PayPal 时提示以
   expect(purchases).toContain('NT$65')
   expect(purchases).not.toContain('$1.99')
   expect(purchases).not.toContain('billing-paypal-usd')
-  overwriteGetLocale(() => 'ko')
+  overwriteGetLocale(() => testLocale('ko'))
   page.catalog.providers = [{ id: 'paypal', available: true }]
   page.catalog.prices = [price('paypal-pack', 'pack', 199, true, 'paypal')]
   purchases = purchasesHtml()
@@ -305,7 +307,7 @@ it.each([
 ] as const)(
   '换语言后仍展示现有订阅币种的换档价，积分包按语言（%s）',
   (locale, currency, expected, pack) => {
-    overwriteGetLocale(() => locale)
+    overwriteGetLocale(() => testLocale(locale))
     page.subscriptions = [{ ...subscriptionFixture, currency }]
     page.catalog.prices = [
       price('pack-usd', 'pack', 199, true),
@@ -328,7 +330,7 @@ it.each([
 )
 
 it('周期末取消后从定价页重订先展示旧币种价格，等待确认再结账', () => {
-  overwriteGetLocale(() => 'zh-Hans')
+  overwriteGetLocale(() => testLocale('zh-Hans'))
   page.subscriptions = [{ ...subscriptionFixture, currency: 'TWD', cancelAtPeriodEnd: true }]
   page.catalog.prices = [
     price('plan-usd', 'subscription', 999, true),
@@ -372,7 +374,7 @@ it('同币种目标价不可售时不回退 USD', () => {
 })
 
 it('旧订阅已终止后可按当前语言购买新订阅', () => {
-  overwriteGetLocale(() => 'zh-Hant')
+  overwriteGetLocale(() => testLocale('zh-Hant'))
   page.subscriptions = [{ ...subscriptionFixture, status: 'canceled', currency: 'USD' }]
   page.catalog.prices = [{ ...price('plan-twd', 'subscription', 32500, true), currency: 'TWD' }]
   expect(purchasesHtml()).toContain('role="combobox"')

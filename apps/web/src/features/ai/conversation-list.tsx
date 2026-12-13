@@ -6,6 +6,7 @@ import type { Locale } from '../../paraglide/runtime.js'
 import { FormAlert } from '../auth/auth-layout.tsx'
 import { pageAccountId } from '../auth/page-account.ts'
 import { sessionEndMessage } from '../auth/session-end.ts'
+import { useMountedRef } from '../auth/use-mounted.ts'
 import { usePageLocale } from '../i18n/page-locale.ts'
 import { HydratedControls } from '../workspace/components.tsx'
 import { CONVERSATION_TITLE_LENGTH, conversationTitle } from './conversation.ts'
@@ -30,6 +31,7 @@ const listError = (code: string, locale: Locale) =>
 export function ConversationList({ slug, page }: { slug: string; page: ConversationListPage }) {
   const navigate = useNavigate()
   const pageLocale = usePageLocale()
+  const mounted = useMountedRef()
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
 
@@ -50,6 +52,7 @@ export function ConversationList({ slug, page }: { slug: string; page: Conversat
         params: { slug, conversationId: result.result.id },
       })
     } catch (err) {
+      if (!mounted.current) return
       setError(sessionEndMessage(err, pageLocale) ?? listError('UNKNOWN', pageLocale))
     } finally {
       setPending(false)
@@ -113,6 +116,7 @@ function ConversationRow({
 }) {
   const router = useRouter()
   const pageLocale = usePageLocale()
+  const mounted = useMountedRef()
   const [editing, setEditing] = useState(false)
   const [title, setTitle] = useState(item.title)
   const [pending, setPending] = useState(false)
@@ -128,6 +132,7 @@ function ConversationRow({
         await router.invalidate()
       } else onError(listError(result.error, pageLocale))
     } catch (err) {
+      if (!mounted.current) return
       onError(sessionEndMessage(err, pageLocale) ?? listError('UNKNOWN', pageLocale))
     } finally {
       setPending(false)

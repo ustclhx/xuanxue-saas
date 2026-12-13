@@ -12,7 +12,16 @@ import {
   serializer,
 } from './billing-actions-helper.ts'
 import { fillDate } from './date-field.ts'
-import { emailCode, emailLink, fixtureDb, message, PASSWORD, register } from './fixtures.ts'
+import {
+  adminMessage,
+  emailCode,
+  emailLink,
+  fixtureDb,
+  hydrated,
+  message,
+  PASSWORD,
+  register,
+} from './fixtures.ts'
 import { chooseOption } from './select.ts'
 import { signedInVisitor } from './session-fixture.ts'
 import { stubTurnstile } from './turnstile.ts'
@@ -66,7 +75,7 @@ test.afterAll(async () => {
  * 由管理员在后台选定详批模型：保存时清除设置缓存（KV 缓存 60 秒，直接写库可能读到旧值）。
  * 结束后清空 Cookie，后续步骤是未登录的新访客。
  */
-async function enableReading(page: Page) {
+async function enableReading(page: Page, kinds = ['numerology-full']) {
   const email = `reading-admin-${newId()}@example.com`
   await register(page, email, 'Readings Admin')
   const sql = fixtureDb()
@@ -76,11 +85,15 @@ async function enableReading(page: Page) {
     await sql.end()
   }
   await page.goto('/admin/settings')
-  const form = page.getByRole('form', { name: 'Paid readings' })
+  await hydrated(page)
+  const form = page.getByRole('form', { name: adminMessage('admin_paid_readings'), exact: true })
+  await expect(form).toHaveCount(1)
   // 模型选择已改为 @xuanxue/ui 的 Select（模板 0.3.0），不能用原生 selectOption
-  await chooseOption(form.locator('#reading-model-numerology-full'), MODEL_KEY)
-  await form.getByRole('button', { name: 'Save paid readings' }).click()
-  await expect(form.getByRole('status')).toHaveText(/^Saved\./)
+  for (const kind of kinds) await chooseOption(form.locator(`#reading-model-${kind}`), MODEL_KEY)
+  await form
+    .getByRole('button', { name: adminMessage('admin_save_paid_readings'), exact: true })
+    .click()
+  await expect(form.getByRole('status')).toHaveText(adminMessage('admin_paid_readings_saved'))
   await page.context().clearCookies()
 }
 
@@ -324,7 +337,15 @@ test('积分不足时选择订阅，首期积分到账后回到原结果页自�
   await expect(plan).toContainText('Plus · 100 credits a month')
   await expect(plan).toContainText('$4.99/month')
   expect(generated).toEqual([])
-  await plan.click()
+  // 付款会整页跳转。先确认回跳和自动生成请求，再从响应到达时开始验证流式内容。
+  const [response] = await Promise.all([
+    page.waitForResponse(
+      (res) => new URL(res.url()).pathname === '/api/readings' && res.request().method() === 'POST',
+    ),
+    page.waitForURL(/\/life-path-number\?unlock=[\w.-]+&checkout=success/),
+    plan.click(),
+  ])
+  expect(response.status()).toBe(200)
 
   const stream = page.getByTestId('reading-stream')
   await expect(stream.getByText('is a master number.')).toBeVisible()
@@ -670,20 +691,7 @@ test('从解锁卡进入的登录页保持两站各语言的前缀与品牌', as
   test.setTimeout(300_000)
   await stubTurnstile(page)
   // 东西两站详批都选夹具模型
-  const admin = `unlock-entry-admin-${newId()}@example.com`
-  await register(page, admin, 'Unlock Entry Admin')
-  {
-    const sql = fixtureDb()
-    await sql`update "user" set role = 'admin' where email = ${admin}`
-    await sql.end()
-  }
-  await page.goto('/admin/settings')
-  const form = page.getByRole('form', { name: 'Paid readings' })
-  for (const kind of ['numerology-full', 'bazi-full', 'saju-full'])
-    await chooseOption(form.locator(`#reading-model-${kind}`), MODEL_KEY)
-  await form.getByRole('button', { name: 'Save paid readings' }).click()
-  await expect(form.getByRole('status')).toHaveText(/^Saved\./)
-  await page.context().clearCookies()
+  await enableReading(page, ['numerology-full', 'bazi-full', 'saju-full'])
   await offlinePayPal(page, 'unused@example.com', [])
   // 拦截后的转发由 Node 发出、不解析 *.localhost：改发 localhost 并保留原 Host（站点按 Host 识别）
   await page.route('**/_serverFn/**', async (route) => {
@@ -744,6 +752,8 @@ test('从解锁卡进入的登录页保持两站各语言的前缀与品牌', as
       await expect(page.getByTestId('unlock-sign-in')).toBeAttached()
       await expect(page.locator('main > a').first(), `${entry.path} 品牌`).toHaveText(entry.brand)
       // 「已有账号？登录」后的注册链接保留同一语言前缀与回跳
+      // 登录页整页加载，按钮要等水合后才会启用。
+      await hydrated(page)
       const signIn = page.getByRole('button', { name: entry.signIn, exact: true })
       await expect(signIn).toBeEnabled()
       await signIn.click()

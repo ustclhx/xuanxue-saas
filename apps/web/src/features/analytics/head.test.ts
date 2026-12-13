@@ -1,5 +1,6 @@
 import { themeInitScript } from '@xuanxue/ui/project'
 import { describe, expect, it, vi } from 'vitest'
+import { testLocale } from '../i18n/test-locales.ts'
 
 vi.mock('../seo/origin.functions.ts', () => ({
   getSafeImpersonation: vi.fn(),
@@ -137,7 +138,7 @@ describe('分析脚本页面 head', () => {
     try {
       for (const id of ['east', 'west'] as const)
         for (const locale of templateConfig.i18n.locales) {
-          overwriteGetLocale(() => locale)
+          overwriteGetLocale(() => testLocale(locale))
           const scripts = (
             await head({
               matches: [{ pathname: '/' }],

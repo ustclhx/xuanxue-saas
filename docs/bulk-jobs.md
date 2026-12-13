@@ -22,9 +22,13 @@
   载荷只含任务标识、原因与计数，不含用户数据。
 - **计费任务结果日志**：每个计费子任务结束记录 `billing.job_finished`（任务、`outcome`、`counts` 处理量、耗时）。`counts` 只含结果里的数字字段（如清理的 `cleared`、对账的 `processed`）、数组的条数（如 `failures`）和防护已处理数 `guardProcessed`，不带订阅、空间或用户编号。
   `failed` 为抛错或有失败条目（与「Billing jobs failed」汇总同一口径）；`stopped` 为本轮没做完、剩余留到下一轮
-  （时间防护跳过整轮或到达每轮上限；只跳过区间外个别行的不算）；其余为 `completed`。
-- **每日计费触发器的顺序**：只访问本地库的 `refund_contact_cleanup` 排在最前，不被后面逐条读取支付平台的
-  订阅对账拖到平台时长上限而跳过（`apps/jobs/test/billing.unit.test.ts` 守住）。
+  （时间防护跳过整轮，到达每轮上限，或订阅对账到了时限；只跳过区间外个别行的不算）；其余为 `completed`。
+- **每日计费触发器的顺序**：只访问本地库的 `refund_contact_cleanup`、`credit_reconciliation` 在前，要逐条读取支付平台的
+  `subscription_reconciliation` 在最后（`apps/jobs/test/billing.unit.test.ts` 守住）。订阅对账整段最多 8 分钟、
+  单次远端调用最多 20 秒，没处理完的下一轮从停下的位置接着做。
+- **每日计费任务的运行记录**：每个 UTC 日在 `billing_daily_run` 写一行，同一天只有一轮在运行。抛错、到时限、被平台中断或没有触发都算
+  没跑完，经运营通知发 `billing.daily_incomplete`，每天最多一条；后两种由每小时触发器里的检查发现。
+  规则与排查见[支付文档](05-billing.md#每日对账)。
 - **新增任务**：在对应声明处写明上限、顺序与时间防护，在下表加一行；不经 cron 的删除入口
   （Durable Object alarm、手动运维入口等）同时加入 `NON_CRON_BULK_JOBS`。
 
@@ -47,8 +51,8 @@ staging / production 的 `CRON_PROFILE=reduced` 合并为 `*/30`；「十分钟�
 | `pending_captures` | 十分钟组 | PayPal 已批准未 capture 的一次性订单调平台补 capture（项目扩展）；仅在 `template.config.ts` 的 `billing.providers` 含 `paypal` 时运行 | 50 个待 capture 订单 | 应用时钟；只查询创建 10 分钟至 72 小时内的订单；超过 72 小时的只在本地标记失败，不调用平台 | `packages/billing/src/cron.ts` |
 | `refund_notifications` | 十分钟组 | 退款结果邮件入队 | 100 封邮件 | 只发送 `updated_at` 在下限与数据库当前时间之间的申请；区间外保留并告警；按审计标记去重 | `packages/billing/src/notifications.ts` |
 | `paypal-unrecorded-scan` | 每日 05:30（单独触发） | 只读查询 PayPal 订单，发现已扣款而本地未入账时发运营告警 `payment.unrecorded`（项目扩展；不改订单、不入账、不扣款）；仅在 `template.config.ts` 的 `billing.providers` 含 `paypal` 时运行 | 1 条告警（每个订单每个 UTC 日） | 应用时钟；只查近 35 天创建、满 20 分钟、本地仍待付款或已判失败的 PayPal 订单；整轮 10 分钟预算，每个请求 10 秒截止，独立令牌缓存键；同一订单当天已告警则跳过 | `apps/jobs/src/cron/paypal-unrecorded.ts`、`packages/billing/src/paypal-unrecorded.ts` |
-| `subscription_reconciliation` | 每日 04:00 | PayPal 到期订阅调平台取消（同步本身不限） | 50 次外部取消 | 偏差超过 5 分钟时只同步不取消；`current_period_end` 早于下限的订阅不取消并告警 | `packages/billing/src/cron.ts` |
-| `credit_reconciliation` | 每日 04:00 | 对账失败的运维告警（与 `subscription_reconciliation` 共用） | 10 条明细告警，其余合并为 1 条汇总 | sourceId 为 `reconciliation:<UTC 日>:<序号>` 与 `…:summary`，当天重跑不重复发送 | `apps/jobs/src/billing.ts` |
+| `subscription_reconciliation` | 每日 04:00 | PayPal 到期订阅调平台取消；其余只读同步 | 50 次外部取消 | 整段 8 分钟、单次远端调用 20 秒；偏差超过 5 分钟时只同步不取消；`current_period_end` 早于下限的订阅不取消并告警；平台已续费的只同步；同一账期只发一次取消，结果不明不重发 | `packages/billing/src/subscription-reconciliation.ts` |
+| `credit_reconciliation` | 每日 04:00 | 对账失败的运维告警（与 `subscription_reconciliation` 共用） | 10 条明细告警，其余合并为 1 条汇总 | sourceId 为 `reconciliation:<UTC 日>:<序号>` 与 `…:summary`，当天重跑不重复发送；查不到的订阅、待核对的取消另有自己的通知，每类同样 ≤10 条明细 + 1 条汇总 | `apps/jobs/src/billing.ts` |
 | `refund_contact_cleanup` | 每日 04:00 | 清空已结束退款申请的联系邮箱（PII） | 500 条联系邮箱 | 截止 = 数据库时钟 − 30 天（最小 1 天）；完成时间早于下限的行不清空并告警 | `packages/billing/src/cron.ts` |
 | `agents-retention` | Durable Object alarm（web，每个 agent 对话实例） | 超过保留期的 agent 对话归档并 `destroy()` 实例存储 | 1 个会话（每次 alarm） | `retentionDays` 最小 1 天；数据库时钟基准、偏差 ≤5 分钟；`updatedAt` 早于下限或在未来的不删除，6 小时后重查并告警 | `plugins/agents/src/core/lifecycle.ts` |
 
@@ -60,11 +64,11 @@ staging / production 的 `CRON_PROFILE=reduced` 合并为 `*/30`；「十分钟�
 | 邮件队列消费者 | 每批 10 条，由平台投递控制 | `apps/jobs/src/queues/email.ts` |
 | 运维事件队列 | 已按渠道去重 | `apps/jobs/src/notifications/operations.ts` |
 | 按请求触发的惰性删除 | 由用户操作触发，不是批量任务 | — |
-| 每日指标补历史（`metrics-daily`） | 只覆盖写自身汇总表，不删数据、不对外发送；每轮整段重算最近 35 个 UTC 日的可重算列（除每月订阅收入与付费空间外全部日指标；同一快照按日聚合读完，一条语句写回，只写这些列）；35 天以前、近 90 天内缺行、版本较旧或不计入名单（测试账号与管理员）变化过的天按最早优先每轮最多补 55 天（即 35 天以前的全部，一轮补完；10 万用户实测 0.68 秒），文字回复、生成与超额这几列只在过期时重写，数据库与应用时钟相差超过 5 分钟时本轮不补，补满即停 | `apps/jobs/src/cron/metrics-daily.ts` |
+| 每日指标补历史（`metrics-daily`） | 只覆盖写自身汇总表（部署全量 `metrics_daily` / `metrics_cohort_weekly`，多站配置时另写 `metrics_daily_site` / `metrics_cohort_weekly_site` 与未归属桶 `__unassigned__`，单站跳过分站表），不删数据、不对外发送；多站配置上限为 20 个已配置站点（`MAX_CONFIGURED_SITES = 20`）；每轮每作用域整段重算最近 35 个 UTC 日的可重算列（除每月订阅收入与付费空间外全部日指标；只写这些列）；35 天以前、近 90 天内缺行、版本较旧或不计入名单/归属变化过的天按最早优先每轮每作用域最多补 55 天（即 35 天以前的全部，一轮补完；单作用域 10 万用户基线实测 0.68 秒）；多站模式下各统计步骤（摘要先按 `(site, 注册日)` 聚合再做窗口累计，日流量、续费快照、漏斗与留存分别按站点分组查询，其中退款流量仍分明细与差额两支）避免按站点重复发查询，但仍按步骤分步执行，且 `metrics_daily_site` 在同一事务内按活跃站点逐站写回（35 天重算与 90 天补算持分站日表锁，留存刷新另持周留存表锁防止并发 40001）；文字回复、生成与超额这几列只在过期时重写，数据库与应用时钟相差超过 5 分钟时本轮不补，补满即停 | `apps/jobs/src/cron/metrics-daily.ts` |
 
 newsletter 目前只有导出，没有群发任务；将来新增群发必须在上表登记。
 
-## 平台限制（核对日期 2026-11-25）
+## 平台限制（核对日期 2026-11-25，Cron 时长 2026-12-11 复核）
 
 - Workers 每次调用的子请求上限：Free 50、Paid 10,000；另有「Subrequests to internal services」一行，
   Free 1,000、Paid 与已配置上限一致（默认 10,000）。原文：「A subrequest is any request a Worker makes using the

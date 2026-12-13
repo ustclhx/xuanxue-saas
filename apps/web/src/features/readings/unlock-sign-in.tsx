@@ -12,6 +12,7 @@ import {
 import { authErrorMessage } from '../auth/errors.ts'
 import { LastUsedBadge, OAuthButton } from '../auth/oauth-button.tsx'
 import type { AuthUiOptions, LastLoginMethod } from '../auth/options.ts'
+import { currentAppLocale } from '../i18n/page-locale.ts'
 import { coversWithSignupBonus } from './signup-offer.ts'
 import { readingTitle } from './title.ts'
 import { getUnlockSignIn, type UnlockSignIn } from './unlock-auth.functions.ts'
@@ -38,7 +39,7 @@ export function UnlockSignInPage({
 }) {
   const [email, setEmail] = useState(false)
   // 韩语不在词中间断行（设计稿 SPEC 一、三）；中文、日文词间没有空格，keep-all 会整句不换行而溢出
-  const keep = getLocale() === 'ko' && 'break-keep'
+  const keep = currentAppLocale() === 'ko' && 'break-keep'
   // 与 AuthLayout 内的控件一致：水合前禁用，避免点了没反应
   const [hydrated, setHydrated] = useState(false)
   useEffect(() => setHydrated(true), [])
@@ -136,7 +137,7 @@ export function UnlockRegisterHint({ redirect }: { redirect: string }) {
   return (
     <div
       data-testid="unlock-register-hint"
-      className={getLocale() === 'ko' ? 'break-keep' : undefined}
+      className={currentAppLocale() === 'ko' ? 'break-keep' : undefined}
     >
       <StatusAlert>
         {m.readings_unlock_register_hint({ bonus: String(unlock.signupBonus) })}

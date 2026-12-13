@@ -11,7 +11,7 @@ import { withAdminAction } from './action.server.ts'
 import type { TemplateAdminActionName } from './actions.registry.ts'
 import { isPlatformAdmin, requireAdmin } from './guard.ts'
 import { assertRealSession } from './impersonation.ts'
-import { assertAdminSite } from './site.ts'
+import { assertAdminWriteSite } from './site.ts'
 
 const bodySchema = (body: unknown) => {
   const parsed = z
@@ -116,7 +116,7 @@ export async function executeAdminAuthAction(options: {
       if (!target) throw new AppError('NOT_FOUND', 'User not found', { status: 404 })
       // 封禁与模拟登录只作用于当前站点的账户：模拟会话的 Cookie 写在当前域名下，
       // 另一站用户的会话会被会话站点校验立即拦截（split-site-accounts 决策 3、7）。
-      if (!stopping) assertAdminSite(target.site, runtime.site)
+      if (!stopping) assertAdminWriteSite(target.site, runtime.site)
       if (path === '/admin/impersonate-user' && isPlatformAdmin(target.role))
         throw new AppError('IMPERSONATE_ADMIN_FORBIDDEN', 'Cannot impersonate administrators', {
           status: 403,

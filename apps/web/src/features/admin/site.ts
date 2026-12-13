@@ -23,7 +23,7 @@ export function adminSiteFilter(value: string | undefined, current: SiteId | nul
 export const ADMIN_OTHER_SITE = 'ADMIN_OTHER_SITE'
 
 /** 写操作的站点校验：记录属于另一站时拒绝，提示到记录所在站点的后台操作 */
-export function assertAdminSite(recordSite: SiteId, current: SiteId): void {
+export function assertAdminWriteSite(recordSite: SiteId, current: SiteId): void {
   if (recordSite !== current)
     throw new AppError(
       ADMIN_OTHER_SITE,

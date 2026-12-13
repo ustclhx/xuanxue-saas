@@ -4,6 +4,7 @@ import { templateConfig } from '../../server/template-config.ts'
 import { NOT_FOUND_PATH } from '../admin/gate.ts'
 import { gateLocaleRequest } from './gate.ts'
 import { localeRewrite } from './routing.ts'
+import { testLocale } from './test-locales.ts'
 import { localePrefix } from './url-prefix.ts'
 
 const otherLocale = locales.find((locale) => locale !== baseLocale) ?? baseLocale
@@ -63,7 +64,7 @@ describe('语言路由（默认语言与其他配置语言）', () => {
     expect(input('/zh-hans/pricing', origin)).toBe('/zh-hans/pricing')
     expect(output('/zh-hans/pricing', origin)).toBe('/zh-hans/pricing')
     expect(input('/ko/pricing', 'https://ganjiday.com')).toBe('/pricing')
-    overwriteGetLocale(() => 'zh-Hans')
+    overwriteGetLocale(() => testLocale('zh-Hans'))
     expect(output('/login', 'https://ganjiday.com')).toBe('/zh-hans/login')
   })
 

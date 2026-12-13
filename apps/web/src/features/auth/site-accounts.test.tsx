@@ -4,6 +4,7 @@ import { renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { m } from '../../paraglide/messages.js'
 import { baseLocale, type Locale, overwriteGetLocale } from '../../paraglide/runtime.js'
+import { testLocale } from '../i18n/test-locales.ts'
 import { SiteContext } from '../site/context.tsx'
 import { authErrorMessage } from './errors.ts'
 import type { AuthUiOptions } from './options.ts'
@@ -66,7 +67,8 @@ const cases = [
 describe('两站账户分开的提示（split-site-accounts D3）', () => {
   it.each(cases)(
     '%s：密码错误与账户不存在的登录失败文案完全相同，并附提示',
-    (locale, site, own, other) => {
+    (tag, site, own, other) => {
+      const locale = testLocale(tag)
       // Better Auth 两种情况都返回 INVALID_EMAIL_OR_PASSWORD；个别路径的 USER_NOT_FOUND / INVALID_PASSWORD 也归一
       const failure = (code: string) => {
         const error = { code, status: 401 }
@@ -101,7 +103,8 @@ describe('两站账户分开的提示（split-site-accounts D3）', () => {
     expect(html).not.toContain('role="note"')
   })
 
-  it.each(cases)('%s：注册页显示两站账户分开的提示', (locale, site, own, other) => {
+  it.each(cases)('%s：注册页显示两站账户分开的提示', (tag, site, own, other) => {
+    const locale = testLocale(tag)
     const Component = RegisterRoute.options.component as ComponentType
     const html = render(<Component />, site, locale)
     overwriteGetLocale(() => locale)

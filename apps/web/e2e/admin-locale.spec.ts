@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { type Browser, expect, type Page, test } from '@playwright/test'
+import templateConfig from '../../../template.config.ts'
 import { adminTitle } from './admin-title.ts'
 import { adminMessage, fixtureDb, hydrated, register, simulateClientIp } from './fixtures.ts'
 import { stubTurnstile } from './turnstile.ts'
@@ -35,6 +36,12 @@ test('中文浏览器打开后台为中文；切到英文刷新后保持，账�
     const [before] = await sql`select locale from "user" where email=${email}`
     const response = await page.goto('/admin')
     await expect(overview(page, 'zh')).toBeVisible()
+    const sites = page.getByRole('group', { name: adminMessage('admin_site_filter', 'zh') })
+    await expect(sites.getByRole('button')).toHaveText([
+      templateConfig.sites.east.name,
+      templateConfig.sites.west.name,
+      adminMessage('admin_all_sites', 'zh'),
+    ])
     // 后台页面响应不进共享缓存，并按 Cookie 与浏览器语言区分
     expect(response?.headers()['cache-control']).toBe('private, no-store')
     expect(response?.headers().vary).toMatch(/Accept-Language/i)

@@ -187,7 +187,7 @@ export function teamWorkspaces(
                   })
                 const id = newId()
                 const [org] =
-                  await sql`insert into organization (id,name,slug,is_personal,site) values (${id},${input.name},${requestedSlug},false,${site}) returning id,name,slug,logo,metadata,is_personal as "isPersonal",deleted_at as "deletedAt",created_at as "createdAt",updated_at as "updatedAt"`
+                  await sql`insert into organization (id,name,slug,is_personal,site) values (${id},${input.name},${requestedSlug},false,${site}) returning id,name,slug,logo,metadata,site,is_personal as "isPersonal",deleted_at as "deletedAt",created_at as "createdAt",updated_at as "updatedAt"`
                 const [member] =
                   await sql`insert into member (id,organization_id,user_id,role) values (${newId()},${id},${user.id},'owner') returning id,organization_id as "organizationId",user_id as "userId",role,created_at as "createdAt"`
                 await auditMember(sql, id, 'workspace.member_added', String(member?.id), {
@@ -506,7 +506,7 @@ export function teamWorkspaces(
                 if (data.metadata !== undefined)
                   changes.metadata = data.metadata === null ? null : JSON.stringify(data.metadata)
                 const [org] =
-                  await sql`update organization set ${sql(changes)} where id=${workspaceId} returning id,name,slug,logo,metadata,is_personal as "isPersonal",deleted_at as "deletedAt",created_at as "createdAt",updated_at as "updatedAt"`
+                  await sql`update organization set ${sql(changes)} where id=${workspaceId} returning id,name,slug,logo,metadata,site,is_personal as "isPersonal",deleted_at as "deletedAt",created_at as "createdAt",updated_at as "updatedAt"`
                 return { ...org, metadata: org?.metadata ? JSON.parse(org.metadata) : null }
               }
               if (!mutations.has(action))

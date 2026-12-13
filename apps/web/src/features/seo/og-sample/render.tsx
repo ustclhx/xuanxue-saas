@@ -4,6 +4,7 @@ import { lifePath } from '@xuanxue/numerology'
 import type { JSX, ReactElement } from 'react'
 import { m } from '../../../paraglide/messages.js'
 import { getLocale, type Locale, overwriteGetLocale } from '../../../paraglide/runtime.js'
+import type { AppLocale } from '../../i18n/locales.ts'
 import type { ShareCardBrand } from '../../share-cards/site.ts'
 import type { ChartColors } from '../../tools/charts/colors.ts'
 import { DigitGridChart } from '../../tools/charts/digit-grid-chart.tsx'
@@ -32,7 +33,7 @@ const SAMPLE_ZIWEI_INPUT: BirthInput = {
   trueSolarTime: false,
 }
 
-function chartElement(chart: OgSampleChart, locale: Locale, colors: ChartColors): ReactElement {
+function chartElement(chart: OgSampleChart, locale: AppLocale, colors: ChartColors): ReactElement {
   switch (chart) {
     case 'pillars':
       return (

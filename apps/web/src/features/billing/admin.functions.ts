@@ -19,7 +19,7 @@ import { templateConfig } from '../../server/template-config.ts'
 import { withAdminAction, withDelegatedAdminAction } from '../admin/action.server.ts'
 import { adminMiddleware } from '../admin/admin.functions.ts'
 import { ADMIN_MAX_OFFSET, ADMIN_SORTS } from '../admin/list.ts'
-import { ADMIN_ALL_SITES, ADMIN_OTHER_SITE, assertAdminSite } from '../admin/site.ts'
+import { ADMIN_ALL_SITES, ADMIN_OTHER_SITE, assertAdminWriteSite } from '../admin/site.ts'
 import { rethrowStepUpRequired } from '../admin/step-up/client.ts'
 import { enqueueServerAnalytics } from '../analytics/server.ts'
 import {
@@ -220,7 +220,7 @@ export const reviewAdminRefund = createServerFn({ method: 'POST' })
               reviewNote: data.reviewNote,
               ...(data.approvedAmount === undefined ? {} : { approvedAmount: data.approvedAmount }),
               userId: context.admin.id,
-              assertSite: (site) => assertAdminSite(site, context.site),
+              assertSite: (site) => assertAdminWriteSite(site, context.site),
             })
           ).status,
       ),
@@ -246,7 +246,7 @@ export const completeAdminRefund = createServerFn({ method: 'POST' })
               ...data,
               userId: context.admin.id,
               ip: context.ip,
-              assertSite: (site) => assertAdminSite(site, context.site),
+              assertSite: (site) => assertAdminWriteSite(site, context.site),
             })
           ).status,
       ),
@@ -266,7 +266,7 @@ export const retryAdminRefundEmail = createServerFn({ method: 'POST' })
         await retryRefundNotification(options, {
           ...data,
           userId: context.admin.id,
-          assertSite: (site) => assertAdminSite(site, context.site),
+          assertSite: (site) => assertAdminWriteSite(site, context.site),
         })
         // 状态值交给页面换成文字，不直接显示
         return 'email_queued'

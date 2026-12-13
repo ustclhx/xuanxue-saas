@@ -1,6 +1,6 @@
 import { Server, WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/server'
 import { pluginUnavailable, type WebRuntime } from '@web/server/runtime.ts'
-import { isAiFaultInjectionEnabled } from '@xuanxue/config'
+import { isAiFaultInjectionEnabled, type TemplateConfig } from '@xuanxue/config'
 import { AppError } from '@xuanxue/shared'
 import { log } from '@xuanxue/shared/log'
 import { markAdminApiTokenUsed, verifyAdminApiToken } from './tokens.ts'
@@ -57,6 +57,7 @@ type McpRuntime = Pick<
   'db' | 'cache' | 'rateLimiter' | 'requestMeta' | 'ai' | 'pluginStatus'
 > & {
   readonly config: Pick<WebRuntime['config'], 'APP_URL'>
+  readonly templateConfig?: Pick<TemplateConfig, 'sites'> | undefined
 }
 
 export async function respondToAdminMcp(
@@ -94,6 +95,7 @@ export async function respondToAdminMcp(
       aiFaultInjectionEnabled: isAiFaultInjectionEnabled(
         runtime.ai?.available === true ? runtime.ai.value.config : {},
       ),
+      ...(runtime.templateConfig !== undefined && { templateConfig: runtime.templateConfig }),
     })
     if (response.ok) {
       // 工具可能已提交业务写入，辅助使用时间写入失败时仍返回工具结果。

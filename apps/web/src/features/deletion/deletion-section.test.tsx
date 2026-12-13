@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { baseLocale, type Locale, overwriteGetLocale } from '../../paraglide/runtime.js'
+import { testLocale } from '../i18n/test-locales.ts'
 import { DeletionSection } from './deletion-section.tsx'
 
 vi.mock('./deletion.functions.ts', () => ({ removeAccount: vi.fn(), removeWorkspace: vi.fn() }))
@@ -30,7 +31,7 @@ describe('deletion support link reads as one sentence', () => {
     ['zh-Hans', '请在删除前|联系客服|。', '待处理。|查看账单'],
     ['zh-Hant', '請在刪除前|聯絡客服|。', '待處理。|查看帳單'],
   ] as const)('%s', (locale, support, reminder) => {
-    const text = supportSentence(locale)
+    const text = supportSentence(testLocale(locale))
     expect(text).toContain(support)
     expect(text).toContain(reminder)
   })

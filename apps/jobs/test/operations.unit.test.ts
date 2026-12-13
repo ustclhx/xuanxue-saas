@@ -24,6 +24,11 @@ it('accepts the plain event types but rejects malformed envelopes and drops unre
     'webhook.rejected',
     'payment.unrecorded',
     'reconciliation.failed',
+    'billing.daily_incomplete',
+    'reconciliation.subscription_missing',
+    'reconciliation.provider_mismatch',
+    'reconciliation.test_subscriptions_missing',
+    'reconciliation.cancel_unconfirmed',
     'admin.step_up.rescue',
   ]) {
     expect(

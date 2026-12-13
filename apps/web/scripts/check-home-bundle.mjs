@@ -174,6 +174,8 @@ export const LANDING_FORBIDDEN_SOURCES = [
   // 空间首页的今日面板：路由 loader 所在的 features/daily/mount.tsx 若再导出面板组件，面板连同下拉框、
   // 动画库和八字标签会进入所有页面（首页曾因此多出约 80 KB gzip）；组件只能由路由的 component 分包引用
   'src/features/daily/today-panel.tsx',
+  // 汇总页共用多种工具与定价问答，不能让这些文案随路由树进入首页。
+  'src/features/marketing/faq.ts',
 ]
 
 /**

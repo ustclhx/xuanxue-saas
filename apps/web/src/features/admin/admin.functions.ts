@@ -1,7 +1,9 @@
 import { notFound } from '@tanstack/react-router'
 import { createMiddleware, createServerFn } from '@tanstack/react-start'
 import { getRequest } from '@tanstack/react-start/server'
+import { isMultiSite } from '@xuanxue/config'
 import { getWebRuntime } from '../../server/runtime.ts'
+import { templateConfig } from '../../server/template-config.ts'
 import { resolveAdminLocale } from './admin-locale.ts'
 import { isAdminNotFound, requireAdmin } from './guard.ts'
 import { adminRequestNow } from './request-time.server.ts'
@@ -51,6 +53,10 @@ export const getAdminViewer = createServerFn({ method: 'GET' })
       /** 退出后去的登录页（访客的前台语言，不是后台界面语言） */
       signInHref: adminSignInHref(getRequest(), context.admin.locale),
       locale,
+      // 概况尚在读取或失败时，切换器仍要选中当前请求所属的站点。
+      ...(isMultiSite(templateConfig) && {
+        hostSite: context.site,
+      }),
       // 后台时间「今年不带年份」的参照时刻：与本次请求的服务端渲染同一份（请求存储里只取一次），
       // 浏览器端水合与之后的渲染都用它
       now: adminRequestNow() ?? Date.now(),

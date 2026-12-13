@@ -7,6 +7,7 @@ import { resolveAnnualMonths, resolveAnnualYearMark } from '../../../../scripts/
 import { m } from '../../../paraglide/messages.js'
 import { EastEnLanding, eastEnFeatured } from '../../east-en/landing.tsx'
 import { EAST_EN_LINKS } from '../../east-en/links.tsx'
+import { testLocale } from '../../i18n/test-locales.ts'
 import { readingDefinition } from '../../readings/catalog.ts'
 import { checkCompliance } from '../../readings/compliance.ts'
 import { SiteContext } from '../../site/context.tsx'
@@ -536,7 +537,9 @@ describe('落地页', () => {
     const html = render('east', 'zh-Hant')
     const sample = block(html, 'sample')
     expect(sample).toContain('data-sample-badge')
-    expect(sample).toContain(m.home_hub_sample_paragraph_label({}, { locale: 'zh-Hant' }))
+    expect(sample).toContain(
+      m.home_hub_sample_paragraph_label({}, { locale: testLocale('zh-Hant') }),
+    )
     expect(sample).toContain('虛構命盤')
     expect(sample).toContain(m.tools_disclaimer())
     expect(sample).not.toMatch(/<a\b/)
@@ -872,15 +875,17 @@ describe('年度色带', () => {
     expect(text(html)).toContain(m.annual_band_east_title({ year: 2027 }))
     // 文案里「·」前是不换行空格，text() 把它归一成普通空格
     // 月份短名按调用时的语言取
-    const eyebrow = (ganzhi: string) =>
-      m.annual_band_east_eyebrow({
+    const eyebrow = (ganzhi: string) => {
+      const fields = {
         ganzhi,
         month: 2,
         day: 4,
         monthName: m.annual_band_months().split(',')[1] ?? '',
         element: m.bazi_element_fire(),
         animal: m.zodiac_animal_wei(),
-      })
+      }
+      return m.annual_band_east_eyebrow(fields)
+    }
     expect(text(html)).toContain(text(eyebrow('丁未')))
     // 点与后半句首词用不换行空格绑定，点前是普通空格，换行时点跟着后半句走
     expect(eyebrow('丁未')).toMatch(/ ·\u00a0\S/)
@@ -996,9 +1001,14 @@ describe('年度色带', () => {
     const monthly =
       /逐月|每月|月ごと|毎月|매달|월별|month[- ]by[- ]month|monthly|mes a mes|mensual/i
     for (const locale of ['zh-Hant', 'zh-Hans', 'ko', 'ja', 'en'] as const)
-      expect(m.annual_band_east_summary({ year: 2027 }, { locale }), locale).not.toMatch(monthly)
+      expect(
+        m.annual_band_east_summary({ year: 2027 }, { locale: testLocale(locale) }),
+        locale,
+      ).not.toMatch(monthly)
     for (const locale of ['en', 'es'] as const)
-      expect(m.annual_band_west_summary({}, { locale }), locale).not.toMatch(monthly)
+      expect(m.annual_band_west_summary({}, { locale: testLocale(locale) }), locale).not.toMatch(
+        monthly,
+      )
   })
 
   it('西方站色带：四角星线描与 1–12 月，没有文字链接', () => {

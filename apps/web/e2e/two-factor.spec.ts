@@ -123,6 +123,15 @@ test('验证码登录：密码后停在第二步，输错有提示，通过后�
   ).toContainText(message('account_twofactor_enabled'))
 })
 
+// 直接登录回到本站首页。再打开 /app，确认是刚才登录的账号，不能只凭页面跳转判断登录成功。
+async function expectSignedIn(page: Page) {
+  await expect(page).toHaveURL('/')
+  await page.goto('/app')
+  await expect(page).toHaveURL(APP_URL)
+  const session = await page.request.get('/api/auth/get-session')
+  expect(await session.json()).toMatchObject({ user: { name: NAME } })
+}
+
 test('备用码登录：用过的码不能再用，换一个可以', async ({ page }) => {
   const { email, backupCodes } = await accountWithTwoFactor(page)
   const [first = '', second = ''] = backupCodes
@@ -132,7 +141,7 @@ test('备用码登录：用过的码不能再用，换一个可以', async ({ pa
   await page.getByRole('button', { name: message('auth_two_factor_use_backup_code') }).click()
   await backupInput(page).fill(first)
   await submit(page)
-  await expect(page).toHaveURL(APP_URL)
+  await expectSignedIn(page)
   await signOutFromAccountMenu(page, NAME)
 
   await enterPassword(page, email)
@@ -145,7 +154,7 @@ test('备用码登录：用过的码不能再用，换一个可以', async ({ pa
   // 抄写时常见的首尾空格不影响
   await backupInput(page).fill(` ${second} `)
   await submit(page)
-  await expect(page).toHaveURL(APP_URL)
+  await expectSignedIn(page)
 })
 
 test('返回、等待过久、会话被撤销与尝试过多都回到密码步骤，账号锁定时说明要等多久', async ({
@@ -228,5 +237,5 @@ test('关闭两步验证：状态文字立即变，之后只用密码就能登�
   await form.getByLabel(message('auth_email'), { exact: true }).fill(email)
   await form.getByLabel(message('auth_password'), { exact: true }).fill(PASSWORD)
   await form.getByRole('button', { name: message('auth_sign_in'), exact: true }).click()
-  await expect(page).toHaveURL(APP_URL)
+  await expectSignedIn(page)
 })

@@ -57,7 +57,7 @@ function formLocale(locale: string): 'ko' | 'en' | 'zh-Hant' | 'zh-Hans' | 'ja' 
 export function DayMasterPage() {
   const locale = getLocale()
   const form = formLocale(locale)
-  const ko = locale === 'ko'
+  const ko = form === 'ko'
   const tool = useBirthTool({
     locale: form,
     compute: computeBaziChart,

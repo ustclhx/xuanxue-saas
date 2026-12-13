@@ -2,6 +2,7 @@ import type { Pricing } from '@xuanxue/ai'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { m } from '../../paraglide/messages.js'
+import { testLocale } from '../i18n/test-locales.ts'
 import {
   creditEstimate,
   DEFAULT_MAX_OUTPUT_TOKENS,
@@ -105,8 +106,9 @@ describe('ModelPicker', () => {
       // 非英文语言有自己的译文（缺译时 Paraglide 回退到英文）
       const en = { locale: 'en' } as const
       for (const key of ['chat_ui_model', 'chat_ui_model_empty', 'chat_ui_estimate'] as const) {
-        expect(m[key]({}, { locale })).toBeTruthy()
-        if (locale !== 'en') expect(m[key]({}, { locale })).not.toBe(m[key]({}, en))
+        expect(m[key]({}, { locale: testLocale(locale) })).toBeTruthy()
+        if (locale !== 'en')
+          expect(m[key]({}, { locale: testLocale(locale) })).not.toBe(m[key]({}, en))
       }
     },
   )

@@ -30,6 +30,7 @@ export default defineTemplateConfig({
   sites: {
     // 东方站没有无前缀的默认语言，根路径为语言入口页；后续加入 ja
     east: {
+      name: 'Ganjiday',
       hosts: ['ganjiday.com'],
       // en：东方站根路径英文页面（openspec add-locales-eu-ja 5b；无前缀，与西方站 en 各自一套页面），
       // 追加在末尾：locales[0]（繁中）仍是语言无从判断时的回退语言与 404 的导航语言；发布状态见 features/i18n/rollout.ts
@@ -46,6 +47,7 @@ export default defineTemplateConfig({
     },
     // 后续加入 fr / de / nl / it，各语言统一使用 Arcanumber
     west: {
+      name: 'Arcanumber',
       hosts: ['arcanumber.com'],
       locales: ['en', 'es'],
       defaultLocale: 'en',

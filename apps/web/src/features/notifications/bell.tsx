@@ -28,6 +28,7 @@ import {
 import { m } from '../../paraglide/messages.js'
 import { getLocale } from '../../paraglide/runtime.js'
 import { sessionEndMessage } from '../auth/session-end.ts'
+import { useMountedRef } from '../auth/use-mounted.ts'
 import { usePageLocale } from '../i18n/page-locale.ts'
 import {
   badgeText,
@@ -101,6 +102,7 @@ export function NotificationBell() {
   const { slug, status, page, refresh, markRead, revealCenter } = useNotifications()
   const router = useRouter()
   const pageLocale = usePageLocale()
+  const mounted = useMountedRef()
   const desktop = useSyncExternalStore(subscribeDesktop, desktopSnapshot, desktopServerSnapshot)
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -141,6 +143,7 @@ export function NotificationBell() {
     setActionError('')
     try {
       const { link } = await markRead(id)
+      if (!mounted.current) return
       if (follow && link) {
         setOpen(false)
         await router.navigate({ href: link })
@@ -148,9 +151,10 @@ export function NotificationBell() {
       }
       setFocusAfter({ id })
     } catch (error) {
+      if (!mounted.current) return
       setActionError(sessionEndMessage(error, pageLocale) ?? m.notifications_action_failed())
     } finally {
-      setBusy(false)
+      if (mounted.current) setBusy(false)
     }
   }
 

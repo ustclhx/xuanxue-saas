@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { m } from '../../paraglide/messages.js'
 import { baseLocale, type Locale, overwriteGetLocale } from '../../paraglide/runtime.js'
 import { AppShellBarContext } from '../app-shell/bar.tsx'
+import { testLocale } from '../i18n/test-locales.ts'
 import {
   type BalanceSubscription,
   type BillingCreditSummary,
@@ -261,9 +262,15 @@ describe('账单页分区（add-ui-design-system 8.7）', () => {
         planDisplayName({ key, name: 'DB name' }),
       )
     }
-    expect(names('zh-Hans')).toEqual(['免费', '入门包', '超值包', '进阶版', '高级版'])
-    expect(names('ko')).toEqual(['무료', '스타터 팩', '실속 팩', '플러스', '프리미엄'])
-    expect(names('es')).toEqual(['Gratis', 'Paquete inicial', 'Paquete ahorro', 'Plus', 'Premium'])
+    expect(names(testLocale('zh-Hans'))).toEqual(['免费', '入门包', '超值包', '进阶版', '高级版'])
+    expect(names(testLocale('ko'))).toEqual(['무료', '스타터 팩', '실속 팩', '플러스', '프리미엄'])
+    expect(names(testLocale('es'))).toEqual([
+      'Gratis',
+      'Paquete inicial',
+      'Paquete ahorro',
+      'Plus',
+      'Premium',
+    ])
     overwriteGetLocale(() => baseLocale)
   })
 })

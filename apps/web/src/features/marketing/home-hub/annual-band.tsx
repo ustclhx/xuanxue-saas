@@ -2,7 +2,7 @@ import type { Branch, Stem } from '@xuanxue/bazi'
 import type { SiteId } from '@xuanxue/config'
 import { PageWidth, ToolLabel } from '@xuanxue/ui/project'
 import { m } from '../../../paraglide/messages.js'
-import { getLocale } from '../../../paraglide/runtime.js'
+import { currentAppLocale } from '../../i18n/page-locale.ts'
 import { BRANCH_HANGUL, BRANCH_HANZI, STEM_HANGUL, STEM_HANZI } from '../../tools/bazi/glyphs.ts'
 import { type AnnualCalendar, type AnnualMonth, annualCalendar } from './annual-months.ts'
 import type { HubAnnual } from './featured-data.ts'
@@ -52,9 +52,9 @@ function eastEyebrow(calendar: AnnualCalendar | null | undefined) {
   if (!calendar) return undefined
   const { lichun } = calendar
   const { stem, branch } = calendar.pillar
-  return m.annual_band_east_eyebrow({
+  const eyebrow = {
     ganzhi:
-      getLocale() === 'ko'
+      currentAppLocale() === 'ko'
         ? `${STEM_HANGUL[stem]}${BRANCH_HANGUL[branch]}`
         : `${STEM_HANZI[stem]}${BRANCH_HANZI[branch]}`,
     month: lichun.month,
@@ -62,7 +62,8 @@ function eastEyebrow(calendar: AnnualCalendar | null | undefined) {
     monthName: monthNames()[lichun.month - 1] ?? '',
     element: EN_STEM_ELEMENT[stem],
     animal: EN_BRANCH_ANIMAL[branch],
-  })
+  }
+  return m.annual_band_east_eyebrow(eyebrow)
 }
 
 /** 东方站文字链接的锚文本（含目标页主词）；年度生肖枢纽的 id 随年份生成，其余按 id */
@@ -105,10 +106,12 @@ export function AnnualBand({
   calendar?: AnnualCalendar | null
 }) {
   // 韩语标题与按钮按词换行
-  const keep = getLocale() === 'ko' ? 'break-keep' : ''
+  const keep = currentAppLocale() === 'ko' ? 'break-keep' : ''
   // 日语系统字体的数字偏宽，图形栏占 5 份时「10月11月12月」贴在一起：日语改成两栏各 6 份，给月份行留出间隔
   const [textSpan, artSpan] =
-    getLocale() === 'ja' ? ['lg:col-span-6', 'lg:col-span-6'] : ['lg:col-span-7', 'lg:col-span-5']
+    currentAppLocale() === 'ja'
+      ? ['lg:col-span-6', 'lg:col-span-6']
+      : ['lg:col-span-7', 'lg:col-span-5']
   const copy = bandCopy(site, annual, calendar)
   return (
     <section

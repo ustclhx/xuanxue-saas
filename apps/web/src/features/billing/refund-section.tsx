@@ -15,6 +15,7 @@ import { m } from '../../paraglide/messages.js'
 import { getLocale } from '../../paraglide/runtime.js'
 import { pageAccountId } from '../auth/page-account.ts'
 import { sessionEndMessage } from '../auth/session-end.ts'
+import { useMountedRef } from '../auth/use-mounted.ts'
 import { usePageLocale } from '../i18n/page-locale.ts'
 import { holdReloadDuring } from '../routing/chunk-reload.ts'
 import { providerName } from './billing-sections.tsx'
@@ -42,6 +43,7 @@ export function RefundSection({
   const [message, setMessage] = useState('')
   const router = useRouter()
   const pageLocale = usePageLocale()
+  const mounted = useMountedRef()
   useEffect(() => setReady(true), [])
   if (!page) return null
   const eligible = page.payments.filter((p) => !pendingPayments.includes(p.id))
@@ -67,6 +69,7 @@ export function RefundSection({
           },
         }),
       )
+      if (!mounted.current) return
       setMessage(
         result.ok
           ? m.refund_submitted()
@@ -80,9 +83,10 @@ export function RefundSection({
         await router.invalidate()
       }
     } catch (error) {
+      if (!mounted.current) return
       setMessage(sessionEndMessage(error, pageLocale) ?? m.refund_error_unknown())
     } finally {
-      setBusy(false)
+      if (mounted.current) setBusy(false)
     }
   }
   return (

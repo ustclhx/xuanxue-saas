@@ -64,6 +64,19 @@ interface ToolScope {
  * 文案开放的语言不在 open() 里时，这部分缺键按设计回退英文。
  */
 const TOOL_SCOPES: readonly ToolScope[] = [
+  // 命盘查询只用在有命盘页的语言，韩式柱序与两条链接只属于万年历页面。
+  {
+    tool: 'mingpan',
+    open: () => easternLocales('mingpan'),
+    feature: /^bazi$/,
+    keys: /^bazi_mingpan_/,
+  },
+  {
+    tool: 'manseryeok',
+    open: () => new Set(['ko']),
+    feature: /^bazi$/,
+    keys: /^bazi_(pillars_order_note|link_(gunghap|shensha))$/,
+  },
   { tool: 'ziwei', open: () => easternLocales('ziwei'), feature: /^bazi$/, keys: /^bazi_ziwei_/ },
   { tool: 'ziwei', open: () => easternLocales('ziwei'), feature: /^chart-ziwei$/ },
   {

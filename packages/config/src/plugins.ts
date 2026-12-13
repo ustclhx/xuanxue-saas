@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { TemplateConfig } from './template.ts'
+import type { SiteRegistry, TemplateConfig } from './template.ts'
 
 // 构建期插件（openspec add-plugin-system 决策 2）：plugins/<id>/plugin.ts 用 definePlugin 声明静态清单，
 // template.config.ts 的 `plugins` 段以 id 为键启用。清单只含可静态读取的数据与配置段 schema，
@@ -35,7 +35,9 @@ export interface PluginBinding {
 export type PluginCheckConfig = Pick<
   TemplateConfig<string>,
   'plugins' | 'billing' | 'credits' | 'marketing' | 'i18n' | 'ai' | 'features'
->
+> & {
+  readonly sites?: SiteRegistry['sites']
+}
 
 /** 插件可要求开启的模板开关；值为从配置读取开关的函数 */
 export const PLUGIN_FEATURES = {
@@ -99,6 +101,8 @@ export interface PluginManifest {
   readonly adminMessages?: typeof PLUGIN_ADMIN_MESSAGES_DIR
   /** `plugins.<id>` 配置段的 schema；省略时配置段必须为空对象 */
   readonly config?: z.ZodType
+  /** 跨配置段校验（如核对插件站点键与顶层 `sites` 一致）；返回问题列表 */
+  readonly validateConfig?: (parsed: unknown, config: PluginCheckConfig) => readonly string[]
 }
 
 /** 插件配置段：插件 schema 解析前的原始对象 */
@@ -232,8 +236,10 @@ export function resolvePlugins(
     let parsed: unknown = section
     if (manifest.config) {
       const result = manifest.config.safeParse(section)
-      if (result.success) parsed = result.data
-      else
+      if (result.success) {
+        parsed = result.data
+        if (manifest.validateConfig) issues.push(...manifest.validateConfig(parsed, config))
+      } else
         for (const issue of result.error.issues)
           issues.push(
             `plugins.${id}${issue.path.map((key) => `.${String(key)}`).join('')}: ${issue.message}`,

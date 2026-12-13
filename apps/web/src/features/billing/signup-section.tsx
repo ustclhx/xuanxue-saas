@@ -2,9 +2,9 @@ import { useRouter } from '@tanstack/react-router'
 import { Button } from '@xuanxue/ui'
 import { useEffect, useState } from 'react'
 import { m } from '../../paraglide/messages.js'
-import { getLocale } from '../../paraglide/runtime.js'
 import { accountAuthClient } from '../auth/auth-client.ts'
 import { sessionEndMessage } from '../auth/session-end.ts'
+import { useMountedRef } from '../auth/use-mounted.ts'
 import { withEntryLocale } from '../i18n/entry-locale.ts'
 import { usePageLocale } from '../i18n/page-locale.ts'
 import { knownErrorMessage } from '../settings/copy.ts'
@@ -37,6 +37,7 @@ export function SignupBonusSection({
   // 本次点击领取后的结局：领到或查明拿不到时立即换成结局说明、去掉按钮，不等整页刷新
   const [settled, setSettled] = useState<'granted' | SignupBonusReason | null>(null)
   const pageLocale = usePageLocale()
+  const mounted = useMountedRef()
   if (credits <= 0) return null
   const outcome = settled ?? (granted ? 'granted' : reason)
   if (outcome)
@@ -59,8 +60,9 @@ export function SignupBonusSection({
       if (!verified) {
         const result = await accountAuthClient(userId).sendVerificationEmail({
           email,
-          callbackURL: withEntryLocale('/account', getLocale()),
+          callbackURL: withEntryLocale('/account', pageLocale),
         })
+        if (!mounted.current) return
         if (result.error)
           return setMessage(
             knownErrorMessage(result.error.code, pageLocale) ??
@@ -69,6 +71,7 @@ export function SignupBonusSection({
         setMessage(m.billing_signup_verification_sent())
       } else {
         const result = await claimSignupBonus({ data: { accountUserId: userId } })
+        if (!mounted.current) return
         if (
           result.status === 'granted' ||
           result.status === 'already_claimed' ||
@@ -93,11 +96,12 @@ export function SignupBonusSection({
         )
       }
     } catch (error) {
+      if (!mounted.current) return
       setMessage(
         sessionEndMessage(error, pageLocale) ?? m.billing_signup_error({}, { locale: pageLocale }),
       )
     } finally {
-      setBusy(false)
+      if (mounted.current) setBusy(false)
     }
   }
   return (

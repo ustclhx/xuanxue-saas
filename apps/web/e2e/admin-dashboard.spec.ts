@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { expect, type Page, test } from '@playwright/test'
 import { METRICS_VERSION } from '@xuanxue/db'
+import templateConfig from '../../../template.config.ts'
 import { markMetricsVerified } from '../test/metrics-verified.ts'
 import {
   adminMessage,
@@ -148,6 +149,23 @@ test('种子数据下数字与图表与汇总一致，7 / 30 / 90 天切换，�
     await page.goto('/admin')
     await hydrated(page)
 
+    // 默认是当前域名所属的西方站；上面只放了全站汇总，切到全部站点再验证合计。
+    const sites = page.getByRole('group', { name: adminMessage('admin_site_filter') })
+    await expect(
+      sites.getByRole('button', { name: templateConfig.sites.west.name }),
+    ).toHaveAttribute('aria-pressed', 'true')
+    await sites.getByRole('button', { name: templateConfig.sites.east.name }).click()
+    await expect(page).toHaveURL(/[?&]site=east\b/)
+    await expect(
+      page.getByText(
+        adminMessage('admin_dashboard_site_pending').replace(
+          '{site}',
+          templateConfig.sites.east.name,
+        ),
+      ),
+    ).toBeVisible()
+    await sites.getByRole('button', { name: adminMessage('admin_all_sites') }).click()
+    await expect(page).toHaveURL(/[?&]site=all\b/)
     const current = days.slice(-30)
     const previous = days.slice(-60, -30)
     const registrations = sum(current, (day) => day.registrations)
@@ -273,7 +291,7 @@ test('数据不全时较上期与漏斗为「—」；只有退款时收入图�
       })
     }
     await admin(page)
-    await page.goto('/admin?range=7')
+    await page.goto('/admin?range=7&site=all')
     await hydrated(page)
     const none = adminMessage('admin_dashboard_none')
     await expect(kpiDelta(page, 'admin_dashboard_registrations')).toHaveText(none)
@@ -303,7 +321,7 @@ test('数据不全时较上期与漏斗为「—」；只有退款时收入图�
   }
 })
 
-test('没有汇总数据时显示空状态', async ({ page }) => {
+test('没有汇总时提示稍后查看，汇总为零时各图表显示空状态', async ({ page }) => {
   test.slow()
   const sql = fixtureDb()
   try {
@@ -311,93 +329,143 @@ test('没有汇总数据时显示空状态', async ({ page }) => {
     await sql`delete from metrics_daily where day >= ${isoDay(-400)}`
     await admin(page)
     await page.goto('/admin')
+    await expect(
+      page.getByText(
+        adminMessage('admin_dashboard_site_pending').replace(
+          '{site}',
+          templateConfig.sites.west.name,
+        ),
+      ),
+    ).toBeVisible()
+    await expect(page.locator('[data-slot="kpi-card"]')).toHaveCount(0)
+    await insertDay(sql, {
+      day: isoDay(-1),
+      registrations: 0,
+      creditsConsumed: 0,
+      oneTime: 0,
+      subscription: 0,
+      revenueOneTime: {},
+    })
+    await page.goto('/admin?site=all')
     await expect(page.getByText(adminMessage('admin_dashboard_registrations_empty'))).toBeVisible()
     await expect(page.getByText(adminMessage('admin_dashboard_revenue_empty'))).toBeVisible()
     await expect(page.getByText(adminMessage('admin_dashboard_funnel_empty'))).toBeVisible()
     await expect(page.getByText(adminMessage('admin_dashboard_retention_empty'))).toBeVisible()
   } finally {
+    await sql`delete from metrics_daily where day = ${isoDay(-1)}`
     await sql.end()
   }
 })
 
-test('指标读取失败时只有指标区块报错，可重试；侧栏与公开首页照常', async ({ page }) => {
-  test.slow()
-  await admin(page)
-  await page.goto('/admin')
-  await hydrated(page)
-  // 让切换范围时读取指标的服务端调用失败（待处理照常返回）
-  let fail = true
-  await page.route('**/_serverFn/**', async (route) => {
-    const body = route.request().postData() ?? ''
-    if (fail && /range/.test(`${route.request().url()} ${body}`))
-      return route.fulfill({ status: 500, body: 'boom' })
-    return route.continue()
+test.describe('概况读取恢复', () => {
+  // 恢复后的当前站必须有实际汇总，才能核对指标卡。
+  test.beforeEach(async () => {
+    const sql = fixtureDb()
+    try {
+      await insertDay(sql, {
+        day: isoDay(-1),
+        registrations: 12,
+        creditsConsumed: 10,
+        oneTime: 100,
+        subscription: 0,
+      })
+      await sql`insert into metrics_daily_site select (jsonb_populate_record(null::metrics_daily_site,
+        to_jsonb(m) || '{"site":"west"}'::jsonb)).* from metrics_daily m where m.day = ${isoDay(-1)}`
+    } finally {
+      await sql.end()
+    }
   })
-  await page
-    .getByRole('button', { name: adminMessage('admin_dashboard_range_7'), exact: true })
-    .click()
-  await expect(
-    page.getByRole('heading', { name: adminMessage('admin_dashboard_metrics_error') }),
-  ).toBeVisible()
-  await expect(
-    page.getByRole('list', { name: adminMessage('admin_dashboard_pending') }),
-  ).toBeVisible()
-  await expect(page.getByRole('navigation').first()).toBeVisible()
-  expect((await page.request.get('/')).status()).toBe(200)
-  fail = false
-  await page.getByRole('button', { name: adminMessage('admin_dashboard_retry') }).click()
-  await expect(
-    page.getByRole('heading', { name: adminMessage('admin_dashboard_metrics_error') }),
-  ).toHaveCount(0)
-  await expect(kpi(page, 'admin_dashboard_registrations')).toBeVisible()
-})
+  test.afterEach(async () => {
+    const sql = fixtureDb()
+    try {
+      await sql`delete from metrics_daily_site where day = ${isoDay(-1)} and site = 'west'`
+      await sql`delete from metrics_daily where day = ${isoDay(-1)}`
+    } finally {
+      await sql.end()
+    }
+  })
 
-test('数据库拒绝连接时直接打开后台是可重试的 503 错误页，恢复后重试回到概况', async ({ page }) => {
-  test.slow()
-  await admin(page)
-  const restore = await refuseDatabaseConnections()
-  let restored = false
-  try {
-    const response = await page.goto('/admin?range=7')
-    expect(response?.status()).toBe(503)
+  test('指标读取失败时只有指标区块报错，可重试；侧栏与公开首页照常', async ({ page }) => {
+    test.slow()
+    await admin(page)
+    await page.goto('/admin')
+    await hydrated(page)
+    // 让切换范围时读取指标的服务端调用失败（待处理照常返回）
+    let fail = true
+    await page.route('**/_serverFn/**', async (route) => {
+      const body = route.request().postData() ?? ''
+      if (fail && /range/.test(`${route.request().url()} ${body}`))
+        return route.fulfill({ status: 500, body: 'boom' })
+      return route.continue()
+    })
+    await page
+      .getByRole('button', { name: adminMessage('admin_dashboard_range_7'), exact: true })
+      .click()
+    await expect(
+      page.getByRole('heading', { name: adminMessage('admin_dashboard_overview_error') }),
+    ).toBeVisible()
+    await expect(
+      page.getByRole('list', { name: adminMessage('admin_dashboard_all_sites_pending') }),
+    ).toBeVisible()
+    await expect(page.getByRole('navigation').first()).toBeVisible()
+    expect((await page.request.get('/')).status()).toBe(200)
+    fail = false
+    await page.getByRole('button', { name: adminMessage('admin_dashboard_retry') }).click()
+    await expect(
+      page.getByRole('heading', { name: adminMessage('admin_dashboard_overview_error') }),
+    ).toHaveCount(0)
+    await expect(kpi(page, 'admin_dashboard_registrations')).toBeVisible()
+  })
+
+  test('数据库拒绝连接时直接打开后台是可重试的 503 错误页，恢复后重试回到概况', async ({
+    page,
+  }) => {
+    test.slow()
+    await admin(page)
+    const restore = await refuseDatabaseConnections()
+    let restored = false
+    try {
+      const response = await page.goto('/admin?range=7')
+      expect(response?.status()).toBe(503)
+      await expect(
+        page.getByRole('heading', { name: message('common_unavailable_title') }),
+      ).toBeVisible()
+      await expect(page.getByText(message('common_unavailable_body'))).toBeVisible()
+      // 鉴权闭合：不渲染任何后台内容
+      await expect(page.locator('[data-slot="kpi-card"]')).toHaveCount(0)
+      await hydrated(page)
+      await restore()
+      restored = true
+      await page.getByRole('button', { name: message('common_error_retry') }).click()
+      // 重试重新核验管理员并读取概况，机器繁忙时可能要十几秒
+      await expect(kpi(page, 'admin_dashboard_registrations')).toBeVisible({ timeout: 30_000 })
+      await expect(page).toHaveURL(/\/admin\?range=7$/)
+    } finally {
+      if (!restored) await restore()
+    }
+  })
+
+  test('后台内导航时鉴权读取失败显示可重试的错误页，恢复后重试回到概况', async ({ page }) => {
+    test.slow()
+    await admin(page)
+    await page.goto('/admin/audit')
+    await hydrated(page)
+    let fail = true
+    await page.route('**/_serverFn/**', (route) => {
+      const id = route.request().url().split('/_serverFn/')[1]?.split('?')[0] ?? ''
+      if (fail && Buffer.from(id, 'base64url').toString().includes('getAdminViewer'))
+        return route.fulfill({ status: 500, body: 'database unavailable' })
+      return route.continue()
+    })
+    await page.getByRole('link', { name: adminMessage('admin_overview'), exact: true }).click()
     await expect(
       page.getByRole('heading', { name: message('common_unavailable_title') }),
     ).toBeVisible()
-    await expect(page.getByText(message('common_unavailable_body'))).toBeVisible()
-    // 鉴权闭合：不渲染任何后台内容
-    await expect(page.locator('[data-slot="kpi-card"]')).toHaveCount(0)
-    await hydrated(page)
-    await restore()
-    restored = true
+    fail = false
     await page.getByRole('button', { name: message('common_error_retry') }).click()
-    // 重试重新核验管理员并读取概况，机器繁忙时可能要十几秒
-    await expect(kpi(page, 'admin_dashboard_registrations')).toBeVisible({ timeout: 30_000 })
-    await expect(page).toHaveURL(/\/admin\?range=7$/)
-  } finally {
-    if (!restored) await restore()
-  }
-})
-
-test('后台内导航时鉴权读取失败显示可重试的错误页，恢复后重试回到概况', async ({ page }) => {
-  test.slow()
-  await admin(page)
-  await page.goto('/admin/audit')
-  await hydrated(page)
-  let fail = true
-  await page.route('**/_serverFn/**', (route) => {
-    const id = route.request().url().split('/_serverFn/')[1]?.split('?')[0] ?? ''
-    if (fail && Buffer.from(id, 'base64url').toString().includes('getAdminViewer'))
-      return route.fulfill({ status: 500, body: 'database unavailable' })
-    return route.continue()
+    await expect(kpi(page, 'admin_dashboard_registrations')).toBeVisible()
+    await expect(page).toHaveURL(/\/admin\/?$/)
   })
-  await page.getByRole('link', { name: adminMessage('admin_overview'), exact: true }).click()
-  await expect(
-    page.getByRole('heading', { name: message('common_unavailable_title') }),
-  ).toBeVisible()
-  fail = false
-  await page.getByRole('button', { name: message('common_error_retry') }).click()
-  await expect(kpi(page, 'admin_dashboard_registrations')).toBeVisible()
-  await expect(page).toHaveURL(/\/admin\/?$/)
 })
 
 // 项目（xuanxue）：旧指标页保留为「按站点」标签，不跳到概况

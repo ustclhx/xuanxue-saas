@@ -10,7 +10,7 @@ import {
   useAppForm,
 } from '@xuanxue/ui'
 import { type ReactNode, useEffect, useId, useState } from 'react'
-import { baseLocale, getLocale, isLocale } from '../../paraglide/runtime.js'
+import { baseLocale, isLocale } from '../../paraglide/runtime.js'
 import { templateConfig } from '../../server/template-config.ts'
 import { accountAuthClient } from '../auth/auth-client.ts'
 import { withEntryLocale } from '../i18n/entry-locale.ts'
@@ -288,7 +288,7 @@ export function EmailVerificationSection({
     // POST /api/auth/send-verification-email：已登录时免 Turnstile，按 IP + 邮箱限流
     const { error } = await accountAuthClient(user.id).sendVerificationEmail({
       email: user.email,
-      callbackURL: withEntryLocale('/account', getLocale()),
+      callbackURL: withEntryLocale('/account', pageLocale),
     })
     setSending(false)
     setStatus(

@@ -6,6 +6,7 @@ import { lifePath } from '@xuanxue/numerology'
 import { describe, expect, it, vi } from 'vitest'
 import { m } from '../../../paraglide/messages.js'
 import type { EastLocale } from '../../i18n/locales.ts'
+import { testLocale } from '../../i18n/test-locales.ts'
 import { CHART_COLOR_SLOTS, type ChartColors } from '../charts/colors.ts'
 import { estimateTextWidth } from '../charts/layout/pillars.ts'
 import { renderChartMarkup } from '../charts/render-static.ts'
@@ -199,7 +200,9 @@ describe('分享图模型与版式', () => {
         .headline
     }
     expect(headline('en')).toContain(`庚 ${m.bazi_element_metal({}, { locale: 'en' })}`)
-    expect(headline('zh-Hant')).toContain(`庚${m.bazi_element_metal({}, { locale: 'zh-Hant' })}`)
+    expect(headline('zh-Hant')).toContain(
+      `庚${m.bazi_element_metal({}, { locale: testLocale('zh-Hant') })}`,
+    )
   })
 
   it('断行：中韩按字、拉丁按词，超出行数时以省略号结尾', () => {

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { m } from '../../paraglide/messages.js'
 import { preferredLocale } from './preference.ts'
 import { localeRewrite } from './routing.ts'
+import { testLocale } from './test-locales.ts'
 import { localePrefix } from './url-prefix.ts'
 
 // add-zh-hans-locale tasks.md 6.2：简体前缀、偏好与占位文案
@@ -24,7 +25,7 @@ describe('zh-Hans 路由与占位', () => {
   })
 
   it('结果页占位文案为简体', () => {
-    expect(m.readings_coming_soon({}, { locale: 'zh-Hans' })).toBe(
+    expect(m.readings_coming_soon({}, { locale: testLocale('zh-Hans') })).toBe(
       'AI 详批尚未开放，目前无法购买或解锁。上方结果是免费计算，可照常使用。',
     )
   })

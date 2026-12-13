@@ -2,6 +2,7 @@ import { m } from '../../paraglide/messages.js'
 import type { Locale } from '../../paraglide/runtime.js'
 import { templateConfig } from '../../server/template-config.ts'
 import { siteAccountNames } from '../auth/site-account-names.ts'
+import type { AppLocale } from '../i18n/locales.ts'
 import { siteOfLocale } from '../site/site.ts'
 import type { QA } from '../tools/numerology/seo.ts'
 
@@ -15,7 +16,7 @@ type Pair = readonly [Message, Message]
 
 // 各站点各语言实际提供的工具不同：东方站繁简为八字 / 紫微 / 命盘，韩语为만세력 / 궁합，西方站为灵数；
 // 问答直接复用定价页与工具页 FAQ 的文案，页面与 FAQPage 结构化数据共用同一份数据。
-const METHODS: Record<Locale, readonly Pair[]> = {
+const METHODS: Record<AppLocale, readonly Pair[]> = {
   en: [
     [m.numerology_faq_calc_q1, m.numerology_faq_calc_a1],
     [m.numerology_faq_name_q2, m.numerology_faq_name_a2],

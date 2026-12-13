@@ -13,6 +13,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { m } from '../../paraglide/messages.js'
 import { FormAlert } from '../auth/auth-layout.tsx'
 import { pageAccountId } from '../auth/page-account.ts'
+import { useIsomorphicLayoutEffect } from '../auth/use-mounted.ts'
 import { legacyToolPath } from '../tools/tool-href.ts'
 import { ChatComposer } from './chat-composer.tsx'
 import { SuggestionChips } from './chat-extras.tsx'
@@ -258,8 +259,8 @@ export function SubjectChatView({
         ? create(activeKey, data)
         : undefined)
 
-  // 离开页面时停止全部会话的本地读取；关闭外壳与切换对话不停止
-  useEffect(() => {
+  // 离开页面时在提交阶段同步销毁全部会话：防并发切页时旧创建请求在被动副作用前恢复并触发跳转；关闭外壳与切换对话不停止
+  useIsomorphicLayoutEffect(() => {
     const all = sessions.current
     for (const item of all.values()) item.attach()
     return () => {
