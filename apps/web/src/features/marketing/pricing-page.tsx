@@ -161,7 +161,10 @@ export function PricingPage({
   const subs = subscriptionPlans(catalog, locale)
   const readingsOpen = readings.length > 0
   const anyPurchasable = [...packs, ...subs].some((item) => packPurchasable(item, readingsOpen))
-  const perReading = Math.min(...readings.map((r) => r.credits), DEFAULT_READING_CREDITS)
+  // 起步积分按实际开放的详批中最便宜的一项；没有开放详批时才用默认值
+  const perReading = readings.length
+    ? Math.min(...readings.map((r) => r.credits))
+    : DEFAULT_READING_CREDITS
   const refundDays = String(templateConfig.billing.refundWindowDays)
   const daily = templateConfig.credits.enabled && templateConfig.credits.dailyEnabled
   // 「版本 B」新用户首次登录共 20 积分 = 注册赠送 + 当天每日领取（文案写死合计数，与每日数一样）

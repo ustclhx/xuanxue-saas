@@ -3,7 +3,9 @@
 //    第二份（如构建插件另行生成）会让规则静默丢失或互相覆盖。规则统一写在 apps/web/public/_headers。
 // 2. 这份文件必须同时含 `/assets/*` 一年 immutable 与项目自有的分享图、分享卡片字体、出生地切片规则。
 // 3. `/assets/` 下一年不重新验证，只许放文件名带内容指纹的构建资源；固定文件名的文件放其他目录。
-// 用法：node scripts/check-headers-output.mjs [构建目录，默认 dist]
+//    来源先看静态目录：public/assets/ 下的文件会被原样复制进去，不论文件名像不像指纹都报出
+//    （如 notice-20261213.txt 恰好符合指纹格式）；其余文件再按 Vite 的指纹文件名判断。
+// 用法：node scripts/check-headers-output.mjs [构建目录，默认 dist] [静态目录，默认 public]
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -42,10 +44,17 @@ export function parseCacheRules(text) {
   return rules
 }
 
-export function findHeadersProblems(distDir) {
+export function findHeadersProblems(distDir, publicDir) {
   const root = resolve(distDir)
   const problems = []
-  if (!existsSync(root)) return [`构建目录 ${root} 不存在，先运行 vite build。`]
+  if (publicDir && existsSync(join(publicDir, 'assets')))
+    walk(join(publicDir, 'assets'), (path) => {
+      problems.push(
+        `public/${relative(resolve(publicDir), path)} 会原样复制到一年不重新验证的 /assets/ 下，内容改了文件名也不变；` +
+          '放到其他目录（如 public/fonts、public/images）。',
+      )
+    })
+  if (!existsSync(root)) return [...problems, `构建目录 ${root} 不存在，先运行 vite build。`]
   const headers = []
   walk(root, (path, name) => {
     if (name === '_headers') headers.push(relative(root, path))
@@ -78,7 +87,8 @@ export function findHeadersProblems(distDir) {
 
 if (isMain(import.meta.url)) {
   const dist = resolve(process.argv[2] ?? fileURLToPath(new URL('../dist', import.meta.url)))
-  const problems = findHeadersProblems(dist)
+  const publicDir = resolve(process.argv[3] ?? fileURLToPath(new URL('../public', import.meta.url)))
+  const problems = findHeadersProblems(dist, publicDir)
   if (problems.length) {
     for (const problem of problems) console.error(`✗ ${problem}`)
     process.exit(1)

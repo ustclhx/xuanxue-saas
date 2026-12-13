@@ -53,4 +53,15 @@ describe('构建产物的 _headers 与 /assets/', () => {
     file('client/assets/logo.svg')
     expect(findHeadersProblems(dir).join('\n')).toMatch(/assets\/logo\.svg/)
   })
+
+  it('静态目录 public/assets/ 下的文件即使名字像指纹也构建失败', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'headers-'))
+    file('dist/client/_headers', await publicHeaders())
+    file('public/assets/notice-20261213.txt')
+    file('dist/client/assets/notice-20261213.txt')
+    expect(findHeadersProblems(join(dir, 'dist')).join('\n')).not.toMatch(/notice/)
+    expect(findHeadersProblems(join(dir, 'dist'), join(dir, 'public')).join('\n')).toMatch(
+      /public\/assets\/notice-20261213\.txt/,
+    )
+  })
 })

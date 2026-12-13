@@ -48,7 +48,7 @@ export async function signedInVisitor(
   }
 }
 
-async function signedToken(token: string) {
+export async function signedToken(token: string) {
   const vars = readFileSync(new URL('../.dev.vars', import.meta.url), 'utf8')
   const secret = vars.match(/^BETTER_AUTH_SECRET=(.+)$/m)?.[1]?.trim()
   if (!secret) throw new Error('apps/web/.dev.vars 缺少 BETTER_AUTH_SECRET')

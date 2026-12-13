@@ -28,7 +28,7 @@ export interface PricingPlan {
 /**
  * 详批开放状态的原始数据（运行时设置 `readings.<kind>.*` 与选定的模型），随公开目录一起缓存，
  * 定价页据此按当前请求的站点、语言与 AI 配置判定详批是否开放（readings/availability.ts）。
- * 只在服务端使用：下发浏览器与构建快照前去掉（pricing.server.ts、scripts/pricing-snapshot.ts）。
+ * 只在服务端使用：下发浏览器前去掉（pricing.server.ts）；构建快照只经服务端专用常量带上（pricing-snapshot.server.ts）。
  */
 export interface PricingReadingEntry {
   readonly kind: ReadingKind

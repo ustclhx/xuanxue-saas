@@ -2,6 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { getRequest } from '@tanstack/react-start/server'
 import { plausibleSite, pvuvSite } from '@xuanxue/config'
 import { log } from '@xuanxue/shared/log'
+import { withDeadline } from '../../server/deadline.ts'
 import { getWebRuntime } from '../../server/runtime.ts'
 import { templateConfig } from '../../server/template-config.ts'
 import { getImpersonation } from '../admin/impersonation.functions.ts'
@@ -38,10 +39,13 @@ export const getAnalyticsSites = createServerFn({ method: 'GET' }).handler(() =>
   }
 })
 
-/** 根布局中的会话装饰读取失败不能阻断公开页（无数据库预渲染）。 */
+/**
+ * 根布局中的会话装饰读取失败不能阻断公开页（无数据库预渲染）。数据库挂起时到截止时间按「非模拟登录」处理，
+ * 只影响横幅；需要登录的页面仍由各自的鉴权读取同一会话，不因这里超时而放行。
+ */
 export const getSafeImpersonation = createServerFn({ method: 'GET' }).handler(async () => {
   try {
-    return await getImpersonation()
+    return await withDeadline(getImpersonation(), 'site.impersonation')
   } catch (error) {
     log.warn('site.impersonation_read_failed', { error })
     return null

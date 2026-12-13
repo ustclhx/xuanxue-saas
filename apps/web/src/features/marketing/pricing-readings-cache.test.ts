@@ -77,6 +77,28 @@ describe('定价页的详批价格走公开定价缓存', () => {
     expect(waitUntil).toHaveBeenCalledTimes(1)
   })
 
+  it('冷请求（没有内存与共享缓存）用构建快照里的详批数据，与缓存命中时内容一致', async () => {
+    vi.doMock('./pricing-snapshot.server.ts', async () => {
+      const { examplePricingCatalog } = await import('../../../scripts/pricing-snapshot.ts')
+      return { serverPricingSnapshot: { ...examplePricingCatalog(), readings: entries } }
+    })
+    const { readMarketingReadingPricing } = await import('./pricing.server.ts')
+    const cold = await readMarketingReadingPricing(runtime(null).runtime, 'west', 'en')
+    const warm = await readMarketingReadingPricing(
+      runtime({ catalog: { plans: [], prices: [], readings: entries }, fetchedAt: Date.now() })
+        .runtime,
+      'west',
+      'en',
+    )
+    expect(cold.map((reading) => reading.kind)).toEqual([
+      'numerology-full',
+      'tarot-spread',
+      'natal-full',
+    ])
+    expect(cold).toEqual(warm)
+    vi.doUnmock('./pricing-snapshot.server.ts')
+  })
+
   it('共享缓存有目录时按缓存列出详批，请求不等待数据库', async () => {
     const { readMarketingReadingPricing } = await import('./pricing.server.ts')
     const { runtime: rt } = runtime({

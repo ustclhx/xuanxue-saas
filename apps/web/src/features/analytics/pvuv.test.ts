@@ -183,6 +183,29 @@ describe('startPvuv', () => {
     expect(inserted()).toHaveLength(1)
   })
 
+  it('没有空闲回调且 load 迟迟不来时，从调度开始最多 4 秒开始加载', async () => {
+    vi.useFakeTimers()
+    const events = new EventTarget()
+    Object.assign(document, { readyState: 'loading' })
+    Object.assign(browser, {
+      requestIdleCallback: undefined,
+      addEventListener: events.addEventListener.bind(events),
+    })
+    render('/', single)
+    const load = vi.fn(() => import('./pvuv-loader.ts'))
+    const pending = loadPvuv('/', load)
+    await vi.advanceTimersByTimeAsync(3999)
+    expect(load).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(load).toHaveBeenCalledTimes(1)
+    expect(await pending).toBe(true)
+    // 第 5 秒才触发的 load 不再重复调度
+    events.dispatchEvent(new Event('load'))
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(load).toHaveBeenCalledTimes(1)
+    expect(inserted()).toHaveLength(1)
+  })
+
   it('单站：插入一次 f.js，带 data-site / data-api / data-exclude', async () => {
     render('/', single)
     // 分包加载期间的第二次调用不重复加载；加载完成后按 id 去重

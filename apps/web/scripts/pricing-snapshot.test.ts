@@ -2,7 +2,11 @@ import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CATALOG_REFRESH_MS } from '../src/features/marketing/pricing-cache.server.ts'
 import { readPricingCatalog } from '../src/features/marketing/pricing-read.ts'
-import { buildPricingSnapshot, examplePricingCatalog } from './pricing-snapshot.ts'
+import {
+  buildPricingSnapshot,
+  examplePricingCatalog,
+  pricingSnapshotPlugin,
+} from './pricing-snapshot.ts'
 
 vi.mock('../src/features/marketing/pricing-read.ts', () => ({ readPricingCatalog: vi.fn() }))
 
@@ -22,6 +26,38 @@ describe('构建期定价快照', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     expect(await buildPricingSnapshot('postgres://offline', BOTH)).toEqual(catalog)
     expect(warn.mock.calls.flat().join(' ')).toContain('pricing.build_fallback')
+  })
+
+  it('详批开放数据随快照带上，但只放进服务端专用常量，不进浏览器也会用到的套餐快照', async () => {
+    const readings = [
+      {
+        kind: 'numerology-full' as const,
+        enabled: true,
+        credits: 30,
+        modelKey: 'deepseek-flash',
+        model: { provider: 'deepseek', providerModelId: 'deepseek-chat' },
+      },
+    ]
+    const catalog = { ...examplePricingCatalog(), readings }
+    vi.mocked(readPricingCatalog).mockResolvedValueOnce(catalog)
+    const built = await buildPricingSnapshot('postgres://build', BOTH)
+    expect(built.readings).toEqual(readings)
+
+    const state = globalThis as { __saasPricingSnapshot?: unknown }
+    state.__saasPricingSnapshot = Promise.resolve(built)
+    try {
+      const plugin = pricingSnapshotPlugin('postgres://build', BOTH)
+      const config = plugin.config as (
+        config: object,
+        env: { command: 'build' | 'serve' },
+      ) => Promise<{ define: Record<string, string> }>
+      const { define } = await config({}, { command: 'build' })
+      expect(JSON.parse(define.__PRICING_READINGS_SNAPSHOT__ ?? '')).toEqual(readings)
+      expect(JSON.parse(define.__PRICING_SNAPSHOT__ ?? '')).not.toHaveProperty('readings')
+      expect(define.__PRICING_SNAPSHOT__).not.toContain('deepseek')
+    } finally {
+      delete state.__saasPricingSnapshot
+    }
   })
 
   it('没有构建数据库配置时仍生成只含在售积分包与月付订阅的快照', async () => {

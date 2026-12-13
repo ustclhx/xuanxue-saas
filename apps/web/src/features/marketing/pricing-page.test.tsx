@@ -5,6 +5,7 @@ import { READING_KINDS } from '@xuanxue/db'
 import type { ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
+import { m } from '../../paraglide/messages.js'
 import {
   cachedReadingAvailability,
   type ReadingAvailabilityDeps,
@@ -356,6 +357,20 @@ describe('定价页订阅档位（enable-subscriptions-daily-credits 4.1）', ()
   const html = (props: Parameters<typeof PricingPage>[0]) =>
     renderToStaticMarkup(<PricingPage {...props} />)
   const count = (text: string, pattern: string) => text.split(pattern).length - 1
+
+  it('起步积分按实际开放的详批计算：所有详批都高于默认 10 积分时不再显示 10', () => {
+    language.locale = 'en'
+    const page = html({
+      catalog: catalog(true),
+      readings: [
+        { kind: 'numerology-full', credits: 30 },
+        { kind: 'natal-full', credits: 40 },
+      ] as Parameters<typeof PricingPage>[0]['readings'],
+    })
+    expect(page).toContain(m.pricing_unlock_note({ credits: '30' }))
+    expect(page).toContain(m.pricing_sub_credits({ credits: '100', count: '3' }))
+    expect(page).not.toContain(m.pricing_unlock_note({ credits: '10' }))
+  })
 
   it('英文页并列两档订阅与两个积分包，标明每月续费、可随时取消与每日领取', () => {
     language.locale = 'en'

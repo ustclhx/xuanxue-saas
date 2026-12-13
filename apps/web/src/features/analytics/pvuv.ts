@@ -88,14 +88,29 @@ const importPvuvLoader = (): Promise<PvuvLoader> => import('./pvuv-loader.ts')
 const PVUV_IDLE_TIMEOUT_MS = 4000
 const PVUV_AFTER_LOAD_DELAY_MS = 1500
 
-/** 分包的下载和执行也会与首屏水合、首次交互争抢主线程。没有空闲回调时，等页面加载完成再计时。 */
+/**
+ * 分包的下载和执行也会与首屏水合、首次交互争抢主线程。没有空闲回调时，等页面加载完成再计时；
+ * 慢资源会一直推迟 `load`，所以另从调度开始计时，与空闲回调一样最多等 4 秒。
+ */
 function waitForIdle(): Promise<void> {
   return new Promise((resolve) => {
     if (typeof window.requestIdleCallback === 'function') {
       window.requestIdleCallback(() => resolve(), { timeout: PVUV_IDLE_TIMEOUT_MS })
       return
     }
-    const delay = () => setTimeout(resolve, PVUV_AFTER_LOAD_DELAY_MS)
+    let afterLoad: ReturnType<typeof setTimeout> | undefined
+    let settled = false
+    const done = () => {
+      settled = true
+      clearTimeout(afterLoad)
+      clearTimeout(deadline)
+      resolve()
+    }
+    // 截止时间先到时，之后才触发的 load 不再计时
+    const delay = () => {
+      if (!settled) afterLoad = setTimeout(done, PVUV_AFTER_LOAD_DELAY_MS)
+    }
+    const deadline = setTimeout(done, PVUV_IDLE_TIMEOUT_MS)
     if (document.readyState === 'complete') delay()
     else window.addEventListener('load', delay, { once: true })
   })
