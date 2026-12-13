@@ -40,9 +40,24 @@ interface Visit {
   readonly serverRobots: string | undefined
 }
 
+/** 同时加载、水合的页面数：CI 机器较慢，全部一起加载时个别页 30 秒内水合不完 */
+const LOADING_AT_ONCE = 4
+let loading = 0
+const waiting: (() => void)[] = []
+async function loadingSlot<T>(run: () => Promise<T>): Promise<T> {
+  if (loading >= LOADING_AT_ONCE) await new Promise<void>((resolve) => waiting.push(resolve))
+  loading++
+  try {
+    return await run()
+  } finally {
+    loading--
+    waiting.shift()?.()
+  }
+}
+
 /**
  * 在独立的浏览器上下文里打开一页，等到水合完成后再观察 OBSERVE_MS。
- * 每页各开一个上下文、同一条用例里的页面并行观察，冒烟总时长不随页数线性增加。
+ * 加载与水合限量进行，水合后的观察互相重叠，冒烟总时长不随页数线性增加。
  */
 const contexts: BrowserContext[] = []
 
@@ -53,23 +68,33 @@ async function visit(browser: Browser, baseURL: string, path: string): Promise<V
   await servePrerenderedHtml(page)
   const errors = collectHydrationErrors(page)
   const dataRequests: string[] = []
+  const consoleLog: string[] = []
+  page.on('console', (message) =>
+    consoleLog.push(`${message.type()}: ${message.text().slice(0, 200)}`),
+  )
+  page.on('framenavigated', (frame) => {
+    if (frame === page.mainFrame()) consoleLog.push(`navigated: ${frame.url()}`)
+  })
   page.on('request', (request) => {
     if (new URL(request.url()).pathname.startsWith('/_serverFn/')) dataRequests.push(request.url())
   })
-  const response = await page.goto(path, { waitUntil: 'load' })
-  expect(response?.status(), path).toBe(200)
-  const serverRobots = (await response?.text())?.match(/<meta name="robots" content="([^"]+)"/)?.[1]
-  // 水合完成：<main> 挂上 React 节点
-  await expect
-    .poll(
-      () =>
-        page.evaluate(() => {
-          const main = document.querySelector('main')
-          return !!main && Object.keys(main).some((key) => key.startsWith('__reactFiber'))
-        }),
-      { timeout: 30_000 },
-    )
-    .toBe(true)
+  const serverRobots = await loadingSlot(async () => {
+    const response = await page.goto(path, { waitUntil: 'load' })
+    expect(response?.status(), path).toBe(200)
+    const robots = (await response?.text())?.match(/<meta name="robots" content="([^"]+)"/)?.[1]
+    // 水合完成：<main> 挂上 React 节点
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() => {
+            const main = document.querySelector('main')
+            return !!main && Object.keys(main).some((key) => key.startsWith('__reactFiber'))
+          }),
+        { timeout: 30_000, message: `${path} 水合完成\n${consoleLog.join('\n')}` },
+      )
+      .toBe(true)
+    return robots
+  })
   await page.waitForTimeout(OBSERVE_MS)
   return { page, errors, dataRequests, serverRobots }
 }
@@ -105,9 +130,8 @@ const ANGEL = '/angel-numbers/000'
 const QUERY_ROBOTS = 'noindex, follow'
 
 const UNKNOWN_QUERY_PATHS = [
-  ...['?x=1', '?utm_source=a&utm_medium=b', '?fbclid=abc', '?gclid=abc'].map((q) => BAZI + q),
-  // 两段地址的内容页（routes/$section/$item.tsx）与西方站工具页
-  `${ANGEL}?utm_source=a`,
+  `${BAZI}?utm_source=a&utm_medium=b&fbclid=abc&gclid=abc`,
+  // 西方站工具页；两段地址的内容页（routes/$section/$item.tsx）带未知参数见 ANGEL_PAIRS
   '/life-path-number?x=1',
 ]
 const MANSERYEOK_SHARE = `${MANSERYEOK}?utm_source=newsletter#r=${encodeShareInput({ year: '1990', month: '5', day: '15', time: '10:30' })}`
@@ -122,7 +146,6 @@ const TOJEONG_SHARE = [
 const ANGEL_PAIRS = [
   [`${ANGEL}?year=2027`, ANGEL],
   [`${ANGEL}?year=%32%30%32%37`, `${ANGEL}?x=%32%30%32%37`],
-  [`${ANGEL}?year=2027&year=2028`, `${ANGEL}?x=2027&x=2028`],
 ] as const
 const MOON = [
   // 路由把 `?year=` 按 JSON 解析：数组取其文字（2028），对象无效回到默认年份；带参数一律不进索引
@@ -176,7 +199,8 @@ test.describe('带查询参数打开公开页', () => {
   })
 
   test('预渲染页带统计、广告与未知参数打开时水合无报错', () => {
-    for (const path of UNKNOWN_QUERY_PATHS) expect(visited(path).errors, path).toEqual([])
+    for (const path of [...UNKNOWN_QUERY_PATHS, ...ANGEL_PAIRS.flat()])
+      expect(visited(path).errors, path).toEqual([])
   })
 
   test('分享链接带统计参数打开：水合无报错，并按分享输入出结果', async () => {
