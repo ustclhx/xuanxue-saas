@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+
 import { redirect } from '@tanstack/react-router'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { ACCOUNT_SWITCHED } from '@xuanxue/auth/account-user'
@@ -6,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { m } from '../../paraglide/messages.js'
 import { baseLocale, overwriteGetLocale } from '../../paraglide/runtime.js'
 import { usePageAccount } from '../auth/page-account.ts'
+import { testLocale } from '../i18n/test-locales.ts'
 import { ConversationList } from './conversation-list.tsx'
 import {
   createConversation,
@@ -51,7 +53,7 @@ const page = {
 }
 
 beforeEach(() => {
-  overwriteGetLocale(() => 'zh-Hans')
+  overwriteGetLocale(() => testLocale('zh-Hans'))
   vi.mocked(createConversation).mockReset()
   vi.mocked(renameConversation).mockReset()
   vi.mocked(setConversationArchived).mockReset()
@@ -73,13 +75,13 @@ describe('ConversationList 出错提示、页面语言锁定与防按钮卡死',
     overwriteGetLocale(() => 'en')
 
     const newBtn = screen.getByRole('button', {
-      name: m.ai_chat_new_chat({}, { locale: 'zh-Hans' }),
+      name: m.ai_chat_new_chat({}, { locale: testLocale('zh-Hans') }),
     }) as HTMLButtonElement
     vi.mocked(createConversation).mockRejectedValueOnce(new Error(ACCOUNT_SWITCHED))
     fireEvent.click(newBtn)
     await waitFor(() =>
       expect(screen.getByRole('alert').textContent).toBe(
-        m.account_errors_account_switched({}, { locale: 'zh-Hans' }),
+        m.account_errors_account_switched({}, { locale: testLocale('zh-Hans') }),
       ),
     )
     expect(newBtn.disabled).toBe(false)
@@ -98,7 +100,7 @@ describe('ConversationList 出错提示、页面语言锁定与防按钮卡死',
     fireEvent.click(saveBtn)
     await waitFor(() =>
       expect(screen.getByRole('alert').textContent).toBe(
-        m.account_errors_user_banned({}, { locale: 'zh-Hans' }),
+        m.account_errors_user_banned({}, { locale: testLocale('zh-Hans') }),
       ),
     )
     expect(saveBtn.disabled).toBe(false)
@@ -120,7 +122,7 @@ describe('ConversationList 出错提示、页面语言锁定与防按钮卡死',
     fireEvent.click(archiveBtn)
     await waitFor(() =>
       expect(screen.getByRole('alert').textContent).toBe(
-        m.conversation_error_unknown({}, { locale: 'zh-Hans' }),
+        m.conversation_error_unknown({}, { locale: testLocale('zh-Hans') }),
       ),
     )
     expect(archiveBtn.disabled).toBe(false)

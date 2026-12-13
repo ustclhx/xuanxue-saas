@@ -6,6 +6,8 @@ import { ACCOUNT_SWITCHED, ACCOUNT_USER_HEADER } from '@xuanxue/auth/account-use
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { m } from '../../paraglide/messages.js'
 import { baseLocale, type Locale, overwriteGetLocale } from '../../paraglide/runtime.js'
+import type { AppLocale } from '../i18n/locales.ts'
+import { otherLocale, testLocale } from '../i18n/test-locales.ts'
 import type { AccountView } from './account.ts'
 
 // 旧标签页换号保护（@xuanxue/auth/account-user）的行为测试：帐户页与删除团队空间的写入都带页面加载时的账号，
@@ -113,13 +115,15 @@ describe('帐户页写入带页面加载时的账号', () => {
 })
 
 // 页面语言 → 另一标签页登录后共用语言 Cookie 变成的语言（两站各自的语言）
-const LANGUAGES: readonly (readonly [site: string, page: Locale, other: Locale])[] = [
-  ['西方站', 'en', 'es'],
-  ['西方站', 'es', 'en'],
-  ['东方站', 'en', 'zh-Hant'],
-  ['东方站', 'ko', 'zh-Hans'],
-  ['东方站', 'ja', 'zh-Hant'],
-]
+const LANGUAGES: readonly (readonly [string, AppLocale, AppLocale])[] = otherLocale
+  ? [
+      ['西方站', 'en', 'es'],
+      ['西方站', 'es', 'en'],
+      ['东方站', 'en', 'zh-Hant'],
+      ['东方站', 'ko', 'zh-Hans'],
+      ['东方站', 'ja', 'zh-Hant'],
+    ]
+  : [['默认语言', baseLocale, baseLocale]]
 const REJECTIONS = [
   ['SESSION_REQUIRED', 401, m.account_errors_session_required],
   ['USER_BANNED', 403, m.account_errors_user_banned],
@@ -172,7 +176,9 @@ const FORMS: readonly (readonly [string, () => void, (locale: Locale) => string]
   ],
 ]
 
-describe.each(LANGUAGES)('%s 页面语言 %s，另一标签页换成 %s', (_site, page, other) => {
+describe.each(LANGUAGES)('%s 页面语言 %s，另一标签页换成 %s', (_site, pageTag, otherTag) => {
+  const page = testLocale(pageTag)
+  const other = testLocale(otherTag)
   it.each(
     FORMS.flatMap(([form, show, submit]) =>
       REJECTIONS.map(([code, status, text]) => ({ form, show, submit, code, status, text })),
@@ -252,7 +258,7 @@ describe.each(LANGUAGES)('%s 页面语言 %s，另一标签页换成 %s', (_site
       const button = await show()
       overwriteGetLocale(() => other)
       fireEvent.click(button)
-      const prefix = page === 'en' ? '' : `/${page.toLowerCase()}`
+      const prefix = pageTag === 'en' ? '' : `/${pageTag.toLowerCase()}`
       await waitFor(() =>
         expect(assign).toHaveBeenCalledExactlyOnceWith(
           `${prefix}/login?redirect=${encodeURIComponent(path)}`,

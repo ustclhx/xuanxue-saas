@@ -2,14 +2,14 @@ import { ACCOUNT_SWITCHED, ACCOUNT_USER_HEADER } from '@xuanxue/auth/account-use
 import { cn } from '@xuanxue/ui'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { m } from '../../paraglide/messages.js'
-import { getLocale, type Locale, localizeHref } from '../../paraglide/runtime.js'
+import { type Locale, localizeHref } from '../../paraglide/runtime.js'
 import { templateConfig } from '../../server/template-config.ts'
 import { AskAiEntry } from '../ai/ask-ai-entry.tsx'
 import { trackEvent } from '../analytics/track.ts'
 import { sessionEndMessage } from '../auth/session-end.ts'
 import { checkoutCustomer } from '../billing/customer.functions.ts'
 import { planDisplayName } from '../billing/plan-name.ts'
-import { usePageLocale } from '../i18n/page-locale.ts'
+import { currentAppLocale, usePageLocale } from '../i18n/page-locale.ts'
 import { useSiteId } from '../site/context.tsx'
 import { AiDisclaimer, Disclaimer } from '../tools/disclaimer.tsx'
 import { encodeShareInput, SHARE_PARAM, type ShareInput } from '../tools/share.ts'
@@ -239,7 +239,7 @@ function ReadingUnlockCard({
 }) {
   const hostSite = useSiteId()
   const pageLocale = usePageLocale()
-  const locale = getLocale()
+  const locale = currentAppLocale()
   // 报告站点取「类型 × 语言」的归属（release.ts）：已登记 Host 上两者一致（gate 跨站重定向）；未登记的 workers.dev
   // staging 两站页面都按西方站外观渲染，若用 Host 站点，繁中/韩语详批会被服务端拒绝；
   // 东方站英文与西方站共用 `en`，不能只按语言推断

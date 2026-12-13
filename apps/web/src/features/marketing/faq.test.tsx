@@ -1,5 +1,6 @@
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
+import { testLocale } from '../i18n/test-locales.ts'
 
 const runtime = vi.hoisted(() => ({ locale: 'zh-Hant' }))
 vi.mock('../../paraglide/runtime.js', async (original) => {
@@ -18,7 +19,12 @@ async function headFor(locale: 'en' | 'zh-Hant' | 'zh-Hans' | 'ko') {
   runtime.locale = locale
   const head = Route.options.head
   if (!head) throw new Error('FAQ head is missing')
-  const result = await head({ matches } as unknown as Parameters<typeof head>[0])
+  const loader = Route.options.loader
+  if (typeof loader !== 'function') throw new Error('FAQ loader is missing')
+  const loaderData = await loader({
+    parentMatchPromise: Promise.resolve(matches[0]),
+  } as unknown as Parameters<typeof loader>[0])
+  const result = await head({ matches, loaderData } as unknown as Parameters<typeof head>[0])
   if (!result) throw new Error('FAQ head is empty')
   return result
 }
@@ -36,7 +42,7 @@ describe('FAQ 汇总页（4.7）', () => {
     expect(title).toContain(word)
     const scripts = (head.scripts ?? []).map((script) => JSON.parse(String(script?.children)))
     const faq = scripts.find((data) => data['@type'] === 'FAQPage')
-    const items = faqSections(locale).flatMap((section) => section.items)
+    const items = faqSections(testLocale(locale)).flatMap((section) => section.items)
     // 结构化数据与页面可见问答来自同一份数据
     expect(
       faq.mainEntity.map((q: { name: string; acceptedAnswer: { text: string } }) => [
@@ -45,7 +51,7 @@ describe('FAQ 汇总页（4.7）', () => {
       ]),
     ).toEqual(items.map((item) => [item.question, item.answer]))
     const html = renderToString(
-      faqSections(locale).map((section) => (
+      faqSections(testLocale(locale)).map((section) => (
         <ToolFaq key={section.title} title={section.title} items={section.items} />
       )),
     )
@@ -53,7 +59,7 @@ describe('FAQ 汇总页（4.7）', () => {
   })
 
   it('汇集积分、退款、失败退回、隐私与计算方式，东方站不出现灵数问答', () => {
-    const zh = faqSections('zh-Hant').flatMap((section) => section.items)
+    const zh = faqSections(testLocale('zh-Hant')).flatMap((section) => section.items)
     const text = zh.map((item) => `${item.question}${item.answer}`).join('\n')
     for (const word of ['積分', '退款', '不扣積分', '瀏覽器', '紫微']) expect(text).toContain(word)
     expect(text).not.toMatch(/numerology|靈數/i)
@@ -68,7 +74,7 @@ describe('FAQ 汇总页（4.7）', () => {
 
   it('说明每日积分规则与同一邮箱两站共享额度', () => {
     const text = (locale: 'en' | 'zh-Hant' | 'ko') =>
-      faqSections(locale)
+      faqSections(testLocale(locale))
         .flatMap((section) => section.items)
         .map((item) => `${item.question}${item.answer}`)
         .join('\n')
@@ -79,7 +85,7 @@ describe('FAQ 汇总页（4.7）', () => {
 
   it('说明订阅积分不结转、如何取消与取消后保留到周期末', () => {
     const text = (locale: 'en' | 'zh-Hant' | 'zh-Hans' | 'ko') =>
-      faqSections(locale)
+      faqSections(testLocale(locale))
         .flatMap((section) => section.items)
         .map((item) => `${item.question}${item.answer}`)
         .join('\n')
@@ -92,9 +98,11 @@ describe('FAQ 汇总页（4.7）', () => {
   })
 
   it('日语订阅积分问答按每个计费周期说明，不只讲月付', () => {
-    const ja = faqSections('ja')
+    const ja = faqSections(testLocale('ja'))
       .flatMap((section) => section.items)
-      .find((item) => item.question === m.pricing_faq_sub_rollover_q({}, { locale: 'ja' }))
+      .find(
+        (item) => item.question === m.pricing_faq_sub_rollover_q({}, { locale: testLocale('ja') }),
+      )
     expect(ja?.question).toContain('定期購入')
     expect(ja?.answer).toContain('各期間の定期購入クレジット')
     expect(ja?.answer).toContain('24時間後に失効')

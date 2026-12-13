@@ -11,10 +11,11 @@ import { BRANCH_HANGUL, BRANCH_HANZI, STEM_HANGUL, STEM_HANZI } from '../../tool
 export function todayHeadline(site: SiteId, date: CivilDate): string {
   if (site === 'west') return m.daily_west_universal({ value: publicUniversalDay(date) })
   const { stem, branch } = publicDayPillar(date)
-  return m.landing_today_pillar({
+  const today = {
     pillar: `${STEM_HANZI[stem]}${BRANCH_HANZI[branch]}`,
     reading: `${STEM_HANGUL[stem]}${BRANCH_HANGUL[branch]}`,
-  })
+  }
+  return m.landing_today_pillar(today)
 }
 
 /**

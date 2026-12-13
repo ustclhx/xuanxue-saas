@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+
 import { redirect } from '@tanstack/react-router'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { ACCOUNT_SWITCHED, ACCOUNT_USER_HEADER } from '@xuanxue/auth/account-user'
@@ -6,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { m } from '../../paraglide/messages.js'
 import { baseLocale, locales, overwriteGetLocale } from '../../paraglide/runtime.js'
 import { usePageAccount } from '../auth/page-account.ts'
+import { testLocale } from '../i18n/test-locales.ts'
 import { fakeChatServer, startReply } from './chat-test-stream.ts'
 import type { StoredMessage } from './conversation.ts'
 import { createConversation, setConversationArchived } from './conversations.functions.ts'
@@ -509,7 +511,7 @@ describe('旧页面换号、401 保草稿与对话菜单出错提示', () => {
   }
 
   it('懒锁存 usePageAccount 登记的账号，发消息 401/409 均带请求头、留页保草稿并按页面语言提示', async () => {
-    overwriteGetLocale(() => 'zh-Hans')
+    overwriteGetLocale(() => testLocale('zh-Hans'))
     const headersSeen: (string | null)[] = []
     const fetchStub = vi.fn(async (_url: string, init?: RequestInit) => {
       const headers = new Headers(init?.headers)
@@ -542,7 +544,7 @@ describe('旧页面换号、401 保草稿与对话菜单出错提示', () => {
     fireEvent.keyDown(box, { key: 'Enter' })
     await waitFor(() =>
       expect(screen.getByRole('alert').textContent).toContain(
-        m.account_errors_session_required({}, { locale: 'zh-Hans' }),
+        m.account_errors_session_required({}, { locale: testLocale('zh-Hans') }),
       ),
     )
     expect(box.value).toBe('Keep my draft please')
@@ -552,7 +554,7 @@ describe('旧页面换号、401 保草稿与对话菜单出错提示', () => {
     fireEvent.keyDown(box, { key: 'Enter' })
     await waitFor(() =>
       expect(screen.getByRole('alert').textContent).toContain(
-        m.account_errors_account_switched({}, { locale: 'zh-Hans' }),
+        m.account_errors_account_switched({}, { locale: testLocale('zh-Hans') }),
       ),
     )
     expect(box.value).toBe('Keep my draft please')
@@ -560,7 +562,7 @@ describe('旧页面换号、401 保草稿与对话菜单出错提示', () => {
   })
 
   it('停止接口返回 409 换号时带请求头并显示换号提示', async () => {
-    overwriteGetLocale(() => 'ko')
+    overwriteGetLocale(() => testLocale('ko'))
     const server = fakeChatServer({ stopStatus: 'aborted' })
     const stopHeaders: (string | null)[] = []
     vi.stubGlobal(
@@ -597,17 +599,19 @@ describe('旧页面换号、401 保草稿与对话菜单出错提示', () => {
       stream.send({ type: 'text-delta', id: 't1', delta: 'Partial' })
     })
     await waitFor(() => expect(assistantItems()[0]?.textContent).toContain('Partial'))
-    fireEvent.click(screen.getByRole('button', { name: m.chat_ui_stop({}, { locale: 'ko' }) }))
+    fireEvent.click(
+      screen.getByRole('button', { name: m.chat_ui_stop({}, { locale: testLocale('ko') }) }),
+    )
     await waitFor(() =>
       expect(screen.getByRole('alert').textContent).toBe(
-        m.account_errors_account_switched({}, { locale: 'ko' }),
+        m.account_errors_account_switched({}, { locale: testLocale('ko') }),
       ),
     )
     expect(stopHeaders).toEqual(['user-a'])
   })
 
   it('对话菜单新建与归档透传 accountUserId，遇换号/封禁/失败均提示且不卡死', async () => {
-    overwriteGetLocale(() => 'zh-Hans')
+    overwriteGetLocale(() => testLocale('zh-Hans'))
     render(
       <WithAccount userId="user-a">
         <ChatPage
@@ -621,7 +625,7 @@ describe('旧页面换号、401 保草稿与对话菜单出错提示', () => {
     )
     overwriteGetLocale(() => 'en')
     const trigger = screen.getByRole('button', {
-      name: m.chat_ui_actions({}, { locale: 'zh-Hans' }),
+      name: m.chat_ui_actions({}, { locale: testLocale('zh-Hans') }),
     })
 
     vi.mocked(createConversation).mockRejectedValueOnce(new Error(ACCOUNT_SWITCHED))
@@ -629,12 +633,12 @@ describe('旧页面换号、401 保草稿与对话菜单出错提示', () => {
     fireEvent.click(trigger)
     fireEvent.click(
       await screen.findByRole('menuitem', {
-        name: m.chat_ui_new_chat({}, { locale: 'zh-Hans' }),
+        name: m.chat_ui_new_chat({}, { locale: testLocale('zh-Hans') }),
       }),
     )
     await waitFor(() =>
       expect(screen.getByRole('alert').textContent).toBe(
-        m.account_errors_account_switched({}, { locale: 'zh-Hans' }),
+        m.account_errors_account_switched({}, { locale: testLocale('zh-Hans') }),
       ),
     )
     expect(createConversation).toHaveBeenCalledWith({
@@ -653,7 +657,7 @@ describe('旧页面换号、401 保草稿与对话菜单出错提示', () => {
     )
     await waitFor(() =>
       expect(screen.getByRole('alert').textContent).toBe(
-        m.account_errors_user_banned({}, { locale: 'zh-Hans' }),
+        m.account_errors_user_banned({}, { locale: testLocale('zh-Hans') }),
       ),
     )
     expect(setConversationArchived).toHaveBeenCalledWith({

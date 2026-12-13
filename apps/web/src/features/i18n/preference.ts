@@ -56,7 +56,7 @@ const SIMPLIFIED_TAGS = new Set(['zh-hans', 'zh-cn', 'zh-sg'])
 
 function chineseLocale(tag: string, language: string): Locale | undefined {
   if (language !== 'zh') return undefined
-  const wanted = SIMPLIFIED_TAGS.has(tag) ? 'zh-Hans' : 'zh-Hant'
+  const wanted: string = SIMPLIFIED_TAGS.has(tag) ? 'zh-Hans' : 'zh-Hant'
   return locales.find((locale) => locale === wanted)
 }
 

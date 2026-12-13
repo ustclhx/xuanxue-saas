@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+
 import { redirect } from '@tanstack/react-router'
 import { ACCOUNT_SWITCHED, ACCOUNT_USER_HEADER } from '@xuanxue/auth/account-user'
 import { act } from 'react'
@@ -9,6 +10,7 @@ import type { Locale } from '../../paraglide/runtime.js'
 import { createChatContextLink } from '../ai/chat-context.functions.ts'
 import { trackEvent, trackProductEvent } from '../analytics/track.ts'
 import { checkoutCustomer } from '../billing/customer.functions.ts'
+import { testLocale } from '../i18n/test-locales.ts'
 import { getViewerSpaces } from '../workspace/viewer.functions.ts'
 import { loadViewer, resetViewer } from '../workspace/viewer-store.ts'
 import {
@@ -862,9 +864,13 @@ describe('旧页面换号、登录失效、封禁与访客中途登老号防护'
     balance = 200
     await mount()
     for (const [status, code, expected] of [
-      [409, ACCOUNT_SWITCHED, m.account_errors_account_switched({}, { locale: 'es' })],
-      [403, 'USER_BANNED', m.account_errors_user_banned({}, { locale: 'es' })],
-      [401, 'SESSION_REQUIRED', m.account_errors_session_required({}, { locale: 'es' })],
+      [409, ACCOUNT_SWITCHED, m.account_errors_account_switched({}, { locale: testLocale('es') })],
+      [403, 'USER_BANNED', m.account_errors_user_banned({}, { locale: testLocale('es') })],
+      [
+        401,
+        'SESSION_REQUIRED',
+        m.account_errors_session_required({}, { locale: testLocale('es') }),
+      ],
     ] as const) {
       fetchMock.mockResolvedValueOnce({
         ok: false,
@@ -901,7 +907,7 @@ describe('旧页面换号、登录失效、封禁与访客中途登老号防护'
     expect(container.querySelector('[data-testid="reading-pack"]')).toBeNull()
     expect(
       container.querySelector('[data-testid="reading-unlock"] [role="alert"]')?.textContent,
-    ).toBe(m.account_errors_account_switched({}, { locale: 'zh-Hans' }))
+    ).toBe(m.account_errors_account_switched({}, { locale: testLocale('zh-Hans') }))
   })
 
   it('结账回跳期间换号/过期/封禁：首查与挂载全部走 checkReadingOffer，绝不走公开 getReadingOffer，三态提示准确并清续跑', async () => {
@@ -1029,9 +1035,15 @@ describe('旧页面换号、登录失效、封禁与访客中途登老号防护'
     const askAlert = () =>
       container.querySelector('[data-testid="ask-ai-entry"] [role="alert"]')?.textContent
     for (const [status, expected] of [
-      ['account_switched', m.account_errors_account_switched({}, { locale: 'zh-Hans' })],
-      ['session_required', m.account_errors_session_required({}, { locale: 'zh-Hans' })],
-      ['banned', m.account_errors_user_banned({}, { locale: 'zh-Hans' })],
+      [
+        'account_switched',
+        m.account_errors_account_switched({}, { locale: testLocale('zh-Hans') }),
+      ],
+      [
+        'session_required',
+        m.account_errors_session_required({}, { locale: testLocale('zh-Hans') }),
+      ],
+      ['banned', m.account_errors_user_banned({}, { locale: testLocale('zh-Hans') })],
     ] as const) {
       vi.mocked(createChatContextLink).mockResolvedValueOnce({ status })
       await act(async () => askBtn().click())

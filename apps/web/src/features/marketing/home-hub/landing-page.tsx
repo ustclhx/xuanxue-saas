@@ -2,6 +2,7 @@ import { Section, SectionStack } from '@xuanxue/ui/project'
 import type { ReactNode } from 'react'
 import { m } from '../../../paraglide/messages.js'
 import { getLocale } from '../../../paraglide/runtime.js'
+import { currentAppLocale } from '../../i18n/page-locale.ts'
 import { useSiteId } from '../../site/context.tsx'
 import { Disclaimer } from '../../tools/disclaimer.tsx'
 import { InlineLinks } from '../../tools/inline-links.tsx'
@@ -230,7 +231,7 @@ function BrandFaq() {
     [m.home_hub_faq_pay_q(), m.pricing_faq_pay_a()],
     // 日语访客常问「生年月日を入れても大丈夫か」（Yahoo!知恵袋，本地问法），日语首页另加这一问
     // （add-locales-eu-ja 决策 10：FAQ 选题本地化，不要求与其他语言同数）
-    ...(getLocale() === 'ja'
+    ...(currentAppLocale() === 'ja'
       ? [[m.marketing_faq_privacy_q(), m.home_hub_faq_privacy_a()] as const]
       : []),
   ]

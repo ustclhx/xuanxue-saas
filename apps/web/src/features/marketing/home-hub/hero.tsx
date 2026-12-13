@@ -1,7 +1,7 @@
 import { PageWidth } from '@xuanxue/ui/project'
 import type { ReactNode } from 'react'
 import { m } from '../../../paraglide/messages.js'
-import { getLocale } from '../../../paraglide/runtime.js'
+import { currentAppLocale } from '../../i18n/page-locale.ts'
 
 /** 首屏次要链接与样例报告区块共用的锚点 */
 export const SAMPLE_ANCHOR = 'sample'
@@ -33,7 +33,7 @@ export function LandingHero({
           {/* 韩文按词断行，手机宽度下不在「만세력」这类词中间换行 */}
           <h1
             id="landing-title"
-            className={`m-0 text-balance font-heading text-display text-ink${getLocale() === 'ko' ? ' break-keep' : ''}`}
+            className={`m-0 text-balance font-heading text-display text-ink${currentAppLocale() === 'ko' ? ' break-keep' : ''}`}
           >
             {m.landing_h1()}
           </h1>

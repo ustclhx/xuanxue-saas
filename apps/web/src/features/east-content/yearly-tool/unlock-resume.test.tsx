@@ -1,9 +1,11 @@
 // @vitest-environment happy-dom
+
 import { annualOutlook, computeChart, monthlyOutlook } from '@xuanxue/bazi'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { m } from '../../../paraglide/messages.js'
+import { testLocale } from '../../i18n/test-locales.ts'
 import { getAnnualUnlockKind } from '../../readings/annual-unlock.functions.ts'
 import {
   getReadingOffer,
@@ -253,6 +255,6 @@ describe('流年页回跳：解锁卡类型固定为令牌类型', () => {
     expect(checkReadingOffer).not.toHaveBeenCalled()
     expect(
       container.querySelector('[data-testid="reading-unlock"] [role="alert"]')?.textContent,
-    ).toBe(m.account_errors_account_switched({}, { locale: 'zh-Hant' }))
+    ).toBe(m.account_errors_account_switched({}, { locale: testLocale('zh-Hant') }))
   })
 })

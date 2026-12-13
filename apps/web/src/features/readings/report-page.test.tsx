@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+
 import { redirect } from '@tanstack/react-router'
 import { ACCOUNT_SWITCHED } from '@xuanxue/auth/account-user'
 import { act } from 'react'
@@ -6,6 +7,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { m } from '../../paraglide/messages.js'
 import { usePageAccount } from '../auth/page-account.ts'
+import { testLocale } from '../i18n/test-locales.ts'
 import { SiteContext } from '../site/context.tsx'
 import { sectionId } from './markdown.tsx'
 import { deleteReading } from './readings.functions.ts'
@@ -178,7 +180,7 @@ describe('删除报告出错提示与账号核对', () => {
       data: { slug: 'me', id: sampleItem.id, accountUserId: 'user-a' },
     })
     expect(container.querySelector('[role="alert"]')?.textContent).toBe(
-      m.account_errors_account_switched({}, { locale: 'zh-Hans' }),
+      m.account_errors_account_switched({}, { locale: testLocale('zh-Hans') }),
     )
     expect(container.querySelector(`[data-reading-id="${sampleItem.id}"]`)).not.toBeNull()
 
@@ -187,13 +189,13 @@ describe('删除报告出错提示与账号核对', () => {
     )
     await confirmDelete()
     expect(container.querySelector('[role="alert"]')?.textContent).toBe(
-      m.account_errors_user_banned({}, { locale: 'zh-Hans' }),
+      m.account_errors_user_banned({}, { locale: testLocale('zh-Hans') }),
     )
 
     vi.mocked(deleteReading).mockRejectedValueOnce(new Error('server error'))
     await confirmDelete()
     expect(container.querySelector('[role="alert"]')?.textContent).toBe(
-      m.readings_delete_failed({}, { locale: 'zh-Hans' }),
+      m.readings_delete_failed({}, { locale: testLocale('zh-Hans') }),
     )
     const retryBtn = container.querySelector(
       `[data-reading-id="${sampleItem.id}"] button`,

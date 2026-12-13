@@ -9,7 +9,7 @@ import {
   ToolLabel,
 } from '@xuanxue/ui/project'
 import type { ComponentProps, ReactNode } from 'react'
-import { getLocale } from '../../../paraglide/runtime.js'
+import { currentAppLocale } from '../../i18n/page-locale.ts'
 import type { HubFeatured } from './featured-data.ts'
 import { TodayLines } from './today-strip.tsx'
 
@@ -37,7 +37,7 @@ export function FeaturedSection({
   const { main, season, secondary, pinned, hub } = featured
   if (!main) return null
   // 韩文按词断行：副标题与各卡的说明文字在手机宽度下不在「있습니다」「입춘」这类词中间换行；其他语言原样输出
-  const ko = getLocale() === 'ko'
+  const ko = currentAppLocale() === 'ko'
   const keep = (copy: string | undefined): ReactNode =>
     ko && copy ? <span className="break-keep">{copy}</span> : copy
   return (

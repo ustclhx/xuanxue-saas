@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { renderToString } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { withRelease } from '../i18n/rollout-fixture.ts'
+import { testLocale } from '../i18n/test-locales.ts'
 import { SiteContext } from '../site/context.tsx'
 
 const state = vi.hoisted(() => ({
@@ -386,8 +387,8 @@ describe('分类页脚（openspec annual-report-2027 决策 6，specs/marketing-
         astrology: m.footer_group_astrology,
       }
       for (const { label } of groups)
-        expect(html).toContain(escapeHtml(titles[label]({}, { locale })))
-      expect(html).toContain(escapeHtml(m.footer_group_site({}, { locale })))
+        expect(html).toContain(escapeHtml(titles[label]({}, { locale: testLocale(locale) })))
+      expect(html).toContain(escapeHtml(m.footer_group_site({}, { locale: testLocale(locale) })))
       // 页脚链接图上限（含设置行的语言链接）与 template.config.ts 一致
       expect(templateConfig.seo.linking.thresholds.footerLinksMax).toBe(25)
       expect(hrefs(html).length).toBeLessThanOrEqual(25)

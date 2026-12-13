@@ -1,8 +1,10 @@
 // @vitest-environment happy-dom
+
 import { act, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { testLocale } from '../i18n/test-locales.ts'
 import { getReadingOffer, type ReadingOffer } from '../readings/readings.functions.ts'
 import { ContentFunnel, ReadingGuide } from './reading-guide.tsx'
 
@@ -93,7 +95,7 @@ describe('ReadingGuide', () => {
     const { m } = await import('../../paraglide/messages.js')
     for (const locale of ['en', 'zh-Hant', 'zh-Hans', 'ko'] as const) {
       for (const body of [m.funnel_guide_numerology, m.funnel_guide_tarot]) {
-        const text = body({}, { locale })
+        const text = body({}, { locale: testLocale(locale) })
         expect(text).not.toMatch(/unlock this|解鎖此|解锁此|이 결과/i)
       }
     }

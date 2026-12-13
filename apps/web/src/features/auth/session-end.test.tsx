@@ -1,10 +1,13 @@
 // @vitest-environment happy-dom
+
 import { redirect } from '@tanstack/react-router'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { m } from '../../paraglide/messages.js'
 import { baseLocale, type Locale, overwriteGetLocale } from '../../paraglide/runtime.js'
 import { MessageFeedback } from '../ai/chat-extras.tsx'
+import type { AppLocale } from '../i18n/locales.ts'
+import { otherLocale, testLocale } from '../i18n/test-locales.ts'
 import { NotificationBell } from '../notifications/bell.tsx'
 import { NotificationCenter } from '../notifications/center.tsx'
 import {
@@ -124,50 +127,60 @@ const WRITES = [
   },
 ] as const
 
-describe.each([
-  ['西方站', 'en', 'es', '/login'],
-  ['西方站', 'es', 'en', '/es/login'],
-  ['东方站', 'ko', 'zh-Hant', '/ko/login'],
-  ['东方站', 'zh-Hant', 'ja', '/zh-hant/login'],
-] as const)('%s 页面语言 %s（另一标签页换成 %s）', (_site, page, other, login) => {
-  const submit = async (show: (typeof WRITES)[number]['show'], error: unknown) => {
-    visit('/app/u-1?tab=a#notifications')
-    overwriteGetLocale(() => page)
-    const button = await show(error, page)
-    overwriteGetLocale(() => other)
-    await act(async () => fireEvent.click(button))
-    return screen.getByRole('alert').textContent
-  }
+const LANGUAGES: readonly (readonly [string, AppLocale, AppLocale, string])[] = otherLocale
+  ? [
+      ['西方站', 'en', 'es', '/login'],
+      ['西方站', 'es', 'en', '/es/login'],
+      ['东方站', 'ko', 'zh-Hant', '/ko/login'],
+      ['东方站', 'zh-Hant', 'ja', '/zh-hant/login'],
+    ]
+  : [['默认语言', baseLocale, baseLocale, '/login']]
 
-  it.each(WRITES)('$write 时会话失效：登录后回到同一页同一节', async ({ show }) => {
-    const text = await submit(show, redirect({ href: '/login', reloadDocument: true }))
-    expect(text).toBe(m.account_errors_session_required({}, { locale: page }))
-    const target = `${login}?redirect=${encodeURIComponent('/app/u-1?tab=a')}#notifications`
-    expect(assign).toHaveBeenCalledExactlyOnceWith(target)
-    // 登录页用现有的回跳函数接回片段
-    visit(target)
-    expect(signInCallbackURL()).toBe('/app/u-1?tab=a#notifications')
-  })
+describe.each(LANGUAGES)(
+  '%s 页面语言 %s（另一标签页换成 %s）',
+  (_site, pageTag, otherTag, login) => {
+    const page = testLocale(pageTag)
+    const other = testLocale(otherTag)
+    const submit = async (show: (typeof WRITES)[number]['show'], error: unknown) => {
+      visit('/app/u-1?tab=a#notifications')
+      overwriteGetLocale(() => page)
+      const button = await show(error, page)
+      overwriteGetLocale(() => other)
+      await act(async () => fireEvent.click(button))
+      return screen.getByRole('alert').textContent
+    }
 
-  it.each(WRITES)('$write 时被封禁：留在本页提示', async ({ show }) => {
-    const error = redirect({ href: '/login?error=USER_BANNED', reloadDocument: true })
-    expect(await submit(show, error)).toBe(m.account_errors_user_banned({}, { locale: page }))
-    expect(assign).not.toHaveBeenCalled()
-  })
+    it.each(WRITES)('$write 时会话失效：登录后回到同一页同一节', async ({ show }) => {
+      const text = await submit(show, redirect({ href: '/login', reloadDocument: true }))
+      expect(text).toBe(m.account_errors_session_required({}, { locale: page }))
+      const target = `${login}?redirect=${encodeURIComponent('/app/u-1?tab=a')}#notifications`
+      expect(assign).toHaveBeenCalledExactlyOnceWith(target)
+      // 登录页用现有的回跳函数接回片段
+      visit(target)
+      expect(signInCallbackURL()).toBe('/app/u-1?tab=a#notifications')
+    })
 
-  it.each(WRITES)('$write 时服务器出错：仍提示重试', async ({ show, retry }) => {
-    const text = await submit(show, new Error('down'))
-    expect([page, other].map((locale) => retry({}, { locale }))).toContain(text)
-    expect(assign).not.toHaveBeenCalled()
-  })
-})
+    it.each(WRITES)('$write 时被封禁：留在本页提示', async ({ show }) => {
+      const error = redirect({ href: '/login?error=USER_BANNED', reloadDocument: true })
+      expect(await submit(show, error)).toBe(m.account_errors_user_banned({}, { locale: page }))
+      expect(assign).not.toHaveBeenCalled()
+    })
+
+    it.each(WRITES)('$write 时服务器出错：仍提示重试', async ({ show, retry }) => {
+      const text = await submit(show, new Error('down'))
+      expect([page, other].map((locale) => retry({}, { locale }))).toContain(text)
+      expect(assign).not.toHaveBeenCalled()
+    })
+  },
+)
 
 describe('会话失效时跳不跳登录页，只看离开这一页会不会丢内容', () => {
   const lost = () => redirect({ href: '/login?redirect=%2F' })
   it.each([
     ['/app/u-1/profiles', 'ko', '/ko/login?redirect=%2Fapp%2Fu-1%2Fprofiles'],
     ['/account', 'es', '/es/login?redirect=%2Faccount'],
-  ] as const)('%s：内容在账号里，转到登录页', (path, locale, login) => {
+  ] as const)('%s：内容在账号里，转到登录页', (path, tag, login) => {
+    const locale = testLocale(tag)
     visit(path)
     expect(sessionEndMessage(lost(), locale)).toBe(
       m.account_errors_session_required({}, { locale }),
@@ -179,7 +192,8 @@ describe('会话失效时跳不跳登录页，只看离开这一页会不会丢�
     ['/zh-hans/%E5%85%AB%E5%AD%97%E6%8E%92%E7%9B%98', 'zh-Hans'],
     ['/numerology-calculator#r=eyJkYXRlIjoiMTk4Ny0xMS0yOSJ9', 'en'],
     ['/es/numero-de-vida', 'es'],
-  ] as const)('%s：输入与结果只在本页，留下并提示', (path, locale) => {
+  ] as const)('%s：输入与结果只在本页，留下并提示', (path, tag) => {
+    const locale = testLocale(tag)
     visit(path)
     expect(sessionEndMessage(lost(), locale)).toBe(
       m.account_errors_session_required({}, { locale }),

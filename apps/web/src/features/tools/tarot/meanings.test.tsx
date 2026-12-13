@@ -4,6 +4,7 @@ import { renderToString } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setLocale } from '../../../paraglide/runtime.js'
 import { templateConfig } from '../../../server/template-config.ts'
+import { testLocale } from '../../i18n/test-locales.ts'
 import { prerenderEntryPages } from '../../marketing/prerender.ts'
 import { sitemap } from '../../seo/crawlers.ts'
 import { pageHead, pageSite } from '../../seo/metadata.ts'
@@ -56,7 +57,7 @@ describe('三语牌义内容与 SEO', () => {
   it('每种语言完整 78 篇，Title 与 canonical 唯一，真实正文、FAQ 与双尺寸本语言 alt 齐全', () => {
     for (const locale of TAROT_LOCALES) {
       messages.locale = locale
-      setLocale(locale, { reload: false })
+      setLocale(testLocale(locale), { reload: false })
       const pages = content.filter((page) => page.locale === locale)
       expect(pages).toHaveLength(78)
       expect(new Set(pages.map((page) => page.cardId))).toEqual(
@@ -223,7 +224,7 @@ describe('三语牌义内容与 SEO', () => {
     } as const
     for (const locale of TAROT_LOCALES) {
       messages.locale = locale
-      setLocale(locale, { reload: false })
+      setLocale(testLocale(locale), { reload: false })
       const main = renderToString(<TarotIndexContent locale={locale} />)
       const links = [...main.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>(.*?)<\/a>/g)].map(
         ([, href = '', text = '']) => ({

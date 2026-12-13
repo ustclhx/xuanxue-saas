@@ -1,8 +1,10 @@
 // @vitest-environment happy-dom
+
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { m } from '../../paraglide/messages.js'
 import { baseLocale, overwriteGetLocale } from '../../paraglide/runtime.js'
+import { testLocale } from '../i18n/test-locales.ts'
 import { encodeShareInput } from '../tools/share.ts'
 
 // 出生信息（工具页的 `#r=` 片段）不随登录带出去：回跳地址、邮件里的地址、Google 登录请求体都不含片段，
@@ -41,7 +43,7 @@ describe.each([
   { site: '西方站', locale: 'es', login: '/es/login', tool: '/es/numero-de-vida', r: DATE },
 ] as const)('$site $locale：从带 #r= 的工具页登录', ({ locale, login, tool, r }) => {
   beforeEach(() => {
-    overwriteGetLocale(() => locale)
+    overwriteGetLocale(() => testLocale(locale))
     visit(`${login}?redirect=${encodeURIComponent(tool)}#r=${r}`)
   })
 

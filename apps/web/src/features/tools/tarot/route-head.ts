@@ -1,6 +1,6 @@
 import { type AnyRouteMatch, notFound } from '@tanstack/react-router'
 import type { SpreadId } from '@xuanxue/tarot'
-import { getLocale } from '../../../paraglide/runtime.js'
+import { currentAppLocale } from '../../i18n/page-locale.ts'
 import { originFromMatches, pageHead } from '../../seo/metadata.ts'
 import {
   spreadForSlug,
@@ -17,7 +17,7 @@ import {
  * 其他语言按英语处理，随后由 resolveTarotRoute 返回 404。
  */
 export function sharedTarotLocale(): Extract<TarotLocale, 'en' | 'es'> {
-  return getLocale() === 'es' ? 'es' : 'en'
+  return currentAppLocale() === 'es' ? 'es' : 'en'
 }
 
 /**
@@ -25,7 +25,7 @@ export function sharedTarotLocale(): Extract<TarotLocale, 'en' | 'es'> {
  * 语言与路径不匹配（如 `/zh-hant/tarot`）或子路径不是本语言的牌阵时返回 404。
  */
 export function resolveTarotRoute(locale: TarotLocale, slug?: string): SpreadId {
-  const spread = getLocale() === locale ? spreadForSlug(locale, slug) : undefined
+  const spread = currentAppLocale() === locale ? spreadForSlug(locale, slug) : undefined
   if (!spread) throw notFound()
   return spread
 }

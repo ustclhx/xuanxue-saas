@@ -231,21 +231,23 @@ const relationRule = (relation: ZodiacRelation, natal: Branch, locale: string): 
       return m.zodiac_rule_harm(one(other))
     case 'triad': {
       const triad = TRIADS.find((entry) => entry.branches.includes(natal))
-      return m.zodiac_rule_triad({
+      const group = {
         branches: relation.branches.map(glyph).join(separator),
         element: triad ? ELEMENT_LABEL[triad.element]() : '',
         elementHanzi: triad ? elementHanzi(triad.element) : '',
-      })
+      }
+      return m.zodiac_rule_triad(group)
     }
-    case 'punish':
-      return other === natal
-        ? m.zodiac_rule_punish_self({ glyph: glyph(natal) })
-        : m.zodiac_rule_punish({
-            others: relation.branches
-              .map((branch) => `${glyph(branch)}（${animal(branch)}）`)
-              .join(separator),
-            members: relation.branches.map(member).join(', '),
-          })
+    case 'punish': {
+      if (other === natal) return m.zodiac_rule_punish_self({ glyph: glyph(natal) })
+      const group = {
+        others: relation.branches
+          .map((branch) => `${glyph(branch)}（${animal(branch)}）`)
+          .join(separator),
+        members: relation.branches.map(member).join(', '),
+      }
+      return m.zodiac_rule_punish(group)
+    }
   }
 }
 
@@ -297,7 +299,11 @@ export function AnnualCard({
   text: string | undefined
   locale?: string
 }) {
-  const label = ganzhi(annual.stem, annual.branch)
+  const heading = {
+    year: annual.year,
+    ganzhi: ganzhi(annual.stem, annual.branch),
+    ganzhiK: ganzhiHangul(annual.stem, annual.branch),
+  }
   return (
     <div className={cn(tile, 'gap-2')}>
       <p className="m-0 text-caption text-ink-subtle">
@@ -308,11 +314,7 @@ export function AnnualCard({
         })}
       </p>
       <h3 className="m-0 font-heading text-ink text-subtitle">
-        {m.zodiac_annual_heading({
-          year: annual.year,
-          ganzhi: label,
-          ganzhiK: ganzhiHangul(annual.stem, annual.branch),
-        })}
+        {m.zodiac_annual_heading(heading)}
       </h3>
       <ul
         aria-label={m.zodiac_annual_relations({
@@ -343,6 +345,24 @@ export function ZodiacChildPage({ page }: { page: ZodiacChildData }) {
   const annualId = useId()
   const othersId = useId()
   const example = facts.example
+  let exampleText: string | undefined
+  if (example) {
+    const inputs = {
+      year: example.year,
+      lichun: monthDayTime(example.lichun),
+      newYear: monthDay(example.newYear),
+      name,
+      previous: zodiacName(example.previous),
+      link: LINK_SLOT,
+    }
+    exampleText = (
+      example.order === 'after'
+        ? m.zodiac_years_example_after
+        : example.order === 'same'
+          ? m.zodiac_years_example_same
+          : m.zodiac_years_example_before
+    )(inputs)
+  }
   const layout = layoutOf(locale)
   const years = layout.newestFirst ? [...facts.years].reverse() : facts.years
   const baziLink = (
@@ -470,25 +490,7 @@ export function ZodiacChildPage({ page }: { page: ZodiacChildData }) {
           </p>
         )}
         <p className={muted}>{m.zodiac_years_rule({ glyph: branchLabel(locale, natal), name })}</p>
-        {example && (
-          <p className={noteBox}>
-            {withLink(
-              (example.order === 'after'
-                ? m.zodiac_years_example_after
-                : example.order === 'same'
-                  ? m.zodiac_years_example_same
-                  : m.zodiac_years_example_before)({
-                year: example.year,
-                lichun: monthDayTime(example.lichun),
-                newYear: monthDay(example.newYear),
-                name,
-                previous: zodiacName(example.previous),
-                link: LINK_SLOT,
-              }),
-              baziLink,
-            )}
-          </p>
-        )}
+        {exampleText && <p className={noteBox}>{withLink(exampleText, baziLink)}</p>}
       </section>
 
       {relations && (

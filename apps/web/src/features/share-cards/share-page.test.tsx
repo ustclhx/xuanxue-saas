@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { baseLocale, overwriteGetLocale } from '../../paraglide/runtime.js'
 import { type WebRuntime, withWebRuntime } from '../../server/runtime.ts'
+import { testLocale } from '../i18n/test-locales.ts'
 import { SiteContext } from '../site/context.tsx'
 import { lookupShare, type ShareLookupDeps } from './lookup.ts'
 import { shareCardMeta } from './meta.server.ts'
@@ -350,7 +351,7 @@ describe('share page view', () => {
       card: { image: 'https://app.example/card.png', width: 1200, height: 630, alt: 'Card' },
       meta: [],
     } as const
-    overwriteGetLocale(() => 'ko')
+    overwriteGetLocale(() => testLocale('ko'))
     try {
       const html = renderToStaticMarkup(
         <SiteContext value="east">

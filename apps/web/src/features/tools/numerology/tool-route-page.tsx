@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { getLocale } from '../../../paraglide/runtime.js'
+import { currentAppLocale } from '../../i18n/page-locale.ts'
 import { MarketingShell } from '../../marketing/marketing-shell.tsx'
 import { ToolArticle } from '../tool-article.tsx'
 import { ToolPage } from '../tool-page.tsx'
@@ -26,7 +26,7 @@ export function NumerologyToolPage({
   const extra = numerologyToolExtraFaq(id)
   // 新语言（es）的补充问答写成说明长文的小节，页面 FAQ 只保留与 FAQPage 一致的基本问答；
   // 英语保持原结构（长文后接全部问答）
-  const inArticle = getLocale() === 'es'
+  const inArticle = currentAppLocale() === 'es'
   return (
     <MarketingShell>
       <ToolPage

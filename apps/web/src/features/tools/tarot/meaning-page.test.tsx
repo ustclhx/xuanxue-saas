@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { m } from '../../../paraglide/messages.js'
 import { setLocale } from '../../../paraglide/runtime.js'
+import { testLocale } from '../../i18n/test-locales.ts'
 import type { TarotMeaningPage } from './meaning.functions.ts'
 import { TarotMeaningArticle } from './meaning-page.tsx'
 
@@ -40,7 +41,7 @@ function page(locale: string, cardId: string): TarotMeaningPage {
 
 function render(content: TarotMeaningPage): string {
   messages.locale = content.locale
-  setLocale(content.locale, { reload: false })
+  setLocale(testLocale(content.locale), { reload: false })
   return renderToStaticMarkup(<TarotMeaningArticle content={content} />)
 }
 

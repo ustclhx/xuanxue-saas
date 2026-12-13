@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+
 import { redirect } from '@tanstack/react-router'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { ACCOUNT_SWITCHED } from '@xuanxue/auth/account-user'
@@ -6,6 +7,7 @@ import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { m } from '../../paraglide/messages.js'
 import { baseLocale, overwriteGetLocale } from '../../paraglide/runtime.js'
+import { testLocale } from '../i18n/test-locales.ts'
 import { ToolContext } from '../tools/context.tsx'
 import { TOOL_EVENT_FIELDS, toolEventPayload } from '../tools/events.ts'
 import { TextField, ToolForm } from '../tools/form.tsx'
@@ -279,7 +281,8 @@ describe.each([
   { page: '/zh-hant/%E5%85%AB%E5%AD%97%E6%8E%92%E7%9B%A4', locale: 'zh-Hant' },
   { page: '/life-path-number', locale: 'en' },
   { page: '/es/numero-de-vida', locale: 'es' },
-] as const)('$page 打开后登录状态变了', ({ page, locale }) => {
+] as const)('$page 打开后登录状态变了', ({ page, locale: tag }) => {
+  const locale = testLocale(tag)
   const assign = vi.fn()
   beforeEach(() => {
     assign.mockReset()

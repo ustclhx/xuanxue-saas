@@ -1,5 +1,11 @@
 import { useState } from 'react'
 import { getLocale, type Locale } from '../../paraglide/runtime.js'
+import type { AppLocale } from './locales.ts'
+
+/** 页面按项目登记语言选择布局。单语言构建时 getLocale 只会返回其中的默认语言。 */
+export function currentAppLocale(): AppLocale {
+  return getLocale()
+}
 
 /**
  * 本页渲染时的语言。应用区在浏览器里按语言 Cookie 取语言，而 Cookie 是各标签页共用的：

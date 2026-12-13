@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { brandChartColors } from '../../../../scripts/brand-tokens.ts'
 import { m } from '../../../paraglide/messages.js'
 import { templateConfig } from '../../../server/template-config.ts'
+import { testLocale } from '../../i18n/test-locales.ts'
 import { collectText } from '../../share-cards/renderer.ts'
 import {
   LIFE_PATH_NUMBERS,
@@ -119,7 +120,7 @@ describe('样例 OG 模板内容（tasks 8.1）', () => {
     const colors = brandChartColors(locale === 'en' ? 'west-light' : 'east-light')
     const element = ogSampleElement({
       chart,
-      locale,
+      locale: testLocale(locale),
       title: '標題',
       meta: '干支日 · 標語',
       ...site,
@@ -130,14 +131,16 @@ describe('样例 OG 模板内容（tasks 8.1）', () => {
 
   it('含标题、站名、域名、当前语言的「示例」角标与样例图形', () => {
     const { text, markup, colors } = render('pillars', 'zh-Hant')
-    const badge = m.chart_sample_badge({}, { locale: 'zh-Hant' })
+    const badge = m.chart_sample_badge({}, { locale: testLocale('zh-Hant') })
     for (const part of ['標題', '干支日', 'ganjiday.com', badge, '庚', '辰', '日主']) {
       expect(text).toContain(part)
     }
     expect(markup).toContain('data:image/svg+xml;base64,')
     // 颜色来自 brand.css 解析（东方站浅色）
     expect(markup).toContain(`background:${colors.bg}`)
-    expect(render('pillars', 'ko').text).toContain(m.chart_sample_badge({}, { locale: 'ko' }))
+    expect(render('pillars', 'ko').text).toContain(
+      m.chart_sample_badge({}, { locale: testLocale('ko') }),
+    )
     expect(render('life-path', 'en').text).toContain(m.chart_sample_badge({}, { locale: 'en' }))
   })
 

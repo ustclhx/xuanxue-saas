@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { m } from '../../paraglide/messages.js'
 import { baseLocale, locales, overwriteGetLocale } from '../../paraglide/runtime.js'
+import { testLocale } from '../i18n/test-locales.ts'
 import {
   type ChatUIMessage,
   chatErrorCode,
@@ -259,15 +260,17 @@ describe('mergeStoredReply', () => {
 
 describe('chatErrorMessage 换号、过期、封禁与语言锁定', () => {
   it('按传入的页面语言返回对应提示', () => {
-    expect(chatErrorMessage('ACCOUNT_SWITCHED', 'zh-Hans')).toBe(
-      m.account_errors_account_switched({}, { locale: 'zh-Hans' }),
+    expect(chatErrorMessage('ACCOUNT_SWITCHED', testLocale('zh-Hans'))).toBe(
+      m.account_errors_account_switched({}, { locale: testLocale('zh-Hans') }),
     )
-    expect(chatErrorMessage('SESSION_REQUIRED', 'ko')).toBe(
-      m.account_errors_session_required({}, { locale: 'ko' }),
+    expect(chatErrorMessage('SESSION_REQUIRED', testLocale('ko'))).toBe(
+      m.account_errors_session_required({}, { locale: testLocale('ko') }),
     )
-    expect(chatErrorMessage('USER_BANNED', 'es')).toBe(
-      m.account_errors_user_banned({}, { locale: 'es' }),
+    expect(chatErrorMessage('USER_BANNED', testLocale('es'))).toBe(
+      m.account_errors_user_banned({}, { locale: testLocale('es') }),
     )
-    expect(chatErrorMessage('UNKNOWN_CODE', 'ja')).toBe(m.chat_error_unknown({}, { locale: 'ja' }))
+    expect(chatErrorMessage('UNKNOWN_CODE', testLocale('ja'))).toBe(
+      m.chat_error_unknown({}, { locale: testLocale('ja') }),
+    )
   })
 })
