@@ -39,6 +39,7 @@ import { workspaceLifecyclePlugin } from './workspace-lifecycle.ts'
 
 // Better Auth 只支持从头解析 IP；入口包装会强制覆盖，客户端不能选择此值。
 const CLIENT_IP_HEADER = 'x-xuanxue-auth-client-ip'
+const TWO_FACTOR_SIGN_IN_PATH_SET = new Set<string>(TWO_FACTOR_SIGN_IN_PATHS)
 
 export interface CreateAuthDeps {
   readonly cache?: KeyValueStore | undefined
@@ -92,8 +93,6 @@ export interface CreateAuthDeps {
  * - 未启用的 OAuth 提供方不注册，以它发起登录会返回错误。
  * 数据库 schema 始终包含全部插件的表与字段（packages/db/src/schema/auth.ts），开关只影响接口。
  */
-const TWO_FACTOR_SIGN_IN_PATH_SET = new Set<string>(TWO_FACTOR_SIGN_IN_PATHS)
-
 export function createAuth(env: AuthEnv, db: Database, deps: CreateAuthDeps) {
   const { config, sendEmail } = deps
   const vars = parseAuthEnv(env, config)
