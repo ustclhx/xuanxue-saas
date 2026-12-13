@@ -65,6 +65,8 @@ export default defineConfig(({ command }) => {
   if (command === 'serve') syncLocalPaymentEnv(new URL('./', import.meta.url))
   const adminMcpLimit = templateConfig.plugins['admin-mcp']?.rateLimitPerMinute
   return {
+    // 流年计算在模块 Worker 内按需加载紫微引擎，没填时辰时不下载该分包。
+    worker: { format: 'es' },
     build: {
       sourcemap: 'hidden',
       // 关闭模块预加载：首屏 HTML 原本带 60+ 个路由 chunk 的 modulepreload（含后台、账单等首屏不用的代码），

@@ -12,6 +12,9 @@ import {
   sessionStore,
   toBirthInput,
 } from './birth-form-state.ts'
+import { inputIssuesOf } from './engine.ts'
+
+export { inputIssuesOf }
 
 export type ToolState<R> =
   | { readonly status: 'idle' }
@@ -19,17 +22,6 @@ export type ToolState<R> =
   | { readonly status: 'invalid'; readonly issues: readonly InputIssue[] }
   | { readonly status: 'error' }
   | { readonly status: 'done'; readonly result: R }
-
-/** 引擎的 BaziInputError；按形状判断，八字与紫微两个 chunk 各自加载也能识别 */
-export function inputIssuesOf(error: unknown): InputIssue[] | null {
-  if (
-    error instanceof Error &&
-    error.name === 'BaziInputError' &&
-    Array.isArray((error as { issues?: unknown }).issues)
-  )
-    return (error as Error & { issues: InputIssue[] }).issues
-  return null
-}
 
 /**
  * 一个人的表单值：挂载后从 sessionStorage 恢复（切页保留），变化时写回；
@@ -113,11 +105,11 @@ export function useBirthTool<R>({
   const [submitted, setSubmitted] = useState<BirthFormValues | null>(null)
   const pendingScroll = useRef(false)
 
-  // 分享链接的计算晚于之后的提交或另一条链接返回时作废
+  // 各次提交与分享链接的后台计算可能乱序完成，只有最后一次可以更新结果或错误。
   const generation = useRef(0)
   const run = useCallback(
     async (values: BirthFormValues) => {
-      generation.current++
+      const id = ++generation.current
       const parsed = toBirthInput(values)
       if (!parsed.ok) {
         setState({ status: 'invalid', issues: parsed.issues })
@@ -126,10 +118,12 @@ export function useBirthTool<R>({
       setState({ status: 'loading' })
       try {
         const result = await compute(parsed.input)
+        if (id !== generation.current) return
         setSubmitted(values)
         pendingScroll.current = true
         setState({ status: 'done', result })
       } catch (error) {
+        if (id !== generation.current) return
         const issues = inputIssuesOf(error)
         setState(issues ? { status: 'invalid', issues } : { status: 'error' })
       }

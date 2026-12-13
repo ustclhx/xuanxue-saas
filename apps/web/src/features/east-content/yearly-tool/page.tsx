@@ -2,13 +2,13 @@ import type {
   AnnualOutlook,
   AnnualRelation,
   BaziChart,
-  BirthInput,
   Branch,
   MonthlyMonth,
   Stem,
 } from '@xuanxue/bazi'
 import type { Mutagen, PalaceKey, ZiweiYear } from '@xuanxue/bazi/ziwei'
 import { FactTable } from '@xuanxue/ui/project'
+import { startTransition } from 'react'
 import { m } from '../../../paraglide/messages.js'
 import { EastEnArticle, eastEnFaq } from '../../east-en/article.tsx'
 import { ProfileBar } from '../../profiles/profile-bar.tsx'
@@ -18,16 +18,13 @@ import { useAnnualUnlockKind } from '../../readings/use-annual-unlock-kind.ts'
 import { BirthFields } from '../../tools/bazi/birth-fields.tsx'
 import { KO_TRUE_SOLAR_DEFAULT, toShareInput } from '../../tools/bazi/birth-form-state.ts'
 import {
-  computeBaziChart,
   conceptHref,
   link,
   localPageHref,
   ReadingSlots,
   ResultFooter,
   ResultStatus,
-  usePrefetch,
 } from '../../tools/bazi/common.tsx'
-import { loadBazi, loadZiwei } from '../../tools/bazi/engine.ts'
 import {
   BRANCH_HANGUL,
   BRANCH_HANZI,
@@ -49,37 +46,11 @@ import { ToolPage } from '../../tools/tool-page.tsx'
 import { useInitialViewerState } from '../../workspace/viewer-store.ts'
 import { ZODIAC_HUB_PATHS, ZODIAC_HUB_TITLES } from '../zodiac/paths.ts'
 import { AnnualSample, annualSampleLoader } from './annual-sample.tsx'
+import type { YearlyToolResult } from './compute.ts'
+import { computeInWorker } from './compute-in-worker.ts'
 import { fill, type YearlyToolCopy } from './copy/types.ts'
-import { natalRelations, pickKeyMonth } from './key-month.ts'
+import { natalRelations } from './key-month.ts'
 import { YEARLY_TOOL_YEAR, type YearlyToolLocale } from './paths.ts'
-
-export interface YearlyToolResult {
-  readonly chart: BaziChart
-  readonly outlook: AnnualOutlook
-  /** 紫微流年（annual-report-2027 决策 4）；没填时辰时为 null */
-  readonly ziwei: ZiweiYear | null
-  /** 关键月预告：与本命关系最强的流月；十二个月都与本命无关时为 null */
-  readonly keyMonth: MonthlyMonth | null
-}
-
-/**
- * 先排盘，再用同一个引擎 chunk 算 2027 一年的流年数据（design 决策 6）。
- * 填了时辰时另载紫微 chunk 算流年命宫与四化；没填时辰不加载 iztro。
- */
-export async function computeYearly(input: BirthInput): Promise<YearlyToolResult> {
-  const [chart, engine, ziweiEngine] = await Promise.all([
-    computeBaziChart(input),
-    loadBazi(),
-    input.time === null ? null : loadZiwei(),
-  ])
-  const horoscope = ziweiEngine?.ziweiHoroscope(input, { startYear: YEARLY_TOOL_YEAR, years: 1 })
-  return {
-    chart,
-    outlook: engine.annualOutlook(chart, { startYear: YEARLY_TOOL_YEAR, years: 1 }),
-    ziwei: horoscope?.status === 'ok' ? (horoscope.years[0] ?? null) : null,
-    keyMonth: pickKeyMonth(engine.monthlyOutlook(chart, YEARLY_TOOL_YEAR).months),
-  }
-}
 
 /** 干支字形：中文、日语与英文用汉字，韩语在汉字后附한글读音（与만세력一致） */
 function stemGlyph(stem: Stem, locale: YearlyToolLocale) {
@@ -135,10 +106,9 @@ export function YearlyToolPage({
 }) {
   const tool = useBirthTool({
     locale,
-    compute: computeYearly,
+    compute: computeInWorker,
     ...(locale === 'ko' && { initial: { trueSolar: KO_TRUE_SOLAR_DEFAULT } }),
   })
-  usePrefetch(loadBazi)
   const done = tool.state.status === 'done'
   // 顶层挂载期即固定页面初始身份三态，避免年度判定异步完成后才挂载的解锁卡吞并中途登录的账号
   const initialViewer = useInitialViewerState()
@@ -163,7 +133,8 @@ export function YearlyToolPage({
           key={tool.formKey}
           label={m.bazi_form_label()}
           requiresJs={m.bazi_requires_js()}
-          onSubmit={tool.onSubmit}
+          // 立即启动计算，加载状态引起的整页重绘允许让出点击后的第一帧。
+          onSubmit={(data) => startTransition(() => tool.onSubmit(data))}
           onChange={tool.onChange}
         >
           <ProfileBar target={{ kind: 'birth', tool: 'bazi', onFill: tool.fill }} />
