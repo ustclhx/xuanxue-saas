@@ -1,14 +1,15 @@
 import { localeText } from '../../i18n/split-messages.ts'
 import type { RegisteredToolRoute } from '../../tools/registry.ts'
 import type { EastContentRoute } from '../routes.ts'
+import { YEARLY_TOOL_YEAR } from './year.ts'
+
+export { YEARLY_TOOL_YEAR }
 
 /**
  * 个人 2027 流年工具的地址（openspec content-growth-v2-tools design 决策 2、6；第 7 组）。
  * 五种语言各一页（ja 为常青地址，annual-report-2027 design 决策 4），结果在浏览器计算、不改变地址。不引用运行时模块：注册表、东方内容路由映射与
  * 东方站英文的地址表都从这里读取。
  */
-export const YEARLY_TOOL_YEAR = 2027
-
 export const YEARLY_TOOL_LOCALES = ['zh-Hans', 'zh-Hant', 'ko', 'ja', 'en'] as const
 export type YearlyToolLocale = (typeof YEARLY_TOOL_LOCALES)[number]
 

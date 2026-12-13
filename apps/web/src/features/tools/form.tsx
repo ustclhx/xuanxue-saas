@@ -40,6 +40,7 @@ export function ToolForm({
   label,
   onSubmit,
   onChange,
+  onFocus,
   requiresJs,
   className,
   children,
@@ -48,6 +49,8 @@ export function ToolForm({
   onSubmit: (data: FormData) => void
   /** 任一控件变化时收到整张表单的值（如跨页保留输入、按选项显示字段） */
   onChange?: (data: FormData) => void
+  /** 表单内任一控件获得焦点（如提前准备计算） */
+  onFocus?: () => void
   /** 禁用脚本时的提示，默认通用文案 */
   requiresJs?: string
   className?: string
@@ -69,6 +72,7 @@ export function ToolForm({
       action={action}
       onSubmit={submit}
       onChange={onChange && ((event) => onChange(new FormData(event.currentTarget)))}
+      onFocus={onFocus}
       className={cn(
         'grid max-w-190 grid-cols-1 gap-x-6 gap-y-4 rounded-object bg-surface p-6 shadow-raise sm:grid-cols-2 sm:p-8',
         className,

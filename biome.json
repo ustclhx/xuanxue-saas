@@ -16,7 +16,8 @@
       "!.template-base.json",
       "!docs/design-system/prototypes",
       "!docs/design/prototypes",
-      "!apps/web/public/geo/places"
+      "!apps/web/public/geo/places",
+      "!apps/web/test/fixtures/yearly-expected.json"
     ]
   },
   "formatter": {

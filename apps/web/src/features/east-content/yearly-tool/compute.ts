@@ -2,7 +2,6 @@ import type { AnnualOutlook, BaziChart, BirthInput, MonthlyMonth } from '@xuanxu
 import type { ZiweiYear } from '@xuanxue/bazi/ziwei'
 import { calculateYearly } from './calculate.ts'
 import { pickKeyMonth } from './key-month.ts'
-import { YEARLY_TOOL_YEAR } from './paths.ts'
 
 export interface YearlyToolResult {
   readonly chart: BaziChart
@@ -13,7 +12,8 @@ export interface YearlyToolResult {
   readonly keyMonth: MonthlyMonth | null
 }
 
-export async function computeYearly(input: BirthInput): Promise<YearlyToolResult> {
-  const { months, ...result } = await calculateYearly(input, YEARLY_TOOL_YEAR)
+/** 页面回退计算。年份由调用方传入，计算分包不引用年份或路由数据，避免把它们拆成各页首批脚本里的公用分包。 */
+export async function computeYearly(input: BirthInput, year: number): Promise<YearlyToolResult> {
+  const { months, ...result } = await calculateYearly(input, year)
   return { ...result, keyMonth: pickKeyMonth(months) }
 }

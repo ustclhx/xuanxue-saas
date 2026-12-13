@@ -47,7 +47,7 @@ import { useInitialViewerState } from '../../workspace/viewer-store.ts'
 import { ZODIAC_HUB_PATHS, ZODIAC_HUB_TITLES } from '../zodiac/paths.ts'
 import { AnnualSample, annualSampleLoader } from './annual-sample.tsx'
 import type { YearlyToolResult } from './compute.ts'
-import { computeInWorker, prepareYearlyWorker } from './compute-in-worker.ts'
+import { computeInWorker, prepareYearlyWorker, warmYearlyWorker } from './compute-in-worker.ts'
 import { fill, type YearlyToolCopy } from './copy/types.ts'
 import { natalRelations } from './key-month.ts'
 import { YEARLY_TOOL_YEAR, type YearlyToolLocale } from './paths.ts'
@@ -137,6 +137,7 @@ export function YearlyToolPage({
           // 立即启动计算，加载状态引起的整页重绘允许让出点击后的第一帧。
           onSubmit={(data) => startTransition(() => tool.onSubmit(data))}
           onChange={tool.onChange}
+          onFocus={warmYearlyWorker}
         >
           <ProfileBar target={{ kind: 'birth', tool: 'bazi', onFill: tool.fill }} />
           <BirthFields

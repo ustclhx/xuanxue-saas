@@ -94,7 +94,8 @@ export function useBirthTool<R>({
   timeOptional?: boolean
   /** 页面级默认值（如韩语页진태양시开关） */
   initial?: Partial<BirthFormValues>
-  compute: (input: BirthInput) => Promise<R>
+  /** 新一次提交或离开页面时 signal 取消，计算可据此立即停下（流年工具结束后台线程） */
+  compute: (input: BirthInput, signal: AbortSignal) => Promise<R>
   /** 概念页嵌入时提交后滚动到的区块 id */
   focusBlock?: string | undefined
   /** 空亡等概念只强调区块中的对应项 */
@@ -107,9 +108,18 @@ export function useBirthTool<R>({
 
   // 各次提交与分享链接的后台计算可能乱序完成，只有最后一次可以更新结果或错误。
   const generation = useRef(0)
+  // 新的计算开始或离开页面时取消上一次，不等它跑完。
+  const pending = useRef<AbortController | null>(null)
+  const nextSignal = useCallback(() => {
+    pending.current?.abort()
+    pending.current = new AbortController()
+    return pending.current.signal
+  }, [])
+  useEffect(() => () => pending.current?.abort(), [])
   const run = useCallback(
     async (values: BirthFormValues) => {
       const id = ++generation.current
+      const signal = nextSignal()
       const parsed = toBirthInput(values)
       if (!parsed.ok) {
         setState({ status: 'invalid', issues: parsed.issues })
@@ -117,18 +127,18 @@ export function useBirthTool<R>({
       }
       setState({ status: 'loading' })
       try {
-        const result = await compute(parsed.input)
+        const result = await compute(parsed.input, signal)
         if (id !== generation.current) return
         setSubmitted(values)
         pendingScroll.current = true
         setState({ status: 'done', result })
       } catch (error) {
-        if (id !== generation.current) return
+        if (id !== generation.current || signal.aborted) return
         const issues = inputIssuesOf(error)
         setState(issues ? { status: 'invalid', issues } : { status: 'error' })
       }
     },
-    [compute],
+    [compute, nextSignal],
   )
 
   useEffect(() => {
@@ -155,7 +165,8 @@ export function useBirthTool<R>({
       const parsed = toBirthInput(values)
       if (!parsed.ok) return
       const id = ++generation.current
-      compute(parsed.input).then(
+      const signal = nextSignal()
+      compute(parsed.input, signal).then(
         (result) => {
           if (id !== generation.current) return
           restore(values)
@@ -164,7 +175,7 @@ export function useBirthTool<R>({
           setState({ status: 'done', result })
         },
         (error) => {
-          if (id !== generation.current || inputIssuesOf(error)) return
+          if (id !== generation.current || signal.aborted || inputIssuesOf(error)) return
           restore(values)
           setState({ status: 'error' })
         },

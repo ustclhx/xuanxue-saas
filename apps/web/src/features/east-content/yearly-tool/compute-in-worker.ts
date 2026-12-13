@@ -2,7 +2,7 @@ import type { BirthInput } from '@xuanxue/bazi'
 import { holdReload } from '../../routing/chunk-reload.ts'
 import type { YearlyToolResult } from './compute.ts'
 import { pickKeyMonth } from './key-month.ts'
-import { YEARLY_TOOL_YEAR } from './paths.ts'
+import { YEARLY_TOOL_YEAR } from './year.ts'
 import type { YearlyRequest, YearlyResponse } from './yearly.worker.ts'
 
 // 按普通模块取得地址，与页面共用引擎分包。直接用 new URL 创建 Worker 会触发 Vite 的独立构建。
@@ -30,10 +30,17 @@ function startWorker() {
     .catch(close)
     .finally(release)
 
-  async function run(input: BirthInput): Promise<YearlyResponse | null> {
+  async function run(input: BirthInput, signal?: AbortSignal): Promise<YearlyResponse | null> {
     let timer: ReturnType<typeof setTimeout> | undefined
+    let cancel: (() => void) | undefined
     try {
       return await new Promise<YearlyResponse | null>((resolve) => {
+        // 页面取消（再次提交、离开页面）时立即终止线程并结束等候。
+        cancel = () => {
+          close()
+          resolve(null)
+        }
+        signal?.addEventListener('abort', cancel)
         // 连同入口下载一起限时，脚本请求挂起或线程无响应时也能出结果。
         timer = setTimeout(() => resolve(null), 5000)
         void ready
@@ -50,6 +57,7 @@ function startWorker() {
           .catch(() => resolve(null))
       })
     } finally {
+      if (cancel) signal?.removeEventListener('abort', cancel)
       clearTimeout(timer)
       close()
     }
@@ -57,27 +65,58 @@ function startWorker() {
   return { run, close }
 }
 
-let preheatTimer: ReturnType<typeof setTimeout> | undefined
 let prepared: ReturnType<typeof startWorker> | undefined
+let warmed = false
+let idleHandle: number | undefined
 
-/** 沿用排盘工具的首屏后预取时机。预热不传出生信息，离开页面时释放尚未使用的线程。 */
+function stopIdleWarm() {
+  if (idleHandle !== undefined) cancelIdleCallback(idleHandle)
+  idleHandle = undefined
+}
+
+/** 预热一次：首次聚焦表单，或首屏之后浏览器空闲时，以先到者为准。不传出生信息。 */
+export function warmYearlyWorker() {
+  if (warmed || typeof Worker === 'undefined') return
+  warmed = true
+  stopIdleWarm()
+  prepared = startWorker()
+}
+
+/**
+ * 页面挂载时登记空闲预热：页面加载完成后等浏览器报告空闲。没有空闲回调的浏览器只在聚焦表单时预热。
+ * 离开页面时释放尚未使用的线程。
+ */
 export function prepareYearlyWorker() {
-  if (typeof Worker === 'undefined') return
-  preheatTimer = setTimeout(() => {
-    prepared = startWorker()
-  }, 1200)
+  warmed = false
+  const onLoad = () => {
+    idleHandle = requestIdleCallback(warmYearlyWorker)
+  }
+  const idle = typeof requestIdleCallback === 'function'
+  if (idle) {
+    if (document.readyState === 'complete') onLoad()
+    else window.addEventListener('load', onLoad, { once: true })
+  }
   return () => {
-    clearTimeout(preheatTimer)
+    if (idle) window.removeEventListener('load', onLoad)
+    stopIdleWarm()
     prepared?.close()
     prepared = undefined
   }
 }
 
-export async function computeInWorker(input: BirthInput): Promise<YearlyToolResult> {
-  clearTimeout(preheatTimer)
+/** 页面取消时（signal）终止线程并放弃本次结果，不在页面补算。 */
+export async function computeInWorker(
+  input: BirthInput,
+  signal?: AbortSignal,
+): Promise<YearlyToolResult> {
+  signal?.throwIfAborted()
+  // 已开始计算就不再空闲预热，下次提交另起线程。
+  warmed = true
+  stopIdleWarm()
   const job = prepared ?? (typeof Worker !== 'undefined' ? startWorker() : null)
   prepared = undefined
-  const response = await job?.run(input)
+  const response = await job?.run(input, signal)
+  signal?.throwIfAborted()
   if (response && 'result' in response) {
     // 只从已算好的十二个月中选关键月，避免把展示组件带进线程。
     const { months, ...result } = response.result
@@ -85,5 +124,5 @@ export async function computeInWorker(input: BirthInput): Promise<YearlyToolResu
   }
   if (response?.issues)
     throw Object.assign(new Error(), { name: 'BaziInputError', issues: response.issues })
-  return (await import('./compute.ts')).computeYearly(input)
+  return (await import('./compute.ts')).computeYearly(input, YEARLY_TOOL_YEAR)
 }
