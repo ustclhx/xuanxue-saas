@@ -19,7 +19,7 @@ import {
   user,
 } from '@xuanxue/db'
 import { newId } from '@xuanxue/shared'
-import { eq, inArray } from 'drizzle-orm'
+import { and, eq, inArray } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { respondToAdminMcp } from '../../../plugins/admin-mcp/src/web/mcp.ts'
 import { createAdminApiToken } from '../../../plugins/admin-mcp/src/web/tokens.ts'
@@ -87,9 +87,10 @@ const purchaseBeta = newId()
 const paymentAlpha = newId()
 const paymentBeta = newId()
 const refundAlpha = newId()
-const day = '2006-08-14'
-const now = new Date('2006-08-15T06:00:00Z')
-const dayThrough = new Date('2006-08-15T00:00:00Z')
+// 无共同汇总日的场景要求此前没有交集，选在 workspace-cleanup 的 1985 年汇总之前，且与注册周同为周一。
+const day = '1978-08-14'
+const now = new Date('1978-08-15T06:00:00Z')
+const dayThrough = new Date('1978-08-15T00:00:00Z')
 const at = new Date(`${day}T10:00:00Z`)
 const mcpUrl = new URL('https://mcp.example.test/api/admin/mcp')
 
@@ -466,9 +467,9 @@ describe.skipIf(!defaultConfig.plugins['admin-mcp'])('多站后台服务与 MCP 
     }
 
     // 2) 仅存在未归属周留存同期群行（无日表行）时，unassignedHistory 仍为 true
-    // 2006-08-14 对应的最近第 1 周已过完注册周为 2006-07-31
+    // 1978-08-14 对应的最近第 1 周已过完注册周为 1978-07-31
     await db.insert(metricsCohortWeeklySite).values({
-      cohortWeek: '2006-07-31',
+      cohortWeek: '1978-07-31',
       weekOffset: 1,
       site: UNASSIGNED_SITE,
       cohortSize: 1,
@@ -479,13 +480,13 @@ describe.skipIf(!defaultConfig.plugins['admin-mcp'])('多站后台服务与 MCP 
       const withCohort = await readAdminDashboardBySite(db, { range: 7 }, now, multiConfig)
       expect(withCohort.unassignedHistory).toBe(true)
     } finally {
-      await db.$client`delete from metrics_cohort_weekly_site where cohort_week = '2006-07-31' and site = ${UNASSIGNED_SITE}`
+      await db.$client`delete from metrics_cohort_weekly_site where cohort_week = '1978-07-31' and site = ${UNASSIGNED_SITE}`
     }
   })
 
   it('readAdminDashboardBySite 统一水位：单站滞后、新站空表与汇总半途不混用不同截止日', async () => {
-    const prevDay = '2006-08-13'
-    const prevThrough = new Date('2006-08-14T00:00:00Z')
+    const prevDay = '1978-08-13'
+    const prevThrough = new Date('1978-08-14T00:00:00Z')
     // 场景 A & C（单站滞后 / 汇总半途）：部署与 alpha 有 08-14 与 08-13，beta 仅到 08-13
     const basePrev = {
       day: prevDay,
@@ -508,16 +509,18 @@ describe.skipIf(!defaultConfig.plugins['admin-mcp'])('多站后台服务与 MCP 
       { ...basePrev, site: 'east' },
       { ...basePrev, site: 'west' },
     ])
-    const [savedBetaLatest] = await db
+    // 按分站表的完整主键取本用例的行，不能取到另一轮汇总的同站历史行。
+    const [westDay] = await db
       .select()
       .from(metricsDailySite)
-      .where(eq(metricsDailySite.site, 'west'))
+      .where(and(eq(metricsDailySite.site, 'west'), eq(metricsDailySite.day, day)))
+    if (!westDay) throw new Error('缺少西方站当天汇总夹具')
     await db.$client`delete from metrics_daily_site where day = ${day} and site = 'west'`
     try {
       const lagged = await readAdminDashboardBySite(db, { range: 7 }, now, multiConfig)
       expect(lagged.laggingSites).toEqual(['west'])
       expect(lagged.partialCoverage).toBe(true)
-      // 部署、alpha 与 beta 全部统一对齐到共同截止日 2006-08-13
+      // 部署、alpha 与 beta 全部统一对齐到共同截止日 1978-08-13
       expect(lagged.dataThrough).toBe(prevThrough.toISOString())
       expect(lagged.deploymentDashboard?.to).toBe(prevDay)
       expect(lagged.deploymentDashboard?.dataThrough).toBe(prevThrough.toISOString())
@@ -528,30 +531,7 @@ describe.skipIf(!defaultConfig.plugins['admin-mcp'])('多站后台服务与 MCP 
         expect(s.dashboard?.dataThrough, s.id).toBe(prevThrough.toISOString())
       }
     } finally {
-      if (savedBetaLatest && savedBetaLatest.day === day) {
-        await db.insert(metricsDailySite).values(savedBetaLatest).onConflictDoNothing()
-      } else {
-        await db
-          .insert(metricsDailySite)
-          .values({
-            day,
-            site: 'west',
-            registrations: 1,
-            totalUsers: 1,
-            totalWorkspaces: 1,
-            paidWorkspaces: 0,
-            mrrByCurrency: {},
-            creditsConsumed: 0,
-            overageAbsorbed: 0,
-            overageByModel: {},
-            textCompleted: 0,
-            textFailed: 0,
-            textAborted: 0,
-            metricsVersion: METRICS_VERSION,
-            dataThrough: dayThrough,
-          })
-          .onConflictDoNothing()
-      }
+      await db.insert(metricsDailySite).values(westDay)
       await db.$client`delete from metrics_daily where day = ${prevDay}`
       await db.$client`delete from metrics_daily_site where day = ${prevDay}`
     }
@@ -580,10 +560,6 @@ describe.skipIf(!defaultConfig.plugins['admin-mcp'])('多站后台服务与 MCP 
     // 场景 D（原报告复现夹具，无共同汇总日）：部署与 Alpha 只有 08-14，Beta 只有 08-13，各行均非零但无交集；
     // 不得混用 Beta 的 08-13 与部署/Alpha 的缺行，也不得把未知总数报成 0：部署与各分站概况载荷整体返回 null，
     // 保留站点 ID、dataThrough: null、laggingSites 与 partialCoverage: true。
-    const [savedBetaForDisjoint] = await db
-      .select()
-      .from(metricsDailySite)
-      .where(eq(metricsDailySite.site, 'west'))
     await db.$client`delete from metrics_daily_site where day = ${day} and site = 'west'`
     await db.insert(metricsDailySite).values({
       ...basePrev,
@@ -605,9 +581,7 @@ describe.skipIf(!defaultConfig.plugins['admin-mcp'])('多站后台服务与 MCP 
       }
     } finally {
       await db.$client`delete from metrics_daily_site where day = ${prevDay} and site = 'west'`
-      if (savedBetaForDisjoint && savedBetaForDisjoint.day === day) {
-        await db.insert(metricsDailySite).values(savedBetaForDisjoint).onConflictDoNothing()
-      }
+      await db.insert(metricsDailySite).values(westDay)
     }
 
     // 场景 E（漏斗水位不一致）：部署、Alpha、Beta 均有 08-13 行，但部署与 Alpha 的 08-13 行已按更晚的 08-14 漏斗刷新，
@@ -617,12 +591,8 @@ describe.skipIf(!defaultConfig.plugins['admin-mcp'])('多站后台服务与 MCP 
       populationDigests(db.$client, prevDay, prevDay, { kind: 'site', siteId: 'east' }),
       populationDigests(db.$client, prevDay, prevDay, { kind: 'site', siteId: 'west' }),
     ])
-    const laterFunnel = new Date('2006-08-15T00:00:00Z')
-    const earlierFunnel = new Date('2006-08-14T00:00:00Z')
-    const [savedBetaForFunnel] = await db
-      .select()
-      .from(metricsDailySite)
-      .where(eq(metricsDailySite.site, 'west'))
+    const laterFunnel = new Date('1978-08-15T00:00:00Z')
+    const earlierFunnel = new Date('1978-08-14T00:00:00Z')
     await db.insert(metricsDaily).values({
       ...basePrev,
       registrations: 2,
@@ -671,9 +641,7 @@ describe.skipIf(!defaultConfig.plugins['admin-mcp'])('多站后台服务与 MCP 
     } finally {
       await db.$client`delete from metrics_daily where day = ${prevDay}`
       await db.$client`delete from metrics_daily_site where day = ${prevDay}`
-      if (savedBetaForFunnel && savedBetaForFunnel.day === day) {
-        await db.insert(metricsDailySite).values(savedBetaForFunnel).onConflictDoNothing()
-      }
+      await db.insert(metricsDailySite).values(westDay)
     }
   })
 
