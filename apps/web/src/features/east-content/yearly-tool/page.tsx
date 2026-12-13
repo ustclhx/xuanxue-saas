@@ -8,7 +8,7 @@ import type {
 } from '@xuanxue/bazi'
 import type { Mutagen, PalaceKey, ZiweiYear } from '@xuanxue/bazi/ziwei'
 import { FactTable } from '@xuanxue/ui/project'
-import { startTransition } from 'react'
+import { startTransition, useEffect } from 'react'
 import { m } from '../../../paraglide/messages.js'
 import { EastEnArticle, eastEnFaq } from '../../east-en/article.tsx'
 import { ProfileBar } from '../../profiles/profile-bar.tsx'
@@ -47,7 +47,7 @@ import { useInitialViewerState } from '../../workspace/viewer-store.ts'
 import { ZODIAC_HUB_PATHS, ZODIAC_HUB_TITLES } from '../zodiac/paths.ts'
 import { AnnualSample, annualSampleLoader } from './annual-sample.tsx'
 import type { YearlyToolResult } from './compute.ts'
-import { computeInWorker } from './compute-in-worker.ts'
+import { computeInWorker, prepareYearlyWorker } from './compute-in-worker.ts'
 import { fill, type YearlyToolCopy } from './copy/types.ts'
 import { natalRelations } from './key-month.ts'
 import { YEARLY_TOOL_YEAR, type YearlyToolLocale } from './paths.ts'
@@ -104,6 +104,7 @@ export function YearlyToolPage({
   locale: YearlyToolLocale
   copy: YearlyToolCopy
 }) {
+  useEffect(prepareYearlyWorker, [])
   const tool = useBirthTool({
     locale,
     compute: computeInWorker,
