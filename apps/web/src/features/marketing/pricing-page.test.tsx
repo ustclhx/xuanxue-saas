@@ -389,6 +389,29 @@ describe('定价页订阅档位（enable-subscriptions-daily-credits 4.1）', ()
     expect(page).not.toContain(m.pricing_unlock_note_from({ credits: '30' }))
   })
 
+  it.each(['en', 'es'] as const)('%s 订阅最多 1 份时用单数文案，2 份及以上用复数', (locale) => {
+    language.locale = locale
+    const mixed = html({
+      catalog: catalog(true),
+      readings: [
+        { kind: 'numerology-full', credits: 100 },
+        { kind: 'natal-full', credits: 150 },
+      ] as Parameters<typeof PricingPage>[0]['readings'],
+    })
+    expect(mixed).toContain(m.pricing_sub_credits_up_to_one({ credits: '100', count: '1' }))
+    expect(mixed).not.toContain(m.pricing_sub_credits_up_to({ credits: '100', count: '1' }))
+    expect(mixed).toContain(m.pricing_sub_credits_up_to({ credits: '250', count: '2' }))
+    const same = html({
+      catalog: catalog(true),
+      readings: [{ kind: 'numerology-full', credits: 100 }] as Parameters<
+        typeof PricingPage
+      >[0]['readings'],
+    })
+    expect(same).toContain(m.pricing_sub_credits_one({ credits: '100', count: '1' }))
+    expect(same).not.toContain(m.pricing_sub_credits({ credits: '100', count: '1' }))
+    expect(same).toContain(m.pricing_sub_credits({ credits: '250', count: '2' }))
+  })
+
   it('英文页并列两档订阅与两个积分包，标明每月续费、可随时取消与每日领取', () => {
     language.locale = 'en'
     const page = html({ catalog: catalog(true), readings })

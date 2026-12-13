@@ -1,8 +1,5 @@
 import { createFileRoute, notFound as featureNotFound } from '@tanstack/react-router'
-import {
-  getMarketingPricing,
-  getMarketingReadingPricing,
-} from '../features/marketing/pricing.functions.ts'
+import { getMarketingPricingPage } from '../features/marketing/pricing.functions.ts'
 import type { PublicPricingCatalog } from '../features/marketing/pricing-data.ts'
 import { PricingPage } from '../features/marketing/pricing-page.tsx'
 import { originFromMatches, pageHead, pageSite, staticPage } from '../features/seo/metadata.ts'
@@ -25,13 +22,13 @@ export const Route = createFileRoute('/pricing')({
     if (!templateConfig.billing.enabled) throw featureNotFound()
   },
   loader: async ({ parentMatchPromise }) => {
-    const [catalog, pricing, eastEn] = await Promise.all([
-      getMarketingPricing(),
-      getMarketingReadingPricing({ data: { locale: getLocale() } }),
+    // 价格与详批出自同一次目录读取，避免空缓存时一份实时、一份快照
+    const [{ catalog, readings }, eastEn] = await Promise.all([
+      getMarketingPricingPage({ data: { locale: getLocale() } }),
       // 东方站根路径英文（5b）的标题与描述按需加载
       eastEnglishRouteData(parentMatchPromise).then((data) => data?.eastEnPricingPage() ?? null),
     ])
-    return { catalog, readings: pricing.readings, eastEn }
+    return { catalog, readings, eastEn }
   },
   component: () => {
     const { catalog, readings } = Route.useLoaderData()

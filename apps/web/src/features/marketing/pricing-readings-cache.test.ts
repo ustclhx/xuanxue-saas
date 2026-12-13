@@ -1,7 +1,7 @@
 import type { TextModelEnv } from '@xuanxue/ai'
 import { type Database, READING_KINDS } from '@xuanxue/db'
 import type { KeyValueStore } from '@xuanxue/platform'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { WebRuntime } from '../../server/runtime.ts'
 import type { PricingReadingEntry } from './pricing-data.ts'
 
@@ -64,6 +64,16 @@ function runtime(shared: unknown, env: TextModelEnv | null = READY_ENV) {
   }
 }
 
+/** 只看定价页结果里的详批部分 */
+function pageReadings(read: typeof import('./pricing.server.ts').readMarketingPricingPage) {
+  return async (...args: Parameters<typeof read>) => (await read(...args)).readings
+}
+
+// 全量测试负载下首次转换模块可能超过 5 秒：先预热，之后每个用例重新加载只需执行
+beforeAll(async () => {
+  await import('./pricing.server.ts')
+}, 60_000)
+
 afterEach(() => {
   vi.useRealTimers()
   vi.resetModules()
@@ -88,7 +98,9 @@ async function withinColdDeadline<T>(read: () => Promise<T>) {
 
 describe('定价页的详批价格走公开定价缓存', () => {
   it('数据库挂起且没有缓存时等到实时读取截止（约 1.5 秒）即返回快照（按未开放处理），并转后台刷新', async () => {
-    const { readMarketingReadingPricing } = await import('./pricing.server.ts')
+    const readMarketingReadingPricing = pageReadings(
+      (await import('./pricing.server.ts')).readMarketingPricingPage,
+    )
     const { runtime: rt, waitUntil } = runtime(null)
     const result = await withinColdDeadline(() => readMarketingReadingPricing(rt, 'west', 'en'))
     expect(result).toEqual([])
@@ -124,9 +136,8 @@ describe('定价页的详批价格走公开定价缓存', () => {
     }
     const load = vi.fn().mockResolvedValue(live)
     vi.doMock('./pricing-read.ts', () => ({ readPricingCatalog: load }))
-    const { readMarketingPricing, readMarketingReadingPricing } = await import(
-      './pricing.server.ts'
-    )
+    const { readMarketingPricing, readMarketingPricingPage } = await import('./pricing.server.ts')
+    const readMarketingReadingPricing = pageReadings(readMarketingPricingPage)
     const { runtime: rt, put, waitUntil } = runtime(null)
     const readings = await readMarketingReadingPricing(rt, 'west', 'en')
     expect(readings.map((reading) => reading.kind)).toEqual([
@@ -146,7 +157,9 @@ describe('定价页的详批价格走公开定价缓存', () => {
 
   it('共享缓存命中时数据库挂起也不等待', async () => {
     vi.useFakeTimers()
-    const { readMarketingReadingPricing } = await import('./pricing.server.ts')
+    const readMarketingReadingPricing = pageReadings(
+      (await import('./pricing.server.ts')).readMarketingPricingPage,
+    )
     const { runtime: rt, touched } = runtime({
       catalog: { plans: [], prices: [], readings: entries },
       fetchedAt: Date.now(),
@@ -161,7 +174,9 @@ describe('定价页的详批价格走公开定价缓存', () => {
       const { examplePricingCatalog } = await import('../../../scripts/pricing-snapshot.ts')
       return { serverPricingSnapshot: { ...examplePricingCatalog(), readings: entries } }
     })
-    const { readMarketingReadingPricing } = await import('./pricing.server.ts')
+    const readMarketingReadingPricing = pageReadings(
+      (await import('./pricing.server.ts')).readMarketingPricingPage,
+    )
     const cold = await withinColdDeadline(() =>
       readMarketingReadingPricing(runtime(null).runtime, 'west', 'en'),
     )
@@ -182,7 +197,9 @@ describe('定价页的详批价格走公开定价缓存', () => {
   })
 
   it('共享缓存有目录时按缓存列出详批，请求不等待数据库', async () => {
-    const { readMarketingReadingPricing } = await import('./pricing.server.ts')
+    const readMarketingReadingPricing = pageReadings(
+      (await import('./pricing.server.ts')).readMarketingPricingPage,
+    )
     const { runtime: rt } = runtime({
       catalog: { plans: [], prices: [], readings: entries },
       fetchedAt: Date.now(),
@@ -200,7 +217,9 @@ describe('定价页的详批价格走公开定价缓存', () => {
   })
 
   it('AI 配置按当前请求判定，不进缓存', async () => {
-    const { readMarketingReadingPricing } = await import('./pricing.server.ts')
+    const readMarketingReadingPricing = pageReadings(
+      (await import('./pricing.server.ts')).readMarketingPricingPage,
+    )
     const shared = { catalog: { plans: [], prices: [], readings: entries }, fetchedAt: Date.now() }
     expect(await readMarketingReadingPricing(runtime(shared, null).runtime, 'west', 'en')).toEqual(
       [],

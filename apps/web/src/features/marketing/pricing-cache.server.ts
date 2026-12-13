@@ -43,6 +43,8 @@ export function createPricingCache(now = Date.now) {
   let local: Entry | undefined
   let expiresAt = 0
   let refreshing: symbol | undefined
+  /** 本实例正在进行的首次实时读取 */
+  let inflight: { load: Promise<PricingCatalog>; fetchedAt: number } | undefined
 
   async function refresh(
     cache: KeyValueStore,
@@ -107,30 +109,40 @@ export function createPricingCache(now = Date.now) {
     snapshot: PricingCatalog,
     fetchedAt: number,
   ): Promise<PricingCatalog> {
-    // 本请求自己的查询：Worker 不能跨请求共用数据库 I/O，并发的首批请求各查各的
-    const load = readPricingCatalog(runtime.publicDb)
+    // 同一实例并发的首批请求合用同一个在途读取，免得各自查库、有的读到有的超时。
+    // 只共享解析好的普通数据（Promise 的结果），数据库连接仍属发起它的请求；
+    // 每个请求各自计时，拿不到就按自己的截止时间退回快照。
+    const joined = inflight
+    const current = joined ?? { load: readPricingCatalog(runtime.publicDb), fetchedAt }
+    if (!joined) {
+      inflight = current
+      const clear = () => {
+        if (inflight === current) inflight = undefined
+      }
+      current.load.then(clear, clear)
+    }
     let timer: ReturnType<typeof setTimeout> | undefined
     const catalog = await Promise.race([
-      load,
+      current.load,
       new Promise<undefined>((resolve) => {
         timer = setTimeout(() => resolve(undefined), COLD_READ_TIMEOUT_MS)
       }),
     ])
       .catch(() => undefined)
       .finally(() => clearTimeout(timer))
-    // 超时或失败：页面用快照，同一查询转后台继续，完成后补齐内存与共享缓存（失败由 refresh 记告警）
-    const task = refresh(runtime.cache, () => load, 'background', fetchedAt)
+    // 发起读取的请求负责收尾：超时或失败时同一查询转后台继续，完成后补齐内存与共享缓存（失败由 refresh 记告警）
+    const task = joined
+      ? undefined
+      : refresh(runtime.cache, () => current.load, 'background', current.fetchedAt)
+    if (task) runtime.background?.waitUntil(task)
     if (catalog) {
-      if (!local || local.fetchedAt <= fetchedAt) {
-        local = { catalog, fetchedAt }
-        expiresAt = fetchedAt + MEMORY_TTL_MS
+      if (!local || local.fetchedAt <= current.fetchedAt) {
+        local = { catalog, fetchedAt: current.fetchedAt }
+        expiresAt = current.fetchedAt + MEMORY_TTL_MS
       }
-      // 写共享缓存（含写前复查）不拖住响应
-      runtime.background?.waitUntil(task)
       return catalog
     }
     expiresAt = now() + MEMORY_TTL_MS
-    runtime.background?.waitUntil(task)
     return snapshot
   }
 

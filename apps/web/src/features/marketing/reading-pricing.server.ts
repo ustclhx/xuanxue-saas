@@ -8,7 +8,7 @@ import { siteServesLocale } from '../site/site.ts'
 /**
  * 公开定价只承诺本站、本语言目录中已开放且可生成的详批（与结果页解锁卡同一判定）。
  * 返回空列表表示本站详批尚未开放：定价页与计费页据此暂停出售积分包。
- * `availability` 由调用方决定数据来源：公开定价页用缓存目录（readMarketingReadingPricing），应用区实时读取。
+ * `availability` 由调用方决定数据来源：公开定价页用缓存目录（readMarketingPricingPage），应用区实时读取。
  */
 export async function siteReadingPricing(
   site: SiteId,

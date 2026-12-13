@@ -82,6 +82,19 @@ function offer(catalog: PublicPricingCatalog, plan: CatalogPlan, locale: string)
  * 积分包价格按界面语言在主展示平台上选价（与结账同一规则，localize-checkout-currency D5）：
  * zh-Hant 为 TWD、ko 为 KRW，本地价格不可购买时回退 USD。
  */
+/** 订阅每月积分与可解锁份数；份数按语言的单复数规则选文案（英文、西班牙文 1 份用单数） */
+function subCreditsLine(credits: number, count: number, upTo: boolean, locale: string) {
+  const one = new Intl.PluralRules(locale).select(count) === 'one'
+  const line = upTo
+    ? one
+      ? m.pricing_sub_credits_up_to_one
+      : m.pricing_sub_credits_up_to
+    : one
+      ? m.pricing_sub_credits_one
+      : m.pricing_sub_credits
+  return line({ credits: String(credits), count: String(count) })
+}
+
 export function creditPacks(catalog: PublicPricingCatalog, locale: string): Offer[] {
   return catalog.plans
     .filter((plan) => plan.type === 'credit_pack' && plan.credits > 0)
@@ -334,12 +347,12 @@ export function PricingPage({
                     )}
                     <ul className={planList}>
                       <li>
-                        {(mixedReadingCredits
-                          ? m.pricing_sub_credits_up_to
-                          : m.pricing_sub_credits)({
-                          credits: String(sub.credits),
-                          count: String(Math.floor(sub.credits / perReading)),
-                        })}
+                        {subCreditsLine(
+                          sub.credits,
+                          Math.floor(sub.credits / perReading),
+                          mixedReadingCredits,
+                          locale,
+                        )}
                       </li>
                       <li>{m.pricing_sub_usage()}</li>
                       <li>{m.pricing_sub_cancel()}</li>
