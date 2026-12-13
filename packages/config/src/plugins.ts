@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { TemplateConfig } from './template.ts'
+import type { SiteRegistry, TemplateConfig } from './template.ts'
 
 // 构建期插件（openspec add-plugin-system 决策 2）：plugins/<id>/plugin.ts 用 definePlugin 声明静态清单，
 // template.config.ts 的 `plugins` 段以 id 为键启用。清单只含可静态读取的数据与配置段 schema，
@@ -36,7 +36,7 @@ export type PluginCheckConfig = Pick<
   TemplateConfig<string>,
   'plugins' | 'billing' | 'credits' | 'marketing' | 'i18n' | 'ai' | 'features'
 > & {
-  readonly sites?: TemplateConfig<string>['sites']
+  readonly sites?: SiteRegistry['sites']
 }
 
 /** 插件可要求开启的模板开关；值为从配置读取开关的函数 */

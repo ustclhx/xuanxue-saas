@@ -2,16 +2,14 @@ import { useRouter } from '@tanstack/react-router'
 import { Button } from '@xuanxue/ui'
 import { useEffect, useState } from 'react'
 import { m } from '../../paraglide/messages.js'
-import { getLocale } from '../../paraglide/runtime.js'
 import { accountAuthClient } from '../auth/auth-client.ts'
 import { sessionEndMessage } from '../auth/session-end.ts'
+import { useMountedRef } from '../auth/use-mounted.ts'
 import { withEntryLocale } from '../i18n/entry-locale.ts'
 import { usePageLocale } from '../i18n/page-locale.ts'
 import { knownErrorMessage } from '../settings/copy.ts'
 import { claimSignupBonus } from './signup.functions.ts'
 import type { SignupBonusReason } from './signup-eligibility.ts'
-
-const CLAIM_FAILED = 'Unable to claim signup credits. Please try again.'
 
 export function SignupBonusSection({
   userId,
@@ -62,8 +60,9 @@ export function SignupBonusSection({
       if (!verified) {
         const result = await accountAuthClient(userId).sendVerificationEmail({
           email,
-          callbackURL: withEntryLocale('/account', getLocale()),
+          callbackURL: withEntryLocale('/account', pageLocale),
         })
+        if (!mounted.current) return
         if (result.error)
           return setMessage(
             knownErrorMessage(result.error.code, pageLocale) ??
@@ -72,6 +71,7 @@ export function SignupBonusSection({
         setMessage(m.billing_signup_verification_sent())
       } else {
         const result = await claimSignupBonus({ data: { accountUserId: userId } })
+        if (!mounted.current) return
         if (
           result.status === 'granted' ||
           result.status === 'already_claimed' ||

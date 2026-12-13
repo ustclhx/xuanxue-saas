@@ -1,4 +1,3 @@
-import { resolveSiteDeclarations } from './template.ts'
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import { plausibleSite } from './analytics.ts'
 import { getMediaProviders } from './media.ts'
@@ -15,10 +14,11 @@ import {
   type PricingMode,
   resolveSeoLinking,
   resolveSiteByHost,
+  resolveSiteDeclarations,
   type SeoLinkingInput,
   siteBrandName,
-  supportEmail,
   siteDisplayName,
+  supportEmail,
   type TemplateConfig,
   templateConfigDefaults,
   UNASSIGNED_SITE,
@@ -624,14 +624,16 @@ describe('sites', () => {
   it('puts every locale on the west site when no registry is configured', () => {
     expect(defineTemplateConfig({ app }).sites).toEqual({
       east: {
-        name: app.name, hosts: [],
+        name: app.name,
+        hosts: [],
         locales: [],
         defaultLocale: null,
         brand: { name: 'xuanxue', names: {} },
         supportEmail: app.supportEmail,
       },
       west: {
-        name: app.name, hosts: ['arcanumber.com'],
+        name: app.name,
+        hosts: ['arcanumber.com'],
         locales: ['en', 'zh-Hant', 'zh-Hans', 'ko'],
         defaultLocale: 'en',
         brand: { name: 'xuanxue', names: {} },
@@ -876,7 +878,12 @@ describe('plausibleSite', () => {
 })
 
 describe('sites 多站配置', () => {
-  const registry = ({ sites }: { app: typeof app; sites?: Parameters<typeof resolveSiteDeclarations>[0] }) => ({ sites: resolveSiteDeclarations(sites) })
+  const registry = ({
+    sites,
+  }: {
+    app: typeof app
+    sites?: Parameters<typeof resolveSiteDeclarations>[0]
+  }) => ({ sites: resolveSiteDeclarations(sites) })
   const twoSites = {
     alpha: {
       hosts: ['Alpha.Example.com', 'www.alpha.example.com'],
@@ -1042,7 +1049,8 @@ describe('sites 多站配置', () => {
   it('rejects plugins.studio.sites keys outside top-level sites when multi-site is enabled', () => {
     const valid = defineTemplateConfig({
       app,
-      sites, i18n: { locales: ['en', 'zh-Hant', 'ko'] },
+      sites,
+      i18n: { locales: ['en', 'zh-Hant', 'ko'] },
       plugins: {
         media: {},
         studio: { sites: { east: 'https://gallery.alpha.example.com' } },
@@ -1052,7 +1060,8 @@ describe('sites 多站配置', () => {
     expect(() =>
       defineTemplateConfig({
         app,
-        sites, i18n: { locales: ['en', 'zh-Hant', 'ko'] },
+        sites,
+        i18n: { locales: ['en', 'zh-Hant', 'ko'] },
         plugins: {
           media: {},
           studio: { sites: { customAlias: 'https://alpha.example.com' } },
@@ -1062,7 +1071,8 @@ describe('sites 多站配置', () => {
     expect(() =>
       defineTemplateConfig({
         app,
-        sites, i18n: { locales: ['en', 'zh-Hant', 'ko'] },
+        sites,
+        i18n: { locales: ['en', 'zh-Hant', 'ko'] },
         plugins: {
           media: {},
           studio: { sites: { default: 'https://alpha.example.com' } },

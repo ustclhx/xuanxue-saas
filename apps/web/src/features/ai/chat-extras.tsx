@@ -1,4 +1,3 @@
-import { useMountedRef } from '../auth/use-mounted.ts'
 import {
   MessageFeedback as FeedbackView,
   InsufficientCreditsDialog,
@@ -8,6 +7,7 @@ import { type ReactNode, useState } from 'react'
 import { m } from '../../paraglide/messages.js'
 import { getLocale } from '../../paraglide/runtime.js'
 import { sessionEndMessage } from '../auth/session-end.ts'
+import { useMountedRef } from '../auth/use-mounted.ts'
 import { usePageLocale } from '../i18n/page-locale.ts'
 import {
   FEEDBACK_COMMENT_MAX_LENGTH,

@@ -48,5 +48,5 @@ export {
   createStripeWebhookNormalizer,
   type StripeProviderOptions,
 } from './stripe/adapter.ts'
-export { attributeWebhookEvent } from './webhook-attribution.ts'
 export * from './subscription-reconciliation.ts'
+export { attributeWebhookEvent } from './webhook-attribution.ts'

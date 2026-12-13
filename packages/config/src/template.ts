@@ -1058,11 +1058,7 @@ export function resolveSiteByHost(
 }
 
 /** 读取站点展示名：按 locale 匹配 `names`（支持 `zh-CN` 回落到 `zh`），否则返回默认 `name`；未知站点返回原 ID */
-export function siteDisplayName(
-  config: SiteRegistry,
-  siteId: string,
-  locale?: string,
-): string {
+export function siteDisplayName(config: SiteRegistry, siteId: string, locale?: string): string {
   const decl = Object.hasOwn(config.sites, siteId) ? config.sites[siteId] : undefined
   if (!decl) return siteId
   if (locale && decl.names) {
@@ -1349,5 +1345,8 @@ function resolveSites<L extends string>(
     throw new RangeError('template config: a locale is the defaultLocale of more than one site')
   // 站点账号只允许 east/west，前台按语言取 brand，后台使用独立的显示名。
   const declarations = resolveSiteDeclarations(sites)
-  return { east: { ...sites.east, ...declarations.east }, west: { ...sites.west, ...declarations.west } }
+  return {
+    east: { ...sites.east, ...declarations.east },
+    west: { ...sites.west, ...declarations.west },
+  }
 }

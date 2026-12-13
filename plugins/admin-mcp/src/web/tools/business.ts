@@ -9,7 +9,6 @@ import {
 } from '@web/features/admin/dashboard.server.ts'
 import { ADMIN_MAX_OFFSET, ADMIN_PAGE_SIZE, type AdminSort } from '@web/features/admin/list.ts'
 import { metricsSearchSchema, readAdminMetrics } from '@web/features/admin/metrics.ts'
-import type { SiteId } from '@xuanxue/config'
 import {
   adminSiteSchema,
   listConfiguredSites,
@@ -28,6 +27,7 @@ import {
 } from '@web/features/admin/workspaces.ts'
 import { listAdminPurchases } from '@web/features/billing/admin-data.ts'
 import { requireFeature } from '@web/server/feature-gates.ts'
+import type { SiteId } from '@xuanxue/config'
 import { z } from 'zod'
 import { auditRows } from './audit.ts'
 import { defineAdminTool, dryRunDescription, pagingDescriptions, toolResult } from './define.ts'
@@ -224,7 +224,7 @@ const auditList = defineAdminTool({
   scope: 'admin:read',
   description:
     'List audit entries and filter by actor, workspace, action, inclusive UTC dates, or site.',
-  input: auditSearchSchema.safeExtend({ site: adminSiteSchema.optional(), limit: page.shape.limit }),
+  input: auditSearchSchema.extend({ site: adminSiteSchema.optional(), limit: page.shape.limit }),
   params: {
     ...pagingDescriptions,
     actor: 'Filter by actor email or user ID.',
@@ -234,7 +234,7 @@ const auditList = defineAdminTool({
     to: 'Last UTC date to include, in YYYY-MM-DD format.',
     site: siteParamDescription,
   },
-  run: async ({ db, templateConfig }, {site: rawSite, ...input}) => {
+  run: async ({ db, templateConfig }, { site: rawSite, ...input }) => {
     const site = optionalAdminSite(rawSite, templateConfig) as SiteId | undefined
     const { rows, hasMore } = await listAuditLogs(db, input, site ?? null)
     return toolResult({ rows: auditRows(rows), hasMore, ...(site !== undefined && { site }) })
@@ -257,7 +257,7 @@ const metricsSummary = defineAdminTool({
       db,
       input,
       undefined,
-      site ?? null,
+      templateConfig,
     )
     return toolResult({
       ...summary,

@@ -1,9 +1,4 @@
-import {
-  configuredSiteIds,
-  isMultiSite,
-  type SiteRegistry,
-  UNASSIGNED_SITE,
-} from '@xuanxue/config'
+import { configuredSiteIds, isMultiSite, type SiteRegistry, UNASSIGNED_SITE } from '@xuanxue/config'
 import { AppError } from '@xuanxue/shared'
 import { z } from 'zod'
 import { templateConfig } from '../../server/template-config.ts'
@@ -14,10 +9,7 @@ export const adminSiteSchema = z.string().min(1).max(32)
  * 校验后台与 MCP 传入的 `site` 参数：
  * 仅多站部署允许传 `site`，且必须是 `template.config.ts` 中已声明的站点键（拒绝 `'all'`、`'__unassigned__'` 与未知键）。
  */
-export function assertAdminSite(
-  site: string,
-  config: SiteRegistry = templateConfig,
-): string {
+export function assertAdminSite(site: string, config: SiteRegistry = templateConfig): string {
   if (
     !isMultiSite(config) ||
     site === 'all' ||

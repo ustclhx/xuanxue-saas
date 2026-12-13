@@ -4,6 +4,7 @@ import { log } from '@xuanxue/shared/log'
 import Stripe from 'stripe'
 import { assertMinorAmount, enabledCurrency } from '../currency.ts'
 import type { CheckoutInput, PaymentProvider, PlanSyncInput, RefundInput } from '../provider.ts'
+import type { StripeClients } from './client.ts'
 import {
   canonicalProductId,
   isLocalizedPackLocale,
@@ -15,7 +16,6 @@ import {
   localizedPackName,
   localizedProductId,
 } from './localized.ts'
-import type { StripeClients } from './client.ts'
 import { parseStripeMetadata } from './metadata.ts'
 import { stripeCancelsAtPeriodEnd } from './snapshots.ts'
 

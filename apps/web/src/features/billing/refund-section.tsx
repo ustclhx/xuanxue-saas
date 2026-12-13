@@ -1,4 +1,3 @@
-import { useMountedRef } from '../auth/use-mounted.ts'
 import { useRouter } from '@tanstack/react-router'
 import { formatMoney } from '@xuanxue/billing/currency'
 import {
@@ -16,6 +15,7 @@ import { m } from '../../paraglide/messages.js'
 import { getLocale } from '../../paraglide/runtime.js'
 import { pageAccountId } from '../auth/page-account.ts'
 import { sessionEndMessage } from '../auth/session-end.ts'
+import { useMountedRef } from '../auth/use-mounted.ts'
 import { usePageLocale } from '../i18n/page-locale.ts'
 import { holdReloadDuring } from '../routing/chunk-reload.ts'
 import { providerName } from './billing-sections.tsx'

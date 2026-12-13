@@ -57,4 +57,3 @@ export function redirectToLogin(locale: Locale): string {
   window.location.assign(`${login}${hash}`)
   return m.account_errors_session_required({}, { locale })
 }
-

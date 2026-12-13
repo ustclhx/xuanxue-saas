@@ -1,4 +1,4 @@
-import type { TemplateConfig } from '@xuanxue/config'
+import type { SiteRegistry } from '@xuanxue/config'
 import { type StudioSiteOrigins, studioSiteOrigin } from '../site.ts'
 import { studioMediaPath } from './media-url.ts'
 
@@ -40,7 +40,7 @@ export function studioWorkPreviewUrl(
   }: {
     appUrl: string
     sites?: StudioSiteOrigins | undefined
-    templateSites?: Pick<TemplateConfig, 'sites'> | undefined
+    templateSites?: SiteRegistry | undefined
   },
 ) {
   if (work?.visibility !== 'public') return fallback

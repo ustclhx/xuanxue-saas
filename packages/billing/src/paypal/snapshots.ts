@@ -7,8 +7,8 @@ import type {
   PaymentSnapshot,
   SubscriptionSnapshot,
 } from '../provider.ts'
-import { creditPackId, decodePayPalMetadata } from './metadata.ts'
 import { markSubscriptionMissing } from '../request-outcome.ts'
+import { creditPackId, decodePayPalMetadata } from './metadata.ts'
 import { fromPayPalDecimal } from './money.ts'
 import { PayPalHttpError, type PayPalTransport } from './transport.ts'
 

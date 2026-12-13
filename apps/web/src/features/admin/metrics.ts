@@ -138,7 +138,7 @@ export async function readAdminMetrics(
   return {
     ...(site !== undefined && { site }),
     rows,
-    ...(!site && { bySite: await readSiteMetrics(db, { from, to }) }),
+    bySite: site ? [] : await readSiteMetrics(db, { from, to }),
     from,
     to,
     latest,

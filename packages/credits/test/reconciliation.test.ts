@@ -32,7 +32,9 @@ let workspaces: string[]
 
 const workspace = async (options: { deletedAt?: Date } = {}) => {
   const id = newId()
-  await db.insert(organization).values({ id, name: 'Reconcile', slug: id, ...options })
+  await db
+    .insert(organization)
+    .values({ id, site: 'west', name: 'Reconcile', slug: id, ...options })
   await db.insert(member).values({ id: newId(), organizationId: id, userId, role: 'owner' })
   workspaces.push(id)
   return id
@@ -50,9 +52,12 @@ const elapse = (grantId: string) =>
 beforeEach(async () => {
   userId = newId()
   workspaces = []
-  await db
-    .insert(user)
-    .values({ id: userId, name: 'Reconciliation fixture', email: `${userId}@example.test` })
+  await db.insert(user).values({
+    id: userId,
+    site: 'west',
+    name: 'Reconciliation fixture',
+    email: `${userId}@example.test`,
+  })
 })
 afterEach(async () => {
   const holds = db

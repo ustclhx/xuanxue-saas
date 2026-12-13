@@ -1,4 +1,4 @@
-import { configuredSiteIds, siteDisplayName, type SiteRegistry } from '@xuanxue/config'
+import { configuredSiteIds, type SiteRegistry, siteDisplayName } from '@xuanxue/config'
 import type { AdminDashboardBySite, AdminPendingItem } from './dashboard.server.ts'
 
 // 只有按站拆开的待处理计数可以相加。部署项只出现一次，任一分项读不到就保留未知。

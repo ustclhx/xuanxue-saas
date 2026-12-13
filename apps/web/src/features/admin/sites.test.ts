@@ -1,5 +1,6 @@
 import { defineTemplateConfig, UNASSIGNED_SITE } from '@xuanxue/config'
 import { describe, expect, it } from 'vitest'
+import { templateConfig } from '../../server/template-config.ts'
 import { assertAdminSite, listConfiguredSites, optionalAdminSite } from './sites.ts'
 
 const app = {
@@ -24,6 +25,16 @@ const multi = {
 }
 
 describe('admin sites helper', () => {
+  it('项目后台站点切换与管理员工具使用同一组品牌和正式主机名', () => {
+    expect(listConfiguredSites(templateConfig)).toEqual({
+      multiSite: true,
+      sites: [
+        { id: 'east', name: 'Ganjiday', host: 'ganjiday.com', hosts: ['ganjiday.com'] },
+        { id: 'west', name: 'Arcanumber', host: 'arcanumber.com', hosts: ['arcanumber.com'] },
+      ],
+    })
+  })
+
   it('单站配置返回 multiSite: false 并拒绝任何 site 参数', () => {
     expect(listConfiguredSites(single)).toEqual({ multiSite: false, sites: [] })
     expect(optionalAdminSite(undefined, single)).toBeUndefined()

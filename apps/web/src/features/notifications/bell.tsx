@@ -1,5 +1,4 @@
-import { useMountedRef } from '../auth/use-mounted.ts'
-import { Link, useLocation, useRouter } from '@tanstack/react-router'
+import { Link, useRouter } from '@tanstack/react-router'
 import {
   Alert,
   AlertDescription,
@@ -29,6 +28,7 @@ import {
 import { m } from '../../paraglide/messages.js'
 import { getLocale } from '../../paraglide/runtime.js'
 import { sessionEndMessage } from '../auth/session-end.ts'
+import { useMountedRef } from '../auth/use-mounted.ts'
 import { usePageLocale } from '../i18n/page-locale.ts'
 import {
   badgeText,

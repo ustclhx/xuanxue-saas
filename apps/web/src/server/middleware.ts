@@ -28,6 +28,15 @@ import { resolveDefaultWorkspace, resolveWorkspaceBySlug } from './workspace-con
  * `{ db, user, session, workspace, member }`；`withWorkspace` 已包含 `withSession`。
  */
 
+function rejectSession(error: unknown): never {
+  if (error instanceof AppError && (error.status === 401 || error.status === 403))
+    // 封禁只在提交（POST）时标出来：页面上的按钮据此显示封禁提示（features/auth/session-end.ts），打开页面照旧
+    throw loginRedirect(appPageReturnTo(), {
+      banned: error.status === 403 && getRequest().method === 'POST',
+    })
+  throw error
+}
+
 /**
  * 读取会话并注入 `{ db, user, session }`；未登录经 loginRedirect 转到本站、访客所在语言的登录页。
  * 应用页面按数据库校验有效会话与封禁，防止删号后的缓存 Cookie 触发个人空间补建。
@@ -43,12 +52,7 @@ export const withSession = createMiddleware({ type: 'function' }).server(async (
       headers: getRequest().headers,
     })
   } catch (error) {
-    if (error instanceof AppError && (error.status === 401 || error.status === 403))
-      // 封禁只在提交（POST）时标出来：页面上的按钮据此显示封禁提示（features/auth/session-end.ts），打开页面照旧
-      throw loginRedirect(appPageReturnTo(), {
-        banned: error.status === 403 && getRequest().method === 'POST',
-      })
-    throw error
+    rejectSession(error)
   }
   return next({ context: { db, user: result.user, session: result.session } })
 })
@@ -78,7 +82,7 @@ export const withRealSession = createMiddleware({ type: 'function' })
       auth: getWebRuntime().auth,
       db: context.db,
       headers: getRequest().headers,
-    })
+    }).catch(rejectSession)
     assertRealSession(fresh.session)
     return next({ context: fresh })
   })

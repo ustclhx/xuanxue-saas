@@ -100,20 +100,20 @@ function sumMoney(rows: MetricsRow[], key: keyof MetricsRow): Money {
 beforeAll(async () => {
   const sql = db.$client
   await sql`insert into "user" (id, name, email, role, test_account, site, created_at) values
-    (${userAlpha}, 'Alpha', ${`${userAlpha}@alpha.invalid`}, 'user', false, 'alpha', ${t0}),
-    (${userAlphaTest}, 'AlphaTest', ${`${userAlphaTest}@alpha.invalid`}, 'user', true, 'alpha', ${t0}),
-    (${userBeta}, 'Beta', ${`${userBeta}@beta.invalid`}, 'user', false, 'beta', ${t0}),
-    (${userBetaAdmin}, 'BetaAdmin', ${`${userBetaAdmin}@beta.invalid`}, 'admin', false, 'beta', ${t0}),
-    (${userGamma}, 'Gamma', ${`${userGamma}@gamma.invalid`}, 'user', false, 'gamma', ${t0}),
-    (${userUnassigned}, 'Legacy', ${`${userUnassigned}@legacy.invalid`}, 'user', false, null, ${t0})`
+    (${userAlpha}, 'Alpha', ${`${userAlpha}@alpha.invalid`}, 'user', false, 'east', ${t0}),
+    (${userAlphaTest}, 'AlphaTest', ${`${userAlphaTest}@alpha.invalid`}, 'user', true, 'east', ${t0}),
+    (${userBeta}, 'Beta', ${`${userBeta}@beta.invalid`}, 'user', false, 'west', ${t0}),
+    (${userBetaAdmin}, 'BetaAdmin', ${`${userBetaAdmin}@beta.invalid`}, 'admin', false, 'west', ${t0}),
+    (${userGamma}, 'Gamma', ${`${userGamma}@gamma.invalid`}, 'user', false, 'east', ${t0}),
+    (${userUnassigned}, 'Legacy', ${`${userUnassigned}@legacy.invalid`}, 'user', false, 'west', ${t0})`
 
   for (const [id, site] of [
-    [wsAlpha, 'alpha'],
-    [wsAlphaTest, 'alpha'],
-    [wsBeta, 'beta'],
-    [wsBetaAdmin, 'beta'],
-    [wsGamma, 'gamma'],
-    [wsUnassigned, null],
+    [wsAlpha, 'east'],
+    [wsAlphaTest, 'east'],
+    [wsBeta, 'west'],
+    [wsBetaAdmin, 'west'],
+    [wsGamma, 'east'],
+    [wsUnassigned, 'west'],
   ] as const) {
     await sql`insert into organization (id, name, slug, is_personal, site, created_at)
       values (${id}, 'WS', ${`ms-${id.slice(-10)}`}, true, ${site}, ${t0})`
@@ -155,7 +155,7 @@ beforeAll(async () => {
     (${newId()}, ${wsAlphaTest}, null, 'grant', 'daily', 999, ${t0}),
     (${newId()}, ${wsBetaAdmin}, ${userBetaAdmin}, 'consume', 'ai_message', -888, ${t0})`
 
-  // 对话、消息与超额（含 gamma 正常成员在 beta 空间的跨站激活/留存、以及未归属空间的文字回复）
+  // 对话、消息与超额（含 gamma 正常成员在 beta 空间的跨站激活/留存、以及西方站另一空间的文字回复）
   await sql`insert into ai_conversation (id, workspace_id, user_id, model_key, created_at) values
     (${convAlpha}, ${wsAlpha}, ${userAlpha}, 'model-a', ${t0}),
     (${convBeta}, ${wsBeta}, ${userBeta}, 'model-b', ${t0}),
@@ -212,8 +212,8 @@ describe('多站每日汇总 runMetricsDailyRound', () => {
     expect(cohortRows).toHaveLength(0)
   })
 
-  it('3 站 + 未归属行逐日按币种与部署全量完全对平，留存分站准确', async () => {
-    await runMetricsDailyRound(db, runDay, new Date(), { sites: ['alpha', 'beta', 'gamma'] })
+  it('双站与空站逐日按币种与部署全量完全对平，留存分站准确', async () => {
+    await runMetricsDailyRound(db, runDay, new Date(), { sites: ['east', 'west', 'gamma'] })
 
     for (const checkDay of [day0, day1, runDay]) {
       const [deploy] = await db.$client<MetricsRow[]>`
@@ -221,8 +221,9 @@ describe('多站每日汇总 runMetricsDailyRound', () => {
       const siteRows = await db.$client<MetricsRow[]>`
         select * from metrics_daily_site where day = ${checkDay} order by site`
       expect(deploy).toBeDefined()
-      expect(siteRows.map((r) => r.site).sort()).toEqual(
-        [UNASSIGNED_SITE, 'alpha', 'beta', 'gamma'].sort(),
+      // 空站只写本轮快照，首次注册前的历史日不补零。
+      expect(siteRows.map((r) => r.site)).toEqual(
+        checkDay === runDay ? ['east', 'gamma', 'west'] : ['east', 'west'],
       )
 
       const sumInt = (pick: (r: MetricsRow) => number) =>
@@ -251,19 +252,19 @@ describe('多站每日汇总 runMetricsDailyRound', () => {
       expect(sumMoney(siteRows, 'mrr_by_currency')).toEqual(deploy?.mrr_by_currency)
     }
 
-    // 核对具体分站归属：alpha 含跨天退款与超额、beta 含 EUR 收入与媒体成功、__unassigned__ 含 15 每日积分
+    // 核对具体分站归属：alpha 含跨天退款与超额、beta 含 EUR 收入与媒体成功与 15 每日积分
     const [alphaD0] = await db.$client<MetricsRow[]>`
-      select * from metrics_daily_site where day = ${day0} and site = 'alpha'`
+      select * from metrics_daily_site where day = ${day0} and site = 'east'`
     const [alphaD1] = await db.$client<MetricsRow[]>`
-      select * from metrics_daily_site where day = ${day1} and site = 'alpha'`
+      select * from metrics_daily_site where day = ${day1} and site = 'east'`
     const [betaD0] = await db.$client<MetricsRow[]>`
-      select * from metrics_daily_site where day = ${day0} and site = 'beta'`
+      select * from metrics_daily_site where day = ${day0} and site = 'west'`
     const [unassignedD0] = await db.$client<MetricsRow[]>`
       select * from metrics_daily_site where day = ${day0} and site = ${UNASSIGNED_SITE}`
     expect(alphaD0).toMatchObject({
-      registrations: 1,
-      total_users: 1,
-      total_workspaces: 1,
+      registrations: 2,
+      total_users: 2,
+      total_workspaces: 2,
       credits_consumed: '25',
       daily_grant_count: 1,
       daily_grant_credits: '40',
@@ -271,139 +272,121 @@ describe('多站每日汇总 runMetricsDailyRound', () => {
       text_completed: 1,
       text_failed: 1,
       revenue_one_time: { USD: 1500 },
-      cohort_activated: 1,
+      cohort_activated: 2,
       cohort_paid: 1,
       metrics_version: METRICS_VERSION,
     })
     expect(alphaD1?.refunds_one_time).toEqual({ USD: 500 })
     expect(betaD0).toMatchObject({
-      registrations: 1,
-      total_users: 1,
-      total_workspaces: 1,
-      credits_granted: '100',
-      text_completed: 2,
-      media_succeeded: 1,
-      revenue_one_time: { EUR: 3000 },
-      cohort_activated: 1,
-      cohort_paid: 1,
-    })
-    const [gammaD0] = await db.$client<MetricsRow[]>`
-      select * from metrics_daily_site where day = ${day0} and site = 'gamma'`
-    // gamma 成员在 beta 空间成功回复：文字回复归空间站 beta（text_completed=2），用户激活与留存归注册站 gamma
-    expect(gammaD0).toMatchObject({
-      registrations: 1,
-      text_completed: 0,
-      cohort_activated: 1,
-    })
-    expect(unassignedD0).toMatchObject({
-      registrations: 1,
+      registrations: 2,
+      total_users: 2,
+      total_workspaces: 2,
+      credits_granted: '115',
+      text_completed: 3,
       daily_grant_count: 1,
       daily_grant_credits: '15',
-      text_completed: 1,
+      media_succeeded: 1,
+      revenue_one_time: { EUR: 3000 },
+      cohort_activated: 2,
+      cohort_paid: 1,
     })
-
-    // 留存：2009-05-04 同期群第 1 周 beta 与跨站在 beta 活跃的 gamma 均计入留存
+    const [gammaSnapshot] = await db.$client<MetricsRow[]>`
+      select * from metrics_daily_site where day = ${runDay} and site = 'gamma'`
+    expect(gammaSnapshot).toMatchObject({
+      registrations: 0,
+      text_completed: 0,
+      cohort_activated: 0,
+    })
+    expect(unassignedD0).toBeUndefined()
+    // east 成员在 west 空间成功回复：文字回复归空间站，激活与留存归注册站。
     const cohorts = await db.$client<{ site: string; cohort_size: number; retained: number }[]>`
       select site, cohort_size, retained from metrics_cohort_weekly_site
       where cohort_week = ${day0} and week_offset = 1`
     expect([...cohorts].sort((a, b) => a.site.localeCompare(b.site))).toEqual(
       [
-        { site: UNASSIGNED_SITE, cohort_size: 1, retained: 0 },
-        { site: 'alpha', cohort_size: 1, retained: 0 },
-        { site: 'beta', cohort_size: 1, retained: 1 },
-        { site: 'gamma', cohort_size: 1, retained: 1 },
+        { site: 'east', cohort_size: 2, retained: 1 },
+        { site: 'gamma', cohort_size: 0, retained: 0 },
+        { site: 'west', cohort_size: 2, retained: 1 },
       ].sort((a, b) => a.site.localeCompare(b.site)),
     )
   })
 
   it('仅标记 alpha 账号为测试账号时只改变 alpha 摘要与重算，beta 摘要与数字完全不变', async () => {
     const [alphaBefore] = await db.$client<MetricsRow[]>`
-      select * from metrics_daily_site where day = ${day0} and site = 'alpha'`
+      select * from metrics_daily_site where day = ${day0} and site = 'east'`
     const [betaBefore] = await db.$client<MetricsRow[]>`
-      select * from metrics_daily_site where day = ${day0} and site = 'beta'`
+      select * from metrics_daily_site where day = ${day0} and site = 'west'`
 
     await db.$client`update "user" set test_account = true where id = ${userAlpha}`
     try {
-      await runMetricsDailyRound(db, runDay, new Date(), { sites: ['alpha', 'beta', 'gamma'] })
+      await runMetricsDailyRound(db, runDay, new Date(), { sites: ['east', 'west', 'gamma'] })
       const [alphaAfter] = await db.$client<MetricsRow[]>`
-        select * from metrics_daily_site where day = ${day0} and site = 'alpha'`
+        select * from metrics_daily_site where day = ${day0} and site = 'east'`
       const [betaAfter] = await db.$client<MetricsRow[]>`
-        select * from metrics_daily_site where day = ${day0} and site = 'beta'`
+        select * from metrics_daily_site where day = ${day0} and site = 'west'`
       expect(alphaAfter?.population_digest).not.toBe(alphaBefore?.population_digest)
-      expect(alphaAfter?.registrations).toBe(0)
+      expect(alphaAfter?.registrations).toBe(1)
       expect(betaAfter?.population_digest).toBe(betaBefore?.population_digest)
-      expect(betaAfter?.registrations).toBe(1)
+      expect(betaAfter?.registrations).toBe(2)
     } finally {
       await db.$client`update "user" set test_account = false where id = ${userAlpha}`
-      await runMetricsDailyRound(db, runDay, new Date(), { sites: ['alpha', 'beta', 'gamma'] })
+      await runMetricsDailyRound(db, runDay, new Date(), { sites: ['east', 'west', 'gamma'] })
     }
   })
 
-  it('未归属源行补标归站后重跑将 __unassigned__ 内容列与计数清零并补进新站，且无未归属数据时不新建行', async () => {
-    const [alphaBefore] = await db.$client<MetricsRow[]>`
-      select * from metrics_daily_site where day = ${day0} and site = 'alpha'`
-    const [betaBefore] = await db.$client<MetricsRow[]>`
-      select * from metrics_daily_site where day = ${day0} and site = 'beta'`
-    await db.$client`update "user" set site = 'gamma' where id = ${userUnassigned}`
-    await db.$client`update organization set site = 'gamma' where id = ${wsUnassigned}`
-    try {
-      await runMetricsDailyRound(db, runDay, new Date(), { sites: ['alpha', 'beta', 'gamma'] })
-      const [unassignedAfter] = await db.$client<MetricsRow[]>`
-        select * from metrics_daily_site where day = ${day0} and site = ${UNASSIGNED_SITE}`
-      const [gammaAfter] = await db.$client<MetricsRow[]>`
-        select * from metrics_daily_site where day = ${day0} and site = 'gamma'`
-      const [alphaAfter] = await db.$client<MetricsRow[]>`
-        select * from metrics_daily_site where day = ${day0} and site = 'alpha'`
-      const [betaAfter] = await db.$client<MetricsRow[]>`
-        select * from metrics_daily_site where day = ${day0} and site = 'beta'`
-      expect(unassignedAfter?.registrations).toBe(0)
-      expect(unassignedAfter?.daily_grant_count).toBe(0)
-      // 内容列（text_completed）因站点归属摘要失效被正确清零并补进 gamma
-      expect(unassignedAfter?.text_completed).toBe(0)
-      expect(gammaAfter?.registrations).toBe(2)
-      expect(gammaAfter?.daily_grant_credits).toBe('15')
-      expect(gammaAfter?.text_completed).toBe(1)
-      // 无关站点 alpha/beta 摘要不变
-      expect(alphaAfter?.population_digest).toBe(alphaBefore?.population_digest)
-      expect(betaAfter?.population_digest).toBe(betaBefore?.population_digest)
-
-      // 在无任何未归属源数据的远古窗口运行，不生成任何 __unassigned__ 行（仅写已配置站点）
-      await runMetricsDailyRound(db, emptyDay, new Date(), { sites: ['alpha', 'beta', 'gamma'] })
-      const remaining = await db.$client`
-        select * from metrics_daily_site where site = ${UNASSIGNED_SITE} and day >= '1970-01-01' and day <= '1970-07-01'`
-      expect(remaining).toHaveLength(0)
-      const emptySiteRows = await db.$client<{ site: string }[]>`
-        select site from metrics_daily_site where day = ${emptyDay}`
-      expect(emptySiteRows.map((r) => r.site).sort()).toEqual(['alpha', 'beta', 'gamma'])
-    } finally {
-      await db.$client`update "user" set site = null where id = ${userUnassigned}`
-      await db.$client`update organization set site = null where id = ${wsUnassigned}`
-      await runMetricsDailyRound(db, runDay, new Date(), { sites: ['alpha', 'beta', 'gamma'] })
-    }
+  it('停用 west 后归入未归属，恢复站点后清零历史未归属数，空窗口不新建行', async () => {
+    const read = async (site: string) =>
+      (
+        await db.$client<
+          MetricsRow[]
+        >`select * from metrics_daily_site where day = ${day0} and site = ${site}`
+      )[0]
+    const before = await read('east')
+    await runMetricsDailyRound(db, runDay, new Date(), { sites: ['east', 'gamma'] })
+    expect(await read(UNASSIGNED_SITE)).toMatchObject({
+      registrations: 2,
+      daily_grant_credits: '15',
+      text_completed: 3,
+    })
+    await runMetricsDailyRound(db, runDay, new Date(), { sites: ['east', 'west', 'gamma'] })
+    expect(await read(UNASSIGNED_SITE)).toMatchObject({
+      registrations: 0,
+      daily_grant_count: 0,
+      text_completed: 0,
+    })
+    expect(await read('west')).toMatchObject({
+      registrations: 2,
+      daily_grant_credits: '15',
+      text_completed: 3,
+    })
+    expect((await read('east'))?.population_digest).toBe(before?.population_digest)
+    await runMetricsDailyRound(db, emptyDay, new Date(), { sites: ['east', 'west', 'gamma'] })
+    const rows = await db.$client<
+      { site: string }[]
+    >`select site from metrics_daily_site where day = ${emptyDay}`
+    expect(rows.map((r) => r.site).sort()).toEqual(['east', 'gamma', 'west'])
   })
 
   it('未归属测试账号空间里由已归站普通成员消耗 23 积分，也能被检出并建出 __unassigned__ 行对平部署全量', async () => {
     const migrator = createDb(env.HYPERDRIVE_MIGRATOR).$client
-    // 先把原未归属用户/空间归到 gamma 并删掉历史 __unassigned__ 行，构造「只有测试账号拥有的未归属空间内普通成员消耗 23 积分」场景
-    await db.$client`update "user" set site = 'gamma' where id = ${userUnassigned}`
-    await db.$client`update organization set site = 'gamma' where id = ${wsUnassigned}`
+    // 在已有两站数据之前构造仅有测试账号拥有空间的情形，停用 west。
+    const isolated = '1991-06-10'
+    const stamp = '1991-06-10T10:00:00Z'
     await db.$client`insert into organization (id, name, slug, is_personal, site, created_at)
-      values (${wsUnassignedTestOwned}, 'UnassignedTestOwned', ${`ms-ut-${wsUnassignedTestOwned.slice(-8)}`}, false, null, ${t0})`
+      values (${wsUnassignedTestOwned}, 'UnassignedTestOwned', ${`ms-ut-${wsUnassignedTestOwned.slice(-8)}`}, false, 'west', ${stamp})`
     await db.$client`insert into member (id, organization_id, user_id, role, created_at) values
-      (${newId()}, ${wsUnassignedTestOwned}, ${userAlphaTest}, 'owner', ${t0}),
-      (${newId()}, ${wsUnassignedTestOwned}, ${userAlpha}, 'member', ${t0})`
+      (${newId()}, ${wsUnassignedTestOwned}, ${userAlphaTest}, 'owner', ${stamp}),
+      (${newId()}, ${wsUnassignedTestOwned}, ${userAlpha}, 'member', ${stamp})`
     await db.$client`insert into credit_ledger (id, workspace_id, user_id, type, ref_type, delta, created_at)
-      values (${ledgerUnassignedTestOwned}, ${wsUnassignedTestOwned}, ${userAlpha}, 'consume', 'ai_message', -23, ${t0})`
-    await migrator`delete from metrics_daily_site where site = ${UNASSIGNED_SITE} and day >= '2009-01-01' and day <= '2009-06-01'`
-    await migrator`delete from metrics_cohort_weekly_site where site = ${UNASSIGNED_SITE} and cohort_week >= '2009-01-01' and cohort_week <= '2009-06-01'`
+      values (${ledgerUnassignedTestOwned}, ${wsUnassignedTestOwned}, ${userAlpha}, 'consume', 'ai_message', -23, ${stamp})`
     try {
-      await runMetricsDailyRound(db, runDay, new Date(), { sites: ['alpha', 'beta', 'gamma'] })
+      await runMetricsDailyRound(db, isolated, new Date(), { sites: ['east', 'gamma'] })
       const [deploy] = await db.$client<MetricsRow[]>`
-        select * from metrics_daily where day = ${day0}`
+        select * from metrics_daily where day = ${isolated}`
       const [unassignedRow] = await db.$client<MetricsRow[]>`
-        select * from metrics_daily_site where day = ${day0} and site = ${UNASSIGNED_SITE}`
+        select * from metrics_daily_site where day = ${isolated} and site = ${UNASSIGNED_SITE}`
       const allSiteRows = await db.$client<MetricsRow[]>`
-        select * from metrics_daily_site where day = ${day0}`
+        select * from metrics_daily_site where day = ${isolated}`
       expect(unassignedRow).toBeDefined()
       expect(unassignedRow?.credits_consumed).toBe('23')
       expect(allSiteRows.reduce((acc, r) => acc + BigInt(r.credits_consumed), 0n)).toBe(
@@ -413,15 +396,17 @@ describe('多站每日汇总 runMetricsDailyRound', () => {
       await db.$client`delete from credit_ledger where id = ${ledgerUnassignedTestOwned}`
       await db.$client`delete from member where organization_id = ${wsUnassignedTestOwned}`
       await db.$client`delete from organization where id = ${wsUnassignedTestOwned}`
-      await db.$client`update "user" set site = null where id = ${userUnassigned}`
-      await db.$client`update organization set site = null where id = ${wsUnassigned}`
+      await migrator`delete from metrics_daily_site where day between '1991-01-01' and '1991-07-01'`
+      await migrator`delete from metrics_daily where day between '1991-01-01' and '1991-07-01'`
+      await migrator`delete from metrics_cohort_weekly_site where cohort_week between '1991-01-01' and '1991-07-01'`
+      await migrator`delete from metrics_cohort_weekly where cohort_week between '1991-01-01' and '1991-07-01'`
     }
   })
 
   it('分站周留存并发刷新受表锁保护，同站同日两事务同时执行无 40001', async () => {
     const alphaTarget = {
-      siteKey: 'alpha',
-      filter: { kind: 'site' as const, siteId: 'alpha' },
+      siteKey: 'east',
+      filter: { kind: 'site' as const, siteId: 'east' },
     }
     await expect(
       Promise.all([
@@ -431,14 +416,14 @@ describe('多站每日汇总 runMetricsDailyRound', () => {
     ).resolves.toBeDefined()
     await expect(
       Promise.all([
-        runMetricsDailyRound(db, runDay, new Date(), { sites: ['alpha', 'beta', 'gamma'] }),
-        runMetricsDailyRound(db, runDay, new Date(), { sites: ['alpha', 'beta', 'gamma'] }),
+        runMetricsDailyRound(db, runDay, new Date(), { sites: ['east', 'west', 'gamma'] }),
+        runMetricsDailyRound(db, runDay, new Date(), { sites: ['east', 'west', 'gamma'] }),
       ]),
     ).resolves.toBeDefined()
   })
 
   it('摘要预聚合：populationDigestsBySite 与逐站 populationDigests 在含窗口前与窗口内跨站夹具上逐日完全一致', async () => {
-    const knownSites = ['alpha', 'beta', 'gamma']
+    const knownSites = ['east', 'west', 'gamma']
     // 共享测试库存在并行测试文件增删 site IS NULL 的历史用户/空间（1997–2007 <= 2009-05-18），
     // 在同一 repeatable read read only 事务快照内完成批量与逐站对拍，消除两次独立查询跨快照漂移。
     await db.$client.begin('isolation level repeatable read read only', async (txSql) => {
@@ -475,7 +460,7 @@ describe('多站每日汇总 runMetricsDailyRound', () => {
         mrr_by_currency, credits_consumed, overage_absorbed, overage_by_model,
         text_completed, text_failed, text_aborted, metrics_version, data_through)
       values
-        (${orphanDay}, 'alpha', 5, 5, 1, 0, '{}'::jsonb, 0, 0, '{}'::jsonb, 0, 0, 0, ${METRICS_VERSION}, '2009-05-26T00:00:00Z'),
+        (${orphanDay}, 'east', 5, 5, 1, 0, '{}'::jsonb, 0, 0, '{}'::jsonb, 0, 0, 0, ${METRICS_VERSION}, '2009-05-26T00:00:00Z'),
         (${retiredDay}, 'retired-site', 9, 9, 1, 0, '{}'::jsonb, 0, 0, '{}'::jsonb, 0, 0, 0, ${METRICS_VERSION}, '2009-05-27T00:00:00Z')`
     try {
       const diffs = await db.$client<
@@ -485,7 +470,7 @@ describe('多站每日汇总 runMetricsDailyRound', () => {
           select
             ${orphanDay}::date as since_day,
             ${retiredDay}::date as until_day,
-            array['alpha', 'beta', 'gamma', ${UNASSIGNED_SITE}]::text[] as active_sites
+            array['east', 'west', 'gamma', ${UNASSIGNED_SITE}]::text[] as active_sites
         ),
         scoped_site as (
           select s.* from metrics_daily_site s cross join params p

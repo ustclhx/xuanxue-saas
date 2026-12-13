@@ -324,7 +324,15 @@ test('积分不足时选择订阅，首期积分到账后回到原结果页自�
   await expect(plan).toContainText('Plus · 100 credits a month')
   await expect(plan).toContainText('$4.99/month')
   expect(generated).toEqual([])
-  await plan.click()
+  // 付款会整页跳转。先确认回跳和自动生成请求，再从响应到达时开始验证流式内容。
+  const [response] = await Promise.all([
+    page.waitForResponse(
+      (res) => new URL(res.url()).pathname === '/api/readings' && res.request().method() === 'POST',
+    ),
+    page.waitForURL(/\/life-path-number\?unlock=[\w.-]+&checkout=success/),
+    plan.click(),
+  ])
+  expect(response.status()).toBe(200)
 
   const stream = page.getByTestId('reading-stream')
   await expect(stream.getByText('is a master number.')).toBeVisible()

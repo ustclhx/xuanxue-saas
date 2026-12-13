@@ -20,6 +20,7 @@ import { trackEvent } from '../../../features/analytics/track.ts'
 import { SpacePage } from '../../../features/app-shell/space-frame.tsx'
 import { pageAccountId } from '../../../features/auth/page-account.ts'
 import { sessionEndMessage } from '../../../features/auth/session-end.ts'
+import { useMountedRef } from '../../../features/auth/use-mounted.ts'
 import {
   entitlementPlanName,
   formatCredits,
@@ -140,8 +141,6 @@ function BillingPage() {
   const planId = useId()
   const confirmId = useId()
   const [priceId, setPriceId] = useState('')
-  const pageLocale = usePageLocale()
-  const mounted = useMountedRef()
   const [confirmed, setConfirmed] = useState(false)
   const intent = useRef<{ key: string; uuid: string } | null>(null)
   const autoBuy = useRef(false)

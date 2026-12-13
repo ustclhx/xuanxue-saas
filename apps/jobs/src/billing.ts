@@ -549,7 +549,10 @@ export async function runBillingSchedule(
   const enabledProviders: readonly string[] = templateConfig.billing.providers
   const enabled = (trigger: string) =>
     BILLING_JOBS.filter(
-      (job) => job.cron === trigger && job.requires.every((feature) => features[feature]) && (!job.provider || enabledProviders.includes(job.provider)),
+      (job) =>
+        job.cron === trigger &&
+        job.requires.every((feature) => features[feature]) &&
+        (!job.provider || enabledProviders.includes(job.provider)),
     )
   if (cron === BILLING_DAILY_CRON) return runDailyJobs(env, features, enabled(cron), scheduledAt)
   // 检查每日任务有没有跑完，与本触发器的任务互不影响：先查，失败留到最后一起报

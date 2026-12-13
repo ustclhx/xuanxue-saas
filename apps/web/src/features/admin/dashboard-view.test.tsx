@@ -186,14 +186,16 @@ describe('概况页面', () => {
       m.admin_dashboard_unassigned_history(),
     )
     const waiting = render('beta', batch)
-    expect(waiting).toContain(m.admin_dashboard_site_pending({ site: 'beta' }))
+    expect(waiting).toContain(
+      renderToStaticMarkup(m.admin_dashboard_site_pending({ site: 'beta' })),
+    )
     expect(waiting).not.toContain('data-slot="kpi-card"')
     expect(waiting).not.toContain(m.admin_dashboard_unassigned_history())
   })
   it('加载只播报一次，批量失败后保留独立待处理与重试按钮', () => {
     expect(render('alpha', undefined).match(/role="status"/g)).toHaveLength(1)
     const html = render('alpha', null)
-    expect(html).toContain(m.admin_dashboard_overview_error())
+    expect(html).toContain(renderToStaticMarkup(m.admin_dashboard_overview_error()))
     expect(html).toContain(m.admin_dashboard_retry())
     expect(html).toContain(m.admin_pending_refunds())
   })

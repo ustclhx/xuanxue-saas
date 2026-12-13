@@ -484,6 +484,40 @@ it('reports failed compensation and still flushes durable notifications on the r
   expect(mocks.flush).toHaveBeenCalledOnce()
 })
 
+it.each(['production', '', undefined])(
+  '重试组拒绝非法 PAYMENT_MODE %s，不执行补偿或发请求',
+  async (mode) => {
+    const billing = await vi.importActual<typeof import('@xuanxue/billing')>('@xuanxue/billing')
+    mocks.runtime.mockImplementationOnce(billing.createPaymentRuntime)
+    const remote = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('unexpected request'))
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      await expect(
+        runJobsSchedule(BILLING_RETRY_CRON, new Date(), {
+          ...env,
+          config: {
+            SENTRY_ENVIRONMENT: 'staging',
+            ...(mode === undefined ? {} : { PAYMENT_MODE: mode }),
+            STRIPE_SECRET_KEY: 'sk_test_fixture',
+            STRIPE_WEBHOOK_SECRET: 'fixture',
+            PAYPAL_CLIENT_ID: 'fixture',
+            PAYPAL_CLIENT_SECRET: 'fixture',
+            PAYPAL_WEBHOOK_ID: 'fixture',
+          },
+        }),
+      ).rejects.toThrow('Ten-minute maintenance cron failed')
+      expect(
+        errors.mock.calls.filter(([line]) => String(line).includes('billing.runtime_invalid')),
+      ).toHaveLength(1)
+      expect(mocks.compensation).not.toHaveBeenCalled()
+      expect(remote).not.toHaveBeenCalled()
+    } finally {
+      errors.mockRestore()
+      remote.mockRestore()
+    }
+  },
+)
+
 it('missing payment credentials keep both providers unavailable without remote requests', async () => {
   const billing = await vi.importActual<typeof import('@xuanxue/billing')>('@xuanxue/billing')
   const remote = vi.fn()

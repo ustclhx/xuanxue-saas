@@ -6,8 +6,8 @@ import {
   type PlanSyncInput,
   type RefundInput,
 } from '../provider.ts'
-import { creditPackId, encodePayPalMetadata } from './metadata.ts'
 import { markRequestNotExecuted } from '../request-outcome.ts'
+import { creditPackId, encodePayPalMetadata } from './metadata.ts'
 import { fromPayPalDecimal, paypalCurrency, toPayPalDecimal } from './money.ts'
 import { PayPalHttpError, type PayPalTransport } from './transport.ts'
 

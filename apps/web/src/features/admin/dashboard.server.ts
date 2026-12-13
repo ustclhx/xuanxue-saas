@@ -750,7 +750,9 @@ const corePending: readonly AdminPendingDecl[] = [
           // biome-ignore lint/plugin: 平台管理员的概况汇总跨空间待审退款数（按空间所属站点筛选）。
           .from(refundRequest)
           .innerJoin(organization, eq(organization.id, refundRequest.workspaceId))
-          .where(and(eq(refundRequest.status, 'pending'), eq(organization.site, site)))
+          .where(
+            and(eq(refundRequest.status, 'pending'), eq(sql<string>`${organization.site}`, site)),
+          )
         return row?.n ?? 0
       }
       const [row] = await db
@@ -770,7 +772,10 @@ const corePending: readonly AdminPendingDecl[] = [
           and(
             eq(refundRequest.status, 'pending'),
             knownSites.length > 0
-              ? or(isNull(organization.site), notInArray(organization.site, [...knownSites]))
+              ? or(
+                  isNull(organization.site),
+                  notInArray(sql<string>`${organization.site}`, [...knownSites]),
+                )
               : isNull(organization.site),
           ),
         )

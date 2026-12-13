@@ -29,7 +29,9 @@ vi.mock('../features/i18n/session.server.ts', () => ({
   readRequestSession: mocks.readRequestSession,
 }))
 
-import { LOGIN_PATH, withRealSession, withSession } from './middleware.ts'
+import { withRealSession, withSession } from './middleware.ts'
+
+const LOGIN_PATH = '/login'
 
 type MiddlewareFn = (ctx: {
   context?: { db: unknown }

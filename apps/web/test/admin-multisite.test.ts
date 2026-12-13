@@ -71,21 +71,8 @@ vi.mock('../src/plugins.gen.ts', () => ({
   ] satisfies WebPluginRegistration[],
 }))
 
-const multiConfig = defineTemplateConfig({
-  app: defaultConfig.app,
-  sites: {
-    alpha: {
-      hosts: ['alpha.example.com'],
-      name: 'Alpha',
-      names: { en: 'Alpha', zh: '站点甲' },
-    },
-    beta: {
-      hosts: ['beta.example.com'],
-      name: 'Beta',
-      names: { en: 'Beta', zh: '站点乙' },
-    },
-  },
-})
+const multiConfig = defaultConfig
+const singleConfig = defineTemplateConfig({ app: defaultConfig.app })
 
 const fixture = newId()
 const adminId = newId()
@@ -113,6 +100,7 @@ describe.skipIf(!defaultConfig.plugins['admin-mcp'])('多站后台服务与 MCP 
   let writeClientMulti: Awaited<ReturnType<typeof connectAdminMcpTestClient>>
 
   const baseRuntime = {
+    templateConfig: singleConfig,
     db,
     config: { APP_URL: mcpUrl.origin },
     cache: adminCache,
@@ -129,27 +117,27 @@ describe.skipIf(!defaultConfig.plugins['admin-mcp'])('多站后台服务与 MCP 
           email: `${adminId}@${fixture}.test`,
           name: `${fixture}-admin`,
           role: 'admin',
-          site: 'alpha',
+          site: 'east',
           createdAt: at,
         },
         {
           id: userAlpha,
           email: `a-${userAlpha}@${fixture}.invalid`,
           name: `${fixture}-alpha`,
-          site: 'alpha',
+          site: 'east',
           createdAt: at,
         },
         {
           id: userBeta,
           email: `b-${userBeta}@${fixture}.invalid`,
           name: `${fixture}-beta`,
-          site: 'beta',
+          site: 'west',
           createdAt: at,
         },
       ])
       await tx.insert(organization).values([
-        { id: wsAlpha, name: `${fixture}-ws-a`, slug: `ms-a-${wsAlpha.slice(-8)}`, site: 'alpha' },
-        { id: wsBeta, name: `${fixture}-ws-b`, slug: `ms-b-${wsBeta.slice(-8)}`, site: 'beta' },
+        { id: wsAlpha, name: `${fixture}-ws-a`, slug: `ms-a-${wsAlpha.slice(-8)}`, site: 'east' },
+        { id: wsBeta, name: `${fixture}-ws-b`, slug: `ms-b-${wsBeta.slice(-8)}`, site: 'west' },
       ])
       await tx.insert(member).values([
         { id: newId(), organizationId: wsAlpha, userId: userAlpha, role: 'owner' },
@@ -262,8 +250,8 @@ describe.skipIf(!defaultConfig.plugins['admin-mcp'])('多站后台服务与 MCP 
     const sql = db.$client
     const [dAll, dAlpha, dBeta] = await Promise.all([
       populationDigests(sql, day, day),
-      populationDigests(sql, day, day, { kind: 'site', siteId: 'alpha' }),
-      populationDigests(sql, day, day, { kind: 'site', siteId: 'beta' }),
+      populationDigests(sql, day, day, { kind: 'site', siteId: 'east' }),
+      populationDigests(sql, day, day, { kind: 'site', siteId: 'west' }),
     ])
     await db.insert(metricsDaily).values({
       day,
@@ -292,7 +280,7 @@ describe.skipIf(!defaultConfig.plugins['admin-mcp'])('多站后台服务与 MCP 
     await db.insert(metricsDailySite).values([
       {
         day,
-        site: 'alpha',
+        site: 'east',
         registrations: 1,
         totalUsers: 1,
         totalWorkspaces: 1,
@@ -317,7 +305,7 @@ describe.skipIf(!defaultConfig.plugins['admin-mcp'])('多站后台服务与 MCP 
       },
       {
         day,
-        site: 'beta',
+        site: 'west',
         registrations: 2,
         totalUsers: 2,
         totalWorkspaces: 1,
@@ -406,13 +394,13 @@ describe.skipIf(!defaultConfig.plugins['admin-mcp'])('多站后台服务与 MCP 
     expect(sitesRes.structuredContent).toEqual({ multiSite: false, sites: [] })
 
     for (const [name, args] of [
-      ['metrics.dashboard', { range: 7, site: 'alpha' }],
-      ['metrics.summary', { from: day, to: day, site: 'alpha' }],
-      ['ops.pending', { site: 'alpha' }],
-      ['orders.list', { site: 'alpha' }],
-      ['users.search', { site: 'alpha' }],
-      ['workspaces.list', { site: 'alpha' }],
-      ['audit.list', { site: 'alpha' }],
+      ['metrics.dashboard', { range: 7, site: 'east' }],
+      ['metrics.summary', { from: day, to: day, site: 'east' }],
+      ['ops.pending', { site: 'east' }],
+      ['orders.list', { site: 'east' }],
+      ['users.search', { site: 'east' }],
+      ['workspaces.list', { site: 'east' }],
+      ['audit.list', { site: 'east' }],
     ] as const) {
       const res = await readClientSingle.callTool({ name, arguments: args })
       expect(res.isError, name).toBe(true)
@@ -424,19 +412,19 @@ describe.skipIf(!defaultConfig.plugins['admin-mcp'])('多站后台服务与 MCP 
 
   it('多站部署：readAdminDashboardBySite 与单站一致、共享 dataThrough、待处理拆分去重、未归属历史（含存量/留存）检出', async () => {
     const bySite = await readAdminDashboardBySite(db, { range: 7 }, now, multiConfig)
-    const alphaSingle = await readAdminDashboard(db, { range: 7, site: 'alpha' }, now, multiConfig)
-    const betaSingle = await readAdminDashboard(db, { range: 7, site: 'beta' }, now, multiConfig)
+    const alphaSingle = await readAdminDashboard(db, { range: 7, site: 'east' }, now, multiConfig)
+    const betaSingle = await readAdminDashboard(db, { range: 7, site: 'west' }, now, multiConfig)
 
     expect(bySite.siteScopeVersion).toBe(1)
     expect(bySite.multiSite).toBe(true)
     expect(bySite.unassignedHistory).toBe(false)
     expect(bySite.laggingSites).toEqual([])
     expect(bySite.partialCoverage).toBe(false)
-    expect(bySite.sites.map((s) => s.id)).toEqual(['alpha', 'beta'])
+    expect(bySite.sites.map((s) => s.id)).toEqual(['east', 'west'])
     expect(bySite.sites[0]?.dashboard).toEqual(alphaSingle)
     expect(bySite.sites[1]?.dashboard).toEqual(betaSingle)
-    expect(alphaSingle.site).toBe('alpha')
-    expect(betaSingle.site).toBe('beta')
+    expect(alphaSingle.site).toBe('east')
+    expect(betaSingle.site).toBe('west')
     expect(bySite.dataThrough).toBe(bySite.deploymentDashboard?.dataThrough)
     expect(bySite.sites[0]?.dataThrough).toBe(bySite.deploymentDashboard?.dataThrough)
     expect(bySite.sites[1]?.dataThrough).toBe(bySite.deploymentDashboard?.dataThrough)
@@ -469,7 +457,7 @@ describe.skipIf(!defaultConfig.plugins['admin-mcp'])('多站后台服务与 MCP 
       dataThrough: dayThrough,
     })
     try {
-      const withStock = await readAdminDashboard(db, { range: 7, site: 'alpha' }, now, multiConfig)
+      const withStock = await readAdminDashboard(db, { range: 7, site: 'east' }, now, multiConfig)
       expect(withStock.unassignedHistory).toBe(true)
       const bySiteWithStock = await readAdminDashboardBySite(db, { range: 7 }, now, multiConfig)
       expect(bySiteWithStock.unassignedHistory).toBe(true)
@@ -517,17 +505,17 @@ describe.skipIf(!defaultConfig.plugins['admin-mcp'])('多站后台服务与 MCP 
     }
     await db.insert(metricsDaily).values(basePrev)
     await db.insert(metricsDailySite).values([
-      { ...basePrev, site: 'alpha' },
-      { ...basePrev, site: 'beta' },
+      { ...basePrev, site: 'east' },
+      { ...basePrev, site: 'west' },
     ])
     const [savedBetaLatest] = await db
       .select()
       .from(metricsDailySite)
-      .where(eq(metricsDailySite.site, 'beta'))
-    await db.$client`delete from metrics_daily_site where day = ${day} and site = 'beta'`
+      .where(eq(metricsDailySite.site, 'west'))
+    await db.$client`delete from metrics_daily_site where day = ${day} and site = 'west'`
     try {
       const lagged = await readAdminDashboardBySite(db, { range: 7 }, now, multiConfig)
-      expect(lagged.laggingSites).toEqual(['beta'])
+      expect(lagged.laggingSites).toEqual(['west'])
       expect(lagged.partialCoverage).toBe(true)
       // 部署、alpha 与 beta 全部统一对齐到共同截止日 2006-08-13
       expect(lagged.dataThrough).toBe(prevThrough.toISOString())
@@ -547,7 +535,7 @@ describe.skipIf(!defaultConfig.plugins['admin-mcp'])('多站后台服务与 MCP 
           .insert(metricsDailySite)
           .values({
             day,
-            site: 'beta',
+            site: 'west',
             registrations: 1,
             totalUsers: 1,
             totalWorkspaces: 1,
@@ -569,22 +557,21 @@ describe.skipIf(!defaultConfig.plugins['admin-mcp'])('多站后台服务与 MCP 
     }
 
     // 场景 B（新站空表）：配置第三站 gamma 尚无任何汇总行
-    const threeSiteConfig = defineTemplateConfig({
-      app: defaultConfig.app,
+    const threeSiteConfig = {
       sites: {
-        alpha: { hosts: ['alpha.example.test'], name: 'Alpha' },
-        beta: { hosts: ['beta.example.test'], name: 'Beta' },
+        east: { hosts: ['alpha.example.test'], name: 'Alpha' },
+        west: { hosts: ['beta.example.test'], name: 'Beta' },
         gamma: { hosts: ['gamma.example.test'], name: 'Gamma' },
       },
-    })
+    }
     const withEmptySite = await readAdminDashboardBySite(db, { range: 7 }, now, threeSiteConfig)
     expect(withEmptySite.laggingSites).toEqual(['gamma'])
     expect(withEmptySite.partialCoverage).toBe(true)
     expect(withEmptySite.dataThrough).toBe(dayThrough.toISOString())
     expect(withEmptySite.deploymentDashboard?.to).toBe(day)
     expect(withEmptySite.deploymentDashboard?.dataThrough).toBe(dayThrough.toISOString())
-    expect(withEmptySite.sites.find((s) => s.id === 'alpha')?.dashboard?.to).toBe(day)
-    expect(withEmptySite.sites.find((s) => s.id === 'beta')?.dashboard?.to).toBe(day)
+    expect(withEmptySite.sites.find((s) => s.id === 'east')?.dashboard?.to).toBe(day)
+    expect(withEmptySite.sites.find((s) => s.id === 'west')?.dashboard?.to).toBe(day)
     const gammaEntry = withEmptySite.sites.find((s) => s.id === 'gamma')
     expect(gammaEntry?.id).toBe('gamma')
     expect(gammaEntry?.dataThrough).toBeNull()
@@ -596,11 +583,11 @@ describe.skipIf(!defaultConfig.plugins['admin-mcp'])('多站后台服务与 MCP 
     const [savedBetaForDisjoint] = await db
       .select()
       .from(metricsDailySite)
-      .where(eq(metricsDailySite.site, 'beta'))
-    await db.$client`delete from metrics_daily_site where day = ${day} and site = 'beta'`
+      .where(eq(metricsDailySite.site, 'west'))
+    await db.$client`delete from metrics_daily_site where day = ${day} and site = 'west'`
     await db.insert(metricsDailySite).values({
       ...basePrev,
-      site: 'beta',
+      site: 'west',
       registrations: 2,
       creditsConsumed: 20,
       mrrByCurrency: { USD: 500 },
@@ -608,16 +595,16 @@ describe.skipIf(!defaultConfig.plugins['admin-mcp'])('多站后台服务与 MCP 
     try {
       const disjoint = await readAdminDashboardBySite(db, { range: 7 }, now, multiConfig)
       expect(disjoint.partialCoverage).toBe(true)
-      expect(disjoint.laggingSites).toEqual(['alpha', 'beta'])
+      expect(disjoint.laggingSites).toEqual(['east', 'west'])
       expect(disjoint.dataThrough).toBeNull()
       expect(disjoint.deploymentDashboard).toBeNull()
-      expect(disjoint.sites.map((s) => s.id)).toEqual(['alpha', 'beta'])
+      expect(disjoint.sites.map((s) => s.id)).toEqual(['east', 'west'])
       for (const s of disjoint.sites) {
         expect(s.dataThrough, s.id).toBeNull()
         expect(s.dashboard, s.id).toBeNull()
       }
     } finally {
-      await db.$client`delete from metrics_daily_site where day = ${prevDay} and site = 'beta'`
+      await db.$client`delete from metrics_daily_site where day = ${prevDay} and site = 'west'`
       if (savedBetaForDisjoint && savedBetaForDisjoint.day === day) {
         await db.insert(metricsDailySite).values(savedBetaForDisjoint).onConflictDoNothing()
       }
@@ -627,15 +614,15 @@ describe.skipIf(!defaultConfig.plugins['admin-mcp'])('多站后台服务与 MCP 
     // Beta 仍停在 08-13 漏斗水位；部署与 Alpha 不得沿用更晚漏斗，其漏斗激活/付费与付费转化给 null。
     const [dAllPrev, dAlphaPrev, dBetaPrev] = await Promise.all([
       populationDigests(db.$client, prevDay, prevDay),
-      populationDigests(db.$client, prevDay, prevDay, { kind: 'site', siteId: 'alpha' }),
-      populationDigests(db.$client, prevDay, prevDay, { kind: 'site', siteId: 'beta' }),
+      populationDigests(db.$client, prevDay, prevDay, { kind: 'site', siteId: 'east' }),
+      populationDigests(db.$client, prevDay, prevDay, { kind: 'site', siteId: 'west' }),
     ])
     const laterFunnel = new Date('2006-08-15T00:00:00Z')
     const earlierFunnel = new Date('2006-08-14T00:00:00Z')
     const [savedBetaForFunnel] = await db
       .select()
       .from(metricsDailySite)
-      .where(eq(metricsDailySite.site, 'beta'))
+      .where(eq(metricsDailySite.site, 'west'))
     await db.insert(metricsDaily).values({
       ...basePrev,
       registrations: 2,
@@ -647,7 +634,7 @@ describe.skipIf(!defaultConfig.plugins['admin-mcp'])('多站后台服务与 MCP 
     await db.insert(metricsDailySite).values([
       {
         ...basePrev,
-        site: 'alpha',
+        site: 'east',
         registrations: 1,
         cohortActivated: 1,
         cohortPaid: 1,
@@ -656,7 +643,7 @@ describe.skipIf(!defaultConfig.plugins['admin-mcp'])('多站后台服务与 MCP 
       },
       {
         ...basePrev,
-        site: 'beta',
+        site: 'west',
         registrations: 1,
         cohortActivated: 1,
         cohortPaid: 0,
@@ -666,18 +653,18 @@ describe.skipIf(!defaultConfig.plugins['admin-mcp'])('多站后台服务与 MCP 
     ])
     await db.$client`update metrics_daily m set funnel_digest = m.population_digest || ':' || ${db.$client.unsafe(funnelCheckText('m'))} where m.day = ${prevDay}`
     await db.$client`update metrics_daily_site m set funnel_digest = m.population_digest || ':' || ${db.$client.unsafe(funnelCheckText('m'))} where m.day = ${prevDay}`
-    await db.$client`delete from metrics_daily_site where day = ${day} and site = 'beta'`
+    await db.$client`delete from metrics_daily_site where day = ${day} and site = 'west'`
     try {
       const funnelMismatch = await readAdminDashboardBySite(db, { range: 7 }, now, multiConfig)
       expect(funnelMismatch.deploymentDashboard?.to).toBe(prevDay)
       expect(funnelMismatch.deploymentDashboard?.funnel.activated).toBeNull()
       expect(funnelMismatch.deploymentDashboard?.funnel.paid).toBeNull()
       expect(funnelMismatch.deploymentDashboard?.kpis.paidConversion.value).toBeNull()
-      const alphaDash = funnelMismatch.sites.find((s) => s.id === 'alpha')?.dashboard
+      const alphaDash = funnelMismatch.sites.find((s) => s.id === 'east')?.dashboard
       expect(alphaDash?.funnel.activated).toBeNull()
       expect(alphaDash?.funnel.paid).toBeNull()
       expect(alphaDash?.kpis.paidConversion.value).toBeNull()
-      const betaDash = funnelMismatch.sites.find((s) => s.id === 'beta')?.dashboard
+      const betaDash = funnelMismatch.sites.find((s) => s.id === 'west')?.dashboard
       expect(betaDash?.funnel.activated).toBe(1)
       expect(betaDash?.funnel.paid).toBe(0)
       expect(betaDash?.kpis.paidConversion.value).toBe(0)
@@ -692,7 +679,7 @@ describe.skipIf(!defaultConfig.plugins['admin-mcp'])('多站后台服务与 MCP 
 
   it('待处理：单站批量不遗漏 refunds、多站未归属退款落入 unassignedPending、缺省无 scope 旧插件不重复计数', async () => {
     // 1) 单站模式：deploymentPending 必须包含 refunds 与 confirmations
-    const singleBatch = await readAdminDashboardBySite(db, { range: 7 }, now, defaultConfig)
+    const singleBatch = await readAdminDashboardBySite(db, { range: 7 }, now, singleConfig)
     expect(singleBatch.multiSite).toBe(false)
     expect(singleBatch.deploymentPending.map((i) => i.id)).toEqual(
       expect.arrayContaining(['refunds', 'confirmations']),
@@ -700,16 +687,18 @@ describe.skipIf(!defaultConfig.plugins['admin-mcp'])('多站后台服务与 MCP 
     expect(singleBatch.deploymentPending.find((i) => i.id === 'refunds')?.count).toBe(1)
     expect(singleBatch.unassignedPending).toEqual([])
 
-    // 2) 多站模式：将待审退款空间 site 清空，unassignedPending 捕获该笔退款，不丢失
-    await db.update(organization).set({ site: null }).where(eq(organization.id, wsAlpha))
-    try {
-      const batchUnassigned = await readAdminDashboardBySite(db, { range: 7 }, now, multiConfig)
+    // 项目账号站点不能为空，改用配置中缺少 east 来验证未归属退款。
+    {
+      const batchUnassigned = await readAdminDashboardBySite(db, { range: 7 }, now, {
+        sites: {
+          west: multiConfig.sites.west,
+          gamma: { hosts: ['gamma.example.test'], name: 'Gamma' },
+        },
+      })
       expect(batchUnassigned.sites[0]?.pending.find((i) => i.id === 'refunds')?.count).toBe(0)
       expect(batchUnassigned.sites[1]?.pending.find((i) => i.id === 'refunds')?.count).toBe(0)
       expect(batchUnassigned.unassignedPending.find((i) => i.id === 'refunds')?.count).toBe(1)
       expect(allSitePending(batchUnassigned)).toEqual(await readAdminPending(db))
-    } finally {
-      await db.update(organization).set({ site: 'alpha' }).where(eq(organization.id, wsAlpha))
     }
 
     // 3) 缺省无 scope 的旧插件默认落入 deploymentPending，不按站点重复计数
@@ -776,7 +765,7 @@ describe.skipIf(!defaultConfig.plugins['admin-mcp'])('多站后台服务与 MCP 
       db,
       { range: 7 },
       now,
-      defaultConfig,
+      singleConfig,
       rawSqlPlugins,
     )
     expect(singleBatchRaw.deploymentPending.find((i) => i.id === 'legacy-raw-seven')?.count).toBe(7)
@@ -809,41 +798,33 @@ describe.skipIf(!defaultConfig.plugins['admin-mcp'])('多站后台服务与 MCP 
   })
 
   it('多站后台列表服务按 site 过滤并在多站模式下附带 site 字段', async () => {
-    const usersA = await listAdminUsers(db, { q: fixture, site: 'alpha' }, multiConfig)
-    expect(usersA.rows.every((row) => row.site === 'alpha')).toBe(true)
+    const usersA = await listAdminUsers(db, { q: fixture }, 'east')
+    expect(usersA.rows.every((row) => row.site === 'east')).toBe(true)
     expect(usersA.rows.map((row) => row.id)).toContain(userAlpha)
     expect(usersA.rows.map((row) => row.id)).not.toContain(userBeta)
 
-    const wsB = await listAdminWorkspaces(db, { q: fixture, site: 'beta' }, multiConfig)
+    const wsB = await listAdminWorkspaces(db, { q: fixture }, 'west')
     expect(wsB.rows).toHaveLength(1)
-    expect(wsB.rows[0]).toMatchObject({ id: wsBeta, site: 'beta' })
+    expect(wsB.rows[0]).toMatchObject({ id: wsBeta, site: 'west' })
 
-    const ordersA = await listAdminPurchases(
-      db,
-      { offset: 0, q: fixture, site: 'alpha' },
-      multiConfig,
-    )
+    const ordersA = await listAdminPurchases(db, { offset: 0, q: fixture }, 'east')
     expect(ordersA.rows).toHaveLength(1)
-    expect(ordersA.rows[0]).toMatchObject({ id: purchaseAlpha, site: 'alpha' })
+    expect(ordersA.rows[0]).toMatchObject({ id: purchaseAlpha, site: 'east' })
 
-    const auditsB = await listAuditLogs(
-      db,
-      { offset: 0, action: `${fixture}.act`, site: 'beta' },
-      multiConfig,
-    )
+    const auditsB = await listAuditLogs(db, { offset: 0, action: `${fixture}.act` }, 'west')
     expect(auditsB.rows).toHaveLength(1)
-    expect(auditsB.rows[0]).toMatchObject({ site: 'beta' })
+    expect(auditsB.rows[0]).toMatchObject({ site: 'west' })
 
     // readAdminPending / readAdminPendingScoped 按站点拆分
     const pendingAlpha = await readAdminPending(db, undefined, {
-      site: 'alpha',
+      site: 'east',
       config: multiConfig,
     })
     expect(pendingAlpha.find((i) => i.id === 'confirmations')).toBeUndefined()
     expect(pendingAlpha.find((i) => i.id === 'refunds')?.count).toBe(1)
 
-    const scopedBeta = await readAdminPendingScoped(db, { site: 'beta', config: multiConfig })
-    expect(scopedBeta.site).toBe('beta')
+    const scopedBeta = await readAdminPendingScoped(db, { site: 'west', config: multiConfig })
+    expect(scopedBeta.site).toBe('west')
     expect(scopedBeta.items.find((i) => i.id === 'refunds')?.count).toBe(0)
     expect(scopedBeta.deploymentItems.map((i) => i.id)).toEqual(['confirmations'])
   })
@@ -854,18 +835,16 @@ describe.skipIf(!defaultConfig.plugins['admin-mcp'])('多站后台服务与 MCP 
       multiSite: true,
       sites: [
         {
-          id: 'alpha',
-          name: 'Alpha',
-          names: { en: 'Alpha', zh: '站点甲' },
-          host: 'alpha.example.com',
-          hosts: ['alpha.example.com'],
+          id: 'east',
+          name: 'Ganjiday',
+          host: 'ganjiday.com',
+          hosts: ['ganjiday.com'],
         },
         {
-          id: 'beta',
-          name: 'Beta',
-          names: { en: 'Beta', zh: '站点乙' },
-          host: 'beta.example.com',
-          hosts: ['beta.example.com'],
+          id: 'west',
+          name: 'Arcanumber',
+          host: 'arcanumber.com',
+          hosts: ['arcanumber.com'],
         },
       ],
     })
@@ -883,26 +862,26 @@ describe.skipIf(!defaultConfig.plugins['admin-mcp'])('多站后台服务与 MCP 
 
     // 所有扩展工具传 site 时必须回显 site
     for (const [name, args] of [
-      ['metrics.dashboard', { range: 7, site: 'alpha' }],
-      ['metrics.summary', { from: day, to: day, site: 'alpha' }],
-      ['ops.pending', { site: 'alpha' }],
-      ['orders.list', { q: fixture, site: 'alpha' }],
-      ['users.search', { q: fixture, site: 'alpha' }],
-      ['workspaces.list', { q: fixture, site: 'alpha' }],
-      ['audit.list', { action: `${fixture}.act`, site: 'alpha' }],
+      ['metrics.dashboard', { range: 7, site: 'east' }],
+      ['metrics.summary', { from: day, to: day, site: 'east' }],
+      ['ops.pending', { site: 'east' }],
+      ['orders.list', { q: fixture, site: 'east' }],
+      ['users.search', { q: fixture, site: 'east' }],
+      ['workspaces.list', { q: fixture, site: 'east' }],
+      ['audit.list', { action: `${fixture}.act`, site: 'east' }],
     ] as const) {
       const res = await readClientMulti.callTool({ name, arguments: args })
       expect(res.isError, name).toBeFalsy()
-      expect(res.structuredContent, name).toMatchObject({ site: 'alpha' })
+      expect(res.structuredContent, name).toMatchObject({ site: 'east' })
     }
 
     // ops.pending 传 site 时拆出 deploymentItems；不传保持 { items }
     const pendingScoped = await readClientMulti.callTool({
       name: 'ops.pending',
-      arguments: { site: 'alpha' },
+      arguments: { site: 'east' },
     })
     expect(pendingScoped.structuredContent).toMatchObject({
-      site: 'alpha',
+      site: 'east',
       deploymentItems: [expect.objectContaining({ id: 'confirmations' })],
     })
     expect(
@@ -935,7 +914,7 @@ describe.skipIf(!defaultConfig.plugins['admin-mcp'])('多站后台服务与 MCP 
         kind: 'grant',
         amount: 10,
         reason: 'cross site probe',
-        site: 'alpha',
+        site: 'east',
         dryRun: true,
       },
     })
@@ -952,12 +931,12 @@ describe.skipIf(!defaultConfig.plugins['admin-mcp'])('多站后台服务与 MCP 
         kind: 'grant',
         amount: 10,
         reason: 'same site preview',
-        site: 'alpha',
+        site: 'east',
         dryRun: true,
       },
     })
     expect(sameDry.isError).toBeFalsy()
-    expect(sameDry.structuredContent).toMatchObject({ dryRun: true, site: 'alpha' })
+    expect(sameDry.structuredContent).toMatchObject({ dryRun: true, site: 'east' })
 
     const requested = await writeClientMulti.callTool({
       name: 'credits.adjust',
@@ -966,20 +945,20 @@ describe.skipIf(!defaultConfig.plugins['admin-mcp'])('多站后台服务与 MCP 
         kind: 'grant',
         amount: 10,
         reason: 'same site confirm',
-        site: 'alpha',
+        site: 'east',
       },
     })
     expect(requested.isError).toBeFalsy()
     expect(requested.structuredContent).toMatchObject({
       status: 'needs_owner_confirm',
-      site: 'alpha',
+      site: 'east',
     })
     const confirmationId = (requested.structuredContent as { confirmationId: string })
       .confirmationId
 
     // 确认执行前空间 site 变为其他站时，execute 复检拦截并失败为 WORKSPACE_NOT_FOUND
     const verifiedSession = await stepUpSession(db, adminId)
-    await db.update(organization).set({ site: 'beta' }).where(eq(organization.id, wsAlpha))
+    await db.update(organization).set({ site: 'west' }).where(eq(organization.id, wsAlpha))
     try {
       const outcome = await confirmPendingAction(
         {
@@ -1002,7 +981,7 @@ describe.skipIf(!defaultConfig.plugins['admin-mcp'])('多站后台服务与 MCP 
         result: { code: 'WORKSPACE_NOT_FOUND' },
       })
     } finally {
-      await db.update(organization).set({ site: 'alpha' }).where(eq(organization.id, wsAlpha))
+      await db.update(organization).set({ site: 'east' }).where(eq(organization.id, wsAlpha))
     }
 
     // 并发竞态回归：确认事务等待 adjustmentId 咨询锁期间，另一连接把空间从 alpha 换站到 beta 并提交；
@@ -1014,7 +993,7 @@ describe.skipIf(!defaultConfig.plugins['admin-mcp'])('多站后台服务与 MCP 
         kind: 'grant',
         amount: 25,
         reason: 'concurrent site move race',
-        site: 'alpha',
+        site: 'east',
       },
     })
     expect(raceRequested.isError).toBeFalsy()
@@ -1038,7 +1017,7 @@ describe.skipIf(!defaultConfig.plugins['admin-mcp'])('多站后台服务与 MCP 
       await txSql`select pg_advisory_xact_lock(hashtextextended(${`admin-credit:${raceAdjustmentId}`}, 0))`
       lockAcquired()
       await lockReleased
-      await txSql`update organization set site = 'beta' where id = ${wsAlpha}`
+      await txSql`update organization set site = 'west' where id = ${wsAlpha}`
     })
     try {
       await acquired
@@ -1072,7 +1051,7 @@ describe.skipIf(!defaultConfig.plugins['admin-mcp'])('多站后台服务与 MCP 
     } finally {
       releaseLock()
       await holder.catch(() => {})
-      await db.update(organization).set({ site: 'alpha' }).where(eq(organization.id, wsAlpha))
+      await db.update(organization).set({ site: 'east' }).where(eq(organization.id, wsAlpha))
       // Node 下借用同一连接池，不能直接结束后续用例还要使用的底层连接。
       await lockDb.close()
     }
@@ -1120,7 +1099,8 @@ describe.skipIf(!defaultConfig.plugins['admin-mcp'])('多站后台服务与 MCP 
               expiresAt: null,
               reason: 'concurrent with normal grant',
             },
-            { expectedSite: 'alpha' },
+            null,
+            { expectedSite: 'east' },
           ),
       )
       // 给管理员调整事务充分时间进入锁等待，再放行正常发放事务
@@ -1144,7 +1124,7 @@ describe.skipIf(!defaultConfig.plugins['admin-mcp'])('多站后台服务与 MCP 
           kind: 'revoke',
           grantId: targetGrant.id,
           reason: 'concurrent revoke with normal grant',
-          site: 'alpha',
+          site: 'east',
         },
       })
       expect(revokeReq.isError).toBeFalsy()

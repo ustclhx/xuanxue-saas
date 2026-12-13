@@ -32,17 +32,8 @@ import {
 import { and, asc, eq, gte, inArray, isNotNull, isNull, lt, lte, min, or, sql } from 'drizzle-orm'
 import { type CronOptions, type CronResult, recordFailure } from './cron-failure.ts'
 import { type CronScope, workspaceScope } from './cron-scope.ts'
-import { billingErrorMessage } from './errors.ts'
-import {
-  applyBillingEvent,
-  type BillingProviders,
-  grantSubscriptionMonth,
-  lockWorkspaceBilling,
-  prepareBillingEvents,
-  subscriptionMonthAnchor,
-} from './events.ts'
+import { grantSubscriptionMonth, lockWorkspaceBilling, subscriptionMonthAnchor } from './events.ts'
 import { PayPalHttpError } from './paypal/transport.ts'
-import type { NormalizedEvent } from './provider.ts'
 import { type BillingServiceContext, capturePurchase } from './services.ts'
 
 export type { CronFailure, CronOptions, CronResult } from './cron-failure.ts'
@@ -523,7 +514,15 @@ export async function runPendingCaptures(
         .where(and(eq(purchase.id, row.id), eq(purchase.status, 'pending')))
       result.processed++
     } catch (error) {
-      await failed(ctx.db, result, options, 'pending_capture', row.workspaceId, row.id, error)
+      await recordFailure(
+        ctx.db,
+        result,
+        options,
+        'pending_capture',
+        row.workspaceId,
+        row.id,
+        error,
+      )
     }
   }
   // 取满一轮上限说明可能还有积压：结果记为提前结束，剩下的下一轮接着处理（docs/bulk-jobs.md 的日志约定）

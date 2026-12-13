@@ -168,12 +168,15 @@ async function subscribe(
   workspaces.push(workspaceId)
   await db.insert(user).values({
     id: userId,
+    site: 'west',
     name: 'Reconcile',
     email: `${userId}@example.test`,
     testAccount: input.testAccount ?? false,
     ...(input.role && { role: input.role }),
   })
-  await db.insert(organization).values({ id: workspaceId, name: 'Reconcile', slug: workspaceId })
+  await db
+    .insert(organization)
+    .values({ id: workspaceId, site: 'west', name: 'Reconcile', slug: workspaceId })
   await db.insert(member).values({ id: id(), userId, organizationId: workspaceId, role: 'owner' })
   const name = input.provider ?? 'paypal'
   await db.insert(subscription).values({

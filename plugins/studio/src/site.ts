@@ -1,4 +1,4 @@
-import { isMultiSite, resolveSiteByHost, type TemplateConfig } from '@xuanxue/config'
+import { isMultiSite, resolveSiteByHost, type SiteRegistry } from '@xuanxue/config'
 import { AppError } from '@xuanxue/shared'
 
 export const DEFAULT_STUDIO_SITE = 'default'
@@ -6,10 +6,7 @@ export const DEFAULT_STUDIO_SITE = 'default'
 export type StudioSiteOrigins = Readonly<Record<string, string>>
 
 /** 多站模式下解析主站键：优先匹配 `appUrl` 主机对应的顶层站点，否则回落到首个已配置站点（绝不返回保留键 `default`） */
-export function primaryStudioSiteKey(
-  appUrl: string,
-  templateSites?: Pick<TemplateConfig, 'sites'>,
-): string | null {
+export function primaryStudioSiteKey(appUrl: string, templateSites?: SiteRegistry): string | null {
   if (!templateSites || !isMultiSite(templateSites)) return null
   try {
     const matched = resolveSiteByHost(templateSites, new URL(appUrl).host)
@@ -27,7 +24,7 @@ export function primaryStudioSiteKey(
 export function studioSiteReadKeys(
   key: string,
   appUrl: string,
-  templateSites?: Pick<TemplateConfig, 'sites'>,
+  templateSites?: SiteRegistry,
 ): readonly string[] {
   if (
     key !== DEFAULT_STUDIO_SITE &&
@@ -44,7 +41,7 @@ export function resolveStudioSite(
   requestOrigin: string,
   appUrl: string,
   sites?: StudioSiteOrigins,
-  templateSites?: Pick<TemplateConfig, 'sites'>,
+  templateSites?: SiteRegistry,
 ): { key: string; origin: string } | null {
   const multi = Boolean(templateSites && isMultiSite(templateSites))
   const match = Object.entries(sites ?? {}).find(
@@ -77,7 +74,7 @@ export function resolveStudioPublishSite(
   requestOrigin: string,
   appUrl: string,
   sites?: StudioSiteOrigins,
-  templateSites?: Pick<TemplateConfig, 'sites'>,
+  templateSites?: SiteRegistry,
 ): string {
   const resolved = resolveStudioSite(requestOrigin, appUrl, sites, templateSites)
   if (resolved) return resolved.key
@@ -92,7 +89,7 @@ export function studioSiteOrigin(
   key: string,
   appUrl: string,
   sites?: StudioSiteOrigins,
-  templateSites?: Pick<TemplateConfig, 'sites'>,
+  templateSites?: SiteRegistry,
 ): string | undefined {
   const multi = Boolean(templateSites && isMultiSite(templateSites))
   if (multi && templateSites) {

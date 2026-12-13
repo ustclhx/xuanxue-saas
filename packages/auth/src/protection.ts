@@ -91,12 +91,6 @@ export interface AuthProtectionOptions {
   readonly turnstileSecret: string | null
   /** 可信运行时入口解析的本请求 IP；业务不读取转发头。 */
   readonly clientIp?: string | null | undefined
-  /**
-   * 带账号标记的请求（account-user-guard.ts 的 accountUserCheck）在人机验证之前核对会话：帐户页发验证邮件时没有
-   * 人机验证令牌，会话已失效时要报会话失效、封禁时报封禁，而不是人机验证失败。核对只会拒绝请求，
-   * 通过后人机验证照常按接口规则执行。
-   */
-  readonly checkAccountUser?: ReturnType<typeof accountUserCheck> | undefined
   /** 仅测试注入 siteverify 超时；业务调用方不传 */
   readonly turnstileTimeoutMs?: number | undefined
   /**

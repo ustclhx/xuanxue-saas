@@ -202,5 +202,4 @@ describe.each(['west', 'east'] as const)('%s：人机验证之前核对带账号
     )
     expect(sessionSelects).toHaveLength(1)
   })
-
 })

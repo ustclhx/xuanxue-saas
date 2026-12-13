@@ -9,6 +9,11 @@ export interface OperationsEvent {
     | 'webhook.failed'
     | 'webhook.rejected'
     | 'reconciliation.failed'
+    | 'billing.daily_incomplete'
+    | 'reconciliation.subscription_missing'
+    | 'reconciliation.provider_mismatch'
+    | 'reconciliation.test_subscriptions_missing'
+    | 'reconciliation.cancel_unconfirmed'
     | 'admin.step_up.rescue'
     | 'cache.failing'
   sourceId: string

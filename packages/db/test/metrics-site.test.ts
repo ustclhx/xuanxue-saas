@@ -53,25 +53,31 @@ const puLegacy = newId()
 beforeAll(async () => {
   const sql = db.$client
   await db.insert(user).values([
-    { id: uAlpha, name: 'A', email: `${uAlpha}@a.invalid`, site: 'alpha', createdAt: new Date(at) },
+    { id: uAlpha, name: 'A', email: `${uAlpha}@a.invalid`, site: 'east', createdAt: new Date(at) },
     {
       id: uAlphaTest,
       name: 'AT',
       email: `${uAlphaTest}@a.invalid`,
-      site: 'alpha',
+      site: 'east',
       testAccount: true,
       createdAt: new Date(at),
     },
-    { id: uBeta, name: 'B', email: `${uBeta}@b.invalid`, site: 'beta', createdAt: new Date(at) },
+    { id: uBeta, name: 'B', email: `${uBeta}@b.invalid`, site: 'west', createdAt: new Date(at) },
     {
       id: uBetaAdmin,
       name: 'BA',
       email: `${uBetaAdmin}@b.invalid`,
       role: 'admin',
-      site: 'beta',
+      site: 'west',
       createdAt: new Date(at),
     },
-    { id: uLegacy, name: 'L', email: `${uLegacy}@l.invalid`, site: null, createdAt: new Date(at) },
+    {
+      id: uLegacy,
+      name: 'L',
+      email: `${uLegacy}@l.invalid`,
+      site: 'west',
+      createdAt: new Date(at),
+    },
   ])
   await db.insert(organization).values([
     {
@@ -79,7 +85,7 @@ beforeAll(async () => {
       name: 'A',
       slug: `ms-db-${wsAlpha.slice(-8)}`,
       isPersonal: true,
-      site: 'alpha',
+      site: 'east',
       createdAt: new Date(at),
     },
     {
@@ -87,7 +93,7 @@ beforeAll(async () => {
       name: 'AT',
       slug: `ms-db-${wsAlphaTest.slice(-8)}`,
       isPersonal: true,
-      site: 'alpha',
+      site: 'east',
       createdAt: new Date(at),
     },
     {
@@ -95,7 +101,7 @@ beforeAll(async () => {
       name: 'B',
       slug: `ms-db-${wsBeta.slice(-8)}`,
       isPersonal: true,
-      site: 'beta',
+      site: 'west',
       createdAt: new Date(at),
     },
     {
@@ -103,7 +109,7 @@ beforeAll(async () => {
       name: 'BA',
       slug: `ms-db-${wsBetaAdmin.slice(-8)}`,
       isPersonal: true,
-      site: 'beta',
+      site: 'west',
       createdAt: new Date(at),
     },
     {
@@ -111,7 +117,7 @@ beforeAll(async () => {
       name: 'L',
       slug: `ms-db-${wsLegacy.slice(-8)}`,
       isPersonal: true,
-      site: null,
+      site: 'west',
       createdAt: new Date(at),
     },
   ])
@@ -231,7 +237,7 @@ describe('分站汇总表与分站统计过滤（packages/db）', () => {
     await db.insert(metricsDailySite).values([
       {
         day,
-        site: 'alpha',
+        site: 'east',
         registrations: 2,
         totalUsers: 2,
         totalWorkspaces: 2,
@@ -248,7 +254,7 @@ describe('分站汇总表与分站统计过滤（packages/db）', () => {
       },
       {
         day,
-        site: 'beta',
+        site: 'west',
         registrations: 3,
         totalUsers: 3,
         totalWorkspaces: 3,
@@ -268,7 +274,7 @@ describe('分站汇总表与分站统计过滤（packages/db）', () => {
       {
         cohortWeek: '2004-03-08',
         weekOffset: 1,
-        site: 'alpha',
+        site: 'east',
         cohortSize: 2,
         retained: 1,
         dataThrough: end,
@@ -276,7 +282,7 @@ describe('分站汇总表与分站统计过滤（packages/db）', () => {
       {
         cohortWeek: '2004-03-08',
         weekOffset: 1,
-        site: 'beta',
+        site: 'west',
         cohortSize: 3,
         retained: 2,
         dataThrough: end,
@@ -285,7 +291,7 @@ describe('分站汇总表与分站统计过滤（packages/db）', () => {
     const [alphaRow] = await db
       .select()
       .from(metricsDailySite)
-      .where(and(eq(metricsDailySite.day, day), eq(metricsDailySite.site, 'alpha')))
+      .where(and(eq(metricsDailySite.day, day), eq(metricsDailySite.site, 'east')))
     expect(alphaRow?.registrations).toBe(2)
     const cohorts = await db
       .select()
@@ -296,9 +302,9 @@ describe('分站汇总表与分站统计过滤（packages/db）', () => {
 
   it('populationDigests 与 countPayingUsers* 全局剔除跨站管理员、归属变更精准失效且批量接口一致', async () => {
     const sql = db.$client
-    const knownSites = ['alpha', 'beta', 'gamma'] as const
-    const alphaScope: SiteMetricScope = { kind: 'site', siteId: 'alpha' }
-    const betaScope: SiteMetricScope = { kind: 'site', siteId: 'beta' }
+    const knownSites = ['east', 'west', 'gamma'] as const
+    const alphaScope: SiteMetricScope = { kind: 'site', siteId: 'east' }
+    const betaScope: SiteMetricScope = { kind: 'site', siteId: 'west' }
     const gammaScope: SiteMetricScope = { kind: 'site', siteId: 'gamma' }
     const unassignedScope: SiteMetricScope = { kind: 'unassigned', knownSites }
 
@@ -313,13 +319,16 @@ describe('分站汇总表与分站统计过滤（packages/db）', () => {
       ])
     // beta 管理员在 alpha 下单必须被全局剔除，不计入 alpha
     expect(alphaPayers).toBe(1)
-    expect(betaPayers).toBe(1)
-    expect(unassignedPayers).toBe(1)
+    expect(betaPayers).toBe(2)
+    expect(unassignedPayers).toBe(0)
+    // 本项目只允许 east/west，使用停用 west 的配置覆盖未归属历史记录。
+    const retired = await countPayingUsersGrouped(sql, start, end, ['east', 'gamma'])
+    expect(retired.get('__unassigned__')).toBe(2)
     expect(alphaPayers + betaPayers + unassignedPayers).toBe(totalPayers)
-    expect(groupedPayers.get('alpha')).toBe(alphaPayers)
-    expect(groupedPayers.get('beta')).toBe(betaPayers)
-    expect(groupedPayers.get('__unassigned__')).toBe(unassignedPayers)
-    expect(groupedBuckets.get('alpha')?.get(day)).toBe(1)
+    expect(groupedPayers.get('east')).toBe(alphaPayers)
+    expect(groupedPayers.get('west')).toBe(betaPayers)
+    expect(groupedPayers.get('__unassigned__') ?? 0).toBe(unassignedPayers)
+    expect(groupedBuckets.get('east')?.get(day)).toBe(1)
 
     const alphaBucket = await countPayingUsersByBucket(sql, start, end, 'day', alphaScope)
     expect(alphaBucket.get(day)).toBe(1)
@@ -332,8 +341,8 @@ describe('分站汇总表与分站统计过滤（packages/db）', () => {
       populationDigests(sql, day, day, gammaScope),
       populationDigests(sql, day, day, unassignedScope),
     ])
-    expect(batch.get('alpha')?.get(day)).toBe(alphaBefore.get(day))
-    expect(batch.get('beta')?.get(day)).toBe(betaBefore.get(day))
+    expect(batch.get('east')?.get(day)).toBe(alphaBefore.get(day))
+    expect(batch.get('west')?.get(day)).toBe(betaBefore.get(day))
     expect(batch.get('gamma')?.get(day)).toBe(gammaBefore.get(day))
     expect(batch.get('__unassigned__')?.get(day)).toBe(unassignedBefore.get(day))
 
@@ -341,8 +350,8 @@ describe('分站汇总表与分站统计过滤（packages/db）', () => {
     await sql`update "user" set test_account = false where id = ${uAlphaTest}`
     try {
       const afterToggle = await populationDigestsBySite(sql, day, day, knownSites, true)
-      expect(afterToggle.get('alpha')?.get(day)).not.toBe(alphaBefore.get(day))
-      expect(afterToggle.get('beta')?.get(day)).toBe(betaBefore.get(day))
+      expect(afterToggle.get('east')?.get(day)).not.toBe(alphaBefore.get(day))
+      expect(afterToggle.get('west')?.get(day)).toBe(betaBefore.get(day))
       expect(afterToggle.get('gamma')?.get(day)).toBe(gammaBefore.get(day))
     } finally {
       await sql`update "user" set test_account = true where id = ${uAlphaTest}`
@@ -352,25 +361,26 @@ describe('分站汇总表与分站统计过滤（packages/db）', () => {
     await sql`update "user" set role = 'user' where id = ${uBetaAdmin}`
     try {
       const afterAdmin = await populationDigestsBySite(sql, day, day, knownSites, true)
-      expect(afterAdmin.get('alpha')?.get(day)).not.toBe(alphaBefore.get(day))
-      expect(afterAdmin.get('beta')?.get(day)).not.toBe(betaBefore.get(day))
+      expect(afterAdmin.get('east')?.get(day)).not.toBe(alphaBefore.get(day))
+      expect(afterAdmin.get('west')?.get(day)).not.toBe(betaBefore.get(day))
       expect(afterAdmin.get('gamma')?.get(day)).toBe(gammaBefore.get(day))
     } finally {
       await sql`update "user" set role = 'admin' where id = ${uBetaAdmin}`
     }
 
-    // 3) 归属补标：把未归属用户与空间补标到 gamma，仅 __unassigned__ 与 gamma 摘要变化，alpha 与 beta 不变
-    await sql`update "user" set site = 'gamma' where id = ${uLegacy}`
-    await sql`update organization set site = 'gamma' where id = ${wsLegacy}`
+    // 归属补标：已停用站点的用户与空间改到 east，只有原分组与 east 摘要变化。
+    const active = ['east', 'gamma']
+    const before = await populationDigestsBySite(sql, day, day, active, true)
+    await sql`update "user" set site = 'east' where id = ${uLegacy}`
+    await sql`update organization set site = 'east' where id = ${wsLegacy}`
     try {
-      const afterMove = await populationDigestsBySite(sql, day, day, knownSites, true)
-      expect(afterMove.get('__unassigned__')?.get(day)).not.toBe(unassignedBefore.get(day))
-      expect(afterMove.get('gamma')?.get(day)).not.toBe(gammaBefore.get(day))
-      expect(afterMove.get('alpha')?.get(day)).toBe(alphaBefore.get(day))
-      expect(afterMove.get('beta')?.get(day)).toBe(betaBefore.get(day))
+      const after = await populationDigestsBySite(sql, day, day, active, true)
+      for (const id of ['__unassigned__', 'east'])
+        expect(after.get(id)?.get(day)).not.toBe(before.get(id)?.get(day))
+      expect(after.get('gamma')?.get(day)).toBe(before.get('gamma')?.get(day))
     } finally {
-      await sql`update "user" set site = null where id = ${uLegacy}`
-      await sql`update organization set site = null where id = ${wsLegacy}`
+      await sql`update "user" set site = 'west' where id = ${uLegacy}`
+      await sql`update organization set site = 'west' where id = ${wsLegacy}`
     }
   })
 })
