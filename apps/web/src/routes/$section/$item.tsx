@@ -1,6 +1,7 @@
 import { createFileRoute, lazyRouteComponent, notFound, redirect } from '@tanstack/react-router'
 import { eastContentRouteOf } from '../../features/east-content/routes.ts'
 import { eastEnContentRouteOf } from '../../features/east-en/paths.ts'
+import { pageSearchDeps } from '../../features/routing/page-search.ts'
 import { reversedPairPath } from '../../features/routing/pair-path.ts'
 import { siteOfLocale } from '../../features/site/site.ts'
 import { toolHref } from '../../features/tools/tool-href.ts'
@@ -26,7 +27,8 @@ const WestContentPage = lazyRouteComponent(
 )
 
 export const Route = createFileRoute('/$section/$item')({
-  loaderDeps: ({ search }) => search,
+  // 只取登记的查询参数（page-search.ts）：统计与未知参数不进页面数据，水合首帧与预渲染 HTML 一致
+  loaderDeps: ({ search }) => pageSearchDeps(search),
   loader: async ({ params, deps = {}, location, parentMatchPromise }) => {
     const locale = getLocale()
     const path = `/${params.section}/${params.item}`
@@ -66,7 +68,7 @@ export const Route = createFileRoute('/$section/$item')({
         EastContentPage.preload?.(),
       ])
       return {
-        eastContent: await loadEastContent(route, 'date' in deps ? deps.date : undefined, deps),
+        eastContent: await loadEastContent(route, deps.date, deps),
       }
     }
     if (

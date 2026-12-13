@@ -133,7 +133,7 @@ const single = async (site: SiteId, locale: string, slug: string) => {
   runtime.locale = locale
   return loadSingle({
     params: { slug },
-    deps: { date: undefined },
+    deps: {},
     parentMatchPromise: Promise.resolve({ loaderData: { site: { id: site } } }),
   } as Parameters<typeof loadSingle>[0])
 }

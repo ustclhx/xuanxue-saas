@@ -1,8 +1,13 @@
-import { createRouter } from '@tanstack/react-router'
+import { type AnyRouter, createRouter } from '@tanstack/react-router'
 import { createIsomorphicFn } from '@tanstack/react-start'
 import { RootError } from './features/app-shell/root-fallbacks.project.tsx'
 import { isAppAreaPath } from './features/i18n/app-area.ts'
 import { localeRewrite } from './features/i18n/routing.ts'
+import {
+  dehydratePageSearch,
+  hydratePageSearch,
+  type PageSearchDehydrated,
+} from './features/routing/page-search.ts'
 import { viewerSignedIn } from './features/workspace/viewer-store.ts'
 import { cookieName, isLocale } from './paraglide/runtime.js'
 import { routeTree } from './routeTree.gen'
@@ -26,6 +31,8 @@ export function getRouter() {
     )
   }
   const nonce = getNonce()
+  // dehydrate / hydrate 在路由创建后才调用；经这个引用取实例，避免路由类型引用自身初始化表达式
+  const pageSearchRouter = {} as { current: AnyRouter }
   const router = createRouter({
     routeTree,
     ...(nonce ? { ssr: { nonce } } : {}),
@@ -35,7 +42,12 @@ export function getRouter() {
     // 子路由的未处理错误渲染在根布局的 Outlet 中；根路由自身的错误见 __root.tsx 的 errorComponent
     defaultErrorComponent: RootError,
     rewrite: localeRewrite,
+    // 公开页 loader 的查询参数：水合首帧按服务端渲染所用的值，渲染完成后再按地址栏（事项 277，page-search.ts）
+    dehydrate: (): PageSearchDehydrated => dehydratePageSearch(pageSearchRouter.current),
+    hydrate: (data: PageSearchDehydrated | undefined): void =>
+      hydratePageSearch(pageSearchRouter.current, data),
   })
+  pageSearchRouter.current = router
   // 从公开页客户端跳转进应用区：浏览器端的应用区按语言 Cookie 取语言，而 Cookie 是同站各标签页共用的
   // （另一个标签页可能刚写成别的语言，公开页本身也不写）。跳转开始时先写成本标签页当前页面的语言，
   // 应用区首帧就不会按别的语言渲染；最终语言仍由服务端按账号语言与入口规则决定并回写 Cookie。
