@@ -21,6 +21,8 @@ export default defineConfig({
     'hydration.spec.ts',
     // 旧 HTML 跨年、跨月（浏览器时钟改到下一年元旦与 3 月 1 日）后水合与控制台无报错
     'hydration-clock.spec.ts',
+    // 预渲染页带统计、广告、未知参数与分享参数打开时水合无报错（事项 277，page-search.ts）
+    'hydration-query.spec.ts',
   ],
   testIgnore: '**/staging/**',
   globalSetup: './e2e/smoke-setup.ts',

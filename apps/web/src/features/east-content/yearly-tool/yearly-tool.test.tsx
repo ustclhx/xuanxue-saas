@@ -172,7 +172,7 @@ describe('个人 2027 流年工具：地址与注册表', () => {
       runtime.locale = locale
       const data = await loader({
         params: { slug: YEARLY_TOOL_PATHS[locale].slice(1) },
-        deps: { date: undefined },
+        deps: {},
         parentMatchPromise: Promise.resolve({ loaderData: { site: { id: 'east' } } }),
       } as unknown as Parameters<typeof loader>[0])
       expect(data.eastContent?.route).toMatchObject({ collection: 'yearly-tool', locale })

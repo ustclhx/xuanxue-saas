@@ -1,5 +1,6 @@
 import { lazyRouteComponent, notFound } from '@tanstack/react-router'
 import { createElement, type ReactNode } from 'react'
+import type { PageSearch } from '../routing/page-search.ts'
 import type { pageHead } from '../seo/metadata.ts'
 import type { EastContentRoute } from './routes.ts'
 
@@ -13,11 +14,8 @@ export interface EastContentData extends EastContentPayload {
 }
 
 interface EastContentCollectionModule {
-  readonly load: (
-    route: EastContentRoute,
-    date: unknown,
-    search: Readonly<Record<string, unknown>>,
-  ) => Promise<EastContentPayload | null>
+  /** search 只含该页在 routing/page-search.ts 声明的参数（ContentSearch，由调用方经 contentSearch 取） */
+  readonly load: (route: EastContentRoute, search: PageSearch) => Promise<EastContentPayload | null>
   readonly Page: (props: { data: EastContentData }) => ReactNode
 }
 
@@ -31,15 +29,11 @@ const collections = new Map(
   ]),
 )
 
-export async function loadEastContent(
-  route: EastContentRoute,
-  date?: unknown,
-  search: Readonly<Record<string, unknown>> = {},
-) {
+export async function loadEastContent(route: EastContentRoute, search: PageSearch = {}) {
   const collection = collections.get(route.collection)
   if (!collection) throw notFound()
   const [{ load }] = await Promise.all([collection.importModule(), collection.Page.preload?.()])
-  const payload = await load(route, date, search)
+  const payload = await load(route, search)
   if (!payload) throw notFound()
   return { route, ...payload }
 }

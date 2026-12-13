@@ -1,3 +1,4 @@
+import type { ContentSearch } from '../../routing/page-search.ts'
 import type { WestContentData, WestContentPayload } from '../route-data.ts'
 import type { WestContentRoute } from '../routes.ts'
 import { getMoonPage, type MoonPayload } from './moon.functions.ts'
@@ -11,7 +12,7 @@ import { isMoonLocale, MOON_YEAR_PARAM, type MoonPageId, moonPageIds } from './p
  */
 export async function load(
   route: WestContentRoute,
-  search: Readonly<Record<string, unknown>>,
+  search: ContentSearch<'west', 'moon'>,
 ): Promise<WestContentPayload | null> {
   const { locale } = route
   if (!isMoonLocale(locale) || !moonPageIds(locale).includes(route.id as MoonPageId)) return null

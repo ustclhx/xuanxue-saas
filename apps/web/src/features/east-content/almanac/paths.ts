@@ -15,6 +15,9 @@ export const isAlmanacLocale = (locale: string): locale is AlmanacLocale =>
 export const ALMANAC_LOCALE = 'zh-Hans'
 export const ALMANAC_TOOL_PATH = '/黄历'
 
+/** 工具页的参考日期参数 `?date=`（按请求实时渲染，见 features/routing/page-search.ts） */
+export const ALMANAC_DATE_PARAM = 'date'
+
 export const ALMANAC_TOOL_PATHS: Readonly<Record<AlmanacLocale, `/${string}`>> = {
   'zh-Hans': ALMANAC_TOOL_PATH,
   'zh-Hant': '/農民曆',

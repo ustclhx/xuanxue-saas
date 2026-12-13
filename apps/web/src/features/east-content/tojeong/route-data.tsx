@@ -1,4 +1,5 @@
 import { MarketingShell } from '../../marketing/marketing-shell.tsx'
+import type { ContentSearch } from '../../routing/page-search.ts'
 import type { EastContentData, EastContentPayload } from '../route-data.ts'
 import type { EastContentRoute } from '../routes.ts'
 import { getTojeongPage, type TojeongPageData } from './page.functions.ts'
@@ -11,8 +12,7 @@ import { TojeongToolPage } from './tool-page.tsx'
  */
 export async function load(
   route: EastContentRoute,
-  _date: unknown,
-  search: Readonly<Record<string, unknown>> = {},
+  search: ContentSearch<'east', 'tojeong'>,
 ): Promise<EastContentPayload | null> {
   if (route.locale !== TOJEONG_LOCALE || route.id !== 'tool') return null
   return getTojeongPage({ data: { share: hasTojeongShareQuery(search) } })
