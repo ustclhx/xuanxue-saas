@@ -6,6 +6,7 @@ import {
   countingRateLimiter,
   mockTurnstile,
   PASSWORD,
+  recordingDb,
   setup,
   signUpBody,
   testUsers,
@@ -187,4 +188,19 @@ describe.each(['west', 'east'] as const)('%s：人机验证之前核对带账号
     const limited = await send(s, account, headers)
     expect([limited.status, await codeOf(limited)]).toEqual([429, 'RATE_LIMITED'])
   })
+
+  it('带有效账号标记发验证邮件只查一次会话表，不重复查库', async () => {
+    const { db, queries } = recordingDb()
+    const s = setup({ db, site, rateLimiter: undefined })
+    const a = await signUp(s, 'single-query')
+    queries.length = 0
+
+    const res = await send(s, a, { cookie: a.cookie, [ACCOUNT_USER_HEADER]: a.id })
+    expect(res.status).toBe(200)
+    const sessionSelects = queries.filter((q) =>
+      /select\b[\s\S]*from\s+"?session"?\b/i.test(q.query),
+    )
+    expect(sessionSelects).toHaveLength(1)
+  })
+
 })

@@ -1,3 +1,4 @@
+import { useMountedRef } from '../auth/use-mounted.ts'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { Button, cn, DropdownContent, DropdownMenu, DropdownTrigger, MenuItem } from '@xuanxue/ui'
 import { ChevronLeft, Ellipsis } from '@xuanxue/ui/icons'
@@ -35,6 +36,7 @@ export interface ChatPageProps {
 function ConversationActions({ session }: { session: ChatSession }) {
   const navigate = useNavigate()
   const pageLocale = usePageLocale()
+  const mounted = useMountedRef()
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
   const slug = session.slug
@@ -53,6 +55,7 @@ function ConversationActions({ session }: { session: ChatSession }) {
         params: { slug, conversationId: result.result.id },
       })
     } catch (err) {
+      if (!mounted.current) return
       setError(
         sessionEndMessage(err, pageLocale) ?? m.chat_ui_action_failed({}, { locale: pageLocale }),
       )
@@ -79,6 +82,7 @@ function ConversationActions({ session }: { session: ChatSession }) {
       if (!result.ok) return setError(m.chat_ui_action_failed({}, { locale: pageLocale }))
       await navigate({ to: '/app/$slug/chat', params: { slug } })
     } catch (err) {
+      if (!mounted.current) return
       setError(
         sessionEndMessage(err, pageLocale) ?? m.chat_ui_action_failed({}, { locale: pageLocale }),
       )
@@ -190,8 +194,8 @@ export function ChatPage({
   useEffect(() => {
     session.setModels(models)
   }, [session, models])
-  // 离开页面时停止本地读取
-  useEffect(() => {
+  // 离开页面时在提交阶段同步停止本地读取并销毁会话
+  useIsomorphicLayoutEffect(() => {
     session.attach()
     return () => session.dispose()
   }, [session])

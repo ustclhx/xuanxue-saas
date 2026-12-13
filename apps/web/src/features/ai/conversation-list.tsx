@@ -1,3 +1,4 @@
+import { useMountedRef } from '../auth/use-mounted.ts'
 import { Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { Button, Input, Label } from '@xuanxue/ui'
 import { useState } from 'react'
@@ -30,6 +31,7 @@ const listError = (code: string, locale: Locale) =>
 export function ConversationList({ slug, page }: { slug: string; page: ConversationListPage }) {
   const navigate = useNavigate()
   const pageLocale = usePageLocale()
+  const mounted = useMountedRef()
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
 
@@ -50,6 +52,7 @@ export function ConversationList({ slug, page }: { slug: string; page: Conversat
         params: { slug, conversationId: result.result.id },
       })
     } catch (err) {
+      if (!mounted.current) return
       setError(sessionEndMessage(err, pageLocale) ?? listError('UNKNOWN', pageLocale))
     } finally {
       setPending(false)
@@ -113,6 +116,7 @@ function ConversationRow({
 }) {
   const router = useRouter()
   const pageLocale = usePageLocale()
+  const mounted = useMountedRef()
   const [editing, setEditing] = useState(false)
   const [title, setTitle] = useState(item.title)
   const [pending, setPending] = useState(false)
@@ -128,6 +132,7 @@ function ConversationRow({
         await router.invalidate()
       } else onError(listError(result.error, pageLocale))
     } catch (err) {
+      if (!mounted.current) return
       onError(sessionEndMessage(err, pageLocale) ?? listError('UNKNOWN', pageLocale))
     } finally {
       setPending(false)

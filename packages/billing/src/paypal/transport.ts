@@ -1,4 +1,5 @@
 import type { KeyValueStore } from '@xuanxue/platform'
+import { abortable, markRequestNotExecuted } from '../request-outcome.ts'
 
 // OAuth 仅读取文本；写入使用平台 TTL 契约，适配器负责目标平台细节。
 export interface PayPalTokenCache extends Pick<KeyValueStore, 'put'> {
@@ -17,6 +18,8 @@ export interface PayPalTransportOptions {
 export interface PayPalRequestOptions {
   body?: unknown
   idempotencyKey?: string
+  /** 取令牌之前、读完缓存之后、发业务请求之前都会检查，业务请求本身也带上它 */
+  signal?: AbortSignal
 }
 
 export interface PayPalTransport {
@@ -34,10 +37,12 @@ export class PayPalHttpError extends Error {
   /** 仅 PayPal 的 issue 名称（如 INSTRUMENT_DECLINED），供调用方分类；不携带响应正文 */
   readonly issue: string | undefined
 
-  constructor(status: number, issue?: string) {
+  readonly code: string | null
+  constructor(status: number, issue?: string, code: string | null = null) {
     super(`PayPal HTTP request failed (${status})`)
     this.status = status
     this.issue = issue
+    this.code = code
     this.name = 'PayPalHttpError'
   }
 }
@@ -60,6 +65,12 @@ async function responseIssue(response: Response): Promise<string | undefined> {
   }
 }
 
+async function errorName(response: Response) {
+  const body: unknown = await response.json().catch(() => null)
+  const name = typeof body === 'object' && body !== null && 'name' in body ? body.name : null
+  return typeof name === 'string' && /^[A-Z][A-Z_]{0,63}$/.test(name) ? name : null
+}
+
 /** Operation-scoped deterministic ID fits PayPal request-ID limits. */
 export async function payPalRequestId(scope: string, key: string): Promise<string> {
   if (!key.trim()) throw new Error('A nonempty stable idempotency key is required')
@@ -78,11 +89,12 @@ export function createPayPalTransport(options: PayPalTransportOptions): PayPalTr
   const now = options.now ?? Date.now
   let pendingToken: Promise<string> | undefined
 
-  async function loadToken(): Promise<string> {
+  async function loadToken(signal?: AbortSignal): Promise<string> {
+    signal?.throwIfAborted()
     const { clientId, clientSecret } = options
     if (!clientId || !clientSecret) throw new Error('PayPal credentials are not configured')
     const cacheKey = `paypal:oauth:v1:${options.environment}:${encodeURIComponent(clientId)}`
-    const cached = await options.cache.get(cacheKey)
+    const cached = await abortable(options.cache.get(cacheKey), signal)
     if (cached) {
       let token: unknown
       try {
@@ -105,6 +117,7 @@ export function createPayPalTransport(options: PayPalTransportOptions): PayPalTr
         return token.accessToken
       }
     }
+    signal?.throwIfAborted()
     const startedAt = now()
     const response = await fetch(`${base}/v1/oauth2/token`, {
       method: 'POST',
@@ -113,6 +126,7 @@ export function createPayPalTransport(options: PayPalTransportOptions): PayPalTr
         'Content-Type': 'application/x-www-form-urlencoded',
       },
       body: 'grant_type=client_credentials',
+      ...(signal && { signal }),
     })
     if (!response.ok) throw new PayPalHttpError(response.status)
     let decoded: unknown
@@ -138,10 +152,13 @@ export function createPayPalTransport(options: PayPalTransportOptions): PayPalTr
     const remaining = Math.floor((expiresAt - now()) / 1000)
     // KV requires a minimum TTL of 60; short-lived tokens can still be used once.
     if (remaining >= 60)
-      await options.cache.put(
-        cacheKey,
-        JSON.stringify({ accessToken: token.access_token, expiresAt }),
-        { expirationTtl: remaining },
+      await abortable(
+        options.cache.put(
+          cacheKey,
+          JSON.stringify({ accessToken: token.access_token, expiresAt }),
+          { expirationTtl: remaining },
+        ),
+        signal,
       )
     return token.access_token
   }
@@ -172,13 +189,26 @@ export function createPayPalTransport(options: PayPalTransportOptions): PayPalTr
           `${method}:${path}`,
           request.idempotencyKey,
         )
-      headers.Authorization = `Bearer ${await accessToken()}`
+      const { signal } = request
+      try {
+        // 带信号的调用自己取令牌，不等别人正在取的那次：那次不受这个信号约束，也不该被它中止
+        headers.Authorization = `Bearer ${await (signal ? loadToken(signal) : accessToken())}`
+        signal?.throwIfAborted()
+      } catch (error) {
+        throw markRequestNotExecuted(error)
+      }
       const response = await fetch(`${base}${path}`, {
         method,
         headers,
+        ...(signal && { signal }),
         ...(request.body === undefined ? {} : { body: JSON.stringify(request.body) }),
       })
-      if (!response.ok) throw new PayPalHttpError(response.status, await responseIssue(response))
+      if (!response.ok)
+        throw new PayPalHttpError(
+          response.status,
+          response.status === 404 ? undefined : await responseIssue(response),
+          response.status === 404 ? await errorName(response) : null,
+        )
       if (response.status === 204) return undefined as T
       return (await response.json()) as T
     },

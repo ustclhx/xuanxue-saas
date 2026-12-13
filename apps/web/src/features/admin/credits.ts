@@ -1,8 +1,8 @@
 import type { SiteId } from '@xuanxue/config'
-import { getCreditBalance, grant, revokeGrant } from '@xuanxue/credits'
+import { getCreditBalance, grant, lockWorkspaceCredits, revokeGrant } from '@xuanxue/credits'
 import { auditLog, type Database, organization } from '@xuanxue/db'
 import { AppError } from '@xuanxue/shared'
-import { and, eq, sql } from 'drizzle-orm'
+import { and, eq, isNull, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import type { AdminActionScope, AdminTransaction } from './action.ts'
 import { assertAdminSite } from './site.ts'
@@ -40,7 +40,13 @@ export async function adminCreditBalance(
 export async function adjustAdminCredits(
   { tx, audit }: AdminActionScope,
   data: z.infer<typeof creditAdjustmentInput>,
-  currentSite: SiteId,
+  currentSite: SiteId | null,
+  options?: {
+    /** 传入时在持有积分空间锁与 `organization FOR SHARE` 后复检归属站点，消除复检与写入间的换站竞态 */
+    readonly expectedSite?: string | undefined
+    /** 在持有积分空间锁与空间行锁后、执行增减积分前运行的额外校验（如 revoke 的批次现值复检） */
+    readonly beforeApply?: ((tx: AdminTransaction) => Promise<void>) | undefined
+  },
 ) {
   await tx.execute(
     sql`select pg_advisory_xact_lock(hashtextextended(${`admin-credit:${data.adjustmentId}`}, 0))`,
@@ -62,13 +68,22 @@ export async function adjustAdminCredits(
     })
     return { replayed: true }
   }
+  // 统一锁顺序：adjustmentId 咨询锁 → 积分空间锁（lockWorkspaceCredits）→ organization FOR SHARE → 批次行锁。
+  // 先取与 grant/hold/capture/revokeGrant 相同的积分空间锁，避免与正常积分写入因外键 FOR KEY SHARE 发生 40P01 死锁；
+  // 随后对 organization 取 FOR SHARE，阻止并发换站或软删空间，直到积分与审计同事务提交。
+  await lockWorkspaceCredits(tx, data.workspaceId)
   const [workspace] = await tx
     .select({ id: organization.id, site: organization.site })
     .from(organization)
-    .where(eq(organization.id, data.workspaceId))
-  if (!workspace) throw new AppError('WORKSPACE_NOT_FOUND', 'Workspace not found', { status: 404 })
-  // 只调整当前站点的空间（split-site-accounts 决策 7）；重放分支已绑定原调整的空间与输入。
-  assertAdminSite(workspace.site, currentSite)
+    .where(and(eq(organization.id, data.workspaceId), isNull(organization.deletedAt)))
+    .for('share')
+  if (
+    !workspace ||
+    (options?.expectedSite !== undefined && workspace.site !== options.expectedSite)
+  )
+    throw new AppError('WORKSPACE_NOT_FOUND', 'Workspace not found', { status: 404 })
+  if (currentSite) assertAdminSite(workspace.site, currentSite)
+  await options?.beforeApply?.(tx)
   const result =
     data.kind === 'grant'
       ? await grant(tx, {

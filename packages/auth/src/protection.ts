@@ -3,7 +3,7 @@ import { AppError } from '@xuanxue/shared'
 import { log } from '@xuanxue/shared/log'
 import type { BetterAuthPlugin } from 'better-auth'
 import { APIError, createAuthMiddleware } from 'better-auth/api'
-import type { accountUserCheck } from './account-user-guard.ts'
+import type { AccountCheckContext } from './account-user-guard.ts'
 import type { TurnstileAction } from './turnstile-actions.ts'
 
 /**
@@ -99,6 +99,12 @@ export interface AuthProtectionOptions {
   readonly checkAccountUser?: ReturnType<typeof accountUserCheck> | undefined
   /** 仅测试注入 siteverify 超时；业务调用方不传 */
   readonly turnstileTimeoutMs?: number | undefined
+  /**
+   * 人机验证之前核对带 ACCOUNT_USER_HEADER 的请求（account-user-guard.ts）：
+   * 已打开的帐户页发验证邮件时浏览器没有 Turnstile 令牌，若会话已失效、封禁或换号，
+   * 必须报各自的错误码而不是 TURNSTILE_FAILED。只拒绝不放行，不带头的请求与 IP 限流顺序不变。
+   */
+  readonly checkAccountUser?: ((ctx: AccountCheckContext) => Promise<void>) | undefined
 }
 
 const encoder = new TextEncoder()
@@ -309,7 +315,9 @@ export function authProtection(options: AuthProtectionOptions) {
               tooManyRequests()
             }
 
-            await options.checkAccountUser?.(ctx)
+            if (ctx.path === '/send-verification-email') {
+              await options.checkAccountUser?.(ctx)
+            }
 
             const signedIn =
               TURNSTILE_OPTIONAL_WITH_SESSION.has(ctx.path ?? '') &&

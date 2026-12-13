@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { normalizeSiteHost } from './analytics.ts'
 import type { MediaPluginConfig } from './media.ts'
 import type { PluginConfigSection } from './plugins.ts'
 
@@ -20,7 +21,7 @@ export type DefaultLocale = 'en' | 'zh-Hant' | 'zh-Hans' | 'ko'
 export const SITE_IDS = ['east', 'west'] as const
 export type SiteId = (typeof SITE_IDS)[number]
 
-export interface SiteConfig<L extends string = string> {
+export interface SiteConfig<L extends string = string> extends SiteDeclaration {
   /** 小写主机名（不含端口）；第一个为规范域名，用于生成绝对地址与跨站跳转 */
   readonly hosts: readonly string[]
   readonly locales: readonly L[]
@@ -130,6 +131,29 @@ function localeSite(
 export function localeUrlSegment(locale: string): string {
   return locale.toLowerCase()
 }
+
+/**
+ * 同部署多站声明：单个部署按 Host 服务 2 个及以上业务站点时在 `template.config.ts` 顶层声明 `sites`；
+ * 单站部署留空 `{}`（默认），零行为变化。
+ */
+export interface SiteDeclaration {
+  /** 该站点的生产裸主机名列表（不含协议、端口或路径），`hosts[0]` 为规范主域名 */
+  readonly hosts: readonly string[]
+  /** 站点默认展示名 */
+  readonly name: string
+  /** 按语言覆盖的展示名（如 `{ en: 'Site A', zh: '站点甲' }`） */
+  readonly names?: Readonly<Record<string, string>>
+}
+
+/** 未归属历史数据（`site` 为空或不在已配置站点中）的保留站点键 */
+export const UNASSIGNED_SITE = '__unassigned__'
+
+/** 同部署最多声明的业务站点数上限（约束每日汇总与批量概况的分组规模与响应体积） */
+export const MAX_CONFIGURED_SITES = 20
+
+const SITE_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,31}$/
+const SITE_HOST_PATTERN = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/
+const RESERVED_SITE_IDS = new Set(['all', 'default', UNASSIGNED_SITE])
 
 /**
  * 营销区块的多语言文案：单语言项目可直接写字符串；多语言时按 `i18n.locales` 逐个填写，
@@ -570,6 +594,8 @@ export interface TemplateConfigInput<L extends string = DefaultLocale> {
   }
   sites?: {
     readonly [S in SiteId]: {
+      name?: string
+      names?: Readonly<Record<string, string>>
       hosts: readonly string[]
       locales: readonly NoInfer<L>[]
       defaultLocale?: NoInfer<L> | null
@@ -915,6 +941,146 @@ function isTimeZone(value: unknown): value is string {
   }
 }
 
+export function resolveSiteDeclarations(
+  input: Readonly<Record<string, SiteDeclaration>> | undefined,
+): Readonly<Record<string, SiteDeclaration>> {
+  if (input === undefined) return {}
+  if (typeof input !== 'object' || input === null || Array.isArray(input)) {
+    throw new RangeError('template config: sites must be an object keyed by site id')
+  }
+  const entries = Object.entries(input)
+  if (entries.length === 0) return {}
+  if (entries.length === 1) {
+    throw new RangeError(
+      'template config: sites must declare at least 2 sites (leave empty {} for single-site)',
+    )
+  }
+  if (entries.length > MAX_CONFIGURED_SITES) {
+    throw new RangeError(
+      `template config: sites supports at most ${MAX_CONFIGURED_SITES} sites (got ${entries.length})`,
+    )
+  }
+  const seenHosts = new Set<string>()
+  const normalizedOwner = new Map<string, string>()
+  const resolved: Record<string, SiteDeclaration> = {}
+  for (const [siteId, decl] of entries) {
+    if (siteId === 'default') {
+      throw new RangeError(
+        "template config: sites.default is not a valid site id ('default' 是保留键，请换一个站点 ID)",
+      )
+    }
+    if (RESERVED_SITE_IDS.has(siteId) || !SITE_ID_PATTERN.test(siteId)) {
+      throw new RangeError(
+        `template config: sites.${siteId} is not a valid site id (expected /^[a-z0-9][a-z0-9-]{0,31}$/ and not 'all', 'default', or '${UNASSIGNED_SITE}')`,
+      )
+    }
+    if (typeof decl !== 'object' || decl === null || Array.isArray(decl)) {
+      throw new RangeError(`template config: sites.${siteId} must be an object`)
+    }
+    if (!Array.isArray(decl.hosts) || decl.hosts.length === 0) {
+      throw new RangeError(`template config: sites.${siteId}.hosts must be a non-empty array`)
+    }
+    const hosts: string[] = []
+    for (const rawHost of decl.hosts) {
+      if (typeof rawHost !== 'string') {
+        throw new RangeError(`template config: sites.${siteId}.hosts entries must be strings`)
+      }
+      const host = rawHost.toLowerCase()
+      if (!SITE_HOST_PATTERN.test(host)) {
+        throw new RangeError(
+          `template config: sites.${siteId}.hosts must be bare host names (got ${JSON.stringify(rawHost)})`,
+        )
+      }
+      if (seenHosts.has(host)) {
+        throw new RangeError(`template config: sites lists host ${host} more than once`)
+      }
+      const normalized = normalizeSiteHost(host)
+      const owner = normalizedOwner.get(normalized)
+      if (owner !== undefined && owner !== siteId) {
+        throw new RangeError(
+          `template config: sites.${siteId}.hosts host ${host} conflicts with sites.${owner}`,
+        )
+      }
+      seenHosts.add(host)
+      normalizedOwner.set(normalized, siteId)
+      hosts.push(host)
+    }
+    if (typeof decl.name !== 'string' || decl.name.trim() === '') {
+      throw new RangeError(`template config: sites.${siteId}.name must not be empty`)
+    }
+    let names: Record<string, string> | undefined
+    if (decl.names !== undefined) {
+      if (typeof decl.names !== 'object' || decl.names === null || Array.isArray(decl.names)) {
+        throw new RangeError(`template config: sites.${siteId}.names must be an object`)
+      }
+      names = {}
+      for (const [locale, label] of Object.entries(decl.names)) {
+        if (!locale.trim() || typeof label !== 'string' || label.trim() === '') {
+          throw new RangeError(`template config: sites.${siteId}.names.${locale} must not be empty`)
+        }
+        names[locale] = label.trim()
+      }
+    }
+    resolved[siteId] = {
+      hosts,
+      name: decl.name.trim(),
+      ...(names !== undefined ? { names } : {}),
+    }
+  }
+  return resolved
+}
+
+export type SiteRegistry = { readonly sites: Readonly<Record<string, SiteDeclaration>> }
+
+/** 是否为同部署多站配置（至少声明 2 个站点） */
+export function isMultiSite(config: SiteRegistry): boolean {
+  return configuredSiteIds(config).length >= 2
+}
+
+/** 已配置的站点 ID 列表（单站为空数组） */
+export function configuredSiteIds(config: SiteRegistry): readonly string[] {
+  const ids = Object.keys(config.sites).filter((id) => config.sites[id]?.hosts.length)
+  return ids.length >= 2 ? ids : []
+}
+
+/** 按请求 Host 解析所属站点 ID；规范化后匹配已配置 `hosts`，未命中返回 `null` */
+export function resolveSiteByHost(
+  config: SiteRegistry,
+  host: string | null | undefined,
+): string | null {
+  if (!host) return null
+  const normalized = normalizeSiteHost(host)
+  if (!normalized) return null
+  for (const [siteId, decl] of Object.entries(config.sites)) {
+    if (decl.hosts.some((declared) => normalizeSiteHost(declared) === normalized)) return siteId
+  }
+  return null
+}
+
+/** 读取站点展示名：按 locale 匹配 `names`（支持 `zh-CN` 回落到 `zh`），否则返回默认 `name`；未知站点返回原 ID */
+export function siteDisplayName(
+  config: SiteRegistry,
+  siteId: string,
+  locale?: string,
+): string {
+  const decl = Object.hasOwn(config.sites, siteId) ? config.sites[siteId] : undefined
+  if (!decl) return siteId
+  if (locale && decl.names) {
+    if (Object.hasOwn(decl.names, locale) && decl.names[locale]) return decl.names[locale]
+    const lower = locale.toLowerCase()
+    const base = lower.split(/[-_]/)[0]
+    for (const [key, value] of Object.entries(decl.names)) {
+      if (key.toLowerCase() === lower) return value
+    }
+    if (base) {
+      for (const [key, value] of Object.entries(decl.names)) {
+        if (key.toLowerCase() === base) return value
+      }
+    }
+  }
+  return decl.name
+}
+
 export function defineTemplateConfig<const L extends string = DefaultLocale>(
   input: TemplateConfigInput<L>,
 ): TemplateConfig<L> {
@@ -982,6 +1148,28 @@ export function defineTemplateConfig<const L extends string = DefaultLocale>(
       throw new RangeError(`template config: plugins.${id} is not a valid plugin id`)
     if (typeof section !== 'object' || section === null || Array.isArray(section))
       throw new RangeError(`template config: plugins.${id} must be an object (use {} for defaults)`)
+  }
+  // 多站部署下 plugins.studio.sites 的键必须是顶层 sites 的子集且不得使用保留键 default，避免写出无法作为 MCP 参数的站点归属
+  const studioSites = (config.plugins.studio as { sites?: unknown } | undefined)?.sites
+  if (
+    isMultiSite(config) &&
+    studioSites &&
+    typeof studioSites === 'object' &&
+    !Array.isArray(studioSites)
+  ) {
+    const configured = Object.keys(config.sites)
+    for (const key of Object.keys(studioSites)) {
+      if (key === 'default') {
+        throw new RangeError(
+          "template config: plugins.studio.sites.default is not allowed ('default' 是保留键，请换一个站点 ID)",
+        )
+      }
+      if (!Object.hasOwn(config.sites, key)) {
+        throw new RangeError(
+          `template config: plugins.studio.sites.${key} must match a site ID declared in top-level sites (configured: ${configured.join(', ')})`,
+        )
+      }
+    }
   }
 
   // 配置文件可能由 JS 或生成器写入，运行时再校验一次取值
@@ -1093,8 +1281,9 @@ function resolveSites<L extends string>(
   if (!configured) {
     // 未配置站点注册表时保持单站形态：全部语言属于西方站
     return {
-      east: { hosts: [], locales: [], defaultLocale: null, brand, supportEmail },
+      east: { name: brand.name, hosts: [], locales: [], defaultLocale: null, brand, supportEmail },
       west: {
+        name: brand.name,
         hosts: [new URL(input.app.url).hostname],
         locales,
         defaultLocale,
@@ -1104,6 +1293,8 @@ function resolveSites<L extends string>(
     }
   }
   const site = (id: SiteId): SiteConfig<L> => ({
+    name: configured[id].name ?? configured[id].brand?.name ?? brand.name,
+    ...(configured[id].names && { names: configured[id].names }),
     hosts: [...configured[id].hosts],
     locales: [...configured[id].locales],
     defaultLocale: configured[id].defaultLocale ?? null,
@@ -1156,5 +1347,7 @@ function resolveSites<L extends string>(
   const defaults = SITE_IDS.map((id) => sites[id].defaultLocale).filter((l) => l !== null)
   if (new Set(defaults).size !== defaults.length)
     throw new RangeError('template config: a locale is the defaultLocale of more than one site')
-  return sites
+  // 站点账号只允许 east/west，前台按语言取 brand，后台使用独立的显示名。
+  const declarations = resolveSiteDeclarations(sites)
+  return { east: { ...sites.east, ...declarations.east }, west: { ...sites.west, ...declarations.west } }
 }

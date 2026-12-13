@@ -1,20 +1,27 @@
+import { resolveSiteDeclarations } from './template.ts'
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import { plausibleSite } from './analytics.ts'
 import { getMediaProviders } from './media.ts'
 import {
   brandName,
+  configuredSiteIds,
   defaultBannedAnchors,
   defineTemplateConfig,
+  isMultiSite,
   isTestAccountEmail,
   localeUrlSegment,
+  MAX_CONFIGURED_SITES,
   type PaymentProvider,
   type PricingMode,
   resolveSeoLinking,
+  resolveSiteByHost,
   type SeoLinkingInput,
   siteBrandName,
   supportEmail,
+  siteDisplayName,
   type TemplateConfig,
   templateConfigDefaults,
+  UNASSIGNED_SITE,
 } from './template.ts'
 
 const app = {
@@ -617,14 +624,14 @@ describe('sites', () => {
   it('puts every locale on the west site when no registry is configured', () => {
     expect(defineTemplateConfig({ app }).sites).toEqual({
       east: {
-        hosts: [],
+        name: app.name, hosts: [],
         locales: [],
         defaultLocale: null,
         brand: { name: 'xuanxue', names: {} },
         supportEmail: app.supportEmail,
       },
       west: {
-        hosts: ['arcanumber.com'],
+        name: app.name, hosts: ['arcanumber.com'],
         locales: ['en', 'zh-Hant', 'zh-Hans', 'ko'],
         defaultLocale: 'en',
         brand: { name: 'xuanxue', names: {} },
@@ -648,11 +655,13 @@ describe('sites', () => {
     })
     expect(config.sites.east).toEqual({
       ...sites.east,
+      name: 'Ganjiday',
       brand: { name: 'Ganjiday', names: { 'zh-Hant': '干支日' } },
       supportEmail: 'support@ganjiday.com',
     })
     expect(config.sites.west).toEqual({
       ...sites.west,
+      name: app.name,
       brand: { name: 'xuanxue', names: {} },
       supportEmail: app.supportEmail,
     })
@@ -863,5 +872,202 @@ describe('plausibleSite', () => {
     expect(plausibleSite('plausible', { ...env, PLAUSIBLE_DOMAIN: ' ' })).toBeNull()
     expect(plausibleSite('plausible', { ...env, PLAUSIBLE_HOST: 'not a url' })).toBeNull()
     expect(plausibleSite('plausible', { ...env, PLAUSIBLE_HOST: 'ftp://x.example' })).toBeNull()
+  })
+})
+
+describe('sites 多站配置', () => {
+  const registry = ({ sites }: { app: typeof app; sites?: Parameters<typeof resolveSiteDeclarations>[0] }) => ({ sites: resolveSiteDeclarations(sites) })
+  const twoSites = {
+    alpha: {
+      hosts: ['Alpha.Example.com', 'www.alpha.example.com'],
+      name: 'Alpha Site',
+      names: { en: 'Alpha', zh: '阿尔法' },
+    },
+    beta: {
+      hosts: ['beta.example.com'],
+      name: 'Beta Site',
+    },
+  } as const
+
+  it('省略或传空对象时为单站，工具函数行为一致', () => {
+    const omitted = registry({ app })
+    const empty = registry({ app, sites: {} })
+    expect(omitted.sites).toEqual({})
+    expect(empty.sites).toEqual({})
+    expect(isMultiSite(omitted)).toBe(false)
+    expect(configuredSiteIds(omitted)).toEqual([])
+    expect(resolveSiteByHost(omitted, 'alpha.example.com')).toBeNull()
+    expect(siteDisplayName(omitted, 'alpha')).toBe('alpha')
+  })
+
+  it('支持 2 站与 3 站声明，规范化主机名为小写并按 Host/语言解析', () => {
+    const config = registry({ app, sites: twoSites })
+    expect(isMultiSite(config)).toBe(true)
+    expect(configuredSiteIds(config)).toEqual(['alpha', 'beta'])
+    expect(config.sites.alpha?.hosts).toEqual(['alpha.example.com', 'www.alpha.example.com'])
+    expect(resolveSiteByHost(config, 'ALPHA.EXAMPLE.COM:443')).toBe('alpha')
+    expect(resolveSiteByHost(config, 'www.beta.example.com.')).toBe('beta')
+    expect(resolveSiteByHost(config, 'unknown.example.com')).toBeNull()
+    expect(resolveSiteByHost(config, '')).toBeNull()
+    expect(resolveSiteByHost(config, null)).toBeNull()
+    expect(siteDisplayName(config, 'alpha', 'zh-CN')).toBe('阿尔法')
+    expect(siteDisplayName(config, 'alpha', 'en-US')).toBe('Alpha')
+    expect(siteDisplayName(config, 'alpha', 'ja')).toBe('Alpha Site')
+    expect(siteDisplayName(config, 'beta', 'zh')).toBe('Beta Site')
+    expect(siteDisplayName(config, 'missing')).toBe('missing')
+
+    const three = registry({
+      app,
+      sites: { ...twoSites, gamma: { hosts: ['gamma.example.com'], name: 'Gamma' } },
+    })
+    expect(configuredSiteIds(three)).toEqual(['alpha', 'beta', 'gamma'])
+    expect(resolveSiteByHost(three, 'gamma.example.com')).toBe('gamma')
+  })
+
+  it('拒绝单条声明、非法或保留站点键、非法或重复主机名以及空名称', () => {
+    expect(() =>
+      registry({ app, sites: { alpha: { hosts: ['alpha.example.com'], name: 'A' } } }),
+    ).toThrow(/at least 2 sites/)
+    for (const badId of [
+      'all',
+      'default',
+      UNASSIGNED_SITE,
+      'Alpha',
+      '-alpha',
+      'a_b',
+      'a'.repeat(33),
+    ]) {
+      expect(
+        () =>
+          registry({
+            app,
+            sites: {
+              [badId]: { hosts: ['a.example.com'], name: 'A' },
+              beta: { hosts: ['b.example.com'], name: 'B' },
+            },
+          }),
+        badId,
+      ).toThrow(/not a valid site id/)
+    }
+    expect(() =>
+      registry({
+        app,
+        sites: {
+          default: { hosts: ['a.example.com'], name: 'A' },
+          beta: { hosts: ['b.example.com'], name: 'B' },
+        },
+      }),
+    ).toThrow(/default.*保留键.*换一个站点 ID/)
+    for (const badHost of [
+      '',
+      'localhost',
+      'https://a.example.com',
+      'a.example.com:443',
+      'a.example.com/path',
+    ]) {
+      expect(
+        () =>
+          registry({
+            app,
+            sites: {
+              alpha: { hosts: [badHost], name: 'A' },
+              beta: { hosts: ['b.example.com'], name: 'B' },
+            },
+          }),
+        badHost,
+      ).toThrow(/bare host/)
+    }
+    expect(() =>
+      registry({
+        app,
+        sites: {
+          alpha: { hosts: [], name: 'A' },
+          beta: { hosts: ['b.example.com'], name: 'B' },
+        },
+      }),
+    ).toThrow(/non-empty/)
+    expect(() =>
+      registry({
+        app,
+        sites: {
+          alpha: { hosts: ['dup.example.com'], name: 'A' },
+          beta: { hosts: ['DUP.example.com'], name: 'B' },
+        },
+      }),
+    ).toThrow(/more than once/)
+    expect(() =>
+      registry({
+        app,
+        sites: {
+          alpha: { hosts: ['same.example.com'], name: 'A' },
+          beta: { hosts: ['www.same.example.com'], name: 'B' },
+        },
+      }),
+    ).toThrow(/conflicts/)
+    expect(() =>
+      registry({
+        app,
+        sites: {
+          alpha: { hosts: ['a.example.com'], name: '   ' },
+          beta: { hosts: ['b.example.com'], name: 'B' },
+        },
+      }),
+    ).toThrow(/name must not be empty/)
+    expect(() =>
+      registry({
+        app,
+        sites: {
+          alpha: { hosts: ['a.example.com'], name: 'A', names: { zh: '  ' } },
+          beta: { hosts: ['b.example.com'], name: 'B' },
+        },
+      }),
+    ).toThrow(/names\.zh must not be empty/)
+  })
+
+  it('caps configured sites at MAX_CONFIGURED_SITES (20)', () => {
+    const makeSites = (count: number) =>
+      Object.fromEntries(
+        Array.from({ length: count }, (_, index) => [
+          `site-${index + 1}`,
+          { hosts: [`site-${index + 1}.example.com`], name: `Site ${index + 1}` },
+        ]),
+      )
+    const maxConfig = registry({ app, sites: makeSites(MAX_CONFIGURED_SITES) })
+    expect(configuredSiteIds(maxConfig)).toHaveLength(MAX_CONFIGURED_SITES)
+    expect(() => registry({ app, sites: makeSites(MAX_CONFIGURED_SITES + 1) })).toThrow(
+      /at most 20/,
+    )
+  })
+
+  it('rejects plugins.studio.sites keys outside top-level sites when multi-site is enabled', () => {
+    const valid = defineTemplateConfig({
+      app,
+      sites, i18n: { locales: ['en', 'zh-Hant', 'ko'] },
+      plugins: {
+        media: {},
+        studio: { sites: { east: 'https://gallery.alpha.example.com' } },
+      },
+    })
+    expect(valid.plugins.studio).toBeDefined()
+    expect(() =>
+      defineTemplateConfig({
+        app,
+        sites, i18n: { locales: ['en', 'zh-Hant', 'ko'] },
+        plugins: {
+          media: {},
+          studio: { sites: { customAlias: 'https://alpha.example.com' } },
+        },
+      }),
+    ).toThrow(/plugins\.studio\.sites\.customAlias/)
+    expect(() =>
+      defineTemplateConfig({
+        app,
+        sites, i18n: { locales: ['en', 'zh-Hant', 'ko'] },
+        plugins: {
+          media: {},
+          studio: { sites: { default: 'https://alpha.example.com' } },
+        },
+      }),
+    ).toThrow(/default.*保留键.*换一个站点 ID/)
   })
 })

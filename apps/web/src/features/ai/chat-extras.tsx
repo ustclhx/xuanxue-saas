@@ -1,3 +1,4 @@
+import { useMountedRef } from '../auth/use-mounted.ts'
 import {
   MessageFeedback as FeedbackView,
   InsufficientCreditsDialog,
@@ -87,6 +88,7 @@ export function MessageFeedback({
   meta,
 }: MessageFeedbackProps) {
   const pageLocale = usePageLocale()
+  const mounted = useMountedRef()
   // 会话失效或封禁时的提示；其他失败为 null，显示「保存失败，请重试」
   const [sessionEnd, setSessionEnd] = useState<string | null>(null)
   return (
@@ -113,6 +115,7 @@ export function MessageFeedback({
               : null,
           )
         } catch (error) {
+          if (!mounted.current) return
           setSessionEnd(sessionEndMessage(error, pageLocale))
           // 组件据此回滚评分并显示 labels.failed
           throw error

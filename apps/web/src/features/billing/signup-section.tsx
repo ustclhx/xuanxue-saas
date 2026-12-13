@@ -11,6 +11,8 @@ import { knownErrorMessage } from '../settings/copy.ts'
 import { claimSignupBonus } from './signup.functions.ts'
 import type { SignupBonusReason } from './signup-eligibility.ts'
 
+const CLAIM_FAILED = 'Unable to claim signup credits. Please try again.'
+
 export function SignupBonusSection({
   userId,
   verified,
@@ -37,6 +39,7 @@ export function SignupBonusSection({
   // 本次点击领取后的结局：领到或查明拿不到时立即换成结局说明、去掉按钮，不等整页刷新
   const [settled, setSettled] = useState<'granted' | SignupBonusReason | null>(null)
   const pageLocale = usePageLocale()
+  const mounted = useMountedRef()
   if (credits <= 0) return null
   const outcome = settled ?? (granted ? 'granted' : reason)
   if (outcome)
@@ -93,11 +96,12 @@ export function SignupBonusSection({
         )
       }
     } catch (error) {
+      if (!mounted.current) return
       setMessage(
         sessionEndMessage(error, pageLocale) ?? m.billing_signup_error({}, { locale: pageLocale }),
       )
     } finally {
-      setBusy(false)
+      if (mounted.current) setBusy(false)
     }
   }
   return (

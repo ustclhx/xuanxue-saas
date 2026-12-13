@@ -15,6 +15,7 @@ import {
   localizedPackName,
   localizedProductId,
 } from './localized.ts'
+import type { StripeClients } from './client.ts'
 import { parseStripeMetadata } from './metadata.ts'
 import { stripeCancelsAtPeriodEnd } from './snapshots.ts'
 
@@ -797,6 +798,7 @@ export function createStripeOperations(
   appId?: string | null,
   statementSuffix?: string | null,
   statementPrefix?: string | null,
+  clientFor: StripeClients = () => stripe,
 ): StripeOperations {
   return {
     createCheckout: (input) => createStripeCheckout(stripe, input, appId),
@@ -804,7 +806,8 @@ export function createStripeOperations(
     getPortalUrl: async (customerId, returnUrl) =>
       (await stripe.billingPortal.sessions.create({ customer: customerId, return_url: returnUrl }))
         .url,
-    cancelSubscription: (subId, opts) => cancelStripeSubscription(stripe, subId, opts),
+    cancelSubscription: (subId, opts) =>
+      cancelStripeSubscription(clientFor(opts.signal), subId, opts),
     resumeSubscription: (subId) => resumeStripeSubscription(stripe, subId),
     changePlan: (subId, newPrice, opts) => changeStripePlan(stripe, subId, newPrice, opts),
     refund: (input) => refundStripePayment(stripe, input),

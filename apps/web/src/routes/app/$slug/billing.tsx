@@ -85,6 +85,8 @@ function BillingPage() {
   const { slug } = Route.useParams()
   const { returnTo, checkout: checkoutResult, buy } = Route.useSearch()
   const router = useRouter()
+  const pageLocale = usePageLocale()
+  const mounted = useMountedRef()
   const [ready, setReady] = useState(false)
   const [busy, setBusy] = useState(false)
   // PayPal 取消后回到本页时提示一次；成功回跳由下方付款记录体现
@@ -139,6 +141,7 @@ function BillingPage() {
   const confirmId = useId()
   const [priceId, setPriceId] = useState('')
   const pageLocale = usePageLocale()
+  const mounted = useMountedRef()
   const [confirmed, setConfirmed] = useState(false)
   const intent = useRef<{ key: string; uuid: string } | null>(null)
   const autoBuy = useRef(false)
@@ -206,6 +209,7 @@ function BillingPage() {
           },
         }),
       )
+      if (!mounted.current) return
       if (!result.ok) {
         setMessage(errorMessage(result.error))
         return
@@ -221,9 +225,10 @@ function BillingPage() {
       )
       await router.invalidate()
     } catch (error) {
+      if (!mounted.current) return
       setMessage(sessionEndMessage(error, pageLocale) ?? m.billing_error_unknown())
     } finally {
-      setBusy(false)
+      if (mounted.current) setBusy(false)
     }
   }
   async function checkout(target = selected) {
@@ -264,9 +269,10 @@ function BillingPage() {
         window.location.assign(result.result.url)
       } else setMessage(errorMessage(result.error))
     } catch (error) {
+      if (!mounted.current) return
       setMessage(sessionEndMessage(error, pageLocale) ?? m.billing_checkout_error())
     } finally {
-      setBusy(false)
+      if (mounted.current) setBusy(false)
     }
   }
   // 从定价页带 `buy` 进入：去掉参数（返回本页时不再触发），可购买时直接结账

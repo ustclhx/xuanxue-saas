@@ -28,7 +28,7 @@ import { type AuthEnv, parseAuthEnv } from './env.ts'
 import { freshSessionGuard } from './fresh-session.ts'
 import { passwordHasher } from './password.ts'
 import { personalWorkspaceHooks } from './personal-workspace.ts'
-import { authProtection } from './protection.ts'
+import { authProtection, TWO_FACTOR_SIGN_IN_PATHS } from './protection.ts'
 import { sessionStorageOptions } from './session.ts'
 import { signOutGuard } from './sign-out-guard.ts'
 import { siteFields, siteScopedAdapter } from './site-adapter.ts'
@@ -92,6 +92,8 @@ export interface CreateAuthDeps {
  * - 未启用的 OAuth 提供方不注册，以它发起登录会返回错误。
  * 数据库 schema 始终包含全部插件的表与字段（packages/db/src/schema/auth.ts），开关只影响接口。
  */
+const TWO_FACTOR_SIGN_IN_PATH_SET = new Set<string>(TWO_FACTOR_SIGN_IN_PATHS)
+
 export function createAuth(env: AuthEnv, db: Database, deps: CreateAuthDeps) {
   const { config, sendEmail } = deps
   const vars = parseAuthEnv(env, config)
@@ -113,6 +115,7 @@ export function createAuth(env: AuthEnv, db: Database, deps: CreateAuthDeps) {
           .limit(1)
       ).length > 0,
   })
+  const verifiedAccountRequests = new WeakSet<Request>()
   const auth = betterAuth({
     appName: config.app.name,
     baseURL: baseURLOption(vars.APP_URL, deps.hosts),
@@ -253,7 +256,7 @@ export function createAuth(env: AuthEnv, db: Database, deps: CreateAuthDeps) {
         clientIp: deps.clientIp,
         turnstileSecret: config.auth.turnstile ? (vars.TURNSTILE_SECRET_KEY ?? null) : null,
         turnstileTimeoutMs: deps.turnstileTimeoutMs,
-        checkAccountUser: accountUserCheck(db, site),
+        checkAccountUser: accountUserCheck(db, site, verifiedAccountRequests),
       }),
       // 两步验证不接受「信任此设备」等参数（two-factor-guard.ts）
       twoFactorGuard(),
@@ -262,10 +265,7 @@ export function createAuth(env: AuthEnv, db: Database, deps: CreateAuthDeps) {
       // 退出登录一定删掉数据库会话，删不掉返回失败（sign-out-guard.ts）
       signOutGuard(db),
       // 旧标签页换号后不把修改写进新账号（account-user-guard.ts）
-      accountUserGuard(db, site),
-      // 记住上次登录方式（只存方式名，不存邮箱），登录页据此标出「上次使用」并默认选中。
-      // Cookie 按 Host 下发，两站各记各的；不开 storeInDatabase，不写 user 表
-      lastLoginMethod({ maxAge: config.auth.sessionDays * 24 * 60 * 60 }),
+      accountUserGuard(db, site, verifiedAccountRequests),
       deletionPlugin(
         db,
         site,
@@ -339,6 +339,17 @@ export function createAuth(env: AuthEnv, db: Database, deps: CreateAuthDeps) {
           ]
         : []),
       ...(config.auth.twoFactor ? [twoFactor({ issuer: config.app.name })] : []),
+      // 记住上次登录方式（只存方式名，不存邮箱），登录页据此标出「上次使用」并默认选中。
+      // 必须注册在 twoFactor 之后，在 twoFactor 撤回第一步临时会话（setNewSession(null)）后再判断：
+      // - 密码登录触发两步验证第一步时 newSession 已被清空，beforeStoreCookie 拦截，不提前写入；
+      // - 两步验证第二步登录成功时（请求前无已有会话，ctx.context.session 为空）记录为 email；
+      // - 已登录用户调用 /two-factor/verify-totp 开启两步验证时已有会话，不写入也不覆盖。
+      lastLoginMethod({
+        maxAge: config.auth.sessionDays * 24 * 60 * 60,
+        customResolveMethod: (ctx) =>
+          TWO_FACTOR_SIGN_IN_PATH_SET.has(ctx.path) && !ctx.context.session ? 'email' : null,
+        beforeStoreCookie: (ctx) => ctx.context.newSession !== null,
+      }),
       // 公开 API 的密钥按用户归属，workspace 记在 metadata 中（docs/03-data-model.md §1）
       ...(config.features.publicApi
         ? [
