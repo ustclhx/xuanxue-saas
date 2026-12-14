@@ -28,13 +28,6 @@ async function servePrerenderedHtml(page: Page) {
   )
 }
 
-/** 水合完成：<main> 挂上 React 节点 */
-const isHydrated = (page: Page) =>
-  page.evaluate(() => {
-    const main = document.querySelector('main')
-    return !!main && Object.keys(main).some((key) => key.startsWith('__reactFiber'))
-  })
-
 /** 水合完成后的观察时长：恢复性水合错误与水合后的重新加载都在这段时间内出现 */
 const OBSERVE_MS = 10_000
 
@@ -97,11 +90,16 @@ async function visit(browser: Browser, baseURL: string, path: string): Promise<V
     const response = await page.goto(path, { waitUntil: 'load' })
     expect(response?.status(), path).toBe(200)
     const robots = (await response?.text())?.match(/<meta name="robots" content="([^"]+)"/)?.[1]
+    // 水合完成：<main> 挂上 React 节点
     await expect
-      .poll(() => isHydrated(page), {
-        timeout: 30_000,
-        message: `${path} 水合完成\n${consoleLog.join('\n')}`,
-      })
+      .poll(
+        () =>
+          page.evaluate(() => {
+            const main = document.querySelector('main')
+            return !!main && Object.keys(main).some((key) => key.startsWith('__reactFiber'))
+          }),
+        { timeout: 30_000, message: `${path} 水合完成\n${consoleLog.join('\n')}` },
+      )
       .toBe(true)
     return robots
   })
@@ -181,8 +179,8 @@ test.describe('带查询参数打开公开页', () => {
 
   test.beforeAll(async ({ browser }, testInfo) => {
     // describe.configure 的上限只管用例；beforeAll 默认用项目的 30 秒（Nightly #448：dev 下 15 页每批 4 页加载，
-    // 第三批还在水合就到点并关掉全部页面）。钩子里给出上限：预热 6 页 + 15 页分四批加载 + 10 秒观察
-    test.setTimeout(180_000)
+    // 第三批还在水合就到点并关掉全部页面）。在钩子里给同样的上限
+    test.setTimeout(120_000)
     const baseURL = testInfo.project.use.baseURL ?? ''
     const paths = [
       ...new Set([
@@ -195,19 +193,11 @@ test.describe('带查询参数打开公开页', () => {
         ...MOON.map(({ path }) => path),
       ]),
     ]
-    // 先逐个打开一次各页（不带参数）到水合完成，dev 服务器编译好服务端与客户端模块、预构建好依赖，
-    // 再并行打开时不因冷启动超时或报错。只请求 HTML 不会编译客户端模块：首批并行页面要同时编译约 600 个
-    // 模块，负载高时开发服务器主线程被占满十余秒，首批水合超过 30 秒（Nightly #448 复查）
+    // 先逐个请求一次各页（不带参数），dev 服务器编译好页面模块，再并行打开时不因冷启动超时或报错
     const warmup = await browser.newContext({ baseURL })
     contexts.push(warmup)
-    const warmPage = await warmup.newPage()
-    for (const pathname of new Set(paths.map((path) => new URL(path, 'http://x').pathname))) {
-      await warmPage.goto(pathname, { waitUntil: 'load' })
-      await expect
-        .poll(() => isHydrated(warmPage), { timeout: 60_000, message: `预热 ${pathname}` })
-        .toBe(true)
-    }
-    await warmPage.close()
+    for (const pathname of new Set(paths.map((path) => new URL(path, 'http://x').pathname)))
+      await warmup.request.get(pathname)
     const results = await Promise.all(paths.map((path) => visit(browser, baseURL, path)))
     paths.forEach((path, i) => {
       visits.set(path, results[i] as Visit)
