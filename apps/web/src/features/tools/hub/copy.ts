@@ -56,6 +56,7 @@ const SUMMARY: Readonly<Record<string, () => string>> = {
   'daily-numerology': m.home_hub_daily_desc,
   almanac: m.tools_hub_tool_almanac,
   zodiac: m.tools_hub_tool_zodiac,
+  'day-master': m.tools_hub_tool_day_master,
   'life-path': m.home_hub_tool_life_path,
   'numerology-calculator': m.home_hub_tool_numerology_calculator,
   numerology: m.tools_hub_tool_numerology,
