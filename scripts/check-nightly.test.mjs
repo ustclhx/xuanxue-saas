@@ -107,6 +107,20 @@ test('矩阵项字段换顺序、job 实际上限改小都按实际值核对（�
     )
 })
 
+test('全量分片：重复编号、缺少 --shard、片数不符都会被拦下（Nightly #448）', () => {
+  const duplicate = current.replace('--shard=2/2', '--shard=1/2')
+  assert.notEqual(duplicate, current)
+  assert.ok(nightlyProblems(duplicate).some((p) => p.includes('编号 1/2 出现 2 次')))
+  assert.ok(nightlyProblems(duplicate).some((p) => p.includes('编号 2/2 出现 0 次')))
+  const noFlag = current.replace(' --shard=2/2', '')
+  assert.notEqual(noFlag, current)
+  assert.ok(
+    nightlyProblems(noFlag).some((p) => p.includes('e2e (full-2): 全量分片的命令缺少 --shard')),
+  )
+  const wrongTotal = current.replace('--shard=2/2', '--shard=2/3')
+  assert.ok(nightlyProblems(wrongTotal).some((p) => p.includes('片数要一致')))
+})
+
 test('合并前冒烟的上限按实际值核对：Playwright < 冒烟步骤 < job', () => {
   const root = join(import.meta.dirname, '..')
   const ci = readFileSync(join(root, '.github', 'workflows', 'ci.yml'), 'utf8')

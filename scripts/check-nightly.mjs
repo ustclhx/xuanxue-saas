@@ -109,6 +109,33 @@ function limitProblems(name, body, playwrightSteps) {
   return problems
 }
 
+/**
+ * 全量端到端按 `--shard=<i>/<n>` 分片（suite 名 full-<i>）：每片都要带分片参数，分母一致且等于片数，
+ * 编号 1..n 各出现一次。否则两片可能跑同一半（漏掉另一半），或某片退回整套、重现时限风险（Nightly #448）。
+ */
+function shardProblems(name, body) {
+  const full = matrixEntries(body).filter((entry) => /^full(-\d+)?$/.test(entry.suite ?? ''))
+  if (full.length <= 1) return []
+  const problems = []
+  const shards = []
+  for (const entry of full) {
+    const match = /--shard[= ](\d+)\/(\d+)/.exec(entry.command ?? '')
+    if (!match) problems.push(`${name} (${entry.suite}): 全量分片的命令缺少 --shard=<编号>/<片数>`)
+    else shards.push({ suite: entry.suite, index: Number(match[1]), total: Number(match[2]) })
+  }
+  const totals = new Set(shards.map((s) => s.total))
+  if (totals.size > 1 || (totals.size === 1 && !totals.has(full.length)))
+    problems.push(`${name}: 全量分片的片数要一致且等于矩阵里的 ${full.length} 片`)
+  for (let index = 1; index <= full.length; index++) {
+    const count = shards.filter((s) => s.index === index).length
+    if (count !== 1)
+      problems.push(
+        `${name}: 全量分片编号 ${index}/${full.length} 出现 ${count} 次，每个编号必须恰好一次`,
+      )
+  }
+  return problems
+}
+
 export function nightlyProblems(text) {
   const problems = []
   const jobs = jobsOf(text)
@@ -136,6 +163,7 @@ export function nightlyProblems(text) {
           )
     }
     problems.push(...limitProblems(name, body, playwrightSteps))
+    problems.push(...shardProblems(name, body))
     if (playwrightSteps.length && !steps.some((s) => s.includes('actions/upload-artifact')))
       problems.push(
         `${name}: 跑 Playwright 的 job 要有上传报告与 trace 的步骤（if: failure() || cancelled()）`,

@@ -3,12 +3,14 @@ import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { parseJsonc } from '../../../scripts/production/check-wrangler-envs.mjs'
+import { addDevModuleRouting, DEV_MODULE_DIRS } from './dev-module-routing.ts'
 
 /**
  * 本地 dev 下，客户端模块按「相对 apps/web 的根路径」请求（如 `/content/tojeong/ko/gwae/1.json?import`）。
  * wrangler.jsonc 的 `run_worker_first` 把未排除的路径交给 Worker，Worker 返回 404 页，
  * 页面只在 dev 里加载失败（Nightly #448：토정비결分享结果、黄历内容集合）。
- * 这里找出 src 引用到的 apps/web 下 src 以外的顶层目录，要求每个都有 `!/<目录>/*` 排除规则。
+ * 这里找出 src 引用到的 apps/web 下 src 以外的顶层目录，要求开发服务器配置里都有 `!/<目录>/*` 排除规则，
+ * 而发布配置不含（线上这些前缀要经应用返回 404 与安全头）。
  */
 const webRoot = fileURLToPath(new URL('../', import.meta.url))
 const srcRoot = join(webRoot, 'src')
@@ -51,13 +53,19 @@ function referencedTopDirs(): Map<string, string> {
   return dirs
 }
 
-describe('本地 dev 的模块请求不被 Worker 拦下', () => {
-  const wrangler = parseJsonc(readFileSync(join(webRoot, 'wrangler.jsonc'), 'utf8')) as {
-    assets: { run_worker_first: string[] }
-  }
-  const rules = new Set(wrangler.assets.run_worker_first)
+type Wrangler = {
+  assets: { run_worker_first: string[] }
+  env?: Record<string, { assets?: { run_worker_first?: string[] } }>
+}
+const published = () =>
+  parseJsonc(readFileSync(join(webRoot, 'wrangler.jsonc'), 'utf8')) as Wrangler
+const DEV_RULES = DEV_MODULE_DIRS.map((dir) => `!/${dir}/*`)
 
-  it('src 引用的 apps/web 顶层目录都在 run_worker_first 里排除', () => {
+describe('本地 dev 的模块请求不被 Worker 拦下', () => {
+  it('src 引用的 apps/web 顶层目录都在开发服务器的 run_worker_first 里排除', () => {
+    const dev = published()
+    addDevModuleRouting(dev, { command: 'serve', isPreview: false })
+    const rules = new Set(dev.assets.run_worker_first)
     const dirs = referencedTopDirs()
     // 守卫本身要能找到已知的两处引用，否则说明扫描失效
     expect([...dirs.keys()]).toEqual(expect.arrayContaining(['content', '.content-collections']))
@@ -66,7 +74,34 @@ describe('本地 dev 的模块请求不被 Worker 拦下', () => {
       .map(([dir, file]) => `${dir}（${file} 引用）`)
     expect(
       missing,
-      '在 apps/web/wrangler.jsonc 的 assets.run_worker_first 加上 "!/<目录>/*"，否则本地 dev 客户端加载这些模块会得到 Worker 的 404 页',
+      '把目录加进 apps/web/scripts/dev-module-routing.ts 的 DEV_MODULE_DIRS（只在开发服务器生效），否则本地 dev 客户端加载这些模块会得到 Worker 的 404 页',
     ).toEqual([])
+  })
+
+  it('发布配置（各环境）与构建、预览不含这些排除规则：线上这些前缀仍由应用返回 404 与安全头', () => {
+    const config = published()
+    const lists = [
+      config.assets.run_worker_first,
+      ...Object.values(config.env ?? {}).flatMap((env) => env.assets?.run_worker_first ?? []),
+    ].flat()
+    expect(
+      lists.filter((rule) => DEV_RULES.includes(rule)),
+      '不要把开发服务器专用的排除写进 wrangler.jsonc，放在 scripts/dev-module-routing.ts',
+    ).toEqual([])
+    for (const env of [
+      { command: 'build', isPreview: false },
+      { command: 'serve', isPreview: true },
+    ] as const) {
+      const copy = published()
+      addDevModuleRouting(copy, env)
+      expect(copy.assets.run_worker_first, JSON.stringify(env)).toEqual(
+        published().assets.run_worker_first,
+      )
+    }
+  })
+
+  it('vite.config.ts 在 Cloudflare 插件的配置回调里调用 addDevModuleRouting', () => {
+    const vite = readFileSync(join(webRoot, 'vite.config.ts'), 'utf8')
+    expect(vite).toMatch(/addDevModuleRouting\(config, \{ command, isPreview \}\)/)
   })
 })

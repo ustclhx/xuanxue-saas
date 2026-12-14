@@ -34,7 +34,7 @@ concurrency:
   queue: max
 
 jobs:
-  # 四套本地端到端分成并行的矩阵任务（各自 runner、PG 与时长上限），一套超时或失败不再拖垮其他套件，
+  # 本地端到端各套件（全量分两片）分成并行的矩阵任务（各自 runner、PG 与时长上限），一套超时或失败不再拖垮其他套件，
   # 单个套件的结论在 Actions 里分开显示。时长预算见 docs/ci.md「Nightly」，scripts/check-nightly.mjs 守住结构。
   e2e:
     if: >-
@@ -288,7 +288,7 @@ jobs:
           fi
           # e2e 与生成器的指引不适用于 pvuv 巡检，按失败的 job 分别追加。
           if jq -e 'to_entries | any((.value.result == "failure" or .value.result == "cancelled") and .key != "pvuv-fjs-check")' <<< "$JOB_RESULTS" > /dev/null; then
-            printf '\ne2e 与生成器验证：请检查日志与 Playwright artifact（e2e 矩阵按套件分开：full-1、full-2（全量两片）、subject-chat、pvuv、two-factor、chat-disconnect），区分过时断言与真实缺陷；不得跳过、删除用例或增加 retry 掩盖失败。cancelled 多为超过时长上限，见 docs/ci.md「Nightly」。\n' >> "$body_file"
+            printf '\ne2e 与生成器验证：请检查日志与 Playwright artifact（e2e 矩阵按套件分开：full-1、full-2（全量两片）、subject-chat、pvuv、two-factor、chat-disconnect、db-hang），区分过时断言与真实缺陷；不得跳过、删除用例或增加 retry 掩盖失败。cancelled 多为超过时长上限，见 docs/ci.md「Nightly」。\n' >> "$body_file"
           fi
           if jq -e '."pvuv-fjs-check".result == "failure"' <<< "$JOB_RESULTS" > /dev/null; then
             case "$PVUV_REASON" in

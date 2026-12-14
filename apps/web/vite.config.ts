@@ -9,6 +9,7 @@ import templateConfig from '../../template.config.ts'
 import { resolveAnnualMonths, resolveAnnualYearMark } from './scripts/annual-months.ts'
 import { resolveBuildDate } from './scripts/build-date.ts'
 import { marketingPerformanceOptions } from './scripts/client-template-config.ts'
+import { addDevModuleRouting } from './scripts/dev-module-routing.ts'
 import { ogImages } from './scripts/og-images.ts'
 import { prerenderEnvFallback } from './scripts/prerender-env.ts'
 import { pricingSnapshotPlugin } from './scripts/pricing-snapshot.ts'
@@ -60,7 +61,7 @@ for (const binding of ['HYPERDRIVE', 'HYPERDRIVE_CACHED']) {
 // 构建日期：页面（__BUILD_DATE__）与分享图（ogImages）共用同一个值，来源见 scripts/build-date.ts
 const buildDate = resolveBuildDate()
 
-export default defineConfig(({ command }) => {
+export default defineConfig(({ command, isPreview }) => {
   // 本地 dev 时把根目录 .env.local 的五项测试支付配置同步到 .dev.vars 管理区块（#26）
   if (command === 'serve') syncLocalPaymentEnv(new URL('./', import.meta.url))
   const adminMcpLimit = templateConfig.plugins['admin-mcp']?.rateLimitPerMinute
@@ -125,6 +126,8 @@ export default defineConfig(({ command }) => {
               'PLAUSIBLE_SITES',
             ] as const)
               if (process.env[name] !== undefined) config.vars[name] = process.env[name]
+          // 本地 dev：content/ 与 .content-collections/ 的模块由 Vite 提供，不进 Worker；发布配置不加（Nightly #448）
+          addDevModuleRouting(config, { command, isPreview })
           // 原地更新生效环境的绑定，避免 Vite 插件合并数组时追加重复绑定。
           const adminMcpBinding = config.ratelimits.find(({ name }) => name === 'RL_ADMIN_MCP')
           if (adminMcpBinding && typeof adminMcpLimit === 'number')

@@ -166,7 +166,7 @@
 结构由 `scripts/check-nightly.mjs`（`pnpm check` 内）守住：每个 job 都有 `timeout-minutes`；本地端到端每个套件一个
 job（`e2e` 矩阵），不在一个 job 里串跑多个套件；跑 Playwright 的步骤有自己的 `timeout-minutes`、命令带
 `--global-timeout`，逐个矩阵项（按列表项读取，不依赖键的顺序）与步骤核对 job 和步骤实际使用的上限（写死的数字或矩阵值），要求 `0 < Playwright < 测试步骤 < job`，留出收尾与上传时间；跑 Playwright 的 job 必须有上传报告与 trace 的步骤，
-且用 `failure() || cancelled()`；`notify-failure` 的 `needs` 包含全部 job。
+且用 `failure() || cancelled()`；`notify-failure` 的 `needs` 包含全部 job；全量分片（`full-<编号>`）每片都带 `--shard=<编号>/<片数>`，分母一致且等于矩阵里的片数，编号 1 到片数各恰好一次。
 
 | job | 内容 | job / 测试步骤 / Playwright 上限（分钟） | 依据 |
 |---|---|---|---|
