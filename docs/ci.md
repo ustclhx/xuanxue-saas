@@ -128,7 +128,7 @@
 
 | 配置 | PR CI | nightly | 其他 |
 | --- | --- | --- | --- |
-| `playwright.config.ts`（默认，离线） | 否 | `e2e (full)` 全量；`e2e-multi-tenant` 开启多空间后跑 workspace、app-shell、account-switch | `staging` project 在 `deploy-staging`，`production` project 在 `deploy-production`（`v*` tag） |
+| `playwright.config.ts`（默认，离线） | 否 | `e2e (full-1)`、`e2e (full-2)` 两片全量；`e2e-multi-tenant` 开启多空间后跑 workspace、app-shell、account-switch | `staging` project 在 `deploy-staging`，`production` project 在 `deploy-production`（`v*` tag） |
 | `playwright.smoke.config.ts` | `e2e-smoke` | 否 | — |
 | `playwright.subject-chat.config.ts` | 否 | `e2e (subject-chat)` | — |
 | `playwright.disconnect.config.ts` | 否 | `e2e (chat-disconnect)` | 改对话流式输出、断连或 hold 回收时本地先跑 |
@@ -166,11 +166,11 @@
 结构由 `scripts/check-nightly.mjs`（`pnpm check` 内）守住：每个 job 都有 `timeout-minutes`；本地端到端每个套件一个
 job（`e2e` 矩阵），不在一个 job 里串跑多个套件；跑 Playwright 的步骤有自己的 `timeout-minutes`、命令带
 `--global-timeout`，逐个矩阵项（按列表项读取，不依赖键的顺序）与步骤核对 job 和步骤实际使用的上限（写死的数字或矩阵值），要求 `0 < Playwright < 测试步骤 < job`，留出收尾与上传时间；跑 Playwright 的 job 必须有上传报告与 trace 的步骤，
-且用 `failure() || cancelled()`；`notify-failure` 的 `needs` 包含全部 job。
+且用 `failure() || cancelled()`；`notify-failure` 的 `needs` 包含全部 job；全量分片（`full-<编号>`）每片都带 `--shard=<编号>/<片数>`，分母一致且等于矩阵里的片数，编号 1 到片数各恰好一次。
 
 | job | 内容 | job / 测试步骤 / Playwright 上限（分钟） | 依据 |
 |---|---|---|---|
-| `e2e (full)` | 生产构建 + 默认配置全部离线端到端 | 90 / 75 / 72 | 2026-12-05 共 431 条，42 分钟上限内 246 条完成、22 条跳过、163 条未运行（reading-unlock 等新增用例、单条普遍变慢），估算全套约 48–50 分钟；另有构建约 3 分钟 |
+| `e2e (full-1)`、`e2e (full-2)` | 生产构建 + 默认配置全部离线端到端，`--shard=1/2`、`2/2` 按文件分两片在两台机器上并行 | 各 90 / 75 / 72 | 2026-12 共约 590 条，一台机器串跑 53–72 分钟（12-11 52.9、12-13 55.8 / 58.6 / 69.5 分钟），12-12、12-14 两次在 72 分钟上限处只跑完约 390 条；按 12-14 的慢速估算两片各约 50–54 分钟；另有构建约 3 分钟 |
 | `e2e (subject-chat)` | 嵌入式对话配置 | 20 / 13 / 12 | 2026-12-03 实测用例约 3 分钟，不含安装与准备 |
 | `e2e (chat-disconnect)` | 对话断连与 hold 回收配置 | 20 / 13 / 12 | 模板 0.14 新增，本地实测约 2 分钟；首次 CI 实测后收紧 |
 | `e2e (pvuv)` | pvuv 配置（下载真实 f.js） | 30 / 22 / 20 | 还没有 CI 完整实测（拆分前一开始就撞上旧的 45 分钟上限）；首次拆分后按实测收紧 |

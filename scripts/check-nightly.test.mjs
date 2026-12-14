@@ -64,10 +64,12 @@ test('摘掉上传步骤、去掉步骤上限或 --global-timeout 都会被拦�
 })
 
 test('矩阵单项缺上限、超时顺序颠倒都会被拦下（逐项核对实际值）', () => {
-  // full 删掉 step_timeout
+  // full-1 删掉 step_timeout
   const noStep = current.replace(/\n {12}step_timeout: 75/, '')
   assert.ok(
-    nightlyProblems(noStep).some((p) => p.includes('e2e (full): 缺少 测试步骤的 timeout-minutes')),
+    nightlyProblems(noStep).some((p) =>
+      p.includes('e2e (full-1): 缺少 测试步骤的 timeout-minutes'),
+    ),
   )
   // 步骤上限超出 job
   const stepOverJob = current.replace(/step_timeout: 13/, 'step_timeout: 25')
@@ -98,11 +100,25 @@ test('矩阵项字段换顺序、job 实际上限改小都按实际值核对（�
   )
   assert.notEqual(jobTen, current)
   const problems = nightlyProblems(jobTen)
-  for (const suite of ['full', 'subject-chat', 'pvuv'])
+  for (const suite of ['full-1', 'full-2', 'subject-chat', 'pvuv'])
     assert.ok(
       problems.some((p) => p.includes(`e2e (${suite}): 上限顺序`)),
       suite,
     )
+})
+
+test('全量分片：重复编号、缺少 --shard、片数不符都会被拦下（Nightly #448）', () => {
+  const duplicate = current.replace('--shard=2/2', '--shard=1/2')
+  assert.notEqual(duplicate, current)
+  assert.ok(nightlyProblems(duplicate).some((p) => p.includes('编号 1/2 出现 2 次')))
+  assert.ok(nightlyProblems(duplicate).some((p) => p.includes('编号 2/2 出现 0 次')))
+  const noFlag = current.replace(' --shard=2/2', '')
+  assert.notEqual(noFlag, current)
+  assert.ok(
+    nightlyProblems(noFlag).some((p) => p.includes('e2e (full-2): 全量分片的命令缺少 --shard')),
+  )
+  const wrongTotal = current.replace('--shard=2/2', '--shard=2/3')
+  assert.ok(nightlyProblems(wrongTotal).some((p) => p.includes('片数要一致')))
 })
 
 test('合并前冒烟的上限按实际值核对：Playwright < 冒烟步骤 < job', () => {
