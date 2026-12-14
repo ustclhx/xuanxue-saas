@@ -45,6 +45,8 @@ export default defineConfig({
     '**/e2e/pvuv.spec.ts',
     '**/e2e/pvuv-privacy.spec.ts',
     '**/touch-pages.spec.ts',
+    // 需要连到挂起端口的开发服务器，由 playwright.db-hang.config.ts 运行
+    '**/e2e/db-hang/**',
     ...(!productionURL ? ['**/production/**'] : []),
   ],
   // 认证入口按 IP 限流（RL_AUTH 每分钟 10 次），串行执行避免并发请求触发 429
@@ -78,6 +80,7 @@ export default defineConfig({
     globalSetup: './e2e/catalog-setup.ts',
     webServer: [
       {
+        // 保持默认的本地状态持久化：夹具经 wrangler --persist-to 写入的素材和缓存要被开发服务器读到（e2e/local-cache.ts）。
         command: logTo('pnpm exec vite dev --config e2e/local.vite.ts', serverLogPath()),
         url: `http://localhost:${webPort}/api/health`,
         reuseExistingServer: false,

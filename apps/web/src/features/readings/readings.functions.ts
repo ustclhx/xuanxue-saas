@@ -14,6 +14,7 @@ import type { SignupBonusReason } from '../billing/signup-eligibility.ts'
 import { siteReadingPricing } from '../marketing/reading-pricing.server.ts'
 import { safeReturnPath } from '../site/return-path.ts'
 import { resolveSite } from '../site/site.ts'
+import { loadReadingAvailability } from './availability.ts'
 import { readingDefinition } from './catalog.ts'
 import { deleteReadingWithContent } from './delete.ts'
 import { finalizeRecordedReading } from './generate.ts'
@@ -117,7 +118,13 @@ export const getReadingPricing = createServerFn({ method: 'GET' })
     if (!templateConfig.billing.enabled || !templateConfig.ai.text.enabled) return { readings: [] }
     try {
       const site = resolveSite(new URL(getRequest().url).host, templateConfig).id
-      return { readings: await siteReadingPricing(site, data.locale, publicAvailabilityDeps()) }
+      const deps = publicAvailabilityDeps()
+      return {
+        readings: await siteReadingPricing(site, data.locale, async (kind) => {
+          const status = await loadReadingAvailability(deps, kind)
+          return { available: status.available, credits: status.config.credits }
+        }),
+      }
     } catch (error) {
       log.warn('readings.pricing_failed', { error })
       return { readings: [] }

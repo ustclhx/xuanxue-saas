@@ -135,7 +135,8 @@ function RootErrorComponent() {
 }
 
 function RootComponent() {
-  const { impersonation, announcement, site } = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
+  const { impersonation, announcement, site } = loaderData
   const { htmlAttributes, documentLang } = Route.useRouteContext()
   // 后台侧栏、认证页脚与工作台侧边栏布局自带控件，路由也可用 staticData.floatingControls = false 声明不需要，
   // 避免浮动控件遮挡正文。
@@ -162,7 +163,7 @@ function RootComponent() {
     // 它按站点决定是否显示，包在 children 内时会读到默认的 west 而在东方站消失。Provider 不输出 DOM。
     <SiteContext value={site.id}>
       <RootDocument floatingControls={false} htmlAttributes={htmlAttributes} lang={documentLang}>
-        <ProductAnalytics />
+        <ProductAnalytics pvuvConfigured={'pvuv' in loaderData} />
         <ImpersonationBanner viewer={impersonation} />
         <AnnouncementBanner initial={announcement} poll={!adminPage} />
         {templateConfig.i18n.enabled && !hasInlineControls && <LocalePromptLoader />}

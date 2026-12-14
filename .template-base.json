@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repository": "https://github.com/ustclhx/saas-template",
-  "commit": "9b101e308fd7b4ba56a1634793b608db017d67bf",
-  "version": "0.21.0",
+  "commit": "9f7dbd9502eda8c0197fc272cee72f80a4500f7e",
+  "version": "0.21.1",
   "clean": true,
   "params": {
     "ai": [

@@ -1,0 +1,67 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { findHeadersProblems } from './check-headers-output.mjs'
+
+const PUBLIC_HEADERS = new URL('../public/_headers', import.meta.url)
+
+let dir = ''
+afterEach(() => {
+  if (dir) rmSync(dir, { recursive: true, force: true })
+  dir = ''
+})
+
+function file(path: string, content = '') {
+  mkdirSync(join(dir, path, '..'), { recursive: true })
+  writeFileSync(join(dir, path), content)
+}
+
+async function publicHeaders() {
+  const { readFileSync } = await import('node:fs')
+  return readFileSync(PUBLIC_HEADERS, 'utf8')
+}
+
+describe('构建产物的 _headers 与 /assets/', () => {
+  it('仓库的 public/_headers 原样复制后满足全部规则', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'headers-'))
+    file('client/_headers', await publicHeaders())
+    file('client/assets/main-Ab3_x-9Z.js')
+    file('client/assets/main-Ab3_x-9Z.js.map')
+    expect(findHeadersProblems(dir)).toEqual([])
+  })
+
+  it('第二份 _headers（如构建插件另行输出）构建失败', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'headers-'))
+    file('client/_headers', await publicHeaders())
+    file('client/og/_headers', '/og/*\n  Cache-Control: public, max-age=86400\n')
+    expect(findHeadersProblems(dir).join('\n')).toMatch(/恰好有一份/)
+  })
+
+  it('缺少玄学自有规则或 /assets/ 规则时构建失败', () => {
+    dir = mkdtempSync(join(tmpdir(), 'headers-'))
+    file('client/_headers', '/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n')
+    const problems = findHeadersProblems(dir).join('\n')
+    expect(problems).toMatch(/\/og\/\*/)
+    expect(problems).toMatch(/\/geo\/\*/)
+    expect(problems).toMatch(/\/fonts\/share-card\/\*/)
+  })
+
+  it('/assets/ 下固定文件名的文件构建失败', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'headers-'))
+    file('client/_headers', await publicHeaders())
+    file('client/assets/logo.svg')
+    expect(findHeadersProblems(dir).join('\n')).toMatch(/assets\/logo\.svg/)
+  })
+
+  it('静态目录 public/assets/ 下的文件即使名字像指纹也构建失败', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'headers-'))
+    file('dist/client/_headers', await publicHeaders())
+    file('public/assets/notice-20261213.txt')
+    file('dist/client/assets/notice-20261213.txt')
+    expect(findHeadersProblems(join(dir, 'dist')).join('\n')).not.toMatch(/notice/)
+    expect(findHeadersProblems(join(dir, 'dist'), join(dir, 'public')).join('\n')).toMatch(
+      /public\/assets\/notice-20261213\.txt/,
+    )
+  })
+})

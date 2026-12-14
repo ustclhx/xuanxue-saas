@@ -56,7 +56,6 @@ export function examplePricingCatalog(
             })),
         ),
     ),
-    providers: [],
   }
 }
 
@@ -70,6 +69,7 @@ export async function buildPricingSnapshot(
     // 构建脚本拥有此连接；业务公开读取只借用运行时 facade。
     const db = createDb(connectionString)
     try {
+      // 详批原始数据（设置与模型）一并读出：只经服务端专用的快照常量嵌入 Worker（见 pricingSnapshotPlugin）
       return withEnabledProviders(await readPricingCatalog(db), providers)
     } finally {
       await db.$client.end({ timeout: 1 })
@@ -99,7 +99,15 @@ export function pricingSnapshotPlugin(
       } else {
         snapshot = examplePricingCatalog(providers)
       }
-      return { define: { __PRICING_SNAPSHOT__: JSON.stringify(snapshot) } }
+      const { readings = [], ...catalog } = snapshot
+      return {
+        define: {
+          // 套餐与价格会进浏览器产物（如对话输入框判断是否有订阅）；
+          // 详批原始数据只由服务端模块 pricing-snapshot.server.ts 引用，不进浏览器产物
+          __PRICING_SNAPSHOT__: JSON.stringify(catalog),
+          __PRICING_READINGS_SNAPSHOT__: JSON.stringify(readings),
+        },
+      }
     },
     applyToEnvironment: (environment) => environment.name === 'ssr',
     generateBundle() {

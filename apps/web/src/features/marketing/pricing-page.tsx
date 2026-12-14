@@ -20,7 +20,7 @@ import { siteOfLocale } from '../site/site.ts'
 import { AiDisclaimer } from '../tools/disclaimer.tsx'
 import { MarketingShell } from './marketing-shell.tsx'
 import { DEFAULT_READING_CREDITS } from './pricing-credits.ts'
-import { displayProvider, type PricingCatalog, selectDisplayPrice } from './pricing-data.ts'
+import { displayProvider, type PublicPricingCatalog, selectDisplayPrice } from './pricing-data.ts'
 
 const CURRENCY_NAMES: Record<string, () => string> = {
   USD: m.pricing_currency_usd,
@@ -29,7 +29,7 @@ const CURRENCY_NAMES: Record<string, () => string> = {
   JPY: m.pricing_currency_jpy,
 }
 
-type CatalogPlan = PricingCatalog['plans'][number]
+type CatalogPlan = PublicPricingCatalog['plans'][number]
 
 interface Offer {
   readonly key: string
@@ -47,7 +47,10 @@ interface Offer {
  * 订阅只在有订阅价格的平台上展示（enable-subscriptions-daily-credits D3，PayPal 不卖订阅）：
  * 按 template.config 顺序取第一个可用且有该套餐价格的平台，都不可用时取第一个有价格的平台。
  */
-function subscriptionProvider(catalog: PricingCatalog, prices: readonly { provider: string }[]) {
+function subscriptionProvider(
+  catalog: PublicPricingCatalog,
+  prices: readonly { provider: string }[],
+) {
   const priced = (id: string) => prices.some((price) => price.provider === id)
   return (
     catalog.providers.find((p) => p.available && priced(p.id))?.id ??
@@ -56,7 +59,7 @@ function subscriptionProvider(catalog: PricingCatalog, prices: readonly { provid
   )
 }
 
-function offer(catalog: PricingCatalog, plan: CatalogPlan, locale: string): Offer {
+function offer(catalog: PublicPricingCatalog, plan: CatalogPlan, locale: string): Offer {
   const subscription = plan.type === 'subscription'
   // 只有月付（D1）：订阅取 month 价格，积分包取一次性价格
   const prices = catalog.prices.filter(
@@ -79,7 +82,20 @@ function offer(catalog: PricingCatalog, plan: CatalogPlan, locale: string): Offe
  * 积分包价格按界面语言在主展示平台上选价（与结账同一规则，localize-checkout-currency D5）：
  * zh-Hant 为 TWD、ko 为 KRW，本地价格不可购买时回退 USD。
  */
-export function creditPacks(catalog: PricingCatalog, locale: string): Offer[] {
+/** 订阅每月积分与可解锁份数；份数按语言的单复数规则选文案（英文、西班牙文 1 份用单数） */
+function subCreditsLine(credits: number, count: number, upTo: boolean, locale: string) {
+  const one = new Intl.PluralRules(locale).select(count) === 'one'
+  const line = upTo
+    ? one
+      ? m.pricing_sub_credits_up_to_one
+      : m.pricing_sub_credits_up_to
+    : one
+      ? m.pricing_sub_credits_one
+      : m.pricing_sub_credits
+  return line({ credits: String(credits), count: String(count) })
+}
+
+export function creditPacks(catalog: PublicPricingCatalog, locale: string): Offer[] {
   return catalog.plans
     .filter((plan) => plan.type === 'credit_pack' && plan.credits > 0)
     .map((plan) => offer(catalog, plan, locale))
@@ -87,7 +103,7 @@ export function creditPacks(catalog: PricingCatalog, locale: string): Offer[] {
 }
 
 /** 在售订阅档位（不含免费档与没有月付价格的模板示例），按积分从少到多 */
-export function subscriptionPlans(catalog: PricingCatalog, locale: string): Offer[] {
+export function subscriptionPlans(catalog: PublicPricingCatalog, locale: string): Offer[] {
   return catalog.plans
     .filter(
       (plan) =>
@@ -143,7 +159,7 @@ export function PricingPage({
   catalog,
   readings,
 }: {
-  catalog: PricingCatalog
+  catalog: PublicPricingCatalog
   readings: ReadingPricing['readings']
 }) {
   const locale = getLocale()
@@ -158,7 +174,12 @@ export function PricingPage({
   const subs = subscriptionPlans(catalog, locale)
   const readingsOpen = readings.length > 0
   const anyPurchasable = [...packs, ...subs].some((item) => packPurchasable(item, readingsOpen))
-  const perReading = Math.min(...readings.map((r) => r.credits), DEFAULT_READING_CREDITS)
+  // 起步积分按实际开放的详批中最便宜的一项；没有开放详批时才用默认值
+  const perReading = readings.length
+    ? Math.min(...readings.map((r) => r.credits))
+    : DEFAULT_READING_CREDITS
+  // 开放的详批价格不一时只能说「起」「最多」，不能把最低价说成每份的固定价
+  const mixedReadingCredits = readings.some((r) => r.credits !== perReading)
   const refundDays = String(templateConfig.billing.refundWindowDays)
   const daily = templateConfig.credits.enabled && templateConfig.credits.dailyEnabled
   // 「版本 B」新用户首次登录共 20 积分 = 注册赠送 + 当天每日领取（文案写死合计数，与每日数一样）
@@ -326,10 +347,12 @@ export function PricingPage({
                     )}
                     <ul className={planList}>
                       <li>
-                        {m.pricing_sub_credits({
-                          credits: String(sub.credits),
-                          count: String(Math.floor(sub.credits / perReading)),
-                        })}
+                        {subCreditsLine(
+                          sub.credits,
+                          Math.floor(sub.credits / perReading),
+                          mixedReadingCredits,
+                          locale,
+                        )}
                       </li>
                       <li>{m.pricing_sub_usage()}</li>
                       <li>{m.pricing_sub_cancel()}</li>
@@ -390,7 +413,9 @@ export function PricingPage({
               ))}
             </ul>
             <p role="note" className="m-0 text-caption text-ink-subtle">
-              {m.pricing_unlock_note({ credits: String(perReading) })}
+              {(mixedReadingCredits ? m.pricing_unlock_note_from : m.pricing_unlock_note)({
+                credits: String(perReading),
+              })}
             </p>
           </section>
         )}
@@ -453,7 +478,7 @@ function PayNote({
   packs,
   locale,
 }: {
-  catalog: PricingCatalog
+  catalog: PublicPricingCatalog
   packs: readonly Offer[]
   locale: string
 }) {

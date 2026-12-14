@@ -1,8 +1,7 @@
 import { createFileRoute, notFound as featureNotFound } from '@tanstack/react-router'
-import { getMarketingPricing } from '../features/marketing/pricing.functions.ts'
-import type { PricingCatalog } from '../features/marketing/pricing-data.ts'
+import { getMarketingPricingPage } from '../features/marketing/pricing.functions.ts'
+import type { PublicPricingCatalog } from '../features/marketing/pricing-data.ts'
 import { PricingPage } from '../features/marketing/pricing-page.tsx'
-import { getReadingPricing } from '../features/readings/readings.functions.ts'
 import { originFromMatches, pageHead, pageSite, staticPage } from '../features/seo/metadata.ts'
 import { pricingData } from '../features/seo/structured-data.ts'
 import { eastEnglishRouteData } from '../features/site/site.functions.ts'
@@ -10,7 +9,10 @@ import { getLocale } from '../paraglide/runtime.js'
 import { templateConfig } from '../server/template-config.ts'
 
 /** 详批未开放时积分包不出售，结构化数据与页面一致标为缺货 */
-function sellableCatalog(catalog: PricingCatalog, readings: readonly unknown[]): PricingCatalog {
+function sellableCatalog(
+  catalog: PublicPricingCatalog,
+  readings: readonly unknown[],
+): PublicPricingCatalog {
   if (readings.length > 0) return catalog
   return { ...catalog, prices: catalog.prices.map((price) => ({ ...price, available: false })) }
 }
@@ -20,13 +22,13 @@ export const Route = createFileRoute('/pricing')({
     if (!templateConfig.billing.enabled) throw featureNotFound()
   },
   loader: async ({ parentMatchPromise }) => {
-    const [catalog, pricing, eastEn] = await Promise.all([
-      getMarketingPricing(),
-      getReadingPricing({ data: { locale: getLocale() } }),
+    // 价格与详批出自同一次目录读取，避免空缓存时一份实时、一份快照
+    const [{ catalog, readings }, eastEn] = await Promise.all([
+      getMarketingPricingPage({ data: { locale: getLocale() } }),
       // 东方站根路径英文（5b）的标题与描述按需加载
       eastEnglishRouteData(parentMatchPromise).then((data) => data?.eastEnPricingPage() ?? null),
     ])
-    return { catalog, readings: pricing.readings, eastEn }
+    return { catalog, readings, eastEn }
   },
   component: () => {
     const { catalog, readings } = Route.useLoaderData()

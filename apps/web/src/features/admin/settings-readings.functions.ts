@@ -1,6 +1,8 @@
 import { createServerFn } from '@tanstack/react-start'
 import { log } from '@xuanxue/shared/log'
 import { getWebRuntime } from '../../server/runtime.ts'
+import { pricingCache } from '../marketing/pricing-cache.server.ts'
+import { readPricingCatalog } from '../marketing/pricing-read.ts'
 import { withAdminAction } from './action.server.ts'
 import { adminMiddleware } from './admin.functions.ts'
 import {
@@ -25,6 +27,12 @@ export const saveReadingSettings = createServerFn({ method: 'POST' })
     )
     try {
       await invalidateReadingSettings(getWebRuntime().cache)
+      // 公开定价页的详批价格读缓存目录：事务提交后从业务库重读，避免继续展示修改前的开放状态与积分
+      await pricingCache.refresh(
+        getWebRuntime().cache,
+        () => readPricingCatalog(context.db),
+        'admin',
+      )
     } catch (error) {
       log.error('admin.reading_settings_cache_invalidation_failed', {
         error,

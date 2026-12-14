@@ -1,7 +1,7 @@
 import { enabledCurrency } from '@xuanxue/billing/currency'
 import { type Database, plan, planPrice } from '@xuanxue/db'
-import { log } from '@xuanxue/shared/log'
 import { asc, desc, eq } from 'drizzle-orm'
+import { readReadingCatalog } from '../readings/availability.ts'
 import type { PricingCatalog } from './pricing-data.ts'
 
 /**
@@ -18,31 +18,30 @@ export async function readPricingCatalog(db: Database): Promise<PricingCatalog> 
         timer = setTimeout(() => reject(new Error('Pricing database timeout')), 3000)
       }),
     ])
-  } catch (error) {
-    log.warn('pricing.database_unavailable', { error })
-    throw error
   } finally {
     clearTimeout(timer)
   }
 
   async function read(): Promise<PricingCatalog> {
-    const plans = await db
-      .select({
-        id: plan.id,
-        key: plan.key,
-        name: plan.name,
-        type: plan.type,
-        credits: plan.credits,
-        creditExpiryDays: plan.creditExpiryDays,
-        features: plan.features,
-      })
-      .from(plan)
-      .where(eq(plan.active, true))
-      .orderBy(asc(plan.sort))
-    const prices = await db
-      .select()
-      .from(planPrice)
-      .orderBy(desc(planPrice.createdAt), desc(planPrice.id))
+    const [plans, prices, readings] = await Promise.all([
+      db
+        .select({
+          id: plan.id,
+          key: plan.key,
+          name: plan.name,
+          type: plan.type,
+          credits: plan.credits,
+          creditExpiryDays: plan.creditExpiryDays,
+          features: plan.features,
+        })
+        .from(plan)
+        .where(eq(plan.active, true))
+        .orderBy(asc(plan.sort)),
+      // 停用的种子价格也要读出（下方按规则只保留未同步的那部分用于展示）
+      db.select().from(planPrice).orderBy(desc(planPrice.createdAt), desc(planPrice.id)),
+      // 详批价格与开放状态随同一份公开目录缓存，定价页访客请求不再单独查设置与模型
+      readReadingCatalog(db),
+    ])
     return {
       plans,
       prices: prices
@@ -67,7 +66,7 @@ export async function readPricingCatalog(db: Database): Promise<PricingCatalog> 
             !providerPriceId.startsWith('unsynced:') &&
             enabledCurrency(price.currency) !== null,
         })),
-      providers: [],
+      readings,
     }
   }
 }
