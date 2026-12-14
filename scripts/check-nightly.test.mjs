@@ -64,10 +64,12 @@ test('摘掉上传步骤、去掉步骤上限或 --global-timeout 都会被拦�
 })
 
 test('矩阵单项缺上限、超时顺序颠倒都会被拦下（逐项核对实际值）', () => {
-  // full 删掉 step_timeout
+  // full-1 删掉 step_timeout
   const noStep = current.replace(/\n {12}step_timeout: 75/, '')
   assert.ok(
-    nightlyProblems(noStep).some((p) => p.includes('e2e (full): 缺少 测试步骤的 timeout-minutes')),
+    nightlyProblems(noStep).some((p) =>
+      p.includes('e2e (full-1): 缺少 测试步骤的 timeout-minutes'),
+    ),
   )
   // 步骤上限超出 job
   const stepOverJob = current.replace(/step_timeout: 13/, 'step_timeout: 25')
@@ -98,7 +100,7 @@ test('矩阵项字段换顺序、job 实际上限改小都按实际值核对（�
   )
   assert.notEqual(jobTen, current)
   const problems = nightlyProblems(jobTen)
-  for (const suite of ['full', 'subject-chat', 'pvuv'])
+  for (const suite of ['full-1', 'full-2', 'subject-chat', 'pvuv'])
     assert.ok(
       problems.some((p) => p.includes(`e2e (${suite}): 上限顺序`)),
       suite,

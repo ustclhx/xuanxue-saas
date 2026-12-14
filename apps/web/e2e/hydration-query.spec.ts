@@ -34,7 +34,10 @@ const OBSERVE_MS = 10_000
 interface Visit {
   readonly page: Page
   readonly errors: string[]
-  /** 文档加载后发出的页面数据请求（server function） */
+  /**
+   * 文档加载后发出的页面数据请求：带输入的 server function（GET 带 payload 或 POST）。
+   * 不带输入的站点外壳读取（当前空间、公告）在 dev 下次数随时机变化（Nightly #448），与查询参数无关，不计
+   */
   readonly dataRequests: string[]
   /** 服务端返回的 HTML 里的 robots */
   readonly serverRobots: string | undefined
@@ -76,7 +79,12 @@ async function visit(browser: Browser, baseURL: string, path: string): Promise<V
     if (frame === page.mainFrame()) consoleLog.push(`navigated: ${frame.url()}`)
   })
   page.on('request', (request) => {
-    if (new URL(request.url()).pathname.startsWith('/_serverFn/')) dataRequests.push(request.url())
+    const url = new URL(request.url())
+    if (
+      url.pathname.startsWith('/_serverFn/') &&
+      (url.searchParams.has('payload') || request.method() === 'POST')
+    )
+      dataRequests.push(request.url())
   })
   const serverRobots = await loadingSlot(async () => {
     const response = await page.goto(path, { waitUntil: 'load' })
@@ -170,6 +178,9 @@ test.describe('带查询参数打开公开页', () => {
   test.describe.configure({ timeout: 120_000 })
 
   test.beforeAll(async ({ browser }, testInfo) => {
+    // describe.configure 的上限只管用例；beforeAll 默认用项目的 30 秒（Nightly #448：dev 下 15 页每批 4 页加载，
+    // 第三批还在水合就到点并关掉全部页面）。在钩子里给同样的上限
+    test.setTimeout(120_000)
     const baseURL = testInfo.project.use.baseURL ?? ''
     const paths = [
       ...new Set([

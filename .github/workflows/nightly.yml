@@ -48,15 +48,20 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # 默认配置的全部离线用例（不选 Stripe/AI 联通配置，不加 retry）；2026-12-05 431 条，42 分钟内 246 条完成、22 条跳过、163 条未运行，
-          # 估算全套约 48 分钟（用例增多且单条变慢，见 docs/ci.md「Nightly」）
-          - suite: full
+          # 默认配置的全部离线用例（不选 Stripe/AI 联通配置，不加 retry），按文件分成两片在两台机器上并行跑。
+          # 2026-12 共约 590 条，一台机器串跑 53–72 分钟，慢的运行撞上 72 分钟上限（12-12、12-14，见 docs/ci.md「Nightly」）
+          - suite: full-1
             timeout: 90
             # 测试步骤的上限比 job 早，留出收尾与上传报告的时间（构建与准备约 10 分钟）；
             # Playwright 的 --global-timeout 再早一些，让它自己停下并写完报告
             step_timeout: 75
             build: true
-            command: pnpm --filter @xuanxue/web test:e2e --reporter=github,html --global-timeout=4320000
+            command: pnpm --filter @xuanxue/web test:e2e --shard=1/2 --reporter=github,html --global-timeout=4320000
+          - suite: full-2
+            timeout: 90
+            step_timeout: 75
+            build: true
+            command: pnpm --filter @xuanxue/web test:e2e --shard=2/2 --reporter=github,html --global-timeout=4320000
           # 嵌入式 SubjectChat（add-ai-chat-components 5.2）：独立 dev 配置登记测试对象类型；实测约 3 分钟
           - suite: subject-chat
             timeout: 20
@@ -283,7 +288,7 @@ jobs:
           fi
           # e2e 与生成器的指引不适用于 pvuv 巡检，按失败的 job 分别追加。
           if jq -e 'to_entries | any((.value.result == "failure" or .value.result == "cancelled") and .key != "pvuv-fjs-check")' <<< "$JOB_RESULTS" > /dev/null; then
-            printf '\ne2e 与生成器验证：请检查日志与 Playwright artifact（e2e 矩阵按套件分开：full、subject-chat、pvuv、two-factor、chat-disconnect），区分过时断言与真实缺陷；不得跳过、删除用例或增加 retry 掩盖失败。cancelled 多为超过时长上限，见 docs/ci.md「Nightly」。\n' >> "$body_file"
+            printf '\ne2e 与生成器验证：请检查日志与 Playwright artifact（e2e 矩阵按套件分开：full-1、full-2（全量两片）、subject-chat、pvuv、two-factor、chat-disconnect），区分过时断言与真实缺陷；不得跳过、删除用例或增加 retry 掩盖失败。cancelled 多为超过时长上限，见 docs/ci.md「Nightly」。\n' >> "$body_file"
           fi
           if jq -e '."pvuv-fjs-check".result == "failure"' <<< "$JOB_RESULTS" > /dev/null; then
             case "$PVUV_REASON" in
