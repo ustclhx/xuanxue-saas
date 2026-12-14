@@ -1,4 +1,5 @@
 import type { SiteId } from '@xuanxue/config'
+import { isNoindexPage } from '../seo/noindex-families.ts'
 import { BUILD_DATE } from './build-date.ts'
 import { TOOLS_HUB_ID } from './hub/routes.ts'
 import {
@@ -49,6 +50,8 @@ const HUB_EXTRA_IDS: ReadonlySet<string> = new Set([
   'yearly-forecast',
   // 月相分组：年度满月表按已确认的 HubWest 画板进枢纽页（月份页与满月页不进）
   'full-moon-calendar',
+  // 东方站日干查询入口页（geo-chatgpt 补充 12-04）：只为不进页头下拉而设 `nav: false`，按语种列在排盘分组
+  'day-master',
 ])
 
 /**
@@ -116,7 +119,8 @@ export function siteTools(
   for (const route of routes) {
     if (route.site !== site || route.id === TOOLS_HUB_ID || tools.has(route.id)) continue
     const entry = entryOf(route, locale, today)
-    if (entry) tools.set(route.id, entry)
+    // 设为 noindex 的页面不作为入口卡或文字链接的目标（seo/noindex-families.ts）：日干页收回收录时入口随之消失
+    if (entry && !isNoindexPage(site, locale, entry.path)) tools.set(route.id, entry)
   }
   return tools
 }

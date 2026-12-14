@@ -433,8 +433,43 @@ describe('西方站 personal year 入口', () => {
     }
   })
 
-  it('东方站没有固定链接；固定链接不出现在任何精选候选里（selectFeatured 不再去重）', () => {
-    expect(hubFeatured('east', 'ko', TOOL_ROUTES, '2026-12-10', NO_ANNUAL).pinned).toEqual([])
+  it.each([
+    ['ko', '/ko/일간'],
+    ['zh-Hant', '/zh-hant/日主查詢'],
+    ['ja', '/ja/日干'],
+    ['en', '/day-master-calculator'],
+  ] as const)('东方站 %s 首页工具区有日干页的真实链接 %s', (locale, path) => {
+    const featured = hubFeatured('east', locale, TOOL_ROUTES, BEFORE_SEASON)
+    language.locale = locale
+    const html =
+      locale === 'en'
+        ? renderToStaticMarkup(
+            <SiteContext value="east">
+              <EastEnLanding featured={eastEnFeatured(featured)} />
+            </SiteContext>,
+          )
+        : render('east', locale, { featured })
+    const link = block(html, 'tools').match(
+      new RegExp(`<a[^>]*href="${encodeURI(path)}"[^>]*>([^<]*)<span aria-hidden="true">`),
+    )
+    expect(link?.[1], `${locale} 工具区缺日干页链接`).toBe(DAY_MASTER_TITLES[locale])
+  })
+
+  it('没有日干页的语言（简体中文、西方站）首页不加日干页链接', () => {
+    for (const [site, locale] of [
+      ['east', 'zh-Hans'],
+      ['west', 'en'],
+      ['west', 'es'],
+    ] as const) {
+      expect(render(site, locale)).not.toContain('data-tool="day-master"')
+    }
+  })
+
+  it('东方站固定链接只有日干页；固定链接不出现在任何精选候选里（selectFeatured 不再去重）', () => {
+    expect(
+      hubFeatured('east', 'ko', TOOL_ROUTES, '2026-12-10', NO_ANNUAL).pinned.map((l) => l.id),
+    ).toEqual(['day-master'])
+    expect(hubFeatured('east', 'zh-Hans', TOOL_ROUTES, '2026-12-10', NO_ANNUAL).pinned).toEqual([])
     for (const config of Object.values(FEATURED)) {
       const candidates = new Set([
         ...config.main,
@@ -450,6 +485,9 @@ describe('西方站 personal year 入口', () => {
     }
   })
 })
+
+/** 日干页的主词：取注册表导航名，与链接锚文本一致 */
+const DAY_MASTER_TITLES = TOOL_ROUTES.find((route) => route.id === 'day-master')?.titles ?? {}
 
 describe('落地页', () => {
   it.each(HOMES)('%s %s：区块顺序与入口数量', (site, locale) => {

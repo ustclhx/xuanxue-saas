@@ -137,6 +137,29 @@ describe('「全部工具」枢纽页', () => {
     expect(render('east', 'zh-Hans')).not.toContain('data-tool="life-path"')
   })
 
+  it.each([
+    ['ko', '/ko/일간'],
+    ['zh-Hant', '/zh-hant/日主查詢'],
+    ['ja', '/ja/日干'],
+    ['en', '/day-master-calculator'],
+  ] as const)('东方站 %s 的工具列表有日干页的真实链接 %s，列在排盘分组', (locale, path) => {
+    const html = render('east', locale)
+    expect(hrefs(html)).toContain(encodeURI(path))
+    const card = html.split(/<li\b/).find((item) => item.includes('data-tool="day-master"')) ?? ''
+    expect(text(card)).toContain(TOOL_ROUTES.find((r) => r.id === 'day-master')?.titles[locale])
+    const chart = html.split('data-hub-group="group-chart"')[1]?.split('data-hub-group=')[0] ?? ''
+    expect(chart).toContain('data-tool="day-master"')
+  })
+
+  it('没有日干页的语言（简体中文、西方站）列表里没有日干页', () => {
+    for (const [site, locale] of [
+      ['east', 'zh-Hans'],
+      ['west', 'en'],
+      ['west', 'es'],
+    ] as const)
+      expect(render(site, locale)).not.toContain('data-tool="day-master"')
+  })
+
   it('空分组不显示：标题与跳转标签都不渲染，也没有「即将上线」', () => {
     const routes = TOOL_ROUTES.filter((route) => route.directoryGroup !== 'divination')
     const html = render('east', 'zh-Hans', { routes })

@@ -137,6 +137,8 @@ export const FEATURED: Readonly<Record<SiteId, FeaturedConfig>> = {
       },
     })),
     offSeason: ['daily'],
+    // 日干查询入口页（四种语言各一页）：与「全部工具」同一行的文字链接，没有该页的语言自动跳过
+    pinned: ['day-master'],
     annual: {
       // 个人流年工具目前是 2027 丁未年的页面（yearly-tool/paths.ts），日语走常青地址 `/ja/年間運勢`
       reports: { 2027: YEARLY_TOOL_ID },
