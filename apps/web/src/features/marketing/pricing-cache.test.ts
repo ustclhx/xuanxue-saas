@@ -481,10 +481,8 @@ function fakeDb(rows: { plans?: unknown[]; prices?: unknown[] } | 'hang') {
     const results = [rows.plans ?? [], rows.prices ?? []]
     // 查询链（from / where / orderBy …）任意组合，await 时按顺序给出套餐、价格
     const query = (): unknown => {
-      const chain: Promise<unknown> & Record<string, unknown> = Object.assign(
-        Promise.resolve().then(() => results.shift()),
-        {},
-      )
+      const chain = Promise.resolve().then(() => results.shift()) as Promise<unknown> &
+        Record<string, unknown>
       for (const step of ['from', 'where', 'orderBy']) chain[step] = () => chain
       return chain
     }
