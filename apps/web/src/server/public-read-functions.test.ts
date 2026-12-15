@@ -58,89 +58,106 @@ const name = (node: unknown) =>
  * 注释与字符串不算。publicRead 只许直接写在 createServerFn 链的 .middleware([...]) 里，
  * 其余引用（先放进变量、数组再传入等）无法确认挂到了哪个函数，记为 unresolved。
  */
+// 项目源码文件多，守卫自身的每个变体都要扫全部文件：同一文件同一内容只扫一次，全量测试负载下不超时
+const scanned = new Map<string, { names: string[]; unresolved: string[] }>()
+
+/** 扫一个文件：实际挂了 publicRead 的 server function 名与无法确认的引用位置 */
+function scanFile(file: string, source: string) {
+  const key = `${file}\0${source}`
+  const cached = scanned.get(key)
+  if (cached) return cached
+  const names: string[] = []
+  const unresolved: string[] = []
+  const result = parseSync(file, source)
+  if (result.errors.length > 0) throw new Error(`${file} 解析失败`)
+  const program = result.program as unknown as Node
+  const locals = new Set<string>()
+  const namespaces = new Set<string>()
+  const factories = new Set<string>()
+  for (const statement of program.body as Node[]) {
+    if (statement.type !== 'ImportDeclaration') continue
+    const from = (statement.source as { value: string }).value
+    const fromPublicRead = resolvesToPublicRead(from, file)
+    for (const specifier of statement.specifiers as Node[]) {
+      const local = name(specifier.local) as string
+      const imported = name(specifier.imported) ?? (specifier.imported as { value?: string })?.value
+      if (fromPublicRead && specifier.type === 'ImportSpecifier' && imported === 'publicRead')
+        locals.add(local)
+      if (fromPublicRead && specifier.type === 'ImportNamespaceSpecifier') namespaces.add(local)
+      if (
+        from === '@tanstack/react-start' &&
+        specifier.type === 'ImportSpecifier' &&
+        imported === 'createServerFn'
+      )
+        factories.add(local)
+    }
+  }
+  // 成员名：ns.publicRead 或 ns['publicRead']；其余计算访问返回 undefined（无法静态确认）
+  const memberName = (node: Node) =>
+    node.computed
+      ? isNode(node.property) &&
+        node.property.type === 'Literal' &&
+        typeof node.property.value === 'string'
+        ? node.property.value
+        : undefined
+      : name(node.property)
+  const isPublicReadRef = (node: Node) =>
+    (node.type === 'Identifier' && locals.has(node.name as string)) ||
+    (node.type === 'MemberExpression' &&
+      namespaces.has(name(node.object) ?? '') &&
+      memberName(node) === 'publicRead')
+  // createServerFn 链里 .middleware([...]) 的直接元素
+  const attached = new Set<Node>()
+  walk(program, (node) => {
+    if (node.type !== 'VariableDeclarator' || !isNode(node.init)) return
+    const variable = name(node.id)
+    let current: Node = node.init
+    const middlewares: Node[] = []
+    while (current.type === 'CallExpression' && isNode(current.callee)) {
+      const callee = current.callee
+      if (callee.type === 'Identifier') break
+      if (callee.type !== 'MemberExpression' || !isNode(callee.object)) break
+      if (name(callee.property) === 'middleware') {
+        const list = (current.arguments as Node[])[0]
+        if (list?.type === 'ArrayExpression')
+          for (const element of list.elements as (Node | null)[])
+            if (element && isPublicReadRef(element)) middlewares.push(element)
+      }
+      current = callee.object
+    }
+    const isServerFn =
+      current.type === 'CallExpression' && factories.has(name(current.callee) ?? '')
+    if (!isServerFn || !variable || middlewares.length === 0) return
+    for (const element of middlewares) attached.add(element)
+    names.push(variable)
+  })
+  walk(program, (node, parent) => {
+    if (parent?.type === 'ImportSpecifier' || parent?.type === 'ImportNamespaceSpecifier') return
+    if (parent?.type === 'MemberExpression' && isPublicReadRef(parent)) return
+    // 命名空间只许以 ns.xxx / ns['xxx'] 访问；计算访问、整体传递、解构都无法确认，记为 unresolved
+    if (node.type === 'Identifier' && namespaces.has(node.name as string)) {
+      const member = parent?.type === 'MemberExpression' && parent.object === node
+      if (!member || memberName(parent as Node) === undefined)
+        unresolved.push(`${file}:${source.slice(0, node.start).split('\n').length}`)
+      return
+    }
+    if (!isPublicReadRef(node) || attached.has(node)) return
+    if (node.type === 'MemberExpression' || name(node))
+      unresolved.push(`${file}:${source.slice(0, node.start).split('\n').length}`)
+  })
+  const scan = { names, unresolved }
+  scanned.set(key, scan)
+  return scan
+}
+
 function scanPublicRead(files: readonly { file: string; source: string }[]) {
   const found: Record<string, string[]> = {}
   const unresolved: string[] = []
   for (const { file, source } of files) {
     if (file === 'src/server/public-read.ts') continue
-    const result = parseSync(file, source)
-    if (result.errors.length > 0) throw new Error(`${file} 解析失败`)
-    const program = result.program as unknown as Node
-    const locals = new Set<string>()
-    const namespaces = new Set<string>()
-    const factories = new Set<string>()
-    for (const statement of program.body as Node[]) {
-      if (statement.type !== 'ImportDeclaration') continue
-      const from = (statement.source as { value: string }).value
-      const fromPublicRead = resolvesToPublicRead(from, file)
-      for (const specifier of statement.specifiers as Node[]) {
-        const local = name(specifier.local) as string
-        const imported =
-          name(specifier.imported) ?? (specifier.imported as { value?: string })?.value
-        if (fromPublicRead && specifier.type === 'ImportSpecifier' && imported === 'publicRead')
-          locals.add(local)
-        if (fromPublicRead && specifier.type === 'ImportNamespaceSpecifier') namespaces.add(local)
-        if (
-          from === '@tanstack/react-start' &&
-          specifier.type === 'ImportSpecifier' &&
-          imported === 'createServerFn'
-        )
-          factories.add(local)
-      }
-    }
-    // 成员名：ns.publicRead 或 ns['publicRead']；其余计算访问返回 undefined（无法静态确认）
-    const memberName = (node: Node) =>
-      node.computed
-        ? isNode(node.property) &&
-          node.property.type === 'Literal' &&
-          typeof node.property.value === 'string'
-          ? node.property.value
-          : undefined
-        : name(node.property)
-    const isPublicReadRef = (node: Node) =>
-      (node.type === 'Identifier' && locals.has(node.name as string)) ||
-      (node.type === 'MemberExpression' &&
-        namespaces.has(name(node.object) ?? '') &&
-        memberName(node) === 'publicRead')
-    // createServerFn 链里 .middleware([...]) 的直接元素
-    const attached = new Set<Node>()
-    walk(program, (node) => {
-      if (node.type !== 'VariableDeclarator' || !isNode(node.init)) return
-      const variable = name(node.id)
-      let current: Node = node.init
-      const middlewares: Node[] = []
-      while (current.type === 'CallExpression' && isNode(current.callee)) {
-        const callee = current.callee
-        if (callee.type === 'Identifier') break
-        if (callee.type !== 'MemberExpression' || !isNode(callee.object)) break
-        if (name(callee.property) === 'middleware') {
-          const list = (current.arguments as Node[])[0]
-          if (list?.type === 'ArrayExpression')
-            for (const element of list.elements as (Node | null)[])
-              if (element && isPublicReadRef(element)) middlewares.push(element)
-        }
-        current = callee.object
-      }
-      const isServerFn =
-        current.type === 'CallExpression' && factories.has(name(current.callee) ?? '')
-      if (!isServerFn || !variable || middlewares.length === 0) return
-      for (const element of middlewares) attached.add(element)
-      found[file] = [...(found[file] ?? []), variable]
-    })
-    walk(program, (node, parent) => {
-      if (parent?.type === 'ImportSpecifier' || parent?.type === 'ImportNamespaceSpecifier') return
-      if (parent?.type === 'MemberExpression' && isPublicReadRef(parent)) return
-      // 命名空间只许以 ns.xxx / ns['xxx'] 访问；计算访问、整体传递、解构都无法确认，记为 unresolved
-      if (node.type === 'Identifier' && namespaces.has(node.name as string)) {
-        const member = parent?.type === 'MemberExpression' && parent.object === node
-        if (!member || memberName(parent as Node) === undefined)
-          unresolved.push(`${file}:${source.slice(0, node.start).split('\n').length}`)
-        return
-      }
-      if (!isPublicReadRef(node) || attached.has(node)) return
-      if (node.type === 'MemberExpression' || name(node))
-        unresolved.push(`${file}:${source.slice(0, node.start).split('\n').length}`)
-    })
+    const scan = scanFile(file, source)
+    if (scan.names.length > 0) found[file] = [...scan.names]
+    unresolved.push(...scan.unresolved)
   }
   return { found, unresolved }
 }
