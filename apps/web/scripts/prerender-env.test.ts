@@ -10,7 +10,7 @@ import {
   fallbackDevVars,
   mergeDevVars,
   prerenderEnvFallback,
-  selectedPrerenderToken,
+  prerenderToken,
 } from './prerender-env.ts'
 
 const roots: string[] = []
@@ -117,10 +117,8 @@ describe('prerenderEnvFallback', () => {
     const bundle: Record<string, unknown> =
       copied === undefined ? {} : { '.dev.vars': { type: 'asset', source: copied } }
     const emitted: { source: string }[] = []
-    const hook = prerenderEnvFallback(
-      'build-token',
-      root({ '.dev.vars.example': realExample, ...files }),
-    ).generateBundle as (this: unknown, options: unknown, bundle: unknown) => void
+    const hook = prerenderEnvFallback(root({ '.dev.vars.example': realExample, ...files }))
+      .generateBundle as (this: unknown, options: unknown, bundle: unknown) => void
     hook.call({ emitFile: (file: { source: string }) => emitted.push(file) }, {}, bundle)
     const asset = bundle['.dev.vars'] as { source: string } | undefined
     return asPreview(asset?.source ?? emitted[0]?.source ?? null)
@@ -173,45 +171,66 @@ describe('mergeDevVars', () => {
 
 describe('预渲染令牌：预览变量与请求头同一个值', () => {
   const example = 'APP_URL=http://localhost:3000\nSITE_PRERENDER_TOKEN=\n'
-  const generated = 'generated-token'
 
-  /** 复现 site-build.ts 的取值（Cloudflare 选中的非空值优先），再跑构建钩子，返回请求头值与预览里的变量文本 */
-  function build(dotDevVars: string | undefined) {
+  /**
+   * 复现构建：Cloudflare 插件生成的 .dev.vars 资产（copied）经构建钩子后，请求头用 prerenderToken()，
+   * 预览变量是写回资产的文本；appDirDevVars 是应用目录里另一份 .dev.vars（备用配置目录时与资产不同）。
+   */
+  function build(copied: string | undefined, appDirDevVars?: string) {
     const dir = root({
       '.dev.vars.example': example,
-      'wrangler.jsonc': '{ "name": "t", "compatibility_date": "2026-01-01" }',
-      ...(dotDevVars === undefined ? {} : { '.dev.vars': dotDevVars }),
+      ...(appDirDevVars === undefined ? {} : { '.dev.vars': appDirDevVars }),
     })
-    const header = selectedPrerenderToken(dir, undefined) ?? generated
-    const bundle: Record<string, unknown> = {}
-    if (dotDevVars !== undefined) bundle['.dev.vars'] = { type: 'asset', source: dotDevVars }
-    const hook = prerenderEnvFallback(header, dir).generateBundle as (
+    const bundle: Record<string, unknown> =
+      copied === undefined ? {} : { '.dev.vars': { type: 'asset', source: copied } }
+    const emitted: { source: string }[] = []
+    const hook = prerenderEnvFallback(dir).generateBundle as (
       this: unknown,
       options: unknown,
       bundle: unknown,
     ) => void
-    const emitted: { source: string }[] = []
     hook.call({ emitFile: (file: { source: string }) => emitted.push(file) }, {}, bundle)
     const asset = bundle['.dev.vars'] as { source: string } | undefined
-    const source = asset?.source ?? emitted[0]?.source ?? ''
-    return { header, source }
+    return { header: prerenderToken(), source: asset?.source ?? emitted[0]?.source ?? '' }
+  }
+
+  function expectSame(header: string, source: string) {
+    expect(source.match(/^SITE_PRERENDER_TOKEN=/gm)).toHaveLength(1)
+    // Worker 读到的绑定与请求头逐字一致
+    expect(asPreview(source).SITE_PRERENDER_TOKEN).toBe(header)
   }
 
   it.each([
-    ['缺失', 'APP_URL=http://localhost:3000\n', generated],
-    ['为空', "APP_URL=http://localhost:3000\nSITE_PRERENDER_TOKEN=''\n", generated],
-    [
-      '非空',
-      'APP_URL=http://localhost:3000\nSITE_PRERENDER_TOKEN=provided-test-token\n',
-      'provided-test-token',
-    ],
-  ])(
-    'Cloudflare 选中的令牌%s时，预览变量只出现一个令牌且与请求头一致',
-    (_name, local, expected) => {
-      const { header, source } = build(local)
-      expect(header).toBe(expected)
-      expect(source.match(/^SITE_PRERENDER_TOKEN=/gm)).toHaveLength(1)
-      expect(asPreview(source).SITE_PRERENDER_TOKEN).toBe(header)
-    },
-  )
+    ['缺失', 'APP_URL=http://localhost:3000\n'],
+    ['为空', "APP_URL=http://localhost:3000\nSITE_PRERENDER_TOKEN=''\n"],
+  ])('Cloudflare 选中的令牌%s时生成新令牌，预览变量只出现一个且与请求头一致', (_name, local) => {
+    const { header, source } = build(local)
+    expect(header).toMatch(/^[0-9a-f]{64}$/)
+    expectSame(header, source)
+  })
+
+  it('Cloudflare 选中的令牌非空时沿用，预览变量只出现一个且与请求头一致', () => {
+    const { header, source } = build('SITE_PRERENDER_TOKEN=provided-test-token\n')
+    expect(header).toBe('provided-test-token')
+    expectSame(header, source)
+  })
+
+  it('备用配置目录：以插件生成的资产为准，不被应用目录的 .dev.vars 覆盖', () => {
+    // WRANGLER_DEPLOY_CONFIG 指向另一目录时，插件选中的是那个目录的变量，应用目录里的值与它不同
+    const { header, source } = build(
+      "SITE_PRERENDER_TOKEN='alt-dir-token'\n",
+      "SITE_PRERENDER_TOKEN='app-dir-token'\n",
+    )
+    expect(header).toBe('alt-dir-token')
+    expectSame(header, source)
+  })
+
+  it.each([
+    ['含 # 的令牌', "SITE_PRERENDER_TOKEN='review-r2#quoted-value'\n", 'review-r2#quoted-value'],
+    ['含单引号的令牌', "SITE_PRERENDER_TOKEN=`it's#a-token`\n", "it's#a-token"],
+  ])('%s：请求头与 Worker 读到的绑定逐字一致', (_name, local, token) => {
+    const { header, source } = build(local)
+    expect(header).toBe(token)
+    expectSame(header, source)
+  })
 })

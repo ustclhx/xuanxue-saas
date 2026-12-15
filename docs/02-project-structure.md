@@ -102,6 +102,7 @@ xuanxue/
 server function 的请求（`handlerType === 'serverFn'`）。不带框架头 `x-tsr-serverFn: true`
 的原始调用（扫描器整页打开、无 JavaScript 的原生表单）若函数返回值既不是 Response 也不是对象，框架拿不到响应会报 500，
 这里改回 400（`cache-control: no-store`）。框架给出的任何响应（函数返回的 Response 或跳转、序列化结果、函数或中间件报错）都原样返回。
+同源保护（`start.ts` 中更早的请求中间件）先于守卫：地址栏直开或不带来源头的请求一律 403，到不了守卫；通过同源保护后，无框架头且函数返回普通值才得到 400，以 GET 请求只接受 POST 的函数是 405，返回跳转的原生 GET 保留跳转。
 
 **根 404 与错误界面** `apps/web/src/features/app-shell/root-fallbacks.project.tsx`：导出 `RootNotFound` 与
 `RootError`，默认是模板的 `NotFoundPage` / `ErrorPage`（`features/marketing/not-found.tsx`）。根路由

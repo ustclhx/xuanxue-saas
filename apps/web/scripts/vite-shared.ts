@@ -27,8 +27,9 @@ import { clientPureSchemas } from './client-pure-schemas.ts'
 import { clientTemplateConfig } from './client-template-config.ts'
 import { activeLocales, i18nMessages } from './i18n-project.ts'
 import { localeSplit } from './locale-split.ts'
+import { prerenderToken } from './prerender-env.ts'
 import { publicReadFunctionIds } from './public-read-function-ids.ts'
-import { prerenderToken, siteOrigins } from './site-build.ts'
+import { siteOrigins } from './site-build.ts'
 import { webAlias } from './web-alias.ts'
 
 const templateConfigFile = fileURLToPath(new URL('../../../template.config.ts', import.meta.url))
@@ -118,13 +119,14 @@ export function sitePlugins(serverEntry?: string, target: PluginTarget = 'cloudf
       prerender: {
         enabled: marketing.enabled,
         crawlLinks: true,
-        headers: { 'x-site-prerender': prerenderToken },
         autoStaticPathsDiscovery: false,
         autoSubfolderIndex: false,
         filter: (page) => {
           if (!isPrerenderedPath(page.path, locales, undefined, true)) return false
+          // 令牌在 Cloudflare 生成 .dev.vars 之后才定下来（prerender-env.ts），预渲染发请求前由这里取最终值
           page.prerender = {
             ...page.prerender,
+            headers: { ...page.prerender?.headers, 'x-site-prerender': prerenderToken() },
             outputPath: decodeURI(page.path).replace(/\/+$/, '') || '/',
           }
           return true

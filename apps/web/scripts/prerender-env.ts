@@ -98,21 +98,18 @@ export function mergeDevVars(base: string, overrides: string): string {
 
 /**
  * 项目改动：预渲染令牌（x-site-prerender 请求头与 preview 的 SITE_PRERENDER_TOKEN 必须是同一个值）。
- * 请求头在构建配置阶段就要定下来，所以这里按插件同样的规则（CLOUDFLARE_ENV 优先）读 Wrangler 选中的变量：
- * 非空值优先，缺失或为空时由调用方生成随机值。
+ * 取值以 Cloudflare 插件生成的 .dev.vars 资产为准（它实际选中的配置目录与密钥声明），非空沿用，缺失或为空才用随机值；
+ * 最终值在 generateBundle 定下，预渲染发请求前由 vite-shared.ts 的 filter 经 prerenderToken() 取用。
  */
-export function selectedPrerenderToken(
-  root = WEB_ROOT,
-  env: string | undefined = process.env.CLOUDFLARE_ENV || undefined,
-): string | undefined {
-  return wranglerVars(root, env).SITE_PRERENDER_TOKEN || undefined
+let finalPrerenderToken = randomBytes(32).toString('hex')
+export function prerenderToken(): string {
+  return finalPrerenderToken
 }
 
 /**
  * 预渲染 preview 的 dist/server/.dev.vars：插件生成的变量为唯一本地来源，只补缺失或为空的键（fallbackDevVars）。
- * `token` 是最终的预渲染令牌（selectedPrerenderToken() ?? 随机值），与请求头同一个值，写入时按键合并，只出现一次。
  */
-export function prerenderEnvFallback(token: string, root = WEB_ROOT): Plugin {
+export function prerenderEnvFallback(root = WEB_ROOT): Plugin {
   return {
     name: 'saas:prerender-env-fallback',
     apply: 'build',
@@ -123,7 +120,11 @@ export function prerenderEnvFallback(token: string, root = WEB_ROOT): Plugin {
       const selected = copied?.type === 'asset' ? String(copied.source) : undefined
       const base = fallbackDevVars(root, selected) ?? selected
       if (base === undefined) return
-      const source = mergeDevVars(base, `SITE_PRERENDER_TOKEN=${token}`)
+      // 令牌作为字符串直接进变量对象，再经 serialize 输出（引号规则一致，含 # 的值不会被截断）
+      finalPrerenderToken =
+        (selected === undefined ? undefined : parseDevVars(selected).SITE_PRERENDER_TOKEN) ||
+        randomBytes(32).toString('hex')
+      const source = serialize({ ...parseDevVars(base), SITE_PRERENDER_TOKEN: finalPrerenderToken })
       if (copied?.type === 'asset') copied.source = source
       else this.emitFile({ type: 'asset', fileName: '.dev.vars', source })
     },
