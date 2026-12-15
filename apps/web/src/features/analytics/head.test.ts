@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from 'vitest'
 import { testLocale } from '../i18n/test-locales.ts'
 
 vi.mock('../seo/origin.functions.ts', () => ({
-  getSafeImpersonation: vi.fn(),
   getSeoOrigin: vi.fn(),
 }))
 vi.mock('../admin/settings-announcement.functions.ts', () => ({ getAnnouncement: vi.fn() }))

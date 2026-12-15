@@ -166,6 +166,7 @@ describe('startPvuv', () => {
     Object.assign(browser, {
       requestIdleCallback: undefined,
       addEventListener: events.addEventListener.bind(events),
+      removeEventListener: events.removeEventListener.bind(events),
     })
     render('/', single)
     const load = vi.fn(() => import('./pvuv-loader.ts'))

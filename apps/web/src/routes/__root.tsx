@@ -11,11 +11,7 @@ import { getDocumentLang } from '../features/i18n/document-lang.isomorphic.ts'
 import { LocalePromptLoader } from '../features/i18n/locale-prompt-loader.tsx'
 import { getBlogLocales } from '../features/marketing/content.functions.ts'
 import { privateMeta, titleWithSite } from '../features/seo/metadata.ts'
-import {
-  getAnalyticsSites,
-  getSafeImpersonation,
-  getSeoOrigin,
-} from '../features/seo/origin.functions.ts'
+import { getAnalyticsSites, getSeoOrigin } from '../features/seo/origin.functions.ts'
 import { SiteContext } from '../features/site/context.tsx'
 import { headerMenuDismissHeadScript } from '../features/site/header-menu-script.ts'
 import { getCurrentSite } from '../features/site/site.functions.ts'
@@ -35,18 +31,19 @@ export const Route = createRootRoute({
     documentLang: getDocumentLang(location.pathname),
   }),
   loader: async () => {
-    const [impersonation, announcement, appUrl, site, blogLocales, { plausible, pvuv }] =
-      await Promise.all([
-        getSafeImpersonation(),
-        getAnnouncement(),
-        getSeoOrigin(),
-        getCurrentSite(),
-        getBlogLocales(),
-        getAnalyticsSites(),
-      ])
+    // 公开页不为可选数据等冷库：公告读库有 500 ms 截止（server/optional-read.ts），超时按「暂未读到」返回，
+    // 横幅水合后补读；站点地址、站点识别、博客语言与统计配置不访问数据库。
+    // 根加载数据会进入公开页的 HTML（分享页带共享缓存头），这里不放任何会话相关的内容：
+    // 模拟登录横幅在水合后自行读取（impersonation-banner.tsx）。
+    const [announcement, appUrl, site, blogLocales, { plausible, pvuv }] = await Promise.all([
+      getAnnouncement(),
+      getSeoOrigin(),
+      getCurrentSite(),
+      getBlogLocales(),
+      getAnalyticsSites(),
+    ])
     // 未配置 pvuv 时不加 pvuv 键，水合数据与未引入 pvuv 时相同
     return {
-      impersonation,
       announcement,
       appUrl,
       site,
@@ -136,7 +133,7 @@ function RootErrorComponent() {
 
 function RootComponent() {
   const loaderData = Route.useLoaderData()
-  const { impersonation, announcement, site } = loaderData
+  const { announcement, site } = loaderData
   const { htmlAttributes, documentLang } = Route.useRouteContext()
   // 后台侧栏、认证页脚与工作台侧边栏布局自带控件，路由也可用 staticData.floatingControls = false 声明不需要，
   // 避免浮动控件遮挡正文。
@@ -164,7 +161,7 @@ function RootComponent() {
     <SiteContext value={site.id}>
       <RootDocument floatingControls={false} htmlAttributes={htmlAttributes} lang={documentLang}>
         <ProductAnalytics pvuvConfigured={'pvuv' in loaderData} />
-        <ImpersonationBanner viewer={impersonation} />
+        <ImpersonationBanner />
         <AnnouncementBanner initial={announcement} poll={!adminPage} />
         {templateConfig.i18n.enabled && !hasInlineControls && <LocalePromptLoader />}
         <Outlet />

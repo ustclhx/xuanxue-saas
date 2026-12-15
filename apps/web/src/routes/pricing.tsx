@@ -1,6 +1,7 @@
-import { createFileRoute, notFound as featureNotFound } from '@tanstack/react-router'
+import { createFileRoute, notFound as featureNotFound, useRouter } from '@tanstack/react-router'
 import { getMarketingPricingPage } from '../features/marketing/pricing.functions.ts'
 import type { PublicPricingCatalog } from '../features/marketing/pricing-data.ts'
+import { useLivePricing } from '../features/marketing/pricing-live.ts'
 import { PricingPage } from '../features/marketing/pricing-page.tsx'
 import { originFromMatches, pageHead, pageSite, staticPage } from '../features/seo/metadata.ts'
 import { pricingData } from '../features/seo/structured-data.ts'
@@ -22,28 +23,27 @@ export const Route = createFileRoute('/pricing')({
     if (!templateConfig.billing.enabled) throw featureNotFound()
   },
   loader: async ({ parentMatchPromise }) => {
-    // 价格与详批出自同一次目录读取，避免空缓存时一份实时、一份快照
-    const [{ catalog, readings }, eastEn] = await Promise.all([
+    // 价格与详批出自同一次目录读取，避免一份正式、一份快照
+    const [pricing, eastEn] = await Promise.all([
       getMarketingPricingPage({ data: { locale: getLocale() } }),
       // 东方站根路径英文（5b）的标题与描述按需加载
       eastEnglishRouteData(parentMatchPromise).then((data) => data?.eastEnPricingPage() ?? null),
     ])
-    return { catalog, readings, eastEn }
+    return { pricing, eastEn }
   },
-  component: () => {
-    const { catalog, readings } = Route.useLoaderData()
-    return <PricingPage catalog={catalog} readings={readings} />
-  },
+  component: PricingRoute,
   head: ({ matches, loaderData }) => {
     // 东方站根路径英文（5b）：同一地址按站点取标题、描述与品牌（按需加载，见 eastEnglishPricing）；
     // 东方站英文页声明 site: 'east'，其余按语言的归属站点
     const page = loaderData?.eastEn ?? staticPage('/pricing', getLocale())
+    const pricing = loaderData?.pricing
     return pageHead(
       page,
       originFromMatches(matches),
-      loaderData
+      // 目录未确认（构建快照、详批开放数据缺失）时可买状态与金额都未确认，不输出套餐报价（不能宣称缺货）
+      pricing && !pricing.snapshot
         ? pricingData(
-            sellableCatalog(loaderData.catalog, loaderData.readings),
+            sellableCatalog(pricing.catalog, pricing.readings),
             originFromMatches(matches),
             getLocale(),
             pageSite(page),
@@ -52,3 +52,20 @@ export const Route = createFileRoute('/pricing')({
     )
   },
 })
+
+/** 快重读（cachedOnly）只查共享缓存，小时轮询正常读取 */
+const readPricing = (cachedOnly: boolean, signal: AbortSignal) =>
+  getMarketingPricingPage({ data: { locale: getLocale(), cachedOnly }, signal })
+
+function PricingRoute() {
+  const router = useRouter()
+  const { catalog: pricing, status } = useLivePricing(Route.useLoaderData().pricing, readPricing)
+  return (
+    <PricingPage
+      catalog={pricing.catalog}
+      readings={pricing.readings}
+      status={status}
+      onRetry={() => void router.invalidate()}
+    />
+  )
+}

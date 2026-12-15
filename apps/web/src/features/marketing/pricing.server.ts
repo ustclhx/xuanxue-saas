@@ -6,16 +6,20 @@ import { templateConfig } from '../../server/template-config.ts'
 import { readinessOrClosed } from '../billing/payment-readiness.server.ts'
 import { cachedReadingAvailability } from '../readings/availability.ts'
 import { pricingCache } from './pricing-cache.server.ts'
+import type { ProjectPricingData } from './pricing-catalog.project.ts'
 import type { PricingCatalog } from './pricing-data.ts'
 import { serverPricingSnapshot } from './pricing-snapshot.server.ts'
 import { siteReadingPricing } from './reading-pricing.server.ts'
 
-type PricingRuntime = Pick<WebRuntime, 'publicDb' | 'config' | 'cache' | 'background'>
+type PricingRuntime = Pick<WebRuntime, 'db' | 'config' | 'cache' | 'background'>
 
-/** 只有公开目录可跨请求复用，支付可用性始终按当前请求计算。 */
-function publicPricing(runtime: PricingRuntime, full: PricingCatalog) {
-  // 详批原始数据（设置与模型）只在服务端判定用，不下发浏览器
-  const { readings: _readings, ...catalog } = full
+/**
+ * 只有公开目录可跨请求复用，支付可用性始终按当前请求计算。项目附加数据（project）只在服务端使用，不进入公开响应。
+ * `snapshot: true`：只能用构建快照（共享缓存为空或读取超时）时带上，快照里的价格来自构建期（部署构建没有业务库时是
+ * 仓库示例），可买状态都未确认；定价页据此先显示加载态并在水合后重新读取，结构化数据不输出套餐报价。
+ */
+function publicPricing(runtime: PricingRuntime, full: PricingCatalog, snapshot: boolean) {
+  const { project: _project, ...catalog } = full
   // 公开页面保留定价内容，支付未配置或配置错误时关闭全部购买入口。
   const providers = readinessOrClosed(() =>
     createPaymentRuntime(runtime.config, templateConfig.billing.providers, {
@@ -33,35 +37,50 @@ function publicPricing(runtime: PricingRuntime, full: PricingCatalog) {
         ...price,
         available: price.available && providers.some((p) => p.id === price.provider && p.available),
       })),
+    // 正常命中缓存时不加这个键，水合数据与以前相同
+    ...(snapshot ? { snapshot: true as const } : {}),
   }
 }
 
-/** 营销首页定价区块：只要套餐与价格 */
-export async function readMarketingPricing(runtime: PricingRuntime) {
-  return publicPricing(runtime, await pricingCache.read(runtime, serverPricingSnapshot))
+/**
+ * 营销首页定价区块：只要套餐与价格。
+ * `cachedOnly`：水合后的快重读只查内存与共享缓存，不调度读库（不唤醒数据库）。
+ */
+export async function readMarketingPricing(
+  runtime: PricingRuntime,
+  { cachedOnly = false }: { cachedOnly?: boolean } = {},
+) {
+  const cached = await pricingCache.read(runtime, serverPricingSnapshot, { refresh: !cachedOnly })
+  return publicPricing(runtime, cached, cached === serverPricingSnapshot)
 }
 
 /**
- * 公开定价页：本次请求只读一次目录（内存 → 共享缓存；两者都没有时限时实时读取，超时才用构建快照），
- * 价格、购买状态、结构化数据与详批都从这同一份结果生成，不会一半实时一半快照。
- * 只有支付渠道与 AI 配置按当前请求判定。应用区计费页与报告列表仍实时读取（getReadingPricing）。
+ * 公开定价页：本次请求只读一次目录（内存 → 共享缓存，没有时用构建快照），
+ * 价格、购买状态、结构化数据与详批都从这同一份结果生成，不会一半正式一半快照。
+ * 详批开放数据缺失（构建快照、旧版本写入的目录）时按「未确认」返回 `snapshot: true`，页面先显示加载态再重读，
+ * 不当作「未开放」暂停出售积分包。只有支付渠道与 AI 配置按当前请求判定。
+ * 应用区计费页与报告列表仍实时读取（getReadingPricing）。
  */
 export async function readMarketingPricingPage(
   runtime: PricingRuntime & Pick<WebRuntime, 'ai'>,
   site: SiteId,
   locale: string,
+  { cachedOnly = false }: { cachedOnly?: boolean } = {},
 ) {
-  const catalog = await pricingCache.read(runtime, serverPricingSnapshot)
+  const catalog = await pricingCache.read(runtime, serverPricingSnapshot, { refresh: !cachedOnly })
+  const fromSnapshot = catalog === serverPricingSnapshot
+  const confirmed = !fromSnapshot && catalog.project !== undefined
   return {
-    catalog: publicPricing(runtime, catalog),
-    readings: await pageReadings(runtime, catalog, site, locale),
+    catalog: publicPricing(runtime, catalog, !confirmed),
+    readings: catalog.project ? await pageReadings(runtime, catalog.project, site, locale) : [],
+    ...(confirmed ? {} : { snapshot: true as const }),
   }
 }
 
 /** 返回空列表时积分包暂停出售 */
 async function pageReadings(
   runtime: Pick<WebRuntime, 'ai'>,
-  { readings }: PricingCatalog,
+  { readings }: ProjectPricingData,
   site: SiteId,
   locale: string,
 ) {
@@ -75,4 +94,11 @@ async function pageReadings(
     log.warn('readings.pricing_failed', { error })
     return []
   }
+}
+
+/** 项目附加数据的服务端读取：与公开目录同一份缓存与快照（pricing-catalog.project.ts）。 */
+export async function readProjectPricing(
+  runtime: Omit<PricingRuntime, 'config'>,
+): Promise<ProjectPricingData | undefined> {
+  return (await pricingCache.read(runtime, serverPricingSnapshot)).project
 }

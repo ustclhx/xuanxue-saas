@@ -1,6 +1,6 @@
 import { legacyRefundAmountText } from '@xuanxue/billing'
 import type { AiFaultInjectionEnv } from '@xuanxue/config'
-import type { EmailSender } from '@xuanxue/email'
+import type { CloudflareSendEmailBinding, EmailSender } from '@xuanxue/email'
 import type {
   Capability,
   DeadLetterSink,
@@ -49,6 +49,8 @@ export interface JobsContext extends BillingEnv {
   config: BillingEnv['config'] & AiFaultInjectionEnv
   emailTransport: JobsEmailTransport
   emailSender?: EmailSender
+  /** Cloudflare 入口的 `send_email` 绑定（EMAIL_TRANSPORT=cloudflare） */
+  emailBinding?: CloudflareSendEmailBinding
   files: Capability<{ delete(key: string | string[]): Promise<void> }>
   shareCardCache?: KeyValueStore
   shareCards?: ShareCardObjects
@@ -79,6 +81,7 @@ async function consumeBatch(batch: QueueBatch<unknown>, context: JobsContext) {
       // 旧格式退款邮件按原订单币种显示金额（只读查询，不改退款）
       legacyRefundAmount: (input) => legacyRefundAmountText(context.db.business(), input),
       ...(context.emailSender && { sender: context.emailSender }),
+      ...(context.emailBinding && { emailBinding: context.emailBinding }),
       ...(context.emailDeadLetters && { deadLetters: context.emailDeadLetters }),
     })
   }

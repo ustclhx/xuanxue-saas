@@ -122,7 +122,7 @@ it('PayPal off: no PayPal provider, prices or catalog entries, even with PayPal 
   const runtime = createPaymentRuntime(env, templateConfig.billing.providers, { cache })
   expect(runtime.providers.paypal).toBeUndefined()
   const pricing = await readMarketingPricing({
-    publicDb: untouchedDb,
+    db: untouchedDb,
     config: env as never,
     cache: cache as never,
   })
@@ -148,7 +148,7 @@ it('PayPal back on (config only): prices, catalog, checkout and webhooks use Pay
   const runtime = createPaymentRuntime(env, templateConfig.billing.providers, { cache })
   expect(runtime.providers.paypal?.id).toBe('paypal')
   const pricing = await readMarketingPricing({
-    publicDb: untouchedDb,
+    db: untouchedDb,
     config: env as never,
     cache: cache as never,
   })

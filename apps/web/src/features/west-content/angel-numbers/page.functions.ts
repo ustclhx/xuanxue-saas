@@ -2,6 +2,7 @@ import { notFound } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { allAngelNumbers } from 'content-collections'
 import { z } from 'zod'
+import { publicRead } from '../../../server/public-read.ts'
 import { templateConfig } from '../../../server/template-config.ts'
 import { pageHead, type SeoPage } from '../../seo/metadata.ts'
 import { getPageLinks } from '../../seo/pages.server.ts'
@@ -16,6 +17,7 @@ import { angelSeoPages } from './seo-pages.ts'
  * 各位数字、排列与根数由页面组件按 numbers.ts 计算。构建期预渲染，不访问数据库。
  */
 export const getAngelNumberPage = createServerFn({ method: 'GET' })
+  .middleware([publicRead])
   .inputValidator(z.object({ locale: z.string(), id: z.string().regex(/^(?:index|\d{3,4})$/) }))
   .handler(({ data }) => {
     if (!templateConfig.marketing.enabled || !isAngelLocale(data.locale)) throw notFound()

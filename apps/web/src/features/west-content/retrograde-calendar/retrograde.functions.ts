@@ -1,6 +1,7 @@
 import { notFound } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { allRetrogradeCalendars, allRetrogradeData } from 'content-collections'
+import { publicRead } from '../../../server/public-read.ts'
 import { templateConfig } from '../../../server/template-config.ts'
 import { pageHead, type SeoPage } from '../../seo/metadata.ts'
 import type { PageLink } from '../../seo/page-links.ts'
@@ -138,17 +139,19 @@ export function retrogradeHead(page: RetroPage) {
  * 逆行日历页数据（只在服务端执行）：构建期预计算的停滞表与正文都来自内容集合，不访问数据库与会话，
  * 不加载 astronomy-engine。页面构建期预渲染；客户端路由跳转经本函数读取。
  */
-export const getRetrogradePage = createServerFn({ method: 'GET' }).handler(() => {
-  if (!templateConfig.marketing.enabled) throw notFound()
-  const [data] = allRetrogradeData
-  if (!data) throw notFound()
-  const page = retrogradePage(new Date(), data, allRetrogradeCalendars, (path) => ({
-    breadcrumb: getPageLinks(path, RETROGRADE_LOCALE).breadcrumb,
-    titleOf: (target) => {
-      const found = getPublicPage(target, RETROGRADE_LOCALE)
-      return found ? (found.titleMain ?? found.title) : undefined
-    },
-  }))
-  if (!page) throw notFound()
-  return { head: retrogradeHead(page), content: page.payload }
-})
+export const getRetrogradePage = createServerFn({ method: 'GET' })
+  .middleware([publicRead])
+  .handler(() => {
+    if (!templateConfig.marketing.enabled) throw notFound()
+    const [data] = allRetrogradeData
+    if (!data) throw notFound()
+    const page = retrogradePage(new Date(), data, allRetrogradeCalendars, (path) => ({
+      breadcrumb: getPageLinks(path, RETROGRADE_LOCALE).breadcrumb,
+      titleOf: (target) => {
+        const found = getPublicPage(target, RETROGRADE_LOCALE)
+        return found ? (found.titleMain ?? found.title) : undefined
+      },
+    }))
+    if (!page) throw notFound()
+    return { head: retrogradeHead(page), content: page.payload }
+  })

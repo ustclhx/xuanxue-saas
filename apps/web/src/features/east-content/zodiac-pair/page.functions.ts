@@ -2,6 +2,7 @@ import { notFound } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { allZodiacPairs } from 'content-collections'
 import { z } from 'zod'
+import { publicRead } from '../../../server/public-read.ts'
 import { templateConfig } from '../../../server/template-config.ts'
 import { pageHead, type SeoPage } from '../../seo/metadata.ts'
 import { indexableBodyLinks } from '../../seo/noindex-families.ts'
@@ -48,6 +49,7 @@ function actionOf(locale: ZodiacPairLocale): { kind: 'compat' | 'chart'; path: s
  * 页面构建期预渲染；客户端路由跳转时经 server function 读取，不访问数据库。
  */
 export const getZodiacPairPage = createServerFn({ method: 'GET' })
+  .middleware([publicRead])
   .inputValidator(
     z.object({
       locale: z.enum(['zh-Hans', 'ko', 'en']),

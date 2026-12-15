@@ -2,6 +2,7 @@ import { notFound } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { allNatalCharts } from 'content-collections'
 import { z } from 'zod'
+import { publicRead } from '../../../server/public-read.ts'
 import { templateConfig } from '../../../server/template-config.ts'
 import { pageHead } from '../../seo/metadata.ts'
 import type { PageLink } from '../../seo/page-links.ts'
@@ -35,6 +36,7 @@ const RELATED: Record<NatalPageId, readonly string[]> = {
  * 计算全在浏览器，页面构建期预渲染，不访问数据库与会话。
  */
 export const getNatalPage = createServerFn({ method: 'GET' })
+  .middleware([publicRead])
   .inputValidator(z.object({ id: z.enum(NATAL_PAGE_IDS as [NatalPageId, ...NatalPageId[]]) }))
   .handler(({ data }) => {
     if (!templateConfig.marketing.enabled) throw notFound()

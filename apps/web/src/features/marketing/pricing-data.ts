@@ -1,6 +1,7 @@
 import { currencyFor, selectCurrencyPrice } from '@xuanxue/billing/currency'
 import type { PlanFeatures, ReadingKind } from '@xuanxue/db'
 import type { customerCatalog } from '../billing/customer-data.ts'
+import type { ProjectPricingData } from './pricing-catalog.project.ts'
 
 export type BillingInterval = 'month' | 'year'
 
@@ -26,9 +27,9 @@ export interface PricingPlan {
 }
 
 /**
- * 详批开放状态的原始数据（运行时设置 `readings.<kind>.*` 与选定的模型），随公开目录一起缓存，
- * 定价页据此按当前请求的站点、语言与 AI 配置判定详批是否开放（readings/availability.ts）。
- * 只在服务端使用：下发浏览器前去掉（pricing.server.ts）；构建快照只经服务端专用常量带上（pricing-snapshot.server.ts）。
+ * 详批开放状态的原始数据（运行时设置 `readings.<kind>.*` 与选定的模型），作为项目附加数据随公开目录一起缓存
+ * （pricing-catalog.project.ts），定价页据此按当前请求的站点、语言与 AI 配置判定详批是否开放（readings/availability.ts）。
+ * 只在服务端使用，不下发浏览器。
  */
 export interface PricingReadingEntry {
   readonly kind: ReadingKind
@@ -39,10 +40,11 @@ export interface PricingReadingEntry {
 }
 
 export type PricingCatalog = Omit<Awaited<ReturnType<typeof customerCatalog>>, 'providers'> & {
-  readonly readings?: readonly PricingReadingEntry[]
+  /** 项目附加的服务端数据（pricing-catalog.project.ts），只在服务端缓存与快照里，不下发浏览器 */
+  readonly project?: ProjectPricingData
 }
 
-/** 下发浏览器的公开定价：目录加上按当前请求计算的付款方式可用性，不含详批原始数据 */
+/** 下发浏览器的公开定价：目录加上按当前请求计算的付款方式可用性，不含项目附加数据 */
 export type PublicPricingCatalog = Awaited<ReturnType<typeof customerCatalog>>
 /** 已打开的页面维持原有刷新频率，避免随服务端内存缓存一起缩短轮询间隔。 */
 export const PRICING_POLL_MS = 60 * 60 * 1000

@@ -27,6 +27,7 @@ import { clientPureSchemas } from './client-pure-schemas.ts'
 import { clientTemplateConfig } from './client-template-config.ts'
 import { activeLocales, i18nMessages } from './i18n-project.ts'
 import { localeSplit } from './locale-split.ts'
+import { publicReadFunctionIds } from './public-read-function-ids.ts'
 import { prerenderToken, siteOrigins } from './site-build.ts'
 import { webAlias } from './web-alias.ts'
 
@@ -77,6 +78,8 @@ export function sitePlugins(serverEntry?: string, target: PluginTarget = 'cloudf
   const locales = activeLocales(i18n)
   return [
     webAlias(),
+    // 公开读取函数 ID 集合：沿用框架默认函数 ID，构建时注入供语言中间件精确查表
+    publicReadFunctionIds(),
     ...(target === 'node' ? [nodePluginRegistry()] : []),
     {
       name: 'saas:site-origins',

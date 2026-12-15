@@ -2,6 +2,7 @@ import { notFound } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { allWesternZodiacs } from 'content-collections'
 import { z } from 'zod'
+import { publicRead } from '../../../server/public-read.ts'
 import { templateConfig } from '../../../server/template-config.ts'
 import { pageHead, type SeoPage } from '../../seo/metadata.ts'
 import { getPageLinks } from '../../seo/pages.server.ts'
@@ -17,6 +18,7 @@ const SIBLINGS_SHOWN = 4
  * 元素、模式、守护星与角距由页面组件按事实表（facts.ts）计算。构建期预渲染，不访问数据库。
  */
 export const getWesternZodiacPage = createServerFn({ method: 'GET' })
+  .middleware([publicRead])
   .inputValidator(z.object({ id: z.string().regex(/^[a-z-]+$/) }))
   .handler(({ data }) => {
     if (!templateConfig.marketing.enabled) throw notFound()

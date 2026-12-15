@@ -2,6 +2,7 @@ import { notFound } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { allTojeongs } from 'content-collections'
 import { z } from 'zod'
+import { publicRead } from '../../../server/public-read.ts'
 import { templateConfig } from '../../../server/template-config.ts'
 import { pageHead } from '../../seo/metadata.ts'
 import { breadcrumbData } from '../../seo/structured-data.ts'
@@ -29,6 +30,7 @@ const publishedTitle = (path: string) =>
  * 带分享参数（`?gwae=`、`?year=`）时 head 加 `noindex, follow`，canonical 仍为不带参数的工具页。
  */
 export const getTojeongPage = createServerFn({ method: 'GET' })
+  .middleware([publicRead])
   .inputValidator(z.object({ share: z.boolean() }))
   .handler(({ data }) => {
     if (!templateConfig.marketing.enabled) throw notFound()

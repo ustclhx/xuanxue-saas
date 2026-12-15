@@ -2,6 +2,7 @@ import { notFound } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { allCompats } from 'content-collections'
 import { z } from 'zod'
+import { publicRead } from '../../../server/public-read.ts'
 import { templateConfig } from '../../../server/template-config.ts'
 import { pageHead } from '../../seo/metadata.ts'
 import { breadcrumbData } from '../../seo/structured-data.ts'
@@ -53,6 +54,7 @@ function scenarioCards(locale: CompatPageLocale, except?: CompatScenarioKey) {
  * 东方站所有语言的页面都声明 `site: 'east'`（根路径英文与西方站同语言，见 tools/bazi/head.ts）。
  */
 export const getCompatPage = createServerFn({ method: 'GET' })
+  .middleware([publicRead])
   .inputValidator(z.object({ locale: z.string(), page: z.string() }))
   .handler(({ data }) => {
     if (!templateConfig.marketing.enabled) throw notFound()

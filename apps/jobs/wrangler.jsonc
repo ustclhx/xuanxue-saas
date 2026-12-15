@@ -7,6 +7,9 @@
   "vars": { "SENTRY_ENVIRONMENT": "development", "PAYMENT_MODE": "test" },
 
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "xuanxue-files" }],
+  // EMAIL_TRANSPORT=cloudflare 时经此绑定发事务邮件（docs/07 §4）；不限制发件地址，发件人按站点由 emailSender() 决定（不用 EMAIL_FROM）。
+  // send_email 不会从顶层继承，每个环境都要重新声明。
+  "send_email": [{ "name": "EMAIL" }],
   // 本地开发时 localConnectionString 指向主 checkout 的 xuanxue_dev；
   // Orca worktree 中由 scripts/dev.mjs（或 web 的 vite.config.ts）从 .env.worktree 读取
   // CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE(_CACHED) 覆盖。
@@ -72,6 +75,7 @@
       },
 
       "r2_buckets": [{ "binding": "FILES", "bucket_name": "xuanxue-files-staging" }],
+      "send_email": [{ "name": "EMAIL" }],
       // 计费 Cron 验收需要查询一小时内的完整日志，staging 开启日志采集。
       "observability": {
         "enabled": true,
@@ -141,6 +145,7 @@
       },
 
       "r2_buckets": [{ "binding": "FILES", "bucket_name": "xuanxue-files-production" }],
+      "send_email": [{ "name": "EMAIL" }],
       "kv_namespaces": [{ "binding": "CACHE", "id": "b78752af8dc14c749396378288c3e52f" }],
       "hyperdrive": [
         { "binding": "HYPERDRIVE", "id": "be92ef3d14a94d27bd87ed3a459d32ce" },

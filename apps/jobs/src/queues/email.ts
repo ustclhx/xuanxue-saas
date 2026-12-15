@@ -1,6 +1,9 @@
-import { type EmailTransportConfig, emailSender } from '@xuanxue/config'
+import { type EmailTransportConfig, EnvValidationError, emailSender } from '@xuanxue/config'
 import {
+  type CloudflareSendEmailBinding,
+  createCloudflareEmailSender,
   createResendSender,
+  EmailSendError,
   type EmailSender,
   type EmailTemplateName,
   type EmailTemplateProps,
@@ -25,8 +28,10 @@ import templateConfig from '../../../../template.config.ts'
  * 校验消息 → 用 @xuanxue/email 渲染 → 按 `EMAIL_TRANSPORT` 发送。
  *
  * - 发送成功：确认（ack）。
- * - 可重试的失败（Resend 5xx / 429 / 网络错误）：`retry()`，按指数退避延迟重投；
- *   重投时幂等键不变，Resend 在 24 小时内去重，不会重复发送。
+ * - 可重试的失败（Resend 5xx / 429、Cloudflare 限流与服务错误、网络错误）：`retry()`，按指数退避延迟重投；
+ *   重投时幂等键不变，Resend 在 24 小时内去重，不会重复发送；Cloudflare 通道没有服务商去重，可能重复投递。
+ * - Cloudflare 通道只发事务邮件：newsletter 模板不发送，记 error 级 `email.transport_rejected`（含模板名）
+ *   后按不可重试失败确认丢弃（newsletter 需要 resend 通道）。
  * - 不可重试的失败（其余 4xx、消息格式错误、链接非法）：确认并记录告警，不再重试。
  * - CF 达到最大投递次数仍失败：确认并记录 `email.dropped` 错误日志。不使用死信队列：
  *   死信队列需要在 Cloudflare 上另建队列，而认证邮件（验证码、魔法链接）过期很快，
@@ -60,6 +65,8 @@ interface EmailBatchOptions {
   observer?: JobObserver
   deadLetters?: DeadLetterSink<unknown>
   sender?: EmailSender
+  /** Cloudflare 入口的 `env.EMAIL`，cloudflare 通道用它建 sender */
+  emailBinding?: CloudflareSendEmailBinding
   /**
    * 旧格式退款邮件的金额换算（按退款通知键查原订单币种，billing legacyRefundAmountText）；
    * 未提供或查不到时按旧标签 USD 显示，与旧版邮件一致
@@ -91,26 +98,45 @@ async function withLegacyRefundAmount(
   return { ...email, props: { ...props, amount } }
 }
 
-function createDeliver(transport: JobsEmailTransport, injectedSender?: EmailSender): Deliver {
+/** Cloudflare Email Sending 只允许事务邮件，群发类模板不走该通道 */
+const CLOUDFLARE_BLOCKED_TEMPLATES: ReadonlySet<string> = new Set(['newsletter'])
+
+function createDeliver(transport: JobsEmailTransport, options: EmailBatchOptions): Deliver {
   if (transport.transport === 'log') {
     return async (message) => {
       log.info('email.logged', { template: message.template, to: message.to })
       return null
     }
   }
-  // 每站一个 key（Resend 只能限定单个域名），发件人由消息携带的可信站点决定；
+  const binding = options.emailBinding
+  // 与 resend 缺密钥一样按名字报错，整批抛出、消息留在队列里等配置修好
+  if (transport.transport === 'cloudflare' && !options.sender && !binding) {
+    throw new EnvValidationError(['EMAIL'], [])
+  }
+  // 发件人由消息携带的可信站点决定；Resend 每站一个 key（只能限定单个域名）。
   // 发件人显示名随收件人语言变化（地址含本站域名），因此按完整发件人缓存
   const senders = new Map<string, EmailSender>()
   const senderFor = (site: 'east' | 'west', from: string): EmailSender => {
-    if (injectedSender) return injectedSender
+    if (options.sender) return options.sender
     let sender = senders.get(from)
     if (!sender) {
-      sender = createResendSender({ apiKey: transport.apiKeys[site], from })
+      sender =
+        transport.transport === 'resend'
+          ? createResendSender({ apiKey: transport.apiKeys[site], from })
+          : createCloudflareEmailSender({ binding: binding as CloudflareSendEmailBinding, from })
       senders.set(from, sender)
     }
     return sender
   }
   return async (message, rendered) => {
+    if (
+      transport.transport === 'cloudflare' &&
+      CLOUDFLARE_BLOCKED_TEMPLATES.has(message.template)
+    ) {
+      // 与其他不可重试失败一样确认丢弃（邮件队列不设死信，见文件头），另记 error 级日志提醒换用 resend
+      log.error('email.transport_rejected', { template: message.template, transport: 'cloudflare' })
+      throw new EmailSendError('Cloudflare email transactional only', { retryable: false })
+    }
     const { site, from, replyTo } = emailSender(templateConfig, message.site, message.locale)
     const result = await senderFor(site, from).send({
       to: message.to,
@@ -143,7 +169,7 @@ export async function handleEmailBatch(
   transport: JobsEmailTransport,
   options: EmailBatchOptions = {},
 ): Promise<void> {
-  const deliver = createDeliver(transport, options.sender)
+  const deliver = createDeliver(transport, options)
   // 每条消息单独确认 / 重试，一条失败不影响同批的其他消息
   const results = await Promise.allSettled(
     batch.messages.map((message) => handleMessage(message, deliver, transport, options)),

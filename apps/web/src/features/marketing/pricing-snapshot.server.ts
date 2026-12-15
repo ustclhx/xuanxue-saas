@@ -1,13 +1,13 @@
-import type { PricingCatalog, PricingReadingEntry } from './pricing-data.ts'
+import type { ProjectPricingData } from './pricing-catalog.project.ts'
+import type { PricingCatalog } from './pricing-data.ts'
 import { pricingSnapshot } from './pricing-snapshot.ts'
 
-/** Vite 将构建时读取的详批开放数据（设置与模型）只嵌入 Worker 产物，数据库不可用且缓存为空时作兜底。 */
-declare const __PRICING_READINGS_SNAPSHOT__: readonly PricingReadingEntry[]
+/** 构建时读到的项目附加数据（pricing-catalog.project.ts），Vite 只注入服务端产物；客户端快照不含它。 */
+declare const __PRICING_PROJECT_SNAPSHOT__: ProjectPricingData | undefined
 
-/** 服务端的完整构建快照：公开套餐与价格，加上详批开放数据 */
-export const serverPricingSnapshot: PricingCatalog = {
-  ...pricingSnapshot,
-  // 单元测试不经 Vite 构建替换，没有这个常量时按未开放处理
-  readings:
-    typeof __PRICING_READINGS_SNAPSHOT__ === 'undefined' ? [] : __PRICING_READINGS_SNAPSHOT__,
-}
+const project =
+  typeof __PRICING_PROJECT_SNAPSHOT__ === 'undefined' ? undefined : __PRICING_PROJECT_SNAPSHOT__
+
+/** 服务端的完整构建快照：冷缓存时公开目录与项目附加数据都从这里回落。 */
+export const serverPricingSnapshot: PricingCatalog =
+  project === undefined ? pricingSnapshot : { ...pricingSnapshot, project }

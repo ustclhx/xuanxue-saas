@@ -1,9 +1,8 @@
 # 本项目需要配置的密钥与变量清单（值为空，APP_URL 为公开默认值）。
 # 本地开发复制 apps/web/.dev.vars.example 为 .dev.vars，不要直接复制本文件。
 APP_URL=https://arcanumber.com
+# 发件人与回复地址按站点由 emailSender() 决定，不配置 EMAIL_FROM / EMAIL_REPLY_TO（docs/07-infrastructure.md §4）
 EMAIL_TRANSPORT=
-EMAIL_FROM=
-EMAIL_REPLY_TO=
 SENTRY_ENVIRONMENT=
 PAYMENT_MODE=test
 APP_VERSION=
@@ -12,7 +11,9 @@ AI_GATEWAY_ACCOUNT_ID=
 AI_GATEWAY_ID=
 BETTER_AUTH_SECRET=
 BOOTSTRAP_ADMIN_EMAILS=
-RESEND_API_KEY=
+# 仅 jobs，只在 EMAIL_TRANSPORT=resend 时需要（两站各一把）；log 与 cloudflare 通道不需要
+RESEND_API_KEY_EAST=
+RESEND_API_KEY_WEST=
 SENTRY_DSN=
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=

@@ -40,18 +40,17 @@ vi.mock('../../server/runtime.ts', async (original) => ({
   }),
 }))
 
-// 项目根 loader 另读博客语言（content-collections 生成的集合在单测中不可用），这里只验证公告与模拟登录的降级；
+// 项目根 loader 另读博客语言（content-collections 生成的集合在单测中不可用），这里只验证公告的降级；
 // 项目的 appUrl 取站点规范域名（getSeoOrigin），不取 runtime 的 APP_URL，不在此断言
 vi.mock('../marketing/content.functions.ts', () => ({ getBlogLocales: async () => [] }))
 
 import { Route } from '../../routes/__root.tsx'
 
 describe('根 loader 在数据库与认证故障时降级（public-site-availability）', () => {
-  it('runtime 的 db / auth 抛错时仍 resolve：无模拟登录、无公告', async () => {
+  it('runtime 的 db / auth 抛错时仍 resolve：公告按「这次没读到」（null）返回', async () => {
     const loader = Route.options.loader as unknown as () => Promise<Record<string, unknown>>
     await expect(loader()).resolves.toMatchObject({
-      impersonation: null,
-      announcement: '',
+      announcement: null,
     })
   })
 
@@ -60,6 +59,8 @@ describe('根 loader 在数据库与认证故障时降级（public-site-availabi
     const data = await loader()
     expect(data.plausible).toBeNull()
     expect(Object.keys(data)).not.toContain('pvuv')
+    // 根加载数据不含会话相关内容（模拟登录由横幅水合后读取）
+    expect(Object.keys(data)).not.toContain('impersonation')
   })
 
   it('生产两站映射时 loader 下发 pvuv 映射（无兜底）', async () => {

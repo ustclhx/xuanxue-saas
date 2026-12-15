@@ -2,6 +2,7 @@ import { notFound } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { allAlmanacs } from 'content-collections'
 import { z } from 'zod'
+import { publicRead } from '../../../server/public-read.ts'
 import { templateConfig } from '../../../server/template-config.ts'
 import { type CivilDate, dateKey, referenceDate } from '../../daily/date.ts'
 import {
@@ -116,6 +117,7 @@ export async function almanacPayload(
  * 不访问数据库与会话；SSR 结果由边缘缓存按日缓存（features/daily/page-cache.ts）。
  */
 export const getAlmanacPage = createServerFn({ method: 'GET' })
+  .middleware([publicRead])
   .inputValidator(
     z.object({
       locale: z.enum(ALMANAC_LOCALES).default(ALMANAC_LOCALE),
