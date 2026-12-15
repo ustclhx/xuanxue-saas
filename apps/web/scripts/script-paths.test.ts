@@ -36,8 +36,6 @@ afterEach(() => {
 describe('脚本目录在含空格与中文的路径下', () => {
   it('prerender-env.ts 的默认根目录找到 .dev.vars.example', async () => {
     const web = spacedWebRoot(['prerender-env.ts'])
-    // 项目改动：本项目的 prerender-env.ts 导入 site-build.ts（再到 template.config.ts），临时目录里放一个桩
-    writeFileSync(join(web, 'scripts', 'site-build.ts'), "export const prerenderToken = ''\n")
     // prerender-env.ts 用 Wrangler 解析变量
     symlinkSync(join(scripts, '../node_modules'), join(web, 'node_modules'))
     writeFileSync(join(web, '.dev.vars.example'), 'APP_URL=http://localhost:3000\n')

@@ -6,7 +6,12 @@ import { parseAuthEnv } from '@xuanxue/auth'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { unstable_getVarsForDev } from 'wrangler'
 import { templateConfig } from '../src/server/template-config.ts'
-import { fallbackDevVars, mergeDevVars, prerenderEnvFallback } from './prerender-env.ts'
+import {
+  fallbackDevVars,
+  mergeDevVars,
+  prerenderEnvFallback,
+  selectedPrerenderToken,
+} from './prerender-env.ts'
 
 const roots: string[] = []
 function root(files: Record<string, string>) {
@@ -112,8 +117,10 @@ describe('prerenderEnvFallback', () => {
     const bundle: Record<string, unknown> =
       copied === undefined ? {} : { '.dev.vars': { type: 'asset', source: copied } }
     const emitted: { source: string }[] = []
-    const hook = prerenderEnvFallback(root({ '.dev.vars.example': realExample, ...files }))
-      .generateBundle as (this: unknown, options: unknown, bundle: unknown) => void
+    const hook = prerenderEnvFallback(
+      'build-token',
+      root({ '.dev.vars.example': realExample, ...files }),
+    ).generateBundle as (this: unknown, options: unknown, bundle: unknown) => void
     hook.call({ emitFile: (file: { source: string }) => emitted.push(file) }, {}, bundle)
     const asset = bundle['.dev.vars'] as { source: string } | undefined
     return asPreview(asset?.source ?? emitted[0]?.source ?? null)
@@ -150,8 +157,61 @@ describe('mergeDevVars', () => {
     expect(merged).toEqual({ A: '1', B: '3', C: '4' })
   })
 
+  it('每个键取最后一次赋值，显式空值可以覆盖', () => {
+    expect(asPreview(mergeDevVars('A=first\nB=1\nA=last\n', 'B=\nNEW=first\nNEW=last\n'))).toEqual({
+      A: 'last',
+      B: '',
+      NEW: 'last',
+    })
+  })
+
   it('多行值整体替换，不残留旧值的续行', () => {
     const merged = asPreview(mergeDevVars('KEY="one\nPART=two"\nA=1\n', 'KEY=new\n'))
     expect(merged).toEqual({ KEY: 'new', A: '1' })
   })
+})
+
+describe('预渲染令牌：预览变量与请求头同一个值', () => {
+  const example = 'APP_URL=http://localhost:3000\nSITE_PRERENDER_TOKEN=\n'
+  const generated = 'generated-token'
+
+  /** 复现 site-build.ts 的取值（Cloudflare 选中的非空值优先），再跑构建钩子，返回请求头值与预览里的变量文本 */
+  function build(dotDevVars: string | undefined) {
+    const dir = root({
+      '.dev.vars.example': example,
+      'wrangler.jsonc': '{ "name": "t", "compatibility_date": "2026-01-01" }',
+      ...(dotDevVars === undefined ? {} : { '.dev.vars': dotDevVars }),
+    })
+    const header = selectedPrerenderToken(dir, undefined) ?? generated
+    const bundle: Record<string, unknown> = {}
+    if (dotDevVars !== undefined) bundle['.dev.vars'] = { type: 'asset', source: dotDevVars }
+    const hook = prerenderEnvFallback(header, dir).generateBundle as (
+      this: unknown,
+      options: unknown,
+      bundle: unknown,
+    ) => void
+    const emitted: { source: string }[] = []
+    hook.call({ emitFile: (file: { source: string }) => emitted.push(file) }, {}, bundle)
+    const asset = bundle['.dev.vars'] as { source: string } | undefined
+    const source = asset?.source ?? emitted[0]?.source ?? ''
+    return { header, source }
+  }
+
+  it.each([
+    ['缺失', 'APP_URL=http://localhost:3000\n', generated],
+    ['为空', "APP_URL=http://localhost:3000\nSITE_PRERENDER_TOKEN=''\n", generated],
+    [
+      '非空',
+      'APP_URL=http://localhost:3000\nSITE_PRERENDER_TOKEN=provided-test-token\n',
+      'provided-test-token',
+    ],
+  ])(
+    'Cloudflare 选中的令牌%s时，预览变量只出现一个令牌且与请求头一致',
+    (_name, local, expected) => {
+      const { header, source } = build(local)
+      expect(header).toBe(expected)
+      expect(source.match(/^SITE_PRERENDER_TOKEN=/gm)).toHaveLength(1)
+      expect(asPreview(source).SITE_PRERENDER_TOKEN).toBe(header)
+    },
+  )
 })

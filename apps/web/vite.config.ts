@@ -13,6 +13,7 @@ import { addDevModuleRouting } from './scripts/dev-module-routing.ts'
 import { ogImages } from './scripts/og-images.ts'
 import { prerenderEnvFallback } from './scripts/prerender-env.ts'
 import { pricingSnapshotPlugin } from './scripts/pricing-snapshot.ts'
+import { prerenderToken } from './scripts/site-build.ts'
 import { sitePlugins } from './scripts/vite-shared.ts'
 
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url))
@@ -135,7 +136,7 @@ export default defineConfig(({ command, isPreview }) => {
         },
       }),
       // 没有 .dev.vars 时（CI）预渲染用的 preview 改用 .dev.vars.example 的假值通过启动校验
-      prerenderEnvFallback(),
+      prerenderEnvFallback(prerenderToken),
       pricingSnapshotPlugin(
         process.env.CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_CACHED,
         templateConfig.billing.providers,

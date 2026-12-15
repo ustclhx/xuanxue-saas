@@ -14,7 +14,6 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Plugin } from 'vite'
 import { unstable_getVarsForDev } from 'wrangler'
-import { prerenderToken } from './site-build.ts'
 
 const WEB_ROOT = fileURLToPath(new URL('..', import.meta.url))
 const previewAuthDefaults: Record<string, string> = {
@@ -98,9 +97,22 @@ export function mergeDevVars(base: string, overrides: string): string {
 }
 
 /**
- * 预渲染 preview 的 dist/server/.dev.vars：插件生成的变量为唯一本地来源，只补缺失或为空的键（fallbackDevVars）。
+ * 项目改动：预渲染令牌（x-site-prerender 请求头与 preview 的 SITE_PRERENDER_TOKEN 必须是同一个值）。
+ * 请求头在构建配置阶段就要定下来，所以这里按插件同样的规则（CLOUDFLARE_ENV 优先）读 Wrangler 选中的变量：
+ * 非空值优先，缺失或为空时由调用方生成随机值。
  */
-export function prerenderEnvFallback(root = WEB_ROOT): Plugin {
+export function selectedPrerenderToken(
+  root = WEB_ROOT,
+  env: string | undefined = process.env.CLOUDFLARE_ENV || undefined,
+): string | undefined {
+  return wranglerVars(root, env).SITE_PRERENDER_TOKEN || undefined
+}
+
+/**
+ * 预渲染 preview 的 dist/server/.dev.vars：插件生成的变量为唯一本地来源，只补缺失或为空的键（fallbackDevVars）。
+ * `token` 是最终的预渲染令牌（selectedPrerenderToken() ?? 随机值），与请求头同一个值，写入时按键合并，只出现一次。
+ */
+export function prerenderEnvFallback(token: string, root = WEB_ROOT): Plugin {
   return {
     name: 'saas:prerender-env-fallback',
     apply: 'build',
@@ -111,8 +123,7 @@ export function prerenderEnvFallback(root = WEB_ROOT): Plugin {
       const selected = copied?.type === 'asset' ? String(copied.source) : undefined
       const base = fallbackDevVars(root, selected) ?? selected
       if (base === undefined) return
-      // 项目改动：预渲染令牌合并写入（本地 .dev.vars 按示例保留了空的 SITE_PRERENDER_TOKEN 时不重复出现）
-      const source = mergeDevVars(base, `SITE_PRERENDER_TOKEN=${prerenderToken}`)
+      const source = mergeDevVars(base, `SITE_PRERENDER_TOKEN=${token}`)
       if (copied?.type === 'asset') copied.source = source
       else this.emitFile({ type: 'asset', fileName: '.dev.vars', source })
     },
