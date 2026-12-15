@@ -160,6 +160,30 @@ describe('定价页的详批价格走公开定价缓存', () => {
     vi.doUnmock('./pricing-read.ts')
   })
 
+  it('读库成功但被时间戳更新的旧版目录（缺附加数据）挡住：退避期内多次普通读取只查库一次', async () => {
+    vi.useFakeTimers()
+    const load = vi.fn().mockResolvedValue({ plans: [], prices: [], project })
+    vi.doMock('./pricing-read.ts', () => ({ readPricingCatalog: load }))
+    const { readMarketingPricingPage } = await import('./pricing.server.ts')
+    // 旧版实例稍晚读库（或时钟略快）：共享缓存里缺附加数据的目录读库时间领先 5 秒
+    const { runtime: rt, waitUntil } = runtime({
+      catalog: { plans: [], prices: [] },
+      fetchedAt: Date.now() + 5_000,
+    })
+    for (let i = 0; i < 4; i++) {
+      const page = await readMarketingPricingPage(rt, 'west', 'en')
+      expect(page.snapshot).toBe(true)
+      await Promise.all(waitUntil.mock.calls.map(([task]) => task))
+      await vi.advanceTimersByTimeAsync(100)
+    }
+    expect(load).toHaveBeenCalledTimes(1)
+    // 退避期满后普通读取才再查库
+    await vi.advanceTimersByTimeAsync(60_000)
+    await readMarketingPricingPage(rt, 'west', 'en')
+    expect(load).toHaveBeenCalledTimes(2)
+    vi.doUnmock('./pricing-read.ts')
+  })
+
   it('本实例手上是缺附加数据的旧目录时，快重读继续查共享缓存：另一实例补齐后恢复正式价格与购买入口', async () => {
     const { readMarketingPricingPage } = await import('./pricing.server.ts')
     const price = {

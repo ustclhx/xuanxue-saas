@@ -115,13 +115,15 @@ export function createPricingCache(
       log.warn('pricing.database_unavailable', { error })
       return
     }
-    retryAt = 0
     local = newer(local, fresh)
     expiresAt = now() + MEMORY_TTL_MS
     const shared = await readShared(cache)
+    if (shared) local = newer(local, shared)
+    // 项目：比较后手上的目录仍缺项目附加数据（滚动升级时时间戳更新的旧版目录挡住了这次结果），
+    // 和读库失败一样至少隔 REFRESH_RETRY_MS 才再查库；快读照常每次查共享缓存，另一实例补齐后马上可见
+    retryAt = local && projectPricingComplete(local.catalog) ? 0 : now() + REFRESH_RETRY_MS
     // 读不到共享副本就无法比较，不盲写
     if (shared === undefined) return
-    if (shared) local = newer(local, shared)
     if (!shared || fresh.fetchedAt >= shared.fetchedAt)
       await cacheOperation('write', () =>
         cache.put(PRICING_CACHE_KEY, JSON.stringify(fresh), { retry: false }),
