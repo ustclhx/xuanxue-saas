@@ -20,6 +20,14 @@ export interface ProjectPricingData {
   readonly readings: readonly PricingReadingEntry[]
 }
 
+/**
+ * 目录是否带齐项目附加数据。缺的目录（旧版本写入、构建快照）由 pricing-cache.server.ts 当作需要刷新：
+ * 与到期刷新共用同一后台调度、互斥与失败退避；本地缺时每次都再查共享缓存，另一实例补齐后马上可见。
+ */
+export function projectPricingComplete(catalog: { readonly project?: ProjectPricingData }) {
+  return catalog.project !== undefined
+}
+
 export async function readProjectPricingData(tx: PricingReader): Promise<ProjectPricingData> {
   return { readings: await readReadingCatalog(tx) }
 }

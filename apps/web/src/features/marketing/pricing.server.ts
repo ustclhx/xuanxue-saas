@@ -5,10 +5,9 @@ import type { WebRuntime } from '../../server/runtime.ts'
 import { templateConfig } from '../../server/template-config.ts'
 import { readinessOrClosed } from '../billing/payment-readiness.server.ts'
 import { cachedReadingAvailability } from '../readings/availability.ts'
-import { pricingCache, REFRESH_RETRY_MS } from './pricing-cache.server.ts'
+import { pricingCache } from './pricing-cache.server.ts'
 import type { ProjectPricingData } from './pricing-catalog.project.ts'
 import type { PricingCatalog } from './pricing-data.ts'
-import { readPricingCatalog } from './pricing-read.ts'
 import { serverPricingSnapshot } from './pricing-snapshot.server.ts'
 import { siteReadingPricing } from './reading-pricing.server.ts'
 
@@ -55,22 +54,6 @@ export async function readMarketingPricing(
   return publicPricing(runtime, cached, cached === serverPricingSnapshot)
 }
 
-/** 本实例上次为补齐附加数据安排刷新的时间 */
-let projectRefreshAt = Number.NEGATIVE_INFINITY
-
-/**
- * 正式目录缺项目附加数据（滚动升级时共享缓存里是旧版本写入的目录）：详批开放状态未确认。
- * 本实例至多每分钟安排一次后台刷新，写好的目录随后由页面的快重读取到；不等常规的 5 分钟刷新。
- */
-function refreshMissingProject(runtime: PricingRuntime) {
-  const time = Date.now()
-  if (!runtime.background || time < projectRefreshAt + REFRESH_RETRY_MS) return
-  projectRefreshAt = time
-  runtime.background.waitUntil(
-    pricingCache.refresh(runtime.cache, (started) => readPricingCatalog(runtime.db, started)),
-  )
-}
-
 /**
  * 公开定价页：本次请求只读一次目录（内存 → 共享缓存，没有时用构建快照），
  * 价格、购买状态、结构化数据与详批都从这同一份结果生成，不会一半正式一半快照。
@@ -86,7 +69,6 @@ export async function readMarketingPricingPage(
 ) {
   const catalog = await pricingCache.read(runtime, serverPricingSnapshot, { refresh: !cachedOnly })
   const fromSnapshot = catalog === serverPricingSnapshot
-  if (!fromSnapshot && !catalog.project && !cachedOnly) refreshMissingProject(runtime)
   const confirmed = !fromSnapshot && catalog.project !== undefined
   return {
     catalog: publicPricing(runtime, catalog, !confirmed),

@@ -19,7 +19,7 @@ export interface CloudflareSendEmailBinding {
 
 export interface CloudflareEmailSenderOptions {
   readonly binding: CloudflareSendEmailBinding
-  /** `EMAIL_FROM`，如 `xuanxue <noreply@example.com>`，域名需已在 Cloudflare 开通发信 */
+  /** 发件人，本项目由 `emailSender()` 按站点给出（如 `Arcanumber <noreply@mail.arcanumber.com>`），域名需已在 Cloudflare 开通发信 */
   readonly from: string
   /** 默认回复地址（通常为 `app.supportEmail`） */
   readonly replyTo?: string

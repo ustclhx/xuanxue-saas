@@ -122,17 +122,92 @@ describe('定价页的详批价格走公开定价缓存', () => {
     expect(touched).not.toHaveBeenCalled()
   })
 
-  it('共享缓存里是旧版本写入、没有项目附加数据的目录：按未确认返回，并只安排一次后台补齐', async () => {
+  it.each([
+    ['写入不到 5 分钟', 0],
+    ['写入超过 5 分钟', 6 * 60_000],
+  ])(
+    '共享缓存里是旧版本写入、没有项目附加数据、%s的目录：按未确认返回，后台刷新只调度一次',
+    async (_label, age) => {
+      const { readMarketingPricingPage } = await import('./pricing.server.ts')
+      const { runtime: rt, waitUntil } = runtime({
+        catalog: { plans: [], prices: [] },
+        fetchedAt: Date.now() - age,
+      })
+      const first = await readMarketingPricingPage(rt, 'west', 'en')
+      expect(first.snapshot).toBe(true)
+      expect(first.readings).toEqual([])
+      await readMarketingPricingPage(rt, 'west', 'en')
+      await readMarketingPricingPage(rt, 'west', 'en', { cachedOnly: true })
+      // 缺附加数据与到期共用同一个刷新：挂起的读库期间不再另起
+      expect(waitUntil).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  it('补齐附加数据的刷新失败后，同一实例至少隔 60 秒才再查库', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const load = vi.fn().mockRejectedValue(new Error('database unavailable'))
+    vi.doMock('./pricing-read.ts', () => ({ readPricingCatalog: load }))
     const { readMarketingPricingPage } = await import('./pricing.server.ts')
     const { runtime: rt, waitUntil } = runtime({
       catalog: { plans: [], prices: [] },
       fetchedAt: Date.now(),
     })
-    const first = await readMarketingPricingPage(rt, 'west', 'en')
+    await readMarketingPricingPage(rt, 'west', 'en')
+    await Promise.all(waitUntil.mock.calls.map(([task]) => task))
+    await readMarketingPricingPage(rt, 'west', 'en')
+    expect(load).toHaveBeenCalledTimes(1)
+    expect(waitUntil).toHaveBeenCalledTimes(1)
+    vi.doUnmock('./pricing-read.ts')
+  })
+
+  it('本实例手上是缺附加数据的旧目录时，快重读继续查共享缓存：另一实例补齐后恢复正式价格与购买入口', async () => {
+    const { readMarketingPricingPage } = await import('./pricing.server.ts')
+    const price = {
+      id: 'price-pack',
+      planId: 'plan-pack',
+      provider: 'stripe' as const,
+      currency: 'usd',
+      amount: 599,
+      interval: null,
+      active: true,
+      available: true,
+    }
+    const plan = {
+      id: 'plan-pack',
+      key: 'credits-single',
+      name: 'Pack A',
+      type: 'credits' as const,
+      credits: 60,
+      creditExpiryDays: null,
+      features: [],
+    }
+    const legacy = { catalog: { plans: [plan], prices: [price] }, fetchedAt: Date.now() }
+    const { runtime: rt, touched } = runtime(legacy)
+    // 支付已配置：正式目录的积分包可以购买
+    rt.config = {
+      PAYMENT_MODE: 'test',
+      STRIPE_SECRET_KEY: 'sk_test_fixture',
+      STRIPE_WEBHOOK_SECRET: 'whsec_fixture',
+    } as WebRuntime['config']
+    const first = await readMarketingPricingPage(rt, 'west', 'en', { cachedOnly: true })
     expect(first.snapshot).toBe(true)
     expect(first.readings).toEqual([])
-    await readMarketingPricingPage(rt, 'west', 'en')
-    expect(waitUntil).toHaveBeenCalledTimes(1)
+    // 另一实例写好了带附加数据的目录
+    vi.mocked(rt.cache.get).mockResolvedValue({
+      catalog: { plans: [plan], prices: [price], project },
+      fetchedAt: Date.now() + 1,
+    })
+    const second = await readMarketingPricingPage(rt, 'west', 'en', { cachedOnly: true })
+    expect(second).not.toHaveProperty('snapshot')
+    expect(second.catalog).not.toHaveProperty('snapshot')
+    expect(second.readings.map((reading) => reading.kind)).toEqual([
+      'numerology-full',
+      'tarot-spread',
+      'natal-full',
+    ])
+    expect(second.catalog.prices).toMatchObject([{ id: 'price-pack', available: true }])
+    // 快重读只查缓存
+    expect(touched).not.toHaveBeenCalled()
   })
 
   it('AI 配置按当前请求判定，不进缓存', async () => {

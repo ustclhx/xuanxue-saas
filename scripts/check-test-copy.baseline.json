@@ -1343,9 +1343,6 @@
       "Home": 3,
       "面包屑": 1
     },
-    "apps/web/src/features/seo/public-fallbacks.test.ts": {
-      "Unavailable": 1
-    },
     "apps/web/src/features/seo/root-not-found.test.tsx": {
       "life path number": 1,
       "The address may be mistyped, or the page has moved.": 1,

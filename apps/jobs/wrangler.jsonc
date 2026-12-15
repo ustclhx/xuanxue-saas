@@ -7,7 +7,7 @@
   "vars": { "SENTRY_ENVIRONMENT": "development", "PAYMENT_MODE": "test" },
 
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "xuanxue-files" }],
-  // EMAIL_TRANSPORT=cloudflare 时经此绑定发事务邮件（docs/07 §4）；不限制发件地址，发件人由 EMAIL_FROM 决定。
+  // EMAIL_TRANSPORT=cloudflare 时经此绑定发事务邮件（docs/07 §4）；不限制发件地址，发件人按站点由 emailSender() 决定（不用 EMAIL_FROM）。
   // send_email 不会从顶层继承，每个环境都要重新声明。
   "send_email": [{ "name": "EMAIL" }],
   // 本地开发时 localConnectionString 指向主 checkout 的 xuanxue_dev；

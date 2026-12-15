@@ -14,8 +14,10 @@ import {
 import type { PricingCatalog } from './pricing-data.ts'
 
 // 项目附加数据（详批目录）另有用例（pricing-readings-cache.test.ts），这里只看套餐与价格
+// 缺附加数据时的刷新判定（projectPricingComplete）同样另有用例，这里按带齐处理，只验证模板的缓存行为
 vi.mock('./pricing-catalog.project.ts', () => ({
   readProjectPricingData: async () => ({ readings: [] }),
+  projectPricingComplete: () => true,
 }))
 
 vi.mock('./pricing-snapshot.ts', async () => {

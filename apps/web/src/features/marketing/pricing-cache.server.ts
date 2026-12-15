@@ -2,6 +2,7 @@ import type { Database } from '@xuanxue/db'
 import type { KeyValueStore } from '@xuanxue/platform'
 import { log } from '@xuanxue/shared/log'
 import type { WebRuntime } from '../../server/runtime.ts'
+import { projectPricingComplete } from './pricing-catalog.project.ts'
 import type { PricingCatalog } from './pricing-data.ts'
 import { readPricingCatalog } from './pricing-read.ts'
 
@@ -152,11 +153,17 @@ export function createPricingCache(
     snapshot: PricingCatalog,
     { refresh: mayRefresh = true }: { refresh?: boolean } = {},
   ): Promise<PricingCatalog> {
-    if (local && now() < expiresAt) return local.catalog
+    // 项目：本地目录缺项目附加数据（滚动升级时旧版本写入）时不走内存捷径，每次再查共享缓存，
+    // 另一实例补齐后快重读马上拿到（仍只查缓存，不查库）
+    if (local && now() < expiresAt && projectPricingComplete(local.catalog)) return local.catalog
     const shared = await readShared(runtime.cache)
     local = newer(local, shared ?? undefined)
     const time = now()
-    const due = !local || time >= local.fetchedAt + CATALOG_REFRESH_MS
+    // 项目：缺附加数据也算到期，与到期刷新共用下方同一调度、互斥与失败退避（pricing-catalog.project.ts）
+    const due =
+      !local ||
+      time >= local.fetchedAt + CATALOG_REFRESH_MS ||
+      !projectPricingComplete(local.catalog)
     // 临近刷新时间时缩短内存有效期，避免再多等一分钟。
     if (local)
       expiresAt = due
