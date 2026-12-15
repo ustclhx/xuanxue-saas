@@ -2,6 +2,7 @@ import { notFound } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { allMoonData, allMoons } from 'content-collections'
 import { z } from 'zod'
+import { publicRead } from '../../../server/public-read.ts'
 import { templateConfig } from '../../../server/template-config.ts'
 import { pageHead, type SeoPage } from '../../seo/metadata.ts'
 import type { PageLink } from '../../seo/page-links.ts'
@@ -300,6 +301,7 @@ export function moonHead(page: MoonPage, trail: readonly PageLink[]) {
  * 不加载 astronomy-engine。页面构建期预渲染；客户端路由跳转与带 `?year=` 的月份页经本函数读取。
  */
 export const getMoonPage = createServerFn({ method: 'GET' })
+  .middleware([publicRead])
   .inputValidator(
     z.object({
       id: z.enum(MOON_PAGE_IDS as [MoonPageId, ...MoonPageId[]]),

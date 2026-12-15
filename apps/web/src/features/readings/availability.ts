@@ -104,25 +104,25 @@ export async function loadReadingAvailability(
 
 /**
  * 公开定价目录里的详批原始数据：与 loadReadingAvailability 读同样的设置与模型（不含平台管理员预览），
- * 由公开定价缓存在后台刷新时读取，访客请求不直接查库。设置与模型各一次查询（同一轮 Promise.all，
- * 数据库不可达时整体快速失败，不在超时后继续发查询）。
+ * 由公开定价缓存在后台刷新时、在目录的只读事务里读取（marketing/pricing-catalog.project.ts），访客请求不直接查库。
+ * 设置与模型各一次查询，同一事务里依次执行。
  */
-export async function readReadingCatalog(db: Database): Promise<PricingReadingEntry[]> {
-  const [rows, models] = await Promise.all([
-    db
-      // postgres.js 已解析 JSON，与 dbSettingStore 相同的读法
-      .select({ key: setting.key, value: sql<unknown>`${setting.value}` })
-      .from(setting)
-      .where(like(setting.key, 'readings.%')),
-    db
-      .select({
-        key: aiModel.key,
-        provider: aiModel.provider,
-        providerModelId: aiModel.providerModelId,
-      })
-      .from(aiModel)
-      .where(and(eq(aiModel.kind, 'text'), eq(aiModel.enabled, true))),
-  ])
+export async function readReadingCatalog(
+  db: Pick<Database, 'select'>,
+): Promise<PricingReadingEntry[]> {
+  // postgres.js 已解析 JSON，与 dbSettingStore 相同的读法
+  const rows = await db
+    .select({ key: setting.key, value: sql<unknown>`${setting.value}` })
+    .from(setting)
+    .where(like(setting.key, 'readings.%'))
+  const models = await db
+    .select({
+      key: aiModel.key,
+      provider: aiModel.provider,
+      providerModelId: aiModel.providerModelId,
+    })
+    .from(aiModel)
+    .where(and(eq(aiModel.kind, 'text'), eq(aiModel.enabled, true)))
   const values = new Map(rows.map((row) => [row.key, row.value]))
   return readingCatalogEntries({ store: { find: async (key) => values.get(key) } }, models)
 }

@@ -49,7 +49,7 @@
 | Stripe / PayPal | 订阅、积分包与退款（各自 test/sandbox 与 live） |
 | 文本模型服务商：OpenAI、Anthropic、Google AI、DeepSeek 等 | AI 对话 |
 | fal.ai | 图片/视频生成 |
-| Resend | 认证与通知邮件（默认 log 通道不外发） |
+| Resend 或 Cloudflare Email Sending | 认证与通知邮件（默认 log 通道不外发；Cloudflare 只发事务邮件） |
 | Google / GitHub OAuth App | 第三方登录 |
 | Sentry | 错误追踪与 source map |
 | GitHub Actions | CI、staging 与生产发布 |

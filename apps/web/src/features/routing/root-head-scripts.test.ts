@@ -46,7 +46,6 @@ vi.mock('../../server/template-config.ts', async (original) => {
 })
 vi.mock('../seo/origin.functions.ts', () => ({
   getAnalyticsSites: vi.fn(),
-  getSafeImpersonation: vi.fn(),
   getSeoOrigin: vi.fn(),
 }))
 // 本项目根路由还读博客语言与当前站点（内容集合是构建期生成的模块，单元测试里换成替身）

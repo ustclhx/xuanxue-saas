@@ -185,7 +185,7 @@ const en: CopyBuilders = {
     }[purpose]
     return {
       subject: `${otp} is your ${appName} verification code`,
-      preview: `Use this code to ${purposeText}.`,
+      preview: `Expires in ${minutesEn(expiresInMinutes)}.`,
       heading: 'Your verification code',
       greeting: greetingEn(recipientName),
       paragraphs: [
@@ -336,7 +336,7 @@ const zhHant: CopyBuilders = {
     }[purpose]
     return {
       subject: `${otp} 是你的 ${appName} 驗證碼`,
-      preview: `使用此驗證碼${purposeText}。`,
+      preview: `${expiresInMinutes} 分鐘內有效。`,
       heading: '你的驗證碼',
       greeting: greetingZh(recipientName),
       paragraphs: [`請使用以下驗證碼${purposeText}，驗證碼 ${expiresInMinutes} 分鐘內有效。`],
@@ -481,7 +481,7 @@ const zhHans: CopyBuilders = {
     }[purpose]
     return {
       subject: `${otp} 是你的 ${appName} 验证码`,
-      preview: `使用此验证码${purposeText}。`,
+      preview: `${expiresInMinutes} 分钟内有效。`,
       heading: '你的验证码',
       greeting: greetingZh(recipientName),
       paragraphs: [`请使用以下验证码${purposeText}，${expiresInMinutes} 分钟内有效。`],
@@ -632,7 +632,7 @@ const ko: CopyBuilders = {
     }[purpose]
     return {
       subject: `${appName} 인증 코드: ${otp}`,
-      preview: `${purposeText} 이 코드를 입력하세요.`,
+      preview: `${expiresInMinutes}분 동안 유효합니다.`,
       heading: '인증 코드',
       greeting: greetingKo(recipientName),
       paragraphs: [
@@ -793,7 +793,7 @@ const es: CopyBuilders = {
     }[purpose]
     return {
       subject: `${otp} es tu código de verificación de ${appName}`,
-      preview: `Usa este código para ${purposeText}.`,
+      preview: `Vence en ${minutesEs(expiresInMinutes)}.`,
       heading: 'Tu código de verificación',
       greeting: greetingEs(recipientName),
       paragraphs: [
@@ -949,7 +949,7 @@ const ja: CopyBuilders = {
     }[purpose]
     return {
       subject: `${appName}の確認コード：${otp}`,
-      preview: `${purposeText}にこのコードをお使いください。`,
+      preview: `有効期限は${expiresInMinutes}分です。`,
       heading: '確認コード',
       greeting: greetingJa(recipientName),
       paragraphs: [

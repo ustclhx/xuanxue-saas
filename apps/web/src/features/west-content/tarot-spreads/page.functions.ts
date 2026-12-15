@@ -3,6 +3,7 @@ import { createServerFn } from '@tanstack/react-start'
 import type { TopicSpreadId } from '@xuanxue/tarot'
 import { allMoonData, allTarotSpreads } from 'content-collections'
 import { z } from 'zod'
+import { publicRead } from '../../../server/public-read.ts'
 import { templateConfig } from '../../../server/template-config.ts'
 import { pageHead, type SeoPage } from '../../seo/metadata.ts'
 import type { PageLink } from '../../seo/page-links.ts'
@@ -133,6 +134,7 @@ export function tarotSpreadPage(
  * 不访问数据库与会话。页面构建期预渲染；客户端路由跳转经本函数读取。
  */
 export const getTarotSpreadPage = createServerFn({ method: 'GET' })
+  .middleware([publicRead])
   .validator(
     z.object({ id: z.enum(TAROT_TOPIC_SPREADS as unknown as [TopicSpreadId, ...TopicSpreadId[]]) }),
   )

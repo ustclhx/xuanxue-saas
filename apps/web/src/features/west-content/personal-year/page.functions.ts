@@ -2,6 +2,7 @@ import { notFound } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { allPersonalYears } from 'content-collections'
 import { z } from 'zod'
+import { publicRead } from '../../../server/public-read.ts'
 import { templateConfig } from '../../../server/template-config.ts'
 import { pageHead, type SeoPage } from '../../seo/metadata.ts'
 import type { PageLink } from '../../seo/page-links.ts'
@@ -131,6 +132,7 @@ export function personalYearPage(
  * 不访问数据库与会话；页面构建期预渲染。
  */
 export const getPersonalYearPage = createServerFn({ method: 'GET' })
+  .middleware([publicRead])
   .inputValidator(
     z.object({ locale: z.enum(PERSONAL_YEAR_LOCALES), id: z.string().regex(/^(index|[1-9])$/) }),
   )

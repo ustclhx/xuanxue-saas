@@ -38,10 +38,10 @@ describe('构建期定价快照', () => {
         model: { provider: 'deepseek', providerModelId: 'deepseek-chat' },
       },
     ]
-    const catalog = { ...examplePricingCatalog(), readings }
+    const catalog = { ...examplePricingCatalog(), project: { readings } }
     vi.mocked(readPricingCatalog).mockResolvedValueOnce(catalog)
     const built = await buildPricingSnapshot('postgres://build', BOTH)
-    expect(built.readings).toEqual(readings)
+    expect(built.project).toEqual({ readings })
 
     const state = globalThis as { __saasPricingSnapshot?: unknown }
     state.__saasPricingSnapshot = Promise.resolve(built)
@@ -52,9 +52,15 @@ describe('构建期定价快照', () => {
         env: { command: 'build' | 'serve' },
       ) => Promise<{ define: Record<string, string> }>
       const { define } = await config({}, { command: 'build' })
-      expect(JSON.parse(define.__PRICING_READINGS_SNAPSHOT__ ?? '')).toEqual(readings)
-      expect(JSON.parse(define.__PRICING_SNAPSHOT__ ?? '')).not.toHaveProperty('readings')
+      expect(JSON.parse(define.__PRICING_SNAPSHOT__ ?? '')).not.toHaveProperty('project')
       expect(define.__PRICING_SNAPSHOT__).not.toContain('deepseek')
+      const configEnvironment = plugin.configEnvironment as (
+        name: string,
+      ) => { define: Record<string, string> } | undefined
+      expect(configEnvironment('client')).toBeUndefined()
+      expect(
+        JSON.parse(configEnvironment('ssr')?.define.__PRICING_PROJECT_SNAPSHOT__ ?? ''),
+      ).toEqual({ readings })
     } finally {
       delete state.__saasPricingSnapshot
     }
@@ -95,6 +101,26 @@ describe('构建期定价快照', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     expect(providersOf(await buildPricingSnapshot(undefined, providers))).toEqual(expected)
   })
+})
+
+it('项目附加数据只注入服务端环境，客户端快照与浏览器产物不含它', async () => {
+  const state = globalThis as typeof globalThis & { __saasPricingSnapshot?: Promise<unknown> }
+  const project = { extra: 'server-only' }
+  state.__saasPricingSnapshot = Promise.resolve({ ...examplePricingCatalog(), project })
+  try {
+    const plugin = pricingSnapshotPlugin('postgres://build', BOTH)
+    type Hook = (...args: unknown[]) => unknown
+    const config = (await (plugin.config as Hook)({}, { command: 'build' })) as {
+      define: Record<string, string>
+    }
+    expect(JSON.parse(config.define.__PRICING_SNAPSHOT__ ?? '')).toEqual(examplePricingCatalog())
+    expect((plugin.configEnvironment as Hook)('client', {})).toBeUndefined()
+    expect((plugin.configEnvironment as Hook)('ssr', {})).toEqual({
+      define: { __PRICING_PROJECT_SNAPSHOT__: JSON.stringify(project) },
+    })
+  } finally {
+    delete state.__saasPricingSnapshot
+  }
 })
 
 it('调价脚本告知的分钟数与公开定价后台刷新周期一致', () => {

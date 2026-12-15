@@ -2,6 +2,7 @@ import { notFound } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { allNumerologies } from 'content-collections'
 import { z } from 'zod'
+import { publicRead } from '../../../server/public-read.ts'
 import type { PageCardLink } from '../../seo/page-links.ts'
 import { getPageLinks } from '../../seo/pages.server.ts'
 import { NUMEROLOGY_LOCALES, numerologyContentPath } from './routes.ts'
@@ -13,6 +14,7 @@ import { NUMEROLOGY_LOCALES, numerologyContentPath } from './routes.ts'
  * 锚文本为目标页 titleMain、说明为目标页 description；清单只在服务端读取，不进客户端包。
  */
 export const getNumerologyPage = createServerFn({ method: 'GET' })
+  .middleware([publicRead])
   .inputValidator(
     z.object({
       slug: z.string().min(1).max(64),

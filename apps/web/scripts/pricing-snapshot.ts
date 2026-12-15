@@ -99,13 +99,17 @@ export function pricingSnapshotPlugin(
       } else {
         snapshot = examplePricingCatalog(providers)
       }
-      const { readings = [], ...catalog } = snapshot
+      // 客户端与服务端共用的公开快照不含项目附加数据（详批开放数据，pricing-catalog.project.ts），浏览器产物里没有它
+      const { project: _project, ...publicSnapshot } = snapshot
+      return { define: { __PRICING_SNAPSHOT__: JSON.stringify(publicSnapshot) } }
+    },
+    // 项目附加数据只注入服务端环境（pricing-snapshot.server.ts）
+    configEnvironment(name) {
+      if (name === 'client') return
       return {
         define: {
-          // 套餐与价格会进浏览器产物（如对话输入框判断是否有订阅）；
-          // 详批原始数据只由服务端模块 pricing-snapshot.server.ts 引用，不进浏览器产物
-          __PRICING_SNAPSHOT__: JSON.stringify(catalog),
-          __PRICING_READINGS_SNAPSHOT__: JSON.stringify(readings),
+          __PRICING_PROJECT_SNAPSHOT__:
+            snapshot?.project === undefined ? 'undefined' : JSON.stringify(snapshot.project),
         },
       }
     },

@@ -80,7 +80,7 @@ CF `cloudflareTransactionalEnqueue()` 返回 available:false。`requireCapabilit
 
 `WebRuntime.files` 注入 `Capability<Storage>`，`publicDb` 为惰性的公开读 facade。文件 HTTP 与 RPC 在副作用前检查文件能力，媒体提交 POST 也先检查存储。Cloudflare storage 工厂在 web/jobs entry 装配，接口见 [storage README](../packages/storage/README.md)。
 
-公开定价先读实例内存与共享缓存，两者都没有目录时限时 1.5 秒实时读取，超时或失败才展示构建快照（详批开放状态的原始设置与模型随同一份目录缓存）。定价页一次请求只读一次目录，价格与详批出自同一结果；同一实例并发的首次读取合用一个在途查询，各请求自己计时。后台刷新通过 `WebRuntime.background` 延续并借用 Database。构建快照由脚本关闭自有池。
+公开定价先读实例内存与共享缓存，缺少目录时展示构建快照。后台刷新通过 `WebRuntime.background` 延续并借用 Database，不终止进程池。构建快照由脚本关闭自有池。语言处理在账号区域与 `/_serverFn/` 请求（来源页不是公开页时）读取会话以取账号语言。声明为公开读取的 server function（`server/public-read.ts` 的 `publicRead`）要同时满足两点才跳过会话：浏览器调用时带 `x-xuanxue-public-read: 1` 请求头，且服务端把请求的函数 ID 与构建时按登记表生成的 ID 集合精确比对（函数 ID 沿用框架默认值，不改写），确认它登记在 `server/public-read-functions.ts`；未登记的函数带了请求头也照常按原规则处理账号语言。满足时语言中间件不查会话，语言取同源公开来源页地址的语言，没有可用的同源来源页才按语言 Cookie、默认语言，也不因语言识别连接数据库；函数仍按自身逻辑读取数据（定价快重读只查缓存，不读库）。其余没有来源页的 server function 最多等 500 毫秒账号语言。读取失败（数据库不可达等，401/403 以外的错误）时按无账号语言继续并记 `i18n.account_locale_read_failed` 警告，不让请求失败。growth 限流使用请求 runtime 的可信 IP 与 auth policy，发信依赖缺失时在业务写入前拒绝。
 
 ## 存储与缓存的临时错误重试
 
@@ -90,7 +90,7 @@ CF `cloudflareTransactionalEnqueue()` 返回 available:false。`requireCapabilit
 | --- | --- | --- | --- |
 | Cloudflare R2 | `Storage.delete`、jobs 的 `createCloudflareObjectDeleter`、`shareCards.put/delete`、媒体内存字节写入 | `@xuanxue/shared` 的 `retryTransient`：临时错误（10001 / 10043 / 10054、「Network connection lost」、`internal error`）最多 3 次，100/300/900 ms ±50%；同键限流 10058 最多 2 次，1000/2000 ms + 0–250 ms；两类分别计数 | 统一 `STORAGE_UNAVAILABLE`（503），不带原始错误；日志 `storage.r2.unavailable` / `storage.r2.same_key_rate_limited` 记录类别、错误码与两类次数，不含对象键 |
 | Cloudflare R2 | 媒体流式写入（`FixedLengthStream`）与分片上传 | 不在适配层重试（请求体不可重放） | 原错误抛给外层 Workflow 步骤，重试整段下载与写入 |
-| Cloudflare KV | `KeyValueStore.put/delete` | 5xx、网络中断、内部错误按临时错误；`KV PUT failed: 429 Too Many Requests` 按同键限流；参数与次数同上 | 耗尽返回 `CACHE_UNAVAILABLE`（503），日志 `cache.kv.unavailable` / `cache.kv.same_key_rate_limited`；参数错误等不可重试的错误原样抛出 |
+| Cloudflare KV | `KeyValueStore.put/delete` | 5xx、网络中断、内部错误按临时错误；`KV PUT failed: 429 Too Many Requests` 按同键限流；参数与次数同上 | 耗尽返回 `CACHE_UNAVAILABLE`（503），日志 `cache.kv.unavailable` / `cache.kv.same_key_rate_limited`；参数错误等不可重试的错误原样抛出。`put(key, value, { retry: false })` 只写一次、错误原样抛出，供调用方设了截止、过后不能再写的值（公开定价目录） |
 
 R2 绑定抛出普通 `Error`，错误码在 message 末尾，如 `put: ... (10012)`；分类器同时识别 `code` / `name`
 属性中的数字码与 S3 码名，无法识别的错误不重试。读取（get/head/list）不在本范围。

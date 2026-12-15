@@ -2,9 +2,11 @@ import { isNotFound, isRedirect } from '@tanstack/react-router'
 import { describe, expect, it, vi } from 'vitest'
 import { getConceptPage } from './concepts.functions.ts'
 
-vi.mock('@tanstack/react-start', () => ({
+vi.mock('@tanstack/react-start', async (original) => ({
+  ...(await original<typeof import('@tanstack/react-start')>()),
   createServerFn: () => {
     const builder = {
+      middleware: () => builder,
       inputValidator: () => builder,
       handler: (handler: (input: unknown) => unknown) => handler,
     }

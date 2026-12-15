@@ -2,15 +2,18 @@ import { type Database, READING_KINDS } from '@xuanxue/db'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { PricingCatalog, PricingReadingEntry } from './pricing-data.ts'
 
-// 审查第 3 轮：从定价页入口（路由加载器 → 服务端函数 → 缓存）验证，空共享缓存时
-// 价格、购买状态、结构化数据与详批出自同一次目录读取，绝不一半实时、一半快照。
+// 从定价页入口（路由加载器 → 服务端函数 → 缓存）验证：价格、购买状态、结构化数据与详批出自同一次目录读取，
+// 访客请求不等数据库；目录未确认（空共享缓存的构建快照、旧版本写入的缺项目附加数据的目录）时不输出套餐报价。
 const state = vi.hoisted(() => ({
   load: (() => Promise.resolve({})) as (db: unknown) => Promise<unknown>,
   shared: null as unknown,
 }))
 
 vi.mock('@tanstack/react-start', () => ({
-  createMiddleware: () => ({ server: () => ({}) }),
+  createMiddleware: () => {
+    const middleware = { server: () => middleware, client: () => middleware }
+    return middleware
+  },
   createServerFn: () => {
     const builder = {
       middleware: () => builder,
@@ -41,7 +44,7 @@ vi.mock('../../server/runtime.ts', () => ({
       STRIPE_SECRET_KEY: 'sk_test_fixture',
       STRIPE_WEBHOOK_SECRET: 'whsec_fixture',
     },
-    publicDb: {} as Database,
+    db: {} as Database,
     cache: { get: async () => state.shared, put: async () => {}, delete: async () => {} },
     background: { waitUntil: () => {} },
     ai: {
@@ -83,13 +86,12 @@ const live = {
       available: true,
     },
   ],
-  readings,
+  project: { readings },
 } as unknown as PricingCatalog
 
-/** 第一次目录查询按给定方式完成，之后的查询一律挂起（审查复现：第二条连接握手不完成） */
-function firstQuery(first: () => Promise<PricingCatalog>) {
-  const load = vi.fn<(db: unknown) => Promise<unknown>>()
-  load.mockImplementationOnce(first).mockImplementation(() => new Promise(() => {}))
+/** 目录查询一律挂起：访客请求若等待它，用例就会超时 */
+function hangingLoad() {
+  const load = vi.fn<(db: unknown) => Promise<unknown>>(() => new Promise(() => {}))
   state.load = load
   return load
 }
@@ -103,8 +105,11 @@ async function openPricingPage() {
   const loaderData = (await loader({
     parentMatchPromise: Promise.resolve({ loaderData: { site: { id: 'west' } } }),
   } as unknown as Parameters<typeof loader>[0])) as {
-    catalog: { prices: { id: string; amount: number }[] }
-    readings: { kind: string }[]
+    pricing: {
+      catalog: { prices: { id: string; amount: number }[] }
+      readings: { kind: string }[]
+      snapshot?: true
+    }
   }
   const matches = [{ routeId: '__root__', loaderData: { appUrl: 'https://arcanumber.com' } }]
   const result = await head({ matches, loaderData } as unknown as Parameters<typeof head>[0])
@@ -112,8 +117,10 @@ async function openPricingPage() {
     .map((script) => JSON.stringify(JSON.parse(String(script?.children))))
     .join('\n')
   return {
-    priceIds: loaderData.catalog.prices.map((price) => price.id),
-    readings: loaderData.readings.map((reading) => reading.kind),
+    snapshot: loaderData.pricing.snapshot === true,
+    priceIds: loaderData.pricing.catalog.prices.map((price) => price.id),
+    readings: loaderData.pricing.readings.map((reading) => reading.kind),
+    offers: offers.includes('"@type":"Offer"'),
     inStock: offers.includes('https://schema.org/InStock'),
     outOfStock: offers.includes('https://schema.org/OutOfStock'),
   }
@@ -126,45 +133,43 @@ beforeAll(async () => {
 }, 60_000)
 
 afterEach(() => {
-  vi.useRealTimers()
+  state.shared = null
   vi.resetModules()
   vi.restoreAllMocks()
 })
 
 describe('定价页一次请求只读一次目录', () => {
-  it('空共享缓存、第二次查询会挂起时，整页仍是同一份实时目录：价格、详批、结构化数据一致', async () => {
-    const load = firstQuery(async () => live)
+  it('共享缓存有正式目录时，整页是同一份目录：价格、详批、结构化数据一致，不等数据库', async () => {
+    const load = hangingLoad()
+    state.shared = { catalog: live, fetchedAt: Date.now() }
     const page = await openPricingPage()
-    expect(load).toHaveBeenCalledTimes(1)
+    expect(load).not.toHaveBeenCalled()
+    expect(page.snapshot).toBe(false)
     expect(page.priceIds).toEqual(['price-pack'])
     expect(page.readings).toEqual(['numerology-full', 'tarot-spread', 'natal-full'])
     expect(page.inStock).toBe(true)
     expect(page.outOfStock).toBe(false)
   })
 
-  it('同一实例并发打开两次定价页时合用同一个在途读取，两页都是实时目录', async () => {
-    const load = firstQuery(() => new Promise((resolve) => setTimeout(() => resolve(live), 50)))
-    const pages = await Promise.all([openPricingPage(), openPricingPage()])
-    expect(load).toHaveBeenCalledTimes(1)
-    for (const page of pages) {
-      expect(page.priceIds).toEqual(['price-pack'])
-      expect(page.readings).toHaveLength(3)
-      expect(page.inStock).toBe(true)
-    }
-  })
-
-  it('目录查询挂起到截止时间时整页都是快照：示例价、无详批、全部缺货，不混入实时数据', async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
-    vi.useFakeTimers()
-    const load = firstQuery(() => new Promise(() => {}))
-    const { COLD_READ_TIMEOUT_MS } = await import('./pricing-cache.server.ts')
-    const pending = openPricingPage()
-    await vi.advanceTimersByTimeAsync(COLD_READ_TIMEOUT_MS)
-    const page = await pending
-    expect(load).toHaveBeenCalledTimes(1)
+  it('空共享缓存时不等数据库，整页按快照返回未确认：示例价、无详批、不输出套餐报价', async () => {
+    hangingLoad()
+    const page = await openPricingPage()
+    expect(page.snapshot).toBe(true)
     expect(page.priceIds).not.toContain('price-pack')
     expect(page.priceIds.length).toBeGreaterThan(0)
     expect(page.readings).toEqual([])
-    expect(page.inStock).toBe(false)
+    expect(page.offers).toBe(false)
+    expect(page.outOfStock).toBe(false)
+  })
+
+  it('共享缓存里的目录缺项目附加数据（旧版本写入）时按未确认处理，不宣称缺货', async () => {
+    hangingLoad()
+    const { project: _project, ...legacy } = live
+    state.shared = { catalog: legacy, fetchedAt: Date.now() }
+    const page = await openPricingPage()
+    expect(page.snapshot).toBe(true)
+    expect(page.readings).toEqual([])
+    expect(page.offers).toBe(false)
+    expect(page.outOfStock).toBe(false)
   })
 })

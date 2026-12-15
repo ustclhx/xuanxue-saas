@@ -2,8 +2,9 @@ import { randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import { signedToken } from '../session-fixture.ts'
 
-// 数据库挂起（接受连接不握手）时，首页与 /pricing 的首屏只等可选数据各自的截止时间（公告、模拟登录横幅 1 秒；
-// 定价目录在内存与共享缓存都没有时实时读取最多 1.5 秒，之后同一实例 60 秒内直接用快照），整页很快返回。带会话 Cookie 时会话读取同样挂起，模拟登录横幅按非模拟处理，页面不陪着等。
+// 数据库挂起（接受连接不握手）时，首页与 /pricing 的首屏只等可选数据各自的截止时间（公告 1 秒；
+// 定价目录在内存与共享缓存都没有时直接用构建快照并显示加载态，读库交给后台），整页很快返回。
+// 带会话 Cookie 时根加载不读会话，模拟登录横幅在水合后自行读取，页面不陪着等。
 // 开发服务器首次请求要编译模块，先各预热一次（不计时，但也不能一直挂着）。
 const FAST_MS = 4000
 const PAGES = ['/', '/pricing'] as const

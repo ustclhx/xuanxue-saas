@@ -27,11 +27,10 @@ export const saveReadingSettings = createServerFn({ method: 'POST' })
     )
     try {
       await invalidateReadingSettings(getWebRuntime().cache)
-      // 公开定价页的详批价格读缓存目录：事务提交后从业务库重读，避免继续展示修改前的开放状态与积分
-      await pricingCache.refresh(
-        getWebRuntime().cache,
-        () => readPricingCatalog(context.db),
-        'admin',
+      // 公开定价页的详批价格读缓存目录（项目附加数据）：事务提交后从业务库重读并写入共享缓存，
+      // 约 10 秒后再确认写一次，避免继续展示修改前的开放状态与积分
+      await pricingCache.refreshAfterSave(getWebRuntime(), (started) =>
+        readPricingCatalog(context.db, started),
       )
     } catch (error) {
       log.error('admin.reading_settings_cache_invalidation_failed', {

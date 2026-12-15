@@ -20,8 +20,8 @@ vi.mock('@xuanxue/shared/log', () => ({ log: { warn: vi.fn(), error: vi.fn(), in
 const state = vi.hoisted(() => ({
   runtime: undefined as unknown,
   stored: undefined as unknown,
-  hangStore: false,
-  impersonation: vi.fn(),
+  /** 设置读库前的等待，模拟冷库 */
+  findDelayMs: 0,
 }))
 vi.mock('../../server/runtime.ts', async (original) => ({
   ...(await original<typeof import('../../server/runtime.ts')>()),
@@ -34,15 +34,15 @@ vi.mock('../../server/runtime.ts', async (original) => ({
 vi.mock('@xuanxue/db', async (original) => ({
   ...(await original<typeof import('@xuanxue/db')>()),
   dbSettingStore: () => ({
-    find: () => (state.hangStore ? new Promise(() => {}) : Promise.resolve(state.stored)),
+    find: async () => {
+      if (state.findDelayMs) await new Promise((resolve) => setTimeout(resolve, state.findDelayMs))
+      return state.stored
+    },
   }),
 }))
-vi.mock('../admin/impersonation.functions.ts', () => ({ getImpersonation: state.impersonation }))
 
 import { log } from '@xuanxue/shared/log'
-import { OPTIONAL_READ_TIMEOUT_MS } from '../../server/deadline.ts'
 import { getAnnouncement } from '../admin/settings-announcement.functions.ts'
-import { getSafeImpersonation } from './origin.functions.ts'
 
 const cache = (overrides: Partial<Record<'get' | 'put' | 'delete', unknown>> = {}) => ({
   get: vi.fn(async () => null),
@@ -54,7 +54,7 @@ const cache = (overrides: Partial<Record<'get' | 'put' | 'delete', unknown>> = {
 beforeEach(() => {
   vi.mocked(log.warn).mockClear()
   state.stored = undefined
-  state.hangStore = false
+  state.findDelayMs = 0
   state.runtime = { db: {}, cache: cache() }
 })
 
@@ -94,59 +94,55 @@ describe('公告读取降级（public-site-availability「运行时设置值损�
       },
     ],
     [
-      '没有请求 runtime（构建期预渲染）',
+      '数据库立即拒绝连接',
       () => {
-        state.runtime = undefined
+        state.runtime = {
+          db: {},
+          cache: cache({ get: vi.fn(async () => Promise.reject(new Error('ECONNREFUSED'))) }),
+        }
       },
     ],
-    [
-      '设置缓存未命中且数据库挂起',
-      () => {
-        state.hangStore = true
-      },
-    ],
-  ])('%s 时按无公告处理并记警告', async (_name, arrange) => {
+  ])('%s 时返回 null（读取失败，保留当前显示）并记警告', async (_name, arrange) => {
     arrange()
-    vi.useFakeTimers()
-    try {
-      const result = getAnnouncement()
-      await vi.advanceTimersByTimeAsync(OPTIONAL_READ_TIMEOUT_MS)
-      await expect(result).resolves.toBe('')
-    } finally {
-      vi.useRealTimers()
-    }
+    await expect(getAnnouncement()).resolves.toBeNull()
     expect(log.warn).toHaveBeenCalledWith('site.announcement_read_failed', expect.anything())
+  })
+
+  it('没有请求 runtime（构建期预渲染）时按无公告写进静态 HTML，横幅之后按轮询读取', async () => {
+    state.runtime = undefined
+    await expect(getAnnouncement()).resolves.toBe('')
   })
 })
 
-describe('模拟登录读取降级', () => {
-  it('会话读取的任何错误都按无模拟登录处理', async () => {
-    for (const error of [
-      new Error('connect ECONNREFUSED'),
-      new AppError('CAPABILITY_UNAVAILABLE', 'Unavailable', { status: 503 }),
-    ]) {
-      state.impersonation.mockRejectedValueOnce(error)
-      await expect(getSafeImpersonation()).resolves.toBeNull()
-    }
-    expect(log.warn).toHaveBeenCalledWith('site.impersonation_read_failed', expect.anything())
-  })
-
-  it('会话读取挂起（数据库无响应）时到截止时间按非模拟登录处理', async () => {
-    state.impersonation.mockReturnValueOnce(new Promise(() => {}))
+describe('冷库截止时间', () => {
+  it('公告读库超过 500 ms 先返回 null，后台读完写入共享设置缓存，下次请求命中缓存', async () => {
     vi.useFakeTimers()
     try {
-      const result = getSafeImpersonation()
-      await vi.advanceTimersByTimeAsync(OPTIONAL_READ_TIMEOUT_MS)
-      await expect(result).resolves.toBeNull()
+      const tasks: Promise<unknown>[] = []
+      const values = new Map<string, string>()
+      const shared = cache({
+        get: vi.fn(async (key: string) => values.get(key) ?? null),
+        put: vi.fn(async (key: string, value: string) => {
+          values.set(key, value)
+        }),
+      })
+      state.runtime = {
+        db: {},
+        cache: shared,
+        background: { waitUntil: (task: Promise<unknown>) => tasks.push(task) },
+      }
+      state.stored = 'Maintenance tonight'
+      state.findDelayMs = 3000
+      const first = getAnnouncement()
+      await vi.advanceTimersByTimeAsync(500)
+      await expect(first).resolves.toBeNull()
+      expect(tasks).toHaveLength(1)
+      await vi.advanceTimersByTimeAsync(2500)
+      await tasks[0]
+      expect(shared.put).toHaveBeenCalledTimes(1)
+      await expect(getAnnouncement()).resolves.toBe('Maintenance tonight')
     } finally {
       vi.useRealTimers()
     }
-    expect(log.warn).toHaveBeenCalledWith('site.impersonation_read_failed', expect.anything())
-  })
-
-  it('正常读取结果原样返回', async () => {
-    const viewer = { userEmail: 'user@example.test', adminEmail: 'admin@example.test' }
-    state.impersonation.mockResolvedValueOnce(viewer)
-    await expect(getSafeImpersonation()).resolves.toEqual(viewer)
   })
 })

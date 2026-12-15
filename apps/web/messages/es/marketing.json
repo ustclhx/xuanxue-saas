@@ -95,6 +95,8 @@
   "pricing_h1": "Precios",
   "pricing_intro": "Todas las cartas, calculadoras y tiradas de tarot de este sitio son gratis. Los créditos solo se usan para las lecturas completas con IA, es decir, una interpretación escrita y detallada de tu resultado gratis. Las lecturas que puedes desbloquear hoy son las que aparecen en esta página.",
   "pricing_payments_soon": "Muy pronto podrás pagar en línea. Mientras tanto, todas las herramientas gratis ya están disponibles y los paquetes de créditos llegarán en breve.",
+  "pricing_loading": "Cargando planes y precios",
+  "pricing_load_failed": "No pudimos cargar los planes y precios. Inténtalo de nuevo.",
   "pricing_packs_title": "Paquetes de créditos",
   "pricing_pack_single": "Paquete inicial",
   "pricing_pack_five": "Paquete ahorro",

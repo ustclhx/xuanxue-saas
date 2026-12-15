@@ -3,6 +3,7 @@ import { createServerFn } from '@tanstack/react-start'
 import type { Branch } from '@xuanxue/bazi'
 import { allTaiSuiYears } from 'content-collections'
 import { z } from 'zod'
+import { publicRead } from '../../../server/public-read.ts'
 import { templateConfig } from '../../../server/template-config.ts'
 import { pageHead } from '../../seo/metadata.ts'
 import { breadcrumbData } from '../../seo/structured-data.ts'
@@ -49,6 +50,7 @@ export function taiSuiRows(engine: AlmanacEngine, year: number): TaiSuiRow[] {
  * 年度太歲页数据（只在服务端执行）：撰写文字来自内容集合，表格由引擎计算；页面构建期预渲染，不访问数据库。
  */
 export const getTaiSuiYearPage = createServerFn({ method: 'GET' })
+  .middleware([publicRead])
   .inputValidator(z.object({ year: z.number().int() }))
   .handler(async ({ data }) => {
     if (!templateConfig.marketing.enabled) throw notFound()

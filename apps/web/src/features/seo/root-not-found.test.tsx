@@ -12,7 +12,6 @@ import { testLocale } from '../i18n/test-locales.ts'
 
 vi.mock('../../styles/app.css?url', () => ({ default: '/app.css' }))
 vi.mock('./origin.functions.ts', () => ({
-  getSafeImpersonation: async () => null,
   getSeoOrigin: async () => 'https://arcanumber.com',
   getAnalyticsSites: async () => ({ plausible: null, pvuv: null }),
 }))

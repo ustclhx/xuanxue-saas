@@ -3,6 +3,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { getRequest } from '@tanstack/react-start/server'
 import { allDocs, allGuides, allLegalPages, allPosts } from 'content-collections'
 import { z } from 'zod'
+import { publicRead } from '../../server/public-read.ts'
 import { templateConfig } from '../../server/template-config.ts'
 import { contentParents } from '../seo/content-parents.ts'
 import { getPageLinks } from '../seo/pages.server.ts'
@@ -48,6 +49,7 @@ function requireBlog() {
  * 标签页不分页；`page` 超出范围时 404。模板 0.7.3 的 hubPageSize 分页不采用。
  */
 export const getBlogIndex = createServerFn({ method: 'GET' })
+  .middleware([publicRead])
   .inputValidator(
     z.object({
       locale,
@@ -76,11 +78,12 @@ export const getBlogIndex = createServerFn({ method: 'GET' })
   })
 
 /** 页头与页脚的博客入口按语言显示（根布局 loader 读取一次）；内容在构建期生成，不访问数据库 */
-export const getBlogLocales = createServerFn({ method: 'GET' }).handler(() =>
-  templateConfig.features.blog ? publishedPostLocales(allPosts, new Date()) : [],
-)
+export const getBlogLocales = createServerFn({ method: 'GET' })
+  .middleware([publicRead])
+  .handler(() => (templateConfig.features.blog ? publishedPostLocales(allPosts, new Date()) : []))
 
 export const getBlogPost = createServerFn({ method: 'GET' })
+  .middleware([publicRead])
   .inputValidator(z.object({ locale, slug }))
   .handler(({ data }) => {
     requireBlog()
@@ -100,6 +103,7 @@ export const getBlogPost = createServerFn({ method: 'GET' })
   })
 
 export const getLegalPage = createServerFn({ method: 'GET' })
+  .middleware([publicRead])
   .inputValidator(z.object({ locale, slug }))
   .handler(({ data }) => {
     // 站点由语言决定；同一语言在两站各有页面时（东方站根路径英文，5b）按请求所在站点
@@ -116,6 +120,7 @@ export const getLegalPage = createServerFn({ method: 'GET' })
   })
 
 export const getDocsPage = createServerFn({ method: 'GET' })
+  .middleware([publicRead])
   .inputValidator(z.object({ locale, slug: slug.optional() }))
   .handler(({ data }) => {
     const result = loadDocsPage(allDocs, {
@@ -135,6 +140,7 @@ function requireGuides() {
 }
 
 export const getGuideIndex = createServerFn({ method: 'GET' })
+  .middleware([publicRead])
   .inputValidator(z.object({ locale }))
   .handler(({ data }) => {
     requireGuides()
@@ -144,6 +150,7 @@ export const getGuideIndex = createServerFn({ method: 'GET' })
   })
 
 export const getGuide = createServerFn({ method: 'GET' })
+  .middleware([publicRead])
   .inputValidator(z.object({ locale, slug }))
   .handler(({ data }) => {
     requireGuides()

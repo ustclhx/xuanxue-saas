@@ -181,3 +181,49 @@ it('旧生产者的非 USD 订单退款邮件按原订单币种显示（KRW 2800
   expect(sent.text).toContain('₩2,800')
   expect(sent.text).not.toContain('28.00')
 })
+
+const cloudflare: EmailTransportConfig = { transport: 'cloudflare' }
+
+it('sends through the Cloudflare EMAIL binding and records its message ID', async () => {
+  const remote = vi.spyOn(globalThis, 'fetch')
+  const send = vi.fn().mockResolvedValue({ messageId: 'cf-message-id' })
+  const entry = message()
+  await handleEmailBatch(batch([entry]), cloudflare, { emailBinding: { send }, observer })
+  expect(send).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      to: body.to,
+      // 发件人按消息站点决定（与 resend 通道同一规则），地址在西方站发件域名下
+      from: expect.objectContaining({ email: expect.stringMatching(/@mail\.arcanumber\.com$/) }),
+      html: expect.stringContaining('https://arcanumber.com/reset?token=private'),
+    }),
+  )
+  expect(entry.ack).toHaveBeenCalledOnce()
+  expect(vi.mocked(console.log).mock.calls.flat().join('\n')).toContain('cf-message-id')
+  expect(remote).not.toHaveBeenCalled()
+})
+
+it('rejects the Cloudflare channel without the EMAIL binding and keeps messages queued', async () => {
+  const entry = message()
+  await expect(handleEmailBatch(batch([entry]), cloudflare, { observer })).rejects.toThrow(
+    'Invalid environment: missing EMAIL',
+  )
+  expect(entry.ack).not.toHaveBeenCalled()
+  expect(entry.retry).not.toHaveBeenCalled()
+})
+
+it('drops newsletters on the Cloudflare channel with an error log and no send', async () => {
+  const send = vi.fn()
+  const entry = message({
+    ...body,
+    template: 'newsletter',
+    props: { subject: 'News', body: 'Hello', unsubscribeUrl: 'https://arcanumber.com/u?t=1' },
+  })
+  await handleEmailBatch(batch([entry]), cloudflare, { emailBinding: { send }, observer })
+  expect(send).not.toHaveBeenCalled()
+  expect(entry.retry).not.toHaveBeenCalled()
+  expect(entry.ack).toHaveBeenCalledOnce()
+  const errors = vi.mocked(console.error).mock.calls.flat().join('\n')
+  expect(errors).toContain('"event":"email.transport_rejected"')
+  expect(errors).toContain('"template":"newsletter"')
+  expect(errors).not.toContain(body.to)
+})

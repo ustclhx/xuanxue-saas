@@ -212,9 +212,9 @@ vars：`SENTRY_ENVIRONMENT=production`、`APP_URL`（本项目生产 HTTPS URL�
 |---|---|
 | `xuanxue-web-production` | 独立随机 `BETTER_AUTH_SECRET`；所选 OAuth 的生产 client ID/secret；本项目 Turnstile secret；可选 `BOOTSTRAP_ADMIN_EMAILS` |
 | web / jobs 按消费者配置 | 文件桶的 `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY`；AI Gateway token 或直连 Provider key；媒体 `FAL_KEY` / `MEDIA_WEBHOOK_SECRET`（两端共享值）；可选 `SENTRY_DSN` |
-| `xuanxue-jobs-production` | 按站点的 `RESEND_API_KEY_EAST` / `RESEND_API_KEY_WEST`（各限本站发件域）、`EMAIL_TRANSPORT` / `EMAIL_FROM`；支付与媒体功能所需 secrets |
+| `xuanxue-jobs-production` | `EMAIL_TRANSPORT`；resend 通道另需按站点的 `RESEND_API_KEY_EAST` / `RESEND_API_KEY_WEST`（各限本站发件域），cloudflare 通道不需要密钥、两站发件域先开通 Cloudflare 发信（[基础设施 §4](../07-infrastructure.md)）；支付与媒体功能所需 secrets |
 
-OAuth 回调使用 §1a 的生产域名。文件与备份 R2 token 分开；同一绑定名只声明为 secret 或 var 之一。支付 secrets 仅在确认 live 账户、webhook 与生产支付清单后配置，详见 [支付联通](p2-payment-integration.md)。邮件 DNS 与服务商 Verified 状态需独立核验。
+OAuth 回调使用 §1a 的生产域名。文件与备份 R2 token 分开；同一绑定名只声明为 secret 或 var 之一。支付 secrets 仅在确认 live 账户、webhook 与生产支付清单后配置，详见 [支付联通](p2-payment-integration.md)。邮件 DNS 与服务商 Verified 状态需独立核验（cloudflare 通道用 `wrangler email sending list <域名>` 查）。
 
 ```sh
 pnpm --dir apps/web exec wrangler secret put <SECRET_NAME> --env production

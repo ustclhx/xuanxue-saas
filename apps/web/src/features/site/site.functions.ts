@@ -1,13 +1,14 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest } from '@tanstack/react-start/server'
 import { getLocale } from '../../paraglide/runtime.js'
+import { publicRead } from '../../server/public-read.ts'
 import { templateConfig } from '../../server/template-config.ts'
 import { type ResolvedSite, resolveSite } from './site.ts'
 
 /** 根 loader 使用：按请求 Host 识别站点，SSR 据此在 <html> 上输出 data-site */
-export const getCurrentSite = createServerFn({ method: 'GET' }).handler(
-  (): ResolvedSite => resolveSite(new URL(getRequest().url).host, templateConfig),
-)
+export const getCurrentSite = createServerFn({ method: 'GET' })
+  .middleware([publicRead])
+  .handler((): ResolvedSite => resolveSite(new URL(getRequest().url).host, templateConfig))
 
 /**
  * 东方站根路径英文（openspec add-locales-eu-ja 5b）的路由数据模块；不是东方站英文请求时为 null：英语在两站共用同一组无前缀地址

@@ -14,6 +14,7 @@ import { primaryButton, secondaryButton, textLink } from '../readings/buttons.ts
 import { displayPrice, type PriceDisplay } from '../readings/price.ts'
 import type { ReadingPricing } from '../readings/readings.functions.ts'
 import { readingTitle } from '../readings/title.ts'
+import { Bone } from '../shared/bone.tsx'
 import { useSiteId } from '../site/context.tsx'
 import { safeReturnPath } from '../site/return-path.ts'
 import { siteOfLocale } from '../site/site.ts'
@@ -21,6 +22,7 @@ import { AiDisclaimer } from '../tools/disclaimer.tsx'
 import { MarketingShell } from './marketing-shell.tsx'
 import { DEFAULT_READING_CREDITS } from './pricing-credits.ts'
 import { displayProvider, type PublicPricingCatalog, selectDisplayPrice } from './pricing-data.ts'
+import type { LivePricingStatus } from './pricing-live.ts'
 
 const CURRENCY_NAMES: Record<string, () => string> = {
   USD: m.pricing_currency_usd,
@@ -154,14 +156,21 @@ const badge =
  * 单次购买积分包、免费档、每月方案、积分扣用顺序、本语言可解锁的详批与常见问题。
  * 详批尚未开放时说明暂不出售；订阅价格不可购买时显示「即将开放」、积分包不显示购买入口。
  * 页面只依赖传入的目录与详批清单，预渲染不读数据库。
+ * 目录未确认（冷缓存只有构建快照、详批开放数据缺失）时 `status` 不是 `ready`：价格与方案区先显示加载骨架，
+ * 重读用尽仍未确认时显示加载失败和重试按钮，不展示快照里的示例金额，也不把未确认当作「暂不出售」。
  */
 export function PricingPage({
   catalog,
   readings,
+  status = 'ready',
+  onRetry,
 }: {
   catalog: PublicPricingCatalog
   readings: ReadingPricing['readings']
+  status?: LivePricingStatus
+  onRetry?: () => void
 }) {
+  const settled = status === 'ready'
   const locale = getLocale()
   // 购买后回到本站本语言的定价页（specs/multi-site「账号与付费跨站可用」）：经 /app 与账单页转交结账，付款或取消后回跳到这里
   const returnTo = safeReturnPath(localizeHref('/pricing', { locale }), templateConfig.i18n.locales)
@@ -234,7 +243,7 @@ export function PricingPage({
             {m.pricing_lead()}
             {firstLogin ? m.pricing_lead_first_login() : daily && m.pricing_lead_daily()}
           </p>
-          {!anyPurchasable && (
+          {settled && !anyPurchasable && (
             <p
               role="status"
               data-testid="pricing-not-purchasable"
@@ -245,179 +254,196 @@ export function PricingPage({
           )}
         </header>
 
-        <section aria-labelledby="pricing-packs" className="flex flex-col gap-4">
-          <h2 id="pricing-packs" className={sectionTitle}>
-            {subs.length > 0 ? m.pricing_packs_once_title() : m.pricing_packs_title()}
-          </h2>
-          <div className="grid gap-4 sm:grid-cols-2">
-            {/* 积分多的在前（设计稿：超值包、入门包） */}
-            {[...packs].reverse().map((pack) => {
-              const price = money(pack, locale)
-              const best = pack === bestPack
-              return (
-                <article key={pack.key} data-testid="pricing-pack" className={planCard}>
-                  <div className="flex items-baseline justify-between gap-3">
-                    <h3 className={planName}>{pack.name}</h3>
-                    {best && <span className={badge}>{m.pricing_pack_best_value()}</span>}
-                  </div>
-                  {price && (
-                    <p
-                      className="m-0 font-heading text-ink text-title"
-                      data-testid="pricing-pack-price"
-                    >
-                      {price.text}
-                    </p>
-                  )}
+        {settled ? (
+          <>
+            <section aria-labelledby="pricing-packs" className="flex flex-col gap-4">
+              <h2 id="pricing-packs" className={sectionTitle}>
+                {subs.length > 0 ? m.pricing_packs_once_title() : m.pricing_packs_title()}
+              </h2>
+              <div className="grid gap-4 sm:grid-cols-2">
+                {/* 积分多的在前（设计稿：超值包、入门包） */}
+                {[...packs].reverse().map((pack) => {
+                  const price = money(pack, locale)
+                  const best = pack === bestPack
+                  return (
+                    <article key={pack.key} data-testid="pricing-pack" className={planCard}>
+                      <div className="flex items-baseline justify-between gap-3">
+                        <h3 className={planName}>{pack.name}</h3>
+                        {best && <span className={badge}>{m.pricing_pack_best_value()}</span>}
+                      </div>
+                      {price && (
+                        <p
+                          className="m-0 font-heading text-ink text-title"
+                          data-testid="pricing-pack-price"
+                        >
+                          {price.text}
+                        </p>
+                      )}
+                      <ul className={planList}>
+                        <li>{m.pricing_pack_credits({ credits: String(pack.credits) })}</li>
+                      </ul>
+                      {price?.reference && (
+                        <p className="m-0 text-caption text-ink-subtle">
+                          {m.billing_cny_reference({ price: price.reference })}
+                        </p>
+                      )}
+                      {packPurchasable(pack, readingsOpen) && (
+                        <Link
+                          to="/app"
+                          search={buySearch(pack.key)}
+                          className={cn(best ? primaryButton : secondaryButton, 'mt-auto w-full')}
+                        >
+                          {m.pricing_pack_buy()}
+                        </Link>
+                      )}
+                    </article>
+                  )
+                })}
+              </div>
+              <PayNote catalog={catalog} packs={packs} locale={locale} />
+            </section>
+
+            {subs.length > 0 && (
+              <section aria-labelledby="pricing-free" className="flex flex-col gap-4">
+                <h2 id="pricing-free" className={sectionTitle}>
+                  {m.pricing_free_name()}
+                </h2>
+                <article data-testid="pricing-free" className={planCard}>
+                  <p className="m-0 font-heading text-ink text-title">
+                    {zeroPrice(subCurrency, locale)}
+                  </p>
                   <ul className={planList}>
-                    <li>{m.pricing_pack_credits({ credits: String(pack.credits) })}</li>
+                    <li>
+                      {eastEnglish
+                        ? 'All BaZi, Zi Wei Dou Shu and tarot tools'
+                        : m.pricing_free_tools()}
+                    </li>
+                    {firstLogin && <li>{m.pricing_free_first_login()}</li>}
+                    {daily && <li>{m.pricing_free_daily()}</li>}
+                    {daily && <li>{m.pricing_free_daily_expiry()}</li>}
                   </ul>
-                  {price?.reference && (
-                    <p className="m-0 text-caption text-ink-subtle">
-                      {m.billing_cny_reference({ price: price.reference })}
-                    </p>
-                  )}
-                  {packPurchasable(pack, readingsOpen) && (
-                    <Link
-                      to="/app"
-                      search={buySearch(pack.key)}
-                      className={cn(best ? primaryButton : secondaryButton, 'mt-auto w-full')}
-                    >
-                      {m.pricing_pack_buy()}
-                    </Link>
-                  )}
+                  <Link
+                    to="/register"
+                    data-link-zone="action"
+                    className={cn(textLink, 'gap-1 self-start')}
+                  >
+                    {m.pricing_free_cta()}
+                    <span aria-hidden="true">→</span>
+                  </Link>
                 </article>
-              )
-            })}
-          </div>
-          <PayNote catalog={catalog} packs={packs} locale={locale} />
-        </section>
+              </section>
+            )}
 
-        {subs.length > 0 && (
-          <section aria-labelledby="pricing-free" className="flex flex-col gap-4">
-            <h2 id="pricing-free" className={sectionTitle}>
-              {m.pricing_free_name()}
-            </h2>
-            <article data-testid="pricing-free" className={planCard}>
-              <p className="m-0 font-heading text-ink text-title">
-                {zeroPrice(subCurrency, locale)}
-              </p>
-              <ul className={planList}>
-                <li>
-                  {eastEnglish
-                    ? 'All BaZi, Zi Wei Dou Shu and tarot tools'
-                    : m.pricing_free_tools()}
-                </li>
-                {firstLogin && <li>{m.pricing_free_first_login()}</li>}
-                {daily && <li>{m.pricing_free_daily()}</li>}
-                {daily && <li>{m.pricing_free_daily_expiry()}</li>}
-              </ul>
-              <Link
-                to="/register"
-                data-link-zone="action"
-                className={cn(textLink, 'gap-1 self-start')}
-              >
-                {m.pricing_free_cta()}
-                <span aria-hidden="true">→</span>
-              </Link>
-            </article>
-          </section>
-        )}
-
-        {subs.length > 0 && (
-          <section aria-labelledby="pricing-subs" className="flex flex-col gap-4">
-            <h2 id="pricing-subs" className={sectionTitle}>
-              {m.pricing_subs_title()}
-            </h2>
-            <div className="grid gap-4 sm:grid-cols-2">
-              {subs.map((sub) => {
-                const price = money(sub, locale)
-                return (
-                  <article key={sub.key} data-testid="pricing-sub" className={planCard}>
-                    <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-                      <h3 className={planName}>{sub.name}</h3>
-                      <p className={cn(planName, 'flex items-baseline gap-x-1')}>
-                        {price && <span data-testid="pricing-sub-price">{price.text}</span>}
-                        <span>{m.pricing_per_month()}</span>
-                      </p>
-                    </div>
-                    {price?.reference && (
-                      <p className="m-0 text-caption text-ink-subtle">
-                        {m.billing_cny_reference({ price: price.reference })}
-                      </p>
-                    )}
-                    <ul className={planList}>
-                      <li>
-                        {subCreditsLine(
-                          sub.credits,
-                          Math.floor(sub.credits / perReading),
-                          mixedReadingCredits,
-                          locale,
+            {subs.length > 0 && (
+              <section aria-labelledby="pricing-subs" className="flex flex-col gap-4">
+                <h2 id="pricing-subs" className={sectionTitle}>
+                  {m.pricing_subs_title()}
+                </h2>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {subs.map((sub) => {
+                    const price = money(sub, locale)
+                    return (
+                      <article key={sub.key} data-testid="pricing-sub" className={planCard}>
+                        <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                          <h3 className={planName}>{sub.name}</h3>
+                          <p className={cn(planName, 'flex items-baseline gap-x-1')}>
+                            {price && <span data-testid="pricing-sub-price">{price.text}</span>}
+                            <span>{m.pricing_per_month()}</span>
+                          </p>
+                        </div>
+                        {price?.reference && (
+                          <p className="m-0 text-caption text-ink-subtle">
+                            {m.billing_cny_reference({ price: price.reference })}
+                          </p>
                         )}
-                      </li>
-                      <li>{m.pricing_sub_usage()}</li>
-                      <li>{m.pricing_sub_cancel()}</li>
-                    </ul>
-                    {packPurchasable(sub, readingsOpen) ? (
-                      <Link
-                        to="/app"
-                        search={buySearch(sub.key)}
-                        className={cn(secondaryButton, 'mt-auto w-full')}
-                      >
-                        {m.pricing_sub_cta()}
-                      </Link>
-                    ) : (
-                      <span
-                        data-testid="pricing-sub-soon"
-                        className="mt-auto inline-flex min-h-12 items-center justify-center rounded-full bg-surface-2 px-7 text-body text-ink-muted"
-                      >
-                        {m.pricing_sub_soon()}
-                      </span>
-                    )}
-                  </article>
-                )
-              })}
-            </div>
-            <p
-              role="note"
-              className="m-0 max-w-180 text-caption text-ink-subtle"
-              data-testid="pricing-sub-note"
-            >
-              {m.pricing_sub_note({ currency: CURRENCY_NAMES[subCurrency]?.() ?? subCurrency })}
-              {subReference && m.pricing_sub_reference_note()}
-            </p>
-          </section>
-        )}
+                        <ul className={planList}>
+                          <li>
+                            {subCreditsLine(
+                              sub.credits,
+                              Math.floor(sub.credits / perReading),
+                              mixedReadingCredits,
+                              locale,
+                            )}
+                          </li>
+                          <li>{m.pricing_sub_usage()}</li>
+                          <li>{m.pricing_sub_cancel()}</li>
+                        </ul>
+                        {packPurchasable(sub, readingsOpen) ? (
+                          <Link
+                            to="/app"
+                            search={buySearch(sub.key)}
+                            className={cn(secondaryButton, 'mt-auto w-full')}
+                          >
+                            {m.pricing_sub_cta()}
+                          </Link>
+                        ) : (
+                          <span
+                            data-testid="pricing-sub-soon"
+                            className="mt-auto inline-flex min-h-12 items-center justify-center rounded-full bg-surface-2 px-7 text-body text-ink-muted"
+                          >
+                            {m.pricing_sub_soon()}
+                          </span>
+                        )}
+                      </article>
+                    )
+                  })}
+                </div>
+                <p
+                  role="note"
+                  className="m-0 max-w-180 text-caption text-ink-subtle"
+                  data-testid="pricing-sub-note"
+                >
+                  {m.pricing_sub_note({ currency: CURRENCY_NAMES[subCurrency]?.() ?? subCurrency })}
+                  {subReference && m.pricing_sub_reference_note()}
+                </p>
+              </section>
+            )}
 
-        {subs.length > 0 && (
+            {subs.length > 0 && (
+              <section
+                aria-labelledby="pricing-order"
+                className="flex flex-col gap-1 rounded-object bg-surface-2 p-6 sm:px-8"
+              >
+                <h2 id="pricing-order" className={sectionTitle}>
+                  {m.pricing_order_title()}
+                </h2>
+                <p className="m-0 max-w-180 text-body text-ink-muted">
+                  {daily ? m.pricing_order_desc() : m.pricing_order_desc_no_daily()}
+                </p>
+              </section>
+            )}
+
+            {readings.length > 0 && (
+              <section aria-labelledby="pricing-readings" className="flex flex-col gap-4">
+                <h2 id="pricing-readings" className={sectionTitle}>
+                  {m.pricing_unlock_title()}
+                </h2>
+                <ul className="m-0 grid list-none gap-x-6 p-0 text-body text-ink sm:grid-cols-2 [&>li]:border-line [&>li]:border-b [&>li]:py-2">
+                  {readings.map((reading) => (
+                    <li key={reading.kind}>{readingTitle(reading.kind)}</li>
+                  ))}
+                </ul>
+                <p role="note" className="m-0 text-caption text-ink-subtle">
+                  {(mixedReadingCredits ? m.pricing_unlock_note_from : m.pricing_unlock_note)({
+                    credits: String(perReading),
+                  })}
+                </p>
+              </section>
+            )}
+          </>
+        ) : status === 'unavailable' ? (
           <section
-            aria-labelledby="pricing-order"
-            className="flex flex-col gap-1 rounded-object bg-surface-2 p-6 sm:px-8"
+            role="alert"
+            data-testid="pricing-unavailable"
+            className="flex flex-col items-start gap-3 rounded-object bg-surface-2 p-6 sm:px-8"
           >
-            <h2 id="pricing-order" className={sectionTitle}>
-              {m.pricing_order_title()}
-            </h2>
-            <p className="m-0 max-w-180 text-body text-ink-muted">
-              {daily ? m.pricing_order_desc() : m.pricing_order_desc_no_daily()}
-            </p>
+            <p className="m-0 text-body text-ink">{m.pricing_load_failed()}</p>
+            <button type="button" className={secondaryButton} onClick={onRetry}>
+              {m.common_error_retry()}
+            </button>
           </section>
-        )}
-
-        {readings.length > 0 && (
-          <section aria-labelledby="pricing-readings" className="flex flex-col gap-4">
-            <h2 id="pricing-readings" className={sectionTitle}>
-              {m.pricing_unlock_title()}
-            </h2>
-            <ul className="m-0 grid list-none gap-x-6 p-0 text-body text-ink sm:grid-cols-2 [&>li]:border-line [&>li]:border-b [&>li]:py-2">
-              {readings.map((reading) => (
-                <li key={reading.kind}>{readingTitle(reading.kind)}</li>
-              ))}
-            </ul>
-            <p role="note" className="m-0 text-caption text-ink-subtle">
-              {(mixedReadingCredits ? m.pricing_unlock_note_from : m.pricing_unlock_note)({
-                credits: String(perReading),
-              })}
-            </p>
-          </section>
+        ) : (
+          <PricingSkeleton />
         )}
 
         <section aria-labelledby="pricing-faq" className="flex max-w-180 flex-col gap-4">
@@ -465,6 +491,30 @@ export function PricingPage({
       </PageWidth>
       {templateConfig.features.newsletter ? <GrowthForm feature="newsletter" /> : null}
     </MarketingShell>
+  )
+}
+
+/** 目录未确认时价格区的加载骨架，版式对应积分包两列卡片 */
+function PricingSkeleton() {
+  return (
+    <div
+      role="status"
+      aria-label={m.pricing_loading()}
+      data-testid="pricing-loading"
+      className="flex flex-col gap-4"
+    >
+      <Bone className="h-7 w-48" />
+      <div className="grid gap-4 sm:grid-cols-2">
+        {[0, 1].map((key) => (
+          <div key={key} className={planCard}>
+            <Bone className="h-6 w-32" />
+            <Bone className="h-9 w-28" />
+            <Bone className="h-4 w-3/4" />
+            <Bone className="mt-2 h-12 w-full rounded-full" />
+          </div>
+        ))}
+      </div>
+    </div>
   )
 }
 

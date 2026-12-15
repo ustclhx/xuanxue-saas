@@ -41,6 +41,50 @@ describe('withEmailEnv', () => {
     })
   })
 
+  it('cloudflare 通道要求 EMAIL 绑定，不要求两站 Resend key', () => {
+    let error: unknown
+    try {
+      loadEnv({ HYPERDRIVE, EMAIL_TRANSPORT: 'cloudflare' }, schema)
+    } catch (e) {
+      error = e
+    }
+    expect(error).toBeInstanceOf(EnvValidationError)
+    expect((error as EnvValidationError).missing).toEqual(['EMAIL'])
+  })
+
+  it('cloudflare 通道有绑定时返回发送配置，绑定不进配置（发件人按站点决定）', () => {
+    const EMAIL = { send: async () => ({ messageId: 'm' }) }
+    const env = loadEnv({ HYPERDRIVE, EMAIL, EMAIL_TRANSPORT: 'cloudflare' }, schema)
+    expect(env.EMAIL).toBe(EMAIL)
+    expect(emailTransportConfig(env)).toEqual({ transport: 'cloudflare' })
+  })
+
+  it('EMAIL 不是发信绑定时视为非法取值', () => {
+    expect(() =>
+      loadEnv({ HYPERDRIVE, EMAIL: 'x', EMAIL_TRANSPORT: 'cloudflare' }, schema),
+    ).toThrow('Invalid environment: invalid EMAIL')
+  })
+
+  it('log 通道忽略项目已有的同名普通变量 EMAIL', () => {
+    expect(
+      emailTransportConfig(loadEnv({ HYPERDRIVE, EMAIL: 'existing-project-var' }, schema)),
+    ).toEqual({ transport: 'log' })
+  })
+
+  it('resend 通道忽略项目已有的同名普通变量 EMAIL', () => {
+    const env = loadEnv(
+      {
+        HYPERDRIVE,
+        EMAIL: 'existing-project-var',
+        EMAIL_TRANSPORT: 'resend',
+        RESEND_API_KEY_EAST: 're_test_east',
+        RESEND_API_KEY_WEST: 're_test_west',
+      },
+      schema,
+    )
+    expect(emailTransportConfig(env)).toMatchObject({ transport: 'resend' })
+  })
+
   it('未知通道视为非法取值', () => {
     expect(() => loadEnv({ HYPERDRIVE, EMAIL_TRANSPORT: 'smtp' }, schema)).toThrow(
       'Invalid environment: invalid EMAIL_TRANSPORT',
