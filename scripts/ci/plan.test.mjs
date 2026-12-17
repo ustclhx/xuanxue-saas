@@ -4,6 +4,7 @@ import test from 'node:test'
 import {
   classify,
   findReuse,
+  hasNodeJobs,
   IGNORED_LABEL_JOB,
   IMAGE_PATHS_WORKFLOW,
   isDocsPath,
@@ -578,4 +579,23 @@ test('plan：用仓库里真实的路径表，只改 pnpm-lock.yaml 的带标签
 
 test('localGit 读到仓库里的 Selfhost images 路径表', { skip: noImagesWorkflow }, async () => {
   assert.ok((await pullRequestPaths(localGit.readImagePathsWorkflow()))?.includes('pnpm-lock.yaml'))
+})
+
+test('hasNodeJobs：ci.yml 有 Node 目标 job 才在日志里写「含 Node 目标」', () => {
+  assert.equal(
+    hasNodeJobs(() => 'jobs:\n  node-web:\n    runs-on: x\n'),
+    true,
+  )
+  assert.equal(
+    hasNodeJobs(() => 'jobs:\n  lint:\n    runs-on: x\n'),
+    false,
+  )
+  assert.equal(
+    hasNodeJobs(() => {
+      throw new Error('missing')
+    }),
+    true,
+  )
+  // 本项目已删除 Node 目标（docs/ci.md 开头）
+  assert.equal(hasNodeJobs(), false)
 })

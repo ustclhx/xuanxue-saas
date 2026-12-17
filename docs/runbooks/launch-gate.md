@@ -11,7 +11,7 @@
 | 本地跑通：核心交互、视觉布局、`390px` 手机宽度、首页 SEO 自检（1–5 词频、标题零跳级、示例图 `alt` 与宽高、零控制台报错与 `pageerror`） | 项目自己做 | `pnpm dev` 后用浏览器逐项点测；词频脚本模板没有，需项目自备（或用 seo-density 方法），不要写不存在的命令 |
 | 界面文字过 Gemini 4 Neon 复审；设计师看截图 | 复审由模板检查守着，看图项目自己做 | 合并请求「界面文字 Neon 复审」一栏由 `UI copy review recorded` 检查；设计师看图按 [设计规范](../design-system.md) 的设计关卡 |
 | 本地 Demo 服务保持运行并记录精确 PID，只结束这个 PID，不按进程名强杀；把本地地址 `http://localhost:<port>` 与关键截图经协调者交主人体验 | 项目自己做 | 记录启动时的 PID；交付时附地址与截图 |
-| 主人明确说「本地 Demo 验收通过」后，才一次性配云资源、密钥、发信，过 Codex 审查并部署生产；主人当次明确要求跳过（如限时活动）的除外 | 项目自己做 | 通过后再走 [创建项目 · Cloudflare 部署](../create-project.md#cloudflare-部署)；本地迭代不反复走线上流水线 |
+| 主人明确说「本地 Demo 验收通过」后，才一次性配云资源、密钥、发信，过 Codex 审查并部署生产；主人当次明确要求跳过（如限时活动）的除外 | 项目自己做 | 通过后再走 [基础设施 · 部署准备](../07-infrastructure.md#0-部署准备)；本地迭代不反复走线上流水线 |
 
 ## 1. 爬虫与搜索全链路
 
@@ -51,9 +51,9 @@
 |---|---|---|
 | 核心功能尽量免登录就能体验到结果 | 项目自己做 | 无痕窗口走一遍 |
 | 页面顶栏静态直出「登录」入口指向 `/login` | 模板已内置 | `curl -s https://<域名>/ \| grep -c 'href="/login"'` |
-| `/pricing`、`/privacy`、`/terms` 直接返回 200（不接受跳转） | 部分内置 | 模板的法律页在 `/legal/privacy`、`/legal/terms`（另有 `/legal/refund`），没有根路径的 `/privacy`、`/terms`；项目要让这两个根路径直出页面内容，不用跳转。逐条核对：`for p in pricing privacy terms; do curl -s -o /dev/null -w "$p %{http_code}\n" https://<域名>/$p; done`，每条都应是 200。`/pricing` 仅在计费开启时存在。`pnpm check` 的 `check-legal-placeholders` 拦占位文字 |
+| `/pricing`、`/privacy`、`/terms` 直接返回 200（不接受跳转） | 本项目已有 | 根路径法律页已是项目路由（`apps/web/src/routes/privacy.tsx`、`terms.tsx`，另有 `refund.tsx`），不用另做，只核对：`for p in pricing privacy terms; do curl -s -o /dev/null -w "$p %{http_code}\n" https://<域名>/$p; done`，每条都应是 200。`/pricing` 仅在计费开启时存在。`pnpm check` 的 `check-legal-placeholders` 拦占位文字 |
 | 本站独立的 Google Cloud 项目与 OAuth 客户端，授权页只显示本站域名与隐私、条款链接，不借用其他站 | 项目自己做 | 步骤见 [第三方登记表](../third-party.md) |
 | 本业务线独立的 Stripe 账号；未登录点购买，登录后直达所选套餐收银台 | 项目自己做 | 模板定价页的购买入口目前只跳 `/app`，不带所选套餐；由项目通过登录的 `redirect` 参数保留所选套餐，并用测试卡验收「登录后直达收银台」，参见 staging 支付验收（模板维护资料；请为本项目建立相应记录） |
-| 事务邮件走 Cloudflare Email Sending，不占 Resend 免费域名名额，不走 newsletter | 部分内置 | 模板默认 `EMAIL_TRANSPORT=log`（只记录不发信）；jobs 设 `EMAIL_TRANSPORT=cloudflare` 与 `EMAIL_FROM` 并开通发件域名才生效；只适用于 Cloudflare Workers 部署，自托管（Node）不支持，设了会被配置校验拒绝（`packages/config/src/node-schema.ts`），自托管改用 `resend` 或 `smtp`，见[基础设施文档](../07-infrastructure.md)的邮件通道一节。验收：用真实邮箱收到验证邮件 |
+| 事务邮件走 Cloudflare Email Sending，不占 Resend 免费域名名额，不走 newsletter | 部分内置 | 模板默认 `EMAIL_TRANSPORT=log`（只记录不发信）；jobs 设 `EMAIL_TRANSPORT=cloudflare` 与 `EMAIL_FROM` 并开通发件域名才生效（本项目只用 Cloudflare Workers 部署），见[基础设施文档](../07-infrastructure.md)的邮件通道一节。验收：用真实邮箱收到验证邮件 |
 | 开启邮箱验证码登录必须同时开启 Turnstile | 部分内置 | `auth.turnstile` 默认开启，但可以独立关闭，与邮箱验证码不联动：确认 `template.config.ts` 里 `auth.turnstile` 为 `true`、`TURNSTILE_SITE_KEY` 与 `TURNSTILE_SECRET_KEY` 已配置；验收：不带 Turnstile 令牌请求发送验证码，应被拒绝（403 `TURNSTILE_FAILED`），不发出邮件 |
 | `390px` 手机宽度无横向溢出，首页主按钮与导航无 404，控制台与 `pageerror` 无报错 | 项目自己做 | 浏览器 390px 宽度逐页点，深色与浅色各看一遍 |

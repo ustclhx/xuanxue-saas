@@ -53,7 +53,7 @@
   "account_errors_invalid_code": "驗證碼錯誤，請重試。",
   "account_errors_invalid_two_factor_authentication": "驗證碼錯誤，請重試。",
   "account_errors_session_required": "登入已過期，請重新登入。",
-  "account_errors_user_banned": "你的帳號已被停用，本次操作未生效。如有疑問，請聯絡客服。",
+  "account_errors_user_banned": "你的帳號已被停用，這次操作沒有生效。如有疑問，請聯絡客服。",
   "account_errors_rate_limited": "操作過於頻繁，請稍後再試。",
   "account_errors_account_switched": "你已改用其他帳號登入，這次操作沒有生效。請重新整理頁面，查看目前登入的帳號。",
   "account_errors_unknown": "操作失敗，請重試。",

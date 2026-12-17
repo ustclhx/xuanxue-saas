@@ -355,6 +355,22 @@ export function parseLabels(json) {
   }
 }
 
+/**
+ * ci.yml 里是否有 Node 目标的 job（衍生项目可能已删掉它们）：没有时日志不说「含 Node 目标」，
+ * outputs.node 照常输出，没人消费也无害。读不到 ci.yml 时按有处理。
+ */
+export function hasNodeJobs(
+  read = () => readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8'),
+) {
+  let text
+  try {
+    text = read()
+  } catch {
+    return true
+  }
+  return NODE_JOBS.some((id) => new RegExp(`^ {2}${id}:$`, 'm').test(text))
+}
+
 function report(env, line) {
   console.log(line)
   if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${line}\n`)
@@ -401,7 +417,7 @@ async function main(argv, env) {
   })
   report(
     env,
-    `CI 计划：${result.mode}${result.node ? '（含 Node 目标）' : ''}。${result.reason}${result.run ? `（${result.run}）` : ''}`,
+    `CI 计划：${result.mode}${result.node && hasNodeJobs() ? '（含 Node 目标）' : ''}。${result.reason}${result.run ? `（${result.run}）` : ''}`,
   )
   if (env.GITHUB_OUTPUT)
     appendFileSync(
