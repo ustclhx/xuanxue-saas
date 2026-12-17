@@ -205,7 +205,13 @@ test('f.js 已在运行时客户端跳进带语言前缀或大小写变体的应
   await waitForReport('pageview', '/')
   // data-exclude 只认小写、未编码、无语言前缀的 /app：这些地址 f.js 照常发出页面浏览，由改写阶段丢弃。
   // 模板路由器会去掉语言前缀、应用区要登录，所以直接 pushState（f.js 监听的正是 history 变化）模拟单页应用跳进去
-  for (const path of ['/zh/app/pvuv-e2e-space', '/APP/pvuv-e2e-space', '/%61pp/pvuv-e2e-space']) {
+  // 项目改动：本项目没有 zh，语言前缀用实际的 zh-hant（东方站）与 es（西方站）
+  for (const path of [
+    '/zh-hant/app/pvuv-e2e-space',
+    '/ES/ACCOUNT/pvuv-e2e-space',
+    '/APP/pvuv-e2e-space',
+    '/%61pp/pvuv-e2e-space',
+  ]) {
     await page.evaluate((target) => history.pushState(null, '', target), path)
     await navigateClient(page, '/pricing')
     await waitForReport('pageview', '/pricing', { allowDrops: true })
@@ -222,11 +228,14 @@ test('f.js 已在运行时客户端跳进带语言前缀或大小写变体的应
   const events = parseReports(reports)
   expect(JSON.stringify(events)).not.toContain('pvuv-e2e-space')
   for (const event of events)
-    expect(reportPath(event.u), String(event.e)).not.toMatch(/^\/(?:zh\/)?app\b/i)
+    expect(reportPath(event.u), String(event.e)).not.toMatch(
+      /^\/(?:(?:zh-hant|es)\/)?(?:app|account)\b/i,
+    )
   const referrers = events
     .filter((event) => event.e === 'pageview' && reportPath(event.u) === '/pricing')
     .map((event) => reportPath(event.r))
   expect(referrers).toContain('/app')
+  expect(referrers).toContain('/account')
 })
 
 test('自定义事件、外链点击与 not_found：属性与来源里的地址同样改写，不含令牌与个人数据', async ({
