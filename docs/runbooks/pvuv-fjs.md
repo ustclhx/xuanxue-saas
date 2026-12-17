@@ -61,8 +61,8 @@ pvuv.ai 的统计脚本 `https://www.pvuv.ai/f.js` 是远程脚本，随时可�
    - **事件字段**：`w()` 构造的顶层字段与 `PVUV_KNOWN_FIELDS` 一致；新字段默认会被改写函数删除，需要保留时加进白名单，
      并确认它不含地址。
    - **地址相关的读取**：`location.href`、`location.search`、`location.hash`、`document.referrer`、`a.href` 等的用处。
-     新出现的地址字段要加进 `PVUV_URL_FIELDS`（或项目绑定的 `urlFields`），只含路径的字段按 `p.form` 的方式处理。
-   - **排除与 SPA 行为**：`data-exclude` 的匹配规则、`pushState` / `replaceState` 的处理、referrer 的记法有没有变。
+     新出现的地址字段要加进 `PVUV_URL_FIELDS`（或 `pvuv-loader.ts` 中 `pvuvRewrite` 绑定的 `urlFields`）；只含站内路径的字段加进 `PVUV_PATH_FIELDS`（按本站路径改写，不会被当成别的主机；只记路径，第一个 `?` 或 `#` 起的查询和片段整段丢弃、不去空白；路径部分原文只许英文字母、数字、`-._~/`，不含连续 `/` 与点段，否则整条折叠为 `/:token`；首次落在含中文或编码字符的页面时也记为 `/:token`），`form@路径` 这类带前缀的按 `p.form` 的方式处理。
+   - **排除与 SPA 行为**：`data-exclude` 的匹配规则（`pvuv-url.ts` 照搬了它）、`pushState` / `replaceState` 的处理、referrer 的记法有没有变。
    - **加载位置**：是否新增需要的 `data-*` 属性或改变 `currentScript` 的读取。
 3. 有行为变化时先改代码与测试，跑 `pnpm --filter @xuanxue/web exec playwright test -c playwright.pvuv.config.ts`
    （加载真实 f.js，断言上报正文不含假令牌、每页只有一份 f.js；nightly 的 `e2e` 矩阵 `pvuv` 套件也会跑这组）。
