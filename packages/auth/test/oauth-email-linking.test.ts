@@ -231,8 +231,8 @@ describe('第三方登录按同邮箱并入已有账号', () => {
       const accountId =
         provider === 'google' ? `g-${newId()}` : String(Math.floor(Math.random() * 1e9))
       await s.db
-        .$client`insert into account (id, account_id, provider_id, user_id, created_at, updated_at)
-      values (${newId()}, ${accountId}, ${provider}, ${user.id}, now(), now())`
+        .$client`insert into account (id, account_id, provider_id, user_id, site, created_at, updated_at)
+      values (${newId()}, ${accountId}, ${provider}, ${user.id}, 'west', now(), now())`
       expect(await dbUser(s, user.id)).toEqual({ email, email_verified: false })
       if (provider === 'google') mockProviders({ sub: accountId, email, email_verified: true })
       else mockProviders(undefined, { id: Number(accountId), email })
@@ -261,8 +261,8 @@ describe('第三方登录按同邮箱并入已有账号', () => {
       const { user } = (await res0.json()) as { user: { id: string } }
       const accountId = `g-${newId()}`
       await s.db
-        .$client`insert into account (id, account_id, provider_id, user_id, created_at, updated_at)
-      values (${newId()}, ${accountId}, 'google', ${user.id}, now(), now())`
+        .$client`insert into account (id, account_id, provider_id, user_id, site, created_at, updated_at)
+      values (${newId()}, ${accountId}, 'google', ${user.id}, 'west', now(), now())`
       expect(await dbUser(s, user.id)).toEqual({ email, email_verified: false })
       const claimed = claimEmail === 'same' ? email : users.emailAt('someone-else', 'gmail.com')
       mockProviders({ sub: accountId, email: claimed, email_verified: claimVerified })
@@ -280,8 +280,8 @@ describe('第三方登录按同邮箱并入已有账号', () => {
     const { user } = (await res0.json()) as { user: { id: string } }
     const accountId = `g-${newId()}`
     await s.db
-      .$client`insert into account (id, account_id, provider_id, user_id, created_at, updated_at)
-      values (${newId()}, ${accountId}, 'google', ${user.id}, now(), now())`
+      .$client`insert into account (id, account_id, provider_id, user_id, site, created_at, updated_at)
+      values (${newId()}, ${accountId}, 'google', ${user.id}, 'west', now(), now())`
     const before = await s.db.query.user.findFirst({ where: (u, { eq }) => eq(u.id, user.id) })
     expect(before).toMatchObject({ emailVerified: false })
     expect(before?.role).not.toBe('admin')
