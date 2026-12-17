@@ -247,7 +247,7 @@ async function planMode({ event, ref, sha, repo, prHead, before, prLabels, git, 
           reason: `${paths.length} 个变更文件包含代码或配置；未打「${READY_LABEL}」标签，只跑快检查`,
         }
       // 仓库没有 Node 目标的 job（衍生项目删掉了自托管交付层）：不读路径表，计划说明里也不提 Node 目标
-      if (git.hasNodeJobs?.() === false)
+      if ((await git.hasNodeJobs?.()) === false)
         return {
           mode: 'full',
           tree,
@@ -365,10 +365,14 @@ export function parseLabels(json) {
 }
 
 /**
- * ci.yml 里是否有 Node 目标的 job（衍生项目可能已删掉它们）：没有时日志不说「含 Node 目标」，
- * outputs.node 照常输出，没人消费也无害。读不到 ci.yml 时按有处理。
+ * ci.yml 里是否有 Node 目标的 job（衍生项目可能已删掉它们）。只有确认没有时返回 false：带标签的 PR 计划据此
+ * 不读 Selfhost images 路径表、说明里不提 Node 目标；其余一律按有处理，沿用路径表判断。
+ * - 读不到 ci.yml：按有。
+ * - 原文里根本没有这几个 job 名、也没有反斜杠转义（双引号键可用转义拼出名字）：确认没有，不需要依赖。
+ * - 否则按 YAML 语义看 `jobs` 下的键（行尾注释、引号、流式写法、缩进都照常识别）；yaml 依赖没装上
+ *   （changes 只在带标签的 PR 上装依赖）或解析失败时按有。
  */
-export function hasNodeJobs(
+export async function hasNodeJobs(
   read = () => readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8'),
 ) {
   let text
@@ -377,7 +381,16 @@ export function hasNodeJobs(
   } catch {
     return true
   }
-  return NODE_JOBS.some((id) => new RegExp(`^ {2}${id}:$`, 'm').test(text))
+  if (typeof text !== 'string') return true
+  if (!NODE_JOBS.some((id) => text.includes(id)) && !text.includes('\\')) return false
+  try {
+    const { parse } = await import('yaml')
+    const jobs = parse(text)?.jobs
+    if (!jobs || typeof jobs !== 'object' || Array.isArray(jobs)) return true
+    return NODE_JOBS.some((id) => Object.hasOwn(jobs, id))
+  } catch {
+    return true
+  }
 }
 
 function report(env, line) {
@@ -426,7 +439,7 @@ async function main(argv, env) {
   })
   report(
     env,
-    `CI 计划：${result.mode}${result.node && hasNodeJobs() ? '（含 Node 目标）' : ''}。${result.reason}${result.run ? `（${result.run}）` : ''}`,
+    `CI 计划：${result.mode}${result.node && (await hasNodeJobs()) ? '（含 Node 目标）' : ''}。${result.reason}${result.run ? `（${result.run}）` : ''}`,
   )
   if (env.GITHUB_OUTPUT)
     appendFileSync(

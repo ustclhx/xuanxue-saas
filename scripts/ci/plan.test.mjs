@@ -585,23 +585,60 @@ test('localGit 读到仓库里的 Selfhost images 路径表', { skip: noImagesWo
   assert.ok((await pullRequestPaths(localGit.readImagePathsWorkflow()))?.includes('pnpm-lock.yaml'))
 })
 
-test('hasNodeJobs：ci.yml 有 Node 目标 job 才在日志里写「含 Node 目标」', () => {
+const NODE_JOB_VARIANTS = {
+  行尾注释: 'jobs:\n  lint:\n    runs-on: x\n  node-web: # Node check\n    runs-on: x\n',
+  双引号键: 'jobs:\n  "node-web":\n    runs-on: x\n',
+  单引号键: "jobs:\n  'node-jobs':\n    runs-on: x\n",
+  流式写法: 'jobs: { lint: { runs-on: x }, node-build: { runs-on: x } }\n',
+  四格缩进: 'jobs:\n    lint:\n        runs-on: x\n    node-web:\n        runs-on: x\n',
+  转义拼出键名: 'jobs:\n  "node\\x2dweb":\n    runs-on: x\n',
+}
+
+test('hasNodeJobs：按 YAML 语义识别 jobs 下的 Node 目标键', async () => {
+  for (const [name, text] of Object.entries(NODE_JOB_VARIANTS))
+    assert.equal(await hasNodeJobs(() => text), true, name)
+  assert.equal(await hasNodeJobs(() => 'jobs:\n  lint:\n    runs-on: x\n'), false)
+  // 名字只出现在别处（不是 jobs 下的键）也不算
   assert.equal(
-    hasNodeJobs(() => 'jobs:\n  node-web:\n    runs-on: x\n'),
-    true,
-  )
-  assert.equal(
-    hasNodeJobs(() => 'jobs:\n  lint:\n    runs-on: x\n'),
+    await hasNodeJobs(() => 'jobs:\n  lint:\n    steps:\n      - run: echo node-web\n'),
     false,
   )
+})
+
+test('hasNodeJobs：读不到或解析失败时按有 Node 目标处理', async () => {
   assert.equal(
-    hasNodeJobs(() => {
+    await hasNodeJobs(() => {
       throw new Error('missing')
     }),
     true,
   )
+  assert.equal(await hasNodeJobs(() => 'jobs: [\n  node-web\n'), true)
+  assert.equal(await hasNodeJobs(() => 'on: push\n# node-web\n'), true)
   // 本项目已删除 Node 目标（docs/ci.md 开头）
-  assert.equal(hasNodeJobs(), false)
+  assert.equal(await hasNodeJobs(), false)
+})
+
+test('plan：Node 目标键的各种合法写法下，命中路径表仍跑 Node 目标', async () => {
+  for (const [name, text] of Object.entries(NODE_JOB_VARIANTS)) {
+    const result = await labeledPr(
+      ['apps/web/package.json'],
+      () => IMAGES_YML,
+      () => hasNodeJobs(() => text),
+    )
+    assert.equal(result.node, true, name)
+  }
+  const missed = await labeledPr(
+    ['apps/web/src/a.ts'],
+    () => IMAGES_YML,
+    () => hasNodeJobs(() => NODE_JOB_VARIANTS.行尾注释),
+  )
+  assert.equal(missed.node, false)
+  // 读不到 ci.yml：沿用路径表判断；路径表也读不到时照跑
+  const unreadable = () =>
+    hasNodeJobs(() => {
+      throw new Error('missing')
+    })
+  assert.equal((await labeledPr(['apps/web/src/a.ts'], () => undefined, unreadable)).node, true)
 })
 
 test('plan：本项目实际文件（ci.yml 没有 Node 目标、没有 selfhost-images.yml）带标签时不读路径表，说明不提 Node', async () => {
