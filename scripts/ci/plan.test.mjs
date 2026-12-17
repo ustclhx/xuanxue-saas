@@ -444,7 +444,7 @@ const IMAGES_YML = `on:
       - 'apps/*/package.json'
       - '!**/*.md'
 `
-const labeledPr = (changed, readImagePathsWorkflow = () => IMAGES_YML) =>
+const labeledPr = (changed, readImagePathsWorkflow = () => IMAGES_YML, hasNodeJobs = undefined) =>
   plan({
     event: 'pull_request',
     ref: 'refs/pull/7/merge',
@@ -452,7 +452,11 @@ const labeledPr = (changed, readImagePathsWorkflow = () => IMAGES_YML) =>
     prHead: HEAD,
     repo: REPO,
     prLabels: [READY_LABEL],
-    git: { ...fakeGit({ parents: { [MERGE]: [BASE, HEAD] }, changed }), readImagePathsWorkflow },
+    git: {
+      ...fakeGit({ parents: { [MERGE]: [BASE, HEAD] }, changed }),
+      readImagePathsWorkflow,
+      ...(hasNodeJobs && { hasNodeJobs }),
+    },
     api: fakeApi(),
   })
 
@@ -598,4 +602,20 @@ test('hasNodeJobs：ci.yml 有 Node 目标 job 才在日志里写「含 Node 目
   )
   // 本项目已删除 Node 目标（docs/ci.md 开头）
   assert.equal(hasNodeJobs(), false)
+})
+
+test('plan：本项目实际文件（ci.yml 没有 Node 目标、没有 selfhost-images.yml）带标签时不读路径表，说明不提 Node', async () => {
+  let read = false
+  const result = await labeledPr(
+    ['apps/web/src/a.ts', 'pnpm-lock.yaml'],
+    () => {
+      read = true
+      return localGit.readImagePathsWorkflow()
+    },
+    localGit.hasNodeJobs,
+  )
+  assert.equal(result.mode, 'full')
+  assert.equal(result.node, false)
+  assert.equal(read, false)
+  assert.doesNotMatch(result.reason, /Node|selfhost/i)
 })

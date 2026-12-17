@@ -246,6 +246,14 @@ async function planMode({ event, ref, sha, repo, prHead, before, prLabels, git, 
           node: false,
           reason: `${paths.length} 个变更文件包含代码或配置；未打「${READY_LABEL}」标签，只跑快检查`,
         }
+      // 仓库没有 Node 目标的 job（衍生项目删掉了自托管交付层）：不读路径表，计划说明里也不提 Node 目标
+      if (git.hasNodeJobs?.() === false)
+        return {
+          mode: 'full',
+          tree,
+          node: false,
+          reason: `已打「${READY_LABEL}」标签，跑合并前整套检查`,
+        }
       let images
       try {
         images = git.readImagePathsWorkflow?.()
@@ -304,6 +312,7 @@ export const localGit = {
       })
     }
   },
+  hasNodeJobs: () => hasNodeJobs(),
   // 读不到（衍生项目删掉了该 workflow）时返回 undefined，计划按命中处理
   readImagePathsWorkflow: () => {
     try {
