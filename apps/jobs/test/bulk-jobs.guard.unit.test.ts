@@ -35,14 +35,15 @@ const { CRON_TASK_GROUPS, PLUGIN_CRON_GROUPS } = await import('../src/handlers.t
 const root = fileURLToPath(new URL('../../..', import.meta.url))
 const read = (path: string) => readFileSync(join(root, path), 'utf8')
 
-// 全部插件（含未启用的）的 jobs 入口：Cloudflare 与 Node 各一份
+// 全部插件（含未启用的）的 jobs 入口。项目改动：本项目只部署 Cloudflare（删除了 Node 运行时与
+// @xuanxue/platform/node，模板 0.9.1），Node 入口（jobsNode）无法加载，只枚举 Cloudflare 入口
 const pluginJobs: { id: string; entry: JobsPluginModule }[] = []
 for (const name of readdirSync(join(root, 'plugins'))) {
   const dir = join(root, 'plugins', name)
   if (!existsSync(join(dir, 'plugin.ts'))) continue
   const manifest = (await import(pathToFileURL(join(dir, 'plugin.ts')).href))
     .default as PluginManifest
-  for (const entry of [manifest.entries?.jobs, manifest.entries?.jobsNode])
+  for (const entry of [manifest.entries?.jobs])
     if (entry)
       pluginJobs.push({
         id: manifest.id,
