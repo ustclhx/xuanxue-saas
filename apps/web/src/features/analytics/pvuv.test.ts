@@ -131,10 +131,23 @@ describe('pvuv 头部配置', () => {
 
   it('404 页按访客实际请求的路径判断：路由路径是 `/` 时，敏感地址与应用区仍不输出', () => {
     const single = { fallback: 'site_x', sites: {} }
-    for (const path of ['/s', '/s/sample', '/zh/app/x', '/admin/x', '/s%2Fsample%2Fx'])
-      expect(analyticsHeadScripts('/', templateConfig, null, single, path), path).toEqual([])
-    for (const path of ['/__not-found', '/zh/__not-found', '/missing'])
-      expect(analyticsHeadScripts('/', templateConfig, null, single, path), path).toHaveLength(1)
+    // 项目改动：本项目没有 zh，语言前缀用两站实际的 zh-hant 与 es
+    for (const path of [
+      '/s',
+      '/s/sample',
+      '/zh-hant/app/x',
+      '/ES/account/x',
+      '/admin/x',
+      '/s%2Fsample%2Fx',
+    ])
+      expect(analyticsHeadScripts('/', preview, templateConfig, null, single, path), path).toEqual(
+        [],
+      )
+    for (const path of ['/__not-found', '/zh-hant/__not-found', '/missing'])
+      expect(
+        analyticsHeadScripts('/', preview, templateConfig, null, single, path),
+        path,
+      ).toHaveLength(1)
   })
 
   it('转义 `<`，内容不能提前结束 script', () => {

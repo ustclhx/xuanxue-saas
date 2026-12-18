@@ -34,12 +34,16 @@ async function orphan(
   const workspaceId = id()
   const taskId = id()
   workspaces.push(workspaceId)
+  // 本项目用户与空间按站点隔离（split-site-accounts），建行须带 site
   await db.insert(user).values({
+    site: 'west',
     id: workspaceId,
     name: 'Media orphan',
     email: `${workspaceId}@media-orphan.example.test`,
   })
-  await db.insert(organization).values({ id: workspaceId, name: 'Media orphan', slug: workspaceId })
+  await db
+    .insert(organization)
+    .values({ site: 'west', id: workspaceId, name: 'Media orphan', slug: workspaceId })
   await db
     .insert(member)
     .values({ id: id(), userId: workspaceId, organizationId: workspaceId, role: 'owner' })

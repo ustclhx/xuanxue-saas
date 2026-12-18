@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { templateConfig } from '../../server/template-config.ts'
 import { APP_AREA_PREFIXES } from '../i18n/app-area.ts'
 import { PVUV_TOKEN_PATHS, rewritePvuvPath, rewritePvuvReport } from './pvuv-rewrite.ts'
-import { pvuvPathAllowed } from './pvuv-url.ts'
+import { isPvuvBlockedPath } from './pvuv-route.ts'
+import { PVUV_SENSITIVE_PATHS, pvuvPathAllowed } from './pvuv-url.ts'
 
 // 本项目两站的实际语言前缀（模板用例只覆盖 en / zh）：参数与 pvuv.ts、pvuv-loader.ts 的绑定一致
 const locales = templateConfig.i18n.locales
@@ -46,6 +47,33 @@ describe('本项目语言前缀下的 pvuv 路由判定', () => {
       expect(rewritePvuvPath(`${prefix}/s/bazi/${FAKE}`, options)).toBe(`${prefix}/s/:token`)
       expect(rewritePvuvPath(`${prefix}/s/bazi/${FAKE}/x`, options)).toBe(`${prefix}/s/:token`)
       expect(rewritePvuvPath(`/share-card/bazi/${FAKE}.png`, options)).toBe('/share-card/:token')
+    })
+
+    it(`${prefix}：认证页与分享页（PVUV_SENSITIVE_PATHS）门禁拦下、事件整条丢弃、作为来源只留到前缀`, () => {
+      const origin = `https://${hosts[0]}`
+      for (const path of PVUV_SENSITIVE_PATHS) {
+        const variants = [
+          `${prefix}${path}/${FAKE}`,
+          `/${locale.toUpperCase()}${path.toUpperCase()}/${FAKE}`,
+          `${prefix}%2F${path.slice(1)}%2F${FAKE}`,
+          `${prefix}/%25${path.charCodeAt(1).toString(16)}${path.slice(2)}/${FAKE}`,
+        ]
+        for (const variant of variants) {
+          expect(pvuvPathAllowed(variant, locales), variant).toBe(false)
+          expect(isPvuvBlockedPath(variant, locales), variant).toBe(true)
+          expect(
+            rewritePvuvReport(
+              JSON.stringify({ s: 'site', e: 'pageview', u: `${origin}${variant}` }),
+              { origin, hosts, ...options },
+            ),
+            variant,
+          ).toBeNull()
+          expect(rewritePvuvPath(variant, options), variant).not.toContain(FAKE)
+        }
+        expect(rewritePvuvPath(`${prefix}${path}/${FAKE}`, options)).toBe(
+          path === '/s' ? `${prefix}/s/:token` : `${prefix}${path}/:token`,
+        )
+      }
     })
   }
 
