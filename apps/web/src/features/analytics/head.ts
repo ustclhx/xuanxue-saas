@@ -52,6 +52,8 @@ export function analyticsHeadScripts(
     sites?: Readonly<Record<string, string>> | undefined
   } | null,
   pvuv?: { fallback: string; sites: Readonly<Record<string, string>> } | null,
+  /** pvuv 按访客实际地址判断（page-path.isomorphic.ts），不给时同 pathname */
+  pvuvPathname = pathname,
 ) {
   const token = (config.sites[site.id].analyticsToken ?? config.analytics.cloudflareToken).trim()
   return [
@@ -66,6 +68,6 @@ export function analyticsHeadScripts(
             'data-cf-beacon': JSON.stringify({ token, spa: false }),
           },
         ]),
-    ...pvuvHeadScript(pathname, pvuv),
+    ...pvuvHeadScript(pvuvPathname, pvuv),
   ]
 }

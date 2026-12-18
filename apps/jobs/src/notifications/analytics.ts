@@ -188,7 +188,7 @@ async function send(
     })
     if (!response.ok) throw new Error('HTTP failure')
     if (response.headers.get('x-plausible-dropped'))
-      log.warn('analytics.event_dropped', { event: event.name })
+      log.warn('analytics.event_dropped', { eventName: event.name })
   } catch {
     // 不透传异常文本，只暴露事件名。
     throw new AppError('ANALYTICS_DELIVERY_FAILED', 'Analytics delivery failed', { status: 503 })
@@ -225,5 +225,5 @@ export async function deliverServerAnalytics(
     await db.delete(analyticsDelivery).where(eq(analyticsDelivery.eventKey, eventKey))
     throw error
   }
-  log.info('analytics.delivered', { event: resolved.name })
+  log.info('analytics.delivered', { eventName: resolved.name })
 }

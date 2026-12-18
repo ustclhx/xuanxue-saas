@@ -4,7 +4,8 @@
 // billing 的 runCreditExpiration、runSubscriptionReconciliation、clearResolvedRefundContacts，
 // 以及 runPendingCompensations、runAnnualGrants、runCreditReconciliation 随后加入；runPendingCaptures 与
 // 经 runBillingSchedule / runBillingJobGroup 运行整组任务须 mock @xuanxue/billing 的规则随后加入；集成测试经 jobs
-// 定时入口（worker.scheduled、runJobsSchedule）运行时组内改动数据的函数须换掉、activateCreditPackMappings 最后加入）。
+// 定时入口（worker.scheduled、runJobsSchedule）运行时组内改动数据的函数须换掉、activateCreditPackMappings 与
+// 媒体孤立任务回收 runMediaOrphanReclaim 最后加入）。
 // 各包集成测试共用一个库，vitest 并行运行测试文件、turbo 并行运行多个包；不限范围的清理会处理
 // 其他用例刚准备好的数据，让双方断言偶发失败（本地 9 个 worker 时约 20%，CI 3 个 worker 时罕见）。
 // 本检查在 pnpm check 中静态扫描测试文件：下列函数的调用参数里必须字面出现对应的范围选项。
@@ -34,6 +35,7 @@ export const SCOPED_CLEANUPS = [
   { name: 'scanUnrecordedPayPalPayments', option: 'workspaceIds' },
   { name: 'runPendingCaptures', option: 'workspaceIds' },
   { name: 'activateCreditPackMappings', option: 'planIds' },
+  { name: 'runMediaOrphanReclaim', option: 'workspaceIds' },
 ]
 
 /**

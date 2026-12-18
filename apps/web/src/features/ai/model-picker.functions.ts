@@ -29,6 +29,7 @@ async function pickerModels(context: WorkspaceContext, kind: 'text' | 'image' | 
     {
       store: dbModelStore(context.db),
       cache: runtime.cache,
+      background: runtime.background,
       workersAi: runtime.ai?.available === true && runtime.ai.value.workersAi.available,
       faultAccess: await readFaultAccess({
         auth: runtime.auth,

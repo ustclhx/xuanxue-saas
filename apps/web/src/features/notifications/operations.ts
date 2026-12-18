@@ -41,7 +41,7 @@ export async function enqueueOperations(queue: OperationsQueue, event: Operation
   try {
     await queue.send(withRequestId({ v: 1, operations: [event] }), { contentType: 'json' })
   } catch {
-    log.warn('operations.enqueue_failed', { event: event.event, sourceId: event.sourceId })
+    log.warn('operations.enqueue_failed', { eventName: event.event, sourceId: event.sourceId })
   }
 }
 
@@ -60,7 +60,7 @@ export async function enqueueRefundOperations(
       currency: paid.currency,
     })
   } catch {
-    log.warn('operations.enqueue_failed', { event: 'refund.requested', sourceId: request.id })
+    log.warn('operations.enqueue_failed', { eventName: 'refund.requested', sourceId: request.id })
   }
 }
 
@@ -78,7 +78,7 @@ export function cacheAlertSender(
         timeoutMs,
       })
     } catch (error) {
-      log.warn('operations.enqueue_failed', { event: 'cache.failing', sourceId: alert.kind })
+      log.warn('operations.enqueue_failed', { eventName: 'cache.failing', sourceId: alert.kind })
       throw error
     }
   }

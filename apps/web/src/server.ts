@@ -69,6 +69,7 @@ import { checkEnv, pluginBindingStatus, webEnvSchema } from './server/cloudflare
 import { captureServerError, instrumentWeb, sentryEnabled } from './server/cloudflare/sentry.ts'
 import { authErrorUrl } from './server/login-redirect.server.ts'
 import { renderPage } from './server/render.ts'
+import { withRequestedPath } from './server/request-path.server.ts'
 import { getWebRuntime, type WebRuntime, withWebRuntime } from './server/runtime.ts'
 import { SENTRY_TEST_PATH, sentryTest } from './server/sentry-test.ts'
 import { templateConfig } from './server/template-config.ts'
@@ -87,34 +88,37 @@ const worker = instrumentWeb({
     if (invalid) return Promise.resolve(invalid)
     if (new URL(request.url).pathname === SENTRY_TEST_PATH)
       return sentryTest(request, getWebRuntime())
+    // pvuv 头部配置按访客实际请求的路径判断（守卫改写之前，server/request-path.server.ts）
     return logged(request, () =>
-      gateSiteRequest(
-        request,
-        templateConfig,
-        // 不属于本站的语言前缀已被改写到 404 路径，后续一律使用守卫传入的请求。
-        // 跳转与预渲染页、站点图标已由项目闸门（server/project-gate.ts）在静态资源之前处理；
-        // 这里的守卫只对动态请求生效（构建期预渲染请求不跳转）
-        async (request) =>
-          // 启用插件的 fetch 前置处理（plugins.worker.gen.ts）在网关与 Start 之前运行，返回 Response 即结束
-          (await runPluginFetch(workerPlugins, request, env, ctx)) ??
-          gatePublicApiRequest(request, templateConfig) ??
-          // 公开每日运势页：匿名请求按参考日缓存（add-birth-profiles-daily-horoscope design D7）
-          (await dailyPageCache(
-            request,
-            templateConfig.i18n.locales,
-            {
-              cache: !import.meta.env.DEV && !buildRequest ? workersCache() : undefined,
-              waitUntil: (promise) => ctx.waitUntil(promise),
-              version: __APP_VERSION__,
-              // 缓存的整页 HTML 不带本次请求的 nonce，按内联脚本哈希补 CSP
-              secure: (response) =>
-                withStaticSecurityHeaders(response, staticSecurity(request, env)),
-            },
-            async () =>
-              localized(gateLocaleRequest(await gateAdminRequest(request, getWebRuntime()))),
-          )) ??
-          (await localized(gateLocaleRequest(await gateAdminRequest(request, getWebRuntime())))),
-        { canonicalize: !buildRequest, prerender: Boolean(buildRequest) },
+      withRequestedPath(request, () =>
+        gateSiteRequest(
+          request,
+          templateConfig,
+          // 不属于本站的语言前缀已被改写到 404 路径，后续一律使用守卫传入的请求。
+          // 跳转与预渲染页、站点图标已由项目闸门（server/project-gate.ts）在静态资源之前处理；
+          // 这里的守卫只对动态请求生效（构建期预渲染请求不跳转）
+          async (request) =>
+            // 启用插件的 fetch 前置处理（plugins.worker.gen.ts）在网关与 Start 之前运行，返回 Response 即结束
+            (await runPluginFetch(workerPlugins, request, env, ctx)) ??
+            gatePublicApiRequest(request, templateConfig) ??
+            // 公开每日运势页：匿名请求按参考日缓存（add-birth-profiles-daily-horoscope design D7）
+            (await dailyPageCache(
+              request,
+              templateConfig.i18n.locales,
+              {
+                cache: !import.meta.env.DEV && !buildRequest ? workersCache() : undefined,
+                waitUntil: (promise) => ctx.waitUntil(promise),
+                version: __APP_VERSION__,
+                // 缓存的整页 HTML 不带本次请求的 nonce，按内联脚本哈希补 CSP
+                secure: (response) =>
+                  withStaticSecurityHeaders(response, staticSecurity(request, env)),
+              },
+              async () =>
+                localized(gateLocaleRequest(await gateAdminRequest(request, getWebRuntime()))),
+            )) ??
+            (await localized(gateLocaleRequest(await gateAdminRequest(request, getWebRuntime())))),
+          { canonicalize: !buildRequest, prerender: Boolean(buildRequest) },
+        ),
       ),
     )
   },
