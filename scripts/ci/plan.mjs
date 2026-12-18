@@ -246,14 +246,6 @@ async function planMode({ event, ref, sha, repo, prHead, before, prLabels, git, 
           node: false,
           reason: `${paths.length} 个变更文件包含代码或配置；未打「${READY_LABEL}」标签，只跑快检查`,
         }
-      // 仓库没有 Node 目标的 job（衍生项目删掉了自托管交付层）：不读路径表，计划说明里也不提 Node 目标
-      if ((await git.hasNodeJobs?.()) === false)
-        return {
-          mode: 'full',
-          tree,
-          node: false,
-          reason: `已打「${READY_LABEL}」标签，跑合并前整套检查`,
-        }
       let images
       try {
         images = git.readImagePathsWorkflow?.()
@@ -312,7 +304,6 @@ export const localGit = {
       })
     }
   },
-  hasNodeJobs: () => hasNodeJobs(),
   // 读不到（衍生项目删掉了该 workflow）时返回 undefined，计划按命中处理
   readImagePathsWorkflow: () => {
     try {
@@ -364,60 +355,6 @@ export function parseLabels(json) {
   }
 }
 
-/**
- * ci.yml 里是否有 Node 目标的 job（衍生项目可能已删掉它们）。只有确认 `jobs` 是有效映射、且其中没有这几个键时
- * 返回 false：带标签的 PR 计划据此不读 Selfhost images 路径表、说明里不提 Node 目标；读不到、解析失败、`jobs`
- * 缺失或不是映射（含截断）一律按有处理，沿用路径表判断。
- * - 装了 yaml：按 YAML 语义看 `jobs` 下的键（行尾注释、引号、转义、流式写法、缩进都照常识别）。
- * - 没装 yaml（changes 步骤可能不装依赖）：只在 {@link plainJobsWithoutNode} 能逐行确认时返回 false。
- */
-export async function hasNodeJobs(
-  read = () => readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8'),
-  loadYaml = () => import('yaml'),
-) {
-  let text
-  try {
-    text = read()
-  } catch {
-    return true
-  }
-  if (typeof text !== 'string') return true
-  let parse
-  try {
-    ;({ parse } = await loadYaml())
-  } catch {
-    return !plainJobsWithoutNode(text)
-  }
-  try {
-    const jobs = parse(text)?.jobs
-    if (!jobs || typeof jobs !== 'object' || Array.isArray(jobs) || !Object.keys(jobs).length)
-      return true
-    return NODE_JOBS.some((id) => Object.hasOwn(jobs, id))
-  } catch {
-    return true
-  }
-}
-
-/**
- * 没有 YAML 解析器时的保守确认：原文不含这几个 job 名和反斜杠（双引号键可用转义拼出名字），顶层恰有一行
- * `jobs:`，其下是块映射（首个内容行是缩进的 `键:`，直到下一个顶层键之前都在缩进内）。其余写法（流式、锚点、
- * 截断成 `jobs: [`、缺少 jobs）一律不确认。
- */
-function plainJobsWithoutNode(text) {
-  if (NODE_JOBS.some((id) => text.includes(id)) || text.includes('\\')) return false
-  const lines = text.split(/\r?\n/)
-  const heads = lines.flatMap((line, i) => (/^jobs:[ \t]*(#.*)?$/.test(line) ? [i] : []))
-  if (heads.length !== 1) return false
-  let entries = 0
-  for (const line of lines.slice(heads[0] + 1)) {
-    if (/^\s*(#.*)?$/.test(line)) continue
-    if (!/^[ ]/.test(line)) break
-    if (!entries && !/^ +[\w-]+:([ \t]|$)/.test(line)) return false
-    if (/^ +[\w-]+:([ \t]|$)/.test(line)) entries++
-  }
-  return entries > 0
-}
-
 function report(env, line) {
   console.log(line)
   if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${line}\n`)
@@ -464,7 +401,7 @@ async function main(argv, env) {
   })
   report(
     env,
-    `CI 计划：${result.mode}${result.node && (await hasNodeJobs()) ? '（含 Node 目标）' : ''}。${result.reason}${result.run ? `（${result.run}）` : ''}`,
+    `CI 计划：${result.mode}${result.node ? '（含 Node 目标）' : ''}。${result.reason}${result.run ? `（${result.run}）` : ''}`,
   )
   if (env.GITHUB_OUTPUT)
     appendFileSync(

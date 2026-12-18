@@ -4,7 +4,6 @@ import test from 'node:test'
 import {
   classify,
   findReuse,
-  hasNodeJobs,
   IGNORED_LABEL_JOB,
   IMAGE_PATHS_WORKFLOW,
   isDocsPath,
@@ -444,7 +443,7 @@ const IMAGES_YML = `on:
       - 'apps/*/package.json'
       - '!**/*.md'
 `
-const labeledPr = (changed, readImagePathsWorkflow = () => IMAGES_YML, hasNodeJobs = undefined) =>
+const labeledPr = (changed, readImagePathsWorkflow = () => IMAGES_YML) =>
   plan({
     event: 'pull_request',
     ref: 'refs/pull/7/merge',
@@ -452,11 +451,7 @@ const labeledPr = (changed, readImagePathsWorkflow = () => IMAGES_YML, hasNodeJo
     prHead: HEAD,
     repo: REPO,
     prLabels: [READY_LABEL],
-    git: {
-      ...fakeGit({ parents: { [MERGE]: [BASE, HEAD] }, changed }),
-      readImagePathsWorkflow,
-      ...(hasNodeJobs && { hasNodeJobs }),
-    },
+    git: { ...fakeGit({ parents: { [MERGE]: [BASE, HEAD] }, changed }), readImagePathsWorkflow },
     api: fakeApi(),
   })
 
@@ -566,12 +561,8 @@ test('plan：读不全路径表时照跑 Node 目标；双引号条目照常匹�
   assert.equal((await labeledPr(['apps/web/src/a.ts'], () => mapping)).node, true)
 })
 
-// 本项目删除了 selfhost-images.yml（docs/ci.md 开头）：没有时 localGit 读不到路径表，下面两条真实路径表用例跳过
+// 本项目删除了 selfhost-images.yml（docs/ci.md 开头）：没有时跳过下面两条真实路径表用例
 const noImagesWorkflow = !existsSync(new URL(`../../${IMAGE_PATHS_WORKFLOW}`, import.meta.url))
-
-test('本项目没有 Selfhost images 时 localGit 读不到路径表', { skip: !noImagesWorkflow }, () => {
-  assert.equal(localGit.readImagePathsWorkflow(), undefined)
-})
 
 test('plan：用仓库里真实的路径表，只改 pnpm-lock.yaml 的带标签 PR 跑 Node 目标', {
   skip: noImagesWorkflow,
@@ -583,133 +574,4 @@ test('plan：用仓库里真实的路径表，只改 pnpm-lock.yaml 的带标签
 
 test('localGit 读到仓库里的 Selfhost images 路径表', { skip: noImagesWorkflow }, async () => {
   assert.ok((await pullRequestPaths(localGit.readImagePathsWorkflow()))?.includes('pnpm-lock.yaml'))
-})
-
-const NODE_JOB_VARIANTS = {
-  行尾注释: 'jobs:\n  lint:\n    runs-on: x\n  node-web: # Node check\n    runs-on: x\n',
-  双引号键: 'jobs:\n  "node-web":\n    runs-on: x\n',
-  单引号键: "jobs:\n  'node-jobs':\n    runs-on: x\n",
-  流式写法: 'jobs: { lint: { runs-on: x }, node-build: { runs-on: x } }\n',
-  四格缩进: 'jobs:\n    lint:\n        runs-on: x\n    node-web:\n        runs-on: x\n',
-  转义拼出键名: 'jobs:\n  "node\\x2dweb":\n    runs-on: x\n',
-}
-
-test('hasNodeJobs：按 YAML 语义识别 jobs 下的 Node 目标键', async () => {
-  for (const [name, text] of Object.entries(NODE_JOB_VARIANTS))
-    assert.equal(await hasNodeJobs(() => text), true, name)
-  assert.equal(await hasNodeJobs(() => 'jobs:\n  lint:\n    runs-on: x\n'), false)
-  // 名字只出现在别处（不是 jobs 下的键）也不算
-  assert.equal(
-    await hasNodeJobs(() => 'jobs:\n  lint:\n    steps:\n      - run: echo node-web\n'),
-    false,
-  )
-})
-
-test('hasNodeJobs：读不到或解析失败时按有 Node 目标处理', async () => {
-  assert.equal(
-    await hasNodeJobs(() => {
-      throw new Error('missing')
-    }),
-    true,
-  )
-  assert.equal(await hasNodeJobs(() => 'jobs: [\n  node-web\n'), true)
-  assert.equal(await hasNodeJobs(() => 'on: push\n# node-web\n'), true)
-  // 本项目已删除 Node 目标（docs/ci.md 开头）
-  assert.equal(await hasNodeJobs(), false)
-})
-
-const noYaml = () => Promise.reject(new Error('Cannot find package yaml'))
-// 不含任务名的截断、缺少 jobs、空 jobs、流式写法：装没装 yaml 都不能确认没有
-const UNCONFIRMED = {
-  截断成方括号: 'on: push\njobs: [\n',
-  缺少jobs: 'on: push\n',
-  空jobs: 'on: push\njobs:\n',
-  jobs是列表: 'jobs:\n  - lint\n',
-}
-
-test('hasNodeJobs：jobs 截断、缺失或不是映射时按有 Node 目标处理（有无 yaml 依赖都一样）', async () => {
-  for (const [name, text] of Object.entries(UNCONFIRMED)) {
-    assert.equal(await hasNodeJobs(() => text), true, name)
-    assert.equal(await hasNodeJobs(() => text, noYaml), true, `${name}（无 yaml）`)
-  }
-  for (const [name, text] of Object.entries(NODE_JOB_VARIANTS))
-    assert.equal(await hasNodeJobs(() => text, noYaml), true, `${name}（无 yaml）`)
-  assert.equal(await hasNodeJobs(() => 'jobs: { lint: { runs-on: x } }\n', noYaml), true)
-})
-
-test('hasNodeJobs：没装 yaml 时，块映射写法的 jobs 能确认没有 Node 目标（本项目 ci.yml 也一样）', async () => {
-  assert.equal(
-    await hasNodeJobs(() => 'on: push\njobs: # all\n  # c\n  lint:\n    runs-on: x\n', noYaml),
-    false,
-  )
-  assert.equal(await hasNodeJobs(undefined, noYaml), false)
-})
-
-test('plan：截断的 jobs 与缺少 jobs 的 ci.yml，带标签时照路径表跑 Node 目标', async () => {
-  for (const text of [UNCONFIRMED.截断成方括号, UNCONFIRMED.缺少jobs]) {
-    for (const load of [undefined, noYaml]) {
-      const result = await labeledPr(
-        ['apps/web/package.json'],
-        () => IMAGES_YML,
-        () => hasNodeJobs(() => text, load),
-      )
-      assert.equal(result.mode, 'full')
-      assert.equal(result.node, true)
-    }
-  }
-})
-
-test('plan：Node 目标键的各种合法写法下，命中路径表仍跑 Node 目标', async () => {
-  for (const [name, text] of Object.entries(NODE_JOB_VARIANTS)) {
-    const result = await labeledPr(
-      ['apps/web/package.json'],
-      () => IMAGES_YML,
-      () => hasNodeJobs(() => text),
-    )
-    assert.equal(result.node, true, name)
-  }
-  const missed = await labeledPr(
-    ['apps/web/src/a.ts'],
-    () => IMAGES_YML,
-    () => hasNodeJobs(() => NODE_JOB_VARIANTS.行尾注释),
-  )
-  assert.equal(missed.node, false)
-  // 读不到 ci.yml：沿用路径表判断；路径表也读不到时照跑
-  const unreadable = () =>
-    hasNodeJobs(() => {
-      throw new Error('missing')
-    })
-  assert.equal((await labeledPr(['apps/web/src/a.ts'], () => undefined, unreadable)).node, true)
-})
-
-test('plan：本项目实际文件（ci.yml 没有 Node 目标、没有 selfhost-images.yml）带标签时不读路径表，说明不提 Node', async () => {
-  let read = false
-  const result = await labeledPr(
-    ['apps/web/src/a.ts', 'pnpm-lock.yaml'],
-    () => {
-      read = true
-      return localGit.readImagePathsWorkflow()
-    },
-    localGit.hasNodeJobs,
-  )
-  assert.equal(result.mode, 'full')
-  assert.equal(result.node, false)
-  assert.equal(read, false)
-  assert.doesNotMatch(result.reason, /Node|selfhost/i)
-})
-
-test('plan：本项目实际文件在没装 yaml 时（changes 不装依赖）结果相同', async () => {
-  let read = false
-  const result = await labeledPr(
-    ['apps/web/src/a.ts', 'pnpm-lock.yaml'],
-    () => {
-      read = true
-      return localGit.readImagePathsWorkflow()
-    },
-    () => hasNodeJobs(undefined, noYaml),
-  )
-  assert.equal(result.mode, 'full')
-  assert.equal(result.node, false)
-  assert.equal(read, false)
-  assert.doesNotMatch(result.reason, /Node|selfhost/i)
 })
