@@ -11,7 +11,7 @@ import {
   simulateClientIp,
 } from './fixtures.ts'
 import { chooseOption } from './select.ts'
-import { SMOKE_PACK_KEY } from './smoke-setup.ts'
+import { SMOKE_PACK_KEY, SMOKE_PACK_NAME } from './smoke-setup.ts'
 import { stubTurnstile } from './turnstile.ts'
 
 /**
@@ -28,6 +28,11 @@ function availableCredits(page: Page, count: number) {
       },
     )
 }
+
+/** 账单页积分包按钮：billing_buy_pack 拼出「购买 + 包名 + 分隔」开头，金额随环境变化不比较 */
+const packBuyLabel = new RegExp(
+  `^${fillMessage(message('billing_buy_pack'), { name: SMOKE_PACK_NAME, amount: '' }).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`,
+)
 
 test('register, sign out/in, and buy a credit pack through the local provider', async ({
   page,
@@ -56,16 +61,22 @@ test('register, sign out/in, and buy a credit pack through the local provider', 
   await expect(page).toHaveURL(APP_URL)
   await expect(page.getByTestId('current-user')).toContainText(email)
 
-  await page.locator('aside').getByRole('link', { name: 'Billing', exact: true }).click()
+  await page
+    .locator('aside')
+    .getByRole('link', { name: message('app_billing'), exact: true })
+    .click()
   await expect(availableCredits(page, 0)).toBeVisible()
-  const paymentMethod = page.getByRole('combobox', { name: 'Payment method', exact: true })
+  const paymentMethod = page.getByRole('combobox', {
+    name: message('billing_payment_method'),
+    exact: true,
+  })
   if (await paymentMethod.count()) await chooseOption(paymentMethod, 'paypal')
   const returned = page.waitForRequest((request) =>
     new URL(request.url()).pathname.endsWith('/billing-return'),
   )
   // 积分包一键结账：点击即跳转支付页，没有额外的确认步骤
   await completeOfflineCheckout(page, () =>
-    page.getByRole('button', { name: /^Buy CI smoke credits · / }).click(),
+    page.getByRole('button', { name: packBuyLabel }).click(),
   )
   const providerRef = new URL((await returned).url()).searchParams.get('token')
   expect(providerRef?.startsWith('smoke:')).toBe(true)
@@ -152,9 +163,9 @@ test('signed-out pricing purchase signs in and goes straight to checkout', async
   await page.goto('/pricing')
   await page
     .getByRole('article')
-    .filter({ hasText: 'CI smoke credits' })
-    // 定价页改版（#153）后积分包按钮文案为「Buy」
-    .getByRole('link', { name: 'Buy', exact: true })
+    .filter({ hasText: SMOKE_PACK_NAME })
+    // 定价页改版（#153）后积分包按钮只有一个动词（pricing_pack_buy）
+    .getByRole('link', { name: message('pricing_pack_buy'), exact: true })
     .click()
   await expect(page).toHaveURL(/\/login\?redirect=%2Fapp%3Fbuy%3D/)
   // 登录后回到 /app?buy=，进入计费页即跳转支付页，不需要再选择积分包；
@@ -184,7 +195,7 @@ test('login controls are 44px on touch screens and with a mouse', async ({ brows
       const page = await context.newPage()
       await stubTurnstile(page)
       await page.goto('/login')
-      const form = page.getByRole('form', { name: 'Sign in with password' })
+      const form = page.getByRole('form', { name: message('auth_sign_in_with_password') })
       await expect(form).toBeVisible()
       expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(touch)
       const heights = await form

@@ -5,6 +5,8 @@ import { eq, inArray } from 'drizzle-orm'
 
 export const SMOKE_PRICE_ID = '019a0000-0000-7000-8000-000000000002'
 export const SMOKE_PACK_KEY = 'ci-smoke-credit-pack'
+/** 冒烟积分包的名称（夹具数据，不是界面文案），用例按它定位积分包 */
+export const SMOKE_PACK_NAME = 'CI smoke credits'
 export const SMOKE_PLAN_ID = '019a0000-0000-7000-8000-000000000001'
 const modelId = '019a0000-0000-7000-8000-000000000003'
 const SMOKE_MODEL_KEY = 'ci-smoke-reading-model'
@@ -59,7 +61,7 @@ export default async function setup() {
       .values({
         id: SMOKE_PLAN_ID,
         key: SMOKE_PACK_KEY,
-        name: 'CI smoke credits',
+        name: SMOKE_PACK_NAME,
         type: 'credit_pack',
         credits: 100,
         features: DEFAULT_FREE_FEATURES,
