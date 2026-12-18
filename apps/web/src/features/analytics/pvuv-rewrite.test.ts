@@ -796,7 +796,12 @@ describe('rewritePvuvReport', () => {
     const drops: string[] = []
     const out = rewritePvuvReport(
       JSON.stringify([
-        event({ e: 'page_leave', u: `${origin}/share-card/sample/${FAKE}.png` }),
+        // 项目改动：/share-card 在敏感前缀里，作为当前地址会整条丢弃，这里改作来源
+        event({
+          e: 'page_leave',
+          u: `${origin}/pricing`,
+          r: `${origin}/share-card/sample/${FAKE}.png`,
+        }),
         event({ u: `${origin}/`, r: `${origin}/s/sample/${FAKE}` }),
         event({ e: 'custom', u: `${origin}/`, p: { other: `/s/sample/${FAKE}` } }),
         { e: 'no-site' },

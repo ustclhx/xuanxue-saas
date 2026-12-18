@@ -99,17 +99,33 @@ describe('installPvuvTransportGuard', () => {
   })
 
   it('Request 对象的正文同样改写后才发出', async () => {
-    // f.js 与传输闸在同一 realm：用全局 Request 构造
+    // f.js 与传输闸在同一 realm：用全局 Request 构造。普通页面以分享卡片为来源，来源脱敏后保留
     await ctx.win.fetch(
       new Request(`${API}/in`, {
         method: 'POST',
-        body: pageview(`${origin}/share-card/sample/${FAKE}.png`),
+        body: pageview(`${origin}/pricing`, `${origin}/share-card/sample/${FAKE}.png`),
       }),
     )
     expect(ctx.fetched).toHaveLength(1)
     expect(ctx.fetched[0]?.url).toBe(`${API}/in`)
     expect(String(ctx.fetched[0]?.body)).not.toContain(FAKE)
-    expect(String(ctx.fetched[0]?.body)).toContain('/share-card/:token')
+    expect(JSON.parse(String(ctx.fetched[0]?.body)).r).toBe(`${origin}/share-card/:token`)
+  })
+
+  it('分享卡片作为当前地址：整条事件丢弃，不发网络请求（项目改动：/share-card 在敏感前缀里）', async () => {
+    const response = await ctx.win.fetch(`${API}/in`, {
+      method: 'POST',
+      body: pageview(`${origin}/share-card/sample/${FAKE}.png`),
+    })
+    expect(response.status).toBe(204)
+    expect(ctx.fetched).toEqual([])
+    expect(
+      ctx.win.navigator.sendBeacon(
+        `${API}/in`,
+        pageview(`${origin}/Share-Card/sample/${FAKE}.png`),
+      ),
+    ).toBe(false)
+    expect(ctx.beacons).toEqual([])
   })
 
   it('其他地址的 fetch 原样放行', async () => {
@@ -121,7 +137,7 @@ describe('installPvuvTransportGuard', () => {
     expect(
       ctx.win.navigator.sendBeacon(
         `${API}/in`,
-        pageview(`${origin}/share-card/sample/${FAKE}.png`),
+        pageview(`${origin}/pricing`, `${origin}/share-card/sample/${FAKE}.png`),
       ),
     ).toBe(true)
     expect(ctx.win.navigator.sendBeacon(`${API}/in`, 'garbage')).toBe(false)
