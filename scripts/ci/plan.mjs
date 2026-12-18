@@ -365,15 +365,15 @@ export function parseLabels(json) {
 }
 
 /**
- * ci.yml 里是否有 Node 目标的 job（衍生项目可能已删掉它们）。只有确认没有时返回 false：带标签的 PR 计划据此
- * 不读 Selfhost images 路径表、说明里不提 Node 目标；其余一律按有处理，沿用路径表判断。
- * - 读不到 ci.yml：按有。
- * - 原文里根本没有这几个 job 名、也没有反斜杠转义（双引号键可用转义拼出名字）：确认没有，不需要依赖。
- * - 否则按 YAML 语义看 `jobs` 下的键（行尾注释、引号、流式写法、缩进都照常识别）；yaml 依赖没装上
- *   （changes 只在带标签的 PR 上装依赖）或解析失败时按有。
+ * ci.yml 里是否有 Node 目标的 job（衍生项目可能已删掉它们）。只有确认 `jobs` 是有效映射、且其中没有这几个键时
+ * 返回 false：带标签的 PR 计划据此不读 Selfhost images 路径表、说明里不提 Node 目标；读不到、解析失败、`jobs`
+ * 缺失或不是映射（含截断）一律按有处理，沿用路径表判断。
+ * - 装了 yaml：按 YAML 语义看 `jobs` 下的键（行尾注释、引号、转义、流式写法、缩进都照常识别）。
+ * - 没装 yaml（changes 步骤可能不装依赖）：只在 {@link plainJobsWithoutNode} 能逐行确认时返回 false。
  */
 export async function hasNodeJobs(
   read = () => readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8'),
+  loadYaml = () => import('yaml'),
 ) {
   let text
   try {
@@ -382,15 +382,40 @@ export async function hasNodeJobs(
     return true
   }
   if (typeof text !== 'string') return true
-  if (!NODE_JOBS.some((id) => text.includes(id)) && !text.includes('\\')) return false
+  let parse
   try {
-    const { parse } = await import('yaml')
+    ;({ parse } = await loadYaml())
+  } catch {
+    return !plainJobsWithoutNode(text)
+  }
+  try {
     const jobs = parse(text)?.jobs
-    if (!jobs || typeof jobs !== 'object' || Array.isArray(jobs)) return true
+    if (!jobs || typeof jobs !== 'object' || Array.isArray(jobs) || !Object.keys(jobs).length)
+      return true
     return NODE_JOBS.some((id) => Object.hasOwn(jobs, id))
   } catch {
     return true
   }
+}
+
+/**
+ * 没有 YAML 解析器时的保守确认：原文不含这几个 job 名和反斜杠（双引号键可用转义拼出名字），顶层恰有一行
+ * `jobs:`，其下是块映射（首个内容行是缩进的 `键:`，直到下一个顶层键之前都在缩进内）。其余写法（流式、锚点、
+ * 截断成 `jobs: [`、缺少 jobs）一律不确认。
+ */
+function plainJobsWithoutNode(text) {
+  if (NODE_JOBS.some((id) => text.includes(id)) || text.includes('\\')) return false
+  const lines = text.split(/\r?\n/)
+  const heads = lines.flatMap((line, i) => (/^jobs:[ \t]*(#.*)?$/.test(line) ? [i] : []))
+  if (heads.length !== 1) return false
+  let entries = 0
+  for (const line of lines.slice(heads[0] + 1)) {
+    if (/^\s*(#.*)?$/.test(line)) continue
+    if (!/^[ ]/.test(line)) break
+    if (!entries && !/^ +[\w-]+:([ \t]|$)/.test(line)) return false
+    if (/^ +[\w-]+:([ \t]|$)/.test(line)) entries++
+  }
+  return entries > 0
 }
 
 function report(env, line) {

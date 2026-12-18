@@ -618,6 +618,47 @@ test('hasNodeJobs：读不到或解析失败时按有 Node 目标处理', async 
   assert.equal(await hasNodeJobs(), false)
 })
 
+const noYaml = () => Promise.reject(new Error('Cannot find package yaml'))
+// 不含任务名的截断、缺少 jobs、空 jobs、流式写法：装没装 yaml 都不能确认没有
+const UNCONFIRMED = {
+  截断成方括号: 'on: push\njobs: [\n',
+  缺少jobs: 'on: push\n',
+  空jobs: 'on: push\njobs:\n',
+  jobs是列表: 'jobs:\n  - lint\n',
+}
+
+test('hasNodeJobs：jobs 截断、缺失或不是映射时按有 Node 目标处理（有无 yaml 依赖都一样）', async () => {
+  for (const [name, text] of Object.entries(UNCONFIRMED)) {
+    assert.equal(await hasNodeJobs(() => text), true, name)
+    assert.equal(await hasNodeJobs(() => text, noYaml), true, `${name}（无 yaml）`)
+  }
+  for (const [name, text] of Object.entries(NODE_JOB_VARIANTS))
+    assert.equal(await hasNodeJobs(() => text, noYaml), true, `${name}（无 yaml）`)
+  assert.equal(await hasNodeJobs(() => 'jobs: { lint: { runs-on: x } }\n', noYaml), true)
+})
+
+test('hasNodeJobs：没装 yaml 时，块映射写法的 jobs 能确认没有 Node 目标（本项目 ci.yml 也一样）', async () => {
+  assert.equal(
+    await hasNodeJobs(() => 'on: push\njobs: # all\n  # c\n  lint:\n    runs-on: x\n', noYaml),
+    false,
+  )
+  assert.equal(await hasNodeJobs(undefined, noYaml), false)
+})
+
+test('plan：截断的 jobs 与缺少 jobs 的 ci.yml，带标签时照路径表跑 Node 目标', async () => {
+  for (const text of [UNCONFIRMED.截断成方括号, UNCONFIRMED.缺少jobs]) {
+    for (const load of [undefined, noYaml]) {
+      const result = await labeledPr(
+        ['apps/web/package.json'],
+        () => IMAGES_YML,
+        () => hasNodeJobs(() => text, load),
+      )
+      assert.equal(result.mode, 'full')
+      assert.equal(result.node, true)
+    }
+  }
+})
+
 test('plan：Node 目标键的各种合法写法下，命中路径表仍跑 Node 目标', async () => {
   for (const [name, text] of Object.entries(NODE_JOB_VARIANTS)) {
     const result = await labeledPr(
@@ -650,6 +691,22 @@ test('plan：本项目实际文件（ci.yml 没有 Node 目标、没有 selfhost
       return localGit.readImagePathsWorkflow()
     },
     localGit.hasNodeJobs,
+  )
+  assert.equal(result.mode, 'full')
+  assert.equal(result.node, false)
+  assert.equal(read, false)
+  assert.doesNotMatch(result.reason, /Node|selfhost/i)
+})
+
+test('plan：本项目实际文件在没装 yaml 时（changes 不装依赖）结果相同', async () => {
+  let read = false
+  const result = await labeledPr(
+    ['apps/web/src/a.ts', 'pnpm-lock.yaml'],
+    () => {
+      read = true
+      return localGit.readImagePathsWorkflow()
+    },
+    () => hasNodeJobs(undefined, noYaml),
   )
   assert.equal(result.mode, 'full')
   assert.equal(result.node, false)
