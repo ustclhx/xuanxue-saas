@@ -839,7 +839,7 @@ describe.skipIf(!templateConfig.plugins.media)('media tasks API', () => {
 
   it('建单后请求被中断：整段提交已登记到后台，工作流仍只启动一次、预扣只一次', async () => {
     const who = await account('interrupted-submit')
-    const resolved = await resolveDefaultWorkspace(db, { id: who.userId }, who.workspaceId)
+    const resolved = await resolveDefaultWorkspace(db, { id: who.userId }, who.workspaceId, 'west')
     if (!resolved) throw new Error('Missing fixture workspace')
     let open = () => {}
     const startGate = new Promise<void>((resolve) => {
@@ -869,7 +869,7 @@ describe.skipIf(!templateConfig.plugins.media)('media tasks API', () => {
 
   it('同一幂等键重试遇到已确认的孤立任务：判启动失败并退回预扣；仍在宽限期或实例存在时保持原样', async () => {
     const who = await account('idempotent-orphan')
-    const resolved = await resolveDefaultWorkspace(db, { id: who.userId }, who.workspaceId)
+    const resolved = await resolveDefaultWorkspace(db, { id: who.userId }, who.workspaceId, 'west')
     if (!resolved) throw new Error('Missing fixture workspace')
     const key = await model()
     const replay = (instance: 'present' | 'missing' | 'error', idempotencyKey: string) => {
