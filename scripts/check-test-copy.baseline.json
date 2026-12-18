@@ -720,12 +720,6 @@
     "apps/web/e2e/smoke-theme-nav.spec.ts": {
       "Full name": 1
     },
-    "apps/web/e2e/smoke.spec.ts": {
-      "Billing": 1,
-      "Buy": 1,
-      "Payment method": 1,
-      "Sign in with password": 1
-    },
     "apps/web/e2e/split-site-accounts.spec.ts": {
       "Available credits: ": 1,
       "可用積分：": 1

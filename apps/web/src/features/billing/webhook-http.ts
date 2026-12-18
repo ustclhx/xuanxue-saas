@@ -190,7 +190,7 @@ async function alertRejected(
       // 入队失败：撤销占位，下次被拒时重试
       enqueuedInIsolate.delete(key)
       await options.cache?.delete(key).catch(() => {})
-      log.warn('operations.enqueue_failed', { event: 'webhook.rejected', provider: providerId })
+      log.warn('operations.enqueue_failed', { eventName: 'webhook.rejected', provider: providerId })
     }
   })()
   if (options.waitUntil) options.waitUntil(work)

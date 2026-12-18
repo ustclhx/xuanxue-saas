@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
+import templateConfig from '../../../template.config.ts'
 
 /**
  * pvuv 敏感地址（add-growth-autoprovision 决策 7）：有 pvuv 配置时，打开带令牌 / 一次性 id 的页面，再客户端跳到普通公开页，
@@ -17,6 +18,10 @@ const PERSONAL = 'pvuv-e2e-person@example.com'
 const SECRETS = [TOKEN, INVITE, PERSONAL, encodeURIComponent(PERSONAL)]
 /** f.js 事件里的地址字段（与 pvuv-rewrite.ts 的 PVUV_URL_FIELDS、PVUV_PATH_FIELDS 对应） */
 const URL_FIELDS = ['u', 'r', 'ft.r', 'p.referrer', 'p.href', 'p.url', 'p.landing_path']
+/** 语言前缀用例用模板配置里的第一个非默认语言（衍生项目不一定有 zh）；未启用多语言或只有一种语言时不测前缀写法 */
+const PREFIX_LOCALE = templateConfig.i18n.enabled
+  ? templateConfig.i18n.locales.find((locale) => locale !== templateConfig.i18n.defaultLocale)
+  : undefined
 
 function field(event: Record<string, unknown>, path: string): unknown {
   return path
@@ -155,6 +160,23 @@ test('敏感页不输出配置、不加载 f.js；跳到普通公开页后，上
   await expectPvuvScriptsAfterInit(page, 1)
   await expect.poll(scripts).toBeGreaterThan(0)
 
+  // HTTP 级：404 页面按访客实际请求的路径判断，敏感地址与应用区（含守卫改写成 404 的）不输出配置，普通 404 照常输出
+  const prefix = PREFIX_LOCALE ? `/${PREFIX_LOCALE.toLowerCase()}` : ''
+  const notFound = [
+    ['/s', 0],
+    ['/s/sample', 0],
+    ['/admin/pvuv-e2e-space', 0],
+    ...(prefix ? [[`${prefix}/app/pvuv-e2e-space`, 0] as const] : []),
+    ['/__not-found', 1],
+    ...(prefix ? [[`${prefix}/__not-found`, 1] as const] : []),
+    ['/pvuv-e2e-missing', 1],
+  ] as const
+  for (const [path, count] of notFound) {
+    const response = await page.request.get(path, { maxRedirects: 0 })
+    expect(response.status(), path).toBe(404)
+    expect((await response.text()).split('id="xuanxue-pvuv"').length - 1, path).toBe(count)
+  }
+
   // 2. 直接打开敏感页（邮件链接的形态）：不输出配置、不插入 f.js；再客户端跳到普通公开页
   for (const path of [
     `/reset-password?token=${TOKEN}`,
@@ -205,7 +227,7 @@ test('f.js 已在运行时客户端跳进带语言前缀或大小写变体的应
   await waitForReport('pageview', '/')
   // data-exclude 只认小写、未编码、无语言前缀的 /app：这些地址 f.js 照常发出页面浏览，由改写阶段丢弃。
   // 模板路由器会去掉语言前缀、应用区要登录，所以直接 pushState（f.js 监听的正是 history 变化）模拟单页应用跳进去
-  // 项目改动：本项目没有 zh，语言前缀用实际的 zh-hant（东方站）与 es（西方站）
+  // 项目改动：两站各取一个语言前缀，zh-hant（东方站）与 es（西方站，大写变体），不只用 PREFIX_LOCALE
   for (const path of [
     '/zh-hant/app/pvuv-e2e-space',
     '/ES/ACCOUNT/pvuv-e2e-space',
@@ -228,9 +250,7 @@ test('f.js 已在运行时客户端跳进带语言前缀或大小写变体的应
   const events = parseReports(reports)
   expect(JSON.stringify(events)).not.toContain('pvuv-e2e-space')
   for (const event of events)
-    expect(reportPath(event.u), String(event.e)).not.toMatch(
-      /^\/(?:(?:zh-hant|es)\/)?(?:app|account)\b/i,
-    )
+    expect(reportPath(event.u), String(event.e)).not.toMatch(/^\/(?:[^/]+\/)?(?:app|account)\b/i)
   const referrers = events
     .filter((event) => event.e === 'pageview' && reportPath(event.u) === '/pricing')
     .map((event) => reportPath(event.r))
@@ -246,7 +266,7 @@ test('f.js 已在运行时客户端跳进大小写变体的分享页与认证页
   await page.goto('/')
   await expect(pvuvScript(page)).toHaveCount(1, { timeout: 60_000 })
   await waitForReport('pageview', '/')
-  // data-exclude 区分大小写：这些地址 f.js 照常发出页面浏览，由改写阶段按门禁同一判定（isPvuvBlockedPath）丢弃
+  // data-exclude 区分大小写：这些地址 f.js 照常发出页面浏览，由改写阶段按门禁同一判定（isPvuvBlockedPath）丢弃。
   // 带语言前缀的写法由 pvuv-rewrite.test.ts 覆盖：停在带前缀的地址时客户端跳转会被改写到同一语言，等不到 /pricing
   const sensitive = [`/S/sample/${TOKEN}`, `/Login?redirect=%2Fapp%2F${TOKEN}`]
   for (const path of sensitive) {

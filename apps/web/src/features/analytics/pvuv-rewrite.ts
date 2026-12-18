@@ -27,9 +27,13 @@ import {
   isPvuvBlockedPath,
   PVUV_APP_AREA_PREFIXES,
   PVUV_SENSITIVE_PATHS,
+  pvuvKeySkips,
+  pvuvPrefixEnds,
   pvuvRoute,
+  pvuvRouteKeys,
   routeSegment,
   routeStartsWith,
+  sameRouteKey,
   sameRouteSegment,
 } from './pvuv-route.ts'
 
@@ -79,7 +83,6 @@ export const PVUV_KEPT_QUERY_PARAMS = [
   'utm_term',
   'utm_content',
   // f.js 在每页插入指向 `?__pvhp=1` 的隐藏链接识别爬虫，保留它 pvuv 才能剔除这部分流量。
-  // 批准的固定例外（replace-pvuv-with-template D8）：值固定、不含个人信息；除 utm_* 外只允许这一个参数
   '__pvhp=1',
 ] as const
 
@@ -285,13 +288,91 @@ function maskSegment(segment: string): string {
  * - 应用区前缀（{@link PVUV_APP_AREA_PREFIXES}）：只留前缀本身，写成配置的形式（`/APP/x`、`/zh/app/x` → `/app`），
  *   前面的语言段与后面的段都去掉（去掉的段同样不会被别的规则放回来）；
  * - 分享类路由（{@link PVUV_COLLAPSE_ROUTES}）：路由名之后（含多余段）折叠为单个 `:token`；
+ * - 敏感前缀（{@link PVUV_SENSITIVE_PATHS}，分享页、认证页等）：同样只留前缀，其后还有段时写成单个 `:token`；
  * - 无法解码的段与像令牌的段（UUID、JWT、含 @、长串不透明标识）折叠。
  */
 export function rewritePvuvPath(
   pathname: string,
-  options: Pick<PvuvRewriteOptions, 'tokenPaths' | 'locales' | 'appAreaPrefixes'> = {},
+  options: Pick<
+    PvuvRewriteOptions,
+    'tokenPaths' | 'locales' | 'appAreaPrefixes' | 'sensitivePaths'
+  > = {},
 ): string {
   const path = pathname.startsWith('/') ? pathname : `/${pathname}`
+  if (hasEmptySegment(path)) return '/:token'
+  const keys = pvuvRouteKeys(path)
+  if (!keys) return '/:token'
+  const route = pvuvRoute(path, options.locales)
+  // 归一化段（pvuv-route.ts 的 pvuvRouteKeys：编码斜杠、多重编码、点段、反斜杠都还原）与按段解码的结果不同时，
+  // 下面按段的规则可能对不齐（`/s%2Fsample%2F令牌` 只有一段，认不出分享页）。这时直接在归一化段上判断：
+  // 属于应用区、敏感页，或命中分享路由、令牌模式、像令牌的段，整条折叠；其余（如博客标签 `/blog/AI%2FML`、
+  // `/blog/100%25%2Fguide`）保留原样，再按段脱敏
+  const segmentKeys = route.keys.map((key, index) => key ?? (route.raw[index] ?? '').toLowerCase())
+  const aligned =
+    keys.length === segmentKeys.length &&
+    keys.every((key, index) => key.toLowerCase() === segmentKeys[index])
+  if (
+    !aligned &&
+    (isPvuvBlockedPath(
+      path,
+      options.locales,
+      options.appAreaPrefixes ?? PVUV_APP_AREA_PREFIXES,
+      options.sensitivePaths ?? PVUV_SENSITIVE_PATHS,
+    ) ||
+      keysHitRule(keys, options, sameSegments(keys, route.raw)))
+  )
+    return '/:token'
+  return rewriteRoutePath(path, options)
+}
+
+/** 归一化段与原始段一一对应（只差编码层数，如浏览器把 `%40` 再编码成 `%2540`）：按段脱敏能对上同一段 */
+function sameSegments(keys: readonly string[], raw: readonly string[]): boolean {
+  return (
+    keys.length === raw.length &&
+    raw.every((segment, index) => {
+      const own = pvuvRouteKeys(`/${segment}`)
+      return own?.length === 1 && own[0] === keys[index]
+    })
+  )
+}
+
+/**
+ * 归一化段是否命中分享路由（且后面还有段）、令牌模式，或（段对不上时）有像令牌的段：命中的对不齐路径整条折叠。
+ * 段一一对应时像令牌的段交给按段脱敏，只折叠那一段
+ */
+function keysHitRule(
+  keys: readonly string[],
+  options: Pick<PvuvRewriteOptions, 'tokenPaths' | 'locales'>,
+  segmentsMatch: boolean,
+): boolean {
+  if (!segmentsMatch && keys.some((key) => maskSegment(key) !== key)) return true
+  return pvuvKeySkips(keys, options.locales).some((skip) => {
+    const name = keys[skip]
+    if (
+      name !== undefined &&
+      keys.length > skip + 1 &&
+      PVUV_COLLAPSE_ROUTES.some((item) => sameRouteKey(item, name))
+    )
+      return true
+    return (options.tokenPaths ?? PVUV_TOKEN_PATHS).some((pattern) => {
+      const parts = pattern.split('/').slice(1)
+      if (keys.length - skip < parts.filter(Boolean).length) return false
+      return parts.every((part, index) => {
+        const key = keys[skip + index]
+        return part.startsWith(':') || (key !== undefined && sameRouteKey(part, key))
+      })
+    })
+  })
+}
+
+/** 按段规则脱敏（见 {@link rewritePvuvPath}）；path 以 `/` 开头 */
+function rewriteRoutePath(
+  path: string,
+  options: Pick<
+    PvuvRewriteOptions,
+    'tokenPaths' | 'locales' | 'appAreaPrefixes' | 'sensitivePaths'
+  >,
+): string {
   if (hasEmptySegment(path)) return '/:token'
   const route = pvuvRoute(path, options.locales)
   // 结尾斜杠留作最后一个空段参与对齐（与 0.24.1 一致：`/invite/email/令牌/` 照样对上 `/invite/:mode/:token/:via`）
@@ -314,6 +395,18 @@ export function rewritePvuvPath(
     }
   }
   if (start === Number.POSITIVE_INFINITY) start = 0
+  // 敏感前缀（分享页、认证页等）：只留前缀本身，其后还有段时写成一个 :token（`/login/任意` → `/login/:token`），
+  // 前缀后的任何段都不保留，不依赖令牌长什么样
+  // 与门禁同一个前缀比对（pvuvPrefixEnds：归一化段，配置的前缀也归一化）。归一化段与原始段数不同的路径命中时
+  // 已在 rewritePvuvPath 整条折叠，到这里的命中位置与原始段一一对应
+  const keys = pvuvRouteKeys(path)
+  for (const prefix of options.sensitivePaths ?? PVUV_SENSITIVE_PATHS) {
+    for (const stop of pvuvPrefixEnds(route, keys, prefix, options.locales)) {
+      const hasTail = route.raw.length > stop
+      if (hasTail) tokens.add(stop)
+      end = Math.min(end, hasTail ? stop + 1 : stop)
+    }
+  }
   for (const skip of skips) {
     const name = route.raw[skip]
     if (name === undefined || !PVUV_COLLAPSE_ROUTES.some((item) => sameRouteSegment(item, name)))

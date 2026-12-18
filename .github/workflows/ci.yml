@@ -46,6 +46,7 @@ jobs:
     outputs:
       mode: ${{ steps.plan.outputs.mode }}
       tree: ${{ steps.plan.outputs.tree }}
+      node: ${{ steps.plan.outputs.node }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -60,6 +61,9 @@ jobs:
           PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
           PUSH_BEFORE: ${{ github.event.before }}
           CI_PLAN_PROBE_SHA: ${{ inputs.probe_sha }}
+          # 本文件里 Node 目标的 job id（空格分隔）。删掉这几个 job 的项目写成 ''：plan.mjs 不读路径表、说明不提 Node 目标；
+          # 与下方 jobs 一致由 scripts/ci/workflows.test.mjs 核对
+          CI_NODE_JOBS: ''
         run: node scripts/ci/plan.mjs
 
   lint:
@@ -302,7 +306,7 @@ jobs:
   tested:
     name: tested-tree ${{ needs.changes.outputs.tree }}
     needs: [changes, lint, build, test-packages, test-web, e2e-smoke]
-    if: needs.changes.outputs.mode == 'full'
+    if: ${{ !failure() && !cancelled() && needs.changes.outputs.mode == 'full' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

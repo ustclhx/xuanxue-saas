@@ -10,6 +10,7 @@ import {
   createCloudflareKv,
   createCloudflareQueue,
   createCloudflareQueueBatch,
+  createCloudflareWorkflow,
 } from '@xuanxue/platform/cloudflare'
 import { newRequestId, withLogContext } from '@xuanxue/shared/log'
 import { createCloudflareObjectDeleter, createCloudflareStorage } from '@xuanxue/storage/cloudflare'
@@ -51,6 +52,21 @@ for (const plugin of pluginModules)
 registerPluginHoldSweepers(pluginModules, templateConfig)
 
 export * from './plugins.gen.ts'
+
+/** 启用插件在 jobs 侧声明的 workflow 绑定，按绑定名供定时任务查询实例 */
+function pluginWorkflows(env: Cloudflare.Env) {
+  const bindings = env as unknown as Record<string, Parameters<typeof createCloudflareWorkflow>[0]>
+  return Object.fromEntries(
+    jobsPlugins.flatMap((plugin) =>
+      plugin.bindings
+        .filter((binding) => binding.kind === 'workflow' && bindings[binding.name])
+        .map((binding) => {
+          const workflow = bindings[binding.name] as Parameters<typeof createCloudflareWorkflow>[0]
+          return [binding.name, createCloudflareWorkflow(workflow)] as const
+        }),
+    ),
+  )
+}
 
 /** 本隔离环境的缓存失败计数（跨事件累计） */
 const cacheMonitor = createCacheFailureMonitor()
@@ -104,6 +120,7 @@ function createJobsContext(
     billingEnabled: features.billing,
     analytics: serverAnalyticsTarget(env),
     plugins: pluginModules,
+    workflows: pluginWorkflows(env),
   }
 }
 
