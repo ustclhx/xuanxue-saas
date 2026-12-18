@@ -1,0 +1,56 @@
+import { describe, expect, it } from 'vitest'
+import { templateConfig } from '../../server/template-config.ts'
+import { APP_AREA_PREFIXES } from '../i18n/app-area.ts'
+import { PVUV_TOKEN_PATHS, rewritePvuvPath, rewritePvuvReport } from './pvuv-rewrite.ts'
+import { pvuvPathAllowed } from './pvuv-url.ts'
+
+// 本项目两站的实际语言前缀（模板用例只覆盖 en / zh）：参数与 pvuv.ts、pvuv-loader.ts 的绑定一致
+const locales = templateConfig.i18n.locales
+const options = { locales, appAreaPrefixes: APP_AREA_PREFIXES, tokenPaths: PVUV_TOKEN_PATHS }
+const hosts = Object.values(templateConfig.sites).flatMap((site) => site.hosts)
+const FAKE = 'FAKE-TOKEN-0001'
+
+describe('本项目语言前缀下的 pvuv 路由判定', () => {
+  it('两站的每种语言都在 i18n.locales 里（pvuv 判定只读这一份）', () => {
+    for (const site of Object.values(templateConfig.sites))
+      for (const locale of site.locales) expect(locales).toContain(locale)
+  })
+
+  for (const locale of locales) {
+    const prefix = `/${locale.toLowerCase()}`
+
+    it(`${prefix}：应用区不加载脚本，作为来源只留应用区前缀`, () => {
+      for (const area of APP_AREA_PREFIXES) {
+        for (const path of [`${prefix}${area}/x`, `/${locale}${area}/x`, `${prefix}${area}`]) {
+          expect(pvuvPathAllowed(path, locales), path).toBe(false)
+          expect(rewritePvuvPath(path, options), path).toBe(area)
+        }
+      }
+      const origin = `https://${hosts[0]}`
+      const out = JSON.parse(
+        rewritePvuvReport(
+          JSON.stringify({
+            s: 'site',
+            e: 'pageview',
+            u: `${origin}/pricing`,
+            r: `${origin}${prefix}/app/x`,
+          }),
+          { origin, hosts, ...options },
+        ) as string,
+      )
+      expect(out.r).toBe(`${origin}/app`)
+    })
+
+    it(`${prefix}：分享页与分享卡片整段折叠，分享页不加载脚本`, () => {
+      expect(pvuvPathAllowed(`${prefix}/s/bazi/${FAKE}`, locales)).toBe(false)
+      expect(rewritePvuvPath(`${prefix}/s/bazi/${FAKE}`, options)).toBe(`${prefix}/s/:token`)
+      expect(rewritePvuvPath(`${prefix}/s/bazi/${FAKE}/x`, options)).toBe(`${prefix}/s/:token`)
+      expect(rewritePvuvPath(`/share-card/bazi/${FAKE}.png`, options)).toBe('/share-card/:token')
+    })
+  }
+
+  it('本项目没有额外的令牌路径形态：分享页由内置规则折叠', () => {
+    expect(PVUV_TOKEN_PATHS).toEqual([])
+    expect(rewritePvuvPath(`/s/bazi/${FAKE}`, options)).toBe('/s/:token')
+  })
+})

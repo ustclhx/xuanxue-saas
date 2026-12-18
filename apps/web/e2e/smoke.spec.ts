@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test'
 import { completeOfflineCheckout } from './billing-actions-helper.ts'
 import {
   APP_URL,
+  fillMessage,
   login,
   message,
   register,
@@ -64,7 +65,17 @@ test('register, sign out/in, and buy a credit pack through the local provider', 
     expect(response.ok()).toBe(true)
   }
   await page.reload()
-  await expect(page.getByText('Available credits: 100', { exact: false })).toBeVisible()
+  // 本项目账单页余额是一整句（billing.tsx 的 billing_credit_balance），整句精确比较，避免「100,000」满足「100」
+  await expect(
+    page
+      .locator('#main')
+      .getByText(
+        fillMessage(message('billing_credit_balance'), { available: 100, held: 0, debt: 0 }),
+        {
+          exact: true,
+        },
+      ),
+  ).toBeVisible()
   await expect(page.getByRole('table').getByRole('row')).toHaveCount(2)
   expect(externalRequests).toEqual([])
 })
