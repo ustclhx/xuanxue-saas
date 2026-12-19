@@ -135,6 +135,7 @@ describe('pvuv 头部配置', () => {
     for (const path of [
       '/s',
       '/s/sample',
+      '/share-card/sample/x.png',
       '/zh-hant/app/x',
       '/ES/account/x',
       '/admin/x',
