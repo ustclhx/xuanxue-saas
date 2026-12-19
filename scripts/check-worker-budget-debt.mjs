@@ -1,33 +1,37 @@
-// web Worker 体积预算的存量欠账只许减少（项目改动，模板默认 web gzipKiB 为 5400）。
+// Worker 体积预算只许减少（项目改动，模板默认 web gzipKiB 为 5400；本项目 web 存量超标记成欠账）。
 // 用法：
-//   node scripts/check-worker-budget-debt.mjs                 本地：web 预算须为数值且不超过引入上限
-//   node scripts/check-worker-budget-debt.mjs --base <提交>   合并前：不超过目标提交上的预算；目标还没有预算文件时以引入上限为准
-// 合并前对照方式同 scripts/check-test-copy.mjs 的 --base（ci.yml 的 lint 作业）。
+//   node scripts/check-worker-budget-debt.mjs                 pnpm check：只查引入上限（web 8500、jobs 950），预算须为数值
+//   node scripts/check-worker-budget-debt.mjs --base <提交>   CI lint：对照目标提交上的预算，不得调高；目标还没有预算文件时按引入上限
+// 合并前对照方式同 scripts/check-test-copy.mjs 的 --base（ci.yml 的 lint 作业「Worker budget must not grow」）。
 import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isMain } from './lib/is-main.mjs'
 
 export const BUDGET_FILE = 'scripts/worker-budget.json'
-/** 引入欠账时的上限（2026-12-19 web 实测 gzip 8397 KiB） */
-export const WEB_GZIP_INTRO_CAP_KIB = 8500
+/** 引入时的 gzip 上限（KiB）：web 是 2026-12-19 实测 8397 KiB 的欠账，jobs 沿用模板值 */
+export const INTRO_CAPS_KIB = { web: 8500, jobs: 950 }
 
 /** current / base 为预算文件内容（对象）；base 为 null 表示目标提交还没有预算文件。返回问题列表。 */
 export function budgetDebtProblems(current, base) {
-  const value = current?.web?.gzipKiB
-  if (typeof value !== 'number' || !Number.isFinite(value))
-    return [
-      `${BUDGET_FILE}：web.gzipKiB 必须是数值（现为 ${JSON.stringify(value)}）；本项目 web 体积预算是存量欠账，不能改成 null 关掉检查`,
-    ]
-  const baseValue = base?.web?.gzipKiB
-  const cap =
-    typeof baseValue === 'number' && Number.isFinite(baseValue) ? baseValue : WEB_GZIP_INTRO_CAP_KIB
-  const source = typeof baseValue === 'number' ? '目标提交上的预算' : '引入上限'
-  if (value > cap)
-    return [
-      `${BUDGET_FILE}：web.gzipKiB=${value} 超过${source} ${cap} KiB。本项目预算只许减少：包变大时先瘦身（见 docs/ci.md §3），不要调高预算`,
-    ]
-  return []
+  const problems = []
+  for (const [name, introCap] of Object.entries(INTRO_CAPS_KIB)) {
+    const value = current?.[name]?.gzipKiB
+    if (typeof value !== 'number' || !Number.isFinite(value)) {
+      problems.push(
+        `${BUDGET_FILE}：${name}.gzipKiB 必须是数值（现为 ${JSON.stringify(value)}），不能改成 null 关掉检查`,
+      )
+      continue
+    }
+    const baseValue = base?.[name]?.gzipKiB
+    const fromBase = typeof baseValue === 'number' && Number.isFinite(baseValue)
+    const cap = fromBase ? baseValue : introCap
+    if (value > cap)
+      problems.push(
+        `${BUDGET_FILE}：${name}.gzipKiB=${value} 超过${fromBase ? '目标提交上的预算' : '引入上限'} ${cap} KiB。本项目预算只许减少：包变大时先瘦身（见 docs/ci.md §3），不要调高预算`,
+      )
+  }
+  return problems
 }
 
 /** 读目标提交上的预算文件；提交存在但没有该文件时返回 null，提交读不到时抛错 */
@@ -55,6 +59,6 @@ if (isMain(import.meta.url)) {
   for (const line of problems) console.error(line)
   if (problems.length) process.exit(1)
   console.log(
-    `web 体积预算 ${current.web.gzipKiB} KiB，未超过${base ? '目标提交上的预算' : '引入上限'}`,
+    `Worker 体积预算 web ${current.web.gzipKiB} KiB、jobs ${current.jobs.gzipKiB} KiB，未超过${base ? '目标提交上的预算' : '引入上限'}`,
   )
 }
