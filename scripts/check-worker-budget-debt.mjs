@@ -1,0 +1,60 @@
+// web Worker 体积预算的存量欠账只许减少（项目改动，模板默认 web gzipKiB 为 5400）。
+// 用法：
+//   node scripts/check-worker-budget-debt.mjs                 本地：web 预算须为数值且不超过引入上限
+//   node scripts/check-worker-budget-debt.mjs --base <提交>   合并前：不超过目标提交上的预算；目标还没有预算文件时以引入上限为准
+// 合并前对照方式同 scripts/check-test-copy.mjs 的 --base（ci.yml 的 lint 作业）。
+import { spawnSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { isMain } from './lib/is-main.mjs'
+
+export const BUDGET_FILE = 'scripts/worker-budget.json'
+/** 引入欠账时的上限（2026-12-19 web 实测 gzip 8397 KiB） */
+export const WEB_GZIP_INTRO_CAP_KIB = 8500
+
+/** current / base 为预算文件内容（对象）；base 为 null 表示目标提交还没有预算文件。返回问题列表。 */
+export function budgetDebtProblems(current, base) {
+  const value = current?.web?.gzipKiB
+  if (typeof value !== 'number' || !Number.isFinite(value))
+    return [
+      `${BUDGET_FILE}：web.gzipKiB 必须是数值（现为 ${JSON.stringify(value)}）；本项目 web 体积预算是存量欠账，不能改成 null 关掉检查`,
+    ]
+  const baseValue = base?.web?.gzipKiB
+  const cap =
+    typeof baseValue === 'number' && Number.isFinite(baseValue) ? baseValue : WEB_GZIP_INTRO_CAP_KIB
+  const source = typeof baseValue === 'number' ? '目标提交上的预算' : '引入上限'
+  if (value > cap)
+    return [
+      `${BUDGET_FILE}：web.gzipKiB=${value} 超过${source} ${cap} KiB。本项目预算只许减少：包变大时先瘦身（见 docs/ci.md §3），不要调高预算`,
+    ]
+  return []
+}
+
+/** 读目标提交上的预算文件；提交存在但没有该文件时返回 null，提交读不到时抛错 */
+export function readBaseBudget(root, ref) {
+  const commit = spawnSync('git', ['cat-file', '-e', `${ref}^{commit}`], { cwd: root })
+  if (commit.status !== 0)
+    throw new Error(`读不到基准提交 ${ref}（需要完整历史，checkout 设 fetch-depth: 0）`)
+  const shown = spawnSync('git', ['show', `${ref}:${BUDGET_FILE}`], { cwd: root, encoding: 'utf8' })
+  if (shown.status !== 0) return null
+  return JSON.parse(shown.stdout)
+}
+
+if (isMain(import.meta.url)) {
+  const root = process.cwd()
+  const current = JSON.parse(readFileSync(join(root, BUDGET_FILE), 'utf8'))
+  const baseIndex = process.argv.indexOf('--base')
+  let base = null
+  try {
+    if (baseIndex > 0) base = readBaseBudget(root, process.argv[baseIndex + 1] ?? '')
+  } catch (error) {
+    console.error(error.message)
+    process.exit(1)
+  }
+  const problems = budgetDebtProblems(current, base)
+  for (const line of problems) console.error(line)
+  if (problems.length) process.exit(1)
+  console.log(
+    `web 体积预算 ${current.web.gzipKiB} KiB，未超过${base ? '目标提交上的预算' : '引入上限'}`,
+  )
+}

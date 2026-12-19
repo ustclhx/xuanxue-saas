@@ -86,7 +86,7 @@
   - **体积**（确定值，硬性阻断）：gzip 按部署日志 `Total Upload … / gzip` 的同一算法（其余模块在前、入口在最后拼接后整体压缩）算出，
     超过 `gzipKiB` 即失败；未压缩体积另按平台上限 64 MiB 检查（[Workers 限制](https://developers.cloudflare.com/workers/platform/limits/)：
     未压缩 64 MiB、启动 1 秒，没有压缩后上限，2026-12-18 核对）。上限按实测加约一成余量（2026-12-18 GitHub 执行机：
-    web 4923 KiB → 5400 KiB，jobs 831 KiB → 950 KiB）；确属必要的增长在同一 PR 调高并在说明里写原因，衍生项目按自己的实测改。
+    web 4923 KiB → 5400 KiB，jobs 831 KiB → 950 KiB）。本项目 web 存量超标，预算按欠账定为 8500 KiB（jobs 沿用 950），只许减少、不许调高：包变大时先瘦身，瘦身后在同一 PR 调低预算；`pnpm check` 与 lint 作业的「Worker budget must not grow」用 `scripts/check-worker-budget-debt.mjs` 对照合并目标提交的预算拦住回涨。
   - **启动耗时**（本机测量，只防严重退化）：同一个包测 3 次取最小值，每次的实测值都打在日志里供看趋势。
     同一包多次测量波动很大（关闭插件的生成项目 jobs 5 次 92–175 ms），贴着实测值设上限会偶发失败，
     所以 `startupMs` 以平台的 1 秒上限为准留一半安全余量，两个 Worker 都是 500 ms；超过它说明顶层代码已接近会被平台拒绝部署的程度。

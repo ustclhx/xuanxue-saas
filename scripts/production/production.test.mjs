@@ -5,6 +5,9 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { parse as parseYaml } from 'yaml'
+import { createCloudflareApi } from '../deploy/cloudflare-api.mjs'
+import { verifyActivation } from '../deploy/verify-activation.mjs'
 import { entryFixture } from '../lib/entry-fixture.mjs'
 import { getSecretRequirements } from '../staging/check-secrets.mjs'
 import { checkRelease } from './check-release.mjs'
@@ -277,6 +280,97 @@ test('check-wrangler-envs fails on a config that cannot be parsed instead of pas
   } finally {
     await rm(root, { recursive: true, force: true })
   }
+})
+
+/** 发布 job 与两个版本核对步骤；健康地址按步骤 env 覆盖 job env 的方式解析（`${{ env.X }}` 取 job env） */
+function verifySteps() {
+  const job = parseYaml(
+    readFileSync(new URL('../../.github/workflows/deploy-production.yml', import.meta.url), 'utf8'),
+  ).jobs.deploy
+  const steps = job.steps
+  const index = (name) => steps.findIndex((step) => step.name === name)
+  const healthUrl = (step) => {
+    const env = { ...job.env, ...step.env }
+    const url = String(env.PRODUCTION_URL).replace(
+      /^\$\{\{ env\.(\w+) \}\}$/,
+      (_, key) => job.env[key],
+    )
+    const arg = /--health "([^"]+)"/.exec(step.run)?.[1]
+    return arg?.replace('$PRODUCTION_URL', url)
+  }
+  return { job, steps, index, healthUrl }
+}
+
+test('both sites verify the active Worker version after health and before smoke, with the template command', () => {
+  const { steps, index, healthUrl } = verifySteps()
+  const west = index('Verify active Worker versions')
+  const east = index('Verify active Worker versions (eastern site)')
+  assert.ok(west >= 0 && east >= 0, '两站都要有版本核对步骤')
+  assert.ok(index('Confirm deployment health and version') < west, '核对在健康检查之后')
+  assert.equal(east, west + 1, '东方站核对紧跟模板的核对步骤')
+  assert.ok(east < index('Read-only smoke test production'), '东方站核对在冒烟之前')
+  // 同一命令、同两份上传记录，只换健康地址；不跳过、不吞掉失败
+  assert.equal(steps[east].run, steps[west].run)
+  for (const step of [steps[west], steps[east]]) {
+    assert.equal(step.if, undefined)
+    assert.ok(!step['continue-on-error'])
+  }
+  assert.equal(healthUrl(steps[west]), 'https://arcanumber.com/api/health')
+  assert.equal(healthUrl(steps[east]), 'https://ganjiday.com/api/health')
+})
+
+test('same SHA but the eastern site serving another Worker version fails the release', async () => {
+  const { steps, index, healthUrl } = verifySteps()
+  const web = {
+    workerName: 'xuanxue-web-production',
+    versionId: 'aaaaaaaa-0000-4000-8000-000000000001',
+  }
+  const jobs = {
+    workerName: 'xuanxue-jobs-production',
+    versionId: 'bbbbbbbb-0000-4000-8000-000000000002',
+  }
+  const stale = 'cccccccc-0000-4000-8000-000000000003'
+  const json = (body) =>
+    new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } })
+  // 控制面：两个 Worker 都只有这次上传、占 100%
+  const api = createCloudflareApi({
+    token: 'tok',
+    accountId: 'acct',
+    fetch: async (input) => {
+      const name = new URL(input).pathname.match(/\/workers\/scripts\/([^/]+)\/deployments$/)?.[1]
+      const versionId = name === web.workerName ? web.versionId : jobs.versionId
+      return json({
+        success: true,
+        result: {
+          deployments: [
+            { id: `dep-${name}`, versions: [{ version_id: versionId, percentage: 100 }] },
+          ],
+        },
+      })
+    },
+  })
+  // 两站健康接口返回同一个完整 SHA；西方站是本次上传，东方站还是同一提交的旧上传
+  const health = async (input) => {
+    const host = new URL(input).host
+    return json({
+      status: 'ok',
+      version: 'd'.repeat(40),
+      workerVersionId: host === 'arcanumber.com' ? web.versionId : stale,
+    })
+  }
+  const run = (step) =>
+    verifyActivation({
+      api,
+      fetch: health,
+      uploads: { jobs, web },
+      healthUrl: healthUrl(step),
+      attempts: 2,
+      intervalMs: 1,
+      sleep: async () => {},
+      write: () => {},
+    })
+  assert.equal(await run(steps[index('Verify active Worker versions')]), 0)
+  assert.equal(await run(steps[index('Verify active Worker versions (eastern site)')]), 1)
 })
 
 test('production jobs must declare a Cron profile that matches its triggers', () => {
