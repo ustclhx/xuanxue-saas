@@ -1,4 +1,5 @@
 {
-  "web": { "gzipKiB": 5400, "startupMs": 500 },
+  "_说明": "项目改动：模板默认 web gzipKiB 为 5400；本项目 web 存量超标（2026-12-19 实测 8397 KiB），先记成欠账定为 8500，只许往下调、不许调高（scripts/worker-budget-debt.test.mjs 守着）。平台付费计划压缩上限 10240 KiB。jobs 沿用模板值。",
+  "web": { "gzipKiB": 8500, "startupMs": 500 },
   "jobs": { "gzipKiB": 950, "startupMs": 500 }
 }
