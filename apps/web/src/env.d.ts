@@ -8,6 +8,8 @@ declare namespace Cloudflare {
     ASSETS: Fetcher
     /** 仅构建 preview 的本地变量，不部署 */
     SITE_PRERENDER_TOKEN?: string
+    /** 当前 Worker 版本（version_metadata）；健康接口只回报其 id，供发布后核对 */
+    CF_VERSION_METADATA?: WorkerVersionMetadata
     AI_FAULT_INJECTION?: string
     /** 组件预览页 /dev/ui 开关（vars，非密钥）：仅 `true` 时可访问；production 不设 */
     UI_PREVIEW?: string

@@ -140,8 +140,12 @@ jobs:
           pnpm --filter @xuanxue/web exec wrangler deploy --config dist/server/wrangler.json
           --no-bundle --no-x-provision --message "$DEPLOY_SHA"
 
+      # 门禁脚本取自被部署的提交；重发脚本迁入 scripts/deploy/ 之前的旧 main 提交时用旧路径
       - name: Confirm deployment health and version
-        run: node scripts/staging/wait-healthy.mjs "$STAGING_URL/api/health" "$DEPLOY_SHA"
+        run: |
+          script=scripts/deploy/wait-healthy.mjs
+          [ -f "$script" ] || script=scripts/staging/wait-healthy.mjs
+          node "$script" "$STAGING_URL/api/health" "$DEPLOY_SHA"
 
       # 模板 0.2.1 的 Check site isolation 不在 staging 运行（2026-11-06 用户决定）：两站 SEO 源在构建期固定为
       # 正式域名，workers.dev 上的 canonical / sitemap 必然指向 arcanumber.com；生产发布后仍运行该门禁。

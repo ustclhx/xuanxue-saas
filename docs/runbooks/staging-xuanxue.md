@@ -93,7 +93,7 @@ Cloudflare account：`170a06d37ad50396b19943eb6b77a21d`。目标地址：`https:
 - 部署源码 SHA：`853a55a6ab408789f3995345f60dd8b530fd5a47`。后续提交仅补充本文及 decisions 的验收记录，不改变已部署代码。
 - 按 workflow 顺序完成 jobs dry-run bundle、web staging Vite build，再独立删除全部 `dist/client/**/*.map`，最后部署已构建 jobs → web（均 no-bundle）。构建使用两个不可达的本地 Hyperdrive 占位连接，未注入 Neon 凭据；未上传 Sentry release/maps。客户端 map 数量终检为 0。
 - jobs Worker version：`c688da0b-d2bc-421e-853e-41db12dfeea2`；web Worker version：`95fe58b6-5dbf-4828-87f2-5dca22938fa5`。两端 APP_VERSION 均为上述完整 SHA。
-- `pnpm staging:check-secrets` 退出 0；`node scripts/staging/wait-healthy.mjs <workers.dev>/api/health <完整SHA>` 退出 0，独立 Node fetch 返回 HTTP 200、db.status=up、完整 SHA 一致。本机 Python urllib 独立观测返回 403，Node health 及浏览器正常；未因此更改服务配置。
+- `pnpm staging:check-secrets` 退出 0；`node scripts/deploy/wait-healthy.mjs <workers.dev>/api/health <完整SHA>` 退出 0，独立 Node fetch 返回 HTTP 200、db.status=up、完整 SHA 一致。本机 Python urllib 独立观测返回 403，Node health 及浏览器正常；未因此更改服务配置。
 - 原命令 `STAGING_URL=<workers.dev> APP_VERSION=<完整SHA> pnpm --filter @xuanxue/web exec playwright test --project staging` 退出 0，3 passed（33.3s），覆盖首页、定价、真实随机注册进入个人空间并注销。未修改原测试/断言/超时，也未加入 mock。日志 `/tmp/xuanxue-staging-smoke.log`。
 - 管理员和普通测试用户均经真实英文注册表单创建，注册与密码登录始终留在 workers.dev。因 log 邮件通道无法投递给 `.test` 邮箱，仅对本次 staging 管理员测试数据由 migrator 设置 email_verified=true；随后真实注销、密码登录，bootstrap 产生 `admin.user.bootstrap` / `session.create` 审计，`/admin` 可见。此步骤不声称验证了邮件投递/收信流程，也没有修改认证运行时。
 - 普通用户的邮箱/随机密码追加到主 checkout `.env.staging` 的 `STAGING_TEST_EMAIL` / `STAGING_TEST_PASSWORD`，原管理员凭据保留；文件仍 git 忽略且权限 600。值未输出、提交或写入本文。

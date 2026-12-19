@@ -31,12 +31,15 @@
     ]
   },
 
+  // 当前 Worker 版本 ID，由 /api/health 回报给发布后核对（scripts/deploy/verify-activation.mjs）；只暴露 id。
+  // version_metadata 不从顶层继承，各环境重复声明。
+  "version_metadata": { "binding": "CF_VERSION_METADATA" },
   // FILES 专用私有桶；顶层由 Miniflare 模拟，预签名配置必须与绑定一致。
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "xuanxue-files" }],
   // 本地开发时 localConnectionString 指向主 checkout 的 xuanxue_dev；
   // Orca worktree 中由 vite.config.ts 从 .env.worktree 读取
   // CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE(_CACHED) 覆盖。
-  // 顶层 id 为占位值，只用于本地开发；staging 见 env.staging（阶段一，docs/07 §0）。
+  // 顶层 id 为占位值，只用于本地开发；线上资源见 env 下各环境（docs/07 §0）。
   "hyperdrive": [
     {
       "binding": "HYPERDRIVE",
@@ -83,13 +86,14 @@
     "R2_FILES_BUCKET": "xuanxue-files"
   },
   // hyperdrive / workflows / queues / kv_namespaces / ratelimits / vars 不会从顶层继承，每个环境都要重新声明。
-  // staging 认证使用独立 KV、限流命名空间和官方 Turnstile 测试 key。
-  // staging Google 使用占位凭据满足启动校验；正式域名就绪后再配置真实 OAuth 应用。
-  // 构建时用 CLOUDFLARE_ENV=staging 选择该环境（见 package.json 的 deploy:staging）。
   "env": {
+    // 预发（只有模板与保留预发的项目有；新生成的项目不带）：认证使用独立 KV、限流命名空间和官方 Turnstile 测试 key。
+    // staging Google 使用占位凭据满足启动校验；正式域名就绪后再配置真实 OAuth 应用。
+    // 构建时用 CLOUDFLARE_ENV=staging 选择该环境（见 package.json 的 deploy:staging）。
     "staging": {
       "name": "xuanxue-web-staging",
 
+      "version_metadata": { "binding": "CF_VERSION_METADATA" },
       "r2_buckets": [{ "binding": "FILES", "bucket_name": "xuanxue-files-staging" }],
       "vars": {
         "SENTRY_ENVIRONMENT": "staging",
@@ -148,6 +152,7 @@
         { "pattern": "arcanumber.com", "custom_domain": true }
       ],
 
+      "version_metadata": { "binding": "CF_VERSION_METADATA" },
       "r2_buckets": [{ "binding": "FILES", "bucket_name": "xuanxue-files-production" }],
       "vars": {
         "SENTRY_ENVIRONMENT": "production",

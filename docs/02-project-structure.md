@@ -103,6 +103,9 @@ server function 的请求（`handlerType === 'serverFn'`）。不带框架头 `x
 的原始调用（扫描器整页打开、无 JavaScript 的原生表单）若函数返回值既不是 Response 也不是对象，框架拿不到响应会报 500，
 这里改回 400（`cache-control: no-store`）。框架给出的任何响应（函数返回的 Response 或跳转、序列化结果、函数或中间件报错）都原样返回。
 同源保护（`start.ts` 中更早的请求中间件）先于守卫：地址栏直开或不带来源头的请求一律 403，到不了守卫；通过同源保护后，无框架头且函数返回普通值才得到 400，以 GET 请求只接受 POST 的函数是 405，返回跳转的原生 GET 保留跳转。
+地址里的函数 ID 为空（`/_serverFn/`、`/_serverFn//`）或不存在时框架会直接抛错、被转成 500，这里改回 404（`cache-control: no-store`）：
+ID 为空在请求中间件之前就抛出，由同一文件的 `guardServerFnPath` 包在入口 `server.ts` 的 Start 处理外面先拦下（本项目只部署 Cloudflare，没有 Node 入口 `server.node.ts`）；
+ID 不存在由中间件守卫接住框架查函数时的抛错，并记 `http.server_fn_unresolved` 警告。不带尾斜杠的 `/_serverFn` 不是函数地址，走页面路由的 404。
 
 **根 404 与错误界面** `apps/web/src/features/app-shell/root-fallbacks.project.tsx`：导出 `RootNotFound` 与
 `RootError`，默认是模板的 `NotFoundPage` / `ErrorPage`（`features/marketing/not-found.tsx`）。根路由

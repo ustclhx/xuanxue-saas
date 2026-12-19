@@ -1,8 +1,9 @@
 import { execFile } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { promisify } from 'node:util'
+import { parseArgs, promisify } from 'node:util'
 import templateConfig from '../../template.config.ts'
 import { isMain } from '../lib/is-main.mjs'
+import { stagingPresence } from '../production/staging-presence.mjs'
 
 const execFileAsync = promisify(execFile)
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url))
@@ -63,6 +64,19 @@ async function listSecrets(worker, environment) {
   return JSON.parse(stdout)
 }
 
+/**
+ * 要核对的环境：显式 --env 优先；否则带预发的仓库默认 staging，不带预发的默认 production
+ * （带预发与否用发布门禁同一个判断 stagingPresence）。
+ */
+export function resolveEnvironment(argv = [], hasStaging = () => stagingPresence()) {
+  const { values } = parseArgs({ args: argv, options: { env: { type: 'string' } } })
+  if (values.env !== undefined) {
+    if (!/^[a-z][a-z0-9-]*$/.test(values.env)) throw new Error(`--env 无效：${values.env}`)
+    return values.env
+  }
+  return hasStaging() ? 'staging' : 'production'
+}
+
 export async function checkSecrets({
   environment = 'staging',
   config = templateConfig,
@@ -97,5 +111,7 @@ export async function checkSecrets({
 }
 
 if (isMain(import.meta.url)) {
-  process.exitCode = await checkSecrets()
+  const environment = resolveEnvironment(process.argv.slice(2))
+  console.log(`env: ${environment}`)
+  process.exitCode = await checkSecrets({ environment })
 }

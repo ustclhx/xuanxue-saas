@@ -13,6 +13,23 @@
 | 本地 Demo 服务保持运行并记录精确 PID，只结束这个 PID，不按进程名强杀；把本地地址 `http://localhost:<port>` 与关键截图经协调者交主人体验 | 项目自己做 | 记录启动时的 PID；交付时附地址与截图 |
 | 主人明确说「本地 Demo 验收通过」后，才一次性配云资源、密钥、发信，过 Codex 审查并部署生产；主人当次明确要求跳过（如限时活动）的除外 | 项目自己做 | 通过后再走 [基础设施 · 部署准备](../07-infrastructure.md#0-部署准备)；本地迭代不反复走线上流水线 |
 
+## 正式环境首次上线核对
+
+新项目不带预发，本地演示覆盖不了的只能在正式环境首次发布后核对。首次正式发布在仓库变量 `RELEASE_PHASE` 为 `testing` 时进行。`testing` 只放宽发布门禁（可绕过 CI；Sentry 前置检查缺项只告警，但源码映射上传仍按下方「错误追踪」一行的三种情况处理），不会关掉站点上的任何功能，所以下面各条全部通过前：不配置 GitHub `production` environment 的 `INDEXNOW_KEY`（配了每次生产发布都会自动向搜索引擎提交新网址），不在 Search Console 等处提交站点地图，不开放收款（正式环境不设 `PAYMENT_MODE` 时结账与支付回调关闭），不对外发布。全部通过后把 `RELEASE_PHASE` 改为 `live`，再继续本文后面各节。
+
+| 要做到 | 怎么做、怎么核对 |
+|---|---|
+| 正式资源齐全 | 首次发布前在本机运行 `pnpm deploy:resources --env production --apply --allow-production` 创建 KV、R2 桶与队列；Hyperdrive 按 [production-neon §3a](production-neon.md#3a-hyperdrive)。发布流水线「解析资源（只查找）」通过 |
+| 密钥齐全 | `wrangler secret list --env production`（web、jobs 各一次）名称与 `PROJECT_SETUP.md` 清单一致；GitHub `production` environment 的部署与迁移凭据，以及 `SENTRY_DSN`、`SENTRY_AUTH_TOKEN`、`SENTRY_ORG`、`SENTRY_PROJECT` 齐全（`live` 阶段四项缺一项，发布在迁移前就会停下；`testing` 阶段缺项时怎么处理见下面「错误追踪」一行的三种情况）。只核对名称，不打印值 |
+| 迁移与版本 | 发布流水线迁移成功，「健康与完整 SHA」一步通过：`/api/health` 返回 200、`db.status=up`、`version` 为本次完整 SHA。流水线里有 web 与 jobs 各自的线上版本核对步骤时，再确认两者各只有一个版本占 100% |
+| 域名与站点归属 | 自定义域名 HTTPS 可访问，`APP_URL`、路由与 `PRODUCTION_URL` 一致；`node scripts/deploy/check-site-isolation.mjs production <URL>` 通过 |
+| 数据库链路 | 登录、写入一条业务数据再读出，确认 Hyperdrive → Neon 的真实连接正常（本地 Postgres 测不到）；页面响应没有明显变慢 |
+| 登录与发信 | 各 OAuth 应用已登记正式域名回调并能登录；Turnstile 使用正式站点密钥；注册或找回密码的邮件真实送达 |
+| 文件存储 | 正式域名下上传、下载各一次（R2 预签名与 CORS） |
+| 队列、Workflows 与定时任务 | jobs 日志或后台任务记录里，队列消费、Workflow（启用媒体时）与 Cron 各至少成功一次 |
+| 支付 | 测试卡与测试回调只在本地验收（§0）；正式环境默认不收款。主人决定开放收款后，按 [计费 §8](../05-billing.md#8-支付模式与生产切换清单) 配 live 凭据与正式 webhook、切 `PAYMENT_MODE=live`，由主人指定的账号做一笔真实小额付款并退款，核对入账与退款记录 |
+| 错误追踪 | Sentry 收到正式环境的一条事件，堆栈显示源码位置。GitHub `production` environment 的四项按实际状态处理：上传用的 `SENTRY_AUTH_TOKEN`、`SENTRY_ORG`、`SENTRY_PROJECT` 三项**都不配**时，`testing` 发布告警并跳过源码映射上传，堆栈看不到源码，三项配齐后在 `testing` 阶段重发一次再核对；三项**只配了一部分**时，上传步骤报错、发布失败（`testing` 也一样），补齐或全部删掉后重发；三项齐全、只缺 `SENTRY_DSN` 时，源码映射照常上传，前置检查只告警，切 `live` 前补上即可，不用为此重发。Worker 的 `SENTRY_DSN`（web、jobs 各一份）没配时收不到任何事件 |
+
 ## 1. 爬虫与搜索全链路
 
 `/llms.txt`、`/sitemap.xml` 依赖营销站开启（`marketing.enabled`），关闭时不存在；`/pricing` 条目还要启用计费。
@@ -27,7 +44,7 @@
 | `/llms.txt`、`/llms-full.txt` 返回 `text/plain; charset=utf-8`；`/sitemap.xml` 返回 `application/xml; charset=utf-8` | `/llms.txt`、`/sitemap.xml` 模板已内置；`/llms-full.txt` 项目自己做 | `curl -sI https://<域名>/<文件>` 看 `content-type`；`/llms.txt` 规则见 [analytics.md §6](../analytics.md#6-llmstxtindexnow-与答案页) |
 | `/sitemap.xml` 含 `/pricing`，不含 noindex、跳转页和带参数的网址；带参数 URL 的 canonical 指向干净无参页 | 部分内置 | 模板的站点地图排除分享页等 noindex 页，`/pricing` 仅在计费开启时存在，canonical 指向自身；项目自己加的跳转页和带参页要自己核对。`curl -s https://<域名>/sitemap.xml`；`curl -s 'https://<域名>/pricing?x=1' \| grep canonical` |
 | 公开页 JSON-LD（站点、组织、文章、产品与价格） | 模板已内置 | 页面源码里的 `application/ld+json`；套餐报价（Offer）只在取到真实套餐价格时输出，预渲染的快照态不输出，上线后用真实请求核对 |
-| 站点归属核对 | 模板已内置 | `node scripts/staging/check-site-isolation.mjs <环境> <URL>` 只核对站点地图、robots、canonical、hreflang、统计 site 属于本站，不检查爬虫放行与 noindex，不能代替上面几条 |
+| 站点归属核对 | 模板已内置 | `node scripts/deploy/check-site-isolation.mjs <环境> <URL>` 只核对站点地图、robots、canonical、hreflang、统计 site 属于本站，不检查爬虫放行与 noindex，不能代替上面几条 |
 | pvuv 前端统计和服务端爬虫上报都要装 | 前端模板已内置（默认关闭）；服务端项目自己做 | 前端：配置 `PVUV_SITES`，见 [analytics.md §8](../analytics.md#8-pvuv-页面统计)。服务端：先请主人批准建单站最小权限的 `Server reporting` 令牌（`PVUV_INGEST_TOKEN`），只存钥匙串和 Workers secret；官方说明 <https://api.pvuv.ai/docs/crawler-sync.md>；Worker 用 `ctx.waitUntil` 异步上报 `crawler_hits`；预渲染的 HTML、`.txt`、`.xml` 也必须经过 Worker（模板 `run_worker_first` 已满足）。核对：用伪装 UA（如 `ChatGPT-User/1.0`）请求公开页，在 pvuv 后台查到记录并看到「未验证」标记 |
 | pvuv 站点与建站 | 模板已内置 | `pnpm growth:provision --only pvuv` 只列出拟建的站点，不创建；确认后加 `--apply` 才会建缺失的站点；要把站点 ID 写进 `PVUV_SITES` 与 `template.config.ts`，还需同时加 `--write-config`，三者缺一不可 |
 | Google Search Console 网域属性、Bing Webmaster 提交 `sitemap.xml` | 模板已内置（自动接入） | 只做搜索验证用 `pnpm growth:provision --env production --only gsc,bing` 出计划，确认后加 `--apply`；不加 `--only` 且进程里有 `INDEXNOW_KEY` 时，`--apply` 会一并全量提交 IndexNow。自动不可用时手工验证，见 [增长接入手册](growth-provision.md) |
