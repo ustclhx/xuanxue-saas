@@ -84,8 +84,12 @@ test('f.js 计数按实际文档归集：204 导航后同一文档的第二份�
     await page.evaluate(
       () =>
         new Promise<void>((resolve) => {
-          const script = document.createElement('script')
-          script.src = 'https://www.pvuv.ai/f.js?e2e-duplicate=1'
+          // 传输闸不让脚本写入 f.js 主机上除 f.js 外的地址（带查询串也算），这里经解析器建元素绕过它：本用例只测计数
+          const script = document
+            .createRange()
+            .createContextualFragment(
+              '<script src="https://www.pvuv.ai/f.js?e2e-duplicate=1"></script>',
+            ).firstElementChild as HTMLScriptElement
           script.onload = script.onerror = () => {
             script.remove()
             resolve()
