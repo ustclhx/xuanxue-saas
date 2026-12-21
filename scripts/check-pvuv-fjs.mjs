@@ -19,11 +19,15 @@ export const PVUV_SCRIPT_URL = 'https://www.pvuv.ai/f.js'
 
 /**
  * 已复核的 f.js 版本（2026-12-21 复核，21370 字节）；更新步骤见 docs/runbooks/pvuv-fjs.md。
- * 这一版新增：页面有 `[data-pvuv-slot]` 时从 f.js 所在主机加载 fs.js，由传输闸挡住（见 {@link KNOWN_EXTRA_SCRIPTS}）。
+ * 这一版新增：页面有 `[data-pvuv-slot]` 时从 f.js 所在主机加载 fs.js；本项目不拦截，由 scripts/check-pvuv-slot.mjs
+ * 禁止可渲染的源码与内容出现该标记。
  */
 export const PVUV_FJS_SHA256 = '47d09fc4590814feb867c467c3b449d8a5a201210577652353a1c407e7c5c932'
 
-/** f.js 按自身地址拼出、再插入页面的其他脚本；传输闸（scriptUrl 参数）挡住 f.js 主机上除 f.js 外的全部脚本地址 */
+/**
+ * 已复核过触发条件的额外脚本名（f.js 按自身地址拼出）。辅助检查只认 `new URL("<文件>", …)` 这一种写法，
+ * 只作人工复核的线索，不代表已覆盖其他写法。
+ */
 const KNOWN_EXTRA_SCRIPTS = ['fs.js']
 
 export async function sha256(text) {
@@ -54,7 +58,7 @@ const FORBIDDEN = [
  * - 仍有 `sendBeacon(` 与 `fetch(`；
  * - 拼在上报地址后的路径只有传输闸放行的 `/in` 与已知的 `/v`（adguard，默认关闭，传输闸丢弃）；
  * - 没有出现传输闸拦截或未处理的传输方式；
- * - 按 f.js 自身地址拼出的脚本（`new URL("fs.js", …)`）只有已知、已由传输闸挡住的几个。
+ * - `new URL("<文件>", …)` 拼出的额外脚本名都在 {@link KNOWN_EXTRA_SCRIPTS} 中（只是线索，见那里的说明）。
  */
 export function checkPvuvScript(source) {
   const problems = []
@@ -72,7 +76,10 @@ export function checkPvuvScript(source) {
   const extra = [...source.matchAll(/new\s+URL\(\s*["'`]([^"'`]+)["'`]/g)]
     .map((match) => match[1])
     .filter((name) => !KNOWN_EXTRA_SCRIPTS.includes(name))
-  if (extra.length) problems.push(`按 f.js 地址加载新的文件：${extra.join(', ')}`)
+  if (extra.length)
+    problems.push(
+      `发现按 f.js 地址拼出的额外脚本名：${extra.join(', ')}，需人工复核其触发条件、地址来源和插入方式`,
+    )
   for (const [name, pattern] of FORBIDDEN)
     if (pattern.test(source)) problems.push(`出现传输闸拦截或未处理的传输方式：${name}`)
   return problems

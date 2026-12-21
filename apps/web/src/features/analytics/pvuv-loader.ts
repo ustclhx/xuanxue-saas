@@ -49,12 +49,7 @@ export function pvuvRewrite(body: string, config: PvuvHeadConfig): string | null
  */
 export function insertPvuvScript(config: PvuvHeadConfig, site: string, id: string): boolean {
   if (document.getElementById(id)) return false
-  installPvuvTransportGuard(
-    config.api,
-    (body) => pvuvRewrite(body, config),
-    undefined,
-    config.scriptUrl,
-  )
+  installPvuvTransportGuard(config.api, (body) => pvuvRewrite(body, config))
   if (!pvuvTransportGuardActive()) return false
   const script = document.createElement('script')
   script.id = id

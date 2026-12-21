@@ -36,11 +36,11 @@ test('改用 XHR、图片信标或新路径时报告', () => {
     /不再使用 sendBeacon/,
   )
   assert.deepEqual(checkPvuvScript(''), ['f.js 内容为空或过短'])
-  // 已知的 fs.js 由传输闸挡住；按 f.js 地址拼出的其他文件要复核
+  // 已复核过的 fs.js 不提示；按 f.js 地址拼出的其他文件名提示人工复核
   assert.deepEqual(checkPvuvScript(`${current};r.src=new URL("fs.js",v.src).href`), [])
   assert.match(
     checkPvuvScript(`${current};r.src=new URL("ads.js",v.src).href`).join(),
-    /按 f\.js 地址加载新的文件：ads\.js/,
+    /额外脚本名：ads\.js，需人工复核/,
   )
 })
 
