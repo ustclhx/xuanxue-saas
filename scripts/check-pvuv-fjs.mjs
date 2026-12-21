@@ -78,7 +78,7 @@ export function checkPvuvScript(source) {
     .filter((name) => !KNOWN_EXTRA_SCRIPTS.includes(name))
   if (extra.length)
     problems.push(
-      `发现按 f.js 地址拼出的额外脚本名：${extra.join(', ')}，需人工复核其触发条件、地址来源和插入方式`,
+      `发现新的 new URL() 字面量首参：${extra.join(', ')}，需人工复核其用途、触发条件、地址来源和插入方式`,
     )
   for (const [name, pattern] of FORBIDDEN)
     if (pattern.test(source)) problems.push(`出现传输闸拦截或未处理的传输方式：${name}`)

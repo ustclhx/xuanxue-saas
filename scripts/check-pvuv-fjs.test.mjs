@@ -40,7 +40,7 @@ test('改用 XHR、图片信标或新路径时报告', () => {
   assert.deepEqual(checkPvuvScript(`${current};r.src=new URL("fs.js",v.src).href`), [])
   assert.match(
     checkPvuvScript(`${current};r.src=new URL("ads.js",v.src).href`).join(),
-    /额外脚本名：ads\.js，需人工复核/,
+    /新的 new URL\(\) 字面量首参：ads\.js，需人工复核/,
   )
 })
 

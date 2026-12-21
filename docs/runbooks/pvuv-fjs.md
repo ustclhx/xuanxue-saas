@@ -60,8 +60,9 @@ pvuv.ai 的统计脚本 `https://www.pvuv.ai/f.js` 是远程脚本，随时可�
      出现 XHR、图片、iframe、WebSocket、`fetchLater`、新的上报路径等，要先在传输闸里处理，再更新哈希。
    - **加载其他脚本**：f.js 按自身地址拼出、再插入页面的脚本。12-20 版在页面有 `[data-pvuv-slot]`（或 `data-<data-ns>-slot`）时
      从 f.js 所在主机加载未复核的 `fs.js`；本项目不拦截它，而是由 `scripts/check-pvuv-slot.mjs`（在 `pnpm check` 中）禁止
-     可渲染的源码与内容出现该标记。巡检脚本的 `KNOWN_EXTRA_SCRIPTS` 辅助检查只提示 `new URL("<文件>", …)` 这一种已知写法，
-     不能代替通读：复核时还要确认每个额外脚本的触发条件、地址来源和插入方式，触发条件变了要同步改标记检查。
+     可渲染的源码与内容出现该标记。这是源码字面量守卫：只认直接写出的属性名与 `dataset` 直接赋值，项目不动态构造
+     pvuv 广告位属性，运行时拼出的属性名不在它的覆盖范围内；加载器设置命名空间只认 `setAttribute('data-ns', '<字面量>')`，
+     其他写法会被它拒绝。巡检脚本的 `KNOWN_EXTRA_SCRIPTS` 辅助检查只提示新的 `new URL()` 字面量首参，不能代替通读：复核时还要确认每个额外脚本的触发条件、地址来源和插入方式，触发条件变了要同步改标记检查。
    - **事件字段**：事件构造函数（压缩名每版不同，12-20 版是美化件第 895 行的 `T()`）构造的顶层字段与 `PVUV_KNOWN_FIELDS` 一致；新字段默认会被改写函数删除，需要保留时加进白名单，
      并确认它不含地址。
    - **地址相关的读取**：`location.href`、`location.search`、`location.hash`、`document.referrer`、`a.href` 等的用处。
