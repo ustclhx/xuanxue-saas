@@ -11,6 +11,8 @@ import { rewritePvuvReport } from './pvuv-rewrite.ts'
  * - XMLHttpRequest、WebSocket、EventSource 指向上报主机时直接抛错。
  * - img / iframe / script / link / form / source 等元素的地址属性（含 setAttribute）指向上报主机时不写入，
  *   挡住图片信标之类的方式：本站 CSP 目前是 Report-Only，不能依赖它拦截。
+ * - 传入 f.js 地址时，script 元素指向 f.js 所在主机、但不是 f.js 本身的地址也不写入：2026-12-20 版 f.js 在页面有
+ *   `[data-pvuv-slot]` 时会从同一主机加载 fs.js（广告位脚本，没有经过复核），这里一律挡住。
  *   仍拦不到 innerHTML、CSS 背景图、Worker 内请求等写法（现有 f.js 都没有使用，另行评估强制执行的 CSP）。
  * 判断「指向上报主机」按解析后的主机名比较；解析不了的地址不会发到上报主机，原样交给浏览器处理。
  * 丢弃次数记在 `window.__pvuvDropped`（{@link pvuvDropCounts}），e2e 与排查用。
@@ -153,6 +155,8 @@ export function installPvuvTransportGuard(
   rewrite?: PvuvReportRewrite,
   // 浏览器中 globalThis 就是 window；f.js 调用的正是这几个全局属性
   target: PvuvTransportTarget = globalThis as unknown as PvuvTransportTarget,
+  /** f.js 的地址：其所在主机上只放行这一个脚本地址（见文件头说明） */
+  scriptUrl?: string,
 ) {
   if (installed && pvuvTransportGuardActive(target)) return
   const report = new URL(api)
@@ -196,6 +200,26 @@ export function installPvuvTransportGuard(
     )
   }
   const MULTI_VALUE = new Set(['srcset', 'ping'])
+  const script = scriptUrl ? new URL(scriptUrl) : null
+  const scriptHost = script?.hostname.toLowerCase().replace(/\.$/, '')
+  /** script 元素的 src 指向 f.js 所在主机、但不是 f.js 本身（f.js 自行加载的其他脚本） */
+  const extraScript = (value: unknown): boolean => {
+    if (!script) return false
+    try {
+      const url = new URL(
+        String(value)
+          .replace(/[\t\n\r]/g, '')
+          .trim(),
+        here(),
+      )
+      return (
+        url.hostname.toLowerCase().replace(/\.$/, '') === scriptHost && url.href !== script.href
+      )
+    } catch {
+      return false
+    }
+  }
+  const isScript = (node: Element) => String(node.localName).toLowerCase() === 'script'
   const isReportEndpoint = (value: string | URL): boolean => {
     try {
       const url = new URL(value, here())
@@ -339,7 +363,10 @@ export function installPvuvTransportGuard(
     Object.defineProperty(prototype, property, {
       ...descriptor,
       set: mark(function set(this: Element, value: unknown) {
-        if (attributeToReport(value, MULTI_VALUE.has(property.toLowerCase()))) {
+        if (
+          attributeToReport(value, MULTI_VALUE.has(property.toLowerCase())) ||
+          (className === 'HTMLScriptElement' && extraScript(value))
+        ) {
           drop()
           return
         }
@@ -353,7 +380,10 @@ export function installPvuvTransportGuard(
     const originalSetAttribute = element.setAttribute
     element.setAttribute = mark(function setAttribute(this: Element, name: string, value: string) {
       const lower = String(name).toLowerCase()
-      if (ELEMENT_URL_ATTRIBUTES.has(lower) && attributeToReport(value, MULTI_VALUE.has(lower))) {
+      if (
+        (ELEMENT_URL_ATTRIBUTES.has(lower) && attributeToReport(value, MULTI_VALUE.has(lower))) ||
+        (lower === 'src' && isScript(this) && extraScript(value))
+      ) {
         drop()
         return
       }
@@ -369,7 +399,10 @@ export function installPvuvTransportGuard(
       value: string,
     ) {
       const local = String(name).split(':').pop()?.toLowerCase() ?? ''
-      if (ELEMENT_URL_ATTRIBUTES.has(local) && attributeToReport(value, MULTI_VALUE.has(local))) {
+      if (
+        (ELEMENT_URL_ATTRIBUTES.has(local) && attributeToReport(value, MULTI_VALUE.has(local))) ||
+        (local === 'src' && isScript(this) && extraScript(value))
+      ) {
         drop()
         return
       }

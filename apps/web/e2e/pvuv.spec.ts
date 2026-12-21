@@ -384,3 +384,38 @@ test('首触来源是另一个站：外站地址只留 origin，来源主机名�
   const paywall = events.find((event) => event.e === 'paywall_view')
   expect(field(paywall ?? {}, 'p.source')).toBe('other.example')
 })
+
+/**
+ * 2026-12-20 版 f.js 在页面有 `[data-pvuv-slot]` 时按自身地址插入 fs.js（无头浏览器会被它的机器人判断跳过，
+ * 所以这里在真实 f.js 运行后照它的写法插入一次）：传输闸收到 f.js 地址，不写入该地址，不发请求，丢弃计 1 次。
+ */
+test('f.js 按自身地址加载的 fs.js 被传输闸挡住，不发请求', async ({ page }) => {
+  test.setTimeout(120_000)
+  const { waitForReport } = await interceptPvuv(page)
+  const extra: string[] = []
+  await page.context().route('https://www.pvuv.ai/fs.js', async (route) => {
+    extra.push(route.request().url())
+    await route.fulfill({ status: 200, contentType: 'text/javascript', body: '' })
+  })
+  await page.goto('/pricing')
+  await expectPvuvScriptsAfterInit(page, 1)
+  await waitForReport('pageview')
+  const result = await page.evaluate(() => {
+    const fjs = document.getElementById('xuanxue-pvuv-script') as HTMLScriptElement
+    const slot = document.createElement('div')
+    slot.setAttribute('data-pvuv-slot', '')
+    document.body.appendChild(slot)
+    const script = document.createElement('script')
+    script.async = true
+    script.src = new URL('fs.js', fjs.src).href
+    document.head.appendChild(script)
+    return {
+      src: script.getAttribute('src'),
+      requests: (window as unknown as { __pvuvDropped?: Record<string, number> }).__pvuvDropped
+        ?.requests,
+    }
+  })
+  await page.waitForTimeout(1_000)
+  expect(result).toEqual({ src: null, requests: 1 })
+  expect(extra, 'fs.js 请求').toEqual([])
+})

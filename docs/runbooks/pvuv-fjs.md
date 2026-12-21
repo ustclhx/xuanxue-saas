@@ -58,6 +58,9 @@ pvuv.ai 的统计脚本 `https://www.pvuv.ai/f.js` 是远程脚本，随时可�
 2. 逐项核对：
    - **传输方式**：发送仍只用全局 `fetch(api + "/in", { body: JSON 字符串 })` 与 `navigator.sendBeacon(api + "/in", JSON 字符串)`。
      出现 XHR、图片、iframe、WebSocket、`fetchLater`、新的上报路径等，要先在传输闸里处理，再更新哈希。
+   - **加载其他脚本**：f.js 按自身地址拼出、再插入页面的脚本（`new URL("fs.js", …)`；页面有 `[data-pvuv-slot]` 时加载）。
+     传输闸收到 f.js 地址后，script 元素指向 f.js 所在主机、但不是 f.js 本身的地址一律不写入；巡检脚本的
+     `KNOWN_EXTRA_SCRIPTS` 列出已知的几个，出现新的文件名时报警。
    - **事件字段**：`w()` 构造的顶层字段与 `PVUV_KNOWN_FIELDS` 一致；新字段默认会被改写函数删除，需要保留时加进白名单，
      并确认它不含地址。
    - **地址相关的读取**：`location.href`、`location.search`、`location.hash`、`document.referrer`、`a.href` 等的用处。

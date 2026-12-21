@@ -9,6 +9,7 @@ import {
 } from './pvuv-transport.ts'
 
 const API = 'https://in.pvuv.ai'
+const SCRIPT = 'https://www.pvuv.ai/f.js'
 const FAKE = 'FAKE-TOKEN-0001'
 /** 仍应上报、但路径里有像令牌的段需要改写的地址（UUID 段折叠为 :token） */
 const FAKE_ID = '00000000-0000-4000-8000-00000000f001'
@@ -41,6 +42,7 @@ async function guardedWindow() {
     API,
     (body) => rewritePvuvReport(body, { origin }),
     win as unknown as Parameters<typeof installPvuvTransportGuard>[2],
+    SCRIPT,
   )
   return { win, fetched, beacons }
 }
@@ -287,6 +289,36 @@ describe('installPvuvTransportGuard', () => {
     expect(img.getAttribute('srcset')).toBeNull()
     img.setAttribute('srcset', `${origin}/a.png 1x, ${origin}/b.png 2x`)
     expect(img.getAttribute('srcset')).toBe(`${origin}/a.png 1x, ${origin}/b.png 2x`)
+  })
+
+  it('f.js 所在主机上只放行 f.js 本身：f.js 自行加载的 fs.js 等脚本不写入', () => {
+    // happy-dom 的元素类在窗口之间共享，元素闸的丢弃计数记在首次安装的窗口上，这里不断言计数
+    const doc = ctx.win.document
+    // 2026-12-20 版 f.js 的写法：r.src = new URL("fs.js", v.src).href
+    const fs = doc.createElement('script')
+    fs.src = new URL('fs.js', SCRIPT).href
+    expect(fs.getAttribute('src')).toBeNull()
+    for (const src of [
+      'https://www.pvuv.ai/fs.js',
+      'https://WWW.pvuv.ai./x.js',
+      '//www.pvuv.ai/f.js?x=1',
+    ]) {
+      const other = doc.createElement('script')
+      other.setAttribute('src', src)
+      expect(other.getAttribute('src'), src).toBeNull()
+      other.setAttributeNS(null, 'src', src)
+      expect(other.getAttribute('src'), src).toBeNull()
+    }
+    // f.js 本身、其他主机的脚本、非 script 元素照常写入
+    const fjs = doc.createElement('script')
+    fjs.src = SCRIPT
+    expect(fjs.getAttribute('src')).toBe(SCRIPT)
+    const own = doc.createElement('script')
+    own.setAttribute('src', `${origin}/assets/app.js`)
+    expect(own.getAttribute('src')).toBe(`${origin}/assets/app.js`)
+    const link = doc.createElement('a')
+    link.setAttribute('href', 'https://www.pvuv.ai/')
+    expect(link.getAttribute('href')).toBe('https://www.pvuv.ai/')
   })
 
   it('包装标记无法伪造：带全局 Symbol 标记的普通函数不算已装好', async () => {
