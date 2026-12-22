@@ -35,7 +35,7 @@ export async function deliverReading(ctx: GrowthContext, row: Subscriber): Promi
   })
   const unsubscribe = growthLink(ctx, '/api/newsletter/unsubscribe', row.site)
   unsubscribe.searchParams.set('token', token)
-  const props = optinEmailProps(input, ctx.config, unsubscribe.href)
+  const props = await optinEmailProps(input, ctx.config, unsubscribe.href)
   const claimed = { ...pending, deliveryStartedAt: Date.now() }
   const matches = (value: Record<string, unknown>) =>
     and(

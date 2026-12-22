@@ -23,7 +23,7 @@ describe('个性化邮件', () => {
     '%s 内容与渲染快照包含结果链接、完整分析、退订与声明',
     async (locale) => {
       const input = reading(locale)
-      const props = optinEmailProps(input, templateConfig, unsubscribe)
+      const props = await optinEmailProps(input, templateConfig, unsubscribe)
       const email = await renderEmail('reading-summary', props, { locale, appName: 'Xuanxue' })
       expect({ subject: email.subject, html: email.html, text: email.text }).toMatchSnapshot()
       expect(email.headers?.['List-Unsubscribe']).toBe(`<${unsubscribe}>`)
@@ -34,7 +34,7 @@ describe('个性化邮件', () => {
     },
   )
 
-  it('模板覆盖全部日主、生命灵数、78 张牌的正逆位与五种主题，并按牌名与主题选取', () => {
+  it('模板覆盖全部日主、生命灵数、78 张牌的正逆位与五种主题，并按牌名与主题选取', async () => {
     for (const locale of ['en', 'zh-Hant', 'ko'] as const) {
       for (const topic of OPTIN_TOPICS) {
         for (const dayMaster of [
@@ -52,26 +52,30 @@ describe('个性化邮件', () => {
           // 八字路由提供繁中与韩语；英语模板保留供后续语言路由复用。
           if (locale !== 'en')
             expect(
-              optinEmailProps(
-                { ...reading(locale), topic, result: { kind: 'bazi', dayMaster } },
-                templateConfig,
-                unsubscribe,
+              (
+                await optinEmailProps(
+                  { ...reading(locale), topic, result: { kind: 'bazi', dayMaster } },
+                  templateConfig,
+                  unsubscribe,
+                )
               ).paragraphs,
             ).toHaveLength(2)
         }
         if (locale === 'en')
           for (const lifePath of [1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 22, 33]) {
             expect(
-              optinEmailProps(
-                { ...reading(locale), topic, result: { kind: 'numerology', lifePath } },
-                templateConfig,
-                unsubscribe,
+              (
+                await optinEmailProps(
+                  { ...reading(locale), topic, result: { kind: 'numerology', lifePath } },
+                  templateConfig,
+                  unsubscribe,
+                )
               ).paragraphs,
             ).toHaveLength(2)
           }
         for (const card of CARDS)
           for (const reversed of [false, true]) {
-            const props = optinEmailProps(
+            const props = await optinEmailProps(
               {
                 ...reading(locale),
                 sourceTool: 'tarot-daily',
@@ -91,15 +95,17 @@ describe('个性化邮件', () => {
       sourceTool: 'tarot-daily',
       result: { kind: 'tarot' as const, cards: [{ cardId: 'major-00', reversed: false }] },
     }
-    expect(optinEmailProps(tarot, templateConfig, unsubscribe).paragraphs[0]).toContain('The Fool')
-    expect(optinEmailProps(tarot, templateConfig, unsubscribe).paragraphs).not.toEqual(
-      optinEmailProps({ ...tarot, topic: 'love' }, templateConfig, unsubscribe).paragraphs,
+    expect((await optinEmailProps(tarot, templateConfig, unsubscribe)).paragraphs[0]).toContain(
+      'The Fool',
+    )
+    expect((await optinEmailProps(tarot, templateConfig, unsubscribe)).paragraphs).not.toEqual(
+      (await optinEmailProps({ ...tarot, topic: 'love' }, templateConfig, unsubscribe)).paragraphs,
     )
   })
 
-  it('东方站英文的结果链接是无前缀地址，其他语言带前缀', () => {
+  it('东方站英文的结果链接是无前缀地址，其他语言带前缀', async () => {
     const east = { ...reading('ko'), locale: 'en' as const }
-    const props = optinEmailProps(east, templateConfig, unsubscribe)
+    const props = await optinEmailProps(east, templateConfig, unsubscribe)
     expect(new URL(props.resultUrl).origin).toBe('https://ganjiday.com')
     expect(new URL(props.resultUrl).pathname).toBe('/bazi-calculator')
     expect(optinToolPath(reading('ko'), templateConfig)).toMatch(/^\/ko\//)

@@ -187,3 +187,47 @@ test('地图发布过滤、robots 与 构建期 PNG 输出', async ({ request })
   }
   expect((await request.get(`/og/west/${defaultLocale}/blog/draft-example.png`)).status()).toBe(404)
 })
+
+test('内容正文与内部数据路径对外 404，两站各自返回本站 404、不跳转、不含正文（openspec web-worker-slim 2.4，审查 #460 P2）', async ({
+  request,
+  baseURL,
+}) => {
+  // 正文写在 dist/client/_data（服务端经 ASSETS 读取）；公开请求先进 Worker，规范化后识别为内部路径，
+  // 在语言与规范化跳转之前改写到本站 404。开头双斜杠在 vite dev 里被开发服务器先拦下（403），
+  // 由构建后的 check:legacy-paths 覆盖（scripts/check-legacy-paths.mjs INTERNAL_PATHS）
+  const paths = [
+    '/_data/content/allTarots/en/cups-01.json',
+    '/_data/readings-email/en.json',
+    '/%5Fdata/content/allTarots/en/cups-01.json',
+    '/%255Fdata/content/allTarots/en/cups-01.json',
+    '/_DATA/readings-email/en.json',
+    '/_data/',
+    '/en/_data/readings-email/en.json',
+    '/en//_data/readings-email/en.json',
+    '/zh-hant/_data/readings-email/en.json',
+  ]
+  for (const site of ['east', 'west'] as const) {
+    const url = new URL(baseURL ?? 'http://localhost:3000')
+    url.hostname = `${site}.localhost`
+    for (const path of paths)
+      for (const [method, headers] of [
+        ['GET', {}],
+        ['HEAD', {}],
+        ['GET', { range: 'bytes=0-20' }],
+      ] as const) {
+        const label = `${site} ${method} ${path} ${JSON.stringify(headers)}`
+        const response = await request.fetch(`${url.origin}${path}`, {
+          method,
+          headers,
+          maxRedirects: 0,
+        })
+        expect(response.status(), label).toBe(404)
+        if (method === 'HEAD') continue
+        const body = await response.text()
+        expect(body, label).not.toContain('"html"')
+        expect(body, label).not.toContain('"sections"')
+        // 本站风格的 404：东方站不出现西方站的页面
+        expect(body, label).toContain(`data-site="${site}"`)
+      }
+  }
+})

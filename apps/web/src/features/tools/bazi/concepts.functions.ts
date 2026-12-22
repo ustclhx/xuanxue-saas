@@ -1,7 +1,7 @@
 import { notFound, redirect } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
-import { allConcepts } from 'content-collections'
 import { z } from 'zod'
+import { allConcepts, loadContent } from '../../../server/content-store.ts'
 import { publicRead } from '../../../server/public-read.ts'
 import { templateConfig } from '../../../server/template-config.ts'
 import { toolHref } from '../tool-href.ts'
@@ -11,12 +11,12 @@ import { conceptPageData, conceptPagePath } from './concepts.ts'
 export const getConceptPage = createServerFn({ method: 'GET' })
   .middleware([publicRead])
   .inputValidator(z.object({ locale: z.string(), slug: z.string().min(1).max(100) }))
-  .handler(({ data }) => {
+  .handler(async ({ data }) => {
     if (!templateConfig.marketing.enabled) throw notFound()
-    const page = allConcepts.find(
+    const found = allConcepts.find(
       (entry) => entry.locale === data.locale && entry.slug === data.slug,
     )
-    if (!page) {
+    if (!found) {
       const alias =
         data.locale === 'zh-Hans'
           ? allConcepts.find(
@@ -27,5 +27,5 @@ export const getConceptPage = createServerFn({ method: 'GET' })
         throw redirect({ href: toolHref(conceptPagePath(alias), alias.locale), statusCode: 301 })
       throw notFound()
     }
-    return conceptPageData(allConcepts, page)
+    return conceptPageData(allConcepts, await loadContent('allConcepts', found))
   })

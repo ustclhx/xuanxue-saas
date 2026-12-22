@@ -1,7 +1,7 @@
 import { notFound } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
-import { allTarots } from 'content-collections'
 import { z } from 'zod'
+import { allTarots, loadContent } from '../../../server/content-store.ts'
 import { publicRead } from '../../../server/public-read.ts'
 import { templateConfig } from '../../../server/template-config.ts'
 import { withoutNoindexAlternates } from '../../seo/noindex-families.ts'
@@ -17,10 +17,11 @@ export const getTarotMeaning = createServerFn({ method: 'GET' })
       locale: z.enum(TAROT_LOCALES),
     }),
   )
-  .handler(({ data }) => {
+  .handler(async ({ data }) => {
     if (!templateConfig.marketing.enabled) throw notFound()
-    const page = allTarots.find((entry) => entry.slug === data.slug && entry.locale === data.locale)
-    if (!page) throw notFound()
+    const entry = allTarots.find((item) => item.slug === data.slug && item.locale === data.locale)
+    if (!entry) throw notFound()
+    const page = await loadContent('allTarots', entry)
     // 页面 head 的 hreflang：去掉已设为 noindex 的语言版本（seo/noindex-families.ts），在服务端算好随数据下发，
     // 不让 noindex 配置进入首页脚本（牌义路由的 head 随路由表加载）
     const site = tarotSite(page.locale)

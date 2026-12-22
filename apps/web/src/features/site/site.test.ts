@@ -7,6 +7,7 @@ import {
   legacyHashRedirectScript,
   notFoundPath,
   routeSite,
+  siteGateDecision,
 } from './gate.ts'
 import {
   accountSiteOf,
@@ -167,6 +168,45 @@ describe('语言归属站点', () => {
     expect(at(`${EAST}/en/pricing`)).toBe(`/zh-hant${NOT_FOUND_PATH}`)
     expect(at(`${EAST}/ko/app`)).toBe(`/ko${NOT_FOUND_PATH}`)
     expect(at('https://x.workers.dev/ko/app')).toBe(`/ko${NOT_FOUND_PATH}`)
+  })
+
+  it('内部路径在任何跳转之前直接改写到本站 404：两站、各种写法、HEAD 与 Range 都不跳转（审查 #460 P2）', () => {
+    const variants = [
+      '/_data/content/allTarots/en/cups-01.json',
+      '/_data/',
+      '/_DATA/x.json',
+      '/%5Fdata/x.json',
+      '/%255Fdata/x.json',
+      '//_data/x.json',
+      '/en/_data/x.json',
+      '/en//_data/x.json',
+      '/ko/_data/x.json',
+      '/_site/east/',
+    ]
+    for (const origin of [EAST, WEST])
+      for (const path of variants)
+        for (const init of [
+          { method: 'GET' },
+          { method: 'HEAD' },
+          { method: 'GET', headers: { range: 'bytes=0-10' } },
+        ]) {
+          const result = siteGateDecision(new Request(`${origin}${path}`, init), config)
+          expect(result.kind, `${origin}${path} ${init.method}`).toBe('not-found')
+          if (result.kind !== 'not-found') continue
+          expect(result.url.host).toBe(new URL(origin).host)
+          // 404 页使用本站语言：东方站不落到西方站的英文默认 404
+          expect(result.url.pathname).toBe(
+            origin === EAST
+              ? path.startsWith('/ko/')
+                ? `/ko${NOT_FOUND_PATH}`
+                : `/zh-hant${NOT_FOUND_PATH}`
+              : NOT_FOUND_PATH,
+          )
+        }
+    // http 协议同样不先跳 HTTPS
+    expect(siteGateDecision(new Request('http://ganjiday.com/_data/x.json'), config).kind).toBe(
+      'not-found',
+    )
   })
 
   it('导航语言：不属于本站的语言改用本站默认语言（东方站取第一个语言）', () => {

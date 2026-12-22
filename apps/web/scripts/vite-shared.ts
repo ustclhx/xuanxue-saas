@@ -25,6 +25,7 @@ import {
 import { isPrerenderedPath, prerenderEntryPages } from '../src/features/marketing/prerender.ts'
 import { clientPureSchemas } from './client-pure-schemas.ts'
 import { clientTemplateConfig } from './client-template-config.ts'
+import { contentSplit } from './content-split.ts'
 import { activeLocales, i18nMessages } from './i18n-project.ts'
 import { localeSplit } from './locale-split.ts'
 import { prerenderToken } from './prerender-env.ts'
@@ -111,6 +112,8 @@ export function sitePlugins(serverEntry?: string, target: PluginTarget = 'cloudf
       ),
     }),
     contentCollections(),
+    // 服务端构建只把内容索引留在 Worker 包里，正文写成同版本的内部静态资源（项目插件，web-worker-slim 决策 1）
+    contentSplit(),
     tanstackStart({
       // 核心 src/routes 原样挂在根下，再挂载目标支持的启用插件路由目录（openspec add-plugin-system 决策 4）
       router: { virtualRouteConfig: pluginRouteConfig(REPO_ROOT, enabledPlugins, target) },

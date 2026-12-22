@@ -1,8 +1,8 @@
 import { notFound } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import type { Branch } from '@xuanxue/bazi'
-import { allTaiSuiYears } from 'content-collections'
 import { z } from 'zod'
+import { allTaiSuiYears, loadContent } from '../../../server/content-store.ts'
 import { publicRead } from '../../../server/public-read.ts'
 import { templateConfig } from '../../../server/template-config.ts'
 import { pageHead } from '../../seo/metadata.ts'
@@ -55,10 +55,11 @@ export const getTaiSuiYearPage = createServerFn({ method: 'GET' })
   .handler(async ({ data }) => {
     if (!templateConfig.marketing.enabled) throw notFound()
     if (!TAI_SUI_YEARS.includes(data.year as 2027)) throw notFound()
-    const entry = allTaiSuiYears.find(
+    const found = allTaiSuiYears.find(
       (item) => item.locale === TAI_SUI_YEAR_LOCALE && item.year === data.year,
     )
-    if (!entry) throw notFound()
+    if (!found) throw notFound()
+    const entry = await loadContent('allTaiSuiYears', found)
     const engine = await import('@xuanxue/bazi/almanac')
     const facts = engine.zodiacYearFacts(data.year)
     const target = engine.zodiacYears(facts.branch).find((item) => item.year === data.year)

@@ -52,7 +52,9 @@ describe('构建日期：页面与分享图同一来源', () => {
       expect(buildDate).toBe(date)
       const og = ogImagePages(buildDate)
       for (const locale of PERSONAL_YEAR_LOCALES) {
-        const web = personalYearPage(locale, 'index', entries, links, buildDate)?.seo.title ?? ''
+        const entry = entries.find((item) => item.locale === locale && item.key === 'index')
+        const web =
+          personalYearPage(locale, 'index', entry, entries, links, buildDate)?.seo.title ?? ''
         const page = og.find(samePage({ path: PERSONAL_YEAR_PATHS[locale], locale }))
         expect(page).toBeDefined()
         const image = pageOgTitle(page as SeoPage)
@@ -85,7 +87,8 @@ describe('分享图实际选出的标题完整显示', () => {
     数字命理工具页: numerologySeoPages([]) as SeoPage[],
     // 注册表页面在清单里不带 site（按语言归属西方站），这里只按地址与语言对照
     个人年数计算器: PERSONAL_YEAR_LOCALES.flatMap((locale) => {
-      const page = personalYearPage(locale, 'index', personalYears, links, buildDate)
+      const entry = personalYears.find((item) => item.locale === locale && item.key === 'index')
+      const page = personalYearPage(locale, 'index', entry, personalYears, links, buildDate)
       if (!page) return []
       const { site: _site, ...seo } = page.seo
       return [seo]

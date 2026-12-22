@@ -1,7 +1,7 @@
 import { notFound } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
-import { allNatalCharts } from 'content-collections'
 import { z } from 'zod'
+import { allNatalCharts, loadContent } from '../../../server/content-store.ts'
 import { publicRead } from '../../../server/public-read.ts'
 import { templateConfig } from '../../../server/template-config.ts'
 import { pageHead } from '../../seo/metadata.ts'
@@ -38,12 +38,13 @@ const RELATED: Record<NatalPageId, readonly string[]> = {
 export const getNatalPage = createServerFn({ method: 'GET' })
   .middleware([publicRead])
   .inputValidator(z.object({ id: z.enum(NATAL_PAGE_IDS as [NatalPageId, ...NatalPageId[]]) }))
-  .handler(({ data }) => {
+  .handler(async ({ data }) => {
     if (!templateConfig.marketing.enabled) throw notFound()
-    const entry = allNatalCharts.find(
+    const found = allNatalCharts.find(
       (item) => item.locale === NATAL_LOCALE && item.key === data.id,
     )
-    if (!entry) throw notFound()
+    if (!found) throw notFound()
+    const entry = await loadContent('allNatalCharts', found)
     const path = NATAL_PATHS[data.id]
     const { breadcrumb } = getPageLinks(path, NATAL_LOCALE)
     const titleOf = (target: string) => {

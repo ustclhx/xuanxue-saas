@@ -49,20 +49,8 @@ vi.mock('@tanstack/react-start', async (original) => {
     },
   }
 })
-vi.mock('content-collections', async () => {
-  const { readFileSync } = await import('node:fs')
-  const read = (name: string) =>
-    JSON.parse(
-      readFileSync(
-        new URL(`../../../../.content-collections/generated/${name}.js`, import.meta.url),
-        'utf8',
-      )
-        .replace(/^\s*export default\s*/, '')
-        .trim()
-        .replace(/;$/, ''),
-    )
-  return { allAlmanacs: read('allAlmanacs'), allTaiSuiYears: read('allTaiSuiYears') }
-})
+// 服务端只经 server/content-store.ts 读取内容集合，它导入全部集合：用生成目录的完整模块
+vi.mock('content-collections', () => import('../../../../.content-collections/generated/index.js'))
 vi.mock('../../tools/numerology/content.functions.ts', () => ({ getNumerologyPage: vi.fn() }))
 vi.mock('../../tools/bazi/bazi-home.tsx', () => ({ BaziHome: () => null }))
 vi.mock('../../east-en/feelings.functions.ts', () => ({ getTarotFeelings: vi.fn() }))

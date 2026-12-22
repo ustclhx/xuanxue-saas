@@ -1,7 +1,7 @@
 import { notFound } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
-import { allPersonalYears } from 'content-collections'
 import { z } from 'zod'
+import { allPersonalYears, loadContent } from '../../../server/content-store.ts'
 import { publicRead } from '../../../server/public-read.ts'
 import { templateConfig } from '../../../server/template-config.ts'
 import { pageHead, type SeoPage } from '../../seo/metadata.ts'
@@ -33,6 +33,9 @@ export interface PersonalYearEntry {
   readonly faq: readonly Faq[]
   readonly sections: readonly Section[]
 }
+
+/** 计算 hreflang 只需每条内容的语言与页面 id（内容索引即可） */
+export type PersonalYearKey = Pick<PersonalYearEntry, 'locale' | 'key'>
 
 export interface PersonalYearPayload {
   readonly kind: 'calculator' | 'number'
@@ -78,20 +81,20 @@ export function relatedPaths(locale: PersonalYearLocale, number: PersonalYearNum
 }
 
 /**
- * 纯计算部分（单测直接调用，不经 server function）：按语言与页面 id 取内容条目，生成 SEO 与页面数据。
- * hreflang 只列两种语言里都有内容条目的对应页。
+ * 纯计算部分（单测直接调用，不经 server function）：本页完整内容条目（`entry`，不存在时为 undefined）
+ * 与全部条目的语言和页面 id（`entries`），生成 SEO 与页面数据。hreflang 只列两种语言里都有内容条目的对应页。
  */
 export function personalYearPage(
   locale: PersonalYearLocale,
   id: string,
-  entries: readonly PersonalYearEntry[],
+  entry: PersonalYearEntry | undefined,
+  entries: readonly PersonalYearKey[],
   links: (path: string) => { breadcrumb: readonly PageLink[]; titleOf: (path: string) => string },
   /** 构建日期：标题、描述与导语里的 `{year}` 按它换成目标年份（计算器页，不写死年份） */
   today: string = BUILD_DATE,
 ): { seo: SeoPage; payload: PersonalYearPayload } | null {
   const year = (text: string) => withContentYear(text, today)
-  const entry = entries.find((item) => item.locale === locale && item.key === id)
-  if (!entry) return null
+  if (!entry || entry.locale !== locale || entry.key !== id) return null
   const number = id === 'index' ? null : (Number(id) as PersonalYearNumber)
   const pathOf = (target: PersonalYearLocale) =>
     number === null ? PERSONAL_YEAR_PATHS[target] : personalYearNumberPath(target, number)
@@ -136,9 +139,14 @@ export const getPersonalYearPage = createServerFn({ method: 'GET' })
   .inputValidator(
     z.object({ locale: z.enum(PERSONAL_YEAR_LOCALES), id: z.string().regex(/^(index|[1-9])$/) }),
   )
-  .handler(({ data }) => {
+  .handler(async ({ data }) => {
     if (!templateConfig.marketing.enabled) throw notFound()
-    const page = personalYearPage(data.locale, data.id, allPersonalYears, (path) => ({
+    const found = allPersonalYears.find(
+      (item) => item.locale === data.locale && item.key === data.id,
+    )
+    if (!found) throw notFound()
+    const entry = await loadContent('allPersonalYears', found)
+    const page = personalYearPage(data.locale, data.id, entry, allPersonalYears, (path) => ({
       breadcrumb: getPageLinks(path, data.locale).breadcrumb,
       titleOf: (target) => {
         const found = getPublicPage(target, data.locale)

@@ -13,30 +13,17 @@ vi.mock('@tanstack/react-start', async (original) => ({
     return builder
   },
 }))
-vi.mock('content-collections', async () => {
-  const { readFileSync } = await import('node:fs')
-  const source = readFileSync(
-    new URL('../../../../.content-collections/generated/allConcepts.js', import.meta.url),
-    'utf8',
-  )
-  return {
-    allConcepts: JSON.parse(
-      source
-        .replace(/^\s*export default\s*/, '')
-        .trim()
-        .replace(/;$/, ''),
-    ),
-  }
-})
+// 服务端只经 server/content-store.ts 读取内容集合，它导入全部集合：用生成目录的完整模块
+vi.mock('content-collections', () => import('../../../../.content-collections/generated/index.js'))
 
 describe('简体概念页别名', () => {
   it.each([
     ['大運', '大运'],
     ['身強身弱', '身强身弱'],
-  ])('%s 永久跳转到规范简体 slug %s', (alias, slug) => {
+  ])('%s 永久跳转到规范简体 slug %s', async (alias, slug) => {
     let caught: unknown
     try {
-      getConceptPage({ data: { locale: 'zh-Hans', slug: alias } })
+      await getConceptPage({ data: { locale: 'zh-Hans', slug: alias } })
     } catch (error) {
       caught = error
     }
@@ -47,8 +34,8 @@ describe('简体概念页别名', () => {
     })
   })
 
-  it('规范 slug 直接返回内容；未知 slug 和其他语言不使用简体别名', () => {
-    expect(getConceptPage({ data: { locale: 'zh-Hans', slug: '大运' } })).toMatchObject({
+  it('规范 slug 直接返回内容；未知 slug 和其他语言不使用简体别名', async () => {
+    expect(await getConceptPage({ data: { locale: 'zh-Hans', slug: '大运' } })).toMatchObject({
       locale: 'zh-Hans',
       slug: '大运',
     })
@@ -59,7 +46,7 @@ describe('简体概念页别名', () => {
     ]) {
       let caught: unknown
       try {
-        getConceptPage({ data })
+        await getConceptPage({ data })
       } catch (error) {
         caught = error
       }

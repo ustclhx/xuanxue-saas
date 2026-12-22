@@ -1,7 +1,7 @@
 import { notFound } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
-import { allCompats } from 'content-collections'
 import { z } from 'zod'
+import { allCompats, loadContent } from '../../../server/content-store.ts'
 import { publicRead } from '../../../server/public-read.ts'
 import { templateConfig } from '../../../server/template-config.ts'
 import { pageHead } from '../../seo/metadata.ts'
@@ -56,14 +56,15 @@ function scenarioCards(locale: CompatPageLocale, except?: CompatScenarioKey) {
 export const getCompatPage = createServerFn({ method: 'GET' })
   .middleware([publicRead])
   .inputValidator(z.object({ locale: z.string(), page: z.string() }))
-  .handler(({ data }) => {
+  .handler(async ({ data }) => {
     if (!templateConfig.marketing.enabled) throw notFound()
     const { locale, page } = data
     if (!isCompatLocale(locale)) throw notFound()
-    const entry = entryOf(locale, page)
+    const found = entryOf(locale, page)
     const toolPath = COMPAT_TOOL_PATHS[locale]
     const tool = entryOf(locale, 'index')
-    if (!entry || !published(locale, toolPath)) throw notFound()
+    if (!found || !published(locale, toolPath)) throw notFound()
+    const entry = await loadContent('allCompats', found)
     const site = 'east' as const
     const faq = faqPageData(entry.faq.map(({ q, a }) => ({ question: q, answer: a })))
     const toolTitle =

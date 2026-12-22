@@ -40,7 +40,7 @@
 ### 结构事实
 
 - 预渲染页面作为静态资源发布，由项目闸门按 Host 读出返回，不运行 SSR；Worker 包里的内容数据只在客户端导航调用的 server function、未预渲染的 SSR 页面、站点地图与内链计算中用到。
-- `run_worker_first` 覆盖 `/*`（排除 `/assets/*`、字体、图片等），所以新增的内部数据路径默认先进 Worker，可以在 Worker 里一律 404；Worker 自己经 `env.ASSETS.fetch` 读取不受影响。`/_site` 已是同类内部前缀（`features/site/static-pages.ts` 的 `isInternalSitePath`）。
+- `run_worker_first` 覆盖 `/*`（排除 `/assets/*`、字体、图片等），所以新增的内部数据路径默认先进 Worker，可以在 Worker 里一律 404；Worker 自己经 `env.ASSETS.fetch` 读取不受影响。`/_site` 已是同类内部前缀（`features/site/internal-path.ts` 的 `isInternalSitePath`）。判断前先规范化（逐层解码、转小写、合并斜杠、去一段语言前缀），站点闸门在任何跳转之前改写到本站 404，环境校验失败时也返回 404（审查 #460 P2）。
 - Workers 静态资源随 Worker 版本一起上传、一起生效，回滚到旧版本时读到的也是旧版本的资源（[Static Assets](https://developers.cloudflare.com/workers/static-assets/)，实施时核对并在文档旁注明核对日期）。当前 `dist/client` 4635 个文件，新增约 1400 个，低于平台单版本文件数上限（[Limits](https://developers.cloudflare.com/workers/platform/limits/#static-assets)，实施时核对）。
 - Worker 体积预算按「整个上传包」计算，动态 `import()` 拆出的块仍在包里，只改启动耗时不改体积。所以只有把数据移出包（静态资源或另一个 Worker）才会降预算数字。
 - 分享卡渲染已经是 WebRuntime 注入的能力（`runtime.shareCardRenderer`，`server.ts` 里动态 import `server/cloudflare/share-card-renderer.ts`），换实现只动注入点与渲染器模块，路由、缓存、限流代码不变。
@@ -66,7 +66,7 @@
 
 ### 1. 内容正文放 Workers 静态资源，按条读取
 
-服务端构建（只 ssr 环境）加项目插件 `content-split`：对 `content-collections` 的每个集合，按集合登记的索引字段白名单生成「索引模块」留在包里，其余字段按条写成 `dist/client/_data/content/<集合>/<locale>/<key>.json`。服务端用 `loadContent(collection, entry)` 读取正文：经 `env.ASSETS.fetch` 取同版本文件，隔离区内按条缓存（上限按条数与字节数双重限制，先进先出），并发同一条只发一次读取。
+服务端构建（只 ssr 环境）加项目插件 `content-split`：对 `content-collections` 的每个集合，按集合登记的索引字段白名单生成「索引模块」留在包里，其余字段按条写成 `dist/client/_data/content/<集合>/<locale>/<key>.json`。服务端用 `loadContent(collection, entry)` 读取正文：经 `env.ASSETS.fetch` 取同版本文件，隔离区内按条缓存（上限按条数与 UTF-8 字节数双重限制，先进先出），只缓存已读完的结果：未完成的读取不跨请求共用——Workers 的 I/O 属于发起它的请求，另一请求等待它可能永远挂起或随原请求取消而失败（审查 #460 P1）；同一条在冷启动时并发多读一次可以接受。第 4 组词典缓存同样遵守这一条。
 
 - 索引类型去掉正文字段，凡是同步读取正文的地方类型检查直接报错，逐个改成在 server function / loader 里 `await` 读取——改动点由类型检查列全，不靠人工搜。
 - 预渲染时 preview 服务同样有 `ASSETS`（dist/client），插件在 ssr 构建 `writeBundle` 时写出正文文件，早于预渲染。
