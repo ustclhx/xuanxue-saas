@@ -58,7 +58,7 @@
   目标版本须与线上渲染 Worker 说同一版请求协议（`apps/share-renderer/src/protocol.ts` 的 `SHARE_RENDER_VERSION`，拆分前的 web 自带渲染器不受限制），
   否则回滚后分享卡会 503；跨协议只能先发布同时接受两版的渲染 Worker。数据库不回退，跨迁移的回滚按 [生产发布 runbook §7](production-neon.md#7-发布与回滚) 的 rollback-safe 规则判断。
   渲染 Worker 只在确认与当前 web 协议兼容且问题确实出在它身上时才单独回滚（`wrangler rollback <版本 ID> --name xuanxue-share-renderer-production`），之后同样核对两站分享卡。
-- **重跑整条旧 tag 发布**（`gh workflow run deploy-production.yml --ref <tag>`）：会依次重新部署 jobs、渲染 Worker 与 web，
+- **重跑整条旧 tag 发布**（`gh workflow run deploy-production.yml --ref main -f tag=<tag>`）：会依次重新部署 jobs、渲染 Worker 与 web，
   只适用于请求协议版本与线上渲染 Worker 相同的 tag。流水线的「Check share renderer protocol」在构建、数据库迁移和任何部署之前核对，
   协议不同、线上版本来历不明（分流、手工部署没有提交 SHA）都会停在这一步，生产什么都还没变；这时不要绕过，改用上面的常规回滚。
   目标 tag 还没有渲染 Worker（拆分前）时流水线跳过核对与它的部署，它保留不删。
@@ -145,7 +145,7 @@ GitHub 不可读回 staging token；若用户也没有原值，需用户选择�
 本轮工作流修正必须由协调者合入 main，且**同一个完整 SHA** 通过 CI 与 staging，再打未使用的版本 tag。本轮不合并 PR、不绕过 check-release、不推送发布 tag，也不以旧工作流部署模板域名。预检时 main `b6ae303bdbf3f6c099f776d90efae30cedb99be6` 的 [staging run 39420919304](https://github.com/ustclhx/xuanxue-saas/actions/runs/39420919304) 为 failure；协调者正在修复，续跑以最新结果为准。
 
 1. 核对三项 production CI secrets、待发布 SHA 与该 SHA 的成功 CI / staging。确认现存生产迁移与 seed 状态仍满足上节记录（若有新增迁移，须应用后重新确认 seed）。
-2. 由协调者合并本 PR，等待同 SHA staging 成功后，对 main 上该 SHA 推送未使用的 `v*` tag（例如 `v0.1.0`，须先确认不存在）；回滚/重发才使用 `gh workflow run deploy-production.yml --ref <版本tag>`。
+2. 由协调者合并本 PR，等待同 SHA staging 成功后，对 main 上该 SHA 推送未使用的 `v*` tag（例如 `v0.1.0`，须先确认不存在）；回滚/重发才使用 `gh workflow run deploy-production.yml --ref main -f tag=<tag>`。
 3. 用户在 GitHub 对 production environment 点批准；workflow 执行迁移 → 构建 → jobs → web → 双站完整 SHA/db 健康检查 → 双站只读冒烟。seed 已执行且本轮只读确认，不自动运行 sync。
 4. custom domains 生效后完成 [上线清单](launch-v1.md#发布后的验收)、真实普通账号注册/删号、移动端 Lighthouse，再做 GSC / Bing / Web Analytics。
 5. 首次上线没有可用旧生产版本可回滚；失败时停止后续步骤并诊断，保留数据库与资源。后续版本可对先前成功 tag 重跑 workflow，按向后兼容前提回滚 jobs/web；不执行 down migration，不删除资源。

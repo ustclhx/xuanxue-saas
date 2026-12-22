@@ -371,6 +371,32 @@ test('生产在迁移数据库、部署任何 Worker 之前核对渲染请求协
   assert.equal(steps[check]['continue-on-error'], undefined)
 })
 
+test('预发在资源解析之后、迁移数据库和部署任何 Worker 之前，用与生产同一个门禁核对渲染请求协议', () => {
+  if (!existsSync(join(WORKFLOWS, 'deploy-staging.yml'))) return
+  const steps = parse(workflow('deploy-staging.yml')).jobs.deploy.steps
+  const at = (title) => steps.findIndex((step) => step.name === title)
+  const check = at('Check share renderer protocol')
+  assert.ok(check >= 0, '预发工作流要有 Check share renderer protocol 步骤')
+  assert.ok(
+    at('Resolve deployment resources') < check,
+    '协议核对要在 Resolve deployment resources 之后',
+  )
+  for (const title of [
+    'Migrate staging database',
+    'Deploy built jobs',
+    'Deploy built share renderer',
+    'Deploy built web',
+  ])
+    assert.ok(at(title) > check, `Check share renderer protocol 要排在「${title}」之前`)
+  const step = steps[check]
+  assert.equal(
+    step.run,
+    'node "$RELEASE_TOOLS/../deploy/check-share-render-protocol.mjs" --root "$GITHUB_WORKSPACE" --env staging',
+  )
+  assert.equal(step.if, "hashFiles('apps/share-renderer/wrangler.jsonc') != ''")
+  assert.equal(step['continue-on-error'], undefined)
+})
+
 test('生产版本核对守卫：删健康步骤、禁用或吞掉核对、两个 Worker 读同一份输出都会报出', () => {
   if (!existsSync(join(WORKFLOWS, 'deploy-production.yml'))) return
   const mutate = (change) => {

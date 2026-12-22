@@ -409,7 +409,7 @@ export const projectShareCardFonts: readonly ProjectShareCardFont[] = [
 - **成本**：经服务绑定的调用不另计请求次数，CPU 时间按两个 Worker 合计（Standard 计费，
   [Workers 计费：Service bindings](https://developers.cloudflare.com/workers/platform/pricing/#service-bindings)，2026-12-22 核对）；渲染耗时从 web 转到渲染 Worker，总量不变。
 - **发布顺序**：发布流水线在 jobs 之后、web 之前构建并部署渲染 Worker（首次部署即创建它），预发与生产发布后都核对它的当前部署只有本次版本且占 100%。
-  生产发布在构建、数据库迁移和任何部署之前核对目标提交的请求协议版本与线上渲染 Worker 相同，不同即停（渲染 Worker 尚不存在时按首发放行）；常规回滚只回滚 web，重跑整条旧 tag 只适用于协议版本相同的 tag。
+  预发与生产发布都在数据库迁移和任何部署之前核对目标提交的请求协议版本与线上渲染 Worker 相同，不同即停（渲染 Worker 尚不存在时按首发放行）；常规回滚只回滚 web，重跑整条旧 tag 只适用于协议版本相同的 tag。
   回滚到拆分前的旧 tag 时跳过渲染 Worker，它保留不删。生产首次上线、回滚与协议升级顺序见 [生产运行手册](runbooks/production-xuanxue.md)。
 - **本地开发**：web 的 Vite 配置用 Cloudflare 插件的 `auxiliaryWorkers` 在同一进程里运行渲染 Worker（`devOnly`，不进生产构建；
   [Vite 插件 API](https://developers.cloudflare.com/workers/vite-plugin/reference/api/#interface-pluginconfig)，2026-12-22 核对），
