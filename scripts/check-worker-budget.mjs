@@ -173,22 +173,33 @@ const MODULE_TYPES = {
   'application/octet-stream': 'data',
 }
 
-// 在本机 workerd 里加载上传包，读默认导出的方法名：类读原型链（到 WorkerEntrypoint 等平台基类为止），对象读自身键
+// 在本机 workerd 里加载上传包，读默认导出上可调用的方法名：类读原型链（到 WorkerEntrypoint 等平台基类为止），对象读自身与原型。
+// 每个名字只看离对象最近的那一层定义（子类覆盖父类，同名的非函数会遮住继承来的方法）；只计值为函数的数据属性，
+// getter 不调用、不计入（平台按值取处理函数，getter 返回什么在探针里无从确认，宁可报出来让人改成普通方法）。
 const HANDLER_PROBE = (main) => `import worker from './${main}'
 import { DurableObject, WorkerEntrypoint, WorkflowEntrypoint } from 'cloudflare:workers'
 export default {
   fetch() {
     const stop = new Set([Object.prototype, Function.prototype, WorkerEntrypoint.prototype, DurableObject.prototype, WorkflowEntrypoint.prototype])
-    const names = new Set()
+    const seen = new Set()
+    const methods = []
     for (let p = typeof worker === 'function' ? worker.prototype : worker; p && !stop.has(p); p = Object.getPrototypeOf(p))
-      for (const key of Object.getOwnPropertyNames(p)) if (key !== 'constructor') names.add(key)
-    return Response.json([...names])
+      for (const key of Object.getOwnPropertyNames(p)) {
+        if (key === 'constructor' || seen.has(key)) continue
+        seen.add(key)
+        const descriptor = Object.getOwnPropertyDescriptor(p, key)
+        if ('value' in descriptor && typeof descriptor.value === 'function') methods.push(key)
+      }
+    return Response.json(methods)
   },
 }
 `
 
+/** 探针单次上限：本机 workerd 启动并加载上传包通常不到 1 秒，卡住时给出明确错误而不是等 CI 作业超时 */
+export const HANDLER_PROBE_TIMEOUT_MS = 60_000
+
 /**
- * 上传包（`wrangler deploy --outfile` 的 multipart）默认导出上的方法名。用该 Worker 自己的 wrangler 带的 Miniflare 在本机
+ * 上传包（`wrangler deploy --outfile` 的 multipart）默认导出上可调用的方法名。用该 Worker 自己的 wrangler 带的 Miniflare 在本机
  * workerd 里加载全部模块（与上传同一份），另加一个探针模块作入口，不绑定任何资源、不发外部请求。
  */
 export async function defaultExportMethods(form, workerDir, bin = wranglerBin(workerDir)) {
@@ -218,7 +229,17 @@ export async function defaultExportMethods(form, workerDir, bin = wranglerBin(wo
     ],
   })
   try {
-    const response = await miniflare.dispatchFetch('http://handler-probe/')
+    let timer
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(
+        () => reject(new Error(`默认导出探针 ${HANDLER_PROBE_TIMEOUT_MS} ms 内没有返回`)),
+        HANDLER_PROBE_TIMEOUT_MS,
+      )
+    })
+    const response = await Promise.race([
+      miniflare.dispatchFetch('http://handler-probe/'),
+      timeout,
+    ]).finally(() => clearTimeout(timer))
     if (!response.ok) throw new Error(`探针返回 ${response.status}：${await response.text()}`)
     return await response.json()
   } finally {

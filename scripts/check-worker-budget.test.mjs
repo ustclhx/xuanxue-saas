@@ -374,4 +374,31 @@ test('默认导出要有平台认的处理函数：只有 RPC 方法的 WorkerEn
     'fetch',
     'scheduled',
   ])
+  // 同名但不是函数的成员不算处理函数：workerd 实际处理请求会因为没有 fetch 处理函数返回 500
+  for (const value of ['true', 'null', '"fetch"', '{}']) {
+    const methods = await methodsOf(`export default { fetch: ${value}, render() {} }\n`)
+    assert.deepEqual(methods, ['render'], `fetch: ${value}`)
+    assert.ok(handlerProblem('share-renderer', methods), `fetch: ${value} 应当报出`)
+  }
+  // getter 不计入；子类里同名的非函数遮住父类继承来的 fetch
+  assert.deepEqual(await methodsOf('export default { get fetch() { return () => {} } }\n'), [])
+  const shadowed = await methodsOf(
+    `import { WorkerEntrypoint } from 'cloudflare:workers'
+class Base extends WorkerEntrypoint { fetch() { return new Response(null) } }
+class Child extends Base { render() { return 1 } }
+Object.defineProperty(Child.prototype, 'fetch', { value: 1 })
+export default Child
+`,
+  )
+  assert.deepEqual(shadowed, ['render'])
+  // 子类继承父类的 fetch 照常计入
+  assert.deepEqual(
+    await methodsOf(
+      `import { WorkerEntrypoint } from 'cloudflare:workers'
+class Base extends WorkerEntrypoint { fetch() { return new Response(null) } }
+export default class extends Base { render() { return 1 } }
+`,
+    ),
+    ['render', 'fetch'],
+  )
 })
