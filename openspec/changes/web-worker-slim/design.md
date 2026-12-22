@@ -59,7 +59,7 @@
 
 - 不拆成东西两站各一个 web Worker（见决策 4）。
 - 不做紫微与农历库瘦身（见决策 5），除非前三步实测后仍高于 5400。
-- 不改客户端包与首页脚本预算；不改 jobs。
+- 不改 jobs。客户端首页包不是本次目标；第三阶段可选任务里顺带把客户端按语言拆分扩到全部非默认语言（见决策 3），能降就收紧首页脚本预算。
 - 不改构建期静态分享图（`dist/client/og/`，Node 渲染）。
 
 ## Decisions
@@ -75,7 +75,9 @@
 - 首屏与 SEO：直接打开的公开页是预渲染 HTML，不变；客户端导航多一次同机房静态资源读取（隔离区缓存命中后为零），预计增加几毫秒。站点地图与内链只用索引字段，仍同步计算。
 - 成本：经绑定读取静态资源不计费（[Pricing](https://developers.cloudflare.com/workers/platform/pricing/#static-assets)，实施时核对）；不新增数据库查询。
 - 备选：R2——不随 Worker 版本原子生效，回滚会读到新数据，还要额外的上传与清理步骤和读请求费用；KV——同样不随版本、最终一致、写入要另起流程。都不选。
-- 预计节省：内容集合 2393 KiB 中留下 5–8% 的索引，约省 **1.9–2.2 MiB**。
+- 本地开发、构建期与单元测试：`vite dev` 下 `ASSETS` 转发给 Vite，没有 `dist/client/_data`；读取层在开发与 Node 测试环境直接读 `.content-collections/generated` 的同一份数据（只换数据来源，读取接口与缓存逻辑相同，不是另一条业务路径），线上与 `vite preview`（含预渲染）走 `ASSETS`。
+- 顺带外置解锁邮件文案：`features/readings/optin-email.ts` 静态导入六语 `readings-email.json`（约 48 KiB gzip），它只在服务端异步发信时用到，改为同样从 `_data/readings-email/<locale>.json` 读取（采纳 Gemini）。
+- 预计节省：内容集合 2393 KiB 中留下 5–8% 的索引，约省 **1.9–2.2 MiB**；加邮件文案约 45 KiB。
 
 ### 2. 分享卡渲染移到新的 `xuanxue-share-renderer` Worker
 
@@ -87,7 +89,9 @@ web 侧只换 `runtime.shareCardRenderer` 的实现：版式仍在 web 里用注
 - 绑定缺失（例如新环境还没部署渲染 Worker）：分享卡能力判为不可用，只有卡片地址返回 503，分享页与其他页面不受影响（与插件绑定缺失的规则一致）。
 - 版本契约：请求带 `version: 1`，渲染 Worker 只接受已知版本、否则报明确错误。发布顺序是渲染 Worker 先于 web；回滚 web 到旧 tag 时旧 web 自带渲染器，不依赖新 Worker。
 - 不放 jobs：jobs 预算 950 只剩约 128 KiB，渲染引擎约 1.25 MiB，放不下，也会让队列消费和定时任务的冷启动变慢。
-- 本地开发与 e2e：web 的 Vite Cloudflare 插件以 `auxiliaryWorkers` 同时运行渲染 Worker（[Vite plugin](https://developers.cloudflare.com/workers/vite-plugin/reference/api/#interface-pluginconfig)，实施时核对）；现有 `share-card.spec.ts`、`share-cards.spec.ts` 不改用例即应通过。
+- 本地开发与 e2e 的多 Worker 联调：首选 web 的 Vite Cloudflare 插件 `auxiliaryWorkers` 在同一进程里同时运行渲染 Worker（已装的 @cloudflare/vite-plugin 1.62.4 类型里有该配置；[Vite plugin](https://developers.cloudflare.com/workers/vite-plugin/reference/api/#interface-pluginconfig)，实施时核对），`pnpm dev` 与 Playwright 的 webServer 命令都不用改。若它与现有 worktree 端口、`addDevModuleRouting` 或 e2e 配置冲突，退到「本地直连」：另起 `wrangler dev` 运行渲染 Worker，web 经本地开发注册表（dev registry）按同名服务绑定连过去，由根 dev 脚本一起启动和结束。两种方式 web 代码都只认 `SHARE_RENDERER` 绑定，不为开发另写渲染路径。现有 `share-card.spec.ts`、`share-cards.spec.ts`、`ui-preview.spec.ts` 不改用例即应通过。
+- 统一部署（定案）：渲染 Worker 纳入 `deploy-staging.yml` 与 `deploy-production.yml`，与 web、jobs 同一条流水线：资源解析（`scripts/deploy/resources.mjs`，生产只查找、staging 可创建）生成它的部署配置；在 jobs 之后、web 之前构建与部署并写 `WRANGLER_OUTPUT_FILE_PATH`；`verify-activation.mjs` 核对它的当前部署只有本次版本且占 100%；`check-worker-budget` 给它单独预算行；`scripts/ci/workflows.test.mjs` 与 `scripts/production/*.test.mjs` 按新顺序断言；`check-wrangler-envs.mjs` 校验 web 三段都声明了绑定、且指向对应环境的渲染 Worker 名。不单独手工维护。
+- 发布令牌：服务绑定要求被绑定的 Worker 先存在，首次发布会由流水线创建新 Worker。现有 `CLOUDFLARE_API_TOKEN`（Workers Scripts Edit）按官方说明可以创建新脚本，但未实测——列为第二阶段 staging 发布前的核对项（只读查询令牌权限；不够时停下找使用者，属「修改权限」）。
 - 成本：经 service binding 的调用不另计请求次数（[Service bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/)，实施时核对），渲染耗时从 web 转到新 Worker，总量不变。
 - 预计节省：resvg 927.7 + 渲染块 263.5 + Inter 字体约 70，约省 **1.2–1.26 MiB**；web 只多一个几 KiB 的调用端。
 
@@ -99,7 +103,10 @@ web 侧只换 `runtime.shareCardRenderer` 的实现：版式仍在 web 里用注
 - 两站：东方站请求只会加载 zh-Hant / zh-Hans / ko / ja（en 不需加载），西方站只会加载 es。这就是「每个站只带自己用到的语言」在单个 Worker 里的做法：包里只有 en，其余按站按语言读取。
 - 一致性：字典与客户端字典取自同一份编译输入；水合检查（`e2e/hydration.spec.ts`）与逐语言快照比对证明输出不变。缺键回退仍由现有 strict / message-scope 规则在构建期决定。
 - 读取失败：动态页面返回 5xx + `no-store`，预渲染页不受影响。
+- 字典按语言而不按「站点 × 语言」切：es 只有西方站用，zh-Hant / zh-Hans / ko / ja 只有东方站用，两站共用的只有 en，而 en 内置在包里；再按站切只能去掉少量跨站键，换来的是维护站点归属表与清理共用键（如 `numerology_*`）的风险，不采纳 Gemini 的这一点。
+- 并发：字典缓存按语言为键存在隔离区的 `Map` 里，每次调用按当前请求的语言（Paraglide 的请求上下文）查表，不复用客户端「单槽已加载语言」的写法，东西两站并发请求不会串语言（采纳 Gemini 的提醒，写成测试）。
 - 预计节省：`paraglide/messages` 422 KiB 中 en 约占六分之一，留 70–90 KiB；后台文案 50 KiB 留 en 约一半。合计约省 **300–360 KiB**。
+- 可选（客户端，第三阶段顺带）：客户端 `locale-split.ts` 目前只拆 es、ja；扩到全部非 en 语言后，西方站访客不再下载东方语言、东方站访客只下载当前语言，Gemini 估首页包可降约 30–35 KiB（推测，待实测）。与服务端拆分同一套插件，做完由 `check-home-bundle.mjs` 实测，降了就收紧首页脚本预算；不影响 Worker 预算，单独提交、可单独回滚。
 
 ### 4. 不拆成东西两站各一个 web Worker
 
@@ -112,6 +119,12 @@ web 侧只换 `runtime.shareCardRenderer` 的实现：版式仍在 web 里用注
 ### 6. 预算随步下调
 
 每一步的合并请求里，按 CI 上的实测值把 `scripts/worker-budget.json` 的 web 预算改成「实测向上取整到 50 再加 100」（不超过实测 + 150），并更新 `_说明`；`check-worker-budget-debt.mjs` 已保证只能往下调。第 2 步给 `share-renderer` 加预算行（实测 + 100）并把它加入 `INTRO_CAPS_KIB`。全部完成后 web 预算写 5400（若实测加余量更低就用更低值），删掉欠账说明和 docs/ci.md §3、docs/upgrades/0.25.0.md 中「本项目 8500」的例外说明。
+
+### 7. 验收补充：静态资源读取延迟与失败降级
+
+- 延迟测法：读取层每次记一条结构化日志 `content.read` / `messages.read`（字段：集合或语言、`ms`、`source: memory|assets`、`ok`）。每阶段上线 staging 后，用脚本对两站各发 200 次客户端导航用的 server function 请求（随机条目、各语言），其中先在新版本刚生效时取首轮请求作冷读样本，再重复同一批条目取热读样本；用 `wrangler tail --format json` 收集日志算分位数。staging 证据写入 `EVIDENCE_DIR`。
+- 阈值：冷读（隔离区首次、走 `ASSETS`）p95 ≤ 50 ms；热读（内存命中）p95 ≤ 1 ms；同一批 server function 的总耗时 p95 比上一版本增加不超过 30 ms。文案字典冷读 p95 ≤ 50 ms。分享渲染（第二阶段）首次渲染 p95 比迁移前增加不超过 300 ms。不达标不发生产，先查原因。
+- 失败降级与 public-site-availability 一致：预渲染页由项目闸门在环境校验与运行时之前从 `ASSETS` 直接返回，不经过读取层；数据库不可达时读取层不受影响（不查库）；读取失败只让需要该数据的动态请求返回带导航的兜底错误界面（5xx + `no-store`），不出现部分内容、英文替代或键名。验收用例：本地以不可达的数据库连接串、并让测试夹具使 `ASSETS` 读取失败，分别打开两站首页、塔罗牌义页、生肖配对页、月相 `?year=` 页并做客户端导航，核对上述表现。
 
 ### 预计结果
 
@@ -137,9 +150,30 @@ web 侧只换 `runtime.shareCardRenderer` 的实现：版式仍在 web 里用注
 
 第 1、2 步改动的文件不重叠，可以在两个工作树里并行开发，按 1→2 顺序合并（两者都改 `worker-budget.json`，后合并的按实测重设）。
 
+第二阶段首次上线顺序：
+1. 核对发布令牌能创建新 Worker（只读）。
+2. 合并到 main → staging 流水线依次部署 jobs、`xuanxue-share-renderer-staging`（首次创建）、web-staging（此时才带 `SHARE_RENDERER` 绑定）；staging 冒烟与延迟测量通过。
+3. 打 tag → 生产流水线同样先部署 `xuanxue-share-renderer-production`，再部署绑定它的 web；任何一步失败，后面的不部署，线上 web 仍是自带渲染器的旧版。
+
+第二阶段回滚顺序：先回滚 web（重新发布上一个 tag，旧 web 自带渲染器、不再调用渲染 Worker），渲染 Worker 保留不动、不删除；只有渲染 Worker 自身的新版本出问题而 web 正常时，才单独把渲染 Worker 回滚到上一版本（版本契约不变的前提下）。不能先删或先回滚渲染 Worker 再处理 web，否则仍在线的新 web 会失去绑定目标。
+
 回滚：每步回滚都是重新发布上一个 tag。内容与文案的数据文件随 Worker 版本一起回滚；分享渲染回滚 web 后旧版自带渲染器，新 Worker 闲置即可，不需要删除。
 
 ## Open Questions
 
 - 无需使用者决定的业务取舍。唯一对外的动作是「是否把这套做法作为问题报告回报给模板仓库」，按项目约定先起草报告给使用者看，同意后再提交。
-- 第二份独立方案未取得：本次调用 Gemini（`agy -p`）时账号所在地区不可用，方案只有这一份。
+- 已定：单 web Worker（不拆东西两站）；服务端 en 内置、其余语言按需读取；渲染 Worker 纳入两条发布流水线统一部署。
+
+## 与 Gemini 独立方案的对照
+
+Gemini 独立方案（同一提交实测 8399.70 KiB）与本方案的三块做法一致。逐条对照：
+
+- 一致：内容正文放同版本 Workers 静态资源、包里只留索引、内部路径对外 404、回滚随版本；分享渲染放新 Worker 经服务绑定调用、不放 jobs、地址缓存与旧链接不变；不拆东西两个 web Worker；文案只允许纯字符串加 `{参数}`、构建期校验；服务端 en 内置；三阶段同一顺序。
+- 采纳：解锁邮件六语文案顺带外置（约 45 KiB，决策 1）；本地开发与测试直接读生成目录（决策 1）；多 Worker 本地联调的退路（决策 2）；发布令牌能否创建新 Worker 列为核对项（决策 2）；字典按语言隔离、并发不串语言的测试（决策 3）；客户端拆分扩到全部非默认语言作为第三阶段可选任务（决策 3）；staging 实测冷热读取延迟、数据库不可达且静态资源读取失败时的降级验收（决策 7）；`check-site-isolation`、`audit:seo`、`check:links`、`check:i18n-seo` 加入验收。
+- 不采纳：
+  - 塔罗工具六语词条（`packages/tarot` 约 37 KiB）外置：只省约 25–30 KiB，却要改塔罗页面、抽牌状态等同步渲染的客户端组件，收益太小；本次不做，若最终仍高于目标再说。
+  - 字典按「站点 × 语言」切并清理跨站键：理由见决策 3，按语言切已等价于按站读取。
+  - 生产构建排除 `/dev/ui` 组件预览（约 40–60 KiB）：属于模板功能，与本次目标无关，不顺手做。
+  - 渲染接口用 `POST /render`：选 Worker RPC 方法，类型检查覆盖两端、无需地址约定。
+  - 渲染 Worker 部署放在 jobs 之前：放在 jobs 之后、web 之前效果相同，且保持现有「jobs 先于 web」的流水线结构与测试，改动更少。
+- 数字差异：Gemini 用「从整包剔除模块后整体重算 gzip」得到更精确的边际节省（内容 2412、渲染 1277 KiB），估最终 4350–4440 KiB；本方案按分组单独压缩并留余量估 4600–5000 KiB。两者都低于 5400，以每阶段 CI 实测为准。

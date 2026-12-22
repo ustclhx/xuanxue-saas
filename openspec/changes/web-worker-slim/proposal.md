@@ -10,6 +10,7 @@ web Worker 上传包 gzip 已到 8400 KiB（2026-12-22 本机实测 8399.7，CI 
 - **分享图片渲染移到单独的 Worker**：新增 `xuanxue-share-renderer` Worker，只装 satori / resvg 渲染引擎与分享卡字体；web 仍负责令牌解析、版式、主题、缓存与限流，渲染时把已展开的版式树经 service binding 交给新 Worker，拿回 PNG。分享卡地址、`v=` 版本串、R2 与边缘缓存、旧分享链接全部不变。
 - **服务端文案按请求语言读取**：服务端构建保留基础语言 en 的文案函数，其余五种语言（及后台的 zh）的文案改为按语言的 JSON 字典，随同一版本作为内部静态资源发布；每个请求在渲染前按本次语言读取一次字典（隔离区内缓存）。东方站请求只会读东方站的语言，西方站只读 en / es。语言切换、hreflang、回退规则不变。
 - **预算逐步下调**：每一步上线后把 `scripts/worker-budget.json` 的 web 预算降到实测值加少量余量；全部完成后降到模板默认 5400 并删除欠账说明。新 Worker 进入同一预算检查。
+- 解锁邮件六语文案随第一步一起外置；客户端按语言拆分扩到全部非默认语言作为第三步的可选任务（不影响 Worker 预算）。
 - 紫微（iztro）与农历库（lunar-typescript / tyme4ts）本次不做，原因与估算见 design.md。
 
 ## Capabilities
