@@ -41,13 +41,16 @@ const NONCE_SOURCES = [
 ]
 
 /**
- * 与内容无关、每次渲染都会变的片段：路由脱水状态里每个匹配的渲染时间戳（`u:<毫秒>`），
+ * 与内容无关、每次渲染都会变的片段（只在路由脱水脚本 ROUTER_SCRIPT 内替换）：路由脱水状态里每个匹配的渲染时间戳（`u:<毫秒>`），
  * 月相、逆行页数据里的渲染时刻（`nowMs:<毫秒>`，页面按它高亮「今天」，同一构建日内结果相同）。
  */
 export const VOLATILE_PATTERNS = [
   { pattern: /(\{i:"(?:[^"\\]|\\.)*",u:)\d{10,}(?=,)/g, placeholder: '$1__UPDATED_AT__' },
   { pattern: /(\bnowMs:)\d{10,}/g, placeholder: '$1__NOW_MS__' },
 ]
+
+/** TanStack Router 的脱水脚本（带 data-tsr-stream-part 属性）：渲染时间戳只出现在这里 */
+const ROUTER_SCRIPT = /<script\b[^>]*\bdata-tsr-stream-part\b[^>]*>[\s\S]*?<\/script>/g
 
 /** 递归列出目录中参与比对的文件（相对路径，按字典序） */
 export function listCompared(dir) {
@@ -75,8 +78,13 @@ export function normalize(text) {
     NONCE_SOURCES.flatMap((source) => [...text.matchAll(source)].map((m) => m[1])),
   )
   for (const nonce of nonces) result = result.split(nonce).join('__NONCE__')
-  for (const { pattern, placeholder } of VOLATILE_PATTERNS)
-    result = result.replace(pattern, placeholder)
+  // 时间戳只在路由脱水脚本（`<script data-tsr-stream-part>…</script>`）里替换：正文里同形的文字照常比对
+  result = result.replace(ROUTER_SCRIPT, (script) =>
+    VOLATILE_PATTERNS.reduce(
+      (text, { pattern, placeholder }) => text.replace(pattern, placeholder),
+      script,
+    ),
+  )
   return result
 }
 

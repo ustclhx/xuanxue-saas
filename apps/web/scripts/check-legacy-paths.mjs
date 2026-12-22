@@ -84,8 +84,8 @@ export const LEGACY_EXPECTATIONS = [
 
 /**
  * 内部路径（`/_data` 内容正文、`/_site` 预渲染页面路由，features/site/internal-path.ts）：两站的各种写法
- * （大小写、单双层编码、结尾斜杠、开头与中间的双斜杠、语言前缀）在 GET、HEAD、带 Range 的 GET 下
- * 都直接 404，不跳转；GET 的响应是本站风格的 404 页（`/_site` 为纯文本 404），不含正文 JSON。
+ * （大小写、单双层编码、结尾斜杠、开头与中间的双斜杠、语言前缀）在各种 Accept 与方法下（INTERNAL_REQUESTS）
+ * 都直接 404，不跳转；要 HTML 的 GET 是本站风格的 404 页，其余（`/_site`、不接受 HTML、其他方法）为纯文本 404 + no-store，都不含正文 JSON。
  * 路径原样发送（不再编码）。
  */
 export const INTERNAL_PATHS = [
@@ -105,34 +105,52 @@ export const INTERNAL_PATHS = [
   '/zh-hant/_site/east',
 ]
 
+/** 请求组合：方法、请求头（accept 为 null 表示不带 Accept），以及是否应得到本站风格的 404 页 */
+export const INTERNAL_REQUESTS = [
+  ['GET', { accept: 'text/html' }, true],
+  ['GET', { accept: '*/*' }, true],
+  ['GET', { accept: null }, true],
+  ['GET', { accept: 'application/json' }, false],
+  ['GET', { accept: 'image/avif,image/webp' }, false],
+  ['GET', { accept: 'text/html', range: 'bytes=0-20' }, true],
+  ['HEAD', { accept: 'text/html' }, false],
+  ['HEAD', { accept: 'application/json' }, false],
+  ['POST', { accept: 'text/html', 'content-type': 'application/json' }, false],
+  ['PUT', { accept: '*/*' }, false],
+  ['DELETE', { accept: '*/*' }, false],
+  // OPTIONS 不在这里查：vite preview 的 CORS 中间件在 Worker 之前把所有 OPTIONS 答成 204
+]
+
 export async function internalPathProblems(baseUrl, port) {
   const problems = []
   for (const site of /** @type {const} */ (['east', 'west']))
     for (const path of INTERNAL_PATHS)
-      for (const [method, headers] of [
-        ['GET', {}],
-        ['HEAD', {}],
-        ['GET', { range: 'bytes=0-20' }],
-      ]) {
-        const label = `${site} ${method}${headers.range ? ' Range' : ''} ${path}`
-        const { status, location, body } = await request(baseUrl, `${HOSTS[site]}:${port}`, path, {
-          method,
-          headers,
-        })
+      for (const [method, headers, page] of INTERNAL_REQUESTS) {
+        // 开头双斜杠：vite preview 的 Node 层把 `//_data/…` 当成协议相对地址，Worker 收到的 Host 变成 `_data`、
+        // 路径也不再是内部路径，只有要 HTML 的请求还能核对「直接 404」；线上 Worker 收到的地址保留原 Host
+        // （wrangler tail 核对过），其余组合与站点风格由单元测试（site.test.ts siteGateDecision）覆盖
+        const hostLost = path.startsWith('//')
+        if (hostLost && !page) continue
+        const label = `${site} ${method} ${JSON.stringify(headers)} ${path}`
+        const { status, location, body, cacheControl } = await request(
+          baseUrl,
+          `${HOSTS[site]}:${port}`,
+          path,
+          { method, headers },
+        )
         if (status !== 404 || location) {
           problems.push(`${label}：预期直接 404，实际 ${status}${location ? ` → ${location}` : ''}`)
           continue
         }
-        if (method === 'HEAD') continue
         if (body.includes('"sections"') || body.includes('"html"'))
           problems.push(`${label}：404 响应里有正文 JSON`)
+        if (method === 'HEAD') continue
         const internalPage = /_site/i.test(decodeURIComponent(decodeURIComponent(path)))
-        // 开头双斜杠：vite preview 的 Node 层把 `//_data/…` 当成协议相对地址，Worker 收到的 Host 变成 `_data`，
-        // 只能核对「直接 404」；线上 Worker 收到的地址保留原 Host（wrangler tail 核对过），站点风格由单元测试
-        // （site.test.ts siteGateDecision）覆盖
-        const hostLost = path.startsWith('//')
-        if (!internalPage && !hostLost && !body.includes(`data-site="${site}"`))
-          problems.push(`${label}：不是本站风格的 404 页`)
+        if (page && !internalPage) {
+          if (!hostLost && !body.includes(`data-site="${site}"`))
+            problems.push(`${label}：不是本站风格的 404 页`)
+        } else if (body !== 'Not Found' || cacheControl !== 'no-store')
+          problems.push(`${label}：预期纯文本 404 + no-store，实际 ${cacheControl ?? '无缓存头'}`)
       }
   return problems
 }
@@ -146,7 +164,9 @@ function request(baseUrl, host, path, { method = 'GET', headers = {} } = {}) {
         port: base.port,
         path,
         method,
-        headers: { host, accept: 'text/html', ...headers },
+        headers: Object.fromEntries(
+          Object.entries({ host, accept: 'text/html', ...headers }).filter(([, v]) => v !== null),
+        ),
       },
       (res) => {
         const chunks = []
@@ -155,6 +175,7 @@ function request(baseUrl, host, path, { method = 'GET', headers = {} } = {}) {
           done({
             status: res.statusCode ?? 0,
             location: res.headers.location ?? null,
+            cacheControl: res.headers['cache-control'],
             body: Buffer.concat(chunks).toString('utf8'),
           }),
         )
@@ -232,7 +253,9 @@ async function main() {
       )
       process.exitCode = 1
     } else
-      console.log(`内部路径检查通过：${INTERNAL_PATHS.length} 个写法 × 两站 × 3 种请求直接 404`)
+      console.log(
+        `内部路径检查通过：${INTERNAL_PATHS.length} 个写法 × 两站 × ${INTERNAL_REQUESTS.length} 种请求直接 404`,
+      )
   } finally {
     preview?.stop()
   }

@@ -44,20 +44,7 @@ export async function readAsset(path: string): Promise<Loaded> {
  * （生产经 ASSETS，dev 与单元测试取打包前的同一份数据）。
  */
 export function createDataStore(limits = CONTENT_CACHE_LIMITS) {
-  const cache = new Map<string, Loaded>()
-  let bytes = 0
-
-  function remember(path: string, loaded: Loaded) {
-    if (loaded.bytes > limits.bytes) return
-    cache.set(path, loaded)
-    bytes += loaded.bytes
-    // 先进先出：超出条数或字节上限时淘汰最早写入的条目
-    for (const [oldest, entry] of cache) {
-      if (cache.size <= limits.entries && bytes <= limits.bytes) break
-      cache.delete(oldest)
-      bytes -= entry.bytes
-    }
-  }
+  const cache = createFifoCache(limits)
 
   /** `label` 是日志里的集合或数据名（不含条目内容） */
   async function read(path: string, label: string, source: () => Promise<Loaded>) {
@@ -73,8 +60,8 @@ export function createDataStore(limits = CONTENT_CACHE_LIMITS) {
       return cached.value
     }
     try {
-      const loaded = await source()
-      remember(path, loaded)
+      // 同一路径并发冷读时后完成的那次保留先写入的条目（同一版本内容相同），不重复计字节
+      const loaded = cache.put(path, await source())
       log.info('content.read', {
         collection: label,
         ms: performance.now() - started,
@@ -101,7 +88,39 @@ export function createDataStore(limits = CONTENT_CACHE_LIMITS) {
   return {
     read,
     /** 测试用：当前缓存的条数与字节数 */
-    stats: () => ({ entries: cache.size, bytes }),
+    stats: cache.stats,
+  }
+}
+
+/**
+ * 先进先出缓存：字节计数只由 put（写入与淘汰）维护，恒等于当前各条目字节之和。
+ * 已有同一键时保留现有条目、不再计费；超过字节上限的单条不缓存。
+ */
+export function createFifoCache(limits: { readonly entries: number; readonly bytes: number }) {
+  const entries = new Map<string, Loaded>()
+  let bytes = 0
+  return {
+    get: (key: string) => entries.get(key),
+    put(key: string, loaded: Loaded): Loaded {
+      const existing = entries.get(key)
+      if (existing) return existing
+      if (loaded.bytes > limits.bytes) return loaded
+      entries.set(key, loaded)
+      bytes += loaded.bytes
+      // 超出条数或字节上限时淘汰最早写入的条目
+      for (const [oldest, entry] of entries) {
+        if (entries.size <= limits.entries && bytes <= limits.bytes) break
+        entries.delete(oldest)
+        bytes -= entry.bytes
+      }
+      return loaded
+    },
+    stats: () => ({
+      entries: entries.size,
+      bytes,
+      /** 各条目字节之和（测试核对 bytes 恒等于它） */
+      sum: [...entries.values()].reduce((total, entry) => total + entry.bytes, 0),
+    }),
   }
 }
 

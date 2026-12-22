@@ -95,9 +95,16 @@ const worker = instrumentWeb({
   fetch(incoming, env, ctx) {
     const buildRequest = prerenderRequest(incoming, env.SITE_PRERENDER_TOKEN)
     const { pathname } = new URL(incoming.url)
-    // 内部 `/_site` 页面路由对外 404；内部数据 `/_data` 没有页面路由，由应用渲染本站风格的 404
-    if (!buildRequest && isInternalSitePath(pathname) && !isInternalDataPath(pathname))
-      return Promise.resolve(new Response('Not Found', { status: 404 }))
+    // 内部 `/_site` 页面路由对外 404；内部数据 `/_data` 只对要 HTML 的 GET/HEAD 渲染本站风格的 404，
+    // 其余（不接受 HTML 的 Accept、其他方法）直接纯文本 404，不让框架给 406/405（审查 #460 第 2 轮）
+    if (
+      !buildRequest &&
+      isInternalSitePath(pathname) &&
+      !(isInternalDataPath(pathname) && wantsHtmlPage(incoming))
+    )
+      return Promise.resolve(
+        new Response('Not Found', { status: 404, headers: { 'cache-control': 'no-store' } }),
+      )
     const request = buildRequest ?? incoming
     const invalid = checkEnv(env)
     if (invalid) return Promise.resolve(invalid)
@@ -138,6 +145,13 @@ const worker = instrumentWeb({
     )
   },
 } satisfies ExportedHandler<Cloudflare.Env>)
+
+// GET/HEAD 且 Accept 接受 HTML（没有 Accept、含 text/html 或任意类型）：可以渲染 404 页面
+function wantsHtmlPage(request: Request): boolean {
+  if (!['GET', 'HEAD'].includes(request.method)) return false
+  const accept = request.headers.get('accept')
+  return !accept || /(?:^|,)\s*(?:text\/html|\*\/\*)\s*(?:;|,|$)/i.test(accept)
+}
 
 /** 本隔离环境的缓存失败计数（跨请求累计） */
 const cacheMonitor = createCacheFailureMonitor()

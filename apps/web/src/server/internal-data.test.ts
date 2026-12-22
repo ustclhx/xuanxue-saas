@@ -2,7 +2,13 @@ import { AppError } from '@xuanxue/shared'
 import { log } from '@xuanxue/shared/log'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { bindContentAssets } from './content-assets.ts'
-import { createDataStore, type Loaded, loadInternalData, readAsset } from './internal-data.ts'
+import {
+  createDataStore,
+  createFifoCache,
+  type Loaded,
+  loadInternalData,
+  readAsset,
+} from './internal-data.ts'
 
 const loaded = (value: unknown): Loaded => ({ value, bytes: JSON.stringify(value).length })
 
@@ -49,14 +55,48 @@ describe('内部数据读取层', () => {
     const store = createDataStore({ entries: 2, bytes: 1000 })
     for (const key of ['a', 'b', 'c'])
       await store.read(key, 'x', async () => ({ value: key, bytes: 10 }))
-    expect(store.stats()).toEqual({ entries: 2, bytes: 20 })
+    expect(store.stats()).toMatchObject({ entries: 2, bytes: 20 })
     const source = vi.fn(async () => ({ value: 'a', bytes: 10 }))
     await store.read('a', 'x', source)
     expect(source).toHaveBeenCalledTimes(1)
     const bytes = createDataStore({ entries: 10, bytes: 25 })
     for (const key of ['a', 'b', 'c'])
       await bytes.read(key, 'x', async () => ({ value: key, bytes: 10 }))
-    expect(bytes.stats()).toEqual({ entries: 2, bytes: 20 })
+    expect(bytes.stats()).toMatchObject({ entries: 2, bytes: 20 })
+  })
+
+  it('同一路径五次并发冷读只计一份字节，之后原路径和另一条路径都命中内存（审查 #460 第 2 轮）', async () => {
+    const store = createDataStore({ entries: 10, bytes: 100 })
+    const value = { html: 'x'.repeat(30) }
+    const size = loaded(value).bytes
+    const source = vi.fn(async () => loaded(value))
+    await Promise.all(Array.from({ length: 5 }, () => store.read('/a', 'c', source)))
+    expect(source).toHaveBeenCalledTimes(5)
+    expect(store.stats()).toEqual({ entries: 1, bytes: size, sum: size })
+    const other = vi.fn(async () => loaded({ html: 'y' }))
+    await store.read('/b', 'c', other)
+    await store.read('/a', 'c', source)
+    await store.read('/b', 'c', other)
+    expect(source).toHaveBeenCalledTimes(5)
+    expect(other).toHaveBeenCalledTimes(1)
+    expect(store.stats().entries).toBe(2)
+  })
+
+  it('随机写入与淘汰后，总字节恒等于当前各条目字节之和且不超上限', () => {
+    const limits = { entries: 5, bytes: 200 }
+    const cache = createFifoCache(limits)
+    let seed = 20261222
+    const next = () => {
+      seed = (seed * 1103515245 + 12345) % 2 ** 31
+      return seed
+    }
+    for (let i = 0; i < 2000; i++) {
+      cache.put(`/k${next() % 12}`, { value: i, bytes: next() % 260 })
+      const stats = cache.stats()
+      expect(stats.bytes).toBe(stats.sum)
+      expect(stats.bytes).toBeLessThanOrEqual(limits.bytes)
+      expect(stats.entries).toBeLessThanOrEqual(limits.entries)
+    }
   })
 
   it('读取失败映射为 503 AppError，不缓存失败结果', async () => {
@@ -94,7 +134,7 @@ describe('内部数据读取层', () => {
     expect(asset.bytes).toBeGreaterThan(JSON.stringify(value).length)
     const store = createDataStore()
     await store.read('/_data/readings-email/ja.json', 'readings-email', async () => asset)
-    expect(store.stats()).toEqual({ entries: 1, bytes: utf8 })
+    expect(store.stats()).toMatchObject({ entries: 1, bytes: utf8 })
   })
 
   it('dev 与单元测试使用打包前的同一份数据', async () => {

@@ -82,12 +82,19 @@ test('预渲染随机生成的 CSP nonce 不算差异', () => {
   )
 })
 
-test('路由脱水状态里的渲染时间戳不算差异', () => {
+test('路由脱水脚本里的渲染时间戳不算差异，正文里同形的文字照常比对', () => {
+  const tsr = (body) => `<script nonce="x" data-tsr-stream-part="">self.$_TSR={};${body}</script>`
   assert.equal(
-    normalize('$R[11]={i:"__root__\\u0000",u:1797910514087,s:"success"} u:1797910514087'),
-    '$R[11]={i:"__root__\\u0000",u:__UPDATED_AT__,s:"success"} u:1797910514087',
+    normalize(tsr('$R[11]={i:"__root__\\u0000",u:1797910514087,s:"success"} u:1797910514087')),
+    tsr('$R[11]={i:"__root__\\u0000",u:__UPDATED_AT__,s:"success"} u:1797910514087'),
   )
-  assert.equal(normalize('asOf:"x",nowMs:1797910515888,'), 'asOf:"x",nowMs:__NOW_MS__,')
+  assert.equal(normalize(tsr('asOf:"x",nowMs:1797910515888,')), tsr('asOf:"x",nowMs:__NOW_MS__,'))
+  // 正文与其他脚本里的同形文字不替换
+  assert.equal(normalize('<p>nowMs:1797910515888</p>'), '<p>nowMs:1797910515888</p>')
+  assert.equal(
+    normalize('<script>var a={i:"x",u:1797910514087,s:1}</script>'),
+    '<script>var a={i:"x",u:1797910514087,s:1}</script>',
+  )
 })
 
 test('站点地图中的 loc 地址', () => {
