@@ -27,7 +27,7 @@ pvuv.ai 的统计脚本 `https://www.pvuv.ai/f.js` 是远程脚本，随时可�
 
 ## 模板与 xuanxue-saas 各有一份固定哈希
 
-模板（`xuanxue`）与 xuanxue-saas 各有一份 `scripts/check-pvuv-fjs.mjs`，固定同一个哈希。pvuv 更新 f.js 时两边的 nightly 都会报警。
+模板（`saas-template`）与 xuanxue-saas 各有一份 `scripts/check-pvuv-fjs.mjs`，固定同一个哈希。pvuv 更新 f.js 时两边的 nightly 都会报警。
 
 1. **先在 xuanxue-saas 核对。** 它有线上流量和生产数据：部署前后可以对照 pvuv 后台的访问量，
    以及线上页面的 `window.__pvuvDropped`，确认改写后统计没有异常减少。按下面「收到报警后」完成核对，合并 xuanxue-saas 的 PR。
