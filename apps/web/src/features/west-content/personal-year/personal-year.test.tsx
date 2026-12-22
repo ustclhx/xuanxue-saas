@@ -69,6 +69,8 @@ describe('地址与注册表', () => {
 
 describe('页面数据', () => {
   const entries = generated()
+  const find = (locale: string, id: string) =>
+    entries.find((entry) => entry.locale === locale && entry.key === id)
 
   it('内容集合齐全：两种语言各 10 篇，年份数页各有 3 个问题', () => {
     expect(entries).toHaveLength(20)
@@ -94,7 +96,7 @@ describe('页面数据', () => {
         ['2026-12-08', '2027'],
         ['2027-12-08', '2028'],
       ] as const) {
-        const page = personalYearPage(locale, 'index', entries, links, today)
+        const page = personalYearPage(locale, 'index', find(locale, 'index'), entries, links, today)
         for (const text of [page?.seo.title, page?.seo.description, page?.payload.lede]) {
           expect(text).toContain(year)
           expect(text).not.toContain(YEAR_PLACEHOLDER)
@@ -104,7 +106,7 @@ describe('页面数据', () => {
   })
 
   it('hreflang 只列有内容条目的语言', () => {
-    const both = personalYearPage('en', '5', entries, links)
+    const both = personalYearPage('en', '5', find('en', '5'), entries, links)
     expect(both?.seo.alternates).toEqual({
       en: '/personal-year-number/5',
       es: '/ano-personal/5',
@@ -112,15 +114,16 @@ describe('页面数据', () => {
     const enOnly = personalYearPage(
       'en',
       '5',
+      find('en', '5'),
       entries.filter((entry) => entry.locale === 'en'),
       links,
     )
     expect(enOnly?.seo.alternates).toEqual({ en: '/personal-year-number/5' })
-    expect(personalYearPage('es', '5', [], links)).toBeNull()
+    expect(personalYearPage('es', '5', undefined, [], links)).toBeNull()
   })
 
   it('年份数页的相关区块先列计算器、同数字的 Life Path 页与三连 angel number 页', () => {
-    const page = personalYearPage('es', '7', entries, links)
+    const page = personalYearPage('es', '7', find('es', '7'), entries, links)
     expect(page?.payload.related.slice(0, 3).map((item) => item.href)).toEqual([
       '/ano-personal',
       '/numero-de-vida/7',

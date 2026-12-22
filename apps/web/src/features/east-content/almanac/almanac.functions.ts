@@ -1,7 +1,7 @@
 import { notFound } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
-import { allAlmanacs } from 'content-collections'
 import { z } from 'zod'
+import { allAlmanacs, loadContent } from '../../../server/content-store.ts'
 import { publicRead } from '../../../server/public-read.ts'
 import { templateConfig } from '../../../server/template-config.ts'
 import { type CivilDate, dateKey, referenceDate } from '../../daily/date.ts'
@@ -69,8 +69,9 @@ export async function almanacPayload(
 ): Promise<AlmanacPayload | null> {
   // 简中与繁中的参考时区都是 UTC+8（daily/date.ts：Asia/Taipei，与北京时间相同）
   const today: CivilDate = referenceDate(locale, now)
-  const entry = allAlmanacs.find((page) => page.locale === locale && page.key === id)
-  if (!entry) return null
+  const found = allAlmanacs.find((page) => page.locale === locale && page.key === id)
+  if (!found) return null
+  const entry = await loadContent('allAlmanacs', found)
   const faq = entry.faq
   if (id === 'tool') {
     const query = rawDate !== undefined

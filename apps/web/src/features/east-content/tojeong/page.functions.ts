@@ -1,7 +1,7 @@
 import { notFound } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
-import { allTojeongs } from 'content-collections'
 import { z } from 'zod'
+import { allTojeongs, loadContent } from '../../../server/content-store.ts'
 import { publicRead } from '../../../server/public-read.ts'
 import { templateConfig } from '../../../server/template-config.ts'
 import { pageHead } from '../../seo/metadata.ts'
@@ -32,10 +32,11 @@ const publishedTitle = (path: string) =>
 export const getTojeongPage = createServerFn({ method: 'GET' })
   .middleware([publicRead])
   .inputValidator(z.object({ share: z.boolean() }))
-  .handler(({ data }) => {
+  .handler(async ({ data }) => {
     if (!templateConfig.marketing.enabled) throw notFound()
-    const entry = allTojeongs.find((item) => item.locale === TOJEONG_LOCALE)
-    if (!entry) throw notFound()
+    const found = allTojeongs.find((item) => item.locale === TOJEONG_LOCALE)
+    if (!found) throw notFound()
+    const entry = await loadContent('allTojeongs', found)
     const crumbs = [
       { name: TOJEONG_COPY.home, path: '/' },
       { name: TOJEONG_COPY.toolCrumb, path: TOJEONG_PATH },

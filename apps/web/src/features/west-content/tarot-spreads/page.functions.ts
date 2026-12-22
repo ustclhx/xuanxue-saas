@@ -1,8 +1,8 @@
 import { notFound } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import type { TopicSpreadId } from '@xuanxue/tarot'
-import { allMoonData, allTarotSpreads } from 'content-collections'
 import { z } from 'zod'
+import { allMoonData, allTarotSpreads, loadContent } from '../../../server/content-store.ts'
 import { publicRead } from '../../../server/public-read.ts'
 import { templateConfig } from '../../../server/template-config.ts'
 import { pageHead, type SeoPage } from '../../seo/metadata.ts'
@@ -138,9 +138,19 @@ export const getTarotSpreadPage = createServerFn({ method: 'GET' })
   .validator(
     z.object({ id: z.enum(TAROT_TOPIC_SPREADS as unknown as [TopicSpreadId, ...TopicSpreadId[]]) }),
   )
-  .handler(({ data }) => {
+  .handler(async ({ data }) => {
     if (!templateConfig.marketing.enabled) throw notFound()
-    const page = tarotSpreadPage(data.id, new Date(), allTarotSpreads, allMoonData[0], (path) => ({
+    const found = allTarotSpreads.find(
+      (item) => item.locale === TAROT_SPREAD_LOCALE && item.key === data.id,
+    )
+    if (!found) throw notFound()
+    // 月相表只有满月牌阵用到
+    const moonIndex = data.id === 'full-moon' ? allMoonData[0] : undefined
+    const [entry, moonData] = await Promise.all([
+      loadContent('allTarotSpreads', found),
+      moonIndex && loadContent('allMoonData', moonIndex),
+    ])
+    const page = tarotSpreadPage(data.id, new Date(), [entry], moonData, (path) => ({
       breadcrumb: getPageLinks(path, TAROT_SPREAD_LOCALE).breadcrumb,
       titleOf: (target) => {
         const found = getPublicPage(target, TAROT_SPREAD_LOCALE)

@@ -1,7 +1,7 @@
 import { notFound } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
-import { allZodiacPairs } from 'content-collections'
 import { z } from 'zod'
+import { allZodiacPairs, loadContent } from '../../../server/content-store.ts'
 import { publicRead } from '../../../server/public-read.ts'
 import { templateConfig } from '../../../server/template-config.ts'
 import { pageHead, type SeoPage } from '../../seo/metadata.ts'
@@ -56,15 +56,16 @@ export const getZodiacPairPage = createServerFn({ method: 'GET' })
       id: z.enum(['index', ...ZODIAC_PAIR_KEYS] as [string, ...string[]]),
     }),
   )
-  .handler(({ data }) => {
+  .handler(async ({ data }) => {
     if (!templateConfig.marketing.enabled) throw notFound()
     const locale = data.locale as ZodiacPairLocale
     if (!ZODIAC_PAIR_PUBLISHED.includes(locale)) throw notFound()
-    const entry = allZodiacPairs.find((item) => item.locale === locale && item.key === data.id)
-    if (!entry) throw notFound()
+    const found = allZodiacPairs.find((item) => item.locale === locale && item.key === data.id)
+    if (!found) throw notFound()
+    const entry = await loadContent('allZodiacPairs', found)
     const key = data.id as ZodiacPairKey | 'index'
     const path = zodiacPairPath(locale, key)
-    const [seo] = zodiacPairSeoPages([entry, ...allZodiacPairs.filter((item) => item !== entry)])
+    const [seo] = zodiacPairSeoPages([found, ...allZodiacPairs.filter((item) => item !== found)])
     const page: SeoPage = { ...(seo as SeoPage) }
     const links = getPageLinks(path, locale)
     const trail = [...links.breadcrumb, { href: path, label: page.titleMain ?? page.title }]

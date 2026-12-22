@@ -1,8 +1,14 @@
 import { notFound } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest } from '@tanstack/react-start/server'
-import { allDocs, allGuides, allLegalPages, allPosts } from 'content-collections'
 import { z } from 'zod'
+import {
+  allDocs,
+  allGuides,
+  allLegalPages,
+  allPosts,
+  loadContent,
+} from '../../server/content-store.ts'
 import { publicRead } from '../../server/public-read.ts'
 import { templateConfig } from '../../server/template-config.ts'
 import { contentParents } from '../seo/content-parents.ts'
@@ -61,9 +67,8 @@ export const getBlogIndex = createServerFn({ method: 'GET' })
     requireBlog()
     const now = new Date()
     const options = { locale: data.locale, defaultLocale, now, untranslated }
-    const all = listPosts(allPosts, { ...options, tag: data.tag }).map(
-      ({ html, ...summary }) => summary,
-    )
+    // 列表只用索引字段（正文不在索引里），不下发正文
+    const all = listPosts(allPosts, { ...options, tag: data.tag })
     if (data.tag !== undefined && all.length === 0) throw notFound()
     // 标签页不分页（一页列出该标签的全部文章）；列表页每页 1 + 6 篇
     const paged =
@@ -85,11 +90,12 @@ export const getBlogLocales = createServerFn({ method: 'GET' })
 export const getBlogPost = createServerFn({ method: 'GET' })
   .middleware([publicRead])
   .inputValidator(z.object({ locale, slug }))
-  .handler(({ data }) => {
+  .handler(async ({ data }) => {
     requireBlog()
     const now = new Date()
-    const post = findPost(allPosts, { ...data, defaultLocale, now, untranslated })
-    if (!post) throw notFound()
+    const found = findPost(allPosts, { ...data, defaultLocale, now, untranslated })
+    if (!found) throw notFound()
+    const post = await loadContent('allPosts', found)
     const published = allPosts.filter((entry) => isPublished(entry, now))
     return {
       ...post,
@@ -105,15 +111,16 @@ export const getBlogPost = createServerFn({ method: 'GET' })
 export const getLegalPage = createServerFn({ method: 'GET' })
   .middleware([publicRead])
   .inputValidator(z.object({ locale, slug }))
-  .handler(({ data }) => {
+  .handler(async ({ data }) => {
     // 站点由语言决定；同一语言在两站各有页面时（东方站根路径英文，5b）按请求所在站点
     const host = resolveSite(new URL(getRequest().url).host, templateConfig)
     const site =
       host.known && siteHasLocale(host.id, data.locale, templateConfig)
         ? host.id
         : (siteOfLocale(data.locale, templateConfig) ?? 'west')
-    const page = findLegalPage(allLegalPages, { ...data, site, defaultLocale, untranslated })
-    if (!page) throw notFound()
+    const found = findLegalPage(allLegalPages, { ...data, site, defaultLocale, untranslated })
+    if (!found) throw notFound()
+    const page = await loadContent('allLegalPages', found)
     // 法律页在根路径（/privacy 等），由 legal-route.ts 输出 head；缺少本站该语言原文时回退页 noindex，
     // 不采用模板 0.7.3 /legal/<slug> 的回退 canonical 与内链区块
     return page
@@ -122,7 +129,7 @@ export const getLegalPage = createServerFn({ method: 'GET' })
 export const getDocsPage = createServerFn({ method: 'GET' })
   .middleware([publicRead])
   .inputValidator(z.object({ locale, slug: slug.optional() }))
-  .handler(({ data }) => {
+  .handler(async ({ data }) => {
     const result = loadDocsPage(allDocs, {
       enabled: templateConfig.features.docs,
       slug: data.slug,
@@ -131,8 +138,9 @@ export const getDocsPage = createServerFn({ method: 'GET' })
       untranslated,
     })
     if (!result) throw notFound()
+    const page = await loadContent('allDocs', result.page)
     // 文档站本项目未开启（features.docs=false）：沿用项目版式，不接模板 0.7.3 的面包屑与内链区块
-    return result
+    return { ...result, page }
   })
 
 function requireGuides() {
@@ -144,18 +152,18 @@ export const getGuideIndex = createServerFn({ method: 'GET' })
   .inputValidator(z.object({ locale }))
   .handler(({ data }) => {
     requireGuides()
-    return localizedEntries(allGuides, data.locale, defaultLocale, untranslated).map(
-      ({ html, faq, ...summary }) => summary,
-    )
+    // 列表只用索引字段（正文与 FAQ 不在索引里）
+    return localizedEntries(allGuides, data.locale, defaultLocale, untranslated)
   })
 
 export const getGuide = createServerFn({ method: 'GET' })
   .middleware([publicRead])
   .inputValidator(z.object({ locale, slug }))
-  .handler(({ data }) => {
+  .handler(async ({ data }) => {
     requireGuides()
-    const guide = findLocalized(allGuides, data.slug, data.locale, defaultLocale, untranslated)
-    if (!guide) throw notFound()
+    const found = findLocalized(allGuides, data.slug, data.locale, defaultLocale, untranslated)
+    if (!found) throw notFound()
+    const guide = await loadContent('allGuides', found)
     // 答案页本项目未开启（features.guides=false）：沿用项目版式，不接模板 0.7.3 的面包屑与内链区块
     return guide
   })

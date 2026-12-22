@@ -1,7 +1,7 @@
 import { notFound } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
-import { allWesternZodiacs } from 'content-collections'
 import { z } from 'zod'
+import { allWesternZodiacs, loadContent } from '../../../server/content-store.ts'
 import { publicRead } from '../../../server/public-read.ts'
 import { templateConfig } from '../../../server/template-config.ts'
 import { pageHead, type SeoPage } from '../../seo/metadata.ts'
@@ -20,12 +20,13 @@ const SIBLINGS_SHOWN = 4
 export const getWesternZodiacPage = createServerFn({ method: 'GET' })
   .middleware([publicRead])
   .inputValidator(z.object({ id: z.string().regex(/^[a-z-]+$/) }))
-  .handler(({ data }) => {
+  .handler(async ({ data }) => {
     if (!templateConfig.marketing.enabled) throw notFound()
     const key = data.id === 'chart' ? 'compatibility' : data.id
-    const entry = allWesternZodiacs.find((item) => item.locale === 'en' && item.key === key)
-    if (!entry) throw notFound()
-    const [seo] = westernZodiacSeoPages([entry])
+    const found = allWesternZodiacs.find((item) => item.locale === 'en' && item.key === key)
+    if (!found) throw notFound()
+    const entry = await loadContent('allWesternZodiacs', found)
+    const [seo] = westernZodiacSeoPages([found])
     if (!seo) throw notFound()
     const page: SeoPage = { ...seo }
     const links = getPageLinks(page.path, 'en')

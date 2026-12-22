@@ -3,6 +3,9 @@
 //
 // 目录约定：content/<集合>/<locale>/<slug>.mdx，locale 与 slug 由文件路径得到。
 // MDX 在构建期渲染为 HTML（Worker 中不允许 `new Function` 执行 MDX 编译结果），页面直接输出 HTML。
+// 正文在服务端按需读取（openspec web-worker-slim）：服务端包只含 scripts/content-index-fields.ts 登记的索引字段，
+// 其余字段构建时写到 dist/client/_data/content，经 src/server/content-store.ts 的 loadContent() 读取。
+// 新增集合须在 content-index-fields.ts 登记索引字段（content-index-fields.test.ts 检查）。
 
 import { defineCollection, defineConfig, type Meta } from '@content-collections/core'
 import { compileMDX } from '@content-collections/mdx'

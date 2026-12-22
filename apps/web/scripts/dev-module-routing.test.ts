@@ -37,8 +37,12 @@ const serverOnly = (file: string) =>
 function referencedTopDirs(): Map<string, string> {
   const dirs = new Map<string, string>()
   for (const file of sourceFiles(srcRoot)) {
-    if (serverOnly(relative(webRoot, file))) continue
     const text = readFileSync(file, 'utf8')
+    // @content-collections/vite 把 `content-collections` 别名到 apps/web/.content-collections/generated。
+    // 只有 src/server/content-store.ts 导入它，但 dev 的客户端模块图经 *.functions.ts 仍会请求到它，不按服务端文件跳过
+    if (/from\s+['"]content-collections['"]/.test(text) && !dirs.has('.content-collections'))
+      dirs.set('.content-collections', relative(webRoot, file))
+    if (serverOnly(relative(webRoot, file))) continue
     for (const [, specifier] of text.matchAll(SPECIFIER)) {
       const target = resolve(dirname(file), specifier as string)
       const rel = relative(webRoot, target)
@@ -46,9 +50,6 @@ function referencedTopDirs(): Map<string, string> {
       const top = rel.split(sep)[0] as string
       if (!dirs.has(top)) dirs.set(top, relative(webRoot, file))
     }
-    // @content-collections/vite 把 `content-collections` 别名到 apps/web/.content-collections/generated
-    if (/from\s+['"]content-collections['"]/.test(text) && !dirs.has('.content-collections'))
-      dirs.set('.content-collections', relative(webRoot, file))
   }
   return dirs
 }

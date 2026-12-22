@@ -1,7 +1,7 @@
 import { notFound } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
-import { allNumerologies } from 'content-collections'
 import { z } from 'zod'
+import { allNumerologies, loadContent } from '../../../server/content-store.ts'
 import { publicRead } from '../../../server/public-read.ts'
 import type { PageCardLink } from '../../seo/page-links.ts'
 import { getPageLinks } from '../../seo/pages.server.ts'
@@ -21,11 +21,12 @@ export const getNumerologyPage = createServerFn({ method: 'GET' })
       locale: z.enum(NUMEROLOGY_LOCALES).default('en'),
     }),
   )
-  .handler(({ data }) => {
-    const page = allNumerologies.find(
+  .handler(async ({ data }) => {
+    const found = allNumerologies.find(
       (entry) => entry.slug === data.slug && entry.locale === data.locale,
     )
-    if (!page) throw notFound()
+    if (!found) throw notFound()
+    const page = await loadContent('allNumerologies', found)
     const related: PageCardLink[] =
       data.slug === 'numerology'
         ? getPageLinks(numerologyContentPath(data.slug, data.locale), data.locale).related

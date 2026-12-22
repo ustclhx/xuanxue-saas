@@ -1,7 +1,7 @@
 import { notFound } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
-import { allYearlies } from 'content-collections'
 import { z } from 'zod'
+import { allYearlies, loadContent } from '../../../server/content-store.ts'
 import { publicRead } from '../../../server/public-read.ts'
 import { templateConfig } from '../../../server/template-config.ts'
 import { EAST_EN_CONTENT_ROUTES } from '../../east-en/paths.ts'
@@ -36,18 +36,19 @@ export const getYearlyPage = createServerFn({ method: 'GET' })
       id: z.string().regex(/^\d{4}\/[a-z]+$/),
     }),
   )
-  .handler(({ data }) => {
+  .handler(async ({ data }) => {
     if (!templateConfig.marketing.enabled) throw notFound()
     const parsed = parseYearlyRouteId(data.id)
     if (!parsed) throw notFound()
     const { year, key } = parsed
     const locale = data.locale as YearlyLocale
-    const entry = allYearlies.find(
+    const found = allYearlies.find(
       (item) => item.locale === locale && item.year === year && item.key === key,
     )
     const path = yearlyPath(locale, year, key)
-    if (!entry || !path) throw notFound()
-    const [seo] = yearlySeoPages([entry, ...allYearlies.filter((item) => item !== entry)])
+    if (!found || !path) throw notFound()
+    const entry = await loadContent('allYearlies', found)
+    const [seo] = yearlySeoPages([found, ...allYearlies.filter((item) => item !== found)])
     const page: SeoPage = { ...(seo as SeoPage) }
     // 东方站所有语言都按东方站的页面清单取面包屑与同组链接（根路径英文与西方站同语言）
     const links = getPageLinks(path, locale, undefined, 'east')

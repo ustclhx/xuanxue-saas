@@ -1,7 +1,7 @@
 import { notFound } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
-import { allZodiacs } from 'content-collections'
 import { z } from 'zod'
+import { allZodiacs, loadContent } from '../../../server/content-store.ts'
 import { publicRead } from '../../../server/public-read.ts'
 import { templateConfig } from '../../../server/template-config.ts'
 import { EAST_EN_CONTENT_ROUTES } from '../../east-en/paths.ts'
@@ -38,17 +38,18 @@ export const getZodiacPage = createServerFn({ method: 'GET' })
       id: z.enum(['index', ...ZODIAC_KEYS]),
     }),
   )
-  .handler(({ data }) => {
+  .handler(async ({ data }) => {
     if (!templateConfig.marketing.enabled) throw notFound()
     // 东方站英文只有枢纽（第 11 组）
     if (data.locale === 'en' && data.id !== 'index') throw notFound()
-    const entry = allZodiacs.find((item) => item.locale === data.locale && item.key === data.id)
-    if (!entry) throw notFound()
+    const found = allZodiacs.find((item) => item.locale === data.locale && item.key === data.id)
+    if (!found) throw notFound()
+    const entry = await loadContent('allZodiacs', found)
     const hubLocale = data.locale as ZodiacHubLocale
     const locale = data.locale as ZodiacLocale
     const path =
       data.id === 'index' ? zodiacHubPath(hubLocale) : zodiacPath(locale, data.id as ZodiacKey)
-    const [seo] = zodiacSeoPages([entry, ...allZodiacs.filter((item) => item !== entry)])
+    const [seo] = zodiacSeoPages([found, ...allZodiacs.filter((item) => item !== found)])
     const page: SeoPage = { ...(seo as SeoPage) }
     // 东方站所有语言都按东方站的页面清单取面包屑与同组链接（根路径英文与西方站同语言）
     const links = getPageLinks(path, locale, undefined, 'east')

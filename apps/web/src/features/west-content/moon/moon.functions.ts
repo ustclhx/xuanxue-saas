@@ -1,7 +1,7 @@
 import { notFound } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
-import { allMoonData, allMoons } from 'content-collections'
 import { z } from 'zod'
+import { allMoonData, allMoons, loadContent } from '../../../server/content-store.ts'
 import { publicRead } from '../../../server/public-read.ts'
 import { templateConfig } from '../../../server/template-config.ts'
 import { pageHead, type SeoPage } from '../../seo/metadata.ts'
@@ -309,17 +309,22 @@ export const getMoonPage = createServerFn({ method: 'GET' })
       year: z.string().max(8).optional(),
     }),
   )
-  .handler(({ data }) => {
+  .handler(async ({ data }) => {
     if (!templateConfig.marketing.enabled) throw notFound()
-    const [table] = allMoonData
-    if (!table) throw notFound()
+    const [tableIndex] = allMoonData
     const { locale } = data
+    const found = allMoons.find((item) => item.locale === locale && item.key === data.id)
+    if (!tableIndex || !found) throw notFound()
+    const [table, entry] = await Promise.all([
+      loadContent('allMoonData', tableIndex),
+      loadContent('allMoons', found),
+    ])
     const page = moonPage(
       data.id,
       data.year,
       new Date(),
       table,
-      allMoons,
+      [entry],
       (path) => ({
         breadcrumb: getPageLinks(path, locale).breadcrumb,
         titleOf: (target) => {

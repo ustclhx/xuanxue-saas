@@ -4,7 +4,7 @@
 // 体积与启动耗时按 wrangler 的同一算法从包与剖析文件算出。
 // 同一份上传包还在本机 workerd 里核对默认导出至少有一个平台认的处理函数（fetch、scheduled、queue 等），否则上传会被拒。
 // 上限在 scripts/worker-budget.json（单位 KiB 与毫秒，某个 Worker 写 null 只报告不检查）。
-// 用法：先 `pnpm build`，再 `pnpm check:worker-budget`；加 `--report` 时通过预算也列出最大模块、来源包与启动耗时最多的脚本。
+// 用法：先 `pnpm build`，再 `pnpm check:worker-budget`；加 `--report` 时通过预算也列出最大模块、按来源的 gzip 估算与启动耗时最多的脚本。
 // 剖析文件写到 test-results/worker-budget/<worker>.cpuprofile（取启动耗时最小的那次）。
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
@@ -355,6 +355,9 @@ export function sourceGroup(source) {
     const rest = path.slice(nm + 'node_modules/'.length).split('/')
     return rest[0]?.startsWith('@') ? `${rest[0]}/${rest[1]}` : (rest[0] ?? path)
   }
+  // 内容集合生成物按集合归类（apps/web/.content-collections/generated/allTarots.js → content-collections/allTarots）
+  const collection = path.match(/\.content-collections\/generated\/([^/.]+)/)
+  if (collection) return `content-collections/${collection[1]}`
   const parts = path.replace(/^(?:\.\.?\/)+/, '').split('/')
   const index = parts.findIndex((part) => ['apps', 'packages', 'plugins'].includes(part))
   if (index < 0) return parts.slice(0, 2).join('/')
@@ -362,13 +365,16 @@ export function sourceGroup(source) {
   return parts.slice(index, index + Math.min(depth, parts.length - index - 1)).join('/')
 }
 
-/** 按 source map 把生成代码的字节数归到源包（原始字节，未压缩），找出是谁让包变大 */
-export function bytesBySource(code, map, resolveSource = (source) => source) {
-  const totals = new Map()
+/**
+ * 按 source map 把生成代码切片归到源包：返回 源包 → 切片列表（生成代码原文）。
+ * source map 的列号按 UTF-16 计，切片按列号截取字符串，字节数另按 UTF-8 计。
+ */
+export function slicesBySource(code, map, resolveSource = (source) => source) {
+  const slices = new Map()
   const lines = code.split('\n')
   let source = 0
   for (const [lineIndex, mappingLine] of map.mappings.split(';').entries()) {
-    const lineLength = Buffer.byteLength(lines[lineIndex] ?? '')
+    const line = lines[lineIndex] ?? ''
     const segments = []
     let column = 0
     for (const segment of mappingLine.split(',')) {
@@ -391,18 +397,44 @@ export function bytesBySource(code, map, resolveSource = (source) => source) {
       segments.push({ column, source: fields.length >= 4 ? source : -1 })
     }
     for (const [index, { column: start, source: sourceIndex }] of segments.entries()) {
-      const end = segments[index + 1]?.column ?? lineLength
+      const end = segments[index + 1]?.column ?? line.length
       if (sourceIndex < 0 || end <= start) continue
       const group = sourceGroup(resolveSource(map.sources[sourceIndex] ?? '(未知)'))
-      totals.set(group, (totals.get(group) ?? 0) + end - start)
+      const list = slices.get(group) ?? []
+      list.push(line.slice(start, end))
+      slices.set(group, list)
     }
   }
+  return slices
+}
+
+/** 按 source map 把生成代码的字节数归到源包（原始字节，未压缩），找出是谁让包变大 */
+export function bytesBySource(code, map, resolveSource) {
+  const totals = new Map()
+  for (const [group, list] of slicesBySource(code, map, resolveSource))
+    totals.set(
+      group,
+      list.reduce((sum, slice) => sum + Buffer.byteLength(slice), 0),
+    )
   return totals
 }
 
-/** 包内 JS 模块按源包汇总：读构建目录里同名文件及其 .map，没有 source map 的模块不计入 */
+/**
+ * 按来源汇总：size 是原始字节，gzipSize 是该来源全部切片拼接后单独 gzip 的估算。
+ * 分组单独压缩的合计不等于整包 gzip（整包跨模块共享字典），只用于看占比与估算移出某来源能省多少。
+ */
+export function groupTotals(slicesByGroup) {
+  return [...slicesByGroup]
+    .map(([group, list]) => {
+      const bytes = Buffer.from(list.join('\n'))
+      return { group, size: bytes.length, gzipSize: gzipSync(bytes).length }
+    })
+    .sort((a, b) => b.gzipSize - a.gzipSize || b.size - a.size)
+}
+
+/** 包内 JS 模块按源包汇总（按 gzip 估算排序）：读构建目录里同名文件及其 .map，没有 source map 的模块不计入 */
 export function sourceTotals(modules, dir) {
-  const totals = new Map()
+  const slices = new Map()
   for (const { name } of modules) {
     const file = join(dir, name)
     if (!/\.[cm]?js$/.test(name) || !existsSync(`${file}.map`) || !existsSync(file)) continue
@@ -417,10 +449,10 @@ export function sourceTotals(modules, dir) {
     // 不用 sourceRoot：wrangler 打包的 jobs 写的是输出目录名，叠加后路径反而错位
     const toRepo = (source) =>
       /^[a-z][a-z\d+.-]*:/i.test(source) ? source : relative(root, resolve(dirname(file), source))
-    for (const [group, bytes] of bytesBySource(readFileSync(file, 'utf8'), map, toRepo))
-      totals.set(group, (totals.get(group) ?? 0) + bytes)
+    for (const [group, list] of slicesBySource(readFileSync(file, 'utf8'), map, toRepo))
+      slices.set(group, [...(slices.get(group) ?? []), ...list])
   }
-  return [...totals].map(([group, size]) => ({ group, size })).sort((a, b) => b.size - a.size)
+  return groupTotals(slices)
 }
 
 /** 与上限比较，返回超出项 { kind: 'size' | 'startup', message }（空数组即通过）；budget 为 null 时只检查平台限制 */
@@ -534,10 +566,13 @@ function explainSize(name, sizes, dir, log) {
   log(`  ${name} 最大的上传模块（逐个 gzip）：`)
   for (const module of [...sizes.modules].sort((a, b) => b.gzipSize - a.gzipSize).slice(0, 10))
     log(`    · ${module.name}  gzip ${kib(module.gzipSize)}（原始 ${kib(module.size)}）`)
-  const groups = sourceTotals(sizes.modules, dir).slice(0, 15)
+  const groups = sourceTotals(sizes.modules, dir).slice(0, 20)
   if (groups.length > 0) {
-    log(`  ${name} JS 按来源包汇总（按 source map 计原始字节）：`)
-    for (const { group, size } of groups) log(`    · ${group}  ${kib(size)}`)
+    log(
+      `  ${name} JS 按来源 gzip 估算（按 source map 切片，每个来源单独 gzip；分组合计不等于整包 gzip，只看占比）：`,
+    )
+    for (const { group, size, gzipSize } of groups)
+      log(`    · ${group}  gzip ${kib(gzipSize)}（原始 ${kib(size)}）`)
   }
 }
 

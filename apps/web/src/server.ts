@@ -58,7 +58,11 @@ import { unlockSignupEntry } from './features/readings/unlock-entry.server.ts'
 import { responseRobotsTag } from './features/seo/robots-header.ts'
 import { gateSiteRequest } from './features/site/gate.ts'
 import { accountSiteOf, siteHosts, siteOrigin } from './features/site/site.ts'
-import { isInternalSitePath, prerenderRequest } from './features/site/static-pages.ts'
+import {
+  isInternalDataPath,
+  isInternalSitePath,
+  prerenderRequest,
+} from './features/site/static-pages.ts'
 import workerPlugins from './plugins.worker.gen.ts'
 import { withSecurityNonce } from './security-context.server.ts'
 import { withSecurityHeaders, withStaticSecurityHeaders } from './security-headers.ts'
@@ -72,6 +76,7 @@ import {
   webEnvSchema,
 } from './server/cloudflare/env.ts'
 import { captureServerError, instrumentWeb, sentryEnabled } from './server/cloudflare/sentry.ts'
+import { bindContentAssets } from './server/content-assets.ts'
 import { authErrorUrl } from './server/login-redirect.server.ts'
 import { renderPage } from './server/render.ts'
 import { withRequestedPath } from './server/request-path.server.ts'
@@ -89,9 +94,17 @@ const startHandler = guardServerFnPath(
 const worker = instrumentWeb({
   fetch(incoming, env, ctx) {
     const buildRequest = prerenderRequest(incoming, env.SITE_PRERENDER_TOKEN)
-    if (!buildRequest && isInternalSitePath(new URL(incoming.url).pathname))
-      return Promise.resolve(new Response('Not Found', { status: 404 }))
-    const request = buildRequest ?? incoming
+    const { pathname } = new URL(incoming.url)
+    const internal = !buildRequest && isInternalSitePath(pathname)
+    // 内部 `/_site` 页面路由对外 404；内部数据 `/_data` 只对要 HTML 的 GET/HEAD 渲染本站风格的 404，
+    // 其余（不接受 HTML 的 Accept、其他方法）直接纯文本 404，不让框架给 406/405（审查 #460 第 2 轮）
+    if (internal && !(isInternalDataPath(pathname) && wantsHtmlPage(incoming)))
+      return Promise.resolve(
+        new Response('Not Found', { status: 404, headers: { 'cache-control': 'no-store' } }),
+      )
+    // 框架按大小写区分 Accept 的媒体类型，`TEXT/HTML` 之类会得 406；要渲染 404 页面的内部请求统一成
+    // text/html（审查 #460 第 3 轮）。正常页面的请求头不动
+    const request = buildRequest ?? (internal ? withHtmlAccept(incoming) : incoming)
     const invalid = checkEnv(env)
     if (invalid) return Promise.resolve(invalid)
     if (new URL(request.url).pathname === SENTRY_TEST_PATH)
@@ -132,12 +145,27 @@ const worker = instrumentWeb({
   },
 } satisfies ExportedHandler<Cloudflare.Env>)
 
+// GET/HEAD 且 Accept 接受 HTML（没有 Accept、含 text/html 或任意类型）：可以渲染 404 页面
+function wantsHtmlPage(request: Request): boolean {
+  if (!['GET', 'HEAD'].includes(request.method)) return false
+  const accept = request.headers.get('accept')
+  return !accept || /(?:^|,)\s*(?:text\/html|\*\/\*)\s*(?:;|,|$)/i.test(accept)
+}
+
+function withHtmlAccept(request: Request): Request {
+  const headers = new Headers(request.headers)
+  headers.set('accept', 'text/html')
+  return new Request(request, { headers })
+}
+
 /** 本隔离环境的缓存失败计数（跨请求累计） */
 const cacheMonitor = createCacheFailureMonitor()
 
 export default {
   fetch(request, env, ctx) {
     // 不信任入站的 x-request-id：可被客户端伪造，且会混入他人的检索结果
+    // 内容正文按需读取经同一版本的静态资源（server/content-store.ts、server/content-assets.ts）
+    bindContentAssets(env.ASSETS)
     const requestMeta = createCloudflareRequestMetadata(request)
     const context = { requestId: requestMeta.requestId, cfRay: requestMeta.cfRay }
     const nonce = crypto.randomUUID()
@@ -157,7 +185,10 @@ export default {
             return response
           }
           const response =
-            invalid ??
+            // 内部路径（`/_site`、`/_data`）在环境校验失败时同样是 404，不给 500（审查 #460 P2）
+            (invalid && isInternalSitePath(new URL(request.url).pathname)
+              ? new Response('Not Found', { status: 404, headers: { 'cache-control': 'no-store' } })
+              : invalid) ??
             (await withWebRuntime(
               createCloudflareWebRuntime(
                 env,
@@ -173,6 +204,10 @@ export default {
           // 重定向与静态响应的 headers 可能只读，复制后再附请求 ID。
           const headers = withSecurityHeaders(response.headers, security)
           headers.set('x-request-id', context.requestId)
+          // 5xx 不进任何缓存：框架的 server function 错误响应不带本次设置的响应头（如正文读取失败的 503，
+          // server/content-store.ts），这里统一补上
+          if (response.status >= 500 && !headers.has('cache-control'))
+            headers.set('cache-control', 'no-store')
           // 分享结果链接与认证页不进索引（features/seo/robots-header.ts）
           const robots = responseRobotsTag(request.url)
           if (robots) headers.set('x-robots-tag', robots)
@@ -186,15 +221,14 @@ export default {
           log.error('http.unhandled', { error })
           if (error instanceof AppError) {
             const { status, body } = toErrorResponse(error)
-            return Response.json(body, {
-              status,
-              headers: withSecurityHeaders({ 'x-request-id': context.requestId }, security),
-            })
+            const headers = withSecurityHeaders({ 'x-request-id': context.requestId }, security)
+            // 5xx 不进任何缓存（与上方动态响应一致）
+            if (status >= 500) headers.set('cache-control', 'no-store')
+            return Response.json(body, { status, headers })
           }
-          return new Response('Internal Server Error', {
-            status: 500,
-            headers: withSecurityHeaders({ 'x-request-id': context.requestId }, security),
-          })
+          const headers = withSecurityHeaders({ 'x-request-id': context.requestId }, security)
+          headers.set('cache-control', 'no-store')
+          return new Response('Internal Server Error', { status: 500, headers })
         }
       }),
     )
