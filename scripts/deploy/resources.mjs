@@ -2,7 +2,7 @@
  * add-deploy-autoprovision 1.4：`pnpm deploy:resources --env <env> [--apply] [--allow-production]
  * [--create-hyperdrive] [--verify]`。
  *
- * 读取已提交的 apps/{web,jobs}/wrangler.jsonc，按约定名称解析目标环境的 KV、R2、队列与 Hyperdrive，
+ * 读取已提交的 apps/{web,jobs}/wrangler.jsonc（存在时还有 apps/share-renderer，它没有存储资源），按约定名称解析目标环境的 KV、R2、队列与 Hyperdrive，
  * 写出 apps/<app>/wrangler.deploy.json（已 gitignore）。默认只读（plan）；已固定 ID 不调用 API。
  * 模式与顺序见 openspec/changes/archive/2026-12-11-add-deploy-autoprovision/design.md 决策 3、6、7。
  */
@@ -28,6 +28,16 @@ import {
 } from './resources-lib.mjs'
 
 export const APPS = ['web', 'jobs']
+/** 分享卡渲染 Worker：没有存储资源，只需要按目标环境写出部署配置。回滚到没有它的旧 tag 时跳过。 */
+export const OPTIONAL_APPS = ['share-renderer']
+
+/** 本次要写出部署配置的 app：固定的 web、jobs，加上目标 checkout 里存在的可选 app。 */
+export function deployApps(base) {
+  return [
+    ...APPS,
+    ...OPTIONAL_APPS.filter((app) => existsSync(join(base, 'apps', app, 'wrangler.jsonc'))),
+  ]
+}
 export const DEPLOY_CONFIG = 'wrangler.deploy.json'
 
 const USAGE =
@@ -149,14 +159,16 @@ export async function run({
   const mayCreate = options.apply && (!isProduction || options.allowProduction)
   const mode = mayCreate ? 'apply' : options.apply ? 'plan（production 未开启创建）' : 'plan'
 
+  const apps = deployApps(base)
   // 先删除上一次生成的部署配置：本次失败时不留下可能过期的文件
-  for (const app of APPS) rmSync(join(base, 'apps', app, DEPLOY_CONFIG), { force: true })
+  for (const app of [...APPS, ...OPTIONAL_APPS])
+    rmSync(join(base, 'apps', app, DEPLOY_CONFIG), { force: true })
 
   let configs
   let collected
   try {
     configs = Object.fromEntries(
-      APPS.map((app) => [
+      apps.map((app) => [
         app,
         parseJsonc(readFileSync(join(base, 'apps', app, 'wrangler.jsonc'), 'utf8')),
       ]),
@@ -309,7 +321,7 @@ export async function run({
   for (const key of missingProjectVars(configs, environment))
     warnings.push(`${key} 为空，需要项目填写`)
   if (!env.CLOUDFLARE_ACCOUNT_ID)
-    for (const app of APPS) {
+    for (const app of apps) {
       const vars = configs[app].env[environment].vars ?? {}
       for (const key of ACCOUNT_VARS)
         if (vars[key] === '')
@@ -339,13 +351,13 @@ export async function run({
     return 1
   }
 
-  for (const app of APPS) {
+  for (const app of apps) {
     const deploy = applyResolution(configs[app], app, environment, resources, {
       accountId: env.CLOUDFLARE_ACCOUNT_ID,
     })
     writeFileSync(join(base, 'apps', app, DEPLOY_CONFIG), `${JSON.stringify(deploy, null, 2)}\n`)
   }
-  log(`\n已写出 ${APPS.map((app) => `apps/${app}/${DEPLOY_CONFIG}`).join('、')}。ID 清单：`)
+  log(`\n已写出 ${apps.map((app) => `apps/${app}/${DEPLOY_CONFIG}`).join('、')}。ID 清单：`)
   for (const line of idList(environment, resources)) log(line)
   return 0
 }

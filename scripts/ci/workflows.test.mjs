@@ -272,14 +272,15 @@ test('预发配置完整或完全没有；模板仓库必须带预发', () => {
 })
 
 /**
- * 生产发布的线上版本核对（docs/ci.md §9）：两步部署各写自己的上传输出，健康检查后、冒烟前运行核对，
- * 核对步骤不得被条件跳过或吞掉失败。约定写法（docs/ci.md §9）。两个输出路径是固定常量，核对命令逐字比对：
+ * 生产发布的线上版本核对（docs/ci.md §9）：各步部署（jobs、分享卡渲染 Worker、web）各写自己的上传输出，健康检查后、冒烟前运行核对，
+ * 核对步骤不得被条件跳过或吞掉失败。约定写法（docs/ci.md §9）。各输出路径是固定常量，核对命令逐字比对：
  * 不解析 Bash 参数，任何改写（换路径、加重复参数、|| true）都和常量对不上。改约定时改这里并同步 workflow。
  */
 const JOBS_UPLOAD_OUTPUT = '${{ runner.temp }}/wrangler-jobs.ndjson'
 const WEB_UPLOAD_OUTPUT = '${{ runner.temp }}/wrangler-web.ndjson'
+const SHARE_RENDERER_UPLOAD_OUTPUT = '${{ runner.temp }}/wrangler-share-renderer.ndjson'
 const VERIFY_ACTIVATION_RUN =
-  'node "$RELEASE_TOOLS/../deploy/verify-activation.mjs" --jobs "$RUNNER_TEMP/wrangler-jobs.ndjson" --web "$RUNNER_TEMP/wrangler-web.ndjson" --health "$PRODUCTION_URL/api/health" --web-config apps/web/dist/server/wrangler.json'
+  'node "$RELEASE_TOOLS/../deploy/verify-activation.mjs" --jobs "$RUNNER_TEMP/wrangler-jobs.ndjson" --web "$RUNNER_TEMP/wrangler-web.ndjson" --share-renderer "$RUNNER_TEMP/wrangler-share-renderer.ndjson" --health "$PRODUCTION_URL/api/health" --web-config apps/web/dist/server/wrangler.json'
 
 function productionVerifyProblems(workflowDoc) {
   const job = workflowDoc?.jobs?.deploy
@@ -288,12 +289,17 @@ function productionVerifyProblems(workflowDoc) {
   const problems = []
   for (const [title, expected] of [
     ['Deploy built jobs', JOBS_UPLOAD_OUTPUT],
+    ['Deploy built share renderer', SHARE_RENDERER_UPLOAD_OUTPUT],
     ['Deploy built web', WEB_UPLOAD_OUTPUT],
   ]) {
     const output = steps[find(title)]?.env?.WRANGLER_OUTPUT_FILE_PATH
     if (output !== expected)
       problems.push(`${title} 的 WRANGLER_OUTPUT_FILE_PATH 要写成 ${expected}（现为 ${output}）`)
   }
+  // web 经 SHARE_RENDERER 绑定调用渲染 Worker：渲染 Worker 必须在 jobs 之后、web 之前部署
+  const order = ['Deploy built jobs', 'Deploy built share renderer', 'Deploy built web'].map(find)
+  if (order.every((index) => index >= 0) && !(order[0] < order[1] && order[1] < order[2]))
+    problems.push('部署顺序要是 jobs → share renderer → web（web 绑定渲染 Worker，必须后部署）')
   const health = find('Confirm deployment health and version')
   const verifyIndex = find('Verify active Worker versions')
   const smoke = find('Read-only smoke test production')
@@ -391,6 +397,20 @@ test('生产版本核对守卫：删健康步骤、禁用或吞掉核对、两�
         delete step('Deploy built web').env.WRANGLER_OUTPUT_FILE_PATH
       },
       /Deploy built web 的 WRANGLER_OUTPUT_FILE_PATH 要写成/,
+    ],
+    [
+      (_steps, step) => {
+        delete step('Deploy built share renderer').env.WRANGLER_OUTPUT_FILE_PATH
+      },
+      /Deploy built share renderer 的 WRANGLER_OUTPUT_FILE_PATH 要写成/,
+    ],
+    [
+      (steps) => {
+        const index = steps.findIndex((step) => step.name === 'Deploy built share renderer')
+        const [renderer] = steps.splice(index, 1)
+        steps.splice(steps.findIndex((step) => step.name === 'Deploy built web') + 1, 0, renderer)
+      },
+      /部署顺序要是 jobs → share renderer → web/,
     ],
     [
       (steps) => {

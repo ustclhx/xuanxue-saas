@@ -34,6 +34,9 @@
   // 当前 Worker 版本 ID，由 /api/health 回报给发布后核对（scripts/deploy/verify-activation.mjs）；只暴露 id。
   // version_metadata 不从顶层继承，各环境重复声明。
   "version_metadata": { "binding": "CF_VERSION_METADATA" },
+  // 分享卡渲染 Worker（apps/share-renderer，docs/share-cards.md）：服务绑定不从顶层继承，各环境指向同环境的渲染 Worker；
+  // 本地开发由 vite.config.ts 的 auxiliaryWorkers 在同一进程运行。check-wrangler-envs 核对三处。
+  "services": [{ "binding": "SHARE_RENDERER", "service": "xuanxue-share-renderer" }],
   // FILES 专用私有桶；顶层由 Miniflare 模拟，预签名配置必须与绑定一致。
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "xuanxue-files" }],
   // 本地开发时 localConnectionString 指向主 checkout 的 xuanxue_dev；
@@ -94,6 +97,7 @@
       "name": "xuanxue-web-staging",
 
       "version_metadata": { "binding": "CF_VERSION_METADATA" },
+      "services": [{ "binding": "SHARE_RENDERER", "service": "xuanxue-share-renderer-staging" }],
       "r2_buckets": [{ "binding": "FILES", "bucket_name": "xuanxue-files-staging" }],
       "vars": {
         "SENTRY_ENVIRONMENT": "staging",
@@ -153,6 +157,7 @@
       ],
 
       "version_metadata": { "binding": "CF_VERSION_METADATA" },
+      "services": [{ "binding": "SHARE_RENDERER", "service": "xuanxue-share-renderer-production" }],
       "r2_buckets": [{ "binding": "FILES", "bucket_name": "xuanxue-files-production" }],
       "vars": {
         "SENTRY_ENVIRONMENT": "production",

@@ -1,10 +1,10 @@
 // 端到端：项目在 share-cards.fonts.ts 登记谚文字体后，Node 渲染器从字体目录按需读取并交给 satori。
 // 夹具 __fixtures__/hangul-test.ttf 只有几个谚文字符的方块字形（make-hangul-test-font.py 生成），模板不附带真实韩文字体。
-import { copyFile, mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
+import { copyFile, mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { ImageResponse } from 'cf-workers-og/node'
+import { createNodeShareCardRenderer as createNodeRenderService } from '@xuanxue/share-renderer/node'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../features/share-cards/share-cards.fonts.ts', () => ({
@@ -14,9 +14,7 @@ vi.mock('../features/share-cards/share-cards.fonts.ts', () => ({
 const { sampleShareCardLayout, titleWeight } = await import('../features/share-cards/layout.tsx')
 const { resolveShareCardTheme } = await import('../features/share-cards/theme.ts')
 const { shareCardFontFingerprint } = await import('../features/share-cards/fonts.ts')
-const { createShareCardRenderer, LATIN_FONT_FILES } = await import(
-  '../features/share-cards/renderer.ts'
-)
+const { createShareCardRenderClient } = await import('../features/share-cards/renderer.ts')
 const { createNodeShareCardRenderer } = await import('./share-card-renderer.ts')
 
 const publicFonts = fileURLToPath(new URL('../../public/fonts/share-card', import.meta.url))
@@ -44,22 +42,10 @@ describe('项目谚文字体（Node 渲染器）', () => {
 
   it('含谚文时用登记的字体渲染，结果与缺字时不同', async () => {
     const withFont = await createNodeShareCardRenderer(fontDir).render(card('한국어 보고서'))
-    // 同一文本不加载项目字体：谚文缺字
-    const without = await createShareCardRenderer({
-      engine: (element, options) => ImageResponse.create(element, options),
-      // 与 Node 渲染器相同的西文字体，只少项目字体
-      loadLatinFonts: () =>
-        Promise.all(
-          LATIN_FONT_FILES.map(async ({ file, weight }) => ({
-            name: 'Inter',
-            data: new Uint8Array(await readFile(join(publicFonts, file))).buffer,
-            weight,
-            style: 'normal' as const,
-          })),
-        ),
-      loadCjkFont: async () => new ArrayBuffer(0),
-      projectFonts: [],
-    }).render(card('한국어 보고서'))
+    // 同一文本不加载项目字体（调用端不登记任何项目字体）：谚文缺字
+    const without = await createShareCardRenderClient(createNodeRenderService(fontDir), []).render(
+      card('한국어 보고서'),
+    )
     expect(Buffer.from(withFont).equals(Buffer.from(without))).toBe(false)
   }, 30_000)
 

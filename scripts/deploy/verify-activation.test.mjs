@@ -2,9 +2,11 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createCloudflareApi } from './cloudflare-api.mjs'
 import {
+  boundShareRenderer,
   declaresVersionMetadata,
   parseCliArgs,
   parseUpload,
+  shareRendererUpload,
   verifyActivation,
 } from './verify-activation.mjs'
 
@@ -418,8 +420,54 @@ test('the CLI rejects a repeated argument with a fix, and both Workers on one fi
   }
   assert.match(
     parseCliArgs(['--jobs', 'a/./web.ndjson', ...base.slice(2)]).error,
-    /指向同一份 wrangler 输出文件/,
+    /指向了同一份 wrangler 输出文件/,
   )
+  assert.ok(parseCliArgs([...base, '--share-renderer', 'a/share-renderer.ndjson']).values)
+  assert.match(
+    parseCliArgs([...base, '--share-renderer', 'a/web.ndjson']).error,
+    /指向了同一份 wrangler 输出文件/,
+  )
+})
+
+test('the share renderer is checked exactly when the deployed web binds it', async () => {
+  const RENDERER = {
+    workerName: 'share-renderer-production',
+    versionId: 'dddddddd-0000-4000-8000-000000000004',
+  }
+  const config = JSON.stringify({
+    services: [{ binding: 'SHARE_RENDERER', service: RENDERER.workerName }],
+  })
+  const upload = JSON.stringify({
+    type: 'deploy',
+    worker_name: RENDERER.workerName,
+    version_id: RENDERER.versionId,
+  })
+  assert.equal(boundShareRenderer(config), RENDERER.workerName)
+  assert.equal(boundShareRenderer('{"services":[]}'), null)
+  assert.deepEqual(shareRendererUpload(RENDERER.workerName, upload), RENDERER)
+  // 回滚到拆分前的旧 tag：web 没有绑定，渲染 Worker 那一步被跳过、没有输出文件
+  assert.equal(shareRendererUpload(null, null), null)
+  assert.throws(
+    () => shareRendererUpload(RENDERER.workerName, null),
+    /没有分享卡渲染 Worker 的上传输出/,
+  )
+  assert.throws(
+    () => shareRendererUpload('share-renderer-staging', upload),
+    /绑定指向 share-renderer-staging/,
+  )
+
+  const uploads = { jobs: JOBS, 'share-renderer': RENDERER, web: WEB }
+  const { api } = fakeApi({
+    'web-production': [[WEB.versionId, 100]],
+    'jobs-production': [[JOBS.versionId, 100]],
+    'share-renderer-production': [
+      [RENDERER.versionId, 50],
+      [OLD, 50],
+    ],
+  })
+  const { code, output } = await run({ api, uploads, fetch: healthReturning(WEB.versionId) })
+  assert.equal(code, 1)
+  assert.match(output, /share-renderer（share-renderer-production）当前部署有 2 个版本分流/)
 })
 
 test('upload files yield the last deploy entry; config detects the binding', () => {

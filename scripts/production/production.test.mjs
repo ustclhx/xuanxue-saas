@@ -15,6 +15,7 @@ import { checkProductionSecrets } from './check-secrets.mjs'
 import {
   checkEnvs,
   checkProjectProduction,
+  checkShareRenderer,
   checkSiteVars,
   parseJsonc,
   parsePlausibleSites,
@@ -264,14 +265,67 @@ catch (error) { console.log(error.name + ': ' + error.message) }`,
   assert.match(result.stdout, /SyntaxError: Unterminated \/\* comment/)
 })
 
+test('web 三段都经 SHARE_RENDERER 绑定到同环境的渲染 Worker，渲染 Worker 不开公开地址', () => {
+  const web = wrangler('web')
+  const renderer = wrangler('share-renderer')
+  assert.deepEqual(checkShareRenderer(web, renderer), [])
+  const binding = (section) => section.services.find((item) => item.binding === 'SHARE_RENDERER')
+  const cases = [
+    [
+      (w) => {
+        binding(w.env.staging).service = 'xuanxue-share-renderer-production'
+      },
+      /web: env\.staging SHARE_RENDERER must point to xuanxue-share-renderer-staging/,
+    ],
+    [
+      (w) => {
+        w.env.production.services = []
+      },
+      /web: env\.production is missing service binding SHARE_RENDERER/,
+    ],
+    [
+      (_w, r) => {
+        r.env.production.workers_dev = true
+      },
+      /share-renderer: env\.production must disable workers\.dev/,
+    ],
+    [
+      (_w, r) => {
+        r.env.staging.routes = [{ pattern: 'x.example/*' }]
+      },
+      /share-renderer: env\.staging must not bind routes/,
+    ],
+    [
+      (_w, r) => {
+        delete r.env.staging
+      },
+      /share-renderer: env\.staging is missing/,
+    ],
+  ]
+  for (const [change, expected] of cases) {
+    const w = structuredClone(web)
+    const r = structuredClone(renderer)
+    change(w, r)
+    assert.match(checkShareRenderer(w, r).join('\n'), expected)
+  }
+})
+
 test('check-wrangler-envs fails on a config that cannot be parsed instead of passing', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wrangler-envs-'))
   try {
-    for (const app of ['web', 'jobs']) {
+    for (const app of ['web', 'jobs', 'share-renderer']) {
       await mkdir(join(root, 'apps', app), { recursive: true })
       await writeFile(join(root, 'apps', app, 'wrangler.jsonc'), JSON.stringify(wrangler(app)))
     }
     assert.deepEqual(wranglerEnvProblems(root), [])
+    await writeFile(join(root, 'apps/share-renderer/wrangler.jsonc'), '{ "name": ')
+    assert.match(
+      wranglerEnvProblems(root).join(),
+      /share-renderer: apps\/share-renderer\/wrangler\.jsonc cannot be parsed/,
+    )
+    // web 绑定了渲染 Worker 却没有它的配置：报出来，而不是当作没有问题
+    await rm(join(root, 'apps/share-renderer'), { recursive: true })
+    assert.match(wranglerEnvProblems(root).join(), /declares SHARE_RENDERER but .* is missing/)
     await writeFile(join(root, 'apps/web/wrangler.jsonc'), '{ "name": "web", ')
     assert.match(
       wranglerEnvProblems(root).join(),

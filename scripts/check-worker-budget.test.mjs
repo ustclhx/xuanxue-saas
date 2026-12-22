@@ -10,6 +10,7 @@ import {
   bundleArgs,
   bundleSizes,
   bytesBySource,
+  forbiddenModules,
   measure,
   PLATFORM_SIZE_KIB,
   parseWorkerBundle,
@@ -70,6 +71,33 @@ test('jobs 用构建产物生成上传包（--no-bundle），web 用 Vite 写出
     '--dry-run',
     '--outfile=/tmp/web.bundle',
   ])
+})
+
+test('分享卡渲染 Worker 同 jobs 用构建产物生成上传包', () => {
+  assert.deepEqual(bundleArgs(WORKERS['share-renderer'], '/tmp/r.bundle'), [
+    'deploy',
+    'dist/worker/index.js',
+    '--no-bundle',
+    '--dry-run',
+    '--outfile=/tmp/r.bundle',
+  ])
+})
+
+test('web 上传包含分享卡渲染引擎或字体时报出（web-worker-slim），其他 Worker 不查', () => {
+  const module = (name, text = '') => ({ name, bytes: Buffer.from(text) })
+  const clean = [module('index.js', 'export default {}'), module('assets/router-a.js', 'x')]
+  assert.deepEqual(forbiddenModules('web', clean), [])
+  const hits = forbiddenModules('web', [
+    ...clean,
+    module('assets/dd4d-resvg.wasm'),
+    module('assets/a5d4-yoga.wasm'),
+    module('assets/inter-latin-400-normal.woff-x.bin'),
+    module('assets/NotoSansSC-Regular.otf'),
+    module('assets/og.js', 'throw new Error("cf-workers-og: expected resvg.wasm")'),
+    module('assets/layout.js', 'const id = `satori_cp-${n}`'),
+  ])
+  assert.equal(hits.length, 6, hits.join('\n'))
+  assert.deepEqual(forbiddenModules('share-renderer', [module('x-resvg.wasm')]), [])
 })
 
 test('只有构建产物、没有源码与生成文件时也能测出体积与启动耗时', { timeout: 120_000 }, async () => {
@@ -174,11 +202,13 @@ test('超限说明写出当前值与上限，null 只查平台限制', () => {
 
 test('上限文件：仓库内的值有效，写错形状时报出是哪个 Worker', () => {
   const budgets = readBudgets()
-  for (const name of ['web', 'jobs']) assert.ok(budgets[name] === null || budgets[name].gzipKiB > 0)
+  for (const name of Object.keys(WORKERS))
+    assert.ok(budgets[name] === null || budgets[name].gzipKiB > 0)
   const dir = mkdtempSync(join(tmpdir(), 'worker-budget-'))
   const file = join(dir, 'budget.json')
-  writeFileSync(file, JSON.stringify({ web: null, jobs: { gzipKiB: 100 } }))
+  const empty = { web: null, jobs: null, 'share-renderer': null }
+  writeFileSync(file, JSON.stringify({ ...empty, jobs: { gzipKiB: 100 } }))
   assert.throws(() => readBudgets(file), /jobs 应为 null/)
-  writeFileSync(file, JSON.stringify({ web: null, jobs: null }))
-  assert.deepEqual(readBudgets(file), { web: null, jobs: null })
+  writeFileSync(file, JSON.stringify(empty))
+  assert.deepEqual(readBudgets(file), empty)
 })

@@ -1,13 +1,21 @@
 import { fileURLToPath } from 'node:url'
+import { createShareCardRenderCore } from '@xuanxue/share-renderer/core'
+import { nodeImageEngine, nodeRenderCoreOptions } from '@xuanxue/share-renderer/node'
+import type {
+  ShareCardRenderRequest,
+  ShareCardRenderService,
+} from '@xuanxue/share-renderer/protocol'
 import { AppError } from '@xuanxue/shared'
 import { describe, expect, it, vi } from 'vitest'
 import { resolveProjectShareCardFonts } from '../features/share-cards/fonts.ts'
-import { sampleShareCardLayout } from '../features/share-cards/layout.tsx'
+import { defaultShareCardLayout, sampleShareCardLayout } from '../features/share-cards/layout.tsx'
 import {
-  createShareCardRenderer,
+  createShareCardRenderClient,
+  expandShareCardElement,
+  remoteShareCardRenderer,
   SHARE_CARD_BUSY,
-  type ShareCardFont,
-  type ShareCardImageEngine,
+  SHARE_CARD_UNAVAILABLE,
+  shareCardFontPlan,
 } from '../features/share-cards/renderer.ts'
 import { resolveShareCardTheme } from '../features/share-cards/theme.ts'
 import { createNodeShareCardRenderer } from './share-card-renderer.ts'
@@ -60,113 +68,122 @@ describe('Node 分享卡片渲染器（4.3）', () => {
   })
 })
 
-describe('渲染核心', () => {
-  const latin: ShareCardFont[] = [
-    { name: 'Inter', data: new ArrayBuffer(1), weight: 400, style: 'normal' },
-  ]
-  const ok = () => Promise.resolve(new Response(new Uint8Array([1, 2, 3])))
+describe('展开后的对象树（渲染 Worker 的输入）', () => {
+  const theme = resolveShareCardTheme('light')
+  const cards = {
+    ...Object.fromEntries(
+      Object.entries(samples).map(([name, data]) => [name, sampleShareCardLayout(data, theme)]),
+    ),
+    default: defaultShareCardLayout('干支日 · 免费万年历', resolveShareCardTheme('dark')),
+    hangul: sampleShareCardLayout(
+      { title: '자주 묻는 질문: 크레딧, 환불, 개인정보', description: '', label: '', meta: '' },
+      theme,
+    ),
+  }
 
-  it('只有文本含 CJK 时加载 CJK 字体，且实例内只加载一次', async () => {
-    const loadCjkFont = vi.fn(async () => new ArrayBuffer(2))
-    const engine = vi.fn<ShareCardImageEngine>(ok)
-    const renderer = createShareCardRenderer({ engine, loadLatinFonts: () => latin, loadCjkFont })
-    await renderer.render(<div>English only</div>)
-    expect(loadCjkFont).not.toHaveBeenCalled()
-    await renderer.render(<div>中文标题</div>)
-    await renderer.render(<div>又一个中文标题</div>)
-    expect(loadCjkFont).toHaveBeenCalledTimes(1)
-    const fonts = engine.mock.calls.map(([, options]) => options.fonts)
-    expect(fonts[0]).toHaveLength(1)
-    expect(fonts[1]?.map((font) => font.name)).toEqual(['Inter', 'Noto Sans SC'])
-    // 字体数组在实例内复用
-    expect(fonts[2]).toBe(fonts[1])
+  it('只含普通对象，能经结构化克隆原样传输', () => {
+    for (const element of Object.values(cards)) {
+      const tree = expandShareCardElement(element)
+      expect(structuredClone(tree)).toEqual(tree)
+      expect(JSON.stringify(tree)).not.toContain('$$typeof')
+    }
   })
 
-  it('项目字体只在文本含其登记文字时读取，排在 Noto 之后并在实例内缓存', async () => {
+  it('函数组件预先展开，Fragment 等非原生标签直接报错', () => {
+    const Title = ({ text }: { text: string }) => <span style={{ fontSize: 10 }}>{text}</span>
+    expect(
+      expandShareCardElement(
+        <div>
+          <Title text="a" />
+          {null}
+          {1}
+        </div>,
+      ),
+    ).toEqual({
+      type: 'div',
+      props: {
+        children: [{ type: 'span', props: { style: { fontSize: 10 }, children: 'a' } }, null, 1],
+      },
+    })
+    expect(() =>
+      expandShareCardElement(
+        <>
+          <div />
+        </>,
+      ),
+    ).toThrow(TypeError)
+  })
+
+  // 对照：同一渲染核心与字体，引擎直接拿原 React 元素渲染；展开后的对象树逐字节一致
+  for (const [name, element] of Object.entries(cards)) {
+    it(`${name}：展开后与原元素渲染结果一致`, async () => {
+      const options = nodeRenderCoreOptions(fontDir)
+      const original = createShareCardRenderCore({
+        ...options,
+        engine: (_tree, settings) => nodeImageEngine(element as never, settings),
+      })
+      const expected = await createShareCardRenderClient(original).render(element)
+      const actual = await createNodeShareCardRenderer(fontDir).render(element)
+      expect(Buffer.from(actual).equals(Buffer.from(expected))).toBe(true)
+    }, 30_000)
+  }
+})
+
+describe('调用端', () => {
+  const service = (render: ShareCardRenderService['render']) => ({ render: vi.fn(render) })
+
+  it('按文本算出字体计划：只在需要时请求 CJK 与项目字体', () => {
     const projectFonts = resolveProjectShareCardFonts([
       { name: 'Noto Sans KR', file: 'NotoSansKR-Regular.otf', scripts: ['Hangul'] },
     ])
-    const loadCjkFont = vi.fn(async () => new ArrayBuffer(2))
-    const loadProjectFont = vi.fn(async (_file: string) => new ArrayBuffer(3))
-    const engine = vi.fn<ShareCardImageEngine>(ok)
-    const renderer = createShareCardRenderer({
-      engine,
-      loadLatinFonts: () => latin,
-      loadCjkFont,
-      loadProjectFont,
-      projectFonts,
+    expect(shareCardFontPlan(<div>English only</div>, projectFonts)).toEqual({
+      cjk: false,
+      project: [],
     })
-    await renderer.render(<div>English only</div>)
-    await renderer.render(<div>中文标题</div>)
-    expect(loadProjectFont).not.toHaveBeenCalled()
-    await renderer.render(<div>보고서</div>)
-    await renderer.render(<div>보고서 报告</div>)
-    await renderer.render(<div>다른 보고서</div>)
-    expect(loadProjectFont).toHaveBeenCalledTimes(1)
-    expect(loadProjectFont).toHaveBeenCalledWith('NotoSansKR-Regular.otf')
-    expect(loadCjkFont).toHaveBeenCalledTimes(1)
-    const fonts = engine.mock.calls.map(([, options]) => options.fonts.map((font) => font.name))
-    expect(fonts[2]).toEqual(['Inter', 'Noto Sans KR'])
-    expect(fonts[3]).toEqual(['Inter', 'Noto Sans SC', 'Noto Sans KR'])
-    expect(engine.mock.calls[4]?.[1].fonts).toBe(engine.mock.calls[2]?.[1].fonts)
+    expect(shareCardFontPlan(<div>中文标题</div>, projectFonts)).toEqual({ cjk: true, project: [] })
+    expect(shareCardFontPlan(<div>보고서 报告</div>, projectFonts)).toEqual({
+      cjk: true,
+      project: [{ name: 'Noto Sans KR', file: 'NotoSansKR-Regular.otf', weight: 400 }],
+    })
   })
 
-  it('项目字体读取失败不缓存，下次重试', async () => {
-    const loadProjectFont = vi
-      .fn<(file: string) => Promise<ArrayBuffer>>()
-      .mockRejectedValueOnce(new Error('asset 404'))
-      .mockResolvedValue(new ArrayBuffer(3))
-    const renderer = createShareCardRenderer({
-      engine: ok,
-      loadLatinFonts: () => latin,
-      loadCjkFont: async () => new ArrayBuffer(2),
-      loadProjectFont,
-      projectFonts: resolveProjectShareCardFonts([
-        { name: 'Noto Sans KR', file: 'NotoSansKR-Regular.otf', scripts: ['Hangul'] },
-      ]),
+  it('请求带版本、展开后的元素与字体计划；返回 PNG 字节', async () => {
+    const fake = service(async () => ({ status: 'ok', png: new Uint8Array([7]) }))
+    const png = await createShareCardRenderClient(fake, []).render(<div>中文</div>)
+    expect(png).toEqual(new Uint8Array([7]))
+    const [request] = fake.render.mock.calls[0] as [ShareCardRenderRequest]
+    expect(request).toEqual({
+      version: 1,
+      element: { type: 'div', props: { children: '中文' } },
+      fonts: { cjk: true, project: [] },
     })
-    await expect(renderer.render(<div>보고서</div>)).rejects.toThrow('asset 404')
-    await expect(renderer.render(<div>보고서</div>)).resolves.toBeInstanceOf(Uint8Array)
-    expect(loadProjectFont).toHaveBeenCalledTimes(2)
   })
 
-  it('CJK 字体读取失败不缓存，下次重试', async () => {
-    const loadCjkFont = vi
-      .fn<() => Promise<ArrayBuffer>>()
-      .mockRejectedValueOnce(new Error('asset 503'))
-      .mockResolvedValue(new ArrayBuffer(2))
-    const renderer = createShareCardRenderer({
-      engine: ok,
-      loadLatinFonts: () => latin,
-      loadCjkFont,
+  it('渲染端忙时抛 503 的 SHARE_CARD_BUSY', async () => {
+    const renderer = remoteShareCardRenderer(service(async () => ({ status: 'busy' })))
+    await expect(renderer.render(<div>a</div>)).rejects.toMatchObject({
+      code: SHARE_CARD_BUSY,
+      status: 503,
     })
-    await expect(renderer.render(<div>中文</div>)).rejects.toThrow('asset 503')
-    await expect(renderer.render(<div>中文</div>)).resolves.toBeInstanceOf(Uint8Array)
-    expect(loadCjkFont).toHaveBeenCalledTimes(2)
   })
 
-  it('同一实例并发超过 2 时返回 503，完成后恢复', async () => {
-    const releases: (() => void)[] = []
-    const engine = () =>
-      new Promise<Response>((resolve) => {
-        releases.push(() => resolve(new Response(new Uint8Array([1]))))
-      })
-    const renderer = createShareCardRenderer({
-      engine,
-      loadLatinFonts: () => latin,
-      loadCjkFont: async () => new ArrayBuffer(2),
+  it('渲染 Worker 出错或超时都抛 503 的 SHARE_CARD_UNAVAILABLE', async () => {
+    const failing = remoteShareCardRenderer(
+      service(async () => {
+        throw new Error('worker exploded')
+      }),
+    )
+    await expect(failing.render(<div>a</div>)).rejects.toBeInstanceOf(AppError)
+    await expect(failing.render(<div>a</div>)).rejects.toMatchObject({
+      code: SHARE_CARD_UNAVAILABLE,
+      status: 503,
     })
-    const first = renderer.render(<div>a</div>)
-    const second = renderer.render(<div>b</div>)
-    const third = renderer.render(<div>c</div>)
-    await expect(third).rejects.toBeInstanceOf(AppError)
-    await expect(third).rejects.toMatchObject({ code: SHARE_CARD_BUSY, status: 503 })
-    await vi.waitFor(() => expect(releases).toHaveLength(2))
-    for (const release of releases) release()
-    await Promise.all([first, second])
-    const fourth = renderer.render(<div>d</div>)
-    await vi.waitFor(() => expect(releases).toHaveLength(3))
-    releases[2]?.()
-    await expect(fourth).resolves.toBeInstanceOf(Uint8Array)
+    const hanging = remoteShareCardRenderer(
+      service(() => new Promise(() => {})),
+      20,
+    )
+    await expect(hanging.render(<div>a</div>)).rejects.toMatchObject({
+      code: SHARE_CARD_UNAVAILABLE,
+    })
   })
 })

@@ -78,18 +78,19 @@
   合并前冒烟的上限：Playwright `globalTimeout` 8 分钟 < 冒烟步骤 10 分钟 < job 16 分钟（CI 实测约 5 分钟，含开发服务器启动），顺序由 `scripts/check-nightly.mjs` 按实际值核对；加用例后实测接近 8 分钟时，先查慢在哪里再调整。
   Turbo 缓存命中时恢复的 `dist` 不含 `.dev.vars`（刻意不缓存），检查脚本会按 `.dev.vars.example` 临时补一份。
   `vite preview` 还读取 Cloudflare 插件写出的 `.wrangler/deploy/config.json`，因此它在 web 的 build `outputs` 中，缓存命中时一并恢复。
-- `build` 随后跑 Worker 服务端预算 `pnpm check:worker-budget`（`scripts/check-worker-budget.mjs`，只在 `full` 跑，两个 Worker 合计约 20 秒）：
-  用 `pnpm build` 的产物生成与上传相同的包（web 用 `dist/server/wrangler.json`，jobs 用 `dist/index.js` 加 `--no-bundle`，
+- `build` 随后跑 Worker 服务端预算 `pnpm check:worker-budget`（`scripts/check-worker-budget.mjs`，只在 `full` 跑，三个 Worker 合计约 30 秒）：
+  用 `pnpm build` 的产物生成与上传相同的包（web 用 `dist/server/wrangler.json`，jobs 用 `dist/index.js`、分享卡渲染 Worker 用 `dist/worker/index.js`，后两者加 `--no-bundle`，
   都不从源码重新打包，构建缓存命中、没有插件生成文件的干净工作区也能跑），再用官方的 `wrangler check startup --worker`
   在执行机上的 workerd 里执行入口模块顶层代码并录 CPU 剖析（[命令说明](https://developers.cloudflare.com/workers/wrangler/commands/workers/#startup)，
   2026-12-18 按锁定的 wrangler 4.146 的 `--help` 与官方文档核对）。某个 Worker 在 `scripts/worker-budget.json` 写 `null` 只报告。
   - **体积**（确定值，硬性阻断）：gzip 按部署日志 `Total Upload … / gzip` 的同一算法（其余模块在前、入口在最后拼接后整体压缩）算出，
     超过 `gzipKiB` 即失败；未压缩体积另按平台上限 64 MiB 检查（[Workers 限制](https://developers.cloudflare.com/workers/platform/limits/)：
     未压缩 64 MiB、启动 1 秒，没有压缩后上限，2026-12-18 核对）。上限按实测加约一成余量（2026-12-18 GitHub 执行机：
-    web 4923 KiB → 5400 KiB，jobs 831 KiB → 950 KiB）。本项目 web 存量超标，预算按欠账定为 8500 KiB（jobs 沿用 950），只许减少、不许调高：包变大时先瘦身，瘦身后在同一 PR 调低预算；守卫是 `scripts/check-worker-budget-debt.mjs`，web 与 jobs 都查：普通 `pnpm check` 只查引入上限（web 8500、jobs 950，预算须为数值），本地先降后改回不会被它拦下；CI lint 作业的「Worker budget must not grow」步骤带 `--base` 对照合并目标提交上的预算，不得高于目标值，回涨在这一步拦住。
+    web 4923 KiB → 5400 KiB，jobs 831 KiB → 950 KiB）。本项目 web 存量超标，预算按欠账定为 8500 KiB（jobs 沿用 950；分享卡渲染 Worker 按实测 1231 KiB 加 100 定为 1350），只许减少、不许调高：包变大时先瘦身，瘦身后在同一 PR 调低预算；守卫是 `scripts/check-worker-budget-debt.mjs`，三个 Worker 都查：普通 `pnpm check` 只查引入上限（web 8500、jobs 950、分享卡渲染 Worker 1350，预算须为数值），本地先降后改回不会被它拦下；CI lint 作业的「Worker budget must not grow」步骤带 `--base` 对照合并目标提交上的预算，不得高于目标值，回涨在这一步拦住。
   - **启动耗时**（本机测量，只防严重退化）：同一个包测 3 次取最小值，每次的实测值都打在日志里供看趋势。
     同一包多次测量波动很大（关闭插件的生成项目 jobs 5 次 92–175 ms），贴着实测值设上限会偶发失败，
-    所以 `startupMs` 以平台的 1 秒上限为准留一半安全余量，两个 Worker 都是 500 ms；超过它说明顶层代码已接近会被平台拒绝部署的程度。
+    所以 `startupMs` 以平台的 1 秒上限为准留一半安全余量，各 Worker 都是 500 ms；超过它说明顶层代码已接近会被平台拒绝部署的程度。
+  - **web 不含渲染引擎**：web 上传包里出现 resvg、yoga 的 WASM、分享卡字体文件或 satori / cf-workers-og 代码即失败（分享卡在独立的渲染 Worker 里生成，[分享卡片 §11.1](share-cards.md#111-渲染-worker)）。
   - 超限时输出最大的上传模块、按 source map 汇总的来源包（读构建目录里的 `.map`）与启动时自身耗时最多的脚本，
     并上传 `worker-startup-profiles` 剖析文件（拖进 Chrome DevTools 或 VS Code 看火焰图）。
     查谁变大了：在本分支与 main 上分别 `pnpm build && pnpm check:worker-budget --report`（通过预算也列出这些清单，不判失败），对比两份列表。

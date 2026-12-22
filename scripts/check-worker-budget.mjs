@@ -1,4 +1,4 @@
-// Worker 服务端预算（docs/ci.md §3）：web、jobs 两个 Worker 的生产构建产物 gzip 体积与本机启动耗时上限。
+// Worker 服务端预算（docs/ci.md §3）：web、jobs 与分享卡渲染 Worker 的生产构建产物 gzip 体积与本机启动耗时上限。
 // 先用 `pnpm build` 的产物 `wrangler deploy --dry-run --outfile` 打出与上传内容相同的包（不从源码重新打包），
 // 再用官方的 `wrangler check startup --worker` 在本机 workerd 里执行入口模块的顶层代码并记录 CPU 剖析；
 // 体积与启动耗时按 wrangler 的同一算法从包与剖析文件算出。
@@ -18,7 +18,7 @@ export const PLATFORM_SIZE_KIB = 64 * 1024
 export const PLATFORM_STARTUP_MS = 1000
 
 /**
- * 两个 Worker 的构建产物：web 用 Vite 生成的部署配置（已打包，no_bundle）；jobs 用 `wrangler deploy --outdir dist`
+ * 各 Worker 的构建产物：web 用 Vite 生成的部署配置（已打包，no_bundle）；jobs 用 `wrangler deploy --outdir dist`
  * 打好的 dist/index.js 加 --no-bundle，不从源码重新打包（构建缓存命中的干净工作区没有插件生成文件，重新打包会失败）。
  * outDir 是产物目录，其中的 JS 与同名 .map 用于按来源包汇总（上传包里不带 source map）。
  */
@@ -30,6 +30,43 @@ export const WORKERS = {
     outDir: 'dist/server',
   },
   jobs: { dir: 'apps/jobs', config: null, script: 'dist/index.js', outDir: 'dist' },
+  // 项目改动：分享卡渲染 Worker（openspec web-worker-slim 决策 2），构建产物同 jobs 的做法
+  'share-renderer': {
+    dir: 'apps/share-renderer',
+    config: null,
+    script: 'dist/worker/index.js',
+    outDir: 'dist/worker',
+  },
+}
+
+/**
+ * 项目改动：web 上传包不得含分享卡渲染引擎与字体（share-cards「web 包不含渲染引擎」，渲染在 apps/share-renderer）。
+ * 按模块名查 WASM 与字体文件，按代码查 cf-workers-og 的报错前缀与 satori 的裁切 id 前缀。
+ */
+export const FORBIDDEN_IN_WORKER = {
+  web: {
+    names: [/resvg/i, /yoga[^/]*\.wasm$/i, /\.woff[^/]*\.bin$/i, /\.(?:otf|ttf|woff2?)$/i],
+    code: ['cf-workers-og:', 'satori_cp-'],
+  },
+}
+
+/** 上传包里不该出现的模块：返回 `模块名（原因）` 列表，空数组即通过 */
+export function forbiddenModules(name, modules) {
+  const rule = FORBIDDEN_IN_WORKER[name]
+  if (!rule) return []
+  const hits = []
+  for (const module of modules) {
+    const byName = rule.names.find((pattern) => pattern.test(module.name))
+    if (byName) {
+      hits.push(`${module.name}（模块名匹配 ${byName}）`)
+      continue
+    }
+    if (!/\.[cm]?js$/.test(module.name) || !module.bytes) continue
+    const text = module.bytes.toString('utf8')
+    const marker = rule.code.find((item) => text.includes(item))
+    if (marker) hits.push(`${module.name}（含 ${marker}）`)
+  }
+  return hits
 }
 
 /** 启动耗时在执行机之间、同一包多次之间波动很大（同一包 5 次 92–175 ms），测 3 次取最小值 */
@@ -56,6 +93,17 @@ export async function parseWorkerBundle(buffer) {
     headers: { 'content-type': `multipart/form-data; boundary=${boundary}` },
   })
   return response.formData()
+}
+
+/** 上传包里的模块（不含 metadata 与 source map）及其字节 */
+export async function bundleModules(form) {
+  const modules = []
+  for (const [name, entry] of form.entries()) {
+    if (name === 'metadata' || !(entry instanceof Blob)) continue
+    if (entry.type === 'application/source-map') continue
+    modules.push({ name, bytes: Buffer.from(await entry.arrayBuffer()) })
+  }
+  return modules
 }
 
 /**
@@ -261,7 +309,9 @@ export async function measure(name, worker, outDir, { runs = STARTUP_RUNS, bin }
   const bundleFile = join(outDir, `${name}.bundle`)
   const profileFile = join(outDir, `${name}.cpuprofile`)
   wrangler(dir, bundleArgs(worker, bundleFile), bin)
-  const sizes = await bundleSizes(await parseWorkerBundle(readFileSync(bundleFile)))
+  const form = await parseWorkerBundle(readFileSync(bundleFile))
+  const sizes = await bundleSizes(form)
+  const forbidden = forbiddenModules(name, await bundleModules(form))
   let best = null
   const startupRuns = []
   for (let run = 0; run < runs; run += 1) {
@@ -284,6 +334,7 @@ export async function measure(name, worker, outDir, { runs = STARTUP_RUNS, bin }
     startupMs: best.profile.activeMs,
     startupRuns,
     sizes,
+    forbidden,
     profile: best.profile,
     profileFile,
   }
@@ -327,6 +378,11 @@ if (isMain(import.meta.url)) {
         `（${STARTUP_RUNS} 次取最小，各次 ${result.startupRuns.map((ms) => ms.toFixed(1)).join(' / ')} ms）`,
     )
     const failures = budgetFailures(name, result, budget)
+    for (const hit of result.forbidden)
+      failures.push({
+        kind: 'forbidden',
+        message: `${name} 上传包含有不该有的模块 ${hit}：分享卡渲染引擎与字体只放在 apps/share-renderer（docs/share-cards.md）`,
+      })
     if (failures.length > 0) failed = true
     for (const { message } of failures) console.error(`Worker 预算检查失败：${message}`)
     const dir = join(root, worker.dir, worker.outDir)

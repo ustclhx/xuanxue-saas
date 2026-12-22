@@ -37,10 +37,22 @@
 | Web 限流 | RL_AUTH / RL_AI / RL_API | `22002` / `22004` / `22006`，独立于 staging `21002/21004/21006` 与模板 `1001–1009` |
 | Turnstile | `xuanxue-production` | site key `0x4AAAAAAFdAs5UkBviOud_w`，managed，hostnames 为两个裸域 |
 | Web Worker | `xuanxue-web-production` | secret put 自动创建的空壳，尚未部署业务产物、routes 或绑定 |
+| 分享卡渲染 Worker | `xuanxue-share-renderer-production` | 由首个包含 `apps/share-renderer` 的生产发布创建；无路由、无 workers.dev，只经 web 的 `SHARE_RENDERER` 服务绑定调用 |
 | 收件路由 | `support@arcanumber.com` / `support@ganjiday.com` | Send to an email；同一个已验证 Gmail（地址不入文档）；精确规则 Active，catch-all Disabled |
 | Email Routing DNS | 两个裸域 | 各 3 条 Cloudflare MX、裸域 SPF、`cf2024-1._domainkey` DKIM；未添加 Routing 子域 |
 | Google Cloud 项目 | `xuanxue-production` | project ID 同名，project number `872796655195`，无组织；OAuth External / Testing |
 | Google OAuth Web 客户端 | `xuanxue-production-web` | 已创建、启用；两项凭据仅存 Wrangler secrets 与受保护本地 JSON，不记录真值 |
+
+## 分享卡渲染 Worker 的上线与回滚顺序
+
+分享卡图片由独立的渲染 Worker 生成（[分享卡片 §11.1](../share-cards.md#111-渲染-worker)），web 的 `SHARE_RENDERER` 服务绑定指向它：
+
+- **首次上线**：先渲染 Worker、后 web。发布流水线按 jobs → 渲染 Worker → web 的顺序部署，首个包含它的 staging 发布创建
+  `xuanxue-share-renderer-staging`，首个包含它的生产发布创建 `xuanxue-share-renderer-production`；发布令牌的 Workers Scripts 编辑权限即可创建
+  （[API 令牌权限](https://developers.cloudflare.com/fundamentals/api/reference/permissions/)，2026-12-22 核对）。生产发布后的版本核对同时要求它只有本次版本、占 100%。
+- **回滚**：先回滚 web。对旧 tag 重跑生产发布：旧 tag 没有渲染 Worker 时流水线跳过它、它保留不删（旧 web 自带渲染器，不调用它）；
+  旧 tag 也有渲染 Worker 时流水线按同样顺序一起部署旧版本。只在 web 正常、问题确定出在渲染 Worker 时才单独回滚它
+  （`wrangler rollback --name xuanxue-share-renderer-production`），请求格式按 `SHARE_RENDER_VERSION` 只增不改，旧渲染 Worker 不认识的新格式会让卡片返回 503，不影响其他页面。
 
 ## 执行记录
 

@@ -7,13 +7,27 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { budgetDebtProblems, INTRO_CAPS_KIB, readBaseBudget } from './check-worker-budget-debt.mjs'
 
-const budget = (web, jobs = 950) => ({
+const budget = (web, jobs = 950, renderer = 1350) => ({
   web: { gzipKiB: web, startupMs: 500 },
   jobs: { gzipKiB: jobs, startupMs: 500 },
+  'share-renderer': { gzipKiB: renderer, startupMs: 500 },
 })
 
-test('引入上限固定为 web 8500、jobs 950 KiB（独立写死，改常量要过审查）', () => {
-  assert.deepEqual(INTRO_CAPS_KIB, { web: 8500, jobs: 950 })
+test('引入上限固定为 web 8500、jobs 950、share-renderer 1350 KiB（独立写死，改常量要过审查）', () => {
+  assert.deepEqual(INTRO_CAPS_KIB, { web: 8500, jobs: 950, 'share-renderer': 1350 })
+})
+
+test('分享卡渲染 Worker 同样只许减少；目标提交还没有它时按引入上限', () => {
+  assert.match(
+    budgetDebtProblems(budget(8400, 950, 1351), budget(8500)).join(),
+    /share-renderer\.gzipKiB=1351 超过目标提交上的预算 1350/,
+  )
+  const { 'share-renderer': _, ...withoutRenderer } = budget(8500)
+  assert.deepEqual(budgetDebtProblems(budget(8400), withoutRenderer), [])
+  assert.match(
+    budgetDebtProblems(budget(8400, 950, 1400), withoutRenderer).join(),
+    /share-renderer\.gzipKiB=1400 超过引入上限 1350/,
+  )
 })
 
 test('不超过目标提交上的预算即通过，降低后不能再调回', () => {
