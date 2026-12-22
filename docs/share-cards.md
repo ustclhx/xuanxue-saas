@@ -401,7 +401,10 @@ export const projectShareCardFonts: readonly ProjectShareCardFont[] = [
   连同字体计划经服务绑定 `SHARE_RENDERER` 调用渲染 Worker 的 `render({ version, element, fonts })`，返回 PNG 字节。
   satori 直接接受 `{ type, props }` 普通对象（[satori：Use without JSX](https://github.com/vercel/satori#use-without-jsx)，2026-12-22 核对）。
   渲染 Worker 只接受已知的 `version`；请求格式见 `apps/share-renderer/src/protocol.ts`，改格式时递增 `SHARE_RENDER_VERSION`。
-- **没有公开入口**：三段配置都关闭 `workers_dev` 与 `preview_urls`、不绑路由，只能经 web 的服务绑定调用；`check-wrangler-envs` 检查这一点，
+- **没有公开入口**：三段配置都关闭 `workers_dev` 与 `preview_urls`、不绑路由，只能经 web 的服务绑定调用 `render`。
+  默认导出另有一个固定返回 404（`no-store`）的 `fetch`，不读请求、不渲染：上传要求默认导出至少有一个平台认的处理函数，
+  只有 RPC 方法时会被拒（错误码 10068），`check:worker-budget` 在构建产物上核对每个 Worker 都满足这条。
+  `check-wrangler-envs` 检查这些配置，
   以及 web 顶层、`env.staging`、`env.production` 的 `SHARE_RENDERER` 各指向同环境的渲染 Worker
   （`xuanxue-share-renderer`、`-staging`、`-production`）。
 - **失败表现**：渲染 Worker 忙、超时、出错或 web 没有该绑定时，只有卡片路由与 `/dev/ui` 预览图返回 503（`no-store`），
