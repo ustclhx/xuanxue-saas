@@ -90,7 +90,7 @@
   - **启动耗时**（本机测量，只防严重退化）：同一个包测 3 次取最小值，每次的实测值都打在日志里供看趋势。
     同一包多次测量波动很大（关闭插件的生成项目 jobs 5 次 92–175 ms），贴着实测值设上限会偶发失败，
     所以 `startupMs` 以平台的 1 秒上限为准留一半安全余量，各 Worker 都是 500 ms；超过它说明顶层代码已接近会被平台拒绝部署的程度。
-  - **web 不含渲染引擎**：web 上传包里出现 resvg、yoga 的 WASM、分享卡字体文件或 satori / cf-workers-og 代码即失败（分享卡在独立的渲染 Worker 里生成，[分享卡片 §11.1](share-cards.md#111-渲染-worker)）。
+  - **web 不含渲染引擎**：以构建来源为准，web 上传包各 JS 模块的 source map `sources` 里出现 satori、resvg、yoga、cf-workers-og、渲染 Worker 的实现文件或字体文件（含被内嵌成 JS 的字体，`?url` 地址引用除外）即失败，读不到 source map 也算失败；另按模块名查独立的 WASM 与字体文件、按代码查引擎特有字符串（分享卡在独立的渲染 Worker 里生成，[分享卡片 §11.1](share-cards.md#111-渲染-worker)）。
   - 超限时输出最大的上传模块、按 source map 汇总的来源包（读构建目录里的 `.map`）与启动时自身耗时最多的脚本，
     并上传 `worker-startup-profiles` 剖析文件（拖进 Chrome DevTools 或 VS Code 看火焰图）。
     查谁变大了：在本分支与 main 上分别 `pnpm build && pnpm check:worker-budget --report`（通过预算也列出这些清单，不判失败），对比两份列表。
@@ -189,7 +189,7 @@
 - 设置了正确的 `concurrency`（PR 取消、main 不取消）。
 - 是否引入新的串行长步骤？超过 2 分钟的步骤先考虑并行或缓存。
 - 不在公开仓库使用 `self-hosted` 或 `pull_request_target`（`scripts/ci/workflows.test.mjs` 检查；本项目不注册自建执行机，模板的 Mac 端到端只用于模板发版）；部署与发布类固定分组加 `queue: max`（§4）。
-- 生产发布（`deploy-production.yml`）的线上版本核对：jobs / web 两步部署的 `WRANGLER_OUTPUT_FILE_PATH` 与 `Verify active Worker versions` 的命令都是固定写法，与 `scripts/ci/workflows.test.mjs` 里的约定常量逐字一致；核对步骤在健康检查之后、冒烟之前无条件运行（不带 `if`、不 `continue-on-error`）。改写法时同时改这两处。核对脚本自己拒绝重复参数和 `--jobs` / `--web` 指向同一文件。
+- 生产与预发发布（`deploy-production.yml`、`deploy-staging.yml`）的线上版本核对：jobs、分享卡渲染 Worker、web 三步部署的 `WRANGLER_OUTPUT_FILE_PATH` 与 `Verify active Worker versions` 的命令都是固定写法（预发只把健康地址换成 `$STAGING_URL`），与 `scripts/ci/workflows.test.mjs` 里的约定常量逐字一致；核对步骤在健康检查之后、冒烟之前无条件运行（不带 `if`、不 `continue-on-error`）。改写法时同时改这两处。核对脚本自己拒绝重复参数和多个 Worker 指向同一文件。生产另在部署渲染 Worker 前运行 `Check share renderer protocol`（`scripts/deploy/check-share-render-protocol.mjs`），目标提交与线上渲染 Worker 的请求协议版本不同即停。
 - 合并后核对 main 的 CI、staging 部署与发布流水线结论。
 
 ## 8. Nightly

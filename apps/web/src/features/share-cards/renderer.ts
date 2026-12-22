@@ -7,6 +7,7 @@ import {
   type ShareCardFontPlan,
   type ShareCardNode,
   type ShareCardRenderService,
+  shareCardRequestProblem,
 } from '@xuanxue/share-renderer/protocol'
 import { AppError } from '@xuanxue/shared'
 import { isValidElement, type ReactElement, type ReactNode } from 'react'
@@ -39,37 +40,66 @@ export function collectText(node: ReactNode): string {
   return ''
 }
 
+/** satori 对 forwardRef 组件只调用其 render(props)（satori layout.ts 的 isForwardRefComponent）。 */
+const FORWARD_REF = Symbol.for('react.forward_ref')
 /**
- * 展开成 satori 可直接渲染、又能经服务绑定传输的普通对象树：函数组件预先调用（与 satori 自己调用的结果相同，
- * 遍历方式同 collectText），原生标签保留 `{ type, props }`，子节点结构原样保留，由 satori 照常归一。
- * Fragment、Context 等非原生标签 satori 本身也不支持，直接报错。
+ * satori 不认识的非字符串元素类型（Fragment、memo、Context 等）按无预设样式的普通容器排版：
+ * 不调用组件、保留元素 props，子节点照常排版。`span` 不在 satori 的预设样式表里，也没有 div / img / svg 的特殊处理，
+ * 两者排版与绘制结果相同；对照测试（share-card-renderer.test.tsx）逐字节守住这一点。
  */
-export function expandShareCardElement(node: ReactNode): ShareCardChild {
+const OPAQUE_ELEMENT_TAG = 'span'
+
+/**
+ * 按 satori 的语义展开成只含原生标签的普通对象树，供服务绑定传输：
+ * 函数组件（含异步函数组件）与 forwardRef 先调用并等待结果，其余非字符串类型按普通容器保留 props；
+ * 原生标签保留 `{ type, props }`，子节点结构原样保留，由 satori 照常归一。
+ */
+export async function expandShareCardElement(node: ReactNode): Promise<ShareCardChild> {
   if (node === null || node === undefined || typeof node === 'boolean') return node
   if (typeof node === 'string' || typeof node === 'number') return node
   if (typeof node === 'bigint') return String(node)
-  if (Array.isArray(node)) return node.map(expandShareCardElement)
-  if (isValidElement<{ children?: ReactNode }>(node)) {
-    if (typeof node.type === 'function')
-      return expandShareCardElement((node.type as (props: unknown) => ReactNode)(node.props))
-    if (typeof node.type !== 'string')
-      throw new TypeError('Share card layouts may only use native tags and function components')
+  if (Array.isArray(node)) return Promise.all(node.map(expandShareCardElement))
+  if (isValidElement<Record<string, unknown> & { children?: ReactNode }>(node)) {
+    const type = node.type as unknown
+    if (typeof type === 'function') {
+      if (/^class\s/.test(Function.prototype.toString.call(type)))
+        throw new TypeError('Share card layouts do not support class components')
+      return expandShareCardElement(await (type as (props: unknown) => ReactNode)(node.props))
+    }
+    if (
+      type &&
+      typeof type === 'object' &&
+      (type as { $$typeof?: symbol }).$$typeof === FORWARD_REF
+    )
+      return expandShareCardElement(
+        await (type as { render: (props: unknown) => ReactNode }).render(node.props),
+      )
     const { children, ...props } = node.props
     return {
-      type: node.type,
+      type: typeof type === 'string' ? type : OPAQUE_ELEMENT_TAG,
       props:
-        children === undefined ? props : { ...props, children: expandShareCardElement(children) },
+        children === undefined
+          ? props
+          : { ...props, children: await expandShareCardElement(children) },
     }
   }
   throw new TypeError('Unsupported share card node')
 }
 
-/** 本张卡片需要的字体：含 Inter Latin 子集之外的字符时加 Noto Sans SC，含项目登记文字时加对应项目字体。 */
+/** 展开后对象树里的全部文本（与 collectText 对 React 元素的结果相同），用于字体计划。 */
+function treeText(node: ShareCardChild): string {
+  if (node === null || node === undefined || typeof node === 'boolean') return ''
+  if (typeof node === 'string' || typeof node === 'number') return String(node)
+  if (Array.isArray(node)) return node.map(treeText).join('')
+  return treeText((node as ShareCardNode).props.children)
+}
+
+/** 本张卡片需要的字体（按展开后的对象树）：含 Inter Latin 子集之外的字符时加 Noto Sans SC，含项目登记文字时加对应项目字体。 */
 export function shareCardFontPlan(
-  element: ReactNode,
+  tree: ShareCardChild,
   fonts: readonly ResolvedShareCardFont[] = projectFonts,
 ): ShareCardFontPlan {
-  const plan = fallbackFontPlan(collectText(element), fonts)
+  const plan = fallbackFontPlan(treeText(tree), fonts)
   return {
     cjk: plan.cjk,
     project: plan.project.map(({ name, file, weight }) => ({ name, file, weight })),
@@ -90,14 +120,18 @@ export function createShareCardRenderClient(
 ): ShareCardRenderer {
   return {
     async render(element) {
-      const tree = expandShareCardElement(element)
+      const tree = await expandShareCardElement(element)
       if (!tree || typeof tree !== 'object' || Array.isArray(tree))
         throw new TypeError('Share card layout must render a single root element')
-      const result = await service.render({
+      const request = {
         version: SHARE_RENDER_VERSION,
         element: tree as ShareCardNode,
-        fonts: shareCardFontPlan(element, fonts),
-      })
+        fonts: shareCardFontPlan(tree, fonts),
+      }
+      // 与渲染 Worker 同一份契约：版式超限在本地直接报错（500），不占用渲染槽
+      const problem = shareCardRequestProblem(request)
+      if (problem) throw new TypeError(`Share card layout exceeds the render contract: ${problem}`)
+      const result = await service.render(request)
       if (result.status === 'busy') throw busy()
       return result.png
     },

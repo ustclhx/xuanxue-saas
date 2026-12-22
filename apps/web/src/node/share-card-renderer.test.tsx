@@ -1,11 +1,13 @@
 import { fileURLToPath } from 'node:url'
 import { createShareCardRenderCore } from '@xuanxue/share-renderer/core'
 import { nodeImageEngine, nodeRenderCoreOptions } from '@xuanxue/share-renderer/node'
-import type {
-  ShareCardRenderRequest,
-  ShareCardRenderService,
+import {
+  SHARE_CARD_REQUEST_LIMITS,
+  type ShareCardRenderRequest,
+  type ShareCardRenderService,
 } from '@xuanxue/share-renderer/protocol'
 import { AppError } from '@xuanxue/shared'
+import { Component, forwardRef, memo, type ReactElement, type ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { resolveProjectShareCardFonts } from '../features/share-cards/fonts.ts'
 import { defaultShareCardLayout, sampleShareCardLayout } from '../features/share-cards/layout.tsx'
@@ -81,41 +83,106 @@ describe('展开后的对象树（渲染 Worker 的输入）', () => {
     ),
   }
 
-  it('只含普通对象，能经结构化克隆原样传输', () => {
-    for (const element of Object.values(cards)) {
-      const tree = expandShareCardElement(element)
+  // 项目版式契约（docs/share-cards.md §5）：satori 能渲染的 JSX 都应照常渲染。以下版式覆盖
+  // 根与嵌套 Fragment、forwardRef、memo 与异步函数组件，原 JSX 与展开后的对象树须逐字节相同。
+  const Badge = forwardRef<HTMLSpanElement, { text: string }>(({ text }, _ref) => (
+    <span style={{ fontSize: 28, color: '#555' }}>{text}</span>
+  ))
+  const Note = memo(({ children }: { children?: ReactNode }) => (
+    <span style={{ fontSize: 40 }}>{children}</span>
+  ))
+  const AsyncTitle = async ({ text }: { text: string }) => {
+    await Promise.resolve()
+    return <div style={{ fontSize: 56, fontWeight: 600 }}>{text}</div>
+  }
+  const frame = (children: ReactNode) => (
+    <div
+      style={{
+        width: 1200,
+        height: 630,
+        display: 'flex',
+        flexDirection: 'column',
+        padding: 60,
+        background: '#fff',
+      }}
+    >
+      {children}
+    </div>
+  )
+  const jsxLayouts: Record<string, ReactElement> = {
+    rootFragment: (
+      <>
+        {frame(
+          <>
+            <div style={{ fontSize: 48 }}>Root fragment</div>
+            <div style={{ fontSize: 32 }}>根 Fragment 与嵌套 Fragment</div>
+          </>,
+        )}
+      </>
+    ),
+    nestedFragment: frame(
+      <>
+        <div style={{ display: 'flex' }}>
+          <>
+            <span>Nested</span>
+            <span> fragment</span>
+          </>
+        </div>
+        <>{'tail text'}</>
+      </>,
+    ),
+    forwardRef: frame(<Badge text="forwardRef 组件 · Badge" />),
+    memo: frame(<Note>memo children 备注</Note>),
+    async: frame(<AsyncTitle text="异步函数组件 Async title" />),
+  }
+
+  it('只含普通对象，能经结构化克隆原样传输', async () => {
+    for (const element of [...Object.values(cards), ...Object.values(jsxLayouts)]) {
+      const tree = await expandShareCardElement(element)
       expect(structuredClone(tree)).toEqual(tree)
       expect(JSON.stringify(tree)).not.toContain('$$typeof')
     }
   })
 
-  it('函数组件预先展开，Fragment 等非原生标签直接报错', () => {
+  it('函数组件与异步函数组件先调用；Fragment 等非原生类型按无预设样式的容器保留', async () => {
     const Title = ({ text }: { text: string }) => <span style={{ fontSize: 10 }}>{text}</span>
     expect(
-      expandShareCardElement(
+      await expandShareCardElement(
         <div>
           <Title text="a" />
           {null}
           {1}
+          <>
+            <i>b</i>
+          </>
         </div>,
       ),
     ).toEqual({
       type: 'div',
       props: {
-        children: [{ type: 'span', props: { style: { fontSize: 10 }, children: 'a' } }, null, 1],
+        children: [
+          { type: 'span', props: { style: { fontSize: 10 }, children: 'a' } },
+          null,
+          1,
+          { type: 'span', props: { children: { type: 'i', props: { children: 'b' } } } },
+        ],
       },
     })
-    expect(() =>
-      expandShareCardElement(
-        <>
-          <div />
-        </>,
-      ),
-    ).toThrow(TypeError)
+    class Legacy extends Component {
+      override render() {
+        return <div />
+      }
+    }
+    await expect(expandShareCardElement(<Legacy />)).rejects.toThrow(/class components/)
+  })
+
+  it('字体计划取自展开后的全部文本，含异步组件输出的文字', async () => {
+    const tree = await expandShareCardElement(jsxLayouts.async)
+    expect(shareCardFontPlan(tree, [])).toEqual({ cjk: true, project: [] })
   })
 
   // 对照：同一渲染核心与字体，引擎直接拿原 React 元素渲染；展开后的对象树逐字节一致
-  for (const [name, element] of Object.entries(cards)) {
+  for (const [name, element] of Object.entries({ ...cards, ...jsxLayouts })) {
     it(`${name}：展开后与原元素渲染结果一致`, async () => {
       const options = nodeRenderCoreOptions(fontDir)
       const original = createShareCardRenderCore({
@@ -124,6 +191,7 @@ describe('展开后的对象树（渲染 Worker 的输入）', () => {
       })
       const expected = await createShareCardRenderClient(original).render(element)
       const actual = await createNodeShareCardRenderer(fontDir).render(element)
+      expect(pngSize(actual)).toEqual({ width: 1200, height: 630 })
       expect(Buffer.from(actual).equals(Buffer.from(expected))).toBe(true)
     }, 30_000)
   }
@@ -132,16 +200,18 @@ describe('展开后的对象树（渲染 Worker 的输入）', () => {
 describe('调用端', () => {
   const service = (render: ShareCardRenderService['render']) => ({ render: vi.fn(render) })
 
-  it('按文本算出字体计划：只在需要时请求 CJK 与项目字体', () => {
+  it('按文本算出字体计划：只在需要时请求 CJK 与项目字体', async () => {
+    const plan = async (element: ReactElement, fonts: Parameters<typeof shareCardFontPlan>[1]) =>
+      shareCardFontPlan(await expandShareCardElement(element), fonts)
     const projectFonts = resolveProjectShareCardFonts([
       { name: 'Noto Sans KR', file: 'NotoSansKR-Regular.otf', scripts: ['Hangul'] },
     ])
-    expect(shareCardFontPlan(<div>English only</div>, projectFonts)).toEqual({
+    expect(await plan(<div>English only</div>, projectFonts)).toEqual({
       cjk: false,
       project: [],
     })
-    expect(shareCardFontPlan(<div>中文标题</div>, projectFonts)).toEqual({ cjk: true, project: [] })
-    expect(shareCardFontPlan(<div>보고서 报告</div>, projectFonts)).toEqual({
+    expect(await plan(<div>中文标题</div>, projectFonts)).toEqual({ cjk: true, project: [] })
+    expect(await plan(<div>보고서 报告</div>, projectFonts)).toEqual({
       cjk: true,
       project: [{ name: 'Noto Sans KR', file: 'NotoSansKR-Regular.otf', weight: 400 }],
     })
@@ -157,6 +227,20 @@ describe('调用端', () => {
       element: { type: 'div', props: { children: '中文' } },
       fonts: { cjk: true, project: [] },
     })
+  })
+
+  it('版式超出渲染契约时在本地报错，不发请求', async () => {
+    const fake = service(async () => ({ status: 'ok', png: new Uint8Array([7]) }))
+    const client = createShareCardRenderClient(fake, [])
+    const ids = Array.from({ length: SHARE_CARD_REQUEST_LIMITS.maxNodes + 1 }, (_, i) => `n${i}`)
+    const many = ids.map((id) => <span key={id}>x</span>)
+    await expect(client.render(<div style={{ display: 'flex' }}>{many}</div>)).rejects.toThrow(
+      /exceeds the render contract: element count exceeds/,
+    )
+    await expect(
+      client.render(<div>{'字'.repeat(SHARE_CARD_REQUEST_LIMITS.maxBytes)}</div>),
+    ).rejects.toThrow(/bytes exceed/)
+    expect(fake.render).not.toHaveBeenCalled()
   })
 
   it('渲染端忙时抛 503 的 SHARE_CARD_BUSY', async () => {

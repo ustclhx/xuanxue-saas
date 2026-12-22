@@ -6,9 +6,12 @@ import {
   UnsupportedShareCardRequest,
 } from '../src/core.ts'
 import {
+  SHARE_CARD_REQUEST_LIMITS,
   SHARE_RENDER_VERSION,
   type ShareCardFontPlan,
+  type ShareCardNode,
   type ShareCardRenderRequest,
+  shareCardRequestProblem,
 } from '../src/protocol.ts'
 
 const latin: ShareCardFont[] = [
@@ -116,7 +119,7 @@ describe('渲染核心', () => {
     const engine = vi.fn<ShareCardImageEngine>(ok)
     const renderer = core(engine)
     await expect(renderer.render({ ...request('a'), version: 2 })).rejects.toThrow(
-      /Unsupported share card render version: 2/,
+      /unsupported render version 2/,
     )
     await expect(
       renderer.render({ ...request('a'), element: null as never }),
@@ -126,6 +129,76 @@ describe('渲染核心', () => {
         renderer.render(request('a', { cjk: false, project: [{ ...korean, file }] })),
       ).rejects.toBeInstanceOf(UnsupportedShareCardRequest)
     }
+    expect(engine).not.toHaveBeenCalled()
+  })
+
+  it('超过输入上限或形状畸形时在读字体、判忙之前拒绝，并说明哪一项', async () => {
+    const engine = vi.fn<ShareCardImageEngine>(ok)
+    const loadCjkFont = vi.fn(async () => new ArrayBuffer(2))
+    const loadProjectFont = vi.fn(async () => new ArrayBuffer(3))
+    const loadLatinFonts = vi.fn(() => latin)
+    const renderer = core(engine, {
+      loadCjkFont,
+      loadProjectFont,
+      loadLatinFonts,
+      maxConcurrent: 0,
+    })
+    const { maxDepth, maxNodes, maxBytes, maxProjectFonts, maxFontNameBytes } =
+      SHARE_CARD_REQUEST_LIMITS
+    const element = (children: unknown) => ({ type: 'div', props: { children } }) as ShareCardNode
+    let deep: unknown = 'x'
+    for (let i = 0; i < maxDepth; i += 1) deep = element(deep)
+    const cases: [ShareCardRenderRequest, RegExp][] = [
+      [{ ...request('a'), element: { type: 'div', props: null } as never }, /props are malformed/],
+      [{ ...request('a'), element: { type: 'div' } as never }, /props are malformed/],
+      [{ ...request('a'), element: element([{ type: 1, props: {} }]) }, /element is malformed/],
+      [{ ...request('a'), element: deep as ShareCardNode }, /tree depth exceeds/],
+      [
+        {
+          ...request('a'),
+          element: element(Array.from({ length: maxNodes }, () => element('x'))),
+        },
+        /element count exceeds/,
+      ],
+      [{ ...request('a'), element: element('字'.repeat(maxBytes)) }, /bytes exceed/],
+      [
+        {
+          ...request('a'),
+          element: { type: 'div', props: { style: { width: 'w'.repeat(maxBytes) } } },
+        },
+        /bytes exceed/,
+      ],
+      [
+        {
+          ...request('a'),
+          element: { type: 'div', props: { onClick: () => {} } } as never,
+        },
+        /unsupported prop value/,
+      ],
+      [
+        request('a', {
+          cjk: false,
+          project: Array.from({ length: maxProjectFonts + 1 }, () => korean),
+        }),
+        /project fonts \d+ exceed/,
+      ],
+      [
+        request('a', {
+          cjk: false,
+          project: [{ ...korean, name: 'N'.repeat(maxFontNameBytes + 1) }],
+        }),
+        /font name \d+ bytes exceeds/,
+      ],
+    ]
+    for (const [input, message] of cases) {
+      const rejected = renderer.render(input)
+      await expect(rejected).rejects.toBeInstanceOf(UnsupportedShareCardRequest)
+      await expect(renderer.render(input)).rejects.toThrow(message)
+    }
+    expect(shareCardRequestProblem(request('合格'))).toBeNull()
+    expect(loadLatinFonts).not.toHaveBeenCalled()
+    expect(loadCjkFont).not.toHaveBeenCalled()
+    expect(loadProjectFont).not.toHaveBeenCalled()
     expect(engine).not.toHaveBeenCalled()
   })
 

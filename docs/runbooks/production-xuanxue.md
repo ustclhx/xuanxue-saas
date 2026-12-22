@@ -50,9 +50,14 @@
 - **首次上线**：先渲染 Worker、后 web。发布流水线按 jobs → 渲染 Worker → web 的顺序部署，首个包含它的 staging 发布创建
   `xuanxue-share-renderer-staging`，首个包含它的生产发布创建 `xuanxue-share-renderer-production`；发布令牌的 Workers Scripts 编辑权限即可创建
   （[API 令牌权限](https://developers.cloudflare.com/fundamentals/api/reference/permissions/)，2026-12-22 核对）。生产发布后的版本核对同时要求它只有本次版本、占 100%。
-- **回滚**：先回滚 web。对旧 tag 重跑生产发布：旧 tag 没有渲染 Worker 时流水线跳过它、它保留不删（旧 web 自带渲染器，不调用它）；
-  旧 tag 也有渲染 Worker 时流水线按同样顺序一起部署旧版本。只在 web 正常、问题确定出在渲染 Worker 时才单独回滚它
-  （`wrangler rollback --name xuanxue-share-renderer-production`），请求格式按 `SHARE_RENDER_VERSION` 只增不改，旧渲染 Worker 不认识的新格式会让卡片返回 503，不影响其他页面。
+- **回滚一律先回滚 web 并核实激活**：对目标 tag 重跑生产发布，确认两站健康接口回报目标 SHA、版本核对通过后，才考虑渲染 Worker。
+  - 目标 tag 没有渲染 Worker（拆分前）：流水线跳过它，它保留不删；旧 web 自带渲染器，不调用它。
+  - 目标 tag 也有渲染 Worker：整条旧 tag 重发只适用于请求协议版本（`apps/share-renderer/src/protocol.ts` 的 `SHARE_RENDER_VERSION`）
+    与线上渲染 Worker 相同的 tag。流水线在部署渲染 Worker 前由「Check share renderer protocol」核对，版本不同即停在这一步、web 不动；
+    这时不要绕过，先只回滚 web（`wrangler rollback --name xuanxue-web-production <版本>`）并核实激活，渲染 Worker 保持现状。
+  - 渲染 Worker 只在确认与目标 web 协议兼容（协议版本相同，或它同时接受两版）且问题确实出在它身上时才单独回滚
+    （`wrangler rollback --name xuanxue-share-renderer-production <版本>`），之后核对两站分享卡返回 PNG。
+- **协议升级**：改请求格式时先发布同时接受新旧两版的渲染 Worker，再发布改用新版本的 web；同一次发布里两者一起换会被上面的核对拦下。
 
 ## 执行记录
 

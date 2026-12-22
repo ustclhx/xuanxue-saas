@@ -41,12 +41,22 @@ export const WORKERS = {
 
 /**
  * 项目改动：web 上传包不得含分享卡渲染引擎与字体（share-cards「web 包不含渲染引擎」，渲染在 apps/share-renderer）。
- * 按模块名查 WASM 与字体文件，按代码查 cf-workers-og 的报错前缀与 satori 的裁切 id 前缀。
+ * 以构建的模块来源为准：上传包里每个 JS 模块的 source map `sources`（Vite 构建列出每个被打进来的源文件，
+ * 字体被内嵌成 JS 时也列出字体文件本身，如 `NotoSansSC-Regular.otf?inline`）出现渲染引擎包、渲染 Worker 的
+ * 实现文件或字体文件即失败；另按模块名查独立的 WASM 与字体文件，按代码查引擎特有字符串作补充。
  */
 export const FORBIDDEN_IN_WORKER = {
   web: {
     names: [/resvg/i, /yoga[^/]*\.wasm$/i, /\.woff[^/]*\.bin$/i, /\.(?:otf|ttf|woff2?)$/i],
     code: ['cf-workers-og:', 'satori_cp-'],
+    sources: [
+      /(?:^|[\\/])node_modules[\\/](?:\.pnpm[\\/][^\\/]+[\\/]node_modules[\\/])?(?:satori|@resvg[\\/][^\\/]+|resvg[^\\/]*|yoga-layout|yoga-wasm-web|cf-workers-og)[\\/]/i,
+      /(?:^|[\\/])share-renderer[\\/]src[\\/](?!protocol\.ts$)/,
+      // `?url` 导入只把文件地址写进 JS（站点自己的网页字体就是这样引用的），不含字体字节
+      /\.(?:otf|ttf|woff2?)(?:\?(?!url$)|$)/i,
+      /\.woff[^\\/]*\.bin(?:\?(?!url$)|$)/i,
+      /(?:^|[\\/])fonts[\\/]share-card[\\/]/,
+    ],
   },
 }
 
@@ -66,6 +76,36 @@ export function forbiddenModules(name, modules) {
     const marker = rule.code.find((item) => text.includes(item))
     if (marker) hits.push(`${module.name}（含 ${marker}）`)
   }
+  return hits
+}
+
+/**
+ * 按构建来源核对：`dir` 是构建产物目录（模块名相对它），读每个 JS 模块的同名 .map。
+ * 有禁入规则的 Worker 一个 source map 都读不到时也算失败：否则来源核对会静默跳过。
+ */
+export function forbiddenSources(name, modules, dir) {
+  const rule = FORBIDDEN_IN_WORKER[name]
+  if (!rule?.sources) return []
+  const hits = []
+  let maps = 0
+  for (const { name: moduleName } of modules) {
+    const file = join(dir, moduleName)
+    if (!/\.[cm]?js$/.test(moduleName) || !existsSync(`${file}.map`)) continue
+    let map
+    try {
+      map = JSON.parse(readFileSync(`${file}.map`, 'utf8'))
+    } catch {
+      continue
+    }
+    if (!Array.isArray(map.sources)) continue
+    maps += 1
+    for (const source of map.sources) {
+      const pattern = rule.sources.find((item) => item.test(String(source)))
+      if (pattern) hits.push(`${moduleName}（来源 ${source}）`)
+    }
+  }
+  if (maps === 0 && modules.some(({ name: moduleName }) => /\.[cm]?js$/.test(moduleName)))
+    hits.push(`（${dir} 下没有可读的 source map，无法按构建来源核对）`)
   return hits
 }
 
@@ -311,7 +351,11 @@ export async function measure(name, worker, outDir, { runs = STARTUP_RUNS, bin }
   wrangler(dir, bundleArgs(worker, bundleFile), bin)
   const form = await parseWorkerBundle(readFileSync(bundleFile))
   const sizes = await bundleSizes(form)
-  const forbidden = forbiddenModules(name, await bundleModules(form))
+  const modules = await bundleModules(form)
+  const forbidden = [
+    ...forbiddenModules(name, modules),
+    ...forbiddenSources(name, modules, join(root, worker.dir, worker.outDir)),
+  ]
   let best = null
   const startupRuns = []
   for (let run = 0; run < runs; run += 1) {

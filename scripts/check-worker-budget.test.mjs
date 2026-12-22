@@ -1,9 +1,18 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import {
   budgetFailures,
@@ -11,6 +20,7 @@ import {
   bundleSizes,
   bytesBySource,
   forbiddenModules,
+  forbiddenSources,
   measure,
   PLATFORM_SIZE_KIB,
   parseWorkerBundle,
@@ -19,6 +29,8 @@ import {
   summarizeProfile,
   WORKERS,
 } from './check-worker-budget.mjs'
+
+const root = fileURLToPath(new URL('..', import.meta.url))
 
 /** 与 `wrangler deploy --outfile` 相同的 multipart 包 */
 async function bundle(entries) {
@@ -98,6 +110,77 @@ test('web 上传包含分享卡渲染引擎或字体时报出（web-worker-slim�
   ])
   assert.equal(hits.length, 6, hits.join('\n'))
   assert.deepEqual(forbiddenModules('share-renderer', [module('x-resvg.wasm')]), [])
+})
+
+test('web 按构建来源核对：渲染引擎包、渲染 Worker 实现与字体文件都算，?url 引用与 protocol.ts 不算', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'worker-budget-sources-'))
+  try {
+    const write = (name, sources) => {
+      writeFileSync(join(dir, name), 'export {}\n')
+      writeFileSync(join(dir, `${name}.map`), JSON.stringify({ version: 3, sources, mappings: '' }))
+      return { name }
+    }
+    const clean = write('clean.js', [
+      '../../src/server.ts',
+      '../../../../node_modules/.pnpm/@fontsource-variable+inter@5.3.0/node_modules/@fontsource-variable/inter/files/inter.woff2?url',
+      '../../../share-renderer/src/protocol.ts',
+    ])
+    assert.deepEqual(forbiddenSources('web', [clean], dir), [])
+    const dirty = write('dirty.js', [
+      '../../../../node_modules/.pnpm/satori@0.18.3/node_modules/satori/dist/index.js',
+      '../../../../node_modules/.pnpm/cf-workers-og@3.0.1_react@19.3.0/node_modules/cf-workers-og/src/index.ts',
+      '../../../../node_modules/@resvg/resvg-wasm/index.mjs',
+      '../../../share-renderer/src/core.ts',
+      '../../public/fonts/share-card/NotoSansSC-Regular.otf?inline',
+      '../../public/fonts/share-card/inter-latin-400-normal.woff.bin?inline',
+    ])
+    assert.equal(forbiddenSources('web', [clean, dirty], dir).length, 6)
+    // 读不到 source map 时不静默通过
+    writeFileSync(join(dir, 'nomap.js'), 'export {}\n')
+    const missing = mkdtempSync(join(tmpdir(), 'worker-budget-nomap-'))
+    writeFileSync(join(missing, 'index.js'), 'export {}\n')
+    assert.match(
+      forbiddenSources('web', [{ name: 'index.js' }], missing).join(),
+      /没有可读的 source map/,
+    )
+    assert.deepEqual(forbiddenSources('share-renderer', [dirty], dir), [])
+    rmSync(missing, { recursive: true, force: true })
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('夹具：Vite 把字体内嵌进 JS 时，模块名与代码都看不出来，按来源能拦住', {
+  timeout: 60_000,
+}, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'worker-budget-inline-font-'))
+  try {
+    writeFileSync(join(dir, 'NotoSansSC-Regular.otf'), 'FAKE-FONT-BYTES')
+    writeFileSync(
+      join(dir, 'index.js'),
+      'import font from "./NotoSansSC-Regular.otf?inline"\nexport default { fetch() { return new Response(font) } }\n',
+    )
+    const require = createRequire(join(root, 'apps/web/package.json'))
+    const { build } = await import(pathToFileURL(require.resolve('vite')).href)
+    await build({
+      root: dir,
+      configFile: false,
+      logLevel: 'silent',
+      build: { ssr: 'index.js', outDir: 'dist', sourcemap: true, minify: true },
+    })
+    const out = join(dir, 'dist')
+    const modules = readdirSync(out)
+      .filter((name) => /\.[cm]?js$/.test(name))
+      .map((name) => ({ name, bytes: readFileSync(join(out, name)) }))
+    assert.ok(modules.length > 0)
+    // 旧的按模块名与代码特征检查看不出内嵌字体
+    assert.deepEqual(forbiddenModules('web', modules), [])
+    const hits = forbiddenSources('web', modules, out)
+    assert.equal(hits.length, 1, hits.join('\n'))
+    assert.match(hits[0], /NotoSansSC-Regular\.otf\?inline/)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
 
 test('只有构建产物、没有源码与生成文件时也能测出体积与启动耗时', { timeout: 120_000 }, async () => {

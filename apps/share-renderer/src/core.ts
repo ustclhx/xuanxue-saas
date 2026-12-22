@@ -1,16 +1,14 @@
-// 渲染核心（目标中立）：校验请求、按字体计划组装字体并在实例内缓存、并发上限。
+// 渲染核心（目标中立）：校验请求（形状与输入上限）、按字体计划组装字体并在实例内缓存、并发上限。
 // 图片引擎与字体来源由目标注入（Workers：src/index.ts；Node：src/node.ts），本模块不导入 satori / resvg。
 import {
-  FONT_FILE_NAME,
   SHARE_CARD_HEIGHT,
   SHARE_CARD_WIDTH,
-  SHARE_RENDER_VERSION,
   type ShareCardFontPlan,
-  type ShareCardFontRef,
   type ShareCardNode,
   type ShareCardRenderRequest,
   type ShareCardRenderResult,
   type ShareCardRenderService,
+  shareCardRequestProblem,
 } from './protocol.ts'
 
 export interface ShareCardFont {
@@ -47,32 +45,10 @@ export class UnsupportedShareCardRequest extends Error {
   }
 }
 
-function assertPlan(plan: unknown): asserts plan is ShareCardFontPlan {
-  const value = plan as Partial<ShareCardFontPlan> | null
-  if (!value || typeof value.cjk !== 'boolean' || !Array.isArray(value.project))
-    throw new UnsupportedShareCardRequest('Share card font plan is malformed')
-  for (const font of value.project as ShareCardFontRef[]) {
-    if (
-      typeof font?.name !== 'string' ||
-      font.name.trim() === '' ||
-      typeof font.file !== 'string' ||
-      !FONT_FILE_NAME.test(font.file) ||
-      font.file.includes('..') ||
-      (font.weight !== 400 && font.weight !== 600)
-    )
-      throw new UnsupportedShareCardRequest('Share card project font is malformed')
-  }
-}
-
+/** 形状与上限不合格时抛出（protocol.ts 的同一份契约）；在加载字体与判忙之前调用。 */
 function assertRequest(request: ShareCardRenderRequest) {
-  if (request?.version !== SHARE_RENDER_VERSION)
-    throw new UnsupportedShareCardRequest(
-      `Unsupported share card render version: ${String(request?.version)}`,
-    )
-  const element = request.element as ShareCardNode | null
-  if (!element || typeof element.type !== 'string' || typeof element.props !== 'object')
-    throw new UnsupportedShareCardRequest('Share card element is malformed')
-  assertPlan(request.fonts)
+  const problem = shareCardRequestProblem(request)
+  if (problem) throw new UnsupportedShareCardRequest(`Share card request rejected: ${problem}`)
 }
 
 export function createShareCardRenderCore(

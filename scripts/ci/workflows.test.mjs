@@ -282,7 +282,16 @@ const SHARE_RENDERER_UPLOAD_OUTPUT = '${{ runner.temp }}/wrangler-share-renderer
 const VERIFY_ACTIVATION_RUN =
   'node "$RELEASE_TOOLS/../deploy/verify-activation.mjs" --jobs "$RUNNER_TEMP/wrangler-jobs.ndjson" --web "$RUNNER_TEMP/wrangler-web.ndjson" --share-renderer "$RUNNER_TEMP/wrangler-share-renderer.ndjson" --health "$PRODUCTION_URL/api/health" --web-config apps/web/dist/server/wrangler.json'
 
-function productionVerifyProblems(workflowDoc) {
+/** 预发用同一核对脚本，只把健康地址换成 STAGING_URL（预发没有 PRODUCTION_URL）。 */
+const STAGING_VERIFY_ACTIVATION_RUN = VERIFY_ACTIVATION_RUN.replace(
+  '$PRODUCTION_URL/api/health',
+  '$STAGING_URL/api/health',
+)
+
+function productionVerifyProblems(
+  workflowDoc,
+  { run = VERIFY_ACTIVATION_RUN, smokeStep = 'Read-only smoke test production' } = {},
+) {
   const job = workflowDoc?.jobs?.deploy
   const steps = job?.steps ?? []
   const find = (title) => steps.findIndex((step) => step.name === title)
@@ -302,16 +311,15 @@ function productionVerifyProblems(workflowDoc) {
     problems.push('部署顺序要是 jobs → share renderer → web（web 绑定渲染 Worker，必须后部署）')
   const health = find('Confirm deployment health and version')
   const verifyIndex = find('Verify active Worker versions')
-  const smoke = find('Read-only smoke test production')
+  const smoke = find(smokeStep)
   if (health < 0) problems.push('缺少健康检查步骤 Confirm deployment health and version')
   if (verifyIndex < 0) problems.push('缺少核对步骤 Verify active Worker versions')
-  if (smoke < 0) problems.push('缺少冒烟步骤 Read-only smoke test production')
+  if (smoke < 0) problems.push(`缺少冒烟步骤 ${smokeStep}`)
   if (problems.some((line) => line.startsWith('缺少'))) return problems
   if (!(health < verifyIndex && verifyIndex < smoke))
     problems.push('核对步骤要在健康检查之后、冒烟之前')
   const verify = steps[verifyIndex]
-  if (String(verify.run ?? '').trim() !== VERIFY_ACTIVATION_RUN)
-    problems.push(`核对步骤的命令要逐字写成：${VERIFY_ACTIVATION_RUN}`)
+  if (String(verify.run ?? '').trim() !== run) problems.push(`核对步骤的命令要逐字写成：${run}`)
   if (verify.if !== undefined) problems.push(`核对步骤不得带 if（现为 ${verify.if}）`)
   if (verify['continue-on-error'] !== undefined && verify['continue-on-error'] !== false)
     problems.push('核对步骤不得 continue-on-error，失败必须阻止发布')
@@ -327,6 +335,30 @@ const verifyHint =
 test('生产发布在健康检查后核对线上 Worker 版本，两次部署各自写出上传版本', () => {
   if (!existsSync(join(WORKFLOWS, 'deploy-production.yml'))) return
   assert.deepEqual(productionVerifyProblems(productionWorkflow()), [], verifyHint)
+})
+
+test('预发与生产一样记录三个 Worker 的上传版本，健康检查后、冒烟前核对', () => {
+  if (!existsSync(join(WORKFLOWS, 'deploy-staging.yml'))) return
+  const staging = () => parse(workflow('deploy-staging.yml'))
+  const options = { run: STAGING_VERIFY_ACTIVATION_RUN, smokeStep: 'Smoke test staging' }
+  assert.deepEqual(productionVerifyProblems(staging(), options), [], verifyHint)
+  const doc = staging()
+  const renderer = doc.jobs.deploy.steps.find((step) => step.name === 'Deploy built share renderer')
+  delete renderer.env.WRANGLER_OUTPUT_FILE_PATH
+  assert.match(
+    productionVerifyProblems(doc, options).join('\n'),
+    /Deploy built share renderer 的 WRANGLER_OUTPUT_FILE_PATH 要写成/,
+  )
+})
+
+test('生产在部署渲染 Worker 之前核对请求协议版本', () => {
+  if (!existsSync(join(WORKFLOWS, 'deploy-production.yml'))) return
+  const steps = productionWorkflow().jobs.deploy.steps
+  const check = steps.findIndex((step) => step.name === 'Check share renderer protocol')
+  const deploy = steps.findIndex((step) => step.name === 'Deploy built share renderer')
+  assert.ok(check >= 0 && check < deploy, '协议核对步骤要在 Deploy built share renderer 之前')
+  assert.match(steps[check].run, /check-share-render-protocol\.mjs/)
+  assert.equal(steps[check]['continue-on-error'], undefined)
 })
 
 test('生产版本核对守卫：删健康步骤、禁用或吞掉核对、两个 Worker 读同一份输出都会报出', () => {

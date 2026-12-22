@@ -200,6 +200,11 @@ export const getReportShareMeta = createServerFn({ method: 'GET' })
 - **版式**：`render(data, theme)` 返回 satori 支持的 JSX（只用 flex 布局子集，不支持 grid、`line-clamp`、远程图片）。
   优先复用 `shareCardLayout({ title, summary?, badge?, meta? }, theme)`，它已按设计稿处理品牌行、截断与站点域名；
   需要新版式时在项目文件中实现，并先经 `ui-design` 取得设计稿。
+  组件写法与 satori 直接渲染时相同：函数组件（含异步函数组件）、`forwardRef`、根与嵌套 Fragment 都可以用；
+  `memo` 等其他包装类型与 satori 一样按普通容器排版、不调用其组件。类组件不支持。
+- **输入上限**：展开后的对象树不超过 48 层、1000 个元素，文本与属性合计 256 KiB，项目字体不超过 8 个
+  （`apps/share-renderer/src/protocol.ts` 的 `SHARE_CARD_REQUEST_LIMITS`，web 发送前与渲染 Worker 都校验）。
+  超限是版式缺陷：卡片返回 500 并记录错误，需要截断文本或精简结构；现有最大的构建期样例图约 125 个元素、18 KB。
 - **只用主题值**：颜色、圆角与字号取 `theme`（`ShareCardTheme`：background、foreground、muted、mutedForeground、
   secondary、primary、primaryText、primaryForeground、brandAccent、border、radius、fontSize），版式文件不写颜色字面量，
   `.tsx` 版式文件仍受 `pnpm check:ui` 检查。
@@ -389,7 +394,7 @@ export const projectShareCardFonts: readonly ProjectShareCardFont[] = [
 
 图片由独立的分享卡渲染 Worker（`apps/share-renderer`，项目自有应用）生成，web 不再打包 satori、resvg 与分享卡字体：
 
-- **调用方式**：web 版式仍在 web 里生成 React 元素，渲染前展开成只含原生标签的普通对象树（函数组件预先调用），
+- **调用方式**：web 版式仍在 web 里生成 React 元素，渲染前按 satori 的语义展开成只含原生标签的普通对象树（函数组件、异步函数组件与 `forwardRef` 预先调用并等待，其余包装类型按普通容器保留），
   连同字体计划经服务绑定 `SHARE_RENDERER` 调用渲染 Worker 的 `render({ version, element, fonts })`，返回 PNG 字节。
   satori 直接接受 `{ type, props }` 普通对象（[satori：Use without JSX](https://github.com/vercel/satori#use-without-jsx)，2026-12-22 核对）。
   渲染 Worker 只接受已知的 `version`；请求格式见 `apps/share-renderer/src/protocol.ts`，改格式时递增 `SHARE_RENDER_VERSION`。
@@ -400,8 +405,9 @@ export const projectShareCardFonts: readonly ProjectShareCardFont[] = [
   分享页、公开页面与其他接口照常。构建期 `dist/client/og/` 静态分享图在 Node 里渲染，不经渲染 Worker。
 - **成本**：经服务绑定的调用不另计请求次数，CPU 时间按两个 Worker 合计（Standard 计费，
   [Workers 计费：Service bindings](https://developers.cloudflare.com/workers/platform/pricing/#service-bindings)，2026-12-22 核对）；渲染耗时从 web 转到渲染 Worker，总量不变。
-- **发布顺序**：发布流水线在 jobs 之后、web 之前构建并部署渲染 Worker（首次部署即创建它），生产发布后核对它的当前部署只有本次版本且占 100%。
-  回滚到拆分前的旧 tag 时跳过渲染 Worker，它保留不删。生产首次上线与回滚顺序见 [生产运行手册](runbooks/production-xuanxue.md)。
+- **发布顺序**：发布流水线在 jobs 之后、web 之前构建并部署渲染 Worker（首次部署即创建它），预发与生产发布后都核对它的当前部署只有本次版本且占 100%。
+  生产在部署它之前核对目标提交的请求协议版本与线上渲染 Worker 相同，不同即停；回滚一律先回滚 web。
+  回滚到拆分前的旧 tag 时跳过渲染 Worker，它保留不删。生产首次上线、回滚与协议升级顺序见 [生产运行手册](runbooks/production-xuanxue.md)。
 - **本地开发**：web 的 Vite 配置用 Cloudflare 插件的 `auxiliaryWorkers` 在同一进程里运行渲染 Worker（`devOnly`，不进生产构建；
   [Vite 插件 API](https://developers.cloudflare.com/workers/vite-plugin/reference/api/#interface-pluginconfig)，2026-12-22 核对），
   `pnpm dev` 与 e2e 不用另起进程。插件不给辅助 Worker 提供静态资源（`devOnly` 与这一限制见已装 `@cloudflare/vite-plugin` 的类型定义），
