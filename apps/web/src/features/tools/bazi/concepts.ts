@@ -19,7 +19,11 @@ export function conceptPagePath(page: Pick<ConceptPage, 'locale' | 'slug'>) {
   return `/${page.locale === 'ko' ? '사주' : '八字'}/${page.slug}`
 }
 
-export function conceptPageData(pages: readonly ConceptPage[], page: ConceptPage) {
+/** 本页完整内容 + 全部概念页的索引（语言、slug、概念键，用于 hreflang 与同组内链） */
+export function conceptPageData(
+  pages: readonly Pick<ConceptPage, 'locale' | 'slug' | 'conceptKey'>[],
+  page: ConceptPage,
+) {
   return {
     ...page,
     path: conceptPagePath(page),

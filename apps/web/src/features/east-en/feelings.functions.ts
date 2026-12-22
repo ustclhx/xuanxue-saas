@@ -1,7 +1,7 @@
 import { notFound } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
-import { allTarotFeelings } from 'content-collections'
 import { z } from 'zod'
+import { allTarotFeelings, loadContent } from '../../server/content-store.ts'
 import { publicRead } from '../../server/public-read.ts'
 import { templateConfig } from '../../server/template-config.ts'
 
@@ -12,10 +12,11 @@ import { templateConfig } from '../../server/template-config.ts'
 export const getTarotFeelings = createServerFn({ method: 'GET' })
   .middleware([publicRead])
   .validator(z.object({ slug: z.string().min(1).max(64) }))
-  .handler(({ data }) => {
+  .handler(async ({ data }) => {
     if (!templateConfig.marketing.enabled) throw notFound()
-    const page = allTarotFeelings.find((entry) => entry.slug === data.slug)
-    if (!page) throw notFound()
+    const found = allTarotFeelings.find((entry) => entry.slug === data.slug)
+    if (!found) throw notFound()
+    const page = await loadContent('allTarotFeelings', found)
     return page
   })
 

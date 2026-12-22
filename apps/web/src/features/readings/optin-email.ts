@@ -8,10 +8,16 @@ import ja from '../../../messages/ja/readings-email.json'
 import ko from '../../../messages/ko/readings-email.json'
 import zhHans from '../../../messages/zh-Hans/readings-email.json'
 import zhHant from '../../../messages/zh-Hant/readings-email.json'
+import { readingEmailDataPath } from '../../../scripts/content-index-fields.ts'
+import { loadInternalData } from '../../server/internal-data.ts'
 import { TOOL_ROUTES } from '../tools/registry.ts'
 import { shareUrl } from '../tools/share.ts'
 import type { ReadingOptin } from './optin-schema.ts'
 
+/**
+ * 六语文案只在服务端异步发信时用到：生产构建中这些 JSON 不进 Worker 包（scripts/content-split.ts 加载为空对象），
+ * 经同一读取层从同版本的内部静态资源 `/_data/readings-email/<locale>.json` 读取；dev 与单元测试直接用这里的导入。
+ */
 const copies: Record<ReadingOptin['locale'], Record<string, string>> = {
   en,
   ja,
@@ -41,13 +47,17 @@ export function optinToolPath(input: ReadingOptin, config: TemplateConfig): stri
   return path === '/' ? prefix || '/' : `${prefix}${encodeURI(path)}`
 }
 
-export function optinEmailProps(
+export async function optinEmailProps(
   input: ReadingOptin,
   config: TemplateConfig,
   unsubscribeUrl: string,
-): EmailTemplateProps['reading-summary'] {
+): Promise<EmailTemplateProps['reading-summary']> {
   const path = optinToolPath(input, config)
-  const copy = copies[input.locale]
+  const copy = await loadInternalData(
+    readingEmailDataPath(input.locale),
+    'readings-email',
+    () => copies[input.locale],
+  )
   const text = (key: string) => {
     const value = copy[`reading_email_${key}`]
     if (!value) throw new Error(`Reading email template missing: ${key}`)

@@ -1,6 +1,10 @@
 import { notFound } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
-import { allRetrogradeCalendars, allRetrogradeData } from 'content-collections'
+import {
+  allRetrogradeCalendars,
+  allRetrogradeData,
+  loadContent,
+} from '../../../server/content-store.ts'
 import { publicRead } from '../../../server/public-read.ts'
 import { templateConfig } from '../../../server/template-config.ts'
 import { pageHead, type SeoPage } from '../../seo/metadata.ts'
@@ -141,11 +145,18 @@ export function retrogradeHead(page: RetroPage) {
  */
 export const getRetrogradePage = createServerFn({ method: 'GET' })
   .middleware([publicRead])
-  .handler(() => {
+  .handler(async () => {
     if (!templateConfig.marketing.enabled) throw notFound()
-    const [data] = allRetrogradeData
-    if (!data) throw notFound()
-    const page = retrogradePage(new Date(), data, allRetrogradeCalendars, (path) => ({
+    const [dataIndex] = allRetrogradeData
+    const found = allRetrogradeCalendars.find(
+      (item) => item.locale === RETROGRADE_LOCALE && item.key === RETROGRADE_PAGE_ID,
+    )
+    if (!dataIndex || !found) throw notFound()
+    const [data, entry] = await Promise.all([
+      loadContent('allRetrogradeData', dataIndex),
+      loadContent('allRetrogradeCalendars', found),
+    ])
+    const page = retrogradePage(new Date(), data, [entry], (path) => ({
       breadcrumb: getPageLinks(path, RETROGRADE_LOCALE).breadcrumb,
       titleOf: (target) => {
         const found = getPublicPage(target, RETROGRADE_LOCALE)

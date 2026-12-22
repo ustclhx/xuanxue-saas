@@ -4,21 +4,21 @@
 
 ## 1. 体积报告与比对工具（随第 2 组的合并请求一起提交）
 
-- [ ] 1.1 `scripts/check-worker-budget.mjs --report` 增加「按来源 gzip 估算」：按 source map 把每个上传模块的生成代码切片归到来源（npm 包、内容集合、paraglide 文案、`src/features/<目录>`），分组单独 gzip 后列前 20，并注明分组合计不等于整体；`scripts/check-worker-budget.test.mjs` 用小夹具断言分组与排序；验证：本地 `--report` 输出与 design.md 实测表同量级。
-- [ ] 1.2 新增 `scripts/compare-prerender.mjs <旧 dist/client> <新 dist/client>`：逐字比对全部预渲染 HTML、站点地图与 robots（忽略 `__BUILD_DATE__` 等登记的可变字段），有差异时列出文件并以非零退出；附单元测试；验证：对同一提交的两次构建运行输出零差异。
+- [x] 1.1 `scripts/check-worker-budget.mjs --report` 增加「按来源 gzip 估算」：按 source map 把每个上传模块的生成代码切片归到来源（npm 包、内容集合、paraglide 文案、`src/features/<目录>`），分组单独 gzip 后列前 20，并注明分组合计不等于整体；`scripts/check-worker-budget.test.mjs` 用小夹具断言分组与排序；验证：本地 `--report` 输出与 design.md 实测表同量级。
+- [x] 1.2 新增 `scripts/compare-prerender.mjs <旧 dist/client> <新 dist/client>`：逐字比对全部预渲染 HTML、站点地图与 robots（忽略 `__BUILD_DATE__` 等登记的可变字段），有差异时列出文件并以非零退出；附单元测试；验证：对同一提交的两次构建运行输出零差异。
 
 ## 2. 内容正文按需读取（预计省 1.9–2.2 MiB）
 
-- [ ] 2.1 为每个内容集合登记索引字段白名单（项目文件 `apps/web/scripts/content-index-fields.ts`），白名单之外的字段视为正文；验证：单元测试断言每个集合的索引字段都存在于 schema，且 `html`、`sections`、`faq` 等长字段不在任何白名单里。
-- [ ] 2.2 新增 ssr 专用 Vite 插件 `apps/web/scripts/content-split.ts`：把 `content-collections` 改写为只含索引字段的模块，并在 ssr 构建 `writeBundle` 时把每条正文写到 `dist/client/_data/content/<集合>/<locale>/<key>.json`；客户端环境不处理；验证：构建后正文文件数等于各集合条目数之和，服务端上传包中搜不到抽样的牌义 html 片段（写成守卫测试）。
-- [ ] 2.3 新增 `apps/web/src/server/content-store.ts`：`loadContent(collection, entry)` 经 `env.ASSETS` 读同版本正文，隔离区内缓存（条数与字节双上限、同一条并发只读一次），读取失败抛 503 AppError（`no-store`）；每次读取记结构化日志 `content.read`（`ms`、`source: memory|assets`、`ok`）；`vite dev` 与 Node 单元测试从 `.content-collections/generated` 读同一份数据（只换数据来源，接口与缓存逻辑相同）；验证：单元测试覆盖命中缓存不再读取、并发去重、失败映射 503、开发数据来源与构建产物内容一致。
-- [ ] 2.4 把 `isInternalSitePath` 扩展到 `/_data`，公开请求返回本站 404；验证：单元测试与 `e2e/seo.spec.ts` 增加一条直接请求正文 JSON 得到 404、响应不含正文。
-- [ ] 2.5 按类型检查报出的读取点逐个改为 `await loadContent(...)`（约 25 个：`features/**/page.functions.ts`、`*.functions.ts`、`tarot/meaning.functions.ts`、`marketing/content.functions.ts`、`seo/pages.server.ts` 只用索引不改）；验证：`pnpm typecheck` 通过，现有单元测试（tarot meanings、zodiac、angel、compat、yearly、legal-pages、indexing、sitemap-lastmod 等）全部通过。
-- [ ] 2.5a `features/readings/optin-email.ts` 的六语 `readings-email.json` 改为从 `_data/readings-email/<locale>.json` 经同一读取层读取；验证：解锁邮件相关单元测试与 `smoke-reading-unlock.spec.ts` 通过，服务端上传包中搜不到邮件文案片段。
-- [ ] 2.6 预渲染与线上行为核对：改动前后各构建一次跑 `compare-prerender.mjs`，零差异；本地 preview 逐一客户端导航到塔罗牌义（西方 en/es、东方英文感情）、东方生肖配对、生肖、年运、合婚、八字概念、西方星座、天使数字、个人年、月相、逆行、法律页，内容与改动前一致；`e2e/tarot-meanings.spec.ts`、`tarot.spec.ts`、`dual-site-seo.spec.ts`、`hydration.spec.ts`、smoke 全过；`pnpm --filter @xuanxue/web check:links`、`audit:seo`、`check:i18n-seo`、`check-home-bundle.mjs` 的 head 快照通过；证据写入 `EVIDENCE_DIR`。
-- [ ] 2.7 降级验收（与 public-site-availability 一致）：本地以不可达的数据库连接串启动，并用测试夹具让 `ASSETS` 读取正文失败；分别打开两站首页、塔罗牌义页、生肖配对页、月相 `?year=` 页并做客户端导航；验证：数据库不可达时内容照常显示且无数据库连接，正文读取失败时客户端导航显示带导航的兜底错误界面（5xx + `no-store`），直接打开预渲染地址仍返回完整页面；写成 e2e 或单元测试。
-- [ ] 2.8 文档：`docs/02-project-structure.md` 写明内容正文的位置与读取方式、`_data` 内部前缀；`apps/web/content-collections.ts` 顶部注释补「正文在服务端按需读取」；新增集合时要登记索引字段（由 2.1 的测试守着）。
-- [ ] 2.9 按 CI 实测把 `scripts/worker-budget.json` 的 web 预算下调（实测向上取整到 50 再加 100，约 6350）并更新 `_说明`；验证：`check-worker-budget-debt` 通过，CI 的 Worker 预算步骤通过。
+- [x] 2.1 为每个内容集合登记索引字段白名单（项目文件 `apps/web/scripts/content-index-fields.ts`），白名单之外的字段视为正文；验证：单元测试断言每个集合的索引字段都存在于 schema，且 `html`、`sections`、`faq` 等长字段不在任何白名单里。
+- [x] 2.2 新增 ssr 专用 Vite 插件 `apps/web/scripts/content-split.ts`：把 `content-collections` 改写为只含索引字段的模块，并在 ssr 构建 `writeBundle` 时把每条正文写到 `dist/client/_data/content/<集合>/<locale>/<key>.json`；客户端环境不处理；验证：构建后正文文件数等于各集合条目数之和，服务端上传包中搜不到抽样的牌义 html 片段（写成守卫测试）。
+- [x] 2.3 新增 `apps/web/src/server/content-store.ts`：`loadContent(collection, entry)` 经 `env.ASSETS` 读同版本正文，隔离区内缓存（条数与字节双上限、同一条并发只读一次），读取失败抛 503 AppError（`no-store`）；每次读取记结构化日志 `content.read`（`ms`、`source: memory|assets`、`ok`）；`vite dev` 与 Node 单元测试从 `.content-collections/generated` 读同一份数据（只换数据来源，接口与缓存逻辑相同）；验证：单元测试覆盖命中缓存不再读取、并发去重、失败映射 503、开发数据来源与构建产物内容一致。
+- [x] 2.4 把 `isInternalSitePath` 扩展到 `/_data`，公开请求返回本站 404；验证：单元测试与 `e2e/seo.spec.ts` 增加一条直接请求正文 JSON 得到 404、响应不含正文。
+- [x] 2.5 按类型检查报出的读取点逐个改为 `await loadContent(...)`（约 25 个：`features/**/page.functions.ts`、`*.functions.ts`、`tarot/meaning.functions.ts`、`marketing/content.functions.ts`、`seo/pages.server.ts` 只用索引不改）；验证：`pnpm typecheck` 通过，现有单元测试（tarot meanings、zodiac、angel、compat、yearly、legal-pages、indexing、sitemap-lastmod 等）全部通过。
+- [x] 2.5a `features/readings/optin-email.ts` 的六语 `readings-email.json` 改为从 `_data/readings-email/<locale>.json` 经同一读取层读取；验证：解锁邮件相关单元测试与 `smoke-reading-unlock.spec.ts` 通过，服务端上传包中搜不到邮件文案片段。
+- [x] 2.6 预渲染与线上行为核对：改动前后各构建一次跑 `compare-prerender.mjs`，零差异；本地 preview 逐一客户端导航到塔罗牌义（西方 en/es、东方英文感情）、东方生肖配对、生肖、年运、合婚、八字概念、西方星座、天使数字、个人年、月相、逆行、法律页，内容与改动前一致；`e2e/tarot-meanings.spec.ts`、`tarot.spec.ts`、`dual-site-seo.spec.ts`、`hydration.spec.ts`、smoke 全过；`pnpm --filter @xuanxue/web check:links`、`audit:seo`、`check:i18n-seo`、`check-home-bundle.mjs` 的 head 快照通过；证据写入 `EVIDENCE_DIR`。
+- [x] 2.7 降级验收（与 public-site-availability 一致）：本地以不可达的数据库连接串启动，并用测试夹具让 `ASSETS` 读取正文失败；分别打开两站首页、塔罗牌义页、生肖配对页、月相 `?year=` 页并做客户端导航；验证：数据库不可达时内容照常显示且无数据库连接，正文读取失败时客户端导航显示带导航的兜底错误界面（5xx + `no-store`），直接打开预渲染地址仍返回完整页面；写成 e2e 或单元测试。
+- [x] 2.8 文档：`docs/02-project-structure.md` 写明内容正文的位置与读取方式、`_data` 内部前缀；`apps/web/content-collections.ts` 顶部注释补「正文在服务端按需读取」；新增集合时要登记索引字段（由 2.1 的测试守着）。
+- [x] 2.9 按 CI 实测把 `scripts/worker-budget.json` 的 web 预算下调（实测向上取整到 50 再加 100，约 6350）并更新 `_说明`；验证：`check-worker-budget-debt` 通过，CI 的 Worker 预算步骤通过。
 - [ ] 2.10 staging 延迟实测（design 决策 7）：两站各 200 次 server function 请求，`wrangler tail --format json` 收集 `content.read`；验证：冷读 p95 ≤ 50 ms、热读 p95 ≤ 1 ms、server function 总耗时 p95 比上一版本增加 ≤ 30 ms，不达标不发生产；证据写入 `EVIDENCE_DIR`。
 - [ ] 2.11 合并、发版，线上核对：两站各打开 3 个内容页的预渲染地址与客户端导航，`/api/health` 版本正确，`/_data/...` 返回 404；回执记录实测体积。
 

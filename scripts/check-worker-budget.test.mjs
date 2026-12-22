@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -10,11 +10,13 @@ import {
   bundleArgs,
   bundleSizes,
   bytesBySource,
+  groupTotals,
   measure,
   PLATFORM_SIZE_KIB,
   parseWorkerBundle,
   readBudgets,
   sourceGroup,
+  sourceTotals,
   summarizeProfile,
   WORKERS,
 } from './check-worker-budget.mjs'
@@ -153,6 +155,62 @@ test('按 source map 把生成代码的字节归到源包', () => {
     mappings: 'AAAA,KCAA;ADAA',
   }
   assert.deepEqual(Object.fromEntries(bytesBySource(code, map)), { zod: 9, 'packages/db': 7 })
+})
+
+test('内容集合生成物按集合归类', () => {
+  assert.equal(
+    sourceGroup('apps/web/.content-collections/generated/allTarots.js'),
+    'content-collections/allTarots',
+  )
+  assert.equal(
+    sourceGroup('apps/web/src/paraglide/messages/hello.js'),
+    'apps/web/src/paraglide/messages',
+  )
+})
+
+test('按来源 gzip 估算：每个来源的切片拼接后单独 gzip，按 gzip 从大到小排序', () => {
+  const repetitive = 'a'.repeat(4000)
+  const random = Array.from({ length: 400 }, (_, i) => ((i * 7919) % 997).toString(36)).join('')
+  const totals = groupTotals(
+    new Map([
+      ['small', ['x']],
+      ['repetitive', [repetitive]],
+      ['random', [random.slice(0, 600), random.slice(600)]],
+    ]),
+  )
+  assert.deepEqual(
+    totals.map(({ group }) => group),
+    ['random', 'repetitive', 'small'],
+  )
+  const entry = totals.find(({ group }) => group === 'random')
+  assert.equal(entry.size, random.length + 1) // 两段切片之间补一个换行
+  assert.ok(totals.find(({ group }) => group === 'repetitive').gzipSize < 100)
+})
+
+test('构建目录里的模块按 source map 汇总到来源，含 gzip 估算', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'worker-budget-src-'))
+  try {
+    mkdirSync(join(dir, 'assets'))
+    writeFileSync(join(dir, 'assets/a.js'), 'aaaaabbbbbbb\ncccc')
+    writeFileSync(
+      join(dir, 'assets/a.js.map'),
+      JSON.stringify({
+        sources: [
+          '../../node_modules/zod/a.js',
+          '../../.content-collections/generated/allTarots.js',
+        ],
+        mappings: 'AAAA,KCAA;ADAA',
+      }),
+    )
+    const totals = sourceTotals([{ name: 'assets/a.js' }, { name: 'missing.js' }], dir)
+    assert.deepEqual(totals.map(({ group, size }) => [group, size]).sort(), [
+      ['content-collections/allTarots', 7],
+      ['zod', 10],
+    ])
+    assert.ok(totals.every(({ gzipSize }) => gzipSize > 0))
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
 
 test('超限说明写出当前值与上限，null 只查平台限制', () => {

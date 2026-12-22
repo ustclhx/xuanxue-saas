@@ -20,3 +20,5 @@ declare const __ANNUAL_MONTHS__:
   | undefined
 /** 目标年份的年干支字形（「丁未」），由 vite.config.ts 用排盘引擎算出注入；单元测试与 Node 脚本中未定义 */
 declare const __ANNUAL_YEAR_MARK__: { readonly year: number; readonly mark: string } | undefined
+/** 服务端构建中内容正文已移出 Worker 包、经 ASSETS 按条读取（scripts/content-split.ts 只为 ssr 构建定义）；dev、客户端与单元测试中未定义 */
+declare const __CONTENT_SPLIT__: boolean | undefined

@@ -187,3 +187,20 @@ test('地图发布过滤、robots 与 构建期 PNG 输出', async ({ request })
   }
   expect((await request.get(`/og/west/${defaultLocale}/blog/draft-example.png`)).status()).toBe(404)
 })
+
+test('内容正文与内部数据路径对外 404，响应不含正文（openspec web-worker-slim 2.4）', async ({
+  request,
+}) => {
+  // 正文写在 dist/client/_data（服务端经 ASSETS 读取）；公开请求先进 Worker，按内部路径返回本站 404
+  for (const path of [
+    '/_data/content/allTarots/en/cups-01.json',
+    '/_data/readings-email/en.json',
+    '/%5Fdata/content/allTarots/en/cups-01.json',
+  ]) {
+    const response = await request.get(path)
+    expect(response.status(), path).toBe(404)
+    const body = await response.text()
+    expect(body, path).not.toContain('"html"')
+    expect(body, path).not.toContain('"sections"')
+  }
+})

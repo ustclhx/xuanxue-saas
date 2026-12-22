@@ -58,7 +58,11 @@ import { unlockSignupEntry } from './features/readings/unlock-entry.server.ts'
 import { responseRobotsTag } from './features/seo/robots-header.ts'
 import { gateSiteRequest } from './features/site/gate.ts'
 import { accountSiteOf, siteHosts, siteOrigin } from './features/site/site.ts'
-import { isInternalSitePath, prerenderRequest } from './features/site/static-pages.ts'
+import {
+  isInternalDataPath,
+  isInternalSitePath,
+  prerenderRequest,
+} from './features/site/static-pages.ts'
 import workerPlugins from './plugins.worker.gen.ts'
 import { withSecurityNonce } from './security-context.server.ts'
 import { withSecurityHeaders, withStaticSecurityHeaders } from './security-headers.ts'
@@ -67,6 +71,7 @@ import { createQueueAuthEmailSender, userLocaleByEmail } from './server/auth-ema
 import { responseBeforeRuntime } from './server/cloudflare/assets.ts'
 import { checkEnv, pluginBindingStatus, webEnvSchema } from './server/cloudflare/env.ts'
 import { captureServerError, instrumentWeb, sentryEnabled } from './server/cloudflare/sentry.ts'
+import { bindContentAssets } from './server/content-assets.ts'
 import { authErrorUrl } from './server/login-redirect.server.ts'
 import { renderPage } from './server/render.ts'
 import { withRequestedPath } from './server/request-path.server.ts'
@@ -84,7 +89,9 @@ const startHandler = guardServerFnPath(
 const worker = instrumentWeb({
   fetch(incoming, env, ctx) {
     const buildRequest = prerenderRequest(incoming, env.SITE_PRERENDER_TOKEN)
-    if (!buildRequest && isInternalSitePath(new URL(incoming.url).pathname))
+    const { pathname } = new URL(incoming.url)
+    // 内部 `/_site` 页面路由对外 404；内部数据 `/_data` 没有页面路由，由应用渲染本站风格的 404
+    if (!buildRequest && isInternalSitePath(pathname) && !isInternalDataPath(pathname))
       return Promise.resolve(new Response('Not Found', { status: 404 }))
     const request = buildRequest ?? incoming
     const invalid = checkEnv(env)
@@ -133,6 +140,8 @@ const cacheMonitor = createCacheFailureMonitor()
 export default {
   fetch(request, env, ctx) {
     // 不信任入站的 x-request-id：可被客户端伪造，且会混入他人的检索结果
+    // 内容正文按需读取经同一版本的静态资源（server/content-store.ts、server/content-assets.ts）
+    bindContentAssets(env.ASSETS)
     const requestMeta = createCloudflareRequestMetadata(request)
     const context = { requestId: requestMeta.requestId, cfRay: requestMeta.cfRay }
     const nonce = crypto.randomUUID()
@@ -168,6 +177,10 @@ export default {
           // 重定向与静态响应的 headers 可能只读，复制后再附请求 ID。
           const headers = withSecurityHeaders(response.headers, security)
           headers.set('x-request-id', context.requestId)
+          // 5xx 不进任何缓存：框架的 server function 错误响应不带本次设置的响应头（如正文读取失败的 503，
+          // server/content-store.ts），这里统一补上
+          if (response.status >= 500 && !headers.has('cache-control'))
+            headers.set('cache-control', 'no-store')
           // 分享结果链接与认证页不进索引（features/seo/robots-header.ts）
           const robots = responseRobotsTag(request.url)
           if (robots) headers.set('x-robots-tag', robots)

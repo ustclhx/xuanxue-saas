@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
 import {
+  isInternalDataPath,
   isInternalSitePath,
   prerenderRequest,
   siteFaviconResponse,
@@ -15,6 +16,20 @@ describe('双站静态 HTML 分流', () => {
       expect(isInternalSitePath(path), path).toBe(true)
     for (const path of ['/', '/zh-hant/_site/east', '/_sites', '/site/east'])
       expect(isInternalSitePath(path), path).toBe(false)
+  })
+
+  it('内容正文 /_data 同属内部路径：公开请求不读静态资源（openspec web-worker-slim 2.4）', () => {
+    for (const path of [
+      '/_data',
+      '/_data/content/allTarots/en/cups-01.json',
+      '/%5Fdata/readings-email/en.json',
+    ]) {
+      expect(isInternalSitePath(path), path).toBe(true)
+      expect(isInternalDataPath(path), path).toBe(true)
+    }
+    for (const path of ['/_site/east', '/_database', '/en/_data/x.json', '/data/x.json'])
+      expect(isInternalDataPath(path), path).toBe(false)
+    expect(isInternalSitePath('/_database')).toBe(false)
   })
 
   it('内部 /_site 路径只在 isInternalSitePath 判断，其他源码不自己写正则', () => {

@@ -1,7 +1,7 @@
 import { notFound } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
-import { allAngelNumbers } from 'content-collections'
 import { z } from 'zod'
+import { allAngelNumbers, loadContent } from '../../../server/content-store.ts'
 import { publicRead } from '../../../server/public-read.ts'
 import { templateConfig } from '../../../server/template-config.ts'
 import { pageHead, type SeoPage } from '../../seo/metadata.ts'
@@ -19,12 +19,13 @@ import { angelSeoPages } from './seo-pages.ts'
 export const getAngelNumberPage = createServerFn({ method: 'GET' })
   .middleware([publicRead])
   .inputValidator(z.object({ locale: z.string(), id: z.string().regex(/^(?:index|\d{3,4})$/) }))
-  .handler(({ data }) => {
+  .handler(async ({ data }) => {
     if (!templateConfig.marketing.enabled || !isAngelLocale(data.locale)) throw notFound()
     const locale = data.locale
-    const entry = allAngelNumbers.find((item) => item.locale === locale && item.key === data.id)
-    if (!entry) throw notFound()
-    const [seo] = angelSeoPages([entry, ...allAngelNumbers.filter((item) => item !== entry)])
+    const found = allAngelNumbers.find((item) => item.locale === locale && item.key === data.id)
+    if (!found) throw notFound()
+    const entry = await loadContent('allAngelNumbers', found)
+    const [seo] = angelSeoPages([found, ...allAngelNumbers.filter((item) => item !== found)])
     if (!seo) throw notFound()
     const page: SeoPage = { ...seo }
     const links = getPageLinks(page.path, locale)

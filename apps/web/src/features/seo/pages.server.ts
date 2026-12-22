@@ -20,7 +20,7 @@ import {
   allYearlies,
   allZodiacPairs,
   allZodiacs,
-} from 'content-collections'
+} from '../../server/content-store.ts'
 import { templateConfig } from '../../server/template-config.ts'
 import { compatSeoPages } from '../east-content/compat/seo-pages.ts'
 import { eastContentRouteOf } from '../east-content/routes.ts'
