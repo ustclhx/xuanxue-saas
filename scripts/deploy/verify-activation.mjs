@@ -1,5 +1,5 @@
 /**
- * 发布后核对线上跑的就是这次构建（web 与 jobs 两个 Worker，docs/ci.md §4）：
+ * 发布后核对线上跑的就是这次构建（web 与 jobs 两个 Worker，web 绑定了分享卡渲染 Worker 时连它一起，docs/ci.md §4）：
  * 1. 每个 Worker 的当前部署只有一个版本且占 100%（拦住灰度分流残留）；
  * 2. 该版本就是这次 `wrangler deploy` 上传的版本（版本 ID 取自 WRANGLER_OUTPUT_FILE_PATH 写出的输出文件）；
  * 3. web 健康接口返回的 Worker 版本 ID（version_metadata 绑定）与控制面一致（拦住域名指向别的 Worker）。
@@ -230,8 +230,44 @@ export function declaresVersionMetadata(configText) {
   return Boolean(config?.version_metadata?.binding)
 }
 
+/** web 经这个 service binding 调用分享卡渲染 Worker（web-worker-slim 3.6）。 */
+export const SHARE_RENDERER_BINDING = 'SHARE_RENDERER'
+
+/**
+ * web 部署配置里 SHARE_RENDERER 绑定指向的 Worker 名；没有该绑定（回滚到拆分前的旧 tag）返回 null，
+ * 此时不核对渲染 Worker。配置不是合法 JSON 时报错。
+ */
+export function boundShareRenderer(configText) {
+  let config
+  try {
+    config = JSON.parse(configText)
+  } catch {
+    throw new Error('web 部署配置（dist/server/wrangler.json）不是合法 JSON')
+  }
+  const binding = (config?.services ?? []).find((item) => item?.binding === SHARE_RENDERER_BINDING)
+  return binding?.service ?? null
+}
+
+/**
+ * 按 web 部署配置决定是否核对渲染 Worker：声明了绑定就必须有这次的上传输出，且上传的 Worker 名
+ * 与绑定指向的一致（拦住部署到别的环境名或漏部署）；没有绑定则不核对。
+ */
+export function shareRendererUpload(service, text) {
+  if (!service) return null
+  if (text === null)
+    throw new Error(
+      `web 绑定了 ${SHARE_RENDERER_BINDING}（${service}），但没有分享卡渲染 Worker 的上传输出（--share-renderer）`,
+    )
+  const upload = parseUpload(text, 'share-renderer')
+  if (upload.workerName !== service)
+    throw new Error(
+      `分享卡渲染 Worker 上传到了 ${upload.workerName}，web 的 ${SHARE_RENDERER_BINDING} 绑定指向 ${service}`,
+    )
+  return upload
+}
+
 const USAGE =
-  'Usage: node scripts/deploy/verify-activation.mjs --jobs <wrangler output file> --web <wrangler output file> --health <health URL> [--web-config <dist/server/wrangler.json>]'
+  'Usage: node scripts/deploy/verify-activation.mjs --jobs <wrangler output file> --web <wrangler output file> [--share-renderer <wrangler output file>] --health <health URL> [--web-config <dist/server/wrangler.json>]'
 
 /**
  * 读命令行参数：同一参数出现两次直接报错（parseArgs 默认取最后一个，会悄悄换掉前面那份输出文件），
@@ -244,6 +280,7 @@ export function parseCliArgs(args) {
     options: {
       jobs: { type: 'string' },
       web: { type: 'string' },
+      'share-renderer': { type: 'string' },
       health: { type: 'string' },
       'web-config': { type: 'string' },
     },
@@ -258,9 +295,13 @@ export function parseCliArgs(args) {
     seen.add(token.name)
   }
   if (!values.jobs || !values.web || !values.health) return { error: USAGE }
-  if (resolve(values.jobs) === resolve(values.web))
+  const files = [values.jobs, values.web, values['share-renderer']]
+    .filter(Boolean)
+    .map((file) => resolve(file))
+  if (new Set(files).size !== files.length)
     return {
-      error: '--jobs 与 --web 指向同一份 wrangler 输出文件，两个 Worker 必须各读自己那一步的输出',
+      error:
+        '--jobs、--web、--share-renderer 指向了同一份 wrangler 输出文件，每个 Worker 必须各读自己那一步的输出',
     }
   return { values }
 }
@@ -276,9 +317,16 @@ if (isMain(import.meta.url)) {
       jobs: parseUpload(await readFile(values.jobs, 'utf8'), 'jobs'),
       web: parseUpload(await readFile(values.web, 'utf8'), 'web'),
     }
-    const checkHealthVersion = values['web-config']
-      ? declaresVersionMetadata(await readFile(values['web-config'], 'utf8'))
-      : true
+    const webConfig = values['web-config'] ? await readFile(values['web-config'], 'utf8') : null
+    const checkHealthVersion = webConfig ? declaresVersionMetadata(webConfig) : true
+    // 渲染 Worker 的上传输出只在 web 声明了绑定时才需要；回滚到旧 tag 时那一步被跳过、文件不存在
+    const renderer = shareRendererUpload(
+      webConfig ? boundShareRenderer(webConfig) : null,
+      values['share-renderer']
+        ? await readFile(values['share-renderer'], 'utf8').catch(() => null)
+        : null,
+    )
+    if (renderer) uploads['share-renderer'] = renderer
     const api = createCloudflareApi({
       token: process.env.CLOUDFLARE_API_TOKEN,
       accountId: process.env.CLOUDFLARE_ACCOUNT_ID,

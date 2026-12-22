@@ -1,4 +1,4 @@
-// Worker 服务端预算（docs/ci.md §3）：web、jobs 两个 Worker 的生产构建产物 gzip 体积与本机启动耗时上限。
+// Worker 服务端预算（docs/ci.md §3）：web、jobs 与分享卡渲染 Worker 的生产构建产物 gzip 体积与本机启动耗时上限。
 // 先用 `pnpm build` 的产物 `wrangler deploy --dry-run --outfile` 打出与上传内容相同的包（不从源码重新打包），
 // 再用官方的 `wrangler check startup --worker` 在本机 workerd 里执行入口模块的顶层代码并记录 CPU 剖析；
 // 体积与启动耗时按 wrangler 的同一算法从包与剖析文件算出。
@@ -18,7 +18,7 @@ export const PLATFORM_SIZE_KIB = 64 * 1024
 export const PLATFORM_STARTUP_MS = 1000
 
 /**
- * 两个 Worker 的构建产物：web 用 Vite 生成的部署配置（已打包，no_bundle）；jobs 用 `wrangler deploy --outdir dist`
+ * 各 Worker 的构建产物：web 用 Vite 生成的部署配置（已打包，no_bundle）；jobs 用 `wrangler deploy --outdir dist`
  * 打好的 dist/index.js 加 --no-bundle，不从源码重新打包（构建缓存命中的干净工作区没有插件生成文件，重新打包会失败）。
  * outDir 是产物目录，其中的 JS 与同名 .map 用于按来源包汇总（上传包里不带 source map）。
  */
@@ -30,6 +30,109 @@ export const WORKERS = {
     outDir: 'dist/server',
   },
   jobs: { dir: 'apps/jobs', config: null, script: 'dist/index.js', outDir: 'dist' },
+  // 项目改动：分享卡渲染 Worker（openspec web-worker-slim 决策 2），构建产物同 jobs 的做法
+  'share-renderer': {
+    dir: 'apps/share-renderer',
+    config: null,
+    script: 'dist/worker/index.js',
+    outDir: 'dist/worker',
+  },
+}
+
+/**
+ * 项目改动：web 上传包不得含分享卡渲染引擎与字体（share-cards「web 包不含渲染引擎」，渲染在 apps/share-renderer）。
+ * 以构建的模块来源为准：上传包里每个 JS 模块的 source map `sources`（Vite 构建列出每个被打进来的源文件，
+ * 字体被内嵌成 JS 时也列出字体文件本身，如 `NotoSansSC-Regular.otf?inline`）出现渲染引擎包、渲染 Worker 的
+ * 实现文件或字体文件即失败；另按模块名查独立的 WASM 与字体文件，按代码查引擎特有字符串作补充。
+ */
+export const FORBIDDEN_IN_WORKER = {
+  web: {
+    names: [/resvg/i, /yoga[^/]*\.wasm$/i, /\.woff[^/]*\.bin$/i, /\.(?:otf|ttf|woff2?)$/i],
+    code: ['cf-workers-og:', 'satori_cp-'],
+    sources: [
+      /(?:^|[\\/])node_modules[\\/](?:\.pnpm[\\/][^\\/]+[\\/]node_modules[\\/])?(?:satori|@resvg[\\/][^\\/]+|resvg[^\\/]*|yoga-layout|yoga-wasm-web|cf-workers-og)[\\/]/i,
+      /(?:^|[\\/])share-renderer[\\/]src[\\/](?!protocol\.ts$)/,
+      // `?url` 导入只把文件地址写进 JS（站点自己的网页字体就是这样引用的），不含字体字节
+      /\.(?:otf|ttf|woff2?)(?:\?(?!url$)|$)/i,
+      /\.woff[^\\/]*\.bin(?:\?(?!url$)|$)/i,
+      /(?:^|[\\/])fonts[\\/]share-card[\\/]/,
+    ],
+  },
+}
+
+/** 上传包里不该出现的模块：返回 `模块名（原因）` 列表，空数组即通过 */
+export function forbiddenModules(name, modules) {
+  const rule = FORBIDDEN_IN_WORKER[name]
+  if (!rule) return []
+  const hits = []
+  for (const module of modules) {
+    const byName = rule.names.find((pattern) => pattern.test(module.name))
+    if (byName) {
+      hits.push(`${module.name}（模块名匹配 ${byName}）`)
+      continue
+    }
+    if (!/\.[cm]?js$/.test(module.name) || !module.bytes) continue
+    const text = module.bytes.toString('utf8')
+    const marker = rule.code.find((item) => text.includes(item))
+    if (marker) hits.push(`${module.name}（含 ${marker}）`)
+  }
+  return hits
+}
+
+// 只有 import / export 语句的转发模块（Rolldown 为拆分块生成的入口桥接），不含任何自己的代码
+const BRIDGE_STATEMENT =
+  /\s*(?:import\s*(?:[^;"']*?\s*from\s*)?"[^"]+"|export\s*(?:\*(?:\s*as\s*[\w$]+)?|\{[^}]*\})(?:\s*from\s*"[^"]+")?)\s*;?/gy
+// 构建插件生成的虚拟模块（Rolldown 的 `//#region \0…` 区块：运行时辅助、TanStack Start 路由与服务端函数清单）
+const VIRTUAL_REGION = /^\/\/#region \\0[^\n]*\n[\s\S]*?^\/\/#endregion[^\n]*$/gm
+
+/**
+ * 没有 source map 也可以放过的模块：纯转发桥接，或全部代码都在构建插件生成的虚拟模块区块里。
+ * 两者都不可能带进渲染引擎或字体的字节（内嵌字体在 Rolldown 输出里是 `//#region ../X.otf?inline`，不以 \0 开头）。
+ */
+export function isGeneratedBridge(code) {
+  const rest = code.replace(VIRTUAL_REGION, '').replace(/^\/\/#(?:region|endregion)\b.*$/gm, '')
+  BRIDGE_STATEMENT.lastIndex = 0
+  let index = 0
+  while (index < rest.length) {
+    BRIDGE_STATEMENT.lastIndex = index
+    const match = BRIDGE_STATEMENT.exec(rest)
+    if (!match || match[0].length === 0) break
+    index = BRIDGE_STATEMENT.lastIndex
+  }
+  return rest.slice(index).trim() === ''
+}
+
+/**
+ * 按构建来源核对：`dir` 是构建产物目录（模块名相对它），读每个 JS 模块的同名 .map。
+ * 每个上传的 JS 模块都必须有可读的 source map（带 `sources` 数组），否则报错——单个模块缺映射时
+ * 它内嵌的字体或引擎代码会被静默跳过；只有纯生成的桥接模块（isGeneratedBridge）可以没有。
+ */
+export function forbiddenSources(name, modules, dir) {
+  const rule = FORBIDDEN_IN_WORKER[name]
+  if (!rule?.sources) return []
+  const hits = []
+  for (const { name: moduleName, bytes } of modules) {
+    if (!/\.[cm]?js$/.test(moduleName)) continue
+    const file = join(dir, moduleName)
+    let map = null
+    try {
+      map = JSON.parse(readFileSync(`${file}.map`, 'utf8'))
+    } catch {}
+    if (!Array.isArray(map?.sources)) {
+      const code = bytes ?? (existsSync(file) ? readFileSync(file) : null)
+      if (code && isGeneratedBridge(code.toString('utf8'))) continue
+      hits.push(
+        `${moduleName}（${map ? 'source map 缺少 sources' : '没有可读的 source map'}，无法按构建来源核对：` +
+          '确认构建开着 sourcemap 且 .map 与模块一同输出；若它是新的生成桥接代码，按其形状扩展 isGeneratedBridge）',
+      )
+      continue
+    }
+    for (const source of map.sources) {
+      const pattern = rule.sources.find((item) => item.test(String(source)))
+      if (pattern) hits.push(`${moduleName}（来源 ${source}）`)
+    }
+  }
+  return hits
 }
 
 /** 启动耗时在执行机之间、同一包多次之间波动很大（同一包 5 次 92–175 ms），测 3 次取最小值 */
@@ -56,6 +159,17 @@ export async function parseWorkerBundle(buffer) {
     headers: { 'content-type': `multipart/form-data; boundary=${boundary}` },
   })
   return response.formData()
+}
+
+/** 上传包里的模块（不含 metadata 与 source map）及其字节 */
+export async function bundleModules(form) {
+  const modules = []
+  for (const [name, entry] of form.entries()) {
+    if (name === 'metadata' || !(entry instanceof Blob)) continue
+    if (entry.type === 'application/source-map') continue
+    modules.push({ name, bytes: Buffer.from(await entry.arrayBuffer()) })
+  }
+  return modules
 }
 
 /**
@@ -261,7 +375,13 @@ export async function measure(name, worker, outDir, { runs = STARTUP_RUNS, bin }
   const bundleFile = join(outDir, `${name}.bundle`)
   const profileFile = join(outDir, `${name}.cpuprofile`)
   wrangler(dir, bundleArgs(worker, bundleFile), bin)
-  const sizes = await bundleSizes(await parseWorkerBundle(readFileSync(bundleFile)))
+  const form = await parseWorkerBundle(readFileSync(bundleFile))
+  const sizes = await bundleSizes(form)
+  const modules = await bundleModules(form)
+  const forbidden = [
+    ...forbiddenModules(name, modules),
+    ...forbiddenSources(name, modules, join(root, worker.dir, worker.outDir)),
+  ]
   let best = null
   const startupRuns = []
   for (let run = 0; run < runs; run += 1) {
@@ -284,6 +404,7 @@ export async function measure(name, worker, outDir, { runs = STARTUP_RUNS, bin }
     startupMs: best.profile.activeMs,
     startupRuns,
     sizes,
+    forbidden,
     profile: best.profile,
     profileFile,
   }
@@ -327,6 +448,11 @@ if (isMain(import.meta.url)) {
         `（${STARTUP_RUNS} 次取最小，各次 ${result.startupRuns.map((ms) => ms.toFixed(1)).join(' / ')} ms）`,
     )
     const failures = budgetFailures(name, result, budget)
+    for (const hit of result.forbidden)
+      failures.push({
+        kind: 'forbidden',
+        message: `${name} 上传包含有不该有的模块 ${hit}：分享卡渲染引擎与字体只放在 apps/share-renderer（docs/share-cards.md）`,
+      })
     if (failures.length > 0) failed = true
     for (const { message } of failures) console.error(`Worker 预算检查失败：${message}`)
     const dir = join(root, worker.dir, worker.outDir)

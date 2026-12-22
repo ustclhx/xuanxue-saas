@@ -9,8 +9,11 @@ import { join } from 'node:path'
 import { isMain } from './lib/is-main.mjs'
 
 export const BUDGET_FILE = 'scripts/worker-budget.json'
-/** 引入时的 gzip 上限（KiB）：web 是 2026-12-19 实测 8397 KiB 的欠账，jobs 沿用模板值 */
-export const INTRO_CAPS_KIB = { web: 8500, jobs: 950 }
+/**
+ * 引入时的 gzip 上限（KiB）：web 是 2026-12-19 实测 8397 KiB 的欠账，jobs 沿用模板值；
+ * share-renderer 是分享卡渲染 Worker（openspec web-worker-slim），2026-12-22 实测 1231 KiB 加余量
+ */
+export const INTRO_CAPS_KIB = { web: 8500, jobs: 950, 'share-renderer': 1350 }
 
 /** current / base 为预算文件内容（对象）；base 为 null 表示目标提交还没有预算文件。返回问题列表。 */
 export function budgetDebtProblems(current, base) {
@@ -59,6 +62,8 @@ if (isMain(import.meta.url)) {
   for (const line of problems) console.error(line)
   if (problems.length) process.exit(1)
   console.log(
-    `Worker 体积预算 web ${current.web.gzipKiB} KiB、jobs ${current.jobs.gzipKiB} KiB，未超过${base ? '目标提交上的预算' : '引入上限'}`,
+    `Worker 体积预算 ${Object.keys(INTRO_CAPS_KIB)
+      .map((name) => `${name} ${current[name].gzipKiB} KiB`)
+      .join('、')}，未超过${base ? '目标提交上的预算' : '引入上限'}`,
   )
 }

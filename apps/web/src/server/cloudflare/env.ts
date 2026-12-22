@@ -7,6 +7,7 @@ import {
   pluginBindingsShape,
   validateAiFaultInjectionEnv,
 } from '@xuanxue/config'
+import type { ShareCardRenderService } from '@xuanxue/share-renderer/protocol'
 import { log } from '@xuanxue/shared/log'
 import { z } from 'zod'
 import workerPlugins from '../../plugins.worker.gen.ts'
@@ -88,6 +89,17 @@ export function checkEnv(env: unknown): Response | null {
   }
   if (typeof env === 'object' && env !== null) validated.add(env)
   return null
+}
+
+/**
+ * 分享卡专用绑定（openspec web-worker-slim 决策 2）：不进入全站 checkEnv，缺失或形状不对时只让分享卡地址返回 503
+ * （与插件绑定缺失同一规则）。服务绑定对象带 fetch，RPC 方法在调用时才经网络解析，这里只看形状。
+ */
+export function shareRendererBinding(env: unknown): ShareCardRenderService | undefined {
+  const binding = (env as { SHARE_RENDERER?: unknown } | null)?.SHARE_RENDERER
+  if (typeof binding !== 'object' || binding === null) return undefined
+  if (typeof (binding as { fetch?: unknown }).fetch !== 'function') return undefined
+  return binding as ShareCardRenderService
 }
 
 /** 插件可用状态：`unavailable` 表示其清单声明的必需绑定缺失或形状不对 */

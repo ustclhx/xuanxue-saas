@@ -1,0 +1,27 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  // 分享卡渲染 Worker（openspec web-worker-slim 决策 2）：只被 web 的服务绑定 SHARE_RENDERER 调用，
+  // 不绑路由、不开 workers.dev 与预览地址，公网无法直接访问；不需要密钥、数据库或队列。
+  // 本地开发作为 web 的辅助 Worker 运行（apps/web/vite.config.ts 的 auxiliaryWorkers），见 docs/share-cards.md。
+  "name": "xuanxue-share-renderer",
+  "main": "./src/index.ts",
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
+  // 分享卡字体（构建时由 scripts/copy-fonts.mjs 从 apps/web/public/fonts/share-card/ 复制），Worker 经 ASSETS 读取。
+  "assets": { "directory": "./dist/assets", "binding": "ASSETS" },
+  "env": {
+    "staging": {
+      "name": "xuanxue-share-renderer-staging",
+      "workers_dev": false,
+      "preview_urls": false
+    },
+    "production": {
+      "name": "xuanxue-share-renderer-production",
+      "workers_dev": false,
+      "preview_urls": false,
+      "observability": { "enabled": true, "head_sampling_rate": 1, "traces": { "enabled": false } }
+    }
+  }
+}

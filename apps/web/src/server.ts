@@ -65,7 +65,12 @@ import { withSecurityHeaders, withStaticSecurityHeaders } from './security-heade
 import { createWebAuth } from './server/auth.ts'
 import { createQueueAuthEmailSender, userLocaleByEmail } from './server/auth-email.ts'
 import { responseBeforeRuntime } from './server/cloudflare/assets.ts'
-import { checkEnv, pluginBindingStatus, webEnvSchema } from './server/cloudflare/env.ts'
+import {
+  checkEnv,
+  pluginBindingStatus,
+  shareRendererBinding,
+  webEnvSchema,
+} from './server/cloudflare/env.ts'
 import { captureServerError, instrumentWeb, sentryEnabled } from './server/cloudflare/sentry.ts'
 import { authErrorUrl } from './server/login-redirect.server.ts'
 import { renderPage } from './server/render.ts'
@@ -361,6 +366,7 @@ function createCloudflareWebRuntime(
   let auth: ReturnType<typeof createAuth> | undefined
   const textConfig = loadEnv(env, webEnvSchema)
   const background = createCloudflareBackgroundTasks(ctx)
+  const shareRenderer = shareRendererBinding(env)
   const runtime: WebRuntime = {
     background,
     config,
@@ -370,13 +376,15 @@ function createCloudflareWebRuntime(
     requestMeta,
     observability: { enabled: sentryEnabled(env), captureError: captureServerError },
     files: { available: true, value: files },
-    // 渲染器只在分享卡片路由首次调用时加载；首页与其他路由的闭包不含 satori / resvg / 字体
-    shareCardRenderer: env.ASSETS
+    // 分享卡在独立的渲染 Worker 里渲染（服务绑定 SHARE_RENDERER，docs/share-cards.md）；web 包不含 satori / resvg / 字体。
+    // 绑定缺失（例如新环境还没部署渲染 Worker）时只有卡片地址返回 503，其他页面不受影响。
+    // 调用端按需加载：首页与其他路由的闭包不含分享卡版式、字体登记与调用端（check-home-bundle 守着）
+    shareCardRenderer: shareRenderer
       ? {
           available: true,
           value: () =>
-            import('./server/cloudflare/share-card-renderer.ts').then((module) =>
-              module.workersShareCardRenderer(env.ASSETS),
+            import('./features/share-cards/renderer.ts').then((module) =>
+              module.remoteShareCardRenderer(shareRenderer),
             ),
         }
       : { available: false },
