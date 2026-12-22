@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isPlaceholderId } from '../deploy/resources-lib.mjs'
@@ -140,6 +140,7 @@ export function bindingNames(env = {}) {
     ...(env.queues?.producers ?? []).map((item) => `queue-producer:${item.binding}`),
     ...(env.queues?.consumers ?? []).map((_item, index) => `queue-consumer:${index}`),
     ...(env.ratelimits ?? []).map((item) => `ratelimit:${item.name}`),
+    ...(env.services ?? []).map((item) => `service:${item.binding}`),
   ]
   return names.sort()
 }
@@ -335,6 +336,62 @@ export function checkSiteVars(web, jobs) {
   return problems
 }
 
+/** web 调用分享卡渲染 Worker 的服务绑定名（openspec web-worker-slim 决策 2，项目改动） */
+export const SHARE_RENDERER_BINDING = 'SHARE_RENDERER'
+const SHARE_RENDERER_ENVIRONMENTS = ['staging', 'production']
+
+/**
+ * 分享卡渲染 Worker（项目改动）：服务绑定不从顶层继承，web 的顶层（本地开发）、staging、production 都要声明
+ * SHARE_RENDERER，且指向同一环境的渲染 Worker 名；渲染 Worker 各环境都不开 workers.dev、预览地址，不绑路由，
+ * 公网无法直接访问。web 没有声明该绑定且没有渲染 Worker 时（模板或回滚前的旧版本）不检查。
+ */
+export function checkShareRenderer(web, renderer) {
+  const problems = []
+  const declares = (section) =>
+    (section?.services ?? []).some((item) => item.binding === SHARE_RENDERER_BINDING)
+  const anyBinding = [web, ...SHARE_RENDERER_ENVIRONMENTS.map((name) => web?.env?.[name])].some(
+    declares,
+  )
+  if (!renderer) {
+    if (anyBinding)
+      problems.push(
+        `web: declares ${SHARE_RENDERER_BINDING} but apps/share-renderer/wrangler.jsonc is missing`,
+      )
+    return problems
+  }
+  const environments = [
+    ['top-level', web, renderer],
+    ...SHARE_RENDERER_ENVIRONMENTS.filter((name) => web?.env?.[name] || renderer.env?.[name]).map(
+      (name) => [`env.${name}`, web?.env?.[name], renderer.env?.[name]],
+    ),
+  ]
+  for (const [where, webSection, rendererSection] of environments) {
+    if (!rendererSection) {
+      problems.push(`share-renderer: ${where} is missing`)
+      continue
+    }
+    if (!rendererSection.name)
+      problems.push(`share-renderer: ${where} must declare its Worker name`)
+    if (rendererSection.workers_dev !== false || rendererSection.preview_urls !== false)
+      problems.push(`share-renderer: ${where} must disable workers.dev and preview URLs`)
+    if (rendererSection.routes?.length || rendererSection.route)
+      problems.push(`share-renderer: ${where} must not bind routes`)
+    const binding = (webSection?.services ?? []).find(
+      (item) => item.binding === SHARE_RENDERER_BINDING,
+    )
+    if (!binding)
+      problems.push(`web: ${where} is missing service binding ${SHARE_RENDERER_BINDING}`)
+    else if (rendererSection.name && binding.service !== rendererSection.name)
+      problems.push(
+        `web: ${where} ${SHARE_RENDERER_BINDING} must point to ${rendererSection.name} (now ${binding.service})`,
+      )
+  }
+  const production = renderer.env?.production
+  if (production && production.name !== 'xuanxue-share-renderer-production')
+    problems.push('share-renderer: unexpected production Worker name')
+  return problems
+}
+
 /** 读取 `root` 下 web 与 jobs 的配置并核对；读不出或不是合法 JSONC 时直接报错，不把它当成「没有问题」。 */
 export function wranglerEnvProblems(root = repoRoot) {
   const configs = {}
@@ -346,11 +403,22 @@ export function wranglerEnvProblems(root = repoRoot) {
       problems.push(`${app}: apps/${app}/wrangler.jsonc cannot be parsed (${error.message})`)
     }
   }
+  // 分享卡渲染 Worker 是项目自有应用；没有它时 checkShareRenderer 只查 web 有没有残留绑定
+  const rendererFile = resolve(root, 'apps/share-renderer/wrangler.jsonc')
+  if (existsSync(rendererFile))
+    try {
+      configs.renderer = parseJsonc(readFileSync(rendererFile, 'utf8'))
+    } catch (error) {
+      problems.push(
+        `share-renderer: apps/share-renderer/wrangler.jsonc cannot be parsed (${error.message})`,
+      )
+    }
   if (problems.length) return problems
   return [
     ...['web', 'jobs'].flatMap((app) => checkEnvs(app, configs[app])),
     ...['web', 'jobs'].flatMap((app) => checkProjectProduction(app, configs[app])),
     ...checkSiteVars(configs.web, configs.jobs),
+    ...checkShareRenderer(configs.web, configs.renderer),
   ]
 }
 

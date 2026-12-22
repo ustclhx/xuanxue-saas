@@ -24,13 +24,16 @@ xuanxue/
 │  │  ├─ messages-admin/          # 后台文案（单独的工程，固定 en、zh）：{en,zh}/<feature>.json
 │  │  ├─ .dev.vars.example       # 本地认证模板；支付配置使用根目录 .env.example
 │  │  └─ wrangler.jsonc
-│  └─ jobs/                       # 纯 Worker：Workflows / Queue 消费者 / Cron
-│     ├─ src/
-│     │  ├─ workflows/ai-media.ts
-│     │  ├─ queues/email.ts  events.ts
-│     │  ├─ cron/credits-expire.ts  subscription-grants.ts  holds-sweep.ts  reconcile.ts  cleanup.ts
-│     │  └─ index.ts              # 导出 fetch/queue/scheduled + Workflow 类
-│     └─ wrangler.jsonc
+│  ├─ jobs/                       # 纯 Worker：Workflows / Queue 消费者 / Cron
+│  │  ├─ src/
+│  │  │  ├─ workflows/ai-media.ts
+│  │  │  ├─ queues/email.ts  events.ts
+│  │  │  ├─ cron/credits-expire.ts  subscription-grants.ts  holds-sweep.ts  reconcile.ts  cleanup.ts
+│  │  │  └─ index.ts              # 导出 fetch/queue/scheduled + Workflow 类
+│  │  └─ wrangler.jsonc
+│  └─ share-renderer/             # 项目自有：分享卡渲染 Worker，只经 web 的 SHARE_RENDERER 服务绑定调用（docs/share-cards.md §11.1）
+│     ├─ src/                     # index.ts（WorkerEntrypoint）、core.ts（渲染核心）、protocol.ts（请求格式）、node.ts（Node 渲染）
+│     └─ wrangler.jsonc           # 无路由、无 workers.dev；构建时复制 web 的分享卡字体为静态资源
 ├─ packages/
 │  ├─ config/                     # template.config.ts 类型与默认值、env schema
 │  ├─ db/                         # Drizzle schema、迁移、createDb()、scoped 查询
@@ -59,7 +62,7 @@ xuanxue/
 
 **依赖方向**由 `pnpm check:deps`（`scripts/check-deps.mjs`）检查 manifest 与源码：
 
-- `apps/*` 可依赖 `packages/*`；packages 不依赖 apps。
+- `apps/*` 可依赖 `packages/*`；packages 不依赖 apps。`apps/web` 只用 `@xuanxue/share-renderer` 的请求格式、入口类型与 Node 渲染入口，渲染 Worker 不依赖任何内部包。
 - 核心通过生成文件接入插件，插件之间通过 `requires.plugins` 声明依赖。入口、平台别名与测试规则见 [插件依赖边界](plugins.md#依赖边界)。
 - `shared` 不依赖其他内部包；`config` 仅可依赖 shared；`db` 仅可依赖 shared/config。
 - `platform` 仅可依赖 shared/config/db；config/db 不反向依赖 platform。业务包与 apps 可依赖 platform，业务包之间允许互相依赖，检查器没有规定它们的总顺序。

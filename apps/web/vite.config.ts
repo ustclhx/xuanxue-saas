@@ -101,6 +101,16 @@ export default defineConfig(({ command, isPreview }) => {
         // Workers AI 无本地模拟；开发与预览禁用远程绑定，避免启动时要求登录或真实推理。
         remoteBindings: false,
         inspectorPort,
+        // 分享卡渲染 Worker（apps/share-renderer）只在本地开发与 e2e 的开发服务器里作为辅助 Worker 同进程运行，
+        // web 经同名服务绑定 SHARE_RENDERER 调用；生产构建不打包它（由发布流水线单独构建部署，docs/share-cards.md）。
+        // 辅助 Worker 不支持静态资源，开发时改从本开发服务器读取同一批字体（public/fonts/share-card/）。
+        auxiliaryWorkers: [
+          {
+            configPath: '../share-renderer/wrangler.jsonc',
+            devOnly: true,
+            config: { vars: { SHARE_CARD_FONT_ORIGIN: `http://localhost:${port}` } },
+          },
+        ],
         config: (config) => {
           // 本地开发时 Better Auth 的 baseURL 跟随实际端口（worktree 各不相同）；构建产物沿用 wrangler.jsonc
           if (command === 'serve' || process.env.APP_URL) {

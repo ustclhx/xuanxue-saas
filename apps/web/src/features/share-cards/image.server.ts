@@ -165,6 +165,11 @@ export async function handleShareCardImageRequest(
   } catch (error) {
     if (error instanceof AppError && error.code === SHARE_CARD_BUSY)
       return failure(503, { 'retry-after': String(BUSY_RETRY_AFTER) })
+    // 渲染 Worker 出错、超时、不可达，或环境没有绑定渲染 Worker：同样 503 让平台稍后重试，并记录原因
+    if (error instanceof AppError && error.status === 503) {
+      log.error('share-cards.renderer-unavailable', { type, error })
+      return failure(503, { 'retry-after': String(BUSY_RETRY_AFTER) })
+    }
     log.error('share-cards.render-failed', { type, error })
     return failure(500)
   }

@@ -11,6 +11,7 @@
   "forbiddenDependencies": ["@radix-ui/*"],
   "compositionEntries": [
     "apps/jobs/src/index.ts",
+    "apps/share-renderer/src/index.ts",
     "apps/web/src/server.ts",
     "apps/web/src/server/cloudflare/env.ts",
     "apps/web/src/server/cloudflare/sentry.ts",

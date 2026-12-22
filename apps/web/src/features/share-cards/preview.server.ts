@@ -78,6 +78,9 @@ export async function handleShareCardPreviewRequest(request: Request): Promise<R
     if (error instanceof AppError && error.code === SHARE_CARD_BUSY)
       return plain(503, 'Busy', { 'retry-after': '1' })
     log.error('share-cards.preview-failed', { error })
+    // 渲染 Worker 不可用或未绑定（AppError 503）与卡片路由一致返回 503
+    if (error instanceof AppError && error.status === 503)
+      return plain(503, 'Busy', { 'retry-after': '1' })
     return plain(500, 'Error')
   }
 }

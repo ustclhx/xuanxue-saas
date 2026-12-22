@@ -200,6 +200,14 @@ export const getReportShareMeta = createServerFn({ method: 'GET' })
 - **版式**：`render(data, theme)` 返回 satori 支持的 JSX（只用 flex 布局子集，不支持 grid、`line-clamp`、远程图片）。
   优先复用 `shareCardLayout({ title, summary?, badge?, meta? }, theme)`，它已按设计稿处理品牌行、截断与站点域名；
   需要新版式时在项目文件中实现，并先经 `ui-design` 取得设计稿。
+  组件写法与 satori 直接渲染时相同：函数组件（含异步函数组件）、`forwardRef`、根与嵌套 Fragment 都可以用；
+  `memo` 等其他包装类型与 satori 一样按普通容器排版、不调用其组件。类组件不支持。
+  字体计划按展开后的全部文字计算，异步组件输出的中文也会加载 Noto Sans SC 正常显示；拆分前只看得到同步组件的文字，
+  异步组件里的中文会缺字，这是有意修正的可见变化。
+- **输入上限**：展开后的对象树不超过 48 层、1000 个元素、20000 个值（数组项、空值、布尔与嵌套容器都算），
+  文本与属性合计 256 KiB（其余每个值按 1 字节计），项目字体不超过 8 个、族名与文件名各不超过 64 字节
+  （`apps/share-renderer/src/protocol.ts` 的 `SHARE_CARD_REQUEST_LIMITS`，web 发送前与渲染 Worker 都校验）。
+  超限是版式缺陷：卡片返回 500 并记录错误，需要截断文本或精简结构；现有最大的构建期样例图约 125 个元素、1457 个值、27 KB。
 - **只用主题值**：颜色、圆角与字号取 `theme`（`ShareCardTheme`：background、foreground、muted、mutedForeground、
   secondary、primary、primaryText、primaryForeground、brandAccent、border、radius、fontSize），版式文件不写颜色字面量，
   `.tsx` 版式文件仍受 `pnpm check:ui` 检查。
@@ -300,9 +308,11 @@ render: (data, theme, site) =>
 
 字体在 `apps/web/public/fonts/share-card/`，作为静态资源发布（`/fonts/share-card/*` 不经 Worker，长期缓存、`noindex`）：
 
-- 西文：Inter Latin 400/600 woff（`.woff.bin`，约 61 KB），随渲染器打包；
-- CJK：Noto Sans SC Regular 完整简体子集 OTF（约 8.3 MB），**只在文本含 Inter Latin 子集之外的字符时**加载，
-  Workers 经 `ASSETS.fetch` 读取、Node 读本地文件，同一实例内只解析一次，不进 Worker 包。
+- 西文：Inter Latin 400/600 woff（`.woff.bin`，约 61 KB），每张卡片都用；
+- CJK：Noto Sans SC Regular 完整简体子集 OTF（约 8.3 MB），**只在文本含 Inter Latin 子集之外的字符时**加载。
+
+线上由分享卡渲染 Worker（第 11.1 节）读取这些字体：构建时把本目录复制为它自己的静态资源，经它的 `ASSETS.fetch` 读取；
+Node 读本地文件。同一实例内只解析一次，都不进 Worker 包。
 
 文字覆盖范围（分享卡片与构建期分享图相同，实现见 `features/share-cards/text.ts`）：
 
@@ -335,7 +345,8 @@ export const projectShareCardFonts: readonly ProjectShareCardFont[] = [
   文本含这些文字的字符时才读取该字体；不能登记 `Common` / `Inherited`（标点与组合符号会让每张卡片都读取字体）。
   登记不合法（文件名、文字名、与 Inter / Noto Sans SC 重名、同族同字重重复）时模块加载即抛错，构建与测试会失败。
 - **顺序**：Inter → Noto Sans SC → 项目字体。项目字体只补前两者没有的字形，不能用来替换中日文字形。
-- **加载**：与 Noto 相同，只在需要时读取（Workers 经 `ASSETS.fetch`、Node 与构建期读本地文件），同一实例内缓存，不进 Worker 包。
+- **加载**：与 Noto 相同，只在需要时读取（渲染 Worker 经它自己的 `ASSETS.fetch`、Node 与构建期读本地文件），同一实例内缓存，不进 Worker 包。
+  web 随渲染请求发送字体计划（是否需要 Noto、需要哪些项目字体），渲染 Worker 只接受本目录下合法文件名。
   文件缺失时渲染失败（500），不会输出缺字的图片。
 - **字重**：标题含需要 Noto 的字符时整行 400；只需要项目字体时，所需字体族都登记了 600 才保持 600。
 - **体积**：完整韩文字体常见 4–16 MB，冷实例首次解析更慢。建议用常用音节子集（如 KS X 1001 的 2350 个音节）
@@ -367,23 +378,50 @@ export const projectShareCardFonts: readonly ProjectShareCardFont[] = [
   调用 `shareCardMeta` 与 `/dev/ui` 预览图时消耗配额；超出返回 429 与 `Retry-After: 60`。
   Cloudflare 原生限流绑定在线上目前不生效（已知问题），下面两道兜底始终有效。
 - **令牌格式**：不符合类型 `tokenPattern`（或超过 256 个字符）的请求直接 404，不读 KV、不调用 `resolve`。
-- **渲染并发上限**：同一实例同时最多渲染 2 张，超出返回 503 与 `Retry-After: 5`。
-- **没有渲染超时**：单张渲染在实测中为几十到一百多毫秒，由平台的 CPU 时间限制兜底；版式不要放入无上限的文本，用截断控制长度。
+- **渲染并发上限**：渲染 Worker 同一实例同时最多渲染 2 张，超出时卡片路由返回 503 与 `Retry-After: 5`。
+- **渲染超时**：web 等渲染 Worker 最多 10 秒，超时或渲染 Worker 出错时卡片路由返回 503、`Retry-After: 5` 与 `no-store`。
+  单张渲染在实测中为几十到一百多毫秒；版式不要放入无上限的文本，用截断控制长度。
 
 ## 10. 自托管（Node）差异
 
 - 没有 Cache API：卡片由对象存储（S3 兼容，`S3_*` 配置）与 HTTP 缓存头承担，前置 CDN 按响应头缓存。
 - 对象存储键、元数据与墓碑与 R2 相同（元数据键为小写短横线，兼容 S3 的小写化）。
 - KV 撤销标记与限流由 Node 缓存适配器（Redis）承担，`shareCard` 策略默认每分钟 30 次，可经 `policies.shareCard` 调整。
-- 渲染器使用 `cf-workers-og` 的 Node 入口，字体从 `public/fonts/share-card/` 读取；静态字体响应补长期缓存与 `noindex`。
+- 没有渲染 Worker：Node 进程内直接用 `@xuanxue/share-renderer/node`（`cf-workers-og` 的 Node 入口）渲染，
+  与渲染 Worker 共用同一渲染核心与请求格式；字体从 `public/fonts/share-card/` 读取，静态字体响应补长期缓存与 `noindex`。
 - 未配置对象存储时：卡片仍可渲染，但每次未命中都会重新渲染；`invalidateShareCard` 返回 503，删空间清理跳过卡片。
 
 ## 11. 部署要求
 
-- **体积**：渲染器（satori 与 resvg WASM、西文字体）是 web Worker 最大的一块，resvg WASM 单个 gzip 约 0.9 MiB。
+### 11.1 渲染 Worker
+
+图片由独立的分享卡渲染 Worker（`apps/share-renderer`，项目自有应用）生成，web 不再打包 satori、resvg 与分享卡字体：
+
+- **调用方式**：web 版式仍在 web 里生成 React 元素，渲染前按 satori 的语义展开成只含原生标签的普通对象树（函数组件、异步函数组件与 `forwardRef` 预先调用并等待，其余包装类型按普通容器保留），
+  连同字体计划经服务绑定 `SHARE_RENDERER` 调用渲染 Worker 的 `render({ version, element, fonts })`，返回 PNG 字节。
+  satori 直接接受 `{ type, props }` 普通对象（[satori：Use without JSX](https://github.com/vercel/satori#use-without-jsx)，2026-12-22 核对）。
+  渲染 Worker 只接受已知的 `version`；请求格式见 `apps/share-renderer/src/protocol.ts`，改格式时递增 `SHARE_RENDER_VERSION`。
+- **没有公开入口**：三段配置都关闭 `workers_dev` 与 `preview_urls`、不绑路由，只能经 web 的服务绑定调用；`check-wrangler-envs` 检查这一点，
+  以及 web 顶层、`env.staging`、`env.production` 的 `SHARE_RENDERER` 各指向同环境的渲染 Worker
+  （`xuanxue-share-renderer`、`-staging`、`-production`）。
+- **失败表现**：渲染 Worker 忙、超时、出错或 web 没有该绑定时，只有卡片路由与 `/dev/ui` 预览图返回 503（`no-store`），
+  分享页、公开页面与其他接口照常。构建期 `dist/client/og/` 静态分享图在 Node 里渲染，不经渲染 Worker。
+- **成本**：经服务绑定的调用不另计请求次数，CPU 时间按两个 Worker 合计（Standard 计费，
+  [Workers 计费：Service bindings](https://developers.cloudflare.com/workers/platform/pricing/#service-bindings)，2026-12-22 核对）；渲染耗时从 web 转到渲染 Worker，总量不变。
+- **发布顺序**：发布流水线在 jobs 之后、web 之前构建并部署渲染 Worker（首次部署即创建它），预发与生产发布后都核对它的当前部署只有本次版本且占 100%。
+  预发与生产发布都在数据库迁移和任何部署之前核对目标提交的请求协议版本与线上渲染 Worker 相同，不同即停（渲染 Worker 尚不存在时按首发放行）；常规回滚只回滚 web，重跑整条旧 tag 只适用于协议版本相同的 tag。
+  回滚到拆分前的旧 tag 时跳过渲染 Worker，它保留不删。生产首次上线、回滚与协议升级顺序见 [生产运行手册](runbooks/production-xuanxue.md)。
+- **本地开发**：web 的 Vite 配置用 Cloudflare 插件的 `auxiliaryWorkers` 在同一进程里运行渲染 Worker（`devOnly`，不进生产构建；
+  [Vite 插件 API](https://developers.cloudflare.com/workers/vite-plugin/reference/api/#interface-pluginconfig)，2026-12-22 核对），
+  `pnpm dev` 与 e2e 不用另起进程。插件不给辅助 Worker 提供静态资源（`devOnly` 与这一限制见已装 `@cloudflare/vite-plugin` 的类型定义），
+  所以本地的渲染 Worker 经 `SHARE_CARD_FONT_ORIGIN`（web 开发服务器地址，Vite 配置自动按 `WEB_PORT` 填写）读取同一批字体文件；线上不设该变量。
+
+### 11.2 其他要求
+
+- **体积**：渲染 Worker 里 resvg WASM 单个 gzip 约 0.9 MiB，是它最大的一块。
   平台现在只限制未压缩体积 64 MiB、不再限制压缩后体积（[Workers 限制](https://developers.cloudflare.com/workers/platform/limits/)，2026-12-18 核对）；
-  模板在合并前用 `pnpm check:worker-budget` 按 `scripts/worker-budget.json` 检查 gzip 体积与启动耗时（[CI 规范](ci.md) §3），
-  新增大字体或换渲染器后先跑一次。
+  模板在合并前用 `pnpm check:worker-budget` 按 `scripts/worker-budget.json` 检查 web、jobs 与渲染 Worker 的 gzip 体积与启动耗时（[CI 规范](ci.md) §3），
+  并检查 web 上传包不含 resvg、yoga、satori 与分享卡字体；新增大字体或换渲染器后先跑一次。
 - **`RL_SHARE_CARD` 限流绑定**：在 `apps/web/wrangler.jsonc` 顶层、`env.staging` 与 `env.production` 各声明一次，
   `namespace_id` 在同一账号内不得与其他限流绑定重复；`pnpm check`（`check-wrangler-envs`）会检查。
 - **静态资源直出**：`assets.run_worker_first` 排除 `/fonts/share-card/*`，[`apps/web/public/_headers`](../apps/web/public/_headers) 为该路径配置一年缓存与 `noindex`。
@@ -420,11 +458,12 @@ curl -sI "$BASE/s/sample/$TOKEN"                       # 404
 在项目根执行（生成的副本把 `@xuanxue/*` 换成实际包名）：
 
 ```sh
-pnpm --filter @xuanxue/web exec vitest run --project unit src/features/share-cards src/node/share-card-renderer.test.tsx
+pnpm --filter @xuanxue/web exec vitest run --project unit src/features/share-cards src/node
+pnpm --filter @xuanxue/share-renderer test   # 渲染核心：字体、并发上限、请求校验与真实字体渲染
 pnpm --filter @xuanxue/storage test
 pnpm --filter @xuanxue/web test:e2e share-cards.spec.ts
 pnpm --filter @xuanxue/web build        # 含首页包检查：首页服务端与客户端闭包中不得出现渲染器、satori、resvg 与字体
-pnpm check:worker-budget             # 先 pnpm build；web 与 jobs 的 gzip 体积、本机启动耗时与上限
+pnpm check:worker-budget             # 先 pnpm build；web、jobs 与渲染 Worker 的 gzip 体积、本机启动耗时与上限
 ```
 
 `pnpm --filter @xuanxue/storage test` 的对象存储集成用例使用本地 R2 / KV 模拟，不需要外部凭据；

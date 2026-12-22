@@ -13,7 +13,7 @@ import { templateConfig } from '../../server/template-config.ts'
 import { handleShareCardImageRequest } from './image.server.ts'
 import { invalidateShareCard } from './invalidate.server.ts'
 import { registerShareCard } from './registry.ts'
-import { SHARE_CARD_BUSY } from './renderer.ts'
+import { SHARE_CARD_BUSY, SHARE_CARD_UNAVAILABLE } from './renderer.ts'
 import type { ShareResolution } from './types.ts'
 
 // 模板默认行为的单测：隔离项目自有的字体登记与站点解析（项目在 share-cards.fonts.ts / share-cards.sites.ts 中登记了
@@ -326,6 +326,41 @@ describe('share card image route', () => {
       error.mockRestore()
     }
     expect(t.objects.size).toBe(0)
+  })
+
+  it('maps an unavailable or timed-out render Worker to 503 with Retry-After and no-store', async () => {
+    const t = setup()
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      t.render.mockRejectedValueOnce(
+        new AppError(SHARE_CARD_UNAVAILABLE, 'unavailable', {
+          status: 503,
+          cause: new Error('secret detail'),
+        }),
+      )
+      const down = await t.request(cardPath('Survey'))
+      expect(down.status).toBe(503)
+      expect(down.headers.get('retry-after')).toBe('5')
+      expect(down.headers.get('cache-control')).toBe('no-store')
+      expect(await down.text()).not.toContain('secret')
+    } finally {
+      error.mockRestore()
+    }
+    expect(t.objects.size).toBe(0)
+    expect(t.edge.size).toBe(0)
+    // 环境没有绑定渲染 Worker：只有卡片地址 503
+    const unbound = await withWebRuntime(
+      { ...t.runtime, shareCardRenderer: { available: false } } as WebRuntime,
+      () => {
+        const url = new URL(cardPath('Survey'), 'https://app.example')
+        const [, , type, file] = url.pathname.split('/')
+        return handleShareCardImageRequest(new Request(url), { type, file })
+      },
+    )
+    expect(unbound.status).toBe(503)
+    expect(unbound.headers.get('cache-control')).toBe('no-store')
+    // 渲染 Worker 恢复后同一地址照常渲染
+    expect((await t.request(cardPath('Survey'))).status).toBe(200)
   })
 
   it('serves self-hosted requests without Cache API from object storage', async () => {

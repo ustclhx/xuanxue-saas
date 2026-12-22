@@ -207,6 +207,19 @@ export function createCloudflareApi({
       }
     },
 
+    /** 某个 Worker 版本的说明（`wrangler deploy --message` 写入的 workers/message 注释）；没有时为 null。 */
+    async versionMessage(scriptName, versionId, { timeoutMs = DEPLOYMENT_TIMEOUT_MS } = {}) {
+      const limit = Math.max(1, Math.min(timeoutMs, DEPLOYMENT_TIMEOUT_MS))
+      const payload = await request(
+        'deployment',
+        'list',
+        `/workers/scripts/${encodeURIComponent(scriptName)}/versions/${encodeURIComponent(versionId)}`,
+        { signal: AbortSignal.timeout(limit) },
+      )
+      const message = payload.result?.annotations?.['workers/message']
+      return typeof message === 'string' && message ? message : null
+    },
+
     list(kind) {
       switch (kind) {
         case 'kv':

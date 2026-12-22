@@ -117,3 +117,17 @@ test('随机邮箱注册后进入个人空间', async ({ page }) => {
     throw new Error(`Account deletion failed: ${await alert.textContent()}`)
   await expect(page).toHaveURL(/\/login(\?|$)/)
 })
+
+// 分享卡由独立的渲染 Worker 生成，web 经 SHARE_RENDERER 绑定调用（web-worker-slim 3.7）。
+// 预览接口每次都现渲染、不读写存储；中文样例同时覆盖渲染 Worker 自带的中文字体。
+test('分享卡经渲染 Worker 现渲染出 1200×630 PNG', async ({ request }) => {
+  const response = await request.get('/api/dev/share-card-preview?variant=zh&mode=light', {
+    timeout: 30_000,
+  })
+  expect(response.status()).toBe(200)
+  expect(response.headers()['content-type']).toBe('image/png')
+  const png = await response.body()
+  // PNG 签名后紧跟 IHDR：宽高是第 16–23 字节的两个大端 32 位整数
+  expect(png.subarray(1, 4).toString('latin1')).toBe('PNG')
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1200, 630])
+})

@@ -85,6 +85,15 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: node "$RELEASE_TOOLS/../deploy/resources.mjs" --env staging --apply --root "$GITHUB_WORKSPACE"
 
+      # 与生产同一个分享卡请求协议门禁：目标提交的协议版本须与线上预发渲染 Worker 相同，否则在迁移和任何部署之前停下；
+      # 渲染 Worker 还不存在（部署列表空，或 404 且错误码 10007）按首发放行，目标没有渲染应用时跳过。脚本取自 main 的发布工具。
+      - name: Check share renderer protocol
+        if: hashFiles('apps/share-renderer/wrangler.jsonc') != ''
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node "$RELEASE_TOOLS/../deploy/check-share-render-protocol.mjs" --root "$GITHUB_WORKSPACE" --env staging
+
       - name: Migrate staging database
         env:
           MIGRATION_DATABASE_URL: ${{ secrets.STAGING_MIGRATION_DATABASE_URL }}
@@ -98,6 +107,15 @@ jobs:
           node scripts/plugins/generate.mjs
           pnpm --filter @xuanxue/jobs exec wrangler deploy --config wrangler.deploy.json --env staging \
             --dry-run --no-x-provision --outdir dist --var "APP_VERSION:$APP_VERSION"
+
+      # 分享卡渲染 Worker（web-worker-slim 3.6）：web 经 SHARE_RENDERER 绑定调用它，
+      # 必须先于 web 部署；目标提交里没有这个 app（回滚到旧 tag）时跳过。
+      - name: Build share renderer
+        if: hashFiles('apps/share-renderer/wrangler.jsonc') != ''
+        run: |
+          pnpm --filter @xuanxue/share-renderer exec node scripts/copy-fonts.mjs
+          pnpm --filter @xuanxue/share-renderer exec wrangler deploy --config wrangler.deploy.json \
+            --env staging --dry-run --no-x-provision --outdir dist/worker
 
       - name: Build web
         env:
@@ -119,11 +137,13 @@ jobs:
           SENTRY_RELEASE: ${{ env.DEPLOY_SHA }}
         run: bash scripts/deploy/sentry-release.sh upload
 
+      # 各次部署把上传的 Worker 名与版本 ID 写进输出文件，健康检查后与生产一样核对线上版本
       - name: Deploy built jobs
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           APP_VERSION: ${{ env.DEPLOY_SHA }}
+          WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/wrangler-jobs.ndjson
         # 上传注入 debug ID 后的文件；不得从源码重新 bundle。
         # --no-x-provision：资源已由解析步骤确定，关闭 Wrangler 自动创建（design 决策 1）。
         run: >-
@@ -131,10 +151,23 @@ jobs:
           --env staging --no-bundle --no-x-provision --var "APP_VERSION:$APP_VERSION"
           --message "$APP_VERSION"
 
+      - name: Deploy built share renderer
+        if: hashFiles('apps/share-renderer/wrangler.jsonc') != ''
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/wrangler-share-renderer.ndjson
+        # 首次部署即创建 xuanxue-share-renderer-staging；上传构建步骤的产物，不重新 bundle。
+        run: >-
+          pnpm --filter @xuanxue/share-renderer exec wrangler deploy dist/worker/index.js
+          --config wrangler.deploy.json --env staging --no-bundle --no-x-provision
+          --message "$DEPLOY_SHA"
+
       - name: Deploy built web
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/wrangler-web.ndjson
         # Vite 产物配置已选择 staging 并带 assets / no_bundle；部署不再运行 Vite。
         run: >-
           pnpm --filter @xuanxue/web exec wrangler deploy --config dist/server/wrangler.json
@@ -146,6 +179,19 @@ jobs:
           script=scripts/deploy/wait-healthy.mjs
           [ -f "$script" ] || script=scripts/staging/wait-healthy.mjs
           node "$script" "$STAGING_URL/api/health" "$DEPLOY_SHA"
+
+      # 与生产相同的线上版本核对：web、jobs 与（web 绑定了的）分享卡渲染 Worker 都只有本次上传的版本、占 100%，
+      # web 健康接口回报的版本 ID 与控制面一致。脚本取自 main 的发布工具；不加 if / continue-on-error。
+      # 命令是固定写法，scripts/ci/workflows.test.mjs 逐字比对，改动时两边一起改。
+      - name: Verify active Worker versions
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: >-
+          node "$RELEASE_TOOLS/../deploy/verify-activation.mjs"
+          --jobs "$RUNNER_TEMP/wrangler-jobs.ndjson" --web "$RUNNER_TEMP/wrangler-web.ndjson"
+          --share-renderer "$RUNNER_TEMP/wrangler-share-renderer.ndjson"
+          --health "$STAGING_URL/api/health" --web-config apps/web/dist/server/wrangler.json
 
       # 模板 0.2.1 的 Check site isolation 不在 staging 运行（2026-11-06 用户决定）：两站 SEO 源在构建期固定为
       # 正式域名，workers.dev 上的 canonical / sitemap 必然指向 arcanumber.com；生产发布后仍运行该门禁。
