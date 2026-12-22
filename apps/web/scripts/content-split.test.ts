@@ -91,9 +91,17 @@ describe('内容正文拆分（content-split）', () => {
     expect(
       [...expected.keys()].filter((path) => path.startsWith('_data/content/allTarots/')).length,
     ).toBeGreaterThan(0)
-    expect(missingSourcemaps(['assets/a.js', 'assets/b.js'], ['assets/a.js.map'])).toEqual([
-      'assets/b.js',
-    ])
+    const code: Record<string, string> = {
+      'assets/a.js': 'export const a = 1',
+      'assets/b.js': 'export const b = "正文"',
+      'assets/_id-x.js': 'import{t as e}from"./_id-y.js";export{e as notFoundComponent};',
+      'assets/rolldown-runtime-abc.js': 'var e=Object.create',
+      'assets/c.js': 'import{t as e}from"./c-y.js";export{e as c};const body="正文"',
+    }
+    // 只放行打包器运行时与纯转出门面；带别的代码的同名形态照样算缺 sourcemap
+    expect(
+      missingSourcemaps(Object.keys(code), ['assets/a.js.map'], (file) => code[file] ?? ''),
+    ).toEqual(['assets/b.js', 'assets/c.js'])
   })
 
   it('服务端源码只经 server/content-store.ts 读取内容集合（不直接导入 content-collections）', () => {

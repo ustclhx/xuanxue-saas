@@ -64,10 +64,22 @@ async function loadGenerated(name) {
   return (await import(url)).default
 }
 
-/** 客户端 JS 中缺少 sourcemap 的文件（相对路径）；一个 sourcemap 都没有时同样失败 */
-export function missingSourcemaps(jsFiles, mapFiles) {
+/**
+ * 打包器自己生成、没有任何源文件的块：rolldown 不为它们输出 sourcemap，也不可能含内容集合。
+ * 只放行两类——打包器运行时（按文件名）与纯转出门面（整份只有一条 import 与一条 export）。
+ */
+const BUNDLER_RUNTIME = /^assets\/(?:rolldown-runtime|preload-helper)-[\w-]+\.js$/
+const REEXPORT_FACADE = /^import\{[\w$ ,]+\}from"\.\/[\w.-]+\.js";export\{[\w$ ,]+\};?\s*$/
+
+/** 客户端 JS 中缺少 sourcemap、又不是打包器生成块的文件（相对路径） */
+export function missingSourcemaps(jsFiles, mapFiles, readCode) {
   const maps = new Set(mapFiles)
-  return jsFiles.filter((file) => !maps.has(`${file}.map`))
+  return jsFiles.filter(
+    (file) =>
+      !maps.has(`${file}.map`) &&
+      !BUNDLER_RUNTIME.test(file) &&
+      !REEXPORT_FACADE.test(readCode(file)),
+  )
 }
 
 /**
@@ -151,7 +163,9 @@ async function main() {
     failures.push(
       '客户端产物没有任何 sourcemap：无法检查打包来源（vite.config.ts 的 build.sourcemap）',
     )
-  for (const file of missingSourcemaps(jsFiles, mapFiles))
+  for (const file of missingSourcemaps(jsFiles, mapFiles, (file) =>
+    readFileSync(join(clientDir, file), 'utf8'),
+  ))
     failures.push(`客户端产物 ${file} 缺少 sourcemap，无法检查打包来源`)
   const maps = walkFiles(clientDir, (file) => file.endsWith('.js.map')).map((file) => [
     relative(WEB_ROOT, file),

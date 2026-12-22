@@ -127,7 +127,11 @@ export async function internalPathProblems(baseUrl, port) {
         if (body.includes('"sections"') || body.includes('"html"'))
           problems.push(`${label}：404 响应里有正文 JSON`)
         const internalPage = /_site/i.test(decodeURIComponent(decodeURIComponent(path)))
-        if (!internalPage && !body.includes(`data-site="${site}"`))
+        // 开头双斜杠：vite preview 的 Node 层把 `//_data/…` 当成协议相对地址，Worker 收到的 Host 变成 `_data`，
+        // 只能核对「直接 404」；线上 Worker 收到的地址保留原 Host（wrangler tail 核对过），站点风格由单元测试
+        // （site.test.ts siteGateDecision）覆盖
+        const hostLost = path.startsWith('//')
+        if (!internalPage && !hostLost && !body.includes(`data-site="${site}"`))
           problems.push(`${label}：不是本站风格的 404 页`)
       }
   return problems
