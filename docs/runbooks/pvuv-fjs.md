@@ -89,5 +89,13 @@ pvuv.ai 的统计脚本 `https://www.pvuv.ai/f.js` 是远程脚本，随时可�
 `PVUV_SITES`（`arcanumber.com` 与 `ganjiday.com` 各自的 site，不设兜底），staging 不统计。
 只能有这一个加载器：`scripts/check-pvuv-single-loader.mjs`（在 `pnpm check` 中）拦住另写的 f.js 加载代码。
 
+广告位标记检查另有一种漏报：对象键用不带插值的模板字面量写 `data-pvuv-slot`，再展开到 JSX
+（如 ``const p = { [`data-pvuv-slot`]: 'top' }`` 后写 `<div {...p} />`），`scripts/check-pvuv-slot.mjs` 拦不住。
+#457 的旧版能拦；本项目与模板保持逐字一致，已报模板，仓库里目前没有这种写法。复核时用下面的命令人工搜索，没有输出（退出码 1）才算没有：
+
+```sh
+git grep -niF '`data-pvuv-slot`' -- apps/web plugins packages/ui
+```
+
 公开页在浏览器空闲时才下载传输闸分包（空闲回调超时 4 秒，不支持时等页面加载完成后再延迟 1.5 秒）。传输闸生效后才插入 `f.js`。
 已配置 pvuv 的站点在插入或放弃插入脚本后，会在 `<html>` 上标记 `data-pvuv-settled`。等标记出现后再核对脚本数量，敏感页应为 0。
