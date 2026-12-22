@@ -113,6 +113,11 @@ export const INTERNAL_REQUESTS = [
   ['GET', { accept: 'application/json' }, false],
   ['GET', { accept: 'image/avif,image/webp' }, false],
   ['GET', { accept: 'text/html', range: 'bytes=0-20' }, true],
+  // 媒体类型大小写等价，混写也要渲染 404 页而不是 406（审查 #460 第 3 轮）
+  ...['TEXT/HTML', 'Text/Html', 'application/json, TEXT/HTML;q=0.5'].flatMap((accept) => [
+    /** @type {const} */ (['GET', { accept }, true]),
+    /** @type {const} */ (['HEAD', { accept }, false]),
+  ]),
   ['HEAD', { accept: 'text/html' }, false],
   ['HEAD', { accept: 'application/json' }, false],
   ['POST', { accept: 'text/html', 'content-type': 'application/json' }, false],
@@ -128,9 +133,10 @@ export async function internalPathProblems(baseUrl, port) {
       for (const [method, headers, page] of INTERNAL_REQUESTS) {
         // 开头双斜杠：vite preview 的 Node 层把 `//_data/…` 当成协议相对地址，Worker 收到的 Host 变成 `_data`、
         // 路径也不再是内部路径，只有要 HTML 的请求还能核对「直接 404」；线上 Worker 收到的地址保留原 Host
-        // （wrangler tail 核对过），其余组合与站点风格由单元测试（site.test.ts siteGateDecision）覆盖
+        // （wrangler tail 核对过），其余组合与站点风格由单元测试（site.test.ts siteGateDecision）覆盖。
+        // 大小写混写的 Accept 在这里成了普通页面请求（框架照常 406），只在内部路径上统一成 text/html，同样跳过
         const hostLost = path.startsWith('//')
-        if (hostLost && !page) continue
+        if (hostLost && (!page || /[A-Z]/.test(headers.accept ?? ''))) continue
         const label = `${site} ${method} ${JSON.stringify(headers)} ${path}`
         const { status, location, body, cacheControl } = await request(
           baseUrl,

@@ -95,17 +95,16 @@ const worker = instrumentWeb({
   fetch(incoming, env, ctx) {
     const buildRequest = prerenderRequest(incoming, env.SITE_PRERENDER_TOKEN)
     const { pathname } = new URL(incoming.url)
+    const internal = !buildRequest && isInternalSitePath(pathname)
     // 内部 `/_site` 页面路由对外 404；内部数据 `/_data` 只对要 HTML 的 GET/HEAD 渲染本站风格的 404，
     // 其余（不接受 HTML 的 Accept、其他方法）直接纯文本 404，不让框架给 406/405（审查 #460 第 2 轮）
-    if (
-      !buildRequest &&
-      isInternalSitePath(pathname) &&
-      !(isInternalDataPath(pathname) && wantsHtmlPage(incoming))
-    )
+    if (internal && !(isInternalDataPath(pathname) && wantsHtmlPage(incoming)))
       return Promise.resolve(
         new Response('Not Found', { status: 404, headers: { 'cache-control': 'no-store' } }),
       )
-    const request = buildRequest ?? incoming
+    // 框架按大小写区分 Accept 的媒体类型，`TEXT/HTML` 之类会得 406；要渲染 404 页面的内部请求统一成
+    // text/html（审查 #460 第 3 轮）。正常页面的请求头不动
+    const request = buildRequest ?? (internal ? withHtmlAccept(incoming) : incoming)
     const invalid = checkEnv(env)
     if (invalid) return Promise.resolve(invalid)
     if (new URL(request.url).pathname === SENTRY_TEST_PATH)
@@ -151,6 +150,12 @@ function wantsHtmlPage(request: Request): boolean {
   if (!['GET', 'HEAD'].includes(request.method)) return false
   const accept = request.headers.get('accept')
   return !accept || /(?:^|,)\s*(?:text\/html|\*\/\*)\s*(?:;|,|$)/i.test(accept)
+}
+
+function withHtmlAccept(request: Request): Request {
+  const headers = new Headers(request.headers)
+  headers.set('accept', 'text/html')
+  return new Request(request, { headers })
 }
 
 /** 本隔离环境的缓存失败计数（跨请求累计） */
