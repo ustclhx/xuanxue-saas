@@ -2,11 +2,13 @@
 // 先用 `pnpm build` 的产物 `wrangler deploy --dry-run --outfile` 打出与上传内容相同的包（不从源码重新打包），
 // 再用官方的 `wrangler check startup --worker` 在本机 workerd 里执行入口模块的顶层代码并记录 CPU 剖析；
 // 体积与启动耗时按 wrangler 的同一算法从包与剖析文件算出。
+// 同一份上传包还在本机 workerd 里核对默认导出至少有一个平台认的处理函数（fetch、scheduled、queue 等），否则上传会被拒。
 // 上限在 scripts/worker-budget.json（单位 KiB 与毫秒，某个 Worker 写 null 只报告不检查）。
 // 用法：先 `pnpm build`，再 `pnpm check:worker-budget`；加 `--report` 时通过预算也列出最大模块、按来源的 gzip 估算与启动耗时最多的脚本。
 // 剖析文件写到 test-results/worker-budget/<worker>.cpuprofile（取启动耗时最小的那次）。
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { dirname, join, relative, resolve } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { isMain } from './lib/is-main.mjs'
@@ -133,6 +135,116 @@ export function forbiddenSources(name, modules, dir) {
     }
   }
   return hits
+}
+
+/**
+ * 平台认的处理函数（[Handlers](https://developers.cloudflare.com/workers/runtime-apis/handlers/)，2026-12-22 核对）。
+ * 默认导出一个都没有时，上传会被拒绝（错误码 10068 "The uploaded script has no registered event handlers"），
+ * dry-run、本地开发与启动检查都不报；只有自定义 RPC 方法的 WorkerEntrypoint 就是这样被拒的。
+ */
+export const PLATFORM_HANDLERS = [
+  'fetch',
+  'scheduled',
+  'queue',
+  'email',
+  'tail',
+  'tailStream',
+  'trace',
+  'alarm',
+  'connect',
+]
+
+/** 默认导出上的方法名里没有平台处理函数时返回说明，否则 null */
+export function handlerProblem(name, methods) {
+  if (methods.some((method) => PLATFORM_HANDLERS.includes(method))) return null
+  return (
+    `${name} 构建产物的默认导出没有平台认的处理函数（现有：${methods.join('、') || '无'}），` +
+    `Cloudflare 会以错误码 10068 拒绝上传。给默认导出加上 fetch()（没有公开入口时一律返回 404，见 ` +
+    `apps/share-renderer/src/index.ts），或加实际要用的 ${PLATFORM_HANDLERS.slice(1, 3).join(' / ')} 等处理函数`
+  )
+}
+
+const MODULE_TYPES = {
+  'application/javascript+module': 'esm',
+  'application/javascript': 'cjs',
+  'application/wasm': 'wasm',
+  'application/json': 'json',
+  'text/plain': 'text',
+  'application/octet-stream': 'data',
+}
+
+// 在本机 workerd 里加载上传包，读默认导出上可调用的方法名：类读原型链（到 WorkerEntrypoint 等平台基类为止），对象读自身与原型。
+// 每个名字只看离对象最近的那一层定义（子类覆盖父类，同名的非函数会遮住继承来的方法）；只计值为函数的数据属性，
+// getter 不调用、不计入（平台按值取处理函数，getter 返回什么在探针里无从确认，宁可报出来让人改成普通方法）。
+const HANDLER_PROBE = (main) => `import worker from './${main}'
+import { DurableObject, WorkerEntrypoint, WorkflowEntrypoint } from 'cloudflare:workers'
+export default {
+  fetch() {
+    const stop = new Set([Object.prototype, Function.prototype, WorkerEntrypoint.prototype, DurableObject.prototype, WorkflowEntrypoint.prototype])
+    const seen = new Set()
+    const methods = []
+    for (let p = typeof worker === 'function' ? worker.prototype : worker; p && !stop.has(p); p = Object.getPrototypeOf(p))
+      for (const key of Object.getOwnPropertyNames(p)) {
+        if (key === 'constructor' || seen.has(key)) continue
+        seen.add(key)
+        const descriptor = Object.getOwnPropertyDescriptor(p, key)
+        if ('value' in descriptor && typeof descriptor.value === 'function') methods.push(key)
+      }
+    return Response.json(methods)
+  },
+}
+`
+
+/** 探针单次上限：本机 workerd 启动并加载上传包通常不到 1 秒，卡住时给出明确错误而不是等 CI 作业超时 */
+export const HANDLER_PROBE_TIMEOUT_MS = 60_000
+
+/**
+ * 上传包（`wrangler deploy --outfile` 的 multipart）默认导出上可调用的方法名。用该 Worker 自己的 wrangler 带的 Miniflare 在本机
+ * workerd 里加载全部模块（与上传同一份），另加一个探针模块作入口，不绑定任何资源、不发外部请求。
+ */
+export async function defaultExportMethods(form, workerDir, bin = wranglerBin(workerDir)) {
+  const metadata = form.get('metadata')
+  const meta = JSON.parse(typeof metadata === 'string' ? metadata : await metadata.text())
+  const modules = {}
+  for (const [name, entry] of form.entries()) {
+    if (name === 'metadata' || !(entry instanceof Blob)) continue
+    const type = MODULE_TYPES[entry.type]
+    if (!type) continue
+    modules[name] = { type, contents: new Uint8Array(await entry.arrayBuffer()) }
+  }
+  modules['__handler_probe.mjs'] = { type: 'esm', contents: HANDLER_PROBE(meta.main_module) }
+  // 与本次打包用同一个 wrangler 带的 Miniflare（bin 是 node_modules/.bin/wrangler）
+  const wranglerPackage = realpathSync(join(dirname(bin), '../wrangler/package.json'))
+  const { Miniflare } = createRequire(wranglerPackage)('miniflare')
+  const miniflare = new Miniflare({
+    workers: [
+      {
+        config: {
+          name: 'handler-probe',
+          compatibilityDate: meta.compatibility_date,
+          compatibilityFlags: meta.compatibility_flags ?? [],
+          manifest: { mainModule: '__handler_probe.mjs', modules },
+        },
+      },
+    ],
+  })
+  try {
+    let timer
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(
+        () => reject(new Error(`默认导出探针 ${HANDLER_PROBE_TIMEOUT_MS} ms 内没有返回`)),
+        HANDLER_PROBE_TIMEOUT_MS,
+      )
+    })
+    const response = await Promise.race([
+      miniflare.dispatchFetch('http://handler-probe/'),
+      timeout,
+    ]).finally(() => clearTimeout(timer))
+    if (!response.ok) throw new Error(`探针返回 ${response.status}：${await response.text()}`)
+    return await response.json()
+  } finally {
+    await miniflare.dispose()
+  }
 }
 
 /** 启动耗时在执行机之间、同一包多次之间波动很大（同一包 5 次 92–175 ms），测 3 次取最小值 */
@@ -383,7 +495,11 @@ export function readBudgets(file = join(root, 'scripts/worker-budget.json')) {
   return budgets
 }
 
-function wrangler(dir, args, bin = join(root, dir, 'node_modules/.bin/wrangler')) {
+function wranglerBin(dir) {
+  return join(root, dir, 'node_modules/.bin/wrangler')
+}
+
+function wrangler(dir, args, bin = wranglerBin(dir)) {
   const cwd = resolve(root, dir)
   const result = spawnSync(bin, args, {
     cwd,
@@ -414,6 +530,7 @@ export async function measure(name, worker, outDir, { runs = STARTUP_RUNS, bin }
     ...forbiddenModules(name, modules),
     ...forbiddenSources(name, modules, join(root, worker.dir, worker.outDir)),
   ]
+  const handlers = handlerProblem(name, await defaultExportMethods(form, worker.dir, bin))
   let best = null
   const startupRuns = []
   for (let run = 0; run < runs; run += 1) {
@@ -437,6 +554,7 @@ export async function measure(name, worker, outDir, { runs = STARTUP_RUNS, bin }
     startupRuns,
     sizes,
     forbidden,
+    handlers,
     profile: best.profile,
     profileFile,
   }
@@ -488,6 +606,7 @@ if (isMain(import.meta.url)) {
         kind: 'forbidden',
         message: `${name} 上传包含有不该有的模块 ${hit}：分享卡渲染引擎与字体只放在 apps/share-renderer（docs/share-cards.md）`,
       })
+    if (result.handlers) failures.push({ kind: 'handlers', message: result.handlers })
     if (failures.length > 0) failed = true
     for (const { message } of failures) console.error(`Worker 预算检查失败：${message}`)
     const dir = join(root, worker.dir, worker.outDir)

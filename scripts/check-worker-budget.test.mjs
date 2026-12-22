@@ -19,9 +19,11 @@ import {
   bundleArgs,
   bundleSizes,
   bytesBySource,
+  defaultExportMethods,
   forbiddenModules,
   forbiddenSources,
   groupTotals,
+  handlerProblem,
   isGeneratedBridge,
   measure,
   PLATFORM_SIZE_KIB,
@@ -257,6 +259,7 @@ test('只有构建产物、没有源码与生成文件时也能测出体积与�
   assert.equal(result.startupRuns.length, 2)
   assert.equal(result.startupMs, Math.min(...result.startupRuns))
   assert.ok(existsSync(result.profileFile))
+  assert.equal(result.handlers, null)
 })
 
 test('启动耗时取活跃时间（去掉 idle），并按脚本汇总自身耗时', () => {
@@ -393,4 +396,67 @@ test('上限文件：仓库内的值有效，写错形状时报出是哪个 Work
   assert.throws(() => readBudgets(file), /jobs 应为 null/)
   writeFileSync(file, JSON.stringify(empty))
   assert.deepEqual(readBudgets(file), empty)
+})
+
+test('默认导出要有平台认的处理函数：只有 RPC 方法的 WorkerEntrypoint 会报出并说明怎么改', {
+  timeout: 60_000,
+}, async () => {
+  assert.equal(handlerProblem('jobs', ['fetch', 'queue', 'scheduled']), null)
+  assert.equal(handlerProblem('jobs', ['scheduled']), null)
+  assert.match(handlerProblem('share-renderer', ['render']), /10068.*加上 fetch\(\)/)
+  // 与 apps/share-renderer/src/index.ts 同形：去掉 fetch 时在本机 workerd 里读出只有 render
+  const entry = (methods) =>
+    `import { WorkerEntrypoint } from 'cloudflare:workers'\nexport default class extends WorkerEntrypoint {\n${methods}\n}\n`
+  const methodsOf = async (code) =>
+    defaultExportMethods(
+      await parseWorkerBundle(
+        await bundle([
+          [
+            'metadata',
+            JSON.stringify({ main_module: 'index.js', compatibility_date: '2026-10-01' }),
+          ],
+          ['index.js', code, 'application/javascript+module'],
+        ]),
+      ),
+      'apps/share-renderer',
+    )
+  const rpcOnly = await methodsOf(entry('  render() { return 1 }'))
+  assert.deepEqual(rpcOnly, ['render'])
+  assert.ok(handlerProblem('share-renderer', rpcOnly))
+  const withFetch = await methodsOf(
+    entry('  fetch() { return new Response(null, { status: 404 }) }\n  render() { return 1 }'),
+  )
+  assert.equal(handlerProblem('share-renderer', withFetch), null)
+  // 对象形式的默认导出（web、jobs）读自身键
+  assert.deepEqual(await methodsOf('export default { fetch() {}, scheduled() {} }\n'), [
+    'fetch',
+    'scheduled',
+  ])
+  // 同名但不是函数的成员不算处理函数：workerd 实际处理请求会因为没有 fetch 处理函数返回 500
+  for (const value of ['true', 'null', '"fetch"', '{}']) {
+    const methods = await methodsOf(`export default { fetch: ${value}, render() {} }\n`)
+    assert.deepEqual(methods, ['render'], `fetch: ${value}`)
+    assert.ok(handlerProblem('share-renderer', methods), `fetch: ${value} 应当报出`)
+  }
+  // getter 不计入；子类里同名的非函数遮住父类继承来的 fetch
+  assert.deepEqual(await methodsOf('export default { get fetch() { return () => {} } }\n'), [])
+  const shadowed = await methodsOf(
+    `import { WorkerEntrypoint } from 'cloudflare:workers'
+class Base extends WorkerEntrypoint { fetch() { return new Response(null) } }
+class Child extends Base { render() { return 1 } }
+Object.defineProperty(Child.prototype, 'fetch', { value: 1 })
+export default Child
+`,
+  )
+  assert.deepEqual(shadowed, ['render'])
+  // 子类继承父类的 fetch 照常计入
+  assert.deepEqual(
+    await methodsOf(
+      `import { WorkerEntrypoint } from 'cloudflare:workers'
+class Base extends WorkerEntrypoint { fetch() { return new Response(null) } }
+export default class extends Base { render() { return 1 } }
+`,
+    ),
+    ['render', 'fetch'],
+  )
 })
