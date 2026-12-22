@@ -79,33 +79,59 @@ export function forbiddenModules(name, modules) {
   return hits
 }
 
+// 只有 import / export 语句的转发模块（Rolldown 为拆分块生成的入口桥接），不含任何自己的代码
+const BRIDGE_STATEMENT =
+  /\s*(?:import\s*(?:[^;"']*?\s*from\s*)?"[^"]+"|export\s*(?:\*(?:\s*as\s*[\w$]+)?|\{[^}]*\})(?:\s*from\s*"[^"]+")?)\s*;?/gy
+// 构建插件生成的虚拟模块（Rolldown 的 `//#region \0…` 区块：运行时辅助、TanStack Start 路由与服务端函数清单）
+const VIRTUAL_REGION = /^\/\/#region \\0[^\n]*\n[\s\S]*?^\/\/#endregion[^\n]*$/gm
+
+/**
+ * 没有 source map 也可以放过的模块：纯转发桥接，或全部代码都在构建插件生成的虚拟模块区块里。
+ * 两者都不可能带进渲染引擎或字体的字节（内嵌字体在 Rolldown 输出里是 `//#region ../X.otf?inline`，不以 \0 开头）。
+ */
+export function isGeneratedBridge(code) {
+  const rest = code.replace(VIRTUAL_REGION, '').replace(/^\/\/#(?:region|endregion)\b.*$/gm, '')
+  BRIDGE_STATEMENT.lastIndex = 0
+  let index = 0
+  while (index < rest.length) {
+    BRIDGE_STATEMENT.lastIndex = index
+    const match = BRIDGE_STATEMENT.exec(rest)
+    if (!match || match[0].length === 0) break
+    index = BRIDGE_STATEMENT.lastIndex
+  }
+  return rest.slice(index).trim() === ''
+}
+
 /**
  * 按构建来源核对：`dir` 是构建产物目录（模块名相对它），读每个 JS 模块的同名 .map。
- * 有禁入规则的 Worker 一个 source map 都读不到时也算失败：否则来源核对会静默跳过。
+ * 每个上传的 JS 模块都必须有可读的 source map（带 `sources` 数组），否则报错——单个模块缺映射时
+ * 它内嵌的字体或引擎代码会被静默跳过；只有纯生成的桥接模块（isGeneratedBridge）可以没有。
  */
 export function forbiddenSources(name, modules, dir) {
   const rule = FORBIDDEN_IN_WORKER[name]
   if (!rule?.sources) return []
   const hits = []
-  let maps = 0
-  for (const { name: moduleName } of modules) {
+  for (const { name: moduleName, bytes } of modules) {
+    if (!/\.[cm]?js$/.test(moduleName)) continue
     const file = join(dir, moduleName)
-    if (!/\.[cm]?js$/.test(moduleName) || !existsSync(`${file}.map`)) continue
-    let map
+    let map = null
     try {
       map = JSON.parse(readFileSync(`${file}.map`, 'utf8'))
-    } catch {
+    } catch {}
+    if (!Array.isArray(map?.sources)) {
+      const code = bytes ?? (existsSync(file) ? readFileSync(file) : null)
+      if (code && isGeneratedBridge(code.toString('utf8'))) continue
+      hits.push(
+        `${moduleName}（${map ? 'source map 缺少 sources' : '没有可读的 source map'}，无法按构建来源核对：` +
+          '确认构建开着 sourcemap 且 .map 与模块一同输出；若它是新的生成桥接代码，按其形状扩展 isGeneratedBridge）',
+      )
       continue
     }
-    if (!Array.isArray(map.sources)) continue
-    maps += 1
     for (const source of map.sources) {
       const pattern = rule.sources.find((item) => item.test(String(source)))
       if (pattern) hits.push(`${moduleName}（来源 ${source}）`)
     }
   }
-  if (maps === 0 && modules.some(({ name: moduleName }) => /\.[cm]?js$/.test(moduleName)))
-    hits.push(`（${dir} 下没有可读的 source map，无法按构建来源核对）`)
   return hits
 }
 

@@ -3,7 +3,9 @@
  * （apps/share-renderer/src/protocol.ts 的 SHARE_RENDER_VERSION）必须与线上渲染 Worker 的相同，否则先停。
  * 线上 web 发的是它自己那一版协议；先把渲染 Worker 换成另一版，web 在更新前的每次卡片渲染都会 503。
  * 线上版本取当前部署唯一版本的 workers/message（发布流水线以 --message 写入的完整提交 SHA），
- * 再从目标 checkout 的 git 历史读那次提交的 protocol.ts。渲染 Worker 还没有部署（首次上线）时直接通过。
+ * 再从目标 checkout 的 git 历史读那次提交的 protocol.ts。渲染 Worker 还没有部署（首次上线）时直接通过：
+ * 部署列表为空，或接口明确回答 Worker 不存在（HTTP 404 且错误码 10007）；权限错误与其他异常照旧失败。
+ * 工作流在生产数据库迁移和 jobs 部署之前运行它，停下时生产还没有任何变化。
  * 只读：只查 Cloudflare 部署与版本信息、读本地 git，不写任何东西。
  */
 import { execFileSync } from 'node:child_process'
@@ -22,6 +24,19 @@ export function protocolVersion(source) {
   return match ? Number(match[1]) : null
 }
 
+/** Cloudflare 错误码 10007：This Worker does not exist on your account. */
+export const WORKER_NOT_FOUND_CODE = 10007
+
+/** 部署列表接口明确回答 Worker 不存在：HTTP 404 且错误码含 10007。只认这一种，其他 404 与权限错误都不算。 */
+export function isWorkerMissing(error) {
+  return (
+    error?.name === 'CloudflareApiError' &&
+    error.status === 404 &&
+    Array.isArray(error.codes) &&
+    error.codes.includes(WORKER_NOT_FOUND_CODE)
+  )
+}
+
 const HINT =
   '跨协议版本时先单独处理 web（回滚时先回滚 web 并核实激活，见 docs/runbooks/production-xuanxue.md「分享卡渲染 Worker 的上线与回滚顺序」），' +
   '协议升级须先发布同时接受新旧两版的渲染 Worker；整条旧 tag 重发只适用于协议版本相同的 tag。'
@@ -34,7 +49,13 @@ export async function checkShareRenderProtocol({ api, workerName, targetSource, 
   const target = protocolVersion(targetSource)
   if (target === null)
     return { ok: false, message: `目标提交的 ${PROTOCOL_FILE} 里读不到 SHARE_RENDER_VERSION` }
-  const deployment = await api.currentDeployment(workerName)
+  let deployment
+  try {
+    deployment = await api.currentDeployment(workerName)
+  } catch (error) {
+    if (!isWorkerMissing(error)) throw error
+    deployment = null
+  }
   if (!deployment || deployment.versions.length === 0)
     return { ok: true, message: `${workerName} 还没有部署，首次上线（协议版本 ${target}）` }
   if (deployment.versions.length !== 1)

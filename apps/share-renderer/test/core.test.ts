@@ -143,8 +143,15 @@ describe('渲染核心', () => {
       loadLatinFonts,
       maxConcurrent: 0,
     })
-    const { maxDepth, maxNodes, maxBytes, maxProjectFonts, maxFontNameBytes } =
-      SHARE_CARD_REQUEST_LIMITS
+    const {
+      maxDepth,
+      maxNodes,
+      maxValues,
+      maxBytes,
+      maxProjectFonts,
+      maxFontNameBytes,
+      maxFontFileBytes,
+    } = SHARE_CARD_REQUEST_LIMITS
     const element = (children: unknown) => ({ type: 'div', props: { children } }) as ShareCardNode
     let deep: unknown = 'x'
     for (let i = 0; i < maxDepth; i += 1) deep = element(deep)
@@ -159,6 +166,38 @@ describe('渲染核心', () => {
           element: element(Array.from({ length: maxNodes }, () => element('x'))),
         },
         /element count exceeds/,
+      ],
+      // 子节点里的空值、布尔与数组项、属性里的嵌套容器都计入值个数
+      [
+        { ...request('a'), element: element(Array.from({ length: maxValues }, () => null)) },
+        /value count exceeds/,
+      ],
+      [
+        {
+          ...request('a'),
+          element: element([Array.from({ length: maxValues }, (_, i) => i % 2 === 0)]),
+        },
+        /value count exceeds/,
+      ],
+      [
+        {
+          ...request('a'),
+          element: {
+            type: 'div',
+            props: { style: { x: Array.from({ length: maxValues }, () => []) } },
+          },
+        },
+        /value count exceeds/,
+      ],
+      [
+        {
+          ...request('a'),
+          element: {
+            type: 'div',
+            props: { data: Array.from({ length: maxDepth }).reduce<unknown>((v) => [v], null) },
+          } as ShareCardNode,
+        },
+        /tree depth exceeds/,
       ],
       [{ ...request('a'), element: element('字'.repeat(maxBytes)) }, /bytes exceed/],
       [
@@ -188,6 +227,13 @@ describe('渲染核心', () => {
           project: [{ ...korean, name: 'N'.repeat(maxFontNameBytes + 1) }],
         }),
         /font name \d+ bytes exceeds/,
+      ],
+      [
+        request('a', {
+          cjk: false,
+          project: [{ ...korean, file: `${'f'.repeat(maxFontFileBytes)}.otf` }],
+        }),
+        /font file \d+ bytes exceeds/,
       ],
     ]
     for (const [input, message] of cases) {

@@ -21,6 +21,7 @@ import {
   bytesBySource,
   forbiddenModules,
   forbiddenSources,
+  isGeneratedBridge,
   measure,
   PLATFORM_SIZE_KIB,
   parseWorkerBundle,
@@ -135,16 +136,56 @@ test('web 按构建来源核对：渲染引擎包、渲染 Worker 实现与字�
       '../../public/fonts/share-card/inter-latin-400-normal.woff.bin?inline',
     ])
     assert.equal(forbiddenSources('web', [clean, dirty], dir).length, 6)
-    // 读不到 source map 时不静默通过
-    writeFileSync(join(dir, 'nomap.js'), 'export {}\n')
-    const missing = mkdtempSync(join(tmpdir(), 'worker-budget-nomap-'))
-    writeFileSync(join(missing, 'index.js'), 'export {}\n')
-    assert.match(
-      forbiddenSources('web', [{ name: 'index.js' }], missing).join(),
-      /没有可读的 source map/,
-    )
     assert.deepEqual(forbiddenSources('share-renderer', [dirty], dir), [])
-    rmSync(missing, { recursive: true, force: true })
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('夹具：其他模块映射正常时，单个模块缺少或损坏 source map 也报错；纯生成桥接代码放过', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'worker-budget-nomap-'))
+  try {
+    const file = (name, code, map) => {
+      writeFileSync(join(dir, name), code)
+      if (map !== undefined) writeFileSync(join(dir, `${name}.map`), map)
+      return { name, bytes: Buffer.from(code) }
+    }
+    const mapped = file(
+      'mapped.js',
+      'export const a = 1\n',
+      JSON.stringify({ version: 3, sources: ['../../src/a.ts'], mappings: '' }),
+    )
+    // 内嵌字体的字节不带任何旧签名：只能靠映射发现，缺映射必须报出
+    const missing = file('font-chunk.js', 'var font = "T1RUTwAKAIAAAwAgQ0ZGIA"\nexport { font }\n')
+    const broken = file('broken.js', 'export const b = 2\n', '{not json')
+    const noSources = file('no-sources.js', 'export const c = 3\n', JSON.stringify({ version: 3 }))
+    // Rolldown 生成的转发模块与 \\0 虚拟模块区块（运行时、TanStack Start 清单）没有映射也放过
+    const bridge = file(
+      'bridge.js',
+      'import "./mapped.js";\nimport { a as b } from "./mapped.js";\nexport { b };\nexport * from "./mapped.js";\n',
+    )
+    const runtime = file(
+      'runtime.js',
+      '//#region \\0rolldown/runtime.js\nvar __defProp = Object.defineProperty;\n//#endregion\nexport { __defProp as t };\n',
+    )
+    // 以 \\0 之外的来源开头的区块（例如内嵌字体）不算生成代码
+    const inlineRegion = file(
+      'inline-region.js',
+      '//#region ../Font.otf?inline\nvar f = "AAAA";\n//#endregion\nexport { f };\n',
+    )
+    const hits = forbiddenSources(
+      'web',
+      [mapped, missing, broken, noSources, bridge, runtime, inlineRegion],
+      dir,
+    )
+    assert.deepEqual(
+      hits.map((hit) => hit.slice(0, hit.indexOf('（'))),
+      ['font-chunk.js', 'broken.js', 'no-sources.js', 'inline-region.js'],
+    )
+    assert.match(hits[0], /没有可读的 source map.*sourcemap/)
+    assert.match(hits[2], /source map 缺少 sources/)
+    assert.equal(isGeneratedBridge('export {}\n'), true)
+    assert.equal(isGeneratedBridge('export const x = 1\n'), false)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

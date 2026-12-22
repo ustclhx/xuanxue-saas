@@ -133,6 +133,16 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: node "$RELEASE_TOOLS/../deploy/resources.mjs" --env production --root "$GITHUB_WORKSPACE"
 
+      # 目标提交的分享卡请求协议版本须与线上渲染 Worker 相同，否则在切换它之前停下：线上 web 发的是旧协议，
+      # 先换渲染 Worker 会让卡片在 web 更新前 503（回滚顺序见 docs/runbooks/production-xuanxue.md）。脚本取自 main 的发布工具。
+      # 放在构建、数据库迁移和 jobs 部署之前：停下时生产还没有任何变化。
+      - name: Check share renderer protocol
+        if: hashFiles('apps/share-renderer/wrangler.jsonc') != ''
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node "$RELEASE_TOOLS/../deploy/check-share-render-protocol.mjs" --root "$GITHUB_WORKSPACE" --env production
+
       - name: Build jobs
         env:
           APP_VERSION: ${{ env.DEPLOY_SHA }}
@@ -200,15 +210,6 @@ jobs:
           pnpm --filter @xuanxue/jobs exec wrangler deploy dist/index.js --config wrangler.deploy.json
           --env production --no-bundle --no-x-provision --var "APP_VERSION:$APP_VERSION"
           --message "$APP_VERSION"
-
-      # 目标提交的分享卡请求协议版本须与线上渲染 Worker 相同，否则在切换它之前停下：线上 web 发的是旧协议，
-      # 先换渲染 Worker 会让卡片在 web 更新前 503（回滚顺序见 docs/runbooks/production-xuanxue.md）。脚本取自 main 的发布工具。
-      - name: Check share renderer protocol
-        if: hashFiles('apps/share-renderer/wrangler.jsonc') != ''
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: node "$RELEASE_TOOLS/../deploy/check-share-render-protocol.mjs" --root "$GITHUB_WORKSPACE" --env production
 
       - name: Deploy built share renderer
         if: hashFiles('apps/share-renderer/wrangler.jsonc') != ''

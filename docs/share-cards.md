@@ -202,9 +202,12 @@ export const getReportShareMeta = createServerFn({ method: 'GET' })
   需要新版式时在项目文件中实现，并先经 `ui-design` 取得设计稿。
   组件写法与 satori 直接渲染时相同：函数组件（含异步函数组件）、`forwardRef`、根与嵌套 Fragment 都可以用；
   `memo` 等其他包装类型与 satori 一样按普通容器排版、不调用其组件。类组件不支持。
-- **输入上限**：展开后的对象树不超过 48 层、1000 个元素，文本与属性合计 256 KiB，项目字体不超过 8 个
+  字体计划按展开后的全部文字计算，异步组件输出的中文也会加载 Noto Sans SC 正常显示；拆分前只看得到同步组件的文字，
+  异步组件里的中文会缺字，这是有意修正的可见变化。
+- **输入上限**：展开后的对象树不超过 48 层、1000 个元素、20000 个值（数组项、空值、布尔与嵌套容器都算），
+  文本与属性合计 256 KiB（其余每个值按 1 字节计），项目字体不超过 8 个、族名与文件名各不超过 64 字节
   （`apps/share-renderer/src/protocol.ts` 的 `SHARE_CARD_REQUEST_LIMITS`，web 发送前与渲染 Worker 都校验）。
-  超限是版式缺陷：卡片返回 500 并记录错误，需要截断文本或精简结构；现有最大的构建期样例图约 125 个元素、18 KB。
+  超限是版式缺陷：卡片返回 500 并记录错误，需要截断文本或精简结构；现有最大的构建期样例图约 125 个元素、1457 个值、27 KB。
 - **只用主题值**：颜色、圆角与字号取 `theme`（`ShareCardTheme`：background、foreground、muted、mutedForeground、
   secondary、primary、primaryText、primaryForeground、brandAccent、border、radius、fontSize），版式文件不写颜色字面量，
   `.tsx` 版式文件仍受 `pnpm check:ui` 检查。
@@ -406,7 +409,7 @@ export const projectShareCardFonts: readonly ProjectShareCardFont[] = [
 - **成本**：经服务绑定的调用不另计请求次数，CPU 时间按两个 Worker 合计（Standard 计费，
   [Workers 计费：Service bindings](https://developers.cloudflare.com/workers/platform/pricing/#service-bindings)，2026-12-22 核对）；渲染耗时从 web 转到渲染 Worker，总量不变。
 - **发布顺序**：发布流水线在 jobs 之后、web 之前构建并部署渲染 Worker（首次部署即创建它），预发与生产发布后都核对它的当前部署只有本次版本且占 100%。
-  生产在部署它之前核对目标提交的请求协议版本与线上渲染 Worker 相同，不同即停；回滚一律先回滚 web。
+  生产发布在构建、数据库迁移和任何部署之前核对目标提交的请求协议版本与线上渲染 Worker 相同，不同即停（渲染 Worker 尚不存在时按首发放行）；常规回滚只回滚 web，重跑整条旧 tag 只适用于协议版本相同的 tag。
   回滚到拆分前的旧 tag 时跳过渲染 Worker，它保留不删。生产首次上线、回滚与协议升级顺序见 [生产运行手册](runbooks/production-xuanxue.md)。
 - **本地开发**：web 的 Vite 配置用 Cloudflare 插件的 `auxiliaryWorkers` 在同一进程里运行渲染 Worker（`devOnly`，不进生产构建；
   [Vite 插件 API](https://developers.cloudflare.com/workers/vite-plugin/reference/api/#interface-pluginconfig)，2026-12-22 核对），

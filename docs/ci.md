@@ -90,7 +90,7 @@
   - **启动耗时**（本机测量，只防严重退化）：同一个包测 3 次取最小值，每次的实测值都打在日志里供看趋势。
     同一包多次测量波动很大（关闭插件的生成项目 jobs 5 次 92–175 ms），贴着实测值设上限会偶发失败，
     所以 `startupMs` 以平台的 1 秒上限为准留一半安全余量，各 Worker 都是 500 ms；超过它说明顶层代码已接近会被平台拒绝部署的程度。
-  - **web 不含渲染引擎**：以构建来源为准，web 上传包各 JS 模块的 source map `sources` 里出现 satori、resvg、yoga、cf-workers-og、渲染 Worker 的实现文件或字体文件（含被内嵌成 JS 的字体，`?url` 地址引用除外）即失败，读不到 source map 也算失败；另按模块名查独立的 WASM 与字体文件、按代码查引擎特有字符串（分享卡在独立的渲染 Worker 里生成，[分享卡片 §11.1](share-cards.md#111-渲染-worker)）。
+  - **web 不含渲染引擎**：以构建来源为准，web 上传包各 JS 模块的 source map `sources` 里出现 satori、resvg、yoga、cf-workers-og、渲染 Worker 的实现文件或字体文件（含被内嵌成 JS 的字体，`?url` 地址引用除外）即失败，任何一个上传的 JS 模块缺少或损坏 source map 也算失败（只有纯转发与构建插件生成的虚拟模块可以没有）；另按模块名查独立的 WASM 与字体文件、按代码查引擎特有字符串（分享卡在独立的渲染 Worker 里生成，[分享卡片 §11.1](share-cards.md#111-渲染-worker)）。
   - 超限时输出最大的上传模块、按 source map 汇总的来源包（读构建目录里的 `.map`）与启动时自身耗时最多的脚本，
     并上传 `worker-startup-profiles` 剖析文件（拖进 Chrome DevTools 或 VS Code 看火焰图）。
     查谁变大了：在本分支与 main 上分别 `pnpm build && pnpm check:worker-budget --report`（通过预算也列出这些清单，不判失败），对比两份列表。

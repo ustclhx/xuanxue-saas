@@ -12,6 +12,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { resolveProjectShareCardFonts } from '../features/share-cards/fonts.ts'
 import { defaultShareCardLayout, sampleShareCardLayout } from '../features/share-cards/layout.tsx'
 import {
+  collectText,
   createShareCardRenderClient,
   expandShareCardElement,
   remoteShareCardRenderer,
@@ -176,12 +177,17 @@ describe('展开后的对象树（渲染 Worker 的输入）', () => {
     await expect(expandShareCardElement(<Legacy />)).rejects.toThrow(/class components/)
   })
 
-  it('字体计划取自展开后的全部文本，含异步组件输出的文字', async () => {
+  // 预期的可见变化（已定）：拆分前的字体计划按 collectText 取文字，异步组件返回的是 Promise，
+  // 它输出的中文不进计划，只装 Inter，这些字缺字；现在按展开后的对象树算，会加载 Noto Sans SC 正常显示。
+  it('字体计划取自展开后的全部文本，异步组件输出的中文改用 Noto 显示（旧版只看得到同步文字）', async () => {
+    expect(collectText(jsxLayouts.async)).not.toContain('异步')
     const tree = await expandShareCardElement(jsxLayouts.async)
     expect(shareCardFontPlan(tree, [])).toEqual({ cjk: true, project: [] })
   })
 
-  // 对照：同一渲染核心与字体，引擎直接拿原 React 元素渲染；展开后的对象树逐字节一致
+  // 对照：同一渲染核心与字体，引擎直接拿原 React 元素渲染；展开后的对象树逐字节一致。
+  // 两边的基准都用新版字体计划（按展开后的文本），比的是对象树与原 JSX 的排版，不是新旧字体计划：
+  // 只有异步组件输出中文时两者不同（见上一条），其余版式新旧计划相同。
   for (const [name, element] of Object.entries({ ...cards, ...jsxLayouts })) {
     it(`${name}：展开后与原元素渲染结果一致`, async () => {
       const options = nodeRenderCoreOptions(fontDir)
@@ -240,6 +246,22 @@ describe('调用端', () => {
     await expect(
       client.render(<div>{'字'.repeat(SHARE_CARD_REQUEST_LIMITS.maxBytes)}</div>),
     ).rejects.toThrow(/bytes exceed/)
+    // 子节点里的空值与布尔同样计入值个数
+    const blanks = Array.from({ length: SHARE_CARD_REQUEST_LIMITS.maxValues }, (_, i) =>
+      i % 2 === 0 ? null : false,
+    )
+    await expect(client.render(<div>{blanks}</div>)).rejects.toThrow(/value count exceeds/)
+    const longFile = createShareCardRenderClient(
+      fake,
+      resolveProjectShareCardFonts([
+        {
+          name: 'Noto Sans KR',
+          file: `${'f'.repeat(SHARE_CARD_REQUEST_LIMITS.maxFontFileBytes)}.otf`,
+          scripts: ['Hangul'],
+        },
+      ]),
+    )
+    await expect(longFile.render(<div>안녕</div>)).rejects.toThrow(/font file \d+ bytes exceeds/)
     expect(fake.render).not.toHaveBeenCalled()
   })
 

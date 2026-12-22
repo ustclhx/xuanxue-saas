@@ -61,6 +61,35 @@ test('协议版本相同或首次上线时通过', async () => {
   assert.match(first.message, /首次上线/)
 })
 
+test('部署列表回答 Worker 不存在（HTTP 404、错误码 10007）按首发放行；权限错误、其他 404 照旧失败', async () => {
+  // 按 Cloudflare 对不存在的 Worker 的真实响应形状
+  const respond = (status, body) => {
+    const fetch = async () => new Response(JSON.stringify(body), { status })
+    return createCloudflareApi({ token: 't', accountId: 'a', fetch })
+  }
+  const missing = await run(
+    respond(404, {
+      result: null,
+      success: false,
+      errors: [{ code: 10007, message: 'This Worker does not exist on your account.' }],
+      messages: [],
+    }),
+  )
+  assert.equal(missing.ok, true)
+  assert.match(missing.message, /首次上线/)
+  await assert.rejects(
+    run(
+      respond(403, { success: false, errors: [{ code: 10000, message: 'Authentication error' }] }),
+    ),
+    /HTTP 403/,
+  )
+  await assert.rejects(
+    run(respond(404, { success: false, errors: [{ code: 7003, message: 'Could not route' }] })),
+    /HTTP 404/,
+  )
+  await assert.rejects(run(respond(500, { success: false, errors: [{ code: 10007 }] })), /HTTP 500/)
+})
+
 test('目标与线上渲染 Worker 协议版本不同即停，并指向先处理 web 的回滚说明', async () => {
   const result = await run(fakeApi(), { target: 1, live: 2 })
   assert.equal(result.ok, false)

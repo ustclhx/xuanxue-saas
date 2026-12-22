@@ -351,12 +351,22 @@ test('预发与生产一样记录三个 Worker 的上传版本，健康检查后
   )
 })
 
-test('生产在部署渲染 Worker 之前核对请求协议版本', () => {
+test('生产在迁移数据库、部署任何 Worker 之前核对渲染请求协议版本', () => {
   if (!existsSync(join(WORKFLOWS, 'deploy-production.yml'))) return
   const steps = productionWorkflow().jobs.deploy.steps
-  const check = steps.findIndex((step) => step.name === 'Check share renderer protocol')
-  const deploy = steps.findIndex((step) => step.name === 'Deploy built share renderer')
-  assert.ok(check >= 0 && check < deploy, '协议核对步骤要在 Deploy built share renderer 之前')
+  const at = (title) => steps.findIndex((step) => step.name === title)
+  const check = at('Check share renderer protocol')
+  assert.ok(check >= 0, '生产工作流要有 Check share renderer protocol 步骤')
+  // 门禁停下时生产必须还没有任何变化：迁移与三个 Worker 的部署都排在它之后
+  for (const title of [
+    'Migrate production database',
+    'Deploy built jobs',
+    'Deploy built share renderer',
+    'Deploy built web',
+  ]) {
+    const index = at(title)
+    assert.ok(index > check, `Check share renderer protocol 要排在「${title}」之前`)
+  }
   assert.match(steps[check].run, /check-share-render-protocol\.mjs/)
   assert.equal(steps[check]['continue-on-error'], undefined)
 })
