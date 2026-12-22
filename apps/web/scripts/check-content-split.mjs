@@ -1,7 +1,10 @@
 // 内容正文移出 Worker 包的构建后检查（openspec web-worker-slim tasks 2.2，项目自有）。在 `vite build` 之后运行：
-//   1. 正文文件：dist/client/_data/content/<集合>/… 的文件数等于服务端读取的各集合条目数之和，内容与生成数据逐字段相同；
+//   1. 正文文件：不看构建写出了什么，而是从源头独立算出应有的文件——登记的每个集合按生成数据逐条
+//      （content-index-fields.ts 的 contentDataPath），加上 messages/<语言>/readings-email.json 的每种语言——
+//      逐个核对存在且内容相同，`dist/client/_data` 下不能有多余文件；
 //   2. 服务端产物：dist/server 的 JS 中搜不到任何一条内容的正文片段（抽样每条的长文本）；
-//   3. 客户端产物：dist/client 的 sourcemap 来源里没有内容集合生成物与服务端读取层（它们只能在服务端）。
+//   3. 客户端产物：dist/client 的每个 JS 都有 sourcemap（缺了就无法检查，直接失败），
+//      sourcemap 来源里没有内容集合生成物与服务端读取层（它们只能在服务端）。
 // 用法：node scripts/check-content-split.mjs（在 apps/web 下，先构建）。
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
@@ -61,42 +64,70 @@ async function loadGenerated(name) {
   return (await import(url)).default
 }
 
-async function main() {
-  const { CONTENT_INDEX_FIELDS, contentDataPath, contentKey } = await import(
+/** 客户端 JS 中缺少 sourcemap 的文件（相对路径）；一个 sourcemap 都没有时同样失败 */
+export function missingSourcemaps(jsFiles, mapFiles) {
+  const maps = new Set(mapFiles)
+  return jsFiles.filter((file) => !maps.has(`${file}.map`))
+}
+
+/**
+ * 应有的正文文件：相对客户端产物目录的路径 → 内容。只从源头计算（生成数据、六语邮件源文件），
+ * 不依赖构建写出了什么。
+ */
+export async function expectedDataFiles() {
+  const { CONTENT_INDEX_FIELDS, contentDataPath, contentKey, readingEmailDataPath } = await import(
     './content-index-fields.ts'
   )
+  const expected = new Map()
+  const entriesByCollection = new Map()
+  for (const name of Object.keys(CONTENT_INDEX_FIELDS)) {
+    const entries = await loadGenerated(name)
+    entriesByCollection.set(name, entries)
+    for (const entry of entries)
+      expected.set(
+        decodeURIComponent(contentDataPath(name, contentKey(entry))).slice(1),
+        JSON.stringify(entry),
+      )
+  }
+  const messagesDir = join(WEB_ROOT, 'messages')
+  for (const locale of readdirSync(messagesDir)) {
+    const source = join(messagesDir, locale, 'readings-email.json')
+    if (!existsSync(source)) continue
+    expected.set(
+      readingEmailDataPath(locale).slice(1),
+      JSON.stringify(JSON.parse(readFileSync(source, 'utf8'))),
+    )
+  }
+  return { expected, entriesByCollection, indexFields: CONTENT_INDEX_FIELDS }
+}
+
+async function main() {
   const clientDir = join(WEB_ROOT, 'dist/client')
   const serverDir = join(WEB_ROOT, 'dist/server')
-  const dataDir = join(clientDir, '_data/content')
+  const dataRoot = join(clientDir, '_data')
   const failures = []
-  if (!existsSync(dataDir))
-    failures.push('缺少 dist/client/_data/content：content-split 插件没有写出正文文件')
 
-  // 1. 正文文件与生成数据逐条对应
+  // 1. 正文文件与源头独立算出的清单逐个对应，没有多余文件
+  const { expected, entriesByCollection, indexFields } = await expectedDataFiles()
+  for (const [path, json] of expected) {
+    const file = join(clientDir, path)
+    if (!existsSync(file)) failures.push(`缺少正文文件 ${relative(WEB_ROOT, file)}`)
+    else if (readFileSync(file, 'utf8') !== json)
+      failures.push(`正文文件与源数据不一致：${relative(WEB_ROOT, file)}`)
+  }
+  const written = walkFiles(dataRoot, () => true)
+    .map((file) => relative(clientDir, file))
+    .filter((file) => file.endsWith('.json'))
+  for (const file of written)
+    if (!expected.has(file)) failures.push(`多余的正文文件 dist/client/${file}（源头没有对应条目）`)
+  const files = written.length
+  const emails = [...expected.keys()].filter((path) => path.startsWith('_data/readings-email/'))
   const snippets = []
-  let expected = 0
-  for (const name of existsSync(dataDir) ? readdirSync(dataDir) : []) {
-    if (!Object.hasOwn(CONTENT_INDEX_FIELDS, name)) {
-      failures.push(`正文目录 ${name} 不是登记的集合`)
-      continue
-    }
-    const entries = await loadGenerated(name)
-    expected += entries.length
+  for (const [name, entries] of entriesByCollection)
     for (const entry of entries) {
-      const file = join(clientDir, decodeURIComponent(contentDataPath(name, contentKey(entry))))
-      if (!existsSync(file)) {
-        failures.push(`缺少正文文件 ${relative(WEB_ROOT, file)}`)
-        continue
-      }
-      const written = readFileSync(file, 'utf8')
-      if (written !== JSON.stringify(entry))
-        failures.push(`正文文件与生成数据不一致：${relative(WEB_ROOT, file)}`)
-      const snippet = bodySnippet(entry, CONTENT_INDEX_FIELDS[name])
+      const snippet = bodySnippet(entry, indexFields[name])
       if (snippet) snippets.push({ name, snippet })
     }
-  }
-  const files = walkFiles(dataDir, (file) => file.endsWith('.json')).length
-  if (files !== expected) failures.push(`正文文件 ${files} 个，各集合条目合计 ${expected} 条`)
 
   // 2. 服务端产物里没有正文
   const serverCode = walkFiles(serverDir, (file) => /\.[cm]?js$/.test(file)).map((file) => [
@@ -109,7 +140,19 @@ async function main() {
       failures.push(`服务端产物 ${relative(WEB_ROOT, hit[0])} 含 ${name} 的正文：「${snippet}」`)
   }
 
-  // 3. 客户端产物里没有内容集合与读取层
+  // 3. 客户端产物里没有内容集合与读取层；每个 JS 都要有 sourcemap，否则检查形同虚设
+  const jsFiles = walkFiles(clientDir, (file) => file.endsWith('.js')).map((file) =>
+    relative(clientDir, file),
+  )
+  const mapFiles = walkFiles(clientDir, (file) => file.endsWith('.js.map')).map((file) =>
+    relative(clientDir, file),
+  )
+  if (mapFiles.length === 0)
+    failures.push(
+      '客户端产物没有任何 sourcemap：无法检查打包来源（vite.config.ts 的 build.sourcemap）',
+    )
+  for (const file of missingSourcemaps(jsFiles, mapFiles))
+    failures.push(`客户端产物 ${file} 缺少 sourcemap，无法检查打包来源`)
   const maps = walkFiles(clientDir, (file) => file.endsWith('.js.map')).map((file) => [
     relative(WEB_ROOT, file),
     JSON.parse(readFileSync(file, 'utf8')),
@@ -127,7 +170,7 @@ async function main() {
     return
   }
   console.log(
-    `内容正文拆分检查通过：${files} 个正文文件，服务端产物中抽查 ${snippets.length} 条正文片段均不存在，客户端产物不含内容集合`,
+    `内容正文拆分检查通过：${files} 个正文文件（含 ${emails.length} 种语言的解锁邮件），服务端产物中抽查 ${snippets.length} 条正文片段均不存在，客户端产物不含内容集合`,
   )
 }
 

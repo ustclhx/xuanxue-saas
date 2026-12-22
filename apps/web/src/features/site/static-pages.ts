@@ -9,33 +9,8 @@ import { isPrerenderedPath } from '../marketing/prerender.ts'
 import { isMoonQueryRequest } from '../west-content/moon/paths.ts'
 import { EAST_ENGLISH_PATH, EAST_ENGLISH_URL, resolveSite, siteOfLocale } from './site.ts'
 
-/**
- * 内部路径，对外一律 404：
- * - `/_site`：只给构建期预渲染请求使用的页面路由；
- * - `/_data`：服务端按需读取的内部静态资源（内容正文，web-worker-slim 决策 1），只经 ASSETS 绑定读取。
- * 按解码后的路径判断，`/%5fsite/…` 与 `/_site/…` 一致；解码失败的地址按非法路径处理（视为内部路径，返回 404 而不是 500）。
- * 项目闸门（server/project-gate.ts）据此不按原地址读静态资源，Worker 入口（server.ts）据此拦下；其他源码不自己写正则。
- */
-export function isInternalSitePath(pathname: string): boolean {
-  let path: string
-  try {
-    path = decodeURI(pathname)
-  } catch {
-    return true
-  }
-  return /^\/_(?:site|data)(?:\/|$)/.test(path)
-}
-
-/** 内部数据路径 `/_data`（isInternalSitePath 的一部分）：没有对应的页面路由，交给应用渲染本站风格的 404 */
-export function isInternalDataPath(pathname: string): boolean {
-  let path: string
-  try {
-    path = decodeURI(pathname)
-  } catch {
-    return false
-  }
-  return /^\/_data(?:\/|$)/.test(path)
-}
+// 内部路径判断放在无依赖的 internal-path.ts（站点闸门同样引用），这里转出给既有调用方
+export { isInternalDataPath, isInternalSitePath } from './internal-path.ts'
 
 /** 构建期用仅存在于本地 preview 的随机令牌授权内部入口，并按语言还原真实站点 Host。 */
 export function prerenderRequest(request: Request, token?: string): Request | null {

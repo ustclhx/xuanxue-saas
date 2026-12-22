@@ -12,6 +12,7 @@ import { prefixLocale } from '../i18n/url-prefix.ts'
 import { reversedPairPath } from '../routing/pair-path.ts'
 import { mainToolPath } from '../tools/registry.ts'
 import { westContentRouteOf } from '../west-content/routes.ts'
+import { isInternalSitePath } from './internal-path.ts'
 import { legacyPath } from './legacy-paths.ts'
 import {
   EAST_ENGLISH_LOCALE,
@@ -276,6 +277,10 @@ export function siteGateDecision(
   } = {},
 ): SiteGateResult {
   const original = new URL(request.url)
+  // 内部路径（`/_site`、`/_data`，按规范化后判断）在任何跳转之前直接给本站 404：
+  // 不先规范化或去语言前缀再跳一次，也不经语言、站点判定落到另一站的页面（审查 #460 P2）
+  if (!prerender && isInternalSitePath(original.pathname))
+    return { kind: 'not-found', url: new URL(notFoundPath(original, config), original) }
   const canonical = canonicalize ? canonicalUrl(original, request.method, config) : null
   const url = canonical ?? original
   // 站外引用的错误写法（简繁混写、罗马字地址）301 到对应页面，与地址规范化合并为一次跳转

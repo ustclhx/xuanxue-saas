@@ -7,7 +7,7 @@
 //     与 content-collections 生成的数据逐字段相同（键顺序不变）。
 // 数据来源：生产构建（scripts/content-split.ts 定义 __CONTENT_SPLIT__）经 ASSETS 读同一版本的
 // `/_data/content/<集合>/<_meta.path>.json`；`vite dev` 与单元测试直接从生成目录的同一份数据里取。
-// 只换数据来源，缓存、并发去重、日志与失败处理相同。读取路径不访问数据库。
+// 只换数据来源，缓存（只缓存已读完的结果）、日志与失败处理相同。读取路径不访问数据库。
 
 import * as generated from 'content-collections'
 import {
@@ -17,6 +17,7 @@ import {
   contentKey,
   indexEntry,
 } from '../../scripts/content-index-fields.ts'
+import { isContentUnavailable } from './content-unavailable.ts'
 
 type Generated = typeof generated
 
@@ -104,12 +105,10 @@ export async function loadContent<K extends ContentCollectionName>(
       return found as ContentEntry<K>
     })
   } catch (error) {
-    if ((error as { code?: unknown }).code === CONTENT_UNAVAILABLE) await markUnavailable()
+    if (isContentUnavailable(error)) await markUnavailable()
     throw error
   }
 }
-
-const CONTENT_UNAVAILABLE = 'CONTENT_UNAVAILABLE'
 
 /**
  * 正文读取失败时本次响应为 503 + no-store（public-site-availability）：server function 的错误响应

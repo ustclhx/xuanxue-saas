@@ -11,23 +11,41 @@ import {
 } from './static-pages.ts'
 
 describe('双站静态 HTML 分流', () => {
-  it('内部 /_site 路径按解码后判断，非法编码按内部路径处理（404 而非 500）', () => {
-    for (const path of ['/_site', '/_site/east', '/%5fsite/east', '/%5Fsite/east', '/%E0%A4%A'])
+  it('内部 /_site 路径按规范化后判断，非法编码按内部路径处理（404 而非 500）', () => {
+    for (const path of [
+      '/_site',
+      '/_site/east',
+      '/%5fsite/east',
+      '/%5Fsite/east',
+      '/%E0%A4%A',
+      '/zh-hant/_site/east',
+      '/_SITE/east',
+    ])
       expect(isInternalSitePath(path), path).toBe(true)
-    for (const path of ['/', '/zh-hant/_site/east', '/_sites', '/site/east'])
+    for (const path of ['/', '/_sites', '/site/east', '/blog/_site'])
       expect(isInternalSitePath(path), path).toBe(false)
   })
 
-  it('内容正文 /_data 同属内部路径：公开请求不读静态资源（openspec web-worker-slim 2.4）', () => {
+  it('内容正文 /_data 同属内部路径：大小写、单双层编码、斜杠与语言前缀一律识别（审查 #460 P2）', () => {
     for (const path of [
       '/_data',
+      '/_data/',
       '/_data/content/allTarots/en/cups-01.json',
       '/%5Fdata/readings-email/en.json',
+      '/%255Fdata/readings-email/en.json',
+      '/_DATA/x.json',
+      '/_Data/',
+      '//_data/x.json',
+      '///_data',
+      '/en/_data/x.json',
+      '/en//_data/x.json',
+      '/ZH-HANT/_data/x.json',
+      '/zh-hans/%5fdata/x.json',
     ]) {
       expect(isInternalSitePath(path), path).toBe(true)
       expect(isInternalDataPath(path), path).toBe(true)
     }
-    for (const path of ['/_site/east', '/_database', '/en/_data/x.json', '/data/x.json'])
+    for (const path of ['/_site/east', '/_database', '/data/x.json', '/blog/_data', '/en/data'])
       expect(isInternalDataPath(path), path).toBe(false)
     expect(isInternalSitePath('/_database')).toBe(false)
   })
@@ -38,10 +56,10 @@ describe('双站静态 HTML 分流', () => {
       (file) =>
         /\.(ts|tsx)$/.test(file) &&
         !/\.test\.tsx?$/.test(file) &&
-        !file.endsWith('features/site/static-pages.ts') &&
+        !file.endsWith('features/site/internal-path.ts') &&
         readFileSync(join(root, file), 'utf8').includes('\\/_site'),
     )
-    // 改用 features/site/static-pages.ts 的 isInternalSitePath（按解码后的路径判断）
+    // 改用 features/site/internal-path.ts 的 isInternalSitePath（按规范化后的路径判断）
     expect(offenders).toEqual([])
   })
 

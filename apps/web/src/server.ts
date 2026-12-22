@@ -166,7 +166,10 @@ export default {
             return response
           }
           const response =
-            invalid ??
+            // 内部路径（`/_site`、`/_data`）在环境校验失败时同样是 404，不给 500（审查 #460 P2）
+            (invalid && isInternalSitePath(new URL(request.url).pathname)
+              ? new Response('Not Found', { status: 404, headers: { 'cache-control': 'no-store' } })
+              : invalid) ??
             (await withWebRuntime(
               createCloudflareWebRuntime(
                 env,
@@ -199,15 +202,14 @@ export default {
           log.error('http.unhandled', { error })
           if (error instanceof AppError) {
             const { status, body } = toErrorResponse(error)
-            return Response.json(body, {
-              status,
-              headers: withSecurityHeaders({ 'x-request-id': context.requestId }, security),
-            })
+            const headers = withSecurityHeaders({ 'x-request-id': context.requestId }, security)
+            // 5xx 不进任何缓存（与上方动态响应一致）
+            if (status >= 500) headers.set('cache-control', 'no-store')
+            return Response.json(body, { status, headers })
           }
-          return new Response('Internal Server Error', {
-            status: 500,
-            headers: withSecurityHeaders({ 'x-request-id': context.requestId }, security),
-          })
+          const headers = withSecurityHeaders({ 'x-request-id': context.requestId }, security)
+          headers.set('cache-control', 'no-store')
+          return new Response('Internal Server Error', { status: 500, headers })
         }
       }),
     )

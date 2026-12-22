@@ -4,6 +4,7 @@
 // 逐跳核对状态码与跳转目标（先核对目标是本站：协议、主机、端口）——有对应页的一次 301 后 200，没有对应页的直接 404，不出现「先跳再 404」。
 // 清单来自增长官 2026-12-03 的 AI 落地与非 200 落地地址（两份按站点、路径去重），外加两条简繁改写后没有对应页的地址。
 // 有跳转到本站页面的，另带查询参数再请求一次，核对查询串原样保留、仍是一次跳转。
+// 另检查内部路径（INTERNAL_PATHS）：两站各种写法直接 404、不跳转、不含正文。
 // 用法（先 pnpm --filter @xuanxue/web build）：pnpm --filter @xuanxue/web check:legacy-paths [--base-url <地址>]
 import http from 'node:http'
 import { parseArgs } from 'node:util'
@@ -81,7 +82,58 @@ export const LEGACY_EXPECTATIONS = [
   ['west', '/x', ['404']],
 ]
 
-function request(baseUrl, host, path) {
+/**
+ * 内部路径（`/_data` 内容正文、`/_site` 预渲染页面路由，features/site/internal-path.ts）：两站的各种写法
+ * （大小写、单双层编码、结尾斜杠、开头与中间的双斜杠、语言前缀）在 GET、HEAD、带 Range 的 GET 下
+ * 都直接 404，不跳转；GET 的响应是本站风格的 404 页（`/_site` 为纯文本 404），不含正文 JSON。
+ * 路径原样发送（不再编码）。
+ */
+export const INTERNAL_PATHS = [
+  '/_data/content/allTarots/en/cups-01.json',
+  '/_data/readings-email/en.json',
+  '/_data/',
+  '/_DATA/readings-email/en.json',
+  '/%5Fdata/readings-email/en.json',
+  '/%255Fdata/readings-email/en.json',
+  '//_data/readings-email/en.json',
+  '/en/_data/readings-email/en.json',
+  '/en//_data/readings-email/en.json',
+  '/ZH-HANT/_data/readings-email/en.json',
+  '/ko/%5fdata/readings-email/en.json',
+  '/_site/east/',
+  '/%5Fsite/east',
+  '/zh-hant/_site/east',
+]
+
+export async function internalPathProblems(baseUrl, port) {
+  const problems = []
+  for (const site of /** @type {const} */ (['east', 'west']))
+    for (const path of INTERNAL_PATHS)
+      for (const [method, headers] of [
+        ['GET', {}],
+        ['HEAD', {}],
+        ['GET', { range: 'bytes=0-20' }],
+      ]) {
+        const label = `${site} ${method}${headers.range ? ' Range' : ''} ${path}`
+        const { status, location, body } = await request(baseUrl, `${HOSTS[site]}:${port}`, path, {
+          method,
+          headers,
+        })
+        if (status !== 404 || location) {
+          problems.push(`${label}：预期直接 404，实际 ${status}${location ? ` → ${location}` : ''}`)
+          continue
+        }
+        if (method === 'HEAD') continue
+        if (body.includes('"sections"') || body.includes('"html"'))
+          problems.push(`${label}：404 响应里有正文 JSON`)
+        const internalPage = /_site/i.test(decodeURIComponent(decodeURIComponent(path)))
+        if (!internalPage && !body.includes(`data-site="${site}"`))
+          problems.push(`${label}：不是本站风格的 404 页`)
+      }
+  return problems
+}
+
+function request(baseUrl, host, path, { method = 'GET', headers = {} } = {}) {
   const base = new URL(baseUrl)
   return new Promise((done, fail) => {
     const req = http.request(
@@ -89,13 +141,18 @@ function request(baseUrl, host, path) {
         hostname: base.hostname,
         port: base.port,
         path,
-        method: 'GET',
-        headers: { host, accept: 'text/html' },
+        method,
+        headers: { host, accept: 'text/html', ...headers },
       },
       (res) => {
-        res.resume()
+        const chunks = []
+        res.on('data', (chunk) => chunks.push(chunk))
         res.on('end', () =>
-          done({ status: res.statusCode ?? 0, location: res.headers.location ?? null }),
+          done({
+            status: res.statusCode ?? 0,
+            location: res.headers.location ?? null,
+            body: Buffer.concat(chunks).toString('utf8'),
+          }),
         )
       },
     )
@@ -156,13 +213,22 @@ async function main() {
   const preview = values['base-url'] ? null : await startPreview()
   const baseUrl = values['base-url'] ?? preview.baseUrl
   try {
-    const problems = await legacyPathProblems(baseUrl, new URL(baseUrl).port)
+    const port = new URL(baseUrl).port
+    const problems = await legacyPathProblems(baseUrl, port)
     if (problems.length) {
       console.error(
         `旧地址检查失败（apps/web/src/features/site/legacy-paths.ts）：\n${problems.map((p) => `  - ${p}`).join('\n')}`,
       )
       process.exitCode = 1
     } else console.log(`旧地址检查通过：${LEGACY_EXPECTATIONS.length} 个地址逐跳符合预期`)
+    const internal = await internalPathProblems(baseUrl, port)
+    if (internal.length) {
+      console.error(
+        `内部路径检查失败（apps/web/src/features/site/internal-path.ts、gate.ts siteGateDecision）：\n${internal.map((p) => `  - ${p}`).join('\n')}`,
+      )
+      process.exitCode = 1
+    } else
+      console.log(`内部路径检查通过：${INTERNAL_PATHS.length} 个写法 × 两站 × 3 种请求直接 404`)
   } finally {
     preview?.stop()
   }

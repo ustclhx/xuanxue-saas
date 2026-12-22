@@ -50,15 +50,12 @@ test('内容不同、缺少或多出的文件都列出', () => {
   }
 })
 
-test('只替换该次构建记录的构建日期，内容里的其他日期照常比对', () => {
+test('构建日期不替换：日期不同的两份快照拒绝比对，同一天构建时内容里的日期变化照常算差异', () => {
   assert.equal(
-    normalize('built 2026-12-22, updated 2026-01-01', { buildDate: '2026-12-22' }),
-    'built __BUILD_DATE__, updated 2026-01-01',
+    normalize('built 2026-12-22, updated 2026-01-01'),
+    'built 2026-12-22, updated 2026-01-01',
   )
-  const a = tree({
-    'meta.json': '{"buildDate":"2026-12-21"}',
-    'a.html': 'd=2026-12-21 u=2026-01-01',
-  })
+  const a = tree({ 'meta.json': '{"buildDate":"2026-12-21"}', 'a.html': 'd=2026-12-21' })
   const b = tree({
     'meta.json': '{"buildDate":"2026-12-22"}',
     'a.html': 'd=2026-12-22 u=2026-01-01',
@@ -68,8 +65,9 @@ test('只替换该次构建记录的构建日期，内容里的其他日期照�
     'a.html': 'd=2026-12-22 u=2026-02-01',
   })
   try {
-    assert.equal(compareDirs(a, b).changed.length, 0)
-    assert.equal(compareDirs(a, c).changed.length, 1)
+    assert.throws(() => compareDirs(a, b), /构建日期不同/)
+    assert.equal(compareDirs(b, b).changed.length, 0)
+    assert.equal(compareDirs(b, c).changed.length, 1)
   } finally {
     for (const dir of [a, b, c]) rmSync(dir, { recursive: true })
   }
@@ -79,7 +77,6 @@ test('预渲染随机生成的 CSP nonce 不算差异', () => {
   assert.equal(
     normalize(
       '<meta nonce="54ab0684-bf60-4e89-89b3-f2ab6a76b40d"/><meta property="csp-nonce" content="54ab0684-bf60-4e89-89b3-f2ab6a76b40d"/><script>{n:"54ab0684-bf60-4e89-89b3-f2ab6a76b40d"}</script> id=11111111-2222-3333-4444-555555555555',
-      {},
     ),
     '<meta nonce="__NONCE__"/><meta property="csp-nonce" content="__NONCE__"/><script>{n:"__NONCE__"}</script> id=11111111-2222-3333-4444-555555555555',
   )
@@ -87,10 +84,10 @@ test('预渲染随机生成的 CSP nonce 不算差异', () => {
 
 test('路由脱水状态里的渲染时间戳不算差异', () => {
   assert.equal(
-    normalize('$R[11]={i:"__root__\\u0000",u:1797910514087,s:"success"} u:1797910514087', {}),
+    normalize('$R[11]={i:"__root__\\u0000",u:1797910514087,s:"success"} u:1797910514087'),
     '$R[11]={i:"__root__\\u0000",u:__UPDATED_AT__,s:"success"} u:1797910514087',
   )
-  assert.equal(normalize('asOf:"x",nowMs:1797910515888,', {}), 'asOf:"x",nowMs:__NOW_MS__,')
+  assert.equal(normalize('asOf:"x",nowMs:1797910515888,'), 'asOf:"x",nowMs:__NOW_MS__,')
 })
 
 test('站点地图中的 loc 地址', () => {

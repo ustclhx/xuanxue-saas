@@ -2,13 +2,15 @@
 //
 // 内容正文（server/content-store.ts 的 loadContent）与解锁邮件文案（features/readings/optin-email.ts）
 // 在生产构建中不进 Worker 包，作为同一版本的内部静态资源发布在 `/_data/…`（scripts/content-split.ts 写出），
-// 这里经 ASSETS 绑定按路径读取：隔离区内缓存（条数与字节数双上限，先进先出）、同一路径并发只读一次、
-// 每次读取记一条 `content.read` 日志（ms、source: memory|assets、ok），失败抛 503 AppError。
+// 这里经 ASSETS 绑定按路径读取：隔离区内只缓存读完的值（条数与 UTF-8 字节数双上限，先进先出）；
+// 未完成的读取不跨请求共享——Workers 里一次 I/O 属于发起它的请求，那个请求先结束后，别的请求再等它会一直挂起，
+// 所以并发的同一路径各读各的。每次读取记一条 `content.read` 日志（ms、source: memory|assets、ok），失败抛 503 AppError。
 // `vite dev` 与单元测试没有这些文件，读取方给出打包前的同一份数据（只换数据来源，缓存与日志相同）。
 // 读取路径不访问数据库。
 import { AppError } from '@xuanxue/shared'
 import { log } from '@xuanxue/shared/log'
 import { contentAssets } from './content-assets.ts'
+import { CONTENT_UNAVAILABLE } from './content-unavailable.ts'
 
 /** 生产构建（scripts/content-split.ts 为 ssr 定义）中数据经 ASSETS 读取 */
 const SPLIT = typeof __CONTENT_SPLIT__ !== 'undefined' && __CONTENT_SPLIT__
@@ -33,17 +35,16 @@ export async function readAsset(path: string): Promise<Loaded> {
     await response.body?.cancel()
     throw new Error(`internal asset ${response.status}`)
   }
-  const text = await response.text()
-  return { value: JSON.parse(text), bytes: text.length }
+  const buffer = await response.arrayBuffer()
+  return { value: JSON.parse(new TextDecoder().decode(buffer)), bytes: buffer.byteLength }
 }
 
 /**
- * 按路径读取内部数据的存储：缓存、并发去重、日志与失败处理；数据来源由调用方给出
+ * 按路径读取内部数据的存储：缓存、日志与失败处理；数据来源由调用方给出
  * （生产经 ASSETS，dev 与单元测试取打包前的同一份数据）。
  */
 export function createDataStore(limits = CONTENT_CACHE_LIMITS) {
   const cache = new Map<string, Loaded>()
-  const pending = new Map<string, Promise<unknown>>()
   let bytes = 0
 
   function remember(path: string, loaded: Loaded) {
@@ -71,38 +72,30 @@ export function createDataStore(limits = CONTENT_CACHE_LIMITS) {
       })
       return cached.value
     }
-    const inflight = pending.get(path)
-    if (inflight) return inflight
-    const promise = source().then(
-      (loaded) => {
-        pending.delete(path)
-        remember(path, loaded)
-        log.info('content.read', {
-          collection: label,
-          ms: performance.now() - started,
-          source: 'assets',
-          ok: true,
-        })
-        return loaded.value
-      },
-      (error: unknown) => {
-        pending.delete(path)
-        log.error('content.read', {
-          collection: label,
-          ms: performance.now() - started,
-          source: 'assets',
-          ok: false,
-          error,
-        })
-        // 只让需要该数据的动态请求失败（5xx、no-store），不输出部分内容；预渲染页不经过这里
-        throw new AppError('CONTENT_UNAVAILABLE', 'Content temporarily unavailable', {
-          status: 503,
-          cause: error,
-        })
-      },
-    )
-    pending.set(path, promise)
-    return promise
+    try {
+      const loaded = await source()
+      remember(path, loaded)
+      log.info('content.read', {
+        collection: label,
+        ms: performance.now() - started,
+        source: 'assets',
+        ok: true,
+      })
+      return loaded.value
+    } catch (error) {
+      log.error('content.read', {
+        collection: label,
+        ms: performance.now() - started,
+        source: 'assets',
+        ok: false,
+        error,
+      })
+      // 只让需要该数据的动态请求失败（5xx、no-store），不输出部分内容；预渲染页不经过这里
+      throw new AppError(CONTENT_UNAVAILABLE, 'Content temporarily unavailable', {
+        status: 503,
+        cause: error,
+      })
+    }
   }
 
   return {
@@ -117,7 +110,7 @@ const store = /* @__PURE__ */ createDataStore()
 
 /** 打包前的同一份数据（dev 与单元测试的数据来源） */
 async function bundled(value: unknown): Promise<Loaded> {
-  return { value, bytes: JSON.stringify(value)?.length ?? 0 }
+  return { value, bytes: new TextEncoder().encode(JSON.stringify(value) ?? '').byteLength }
 }
 
 /**

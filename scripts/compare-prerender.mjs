@@ -10,9 +10,9 @@
 //        node scripts/compare-prerender.mjs <旧快照> <新快照>
 //      有差异时列出文件并以 1 退出。
 //
-// 登记的可变字段在比对前替换为占位符：每次预渲染随机生成的 CSP nonce、路由脱水状态里的渲染时间戳（VOLATILE_PATTERNS），
-// 构建日期（VOLATILE，快照的 meta.json 记录；同一天构建时不起作用）。
-// 其余任何差异（包括静态资源哈希）都算差异。
+// 登记的可变字段在比对前替换为占位符：每次预渲染随机生成的 CSP nonce、路由脱水状态里的渲染时间戳（VOLATILE_PATTERNS）。
+// 构建日期不替换：两份快照的 meta.json 记录的构建日期必须相同（不同就报错，用 BUILD_DATE 固定后重新构建），
+// 否则内容里真实的日期变化会和构建日期混在一起。其余任何差异（包括静态资源哈希）都算差异。
 import {
   copyFileSync,
   existsSync,
@@ -29,12 +29,6 @@ const CLIENT_DIR = join(root, 'apps/web/dist/client')
 /** 参与比对的文件：预渲染页面、站点地图、robots 与 llms.txt；脚本、样式、图片不比（它们的变化已体现在 HTML 的引用里） */
 const COMPARED = /\.(?:html|xml|txt)$/
 const META_FILE = 'meta.json'
-
-/**
- * 登记的可变字段：键是 meta.json 中的字段，值是占位符。只替换该次构建自己记录的值，
- * 不用宽泛的日期正则，避免掩盖内容里真实的日期变化。
- */
-export const VOLATILE = { buildDate: '__BUILD_DATE__' }
 
 /**
  * 预渲染时每个请求随机生成的 CSP nonce（UUID）：从 `nonce="…"` 与 `<meta property="csp-nonce" content="…">`
@@ -74,8 +68,8 @@ function readMeta(dir) {
   return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}
 }
 
-/** 把该次构建记录的可变字段替换为占位符 */
-export function normalize(text, meta) {
+/** 把每次渲染都会变的片段（nonce、渲染时间戳）替换为占位符 */
+export function normalize(text) {
   let result = text
   const nonces = new Set(
     NONCE_SOURCES.flatMap((source) => [...text.matchAll(source)].map((m) => m[1])),
@@ -83,10 +77,6 @@ export function normalize(text, meta) {
   for (const nonce of nonces) result = result.split(nonce).join('__NONCE__')
   for (const { pattern, placeholder } of VOLATILE_PATTERNS)
     result = result.replace(pattern, placeholder)
-  for (const [field, placeholder] of Object.entries(VOLATILE)) {
-    const value = meta[field]
-    if (typeof value === 'string' && value) result = result.split(value).join(placeholder)
-  }
   return result
 }
 
@@ -98,10 +88,17 @@ function firstDifference(a, b) {
   return { index, old: a.slice(from, index + 80), new: b.slice(from, index + 80) }
 }
 
-/** 比对两个目录：返回 { onlyOld, onlyNew, changed: [{ file, index, old, new }] , compared } */
+/**
+ * 比对两个目录：返回 { onlyOld, onlyNew, changed: [{ file, index, old, new }] , compared }。
+ * 两份快照都记录了构建日期且不同时抛错：日期相关的内容（月相、黄历、年份页）会整片不同，无法区分真实变化。
+ */
 export function compareDirs(oldDir, newDir) {
-  const oldMeta = readMeta(oldDir)
-  const newMeta = readMeta(newDir)
+  const oldDate = readMeta(oldDir).buildDate
+  const newDate = readMeta(newDir).buildDate
+  if (oldDate && newDate && oldDate !== newDate)
+    throw new Error(
+      `两份快照的构建日期不同（${oldDate} / ${newDate}）：用同一个 BUILD_DATE 重新构建并拍快照后再比对`,
+    )
   const oldFiles = listCompared(oldDir).filter((file) => file !== META_FILE)
   const newFiles = listCompared(newDir).filter((file) => file !== META_FILE)
   const newSet = new Set(newFiles)
@@ -109,8 +106,8 @@ export function compareDirs(oldDir, newDir) {
   const changed = []
   for (const file of oldFiles) {
     if (!newSet.has(file)) continue
-    const a = normalize(readFileSync(join(oldDir, file), 'utf8'), oldMeta)
-    const b = normalize(readFileSync(join(newDir, file), 'utf8'), newMeta)
+    const a = normalize(readFileSync(join(oldDir, file), 'utf8'))
+    const b = normalize(readFileSync(join(newDir, file), 'utf8'))
     if (a !== b) changed.push({ file, ...firstDifference(a, b) })
   }
   return {

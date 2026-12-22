@@ -105,12 +105,13 @@ xuanxue/
 `apps/web/scripts/content-split.ts` 把每个集合改写成只含索引字段的模块（字段登记在 `apps/web/scripts/content-index-fields.ts`），
 其余字段按条写到 `dist/client/_data/content/<集合>/<_meta.path>.json`；解锁邮件的六语文案同样写到 `_data/readings-email/<locale>.json`。
 服务端代码只经 `apps/web/src/server/content-store.ts` 读取：同步代码用索引导出（`allTarots` 等），用到正文时
-`await loadContent(集合, 索引条目)`；它经 `env.ASSETS` 读同一版本的文件，隔离区内按条数与字节数缓存、同一条并发只读一次，
-每次读取记 `content.read` 日志，读取失败时本次响应为 503 + `no-store`。`vite dev` 与单元测试从生成目录的同一份数据读取。
-`/_data` 与 `/_site` 同属内部前缀（`features/site/static-pages.ts` 的 `isInternalSitePath`），公开请求一律得到本站 404。
+`await loadContent(集合, 索引条目)`；它经 `env.ASSETS` 读同一版本的文件，隔离区内按条数与 UTF-8 字节数缓存，只缓存已读完的结果（未完成的读取不跨请求共用：Workers 的 I/O 属于发起它的请求），
+每次读取（含内存命中）记 `content.read` 日志，读取失败时本次响应（server function 与整页渲染都是）为 503 + `no-store`。`vite dev` 与单元测试从生成目录的同一份数据读取。
+`/_data` 与 `/_site` 同属内部前缀（`features/site/internal-path.ts` 的 `isInternalSitePath`，先解码、转小写、合并斜杠、去语言前缀再判断），
+公开请求在任何跳转之前一律得到本站 404，环境校验失败时也是 404（构建后的 `check:legacy-paths` 逐个写法核对两站）。
 新增集合时在 `content-index-fields.ts` 登记索引字段（`content-index-fields.test.ts` 检查登记齐全且不含正文字段）；
-构建后 `apps/web/scripts/check-content-split.mjs` 检查正文文件齐全、服务端包里没有正文、浏览器包里没有内容集合；
-改动前后用 `node scripts/compare-prerender.mjs` 比对预渲染输出（先 `snapshot <目录>` 再比对两个目录）。
+构建后 `apps/web/scripts/check-content-split.mjs` 按源头独立算出的清单检查正文文件齐全且无多余、服务端包里没有正文、浏览器包里没有内容集合（缺 sourcemap 即失败）；
+改动前后用 `node scripts/compare-prerender.mjs` 比对预渲染输出（先 `snapshot <目录>` 再比对两个目录；两次构建用同一个 `BUILD_DATE`）。
 
 **服务端函数守卫** `apps/web/src/server/server-fn-guard.ts`：`start.ts` 的最后一个请求中间件，只处理框架判定为
 server function 的请求（`handlerType === 'serverFn'`）。不带框架头 `x-tsr-serverFn: true`

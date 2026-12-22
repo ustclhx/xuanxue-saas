@@ -2,7 +2,12 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { bodySnippet, forbiddenClientSources } from './check-content-split.mjs'
+import {
+  bodySnippet,
+  expectedDataFiles,
+  forbiddenClientSources,
+  missingSourcemaps,
+} from './check-content-split.mjs'
 import { CONTENT_INDEX_FIELDS, contentDataPath, contentKey } from './content-index-fields.ts'
 import { parseGeneratedModule, splitCollection } from './content-split.ts'
 
@@ -72,6 +77,22 @@ describe('内容正文拆分（content-split）', () => {
       { file: 'a.js.map', source: '../../../.content-collections/generated/allTarots.js' },
       { file: 'b.js.map', source: '../../src/server/content-store.ts' },
       { file: 'd.js.map', source: '../../../../packages/shared/src/log.ts' },
+    ])
+  })
+
+  it('构建后检查：应有文件从源头独立计算（各集合逐条 + 六语解锁邮件），客户端 JS 缺 sourcemap 算失败', async () => {
+    const { expected } = await expectedDataFiles()
+    const emails = [...expected.keys()].filter((path) => path.startsWith('_data/readings-email/'))
+    expect(emails.sort()).toEqual(
+      ['en', 'es', 'ja', 'ko', 'zh-Hans', 'zh-Hant'].map(
+        (locale) => `_data/readings-email/${locale}.json`,
+      ),
+    )
+    expect(
+      [...expected.keys()].filter((path) => path.startsWith('_data/content/allTarots/')).length,
+    ).toBeGreaterThan(0)
+    expect(missingSourcemaps(['assets/a.js', 'assets/b.js'], ['assets/a.js.map'])).toEqual([
+      'assets/b.js',
     ])
   })
 
