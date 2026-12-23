@@ -83,6 +83,7 @@ xuanxue 详批解锁卡（`features/readings/unlock-card.tsx`）也上报字典�
 | Cloudflare Web Analytics | 当前地址、`document.referrer`，没有脱敏设置（[字段说明](https://developers.cloudflare.com/speed/observatory/rum-beacon/)，2026-12-23 核对） | 脚本上报前自己去掉查询参数与片段，只需处理路径里的令牌：分享页不输出脚本。在分享页打开的文档，之后站内跳到哪里都不再加载；已输出过脚本的文档站内后退到分享页时，整页重新加载分享页。脚本标签前有一段守门代码（`features/analytics/head.ts` 的 `cloudflareGuardScript`），地址在分享页或到过分享页就让脚本读不到配置，重载生效前、脚本还在下载或页面尚未水合时也不启动、不上报 |
 | Clarity、PostHog（默认关闭） | SDK 自带当前地址 | 文档到过带令牌的地址就不再启动；已启动的在地址变化时当场停下（只变查询参数也算）：PostHog 退出采集；Clarity 所在页面站内跳进这类地址时改为整页前往，前进、后退进入的停止后整页刷新卸载 |
 | Sentry（只在服务端） | 出错请求的地址 | 去掉查询参数并遮掉路径里的令牌与 IndexNow 密钥文件名（见 §6），含文件分享 `/api/files/shared/…` 与重置密码邮件链接 `/api/auth/reset-password/…` 两个接口（`packages/shared/src/log.ts`）；不采集请求头，来源不会上报 |
+| 应用日志 | 请求日志 `http.request`、认证报错 `auth.api_error` 等记的请求路径 | 不记查询参数；路径与 Sentry 用同一个 `reportedPath`（`packages/shared/src/route-path.ts`）遮掉令牌，新写记录请求路径的日志也要经过它。同一条分享的请求因此不能按路径区分，排查用请求 ID。Cloudflare 平台自带的调用日志仍有原始地址，代码管不到 |
 | Turnstile | 跨域请求的来源 | 两种策略下跨域都只带域名，不受影响 |
 
 带令牌的地址上来源策略收紧为 `strict-origin`：整页离开、重新加载或新标签打开站内链接时，下一页读到的来源只有域名。实现在 `apps/web/src/features/analytics/referrer-policy.ts`：
@@ -204,7 +205,7 @@ pvuv 同样由 `check-wrangler-envs` 校验映射格式和环境间 site ID 隔�
 ## 6. llms.txt、IndexNow 与答案页
 
 - `/llms.txt`：按站点（Host）与已发布语言分节列出站点简介、本站可索引核心工具（经工具注册表筛选，排除参考页与 `isNoindexPage` 命中的不收录页）、定价与 `/faq` 的规范地址，末尾附本站 `/sitemap.xml`；未知 Host 或关闭营销站时返回 404，门禁校验其中链接属于本站。
-- IndexNow：`INDEXNOW_KEY` 配置在 web 运行环境（Cloudflare 用 `wrangler secret put`，selfhost 写 `.env`）和生产部署的 GitHub secret，两处相同（首尾空白会去掉）；不要写进仓库。密钥须为 8–128 位字母、数字或连字符，不合格式按未配置处理。站点在根目录的 `/<密钥>.txt` 公开它，这是协议强烈推荐的位置，提交时 `keyLocation` 指向这里；文件名与密钥逐字相同才返回，大小写或编码变体、别的文件名、未配置时都是 404。旧地址 `/indexnow.txt` 保留，返回同一密钥。请求日志和错误上报把这类地址记作 `/{key}.txt`（`packages/shared/src/route-path.ts` 的 `requestLogPath`，与分享令牌的遮蔽在同一处）；Cloudflare 平台自带的调用日志仍会记录原始地址，代码管不到。[协议文档](https://www.indexnow.org/documentation)（2026-12-23 核对）
+- IndexNow：`INDEXNOW_KEY` 配置在 web 运行环境（Cloudflare 用 `wrangler secret put`，selfhost 写 `.env`）和生产部署的 GitHub secret，两处相同（首尾空白会去掉）；不要写进仓库。密钥须为 8–128 位字母、数字或连字符，不合格式按未配置处理。站点在根目录的 `/<密钥>.txt` 公开它，这是协议强烈推荐的位置，提交时 `keyLocation` 指向这里；文件名与密钥逐字相同才返回，大小写或编码变体、别的文件名、未配置时都是 404。旧地址 `/indexnow.txt` 保留，返回同一密钥。请求日志和错误上报把这类地址记作 `/{key}.txt`（`packages/shared/src/route-path.ts` 的 `reportedPath`，与分享令牌的遮蔽在同一处）；Cloudflare 平台自带的调用日志仍会记录原始地址，代码管不到。[协议文档](https://www.indexnow.org/documentation)（2026-12-23 核对）
 - 一个部署服务多个域名时，全部域名共用 `INDEXNOW_KEY`，每个域名都在自己的 `/<密钥>.txt` 返回它。不同域名可以共用一把密钥（[Yandex 说明](https://yandex.com/support/webmaster/en/indexnow/key)：“you can reuse the same key on two or more domains”）；同一域名下的各子域名，官方建议各用各的密钥（同页与 [FAQ](https://www.indexnow.org/faq)），模板目前不支持分开。协议正文只要求密钥文件放在被提交的主机上，没有写共用会被拒。以上 2026-12-23 核对。
 - 生产发布给两站（`deploy-production.yml` 里的 `EAST_URL` 与 `WEST_URL`）各提交一次，每站只提交自己的地址，`keyLocation` 指向本站的 `/<密钥>.txt`。模板只自动提交主站，本项目保留两站提交。
 - 只提交给 `api.indexnow.org` 一个端点，不再另外提交必应：协议规定参与的搜索引擎自动共享收到的网址，FAQ 要求从端点里只选一个提交，必应自己的说明页也用 `api.indexnow.org` 举例（[协议文档](https://www.indexnow.org/documentation)、[FAQ](https://www.indexnow.org/faq)、[必应说明](https://www.bing.com/indexnow/getstarted)，2026-12-23 核对）。

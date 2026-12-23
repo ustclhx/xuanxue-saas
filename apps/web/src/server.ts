@@ -33,6 +33,7 @@ import {
 } from '@xuanxue/platform/cloudflare'
 import { AppError, toErrorResponse } from '@xuanxue/shared'
 import { log, withLogContext } from '@xuanxue/shared/log'
+import { reportedPath } from '@xuanxue/shared/route-path'
 import { createShareCardInvalidator, getFileDownload } from '@xuanxue/storage'
 import { createCloudflareStorage } from '@xuanxue/storage/cloudflare'
 import { APIError } from 'better-auth/api'
@@ -57,7 +58,7 @@ import {
 import { createPluginAiWorkflow, runPluginFetch } from './features/plugins/extensions.ts'
 import { workspaceContentDeletionStep } from './features/readings/deletion.server.ts'
 import { unlockSignupEntry } from './features/readings/unlock-entry.server.ts'
-import { indexNowKeyFile, requestLogPath } from './features/seo/indexnow-key.ts'
+import { indexNowKeyFile } from './features/seo/indexnow-key.ts'
 import { responseRobotsTag } from './features/seo/robots-header.ts'
 import { gateSiteRequest } from './features/site/gate.ts'
 import { accountSiteOf, siteHosts, siteOrigin } from './features/site/site.ts'
@@ -261,13 +262,12 @@ function workersCache() {
     : (caches as unknown as { default: DailyCacheStore }).default
 }
 
-// 只记录方法与路径：查询串可能带令牌（魔法链接、重置密码等）
+// 只记录方法与路径：查询串可能带令牌（魔法链接、重置密码等），路径里的令牌与 IndexNow 密钥由 reportedPath 遮掉
 async function logged(request: Request, handle: () => Promise<Response>): Promise<Response> {
   const started = Date.now()
   const { method } = request
   const pathname = new URL(request.url).pathname
-  // 密钥文件地址只记模板，不把密钥写进日志
-  const path = requestLogPath(pathname)
+  const path = reportedPath(pathname)
   try {
     const handled = await handle()
     const response = isPublicApiPath(pathname) ? await normalizePublicApiNotFound(handled) : handled

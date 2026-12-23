@@ -1,8 +1,5 @@
 import { indexNowKey, type TemplateConfig } from '@xuanxue/config'
 
-// 请求日志用的路径与分享令牌的遮蔽放在同一处（packages/shared/src/route-path.ts）
-export { requestLogPath } from '@xuanxue/shared/route-path'
-
 type IndexNowEnv = Parameters<typeof indexNowKey>[0]
 
 /** 密钥文件响应：正文只有密钥；没有可用密钥时 404 */
