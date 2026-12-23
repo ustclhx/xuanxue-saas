@@ -29,7 +29,7 @@ function openDocument(path: string) {
   const document = {
     getElementById: (id: string) => metas.find((meta) => meta.id === id) ?? null,
     createElement: () => ({ id: '', name: '', content: '' }),
-    head: { append, appendChild: append },
+    head: { appendChild: append },
   }
   return {
     page,

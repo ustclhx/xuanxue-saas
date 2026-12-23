@@ -56,6 +56,16 @@ for (const host of ['arcanumber.com', 'ganjiday.com'])
       }
     })
 
+/** 前提核对：场景里跳进分享页要像线上一样整页重载，靠的是正式域名输出 Cloudflare 脚本；少了它，上面的场景会悄悄跳过这一步 */
+for (const host of ['arcanumber.com', 'ganjiday.com'])
+  test(`${host} 经本地代理也输出 Cloudflare 脚本`, async ({ page, proxySite }) => {
+    await proxySite(host, unproxied)
+    await capturePvuv(page)
+    await page.goto(`https://${host}/`)
+    await expect(page.locator('script[data-cf-beacon]')).toHaveCount(1)
+    await silencePvuv(page)
+  })
+
 /**
  * 计数本身的防回归：没有提交的导航（返回 204）不换文档。旧文档里之后再出现的第二份 f.js（即使元素随后被删掉）
  * 必须记在同一个文档上，expectSingleFjs 要失败；按「发出过导航请求」分段计数会把它记到新段而漏报。

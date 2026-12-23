@@ -27,7 +27,7 @@ test.afterEach(() => {
 
 for (const [name, origin, address] of [
   ['东方站繁中重置密码', EAST, ADDRESSES.localized],
-  ['接受邀请', WEST, ADDRESSES.invitation],
+  ['邀请页', WEST, ADDRESSES.invitation],
   ['登录页嵌套回跳', WEST, ADDRESSES.nested],
   ['解锁回跳', WEST, ADDRESSES.unlock],
   ['分享页', WEST, ADDRESSES.share],

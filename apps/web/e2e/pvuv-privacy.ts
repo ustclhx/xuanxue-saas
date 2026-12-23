@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { expect, type Page, type Request, test } from '@playwright/test'
+import { isSharePath } from '@xuanxue/shared/route-path'
 
 /**
  * pvuv 上报地址脱敏的端到端场景（本地 e2e/pvuv-privacy.spec.ts 与生产只读 e2e/production/pvuv-privacy.spec.ts 共用）：
@@ -125,6 +126,12 @@ export async function capturePvuv(page: Page): Promise<CapturedReport[]> {
       body: '<!doctype html><title>x</title>',
     }),
   )
+  // 其他统计通道不在这里核对（token-referrer.ts、share-page-beacon.ts），只拦住上报，不把用例的访问计进真实数据
+  await page
+    .context()
+    .route(/^https:\/\/(?:stats\.ganjiday\.com\/api|cloudflareinsights\.com)\//, (route) =>
+      route.fulfill({ status: 202, headers: { 'access-control-allow-origin': '*' }, body: '' }),
+    )
   await page.context().route(`**://${PVUV_API_HOST}/**`, async (route) => {
     const request = route.request()
     captured.push({
@@ -375,6 +382,7 @@ async function expectedLoginUrl(page: Page) {
  * 否则直接 pushState（f.js 包住了 pushState，同样把上一个地址记为 referrer；`toLogin` 时走路由器，守卫才会执行）。
  * 触发前先算好终点：本站的完整目标地址；`toLogin`（未登录进入应用区）时是按来源页面语言算出的本站登录页
  * ——地址栏会先切到应用区地址，守卫随后整页转去登录页，所以不能把应用区地址当作到达。
+ * 跳进分享页时，输出过 Cloudflare 脚本的文档会整页重载一次（track.ts 的 reloadSharePage）：等到没有该脚本的新文档水合完成才返回。
  */
 export async function clientNavigateTo(
   page: Page,
@@ -410,6 +418,9 @@ export async function clientNavigateTo(
       )
     : undefined
   if (options.toLogin) page.on('request', onRequest)
+  // 守门代码定义的变量在，说明这份文档输出过 Cloudflare 脚本；没有该脚本时不会重载
+  const reloads =
+    isSharePath(target.pathname) && (await page.evaluate(() => '__cfBeacon' in window))
   await page.evaluate(
     ({ href, viaRouter }) => {
       const existing = [...document.querySelectorAll<HTMLAnchorElement>('a[href]')].find(
@@ -426,6 +437,12 @@ export async function clientNavigateTo(
     { href: `${target.pathname}${target.search}`, viaRouter: options.toLogin === true },
   )
   await reached
+  if (reloads)
+    await page.waitForFunction(
+      () => !('__cfBeacon' in window) && document.documentElement.dataset.hydrated !== undefined,
+      undefined,
+      { timeout: 60_000 },
+    )
   if (!options.toLogin) return
   page.off('request', onRequest)
   // 守卫转去登录页是整页加载：等新文档的路由完成，再核对完整地址（不带查询串与片段）
@@ -668,8 +685,8 @@ export const PVUV_SCENARIOS: readonly PvuvScenario[] = [
     name: '先开公开页，客户端跳进重置密码页（带查询串）再跳出，最后跳进应用区',
     expectReports: true,
     async run(page, origin, fake, captured) {
-      // 两次整页加载加五次客户端跳转，开发服务器上每步 4–6 秒，超过默认的单条 30 秒
-      test.setTimeout(90_000)
+      // 两次整页加载、五次客户端跳转，加跳进分享页的一次重载，开发服务器上每步 4–6 秒，超过默认的单条 30 秒
+      test.setTimeout(120_000)
       await page.goto(`${origin}/`)
       await waitForPvuv(page)
       await waitForPageview(captured, '/')
@@ -693,7 +710,7 @@ export const PVUV_SCENARIOS: readonly PvuvScenario[] = [
     },
   },
   {
-    name: '从重置密码页整页跳到首页（同源完整 referrer）',
+    name: '从重置密码页整页跳到首页：来源只有域名',
     expectReports: true,
     async run(page, origin, fake, captured) {
       await page.goto(`${origin}/reset-password?token=${fake.fullToken}`)
@@ -701,7 +718,7 @@ export const PVUV_SCENARIOS: readonly PvuvScenario[] = [
         window.location.assign('/')
       })
       await page.waitForURL((url) => url.pathname === '/')
-      expect(await page.evaluate(() => document.referrer)).toContain(fake.fullToken)
+      expect(await page.evaluate(() => document.referrer)).toBe(`${origin}/`)
       await waitForPvuv(page)
       await waitForPageview(captured, '/')
     },

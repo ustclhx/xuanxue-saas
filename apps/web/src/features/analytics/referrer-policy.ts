@@ -43,7 +43,7 @@ export function installReferrerPolicy() {
       meta = document.createElement('meta')
       meta.id = META_ID
       meta.name = 'referrer'
-      document.head.append(meta)
+      document.head.appendChild(meta)
     }
     meta.content = policy
   }
