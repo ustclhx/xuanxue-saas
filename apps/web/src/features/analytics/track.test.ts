@@ -304,4 +304,61 @@ describe('startClarity', () => {
       Object.assign(templateConfig, { analytics })
     }
   })
+
+  // 替身照 clarity-js 的 core/history.ts：地址变了就停止并在 250 毫秒后重启，重启时记下当时的地址；停止不撤掉已排队的重启
+  it('普通地址变化已排队重启，随后进入带令牌地址而新文档迟迟未到：期间不以该地址重启', async () => {
+    vi.useFakeTimers()
+    vi.resetModules()
+    const { templateConfig: config } = await import('../../server/template-config.ts')
+    const { analytics } = config
+    try {
+      const policy = await import('./referrer-policy.ts')
+      const track = await import('./track.ts')
+      Object.assign(config, { analytics: { ...analytics, clarityProjectId: 'abc123' } })
+      const [assign, reload] = [vi.fn(), vi.fn()]
+      const go = (_state: unknown, _title: string, url: string) => {
+        browser.location = Object.assign(new URL(url, browser.location), { assign, reload })
+      }
+      go(null, '', '/tarot')
+      const history = { pushState: go, replaceState: go }
+      Object.assign(browser, {
+        history,
+        dispatchEvent: windowEvents.dispatchEvent.bind(windowEvents),
+      })
+      policy.installReferrerPolicy()
+      track.startClarity('/tarot', false)
+
+      const recorded: string[] = []
+      let url: string | null = null
+      const stop = () => {
+        url = null
+      }
+      const start = () => {
+        url = browser.location.href
+        recorded.push(url)
+      }
+      start()
+      const change = history.pushState
+      history.pushState = (...args) => {
+        change(...args)
+        if (url === null || url === browser.location.href) return
+        stop()
+        setTimeout(start, 250)
+      }
+      Object.assign(browser, { clarity: (command: string) => command === 'stop' && stop() })
+
+      history.pushState({}, '', '/pricing')
+      vi.advanceTimersByTime(100)
+      history.pushState({}, '', '/app/acme/billing-return?token=T')
+      // 路由已按新地址渲染，应用区判断随之执行：不能用重载取消正在进行的前往
+      track.startClarity('/app/acme/billing-return', policy.documentSawTokenAddress())
+      vi.advanceTimersByTime(5000)
+      expect(recorded).toEqual(['https://acme.example/tarot', 'https://acme.example/pricing'])
+      expect(assign.mock.calls).toEqual([['https://acme.example/app/acme/billing-return?token=T']])
+      expect(reload).not.toHaveBeenCalled()
+    } finally {
+      Object.assign(config, { analytics })
+      vi.useRealTimers()
+    }
+  })
 })

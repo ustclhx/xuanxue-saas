@@ -8,11 +8,15 @@ const DEFAULT = 'strict-origin-when-cross-origin'
 
 type Meta = { id: string; name: string; content: string }
 /** 假的一份文档：地址栏、History 接口与 head 里的 meta */
-function openDocument(path: string) {
+function openDocument(path: string, origin = 'https://app.example') {
+  const assign = vi.fn()
+  const replace = vi.fn()
+  const at = (url: string, base: string | URL) =>
+    Object.assign(new URL(url, base), { assign, replace })
   const metas: Meta[] = []
   const popstate: (() => void)[] = []
   const page = {
-    location: new URL(path, 'https://app.example'),
+    location: at(path, origin),
     addEventListener: (_name: string, run: () => void) => popstate.push(run),
     dispatchEvent: vi.fn(),
     history: {
@@ -21,7 +25,7 @@ function openDocument(path: string) {
     },
   }
   const go = (url: string) => {
-    page.location = new URL(url, page.location)
+    page.location = at(url, page.location)
   }
   const append = (meta: Meta) => {
     metas.push(meta)
@@ -36,6 +40,8 @@ function openDocument(path: string) {
     page,
     document,
     metas,
+    assign,
+    replace,
     back(url: string) {
       go(url)
       for (const run of popstate) run()
@@ -51,8 +57,8 @@ beforeEach(async () => {
 })
 afterEach(() => vi.unstubAllGlobals())
 
-function installIn(path: string) {
-  const opened = openDocument(path)
+function installIn(path: string, origin?: string) {
+  const opened = openDocument(path, origin)
   vi.stubGlobal('window', opened.page)
   vi.stubGlobal('document', opened.document)
   install.installReferrerPolicy()
@@ -119,4 +125,52 @@ it('水合前的内联脚本：后退就先收紧；应用接手后按地址恢�
   expect(opened.policy()).toEqual([`referrer:${DEFAULT}`])
   opened.back('/faq')
   expect(opened.policy()).toEqual([`referrer:${DEFAULT}`])
+})
+
+// 两站目前都没有配置 Clarity：站内跳转照旧只改地址栏
+it.each(['https://arcanumber.com', 'https://ganjiday.com'])(
+  '没有插入 Clarity 脚本时跳进带令牌的地址不整页加载：%s',
+  (origin) => {
+    const { page, assign, replace, policy } = installIn('/tarot', origin)
+    page.history.pushState({}, '', '/tarot?unlock=T')
+    expect(page.location.href).toBe(`${origin}/tarot?unlock=T`)
+    expect(policy()).toEqual(['referrer:strict-origin'])
+    page.history.replaceState({}, '', RESET)
+    expect(page.location.href).toBe(`${origin}${RESET}`)
+    expect(assign).not.toHaveBeenCalled()
+    expect(replace).not.toHaveBeenCalled()
+    expect(install.leavingForTokenAddress()).toBe(false)
+  },
+)
+
+it('插入 Clarity 后：跳进带令牌的地址改为整页前往，地址栏不变；普通地址、后退照旧', () => {
+  const { page, assign, replace, back, policy } = installIn('/tarot')
+  install.requireFullLoadForToken()
+  page.history.pushState({}, '', '/pricing')
+  expect(page.location.pathname).toBe('/pricing')
+  expect(assign).not.toHaveBeenCalled()
+
+  page.history.pushState({}, '', '/pricing?unlock=T')
+  expect(assign.mock.calls).toEqual([['https://app.example/pricing?unlock=T']])
+  // 路由随后用同一地址再改一次：不把这次前往换成替换
+  page.history.replaceState({}, '', '/pricing?unlock=T')
+  expect(replace).not.toHaveBeenCalled()
+  expect(page.location.href).toBe('https://app.example/pricing')
+  expect(install.leavingForTokenAddress()).toBe(true)
+
+  page.history.replaceState({}, '', RESET)
+  expect(replace.mock.calls).toEqual([[`https://app.example${RESET}`]])
+  expect(page.location.href).toBe('https://app.example/pricing')
+  expect(page.dispatchEvent).not.toHaveBeenCalled()
+
+  // 前往被取消后又去了普通地址；再点同一个链接仍会前往
+  page.history.pushState({}, '', '/pricing#plans')
+  expect(install.leavingForTokenAddress()).toBe(false)
+  page.history.pushState({}, '', '/pricing?unlock=T')
+  page.history.pushState({}, '', '/pricing?unlock=T')
+  expect(assign).toHaveBeenCalledTimes(3)
+
+  back(RESET)
+  expect(policy()).toEqual(['referrer:strict-origin'])
+  expect(page.dispatchEvent).toHaveBeenCalledTimes(1)
 })

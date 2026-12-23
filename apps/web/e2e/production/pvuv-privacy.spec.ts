@@ -2,9 +2,8 @@ import { expect, test } from '@playwright/test'
 import {
   capturePvuv,
   countFjs,
-  expectCleanReports,
   expectNoDrops,
-  expectNoLeak,
+  expectPrivateReports,
   expectSingleFjs,
   fakeValues,
   fjsTotal,
@@ -37,8 +36,7 @@ for (const scenario of PVUV_SCENARIOS)
         expect(fjsTotal(fjsRequests), 'f.js 请求次数').toBe(0)
         expect(captured).toEqual([])
       }
-      expectNoLeak(captured, fake)
-      expectCleanReports(captured, origin)
+      await expectPrivateReports(page, captured, fake, origin)
     } finally {
       await silencePvuv(page)
     }

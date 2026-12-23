@@ -31,6 +31,41 @@ export const TOKEN_ADDRESS_EVENT = 'token-address'
 export const documentSawTokenAddress = () =>
   seen || referrerPolicy(window.location) === TOKEN_REFERRER_POLICY
 
+let fullLoadForToken = false
+let leavingTo: string | undefined
+
+/**
+ * Clarity 脚本插入后调用（track.ts）：站内跳进带令牌的地址改为整页前往，这份文档的地址栏不出现令牌。
+ * Clarity 见地址变化会排队自行重启并记下当时的地址，停止也撤不掉已排队的那次。
+ */
+export function requireFullLoadForToken() {
+  if (fullLoadForToken) return
+  fullLoadForToken = true
+  // 已离开：后退时浏览器可能原样恢复这份文档
+  window.addEventListener('pagehide', () => {
+    leavingTo = undefined
+  })
+}
+
+/** 正在整页前往带令牌的地址：此时重载会取消这次前往 */
+export const leavingForTokenAddress = () => leavingTo !== undefined
+
+/** 要整页前往时返回 true，调用方不再改地址栏 */
+function leaveForToken(method: 'pushState' | 'replaceState', url: string | URL | null | undefined) {
+  if (!fullLoadForToken || url == null || documentSawTokenAddress()) return false
+  const target = new URL(url, window.location.href)
+  if (referrerPolicy(target) !== TOKEN_REFERRER_POLICY) {
+    leavingTo = undefined
+    return false
+  }
+  // 路由随后可能用同一地址再替换一次：保持原来的前往方式
+  if (method === 'pushState' || leavingTo !== target.href) {
+    leavingTo = target.href
+    window.location[method === 'pushState' ? 'assign' : 'replace'](target.href)
+  }
+  return true
+}
+
 /**
  * 在路由与统计脚本之前安装一次（client.tsx）。直接接在 History 接口上，地址栏一变就同步改好：
  * 路由的 head 要等下一页数据加载完才更新，其间整页离开或重载仍会带出令牌。
@@ -57,6 +92,7 @@ export function installReferrerPolicy() {
   for (const method of ['pushState', 'replaceState'] as const) {
     const change = window.history[method]
     window.history[method] = function (...args) {
+      if (leaveForToken(method, args[2])) return
       change.apply(this, args)
       sync()
     }

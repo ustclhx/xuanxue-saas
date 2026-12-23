@@ -3,9 +3,8 @@ import { test } from './proxy-site.ts'
 import {
   capturePvuv,
   countFjs,
-  expectCleanReports,
   expectNoDrops,
-  expectNoLeak,
+  expectPrivateReports,
   expectSingleFjs,
   fakeValues,
   fjsTotal,
@@ -52,8 +51,7 @@ for (const host of ['arcanumber.com', 'ganjiday.com'])
           expect(captured).toEqual([])
         }
         expect(unproxied, '站点请求必须经本地代理，不能直连生产').toEqual([])
-        expectNoLeak(captured, fake)
-        expectCleanReports(captured, origin)
+        await expectPrivateReports(page, captured, fake, origin)
       } finally {
         await silencePvuv(page)
       }

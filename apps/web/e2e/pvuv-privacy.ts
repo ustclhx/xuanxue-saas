@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { expect, type Page, type Request, test } from '@playwright/test'
 import { isSharePath } from '@xuanxue/shared/route-path'
 import { expectOpenedTab } from './opened-tab.ts'
-import { closeStatsOutlet, type StatsReport } from './stats-outlet.ts'
+import { closeStatsOutlet, type StatsReport, settleStatsReports } from './stats-outlet.ts'
 
 /**
  * pvuv 上报地址脱敏的端到端场景（本地 e2e/pvuv-privacy.spec.ts 与生产只读 e2e/production/pvuv-privacy.spec.ts 共用）：
@@ -182,7 +182,7 @@ function secrets(fake: FakeValues): string[] {
   return [...new Set(raw.flatMap((value) => [value, encodeURIComponent(value)]))]
 }
 
-export function expectNoLeak(captured: readonly CapturedReport[], fake: FakeValues) {
+function expectNoLeak(captured: readonly CapturedReport[], fake: FakeValues) {
   for (const report of captured) {
     const text = `${report.url}\n${report.body}`
     for (const secret of secrets(fake))
@@ -206,12 +206,13 @@ function field(event: Record<string, unknown>, path: string): unknown {
 
 function reportedEvents(captured: readonly CapturedReport[]): Record<string, unknown>[] {
   return captured.flatMap((report) => {
+    let parsed: unknown
     try {
-      const parsed = JSON.parse(report.body) as unknown
-      return (Array.isArray(parsed) ? parsed : [parsed]) as Record<string, unknown>[]
+      parsed = JSON.parse(report.body)
     } catch {
-      return []
+      throw new Error(`pvuv 上报的正文不是 JSON，无法核对内容：${report.type} ${report.url}`)
     }
+    return (Array.isArray(parsed) ? parsed : [parsed]) as Record<string, unknown>[]
   })
 }
 
@@ -219,7 +220,7 @@ function reportedEvents(captured: readonly CapturedReport[]): Record<string, unk
  * 逐条核对拦截到的上报（本地与生产只读共用同一规则）：站点标识是当前站点自己的 site；每个地址字段不带片段，
  * 查询参数只有 utm_* 与 __pvhp=1；分享页令牌已折叠为 :token。
  */
-export function expectCleanReports(captured: readonly CapturedReport[], origin: string) {
+function expectCleanReports(captured: readonly CapturedReport[], origin: string) {
   const site = PVUV_SITE_BY_HOST[new URL(origin).hostname.replace(/^www\./, '')]
   for (const event of reportedEvents(captured)) {
     const where = String(event.e)
@@ -237,6 +238,18 @@ export function expectCleanReports(captured: readonly CapturedReport[], origin: 
       )
     }
   }
+}
+
+/** 场景结束时的核对：先等上报交齐，再逐条看（本地与生产只读共用） */
+export async function expectPrivateReports(
+  page: Page,
+  captured: readonly CapturedReport[],
+  fake: FakeValues,
+  origin: string,
+) {
+  await settleStatsReports(page.context())
+  expectNoLeak(captured, fake)
+  expectCleanReports(captured, origin)
 }
 
 /** 从页面事件中取出所有地址字段，用于确认场景确实产生了上报（避免空跑通过） */
@@ -481,7 +494,7 @@ export async function flushPvuv(page: Page) {
     Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' })
     document.dispatchEvent(new Event('visibilitychange'))
   })
-  await page.waitForTimeout(500)
+  await settleStatsReports(page.context())
 }
 
 /** 会读取 `?unlock=` 的结果页路径（URL 编码形式，与 f.js 上报的 pathname 一致） */

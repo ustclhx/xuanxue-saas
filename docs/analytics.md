@@ -81,7 +81,7 @@ xuanxue 详批解锁卡（`features/readings/unlock-card.tsx`）也上报字典�
 | Plausible | 我们传入的页面地址；脚本自带 `document.referrer` | 页面地址已遮；来源只剩域名（见下） |
 | pvuv | 当前地址、上一页、首触来源 | 分享页与认证页不加载，脚本已在运行时整条丢弃，作来源时折叠；工具页的 `unlock=` 上报前去掉（只留路径与 `utm_*`） |
 | Cloudflare Web Analytics | 当前地址、`document.referrer`，没有脱敏设置（[字段说明](https://developers.cloudflare.com/speed/observatory/rum-beacon/)，2026-12-23 核对） | 脚本上报前自己去掉查询参数与片段，只需处理路径里的令牌：分享页不输出脚本。在分享页打开的文档，之后站内跳到哪里都不再加载；已输出过脚本的文档站内后退到分享页时，整页重新加载分享页。脚本标签前有一段守门代码（`features/analytics/head.ts` 的 `cloudflareGuardScript`），地址在分享页或到过分享页就让脚本读不到配置，重载生效前、脚本还在下载或页面尚未水合时也不启动、不上报 |
-| Clarity、PostHog（默认关闭） | SDK 自带当前地址 | 文档到过带令牌的地址就不再启动；已启动的在地址变化时当场停下（只变查询参数也算）：PostHog 退出采集，Clarity 停止后整页刷新卸载 |
+| Clarity、PostHog（默认关闭） | SDK 自带当前地址 | 文档到过带令牌的地址就不再启动；已启动的在地址变化时当场停下（只变查询参数也算）：PostHog 退出采集；Clarity 所在页面站内跳进这类地址时改为整页前往，前进、后退进入的停止后整页刷新卸载 |
 | Sentry（只在服务端） | 出错请求的地址 | 去掉查询参数并遮掉路径里的令牌，含文件分享 `/api/files/shared/…` 与重置密码邮件链接 `/api/auth/reset-password/…` 两个接口（`packages/shared/src/log.ts`）；不采集请求头，来源不会上报 |
 | Turnstile | 跨域请求的来源 | 两种策略下跨域都只带域名，不受影响 |
 
@@ -212,7 +212,7 @@ pvuv 同样由 `check-wrangler-envs` 校验映射格式和环境间 site ID 隔�
 
 ## 7. Clarity（默认关闭）
 
-在 `template.config.ts` 设置 `analytics.clarityProjectId` 后才加载，只在公开页面运行（到过带令牌地址的文档除外），遵守 DNT / GPC；站内导航进入应用区或带令牌的地址时整页刷新以卸载脚本。Clarity 会录制会话，启用前须更新隐私政策；它不产生漏斗事件，不作为转化真相源。
+在 `template.config.ts` 设置 `analytics.clarityProjectId` 后才加载，只在公开页面运行（到过带令牌地址的文档除外），遵守 DNT / GPC；站内导航进入应用区时整页刷新以卸载脚本，跳进带令牌的地址时不改地址栏、直接整页前往（Clarity 排队的自行重启撤不掉，会记下当时的地址）。Clarity 会录制会话，启用前须更新隐私政策；它不产生漏斗事件，不作为转化真相源。
 
 ## 8. pvuv 页面统计
 

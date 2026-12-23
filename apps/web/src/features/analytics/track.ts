@@ -24,7 +24,11 @@ import { captureProductEvent, mayCapture } from './client.ts'
 import { type MultiSiteConfig, PLAUSIBLE_CONFIG_ID } from './head.ts'
 import { loadPvuv, sendPvuvEvent } from './pvuv.ts'
 import { pvuvPathAllowed } from './pvuv-url.ts'
-import { TOKEN_ADDRESS_EVENT } from './referrer-policy.ts'
+import {
+  leavingForTokenAddress,
+  requireFullLoadForToken,
+  TOKEN_ADDRESS_EVENT,
+} from './referrer-policy.ts'
 
 interface PlausibleQueue {
   (event: string, options: { u: string; props: Record<string, string> }): void
@@ -135,14 +139,15 @@ export function startClarity(pathname: string, sawTokenAddress: boolean) {
   script.async = true
   script.src = `https://www.clarity.ms/tag/${id}`
   document.head.appendChild(script)
-  // 路径不变、只多了带令牌的查询参数时，上面按路径的判断不会再执行
+  // 站内跳进带令牌的地址改为整页前往；前进、后退进入的（只变查询参数也算）收到通知后停止并重载
+  requireFullLoadForToken()
   window.addEventListener(TOKEN_ADDRESS_EVENT, unloadClarity)
 }
 
 /** 先停再重载：Clarity 见地址变化会按新地址重新开始记录，重载等新文档期间它还在运行 */
 function unloadClarity() {
   ;(window as Window & { clarity?: (command: string) => void }).clarity?.('stop')
-  window.location.reload()
+  if (!leavingForTokenAddress()) window.location.reload()
 }
 
 /**
