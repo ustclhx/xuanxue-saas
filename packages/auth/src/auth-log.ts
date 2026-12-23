@@ -1,5 +1,6 @@
 import { safeErrorSummary } from '@xuanxue/shared'
 import { log } from '@xuanxue/shared/log'
+import { reportedPath } from '@xuanxue/shared/route-path'
 import type { BetterAuthOptions } from 'better-auth'
 
 /**
@@ -27,7 +28,8 @@ export const authApiErrorOptions = { throw: true } satisfies BetterAuthOptions['
 
 export function logAuthApiError(request: Request, error?: unknown) {
   log.error('auth.api_error', {
-    path: new URL(request.url).pathname,
+    // 重置密码邮件链接的令牌在路径里
+    path: reportedPath(new URL(request.url).pathname),
     ...(error === undefined ? {} : errorFields(error)),
   })
 }

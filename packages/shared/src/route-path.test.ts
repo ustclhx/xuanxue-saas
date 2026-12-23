@@ -46,4 +46,29 @@ it('错误上报的路径：分享与令牌在路径里的接口遮掉，其余�
   expect(reportedPath('/api/auth/reset-password/T')).toBe('/api/auth/reset-password/:token')
   expect(reportedPath('/api/auth/sign-in/email')).toBe('/api/auth/sign-in/email')
   expect(reportedPath('/Blog/My-Post')).toBe('/Blog/My-Post')
+  expect(reportedPath('/zh-hant/fake0key0for0tests.TXT')).toBe('/{key}.txt')
+  expect(reportedPath('/indexnow.txt')).toBe('/indexnow.txt')
+})
+
+const KEY = 'fake0key0for0tests0Abcd'
+it('日志与上报路径：密钥文件地址及其变体只记模板，固定地址与其他路径原样', () => {
+  for (const path of [
+    `/${KEY}.txt`,
+    `/${KEY}.txt/`,
+    `/zh/${KEY}.TXT`,
+    `/${KEY}%2etxt`,
+    `/%66${KEY.slice(1)}.txt`,
+    '/0123456789.txt',
+  ])
+    expect(reportedPath(path), path).toBe('/{key}.txt')
+  for (const path of [
+    '/',
+    '/robots.txt',
+    '/llms.txt',
+    '/indexnow.txt',
+    '/sitemap.xml',
+    '/blog/a',
+    '/%zz',
+  ])
+    expect(reportedPath(path)).toBe(path)
 })

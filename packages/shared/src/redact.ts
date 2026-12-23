@@ -4,6 +4,7 @@
  *
  * 字段名比较时忽略大小写与 `-` / `_`，因此 `Authorization`、`set-cookie`、`api_key` 都能匹配。
  */
+import { reportedUrl } from './route-path.ts'
 import { isDatabaseError, safeErrorMessage } from './safe-error.ts'
 
 export const REDACTED = '[REDACTED]'
@@ -52,7 +53,7 @@ export function isSensitiveKey(key: string): boolean {
 /**
  * 返回脱敏后的副本（不修改入参）：敏感字段的值替换为 `[REDACTED]`；`Headers` / `Map` 转为普通对象后同样处理；
  * `Error` 只保留 name / message / stack 与 cause，数据库查询异常（message 与 cause 里带 SQL 参数）只留错误类型、
- * SQLSTATE 错误码与调用栈；`Request` 只保留方法、不含查询串的地址与脱敏后的头部。
+ * SQLSTATE 错误码与调用栈；`Request` 只保留方法、不含查询串且遮掉路径里令牌的地址与脱敏后的头部。
  */
 export function redact(value: unknown): unknown {
   return walk(value, 0, new WeakSet())
@@ -70,7 +71,7 @@ function walk(value: unknown, depth: number, seen: WeakSet<object>): unknown {
     if (isRequestLike(value)) {
       return {
         method: value.method,
-        url: value.url.split(/[?#]/)[0],
+        url: reportedUrl(value.url),
         headers: walk(value.headers, depth + 1, seen),
       }
     }
