@@ -26,8 +26,8 @@ export const DEBT = {
 }
 
 /**
- * 必须在合并前跑、同时又被别的配置（夜间全量等）覆盖的用例文件。从冒烟分组里漏掉时，别的配置仍会跑到它，
- * 「没有任何配置在跑」查不出来，所以单独登记。只在冒烟里跑的文件不用登记。
+ * 必须在合并前跑的用例文件。又被别的配置（夜间全量等）覆盖的一定要登记：从冒烟分组里漏掉时别的配置仍会跑到它，
+ * 「没有任何配置在跑」查不出来。只在冒烟里跑的文件漏掉时已有那条检查，可以不登记。
  */
 export const SMOKE_REQUIRED = [
   'hydration.spec.ts',
@@ -35,6 +35,8 @@ export const SMOKE_REQUIRED = [
   'hydration-query.spec.ts',
   'i18n-preference.spec.ts',
   'split-site-accounts.spec.ts',
+  'stats-outlet.spec.ts',
+  'token-referrer.spec.ts',
 ]
 
 const HOW =

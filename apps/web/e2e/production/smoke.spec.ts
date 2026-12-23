@@ -1,7 +1,8 @@
-import { expect, test } from '@playwright/test'
+import { expect } from '@playwright/test'
+import { test } from '../stats-outlet.ts'
 
 // 生产只读冒烟（production-deployment spec「生产冒烟只读」）：只访问页面与健康接口，
-// 不注册、不登录、不支付，也不提交任何表单，生产库中不会留下冒烟数据。
+// 不注册、不登录、不支付，也不提交任何表单，生产库中不会留下冒烟数据；统计上报没有出口（stats-outlet.ts）。
 const hostname = new URL(process.env.PRODUCTION_URL ?? 'https://arcanumber.com').hostname
 const isEasternSite = ['ganjiday.com', 'east.localhost'].includes(hostname)
 

@@ -38,16 +38,6 @@ function plausibleScript(plausible: {
 }
 
 /**
- * 分享页的来源策略：整页离开或新标签打开链接时，浏览器只把域名当来源（`document.referrer`），下一页的统计脚本读不到令牌。
- * 从分享页站内跳走后换回全站默认值（security-headers.ts）；移除 meta 不会恢复策略，所以要写明。
- * 服务端函数请求按来源页判断语言，不受它影响（start.ts 单独指定）。
- */
-export function shareReferrerMeta(pathname: string, sawSharePage: boolean) {
-  if (isSharePath(pathname)) return [{ name: 'referrer', content: 'strict-origin' }]
-  return sawSharePage ? [{ name: 'referrer', content: 'strict-origin-when-cross-origin' }] : []
-}
-
-/**
  * Cloudflare 脚本的守门代码，紧跟在它前面同步执行。脚本（2026-12-23 核对 beacon.min.js 2026.10.1）启动时把标签里的配置写进
  * `window.__cfBeacon` 再读回，每次上报前也都读它，读不到就不启动、不上报；官方没有停用接口。这里接管这个变量：
  * 地址在分享页，或文档到过分享页，就读不到。因此脚本不论还在下载、已启动，还是页面尚未水合就后退，都同时停住，

@@ -1,4 +1,5 @@
 import type { TemplateConfig } from '@xuanxue/config'
+import { documentSawTokenAddress, TOKEN_ADDRESS_EVENT } from './referrer-policy.ts'
 
 export const ANALYTICS_CONSENT_KEY = 'saas.analytics.consent'
 export const ANALYTICS_CONSENT_EVENT = 'saas:analytics-consent'
@@ -34,6 +35,8 @@ export function mayCapture(config: TemplateConfig): boolean {
     return false
   if (['/admin', '/api'].some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)))
     return false
+  // SDK 自己附带当前地址：到过带令牌地址的文档不启动，已启动的不再发送
+  if (documentSawTokenAddress()) return false
   const dnt = navigator.doNotTrack ?? (window as Window & { doNotTrack?: string }).doNotTrack
   if (dnt === '1' || dnt === 'yes') return false
   try {
@@ -103,11 +106,13 @@ export function startPostHog(config: TemplateConfig): () => void {
   }
   window.addEventListener(ANALYTICS_CONSENT_EVENT, update)
   window.addEventListener('storage', onStorage)
+  window.addEventListener(TOKEN_ADDRESS_EVENT, update)
   update()
   return () => {
     active = false
     window.removeEventListener(ANALYTICS_CONSENT_EVENT, update)
     window.removeEventListener('storage', onStorage)
+    window.removeEventListener(TOKEN_ADDRESS_EVENT, update)
     if (script) {
       script.onload = null
       script.remove()

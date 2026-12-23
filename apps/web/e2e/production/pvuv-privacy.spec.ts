@@ -2,9 +2,8 @@ import { expect, test } from '@playwright/test'
 import {
   capturePvuv,
   countFjs,
-  expectCleanReports,
   expectNoDrops,
-  expectNoLeak,
+  expectPrivateReports,
   expectSingleFjs,
   fakeValues,
   fjsTotal,
@@ -15,7 +14,7 @@ import {
 } from '../pvuv-privacy.ts'
 
 // 生产只读复测（上线后按站点各跑一次，PRODUCTION_URL=https://arcanumber.com / https://ganjiday.com）：
-// 只用假值、不登录、不提交表单；发往 in.pvuv.ai 的请求全部在浏览器内拦截应答，不进入 pvuv 数据。
+// 只用假值、不登录、不提交表单；统计上报没有出口、只记录（stats-outlet.ts），不进入三家统计的数据。
 // 没有显式给出 PRODUCTION_URL 时不跑（被其他配置的 testMatch 误带进来时不碰线上）
 const productionURL = process.env.PRODUCTION_URL
 const origin = productionURL ? new URL(productionURL).origin : ''
@@ -37,8 +36,7 @@ for (const scenario of PVUV_SCENARIOS)
         expect(fjsTotal(fjsRequests), 'f.js 请求次数').toBe(0)
         expect(captured).toEqual([])
       }
-      expectNoLeak(captured, fake)
-      expectCleanReports(captured, origin)
+      await expectPrivateReports(page, captured, fake, origin)
     } finally {
       await silencePvuv(page)
     }

@@ -45,6 +45,10 @@ const PARTS = [
       'split-site-accounts.spec.ts',
       // 主题刷新保留与手机导航面板关闭（就绪前后各一遍）
       'smoke-theme-nav.spec.ts',
+      // 重置密码页水合前离开，令牌不作为来源进统计；其余情形在每周全量（token-referrer-nightly.spec.ts）
+      'token-referrer.spec.ts',
+      // 线上只读用例的统计出口：离页上报只记录、不发出（只用本机服务端，约 2 秒）
+      'stats-outlet.spec.ts',
     ],
   },
 ]

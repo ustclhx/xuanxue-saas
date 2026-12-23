@@ -3,6 +3,8 @@ import { PVUV_API_ORIGIN, PVUV_SCRIPT_ORIGIN } from '@xuanxue/config'
 export interface SecurityHeaderOptions {
   readonly https: boolean
   readonly nonce?: string | undefined
+  /** 按访客请求的地址得出的来源策略（features/analytics/referrer-policy.ts）；带令牌的地址只留域名 */
+  readonly referrerPolicy: string
   readonly scriptHashes?: readonly string[]
   readonly r2AccountId?: string | undefined
   readonly sentryDsn?: string | undefined
@@ -71,7 +73,7 @@ export function withSecurityHeaders(headers: HeadersInit, options: SecurityHeade
   const defaults: Record<string, string> = {
     'X-Frame-Options': 'DENY',
     'X-Content-Type-Options': 'nosniff',
-    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    'Referrer-Policy': options.referrerPolicy,
     'Content-Security-Policy-Report-Only': contentSecurityPolicy(options),
   }
   if (options.https) defaults['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains'
