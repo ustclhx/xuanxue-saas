@@ -204,7 +204,7 @@ export function queueProblems(text) {
 
 const SMOKE_IF = "needs.changes.outputs.mode == 'full'"
 const SMOKE_COMMAND =
-  /^pnpm --filter @xuanxue\/web test:e2e:smoke --project=\$\{\{ matrix\.part \}\} --global-timeout=\d+$/
+  'pnpm --filter @xuanxue/web test:e2e:smoke --project=${{ matrix.part }} --global-timeout='
 
 /**
  * 合并前冒烟（ci.yml 的 e2e-smoke，docs/ci.md §3）分几份并行，每份都必须真的跑：
@@ -252,10 +252,8 @@ export function smokeProblems(ciText, smokeConfigText) {
   for (const item of steps)
     if (item.if !== undefined && !uploads.includes(item))
       report(`步骤「${item.name ?? item.uses ?? item.run}」不能带 if，否则某一份可能没跑就算通过`)
-  if (!SMOKE_COMMAND.test(command))
-    report(
-      '冒烟命令只能是 pnpm --filter @xuanxue/web test:e2e:smoke --project=${{ matrix.part }} --global-timeout=<毫秒>，不加其他筛选或 || true',
-    )
+  if (command !== `${SMOKE_COMMAND}${globalTimeout(command)}`)
+    report(`冒烟命令只能是 ${SMOKE_COMMAND}<毫秒>，不加其他筛选或 || true`)
   if (uploads.length !== 1 || uploads[0].if !== 'failure()')
     report('要有一个 if: failure() 的上传报告步骤')
   if (!uploads.every((s) => String(s.with?.name ?? '').includes('${{ matrix.part }}')))
