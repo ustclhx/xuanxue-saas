@@ -286,12 +286,18 @@ jobs:
         run: pnpm check:without-plugins
 
   # 合并前整套检查里的端到端冒烟（GitHub 机器）。公开仓库不注册自建执行机（docs/ci.md §8）。
+  # 分两份并行，各用独立的临时 Postgres；分组写在 apps/web/playwright.smoke.config.ts。任一份失败或取消，整个 job 的结果就是失败或取消。
   e2e-smoke:
     needs: changes
     if: needs.changes.outputs.mode == 'full'
     runs-on: ubuntu-latest
-    # 准备约 3 分钟、冒烟约 7 分钟；留出 apt 镜像偶发缓慢的余量。上限顺序：Playwright 10 < 冒烟步骤 12 < job 18 分钟
-    timeout-minutes: 18
+    strategy:
+      # 一份失败时另一份照常跑完，一次看到全部失败
+      fail-fast: false
+      matrix:
+        part: [smoke-1, smoke-2]
+    # 留出 apt 镜像偶发缓慢的余量。上限顺序：Playwright 8 < 冒烟步骤 10 < job 16 分钟（docs/ci.md §3）
+    timeout-minutes: 16
     services:
       postgres:
         image: postgres:17
@@ -317,13 +323,13 @@ jobs:
         with:
           database: xuanxue_ci_e2e
       - name: Run local e2e smoke
-        timeout-minutes: 12
-        run: pnpm --filter @xuanxue/web test:e2e:smoke
+        timeout-minutes: 10
+        run: pnpm --filter @xuanxue/web test:e2e:smoke --project=${{ matrix.part }} --global-timeout=480000
       # 只上传 HTML report；冒烟配置禁用 trace、video 和 screenshot（只有 smoke-theme-nav 失败时保留 trace，只含公开页），不上传服务器日志。
       - uses: actions/upload-artifact@v6
         if: failure()
         with:
-          name: playwright-smoke-report
+          name: playwright-smoke-report-${{ matrix.part }}
           path: apps/web/playwright-report/
           retention-days: 7
           if-no-files-found: ignore
@@ -341,8 +347,8 @@ jobs:
         env:
           TREE: ${{ needs.changes.outputs.tree }}
 
-  # 合并前必须通过的总检查（分支保护只要求它）：汇总上面全部 job，跳过的不算失败，
-  # 所以只改文档的 PR 也会出结果。fast 模式下改名为「CI quick checks」，不产生「CI result」，
+  # 合并前必须通过的总检查（分支保护只要求它）：汇总上面全部 job。整套检查（full）里每个 job 都必须成功，
+  # 被跳过也算失败（Node 目标按 plan 的 node 输出运行，除外）；其他模式按规则跳过的不算失败，所以只改文档的 PR 也会出结果。fast 模式下改名为「CI quick checks」，不产生「CI result」，
   # 分支保护会一直等到打「可以合并」标签后的整套检查给出结果。增删上面的 job 时同步 needs。
   # 无关标签事件里本 job 照常运行（不跳过）并改名「CI ignored label」：跳过的 job 会以 skipped 结论
   # 出现在检查列表，若沿用「CI result」这个名字会被分支保护当成通过。
@@ -355,16 +361,21 @@ jobs:
     steps:
       - env:
           MODE: ${{ needs.changes.outputs.mode }}
-          RESULTS: ${{ toJSON(needs.*.result) }}
+          NEEDS: ${{ toJSON(needs) }}
           IGNORED_LABEL: ${{ (github.event.action == 'labeled' && github.event.label.name != '可以合并') && github.event.label.name || '' }}
         run: |
           if [ -n "$IGNORED_LABEL" ]; then
             echo "标签「$IGNORED_LABEL」与合并前检查无关，本次不跑检查" | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          echo "模式：${MODE:-未知}；各 job：$RESULTS"
-          if [ -z "$MODE" ] || jq -e 'any(.[]; . == "failure" or . == "cancelled")' <<< "$RESULTS" > /dev/null; then
-            echo "::error::有 job 失败、被取消，或没算出 CI 模式"
+          echo "模式：${MODE:-未知}；各 job：$(jq -c 'map_values(.result)' <<< "$NEEDS")"
+          BAD=$(jq -r --arg mode "$MODE" '
+            to_entries
+            | map(select(.value.result != "success"
+                and (.value.result != "skipped" or ($mode == "full" and (.key | startswith("node-") | not)))))
+            | map("\(.key)=\(.value.result)") | join("、")' <<< "$NEEDS")
+          if [ -z "$MODE" ] || [ -n "$BAD" ]; then
+            echo "::error::有 job 失败、被取消、在整套检查里被跳过，或没算出 CI 模式：${BAD:-模式未知}"
             exit 1
           fi
           if [ "$MODE" = fast ]; then

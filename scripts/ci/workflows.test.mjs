@@ -169,6 +169,49 @@ test('ci.yml 的 Node 目标按 plan 的 node 输出运行，tested 不因它们
   assert.equal(IMAGE_PATHS_WORKFLOW, '.github/workflows/selfhost-images.yml')
 })
 
+test('ci.yml 总检查：整套检查里任一 job 失败、取消或被跳过都判失败，其他模式按规则跳过的不算', () => {
+  const { jobs } = parse(workflow('ci.yml'), { merge: true })
+  const others = Object.keys(jobs).filter((id) => id !== 'result')
+  assert.deepEqual([...jobs.result.needs].sort(), others.sort(), 'result 要等全部 job')
+  assert.equal(jobs.result.if, 'always()')
+  const [step] = jobs.result.steps
+  assert.equal(step.env.NEEDS, '${{ toJSON(needs) }}')
+  const run = (mode, overrides = {}, label = '') => {
+    const needs = Object.fromEntries(
+      others.map((id) => [id, { result: overrides[id] ?? 'success', outputs: {} }]),
+    )
+    return spawnSync('bash', ['-e', '-c', step.run], {
+      encoding: 'utf8',
+      env: {
+        PATH: process.env.PATH,
+        MODE: mode,
+        NEEDS: JSON.stringify(needs),
+        IGNORED_LABEL: label,
+        GITHUB_STEP_SUMMARY: '/dev/null',
+      },
+    })
+  }
+  const passes = (...args) => {
+    const result = run(...args)
+    assert.equal(result.status, 0, `${JSON.stringify(args)}：${result.stdout}${result.stderr}`)
+  }
+  passes('full')
+  for (const id of others)
+    for (const outcome of ['failure', 'cancelled', 'skipped']) {
+      if (outcome === 'skipped' && NODE_JOBS.includes(id)) continue
+      const result = run('full', { [id]: outcome })
+      assert.equal(result.status, 1, `full 模式 ${id}=${outcome} 要判失败`)
+      assert.match(result.stdout, new RegExp(`::error::.*${id}=${outcome}`))
+    }
+  const skipped = (ids) => Object.fromEntries(ids.map((id) => [id, 'skipped']))
+  passes('fast', skipped(['e2e-smoke', 'tested']))
+  passes('docs', skipped(['build', 'test-packages', 'test-web', 'e2e-smoke', 'tested']))
+  passes('reuse', skipped(others.filter((id) => id !== 'changes')))
+  assert.equal(run('fast', { lint: 'failure' }).status, 1)
+  assert.equal(run('', skipped(others)).status, 1, '没算出模式要判失败')
+  passes('', skipped(others), '其他标签')
+})
+
 // 本项目删除了 Node 目标作业（docs/ci.md 开头）：本仓库 ci.yml 已是删掉后的形态，夹具无从删起，跳过；
 // 同一判定由下一条用例的内联衍生项目夹具覆盖
 const hasNodeJobsInCi = NODE_JOBS.some((id) => nodeJobsOf(workflow('ci.yml')).actual.includes(id))

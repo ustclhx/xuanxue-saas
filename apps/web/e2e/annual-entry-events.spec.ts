@@ -103,7 +103,7 @@ async function intercept(page: Page) {
 
 const open = async (page: Page, url: string) => {
   await page.goto(url)
-  // 本文件在冒烟里最先运行，开发服务器冷启动时水合可能超过 hydrated() 的 30 秒
+  // 首次打开东方站页面要现编译模块，慢机器上水合可能超过 hydrated() 的 30 秒
   await expect(page.locator('html[data-hydrated]')).toBeAttached({ timeout: 60_000 })
   await expect(page.locator('html[data-pvuv-settled]')).toBeAttached({ timeout: 30_000 })
 }

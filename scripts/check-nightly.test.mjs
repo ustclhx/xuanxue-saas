@@ -121,28 +121,38 @@ test('全量分片：重复编号、缺少 --shard、片数不符都会被拦下
   assert.ok(nightlyProblems(wrongTotal).some((p) => p.includes('片数要一致')))
 })
 
-test('合并前冒烟的上限按实际值核对：Playwright < 冒烟步骤 < job', () => {
+test('合并前冒烟：上限按实际值核对，两份与配置的项目一一对应', () => {
   const root = join(import.meta.dirname, '..')
   const ci = readFileSync(join(root, '.github', 'workflows', 'ci.yml'), 'utf8')
   const config = readFileSync(join(root, 'apps', 'web', 'playwright.smoke.config.ts'), 'utf8')
   assert.deepEqual(smokeProblems(ci, config), [])
-  // 冒烟步骤改成 7 分钟：短于 Playwright 的 10 分钟
-  const shortStep = ci.replace(/(name: Run local e2e smoke\n {8}timeout-minutes: )\d+/, '$17')
-  assert.notEqual(shortStep, ci)
-  assert.ok(smokeProblems(shortStep, config).some((p) => p.includes('上限顺序')))
-  // 步骤上限超出 job
-  const overJob = ci.replace(/(name: Run local e2e smoke\n {8}timeout-minutes: )\d+/, '$120')
-  assert.ok(smokeProblems(overJob, config).some((p) => p.includes('上限顺序')))
-  // Playwright 总时限超出步骤
-  const longGlobal = config.replace(/globalTimeout: [\d_]+/, 'globalTimeout: 720_000')
-  assert.notEqual(longGlobal, config)
-  assert.ok(smokeProblems(ci, longGlobal).some((p) => p.includes('上限顺序')))
-  // 步骤没写上限
-  const noStep = ci.replace(/(name: Run local e2e smoke)\n {8}timeout-minutes: \d+/, '$1')
-  assert.ok(
-    smokeProblems(noStep, config).some((p) => p.includes('缺少 测试步骤的 timeout-minutes')),
+  /** 改坏一处后必须报出对应问题；先确认替换确实生效 */
+  const broken = (text, from, to, expected, which = 'ci') => {
+    const changed = text.replace(from, to)
+    assert.notEqual(changed, text, String(from))
+    const problems = which === 'ci' ? smokeProblems(changed, config) : smokeProblems(ci, changed)
+    assert.ok(
+      problems.some((p) => p.includes(expected)),
+      `${expected}：${problems.join('；')}`,
+    )
+  }
+  const stepLimit = /(name: Run local e2e smoke\n {8}timeout-minutes: )\d+/
+  broken(ci, stepLimit, '$15', '上限顺序') // 短于 Playwright
+  broken(ci, stepLimit, '$120', '上限顺序') // 超出 job
+  broken(ci, '--global-timeout=480000', '--global-timeout=720000', '上限顺序')
+  broken(ci, ' --global-timeout=480000', '', '缺少 Playwright 的 --global-timeout')
+  broken(ci, /(name: Run local e2e smoke)\n {8}timeout-minutes: \d+/, '$1', '缺少 测试步骤的')
+  broken(ci, 'part: [smoke-1, smoke-2]', 'part: [smoke-1]', '一一对应')
+  broken(ci, 'part: [smoke-1, smoke-2]', 'part: [smoke-1, smoke-1]', '一一对应')
+  broken(ci, ' --project=${{ matrix.part }}', '', '--project=')
+  broken(ci, 'playwright-smoke-report-${{ matrix.part }}', 'playwright-smoke-report', '报告名')
+  broken(ci, /(e2e-smoke:[\s\S]*?)fail-fast: false/, '$1fail-fast: true', 'fail-fast')
+  broken(config, "name: 'smoke-2'", "name: 'smoke-3'", '一一对应', 'config')
+  broken(
+    config,
+    "'hydration.spec.ts',",
+    "'hydration.spec.ts',\n      'smoke.spec.ts',",
+    '写了多次',
+    'config',
   )
-  // 写成表达式：不计算，直接报错要求改成数字
-  const expression = config.replace(/globalTimeout: [\d_]+/, 'globalTimeout: 12 * 60_000')
-  assert.ok(smokeProblems(ci, expression).some((p) => p.includes('改成毫秒数字字面量')))
 })

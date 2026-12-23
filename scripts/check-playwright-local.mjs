@@ -3,6 +3,7 @@
 // 面向线上站点，只能由默认配置在设置 PRODUCTION_URL / STAGING_URL 时运行。其他配置改写 testMatch / testIgnore 时
 // 容易把它们一并匹配进来（曾让本机与夜间的 pvuv 套件对着线上西方站跑），所以对每个 apps/web/playwright*.config.ts
 // 在不设远程地址时执行 `playwright test --list`，列出的用例不得位于这两个目录。
+// 另查继承冒烟配置的配置没有把它的两个项目一起带过去。
 // 已有的例外记为欠账，只许减少：欠账不再出现时也报错，提示删掉该条。
 import { execFileSync } from 'node:child_process'
 import { readdirSync } from 'node:fs'
@@ -12,10 +13,14 @@ import { isMain } from './lib/is-main.mjs'
 const WEB = join(import.meta.dirname, '..', 'apps', 'web')
 const REMOTE = /›\s+((?:production|staging)\/[^\s:]+)/
 
+/** 合并前冒烟的配置与它的项目名（两份并行，docs/ci.md §3） */
+const SMOKE_CONFIG = 'playwright.smoke.config.ts'
+const SMOKE_PROJECT = /^\s*\[smoke-\d+\] ›/m
+
 /** 欠账：配置文件 → 允许暂时列出的远程用例文件 */
 export const DEBT = {
   // 冒烟配置的 testMatch 'smoke.spec.ts' 同时匹配到生产只读冒烟；它只用相对地址访问本地服务器，不碰线上
-  'playwright.smoke.config.ts': ['production/smoke.spec.ts'],
+  [SMOKE_CONFIG]: ['production/smoke.spec.ts'],
 }
 
 const HOW =
@@ -25,6 +30,10 @@ const HOW =
 export function remoteListProblems(listed, debt = DEBT) {
   const problems = []
   for (const [config, output] of Object.entries(listed)) {
+    if (config !== SMOKE_CONFIG && SMOKE_PROJECT.test(output))
+      problems.push(
+        `${config}: 继承了冒烟配置的项目，实际跑的是冒烟用例而不是自己的 testMatch；写 projects: base.projects（base 来自 playwright.config.ts）`,
+      )
     const files = new Set(
       output
         .split('\n')

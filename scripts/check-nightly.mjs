@@ -201,27 +201,52 @@ export function queueProblems(text) {
 }
 
 /**
- * 合并前冒烟（ci.yml 的 e2e-smoke，docs/ci.md）同样按实际值核对三层上限：
- * playwright.smoke.config.ts 的 globalTimeout < 「Run local e2e smoke」步骤的 timeout-minutes < job 的 timeout-minutes。
+ * 合并前冒烟（ci.yml 的 e2e-smoke，docs/ci.md §3）分几份并行：
+ * - 按实际值核对三层上限：命令的 --global-timeout < 「Run local e2e smoke」步骤的 timeout-minutes < job 的 timeout-minutes；
+ * - 矩阵的 part 与 playwright.smoke.config.ts 的项目名完全一致，命令按 part 选项目、报告名带 part：否则会漏跑一份、
+ *   重复跑一份，或两份报告互相覆盖；
+ * - 每个用例文件只写进一份。
  */
 export function smokeProblems(ciText, smokeConfigText) {
   const job = jobsOf(ciText)['e2e-smoke']
   if (!job) return ['ci.yml: 缺少 e2e-smoke job']
-  const step = job.split(/\n {6}- /).find((s) => /name: Run local e2e smoke/.test(s)) ?? ''
-  // 只认完整的整数字面量（可带数字分隔符 _）：写成表达式（如 12 * 60_000）时不去计算，直接报错
-  const raw = /globalTimeout:\s*([^,\n]+)/.exec(smokeConfigText)?.[1]?.trim()
-  if (raw !== undefined && !/^\d[\d_]*$/.test(raw))
-    return [
-      `playwright.smoke.config.ts: globalTimeout 写成了 \`${raw}\`，改成毫秒数字字面量（如 60_000），检查只核对数字`,
-    ]
-  const global = raw
-  const problem = limitProblem(
+  const steps = job.split(/\n {6}- /)
+  const step = steps.find((s) => /name: Run local e2e smoke/.test(s)) ?? ''
+  const problems = []
+  const limit = limitProblem(
     'ci.yml e2e-smoke',
     minutes(/^ {4}timeout-minutes: (.+)$/m.exec(job)?.[1]),
     minutes(/^ {8}timeout-minutes: (.+)$/m.exec(step)?.[1]),
-    global === undefined ? undefined : Number(global.replaceAll('_', '')),
+    globalTimeout(step),
   )
-  return problem ? [`${problem}（Playwright 为 playwright.smoke.config.ts 的 globalTimeout）`] : []
+  if (limit) problems.push(limit)
+
+  const parts = (/^ {8}part: \[([^\]]*)\]$/m.exec(job)?.[1] ?? '')
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean)
+  const projects = [...smokeConfigText.matchAll(/^\s*name: '([^']+)'/gm)].map((m) => m[1])
+  if (!projects.length || projects.toSorted().join() !== parts.toSorted().join())
+    problems.push(
+      `ci.yml e2e-smoke: 矩阵 part（${parts.join('、') || '无'}）要与 playwright.smoke.config.ts 的项目名（${projects.join('、') || '无'}）各一一对应`,
+    )
+  if (!/^ {6}fail-fast: false$/m.test(job))
+    problems.push('ci.yml e2e-smoke: 矩阵要写 fail-fast: false，一份失败时另一份照常跑完')
+  if (!/ --project=\$\{\{ matrix\.part \}\}(?: |$)/m.test(step))
+    problems.push(
+      'ci.yml e2e-smoke: 冒烟命令要带 --project=${{ matrix.part }}，否则每份都跑全部用例',
+    )
+  const upload = steps.find((s) => s.includes('actions/upload-artifact')) ?? ''
+  if (!/^ {10}name: .*\$\{\{ matrix\.part \}\}/m.test(upload))
+    problems.push(
+      'ci.yml e2e-smoke: 报告名要带 ${{ matrix.part }}，否则两份报告重名、后一份上传失败',
+    )
+
+  const files = [...smokeConfigText.matchAll(/^\s*'([^']+\.spec\.ts)',?$/gm)].map((m) => m[1])
+  for (const file of new Set(files))
+    if (files.filter((f) => f === file).length > 1)
+      problems.push(`playwright.smoke.config.ts: ${file} 写了多次，每个文件只放进一份`)
+  return problems
 }
 
 if (isMain(import.meta.url)) {

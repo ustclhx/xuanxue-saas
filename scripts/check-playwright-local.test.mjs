@@ -28,3 +28,12 @@ test('欠账只许减少：登记的例外放行，不再出现时要求删掉',
     /已不再列出.*DEBT/,
   )
 })
+
+test('继承冒烟配置却带着它的项目时报错；冒烟配置自己不算', () => {
+  const listed = '  [smoke-2] › unlock-return.spec.ts:25:1 › 用例\n'
+  assert.match(
+    remoteListProblems({ 'playwright.unlock-return.config.ts': listed }, {}).join(),
+    /实际跑的是冒烟用例/,
+  )
+  assert.deepEqual(remoteListProblems({ 'playwright.smoke.config.ts': listed }, {}), [])
+})
