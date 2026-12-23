@@ -127,7 +127,13 @@ describe('离开去登录 / 付款后回来（事项 391 复审）', () => {
     ['换了账号', () => signedInAs('user-b')],
     ['已退出', () => signedInAs(null)],
     ['账号读取失败', () => vi.mocked(getViewerSpaces).mockRejectedValue(new Error('offline'))],
-    ['超过 30 分钟', () => (signedInAs('user-a'), vi.advanceTimersByTime(30 * 60_000 + 1))],
+    [
+      '超过 30 分钟',
+      () => {
+        signedInAs('user-a')
+        vi.advanceTimersByTime(30 * 60_000 + 1)
+      },
+    ],
     [
       '记录损坏',
       () => {

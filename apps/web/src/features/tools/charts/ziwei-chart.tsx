@@ -60,6 +60,10 @@ function Tag({
 
 const tagWidth = (text: string, v: ZiweiMetrics) => estimateTextWidth(text, v.small) + v.tagPad * 2
 
+/** 星名与亮度的间隔。英文是两个单词，隔开约一个空格的宽度；汉字、韩文字身自带留白，用原来的窄间隔 */
+const starGap = (name: string, v: ZiweiMetrics) =>
+  /[a-z]/i.test(name) ? v.small / 2 : v.tagPad / 2
+
 /**
  * 宫内文字的位置：星名、亮度、四化依次排开，放不下时后面的换到下一行（英文的星名与亮度是拼音和单词，
  * 手机版一格放不下）；命宫、身宫标签同理。汉字与韩文一行放得下，位置与格高不变。
@@ -80,7 +84,7 @@ function palaceContent(palace: ZiweiPalace, tags: readonly string[], v: ZiweiMet
         mutagen ? tagWidth(mutagen, v) : 0,
       ],
       available,
-      v.tagPad / 2,
+      starGap(name, v),
     )
     const top = y
     const lineY = (line: number) => top + line * (v.small + v.lineGap)
@@ -160,7 +164,7 @@ function PalaceCell({
                 <tspan
                   {...(brightness.y > y
                     ? { x: left, y: box.y + brightness.y }
-                    : { dx: v.tagPad / 2 })}
+                    : { dx: starGap(name, v) })}
                   style={{ fill: colors.inkSubtle, fontSize: v.small }}
                 >
                   {brightness.text}

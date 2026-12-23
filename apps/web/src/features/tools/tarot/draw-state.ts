@@ -57,10 +57,10 @@ export function useSpreadDraw<S extends AnySpreadId>(
 
   const returned = useRef(onReturn)
   returned.current = onReturn
-  // 解锁卡在 useEffect 里清掉 `?unlock=`，须在布局阶段先取回
-  const back = useRef<ReturnType<typeof openUnlockReturn>>({ status: 'none' })
+  // 解锁卡在 useEffect 里清掉 `?unlock=`，须在布局阶段先取回；只取一次（开发模式会重跑一遍，那时地址已清）
+  const back = useRef<ReturnType<typeof openUnlockReturn>>(undefined)
   useLayoutEffect(() => {
-    back.current = openUnlockReturn()
+    back.current ??= openUnlockReturn()
   }, [])
   // 打开分享链接、或登录 / 付款后回来时直接显示同一组牌，不重新抽牌
   useEffect(() => {
@@ -82,8 +82,9 @@ export function useSpreadDraw<S extends AnySpreadId>(
         setShared('ok')
       }
     }
-    if (back.current instanceof Promise) void back.current.then(restore)
-    else restore(back.current)
+    const result = back.current ?? openUnlockReturn()
+    if (result instanceof Promise) void result.then(restore)
+    else restore(result)
     return () => {
       active = false
     }

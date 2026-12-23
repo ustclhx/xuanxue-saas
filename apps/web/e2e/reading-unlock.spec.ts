@@ -221,7 +221,11 @@ test('新访客登录并购买积分包后回到原结果页，自动开始生�
   await form.getByRole('button', { name: 'Sign in', exact: true }).click()
 
   // 回到结果页（工具页，令牌的 returnTo 为发起时的路径）：输入恢复，积分不足 → 积分包
-  await expect(page).toHaveURL(/\/life-path-number#r=/, { timeout: 30_000 })
+  // 填写内容暂存在本标签页，不写进地址（事项 391 复审）
+  await expect(page).toHaveURL((url) => url.pathname === TOOL && !url.search && !url.hash, {
+    timeout: 30_000,
+  })
+  await expect(page.locator('#life-path-result')).toBeVisible()
   const pack = page.getByTestId('reading-pack')
   await expect(pack).toContainText('50 credits')
   expect(generated).toEqual([])
@@ -244,7 +248,8 @@ test('新访客登录并购买积分包后回到原结果页，自动开始生�
   // 回跳参数已清理，刷新不会再次自动生成
   expect(new URL(page.url()).search).toBe('')
   await page.reload()
-  await expect(page.getByTestId('reading-unlock')).toBeVisible()
+  await hydrated(page)
+  await expect(page.locator('main form button[type="submit"]').first()).toBeVisible()
   expect(generated).toHaveLength(1)
 })
 

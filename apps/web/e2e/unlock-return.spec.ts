@@ -1,80 +1,26 @@
-import { expect, type Locator, type Page, test } from '@playwright/test'
-import { encodeShareInput } from '../src/features/tools/share.ts'
-import { fillDate, fillTimeByName } from './date-field.ts'
+import { expect, test } from '@playwright/test'
 import { hydrated, message } from './fixtures.ts'
 import { signedInVisitor } from './session-fixture.ts'
 import { stubTurnstile } from './turnstile.ts'
+import {
+  card,
+  choosePack,
+  expectInside,
+  holdRestore,
+  KEYBOARD,
+  numerologyResult,
+  origin,
+  PHONE,
+  paymentPage,
+  toolForm,
+  unlockButton,
+  yearlyResult,
+} from './unlock-return-steps.ts'
 
 // 事项 391：手机访客「点解锁 → 登录 / 注册 → 回来」。每一步都知道自己在哪、填的东西都在、下一步在眼前。
-// 详批模型与积分包由 smoke-setup.ts 准备；会话直接写库（session-fixture.ts），不经注册页。
-
-const YEARLY = encodeURI('/ja/年間運勢')
-const LIFE_PATH = '/life-path-number'
-const PHONE = { width: 390, height: 844 }
-/** 键盘弹出后手机上剩下的可视高度 */
-const KEYBOARD = { width: 390, height: 500 }
+// 合并前只跑最关键的四条，其余在 unlock-return-full.spec.ts（夜间）。会话直接写库（session-fixture.ts），不经注册页。
 
 test.use({ viewport: PHONE, hasTouch: true })
-
-const card = (page: Page) => page.getByTestId('reading-unlock')
-const unlockButton = (page: Page) => page.getByTestId('reading-unlock-button')
-const origin = (baseURL: string | undefined) => new URL(baseURL ?? 'http://localhost:3000').origin
-
-/** 元素整个落在视口里（按键盘弹出后的可视高度） */
-async function expectInside(page: Page, target: Locator, label: string) {
-  await expect
-    .poll(
-      async () => {
-        const box = await target.boundingBox()
-        const height = page.viewportSize()?.height ?? 0
-        return box !== null && box.y >= 0 && box.y + box.height <= height
-      },
-      { message: `${label}应完整落在视口内` },
-    )
-    .toBe(true)
-}
-
-/** 填好日语年度页的出生信息并等结果 */
-async function yearlyResult(page: Page) {
-  await page.goto(YEARLY)
-  await hydrated(page)
-  const form = page.locator('main form')
-  await expect(form.locator('button[type="submit"]')).toBeEnabled()
-  await form.locator('input[name="year"]').fill('1994')
-  await form.locator('input[name="month"]').fill('11')
-  await form.locator('input[name="day"]').fill('8')
-  await fillTimeByName(page, 'time', '07:20')
-  await form.locator('button[type="submit"]').click()
-  await expect(unlockButton(page)).toBeEnabled({ timeout: 20_000 })
-}
-
-/** 压住页面脚本，停在「HTML 已显示、还没恢复」的一刻；调用返回的函数放行 */
-async function holdRestore(page: Page) {
-  let release = () => {}
-  const held = new Promise<void>((resolve) => {
-    release = resolve
-  })
-  await page.route('**/*', async (route) => {
-    if (route.request().resourceType() === 'script') await held
-    await route.continue()
-  })
-  return () => release()
-}
-
-test('从登录页按返回键、页面从浏览器缓存原样回来：解锁按钮恢复可点', async ({ page }) => {
-  await yearlyResult(page)
-  // 测试浏览器关闭了前进后退缓存：登录页返回 204 时浏览器留在原页，再派发缓存恢复事件，与真实顺序相同
-  await page.route('**/login?**', (route) => route.fulfill({ status: 204 }))
-  const leaving = page.waitForRequest('**/login?**')
-  await unlockButton(page).click()
-  await leaving
-  await expect(unlockButton(page)).toHaveText(message('readings_unlock_redirecting', 'ja'))
-  await page.evaluate(() =>
-    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })),
-  )
-  await expect(unlockButton(page)).toBeEnabled()
-  await expect(unlockButton(page)).not.toHaveText(message('readings_unlock_redirecting', 'ja'))
-})
 
 test('从登录页按返回键、页面重新加载：出生信息、结果与解锁按钮的位置都在', async ({ page }) => {
   await stubTurnstile(page)
@@ -83,7 +29,8 @@ test('从登录页按返回键、页面重新加载：出生信息、结果与�
   await expect(page).toHaveURL(/\/ja\/login\?redirect=/)
   const release = await holdRestore(page)
   await page.goBack({ waitUntil: 'commit' })
-  await expect(page).toHaveURL(/#r=/)
+  // 填写内容只在本标签页里，地址与浏览记录都没有
+  await expect(page).not.toHaveURL(/login|#/)
   // 恢复前停在顶部的「正在恢复」，不是旧滚动位置（没有结果时那里是页脚）
   await expect(page.locator('html[data-restoring]')).toBeAttached()
   await page.waitForTimeout(300)
@@ -95,23 +42,6 @@ test('从登录页按返回键、页面重新加载：出生信息、结果与�
   await expect(unlockButton(page)).toBeEnabled()
   await expectInside(page, unlockButton(page), '解锁按钮')
   await expect(unlockButton(page)).toBeFocused()
-})
-
-test('从「问 AI」去登录后按返回键：上方内容陆续加载完，按钮仍在视口内', async ({ page }) => {
-  await stubTurnstile(page)
-  await page.goto(LIFE_PATH)
-  await hydrated(page)
-  await fillDate(page, message('numerology_date_label'), '1994-11-08')
-  await page.locator('main form button[type="submit"]').first().click()
-  const ask = page.getByTestId('ask-ai-button')
-  await expect(ask).toBeEnabled({ timeout: 20_000 })
-  await ask.click()
-  await expect(page).toHaveURL(/\/login\?redirect=/)
-  await page.goBack()
-  await expect(ask).toBeFocused({ timeout: 20_000 })
-  await expect(unlockButton(page)).toBeVisible()
-  await page.waitForTimeout(500)
-  await expectInside(page, ask, '问 AI 按钮')
 })
 
 test('登录后回来：恢复完成前显示「正在恢复」，之后充值选项在视口内', async ({
@@ -139,31 +69,6 @@ test('登录后回来：恢复完成前显示「正在恢复」，之后充值�
   await expect(card(page).getByRole('group').first()).toBeFocused()
 })
 
-test('回来途中访客已自己滚动：页面不再移动', async ({ page, context, baseURL }) => {
-  await stubTurnstile(page)
-  await yearlyResult(page)
-  await unlockButton(page).click()
-  await expect(page).toHaveURL(/\/ja\/login\?redirect=/)
-  const back = new URL(page.url()).searchParams.get('redirect') ?? ''
-  await signedInVisitor(context, origin(baseURL))
-  await page.addInitScript(() =>
-    document.addEventListener('DOMContentLoaded', () =>
-      window.dispatchEvent(new WheelEvent('wheel', { deltaY: 40 })),
-    ),
-  )
-  await page.goto(back)
-  await expect(page.getByTestId('reading-pack').first()).toBeVisible({ timeout: 20_000 })
-  await page.waitForTimeout(500)
-  expect(await page.evaluate(() => window.scrollY)).toBeLessThan(200)
-})
-
-test('地址里的输入无法识别：很快退回正常表单', async ({ page }) => {
-  await page.goto(`${LIFE_PATH}#r=${encodeShareInput({ date: '1990-02-30' })}`)
-  await hydrated(page)
-  await expect(page.locator('main form button[type="submit"]')).toBeVisible()
-  expect(await page.evaluate(() => 'restoring' in document.documentElement.dataset)).toBe(false)
-})
-
 test('从解锁进入的登录页：键盘弹出后邮箱、人机验证与发送按钮一起可见，并说明按钮为何不可点', async ({
   page,
 }) => {
@@ -188,36 +93,23 @@ test('从解锁进入的登录页：键盘弹出后邮箱、人机验证与发�
   await expect(page.getByText(message('auth_human_verification_pending', 'ja'))).toBeVisible()
 })
 
-for (const [path, field] of [
-  ['/login', 'auth_password'],
-  ['/register', 'auth_password'],
-  ['/forgot-password', 'auth_email'],
-] as const)
-  test(`${path}：键盘弹出后正在填写的输入框与提交按钮一起可见`, async ({ page }) => {
-    await stubTurnstile(page)
-    await page.goto(path)
-    await hydrated(page)
-    const input = page.getByLabel(message(field), { exact: true }).first()
-    await input.focus()
-    await page.setViewportSize(KEYBOARD)
-    await expectInside(page, input, '输入框')
-    await expectInside(page, page.locator('main form button[type="submit"]'), '提交按钮')
-  })
-
-test.describe('浏览器语言与页面不同', () => {
-  test.use({ locale: 'es-ES' })
-  test('语言提示不盖住表单的提交按钮，滚过去后才出现', async ({ page }) => {
-    await page.goto(LIFE_PATH)
-    await hydrated(page)
-    const prompt = page.locator('[data-locale-prompt]')
-    await expect(prompt).toBeAttached()
-    const submit = page.locator('main form button[type="submit"]')
-    // 视口底边落在提交按钮下方不远处，提示正好叠在按钮上
-    const box = await submit.boundingBox()
-    await page.setViewportSize({ width: 390, height: Math.round((box?.y ?? 0) + 70) })
-    await expect(prompt).toBeHidden()
-    await submit.click({ trial: true })
-    await page.evaluate(() => window.scrollBy(0, 700))
-    await expect(prompt).toBeVisible()
-  })
+test('去付款后换了账号再按返回键：不显示上一个人的姓名、出生日期与结果', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await signedInVisitor(context, origin(baseURL))
+  await numerologyResult(page, 'Ada Lovelace', '1990-02-03')
+  await paymentPage(page)
+  await choosePack(page)
+  await signedInVisitor(context, origin(baseURL))
+  await page.goBack()
+  await hydrated(page)
+  await expect(toolForm(page).locator('button[type="submit"]')).toBeVisible()
+  await expect(toolForm(page).locator('input[name="name"]')).toHaveValue('')
+  await expect(page.locator('[data-part="year"]')).toHaveValue('')
+  await expect(page.locator('#life-path')).toHaveCount(0)
+  expect(
+    await page.evaluate(() => JSON.stringify([history.state, { ...sessionStorage }])),
+  ).not.toMatch(/Ada|1990/)
 })

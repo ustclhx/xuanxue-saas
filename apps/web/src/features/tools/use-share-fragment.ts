@@ -19,10 +19,10 @@ export function useShareFragment(
   handlers.current = { onShared, onNone }
   // 与恢复出的表单值在同一次渲染里提交，中间不会露出空白表单
   const [restored, setRestored] = useState(false)
-  // 解锁卡在 useEffect 里清掉 `?unlock=`，须在布局阶段先取回
-  const back = useRef<ReturnType<typeof openUnlockReturn>>({ status: 'none' })
+  // 解锁卡在 useEffect 里清掉 `?unlock=`，须在布局阶段先取回；只取一次（开发模式会重跑一遍，那时地址已清）
+  const back = useRef<ReturnType<typeof openUnlockReturn>>(undefined)
   useLayoutEffect(() => {
-    back.current = openUnlockReturn()
+    back.current ??= openUnlockReturn()
   }, [])
   useLayoutEffect(() => {
     if (restored) finishRestoring()
@@ -36,8 +36,8 @@ export function useShareFragment(
       const shared = readShareFragment(window.location.hash)
       return shared ? onShared(shared) : onNone?.(result.status === 'refused')
     }
-    const pending =
-      back.current instanceof Promise ? back.current.then(restore) : restore(back.current)
+    const result = back.current ?? openUnlockReturn()
+    const pending = result instanceof Promise ? result.then(restore) : restore(result)
     const done = () => setRestored(true)
     if (pending instanceof Promise) pending.then(done, done)
     else done()

@@ -90,6 +90,11 @@ jobs:
             timeout: 20
             step_timeout: 13
             command: pnpm --filter @xuanxue/web exec playwright test -c playwright.db-hang.config.ts --reporter=github,html --global-timeout=720000
+          # 点解锁去登录 / 付款再回来的完整用例（事项 391）：合并前冒烟只跑其中最关键的四条
+          - suite: unlock-return
+            timeout: 20
+            step_timeout: 13
+            command: pnpm --filter @xuanxue/web exec playwright test -c playwright.unlock-return.config.ts --reporter=github,html --global-timeout=720000
     # 服务与连接配置沿用 ci.yml/e2e-smoke；全量夹具要求独立库使用 xuanxue_wt_ 前缀。
     services:
       postgres:
