@@ -14,7 +14,7 @@ export const PVUV_SHARE_PATHS = ['/s', '/share-card'] as const
 
 /**
  * 令牌在路径里的接口：文件分享链接、Better Auth 的重置密码邮件链接。接口地址不会成为统计里的页面，
- * 但出错时会作为请求地址上报 Sentry（{@link reportedPath}）。
+ * 但会写进请求日志，出错时还会上报 Sentry（{@link reportedPath}）。
  */
 const API_TOKEN_PATHS = ['/api/files/shared', '/api/auth/reset-password'] as const
 
@@ -278,9 +278,34 @@ export function sharePath(pathname: string): string | null {
   return foldTokenPath(pathname, PVUV_SHARE_PATHS)
 }
 
-/** 错误上报用的请求路径：分享路径与令牌在路径里的接口都遮掉，其余原样。 */
+/**
+ * IndexNow 密钥文件（web 的 features/seo/indexnow-key.ts）：形如 `/<密钥>.txt` 的地址（含大小写、百分号编码、
+ * 语言前缀与尾斜杠变体，不论是否为当前密钥）一律换成 `/{key}.txt`；`/indexnow.txt` 与其他路径原样返回。
+ */
+function foldKeyFile(path: string): string {
+  let decoded = path
+  try {
+    decoded = decodeURIComponent(path)
+  } catch {
+    // 非法编码按原文判断
+  }
+  const name = /^(?:\/[^/]+)?\/([a-z0-9-]{8,128})\.txt\/*$/i.exec(decoded)?.[1]
+  return name && name.toLowerCase() !== 'indexnow' ? '/{key}.txt' : path
+}
+
+/**
+ * 写进日志与错误上报的请求路径，凡是记录请求路径的地方都经过它：分享路径、令牌在路径里的接口与
+ * IndexNow 密钥文件遮掉，其余原样。
+ */
 export function reportedPath(pathname: string): string {
-  return foldTokenPath(pathname, [...PVUV_SHARE_PATHS, ...API_TOKEN_PATHS]) ?? pathname
+  return foldTokenPath(pathname, [...PVUV_SHARE_PATHS, ...API_TOKEN_PATHS]) ?? foldKeyFile(pathname)
+}
+
+/** 写进日志与错误上报的请求地址：去掉查询与片段，路径按 {@link reportedPath} 遮掉。 */
+export function reportedUrl(url: string): string {
+  const [bare = ''] = url.split(/[?#]/)
+  const origin = /^[a-z][a-z0-9+.-]*:\/\/[^/]*/i.exec(bare)?.[0] ?? ''
+  return `${origin}${reportedPath(bare.slice(origin.length))}`
 }
 
 /** 分享页、分享卡片的路径（含语言前缀、大小写与编码变体，以及无法判断的多重编码）：与 {@link sharePath} 同一判定。 */
