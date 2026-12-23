@@ -75,7 +75,7 @@
   不沿站内链接另行抓取；结构化数据的站点已在类型层面必填（`structured-data.ts`），这项检查是第二道。
   之后运行站外旧地址检查 `pnpm --filter @xuanxue/web check:legacy-paths`（`apps/web/scripts/check-legacy-paths.mjs`），
   对增长官交来的 AI 与非 200 落地地址逐条请求、逐跳核对：有对应页的一次 301 后 200，没有对应页的直接 404。`e2e-smoke` 跑的是 `vite dev`，没有生产产物，不放在那里。
-  合并前冒烟的上限：Playwright `globalTimeout` 8 分钟 < 冒烟步骤 10 分钟 < job 16 分钟（CI 实测约 5 分钟，含开发服务器启动），顺序由 `scripts/check-nightly.mjs` 按实际值核对；加用例后实测接近 8 分钟时，先查慢在哪里再调整。
+  合并前冒烟的上限：Playwright `globalTimeout` 10 分钟 < 冒烟步骤 12 分钟 < job 18 分钟（2026-12-23 CI 实测 45 条 5.6–8 分钟、中位 6.7，含开发服务器启动），顺序由 `scripts/check-nightly.mjs` 按实际值核对；加用例后实测接近 10 分钟时，先查慢在哪里再调整。
   Turbo 缓存命中时恢复的 `dist` 不含 `.dev.vars`（刻意不缓存），检查脚本会按 `.dev.vars.example` 临时补一份。
   `vite preview` 还读取 Cloudflare 插件写出的 `.wrangler/deploy/config.json`，因此它在 web 的 build `outputs` 中，缓存命中时一并恢复。
 - `build` 随后跑 Worker 服务端预算 `pnpm check:worker-budget`（`scripts/check-worker-budget.mjs`，只在 `full` 跑，三个 Worker 合计约 30 秒）：

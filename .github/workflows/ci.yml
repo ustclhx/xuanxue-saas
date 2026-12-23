@@ -290,8 +290,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.mode == 'full'
     runs-on: ubuntu-latest
-    # 准备约 3 分钟、冒烟约 5 分钟；留出 apt 镜像偶发缓慢的余量。上限顺序：Playwright 8 < 冒烟步骤 10 < job 16 分钟
-    timeout-minutes: 16
+    # 准备约 3 分钟、冒烟约 7 分钟；留出 apt 镜像偶发缓慢的余量。上限顺序：Playwright 10 < 冒烟步骤 12 < job 18 分钟
+    timeout-minutes: 18
     services:
       postgres:
         image: postgres:17
@@ -317,7 +317,7 @@ jobs:
         with:
           database: xuanxue_ci_e2e
       - name: Run local e2e smoke
-        timeout-minutes: 10
+        timeout-minutes: 12
         run: pnpm --filter @xuanxue/web test:e2e:smoke
       # 只上传 HTML report；冒烟配置禁用 trace、video 和 screenshot（只有 smoke-theme-nav 失败时保留 trace，只含公开页），不上传服务器日志。
       - uses: actions/upload-artifact@v6

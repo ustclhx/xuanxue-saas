@@ -212,7 +212,7 @@ export function smokeProblems(ciText, smokeConfigText) {
   const raw = /globalTimeout:\s*([^,\n]+)/.exec(smokeConfigText)?.[1]?.trim()
   if (raw !== undefined && !/^\d[\d_]*$/.test(raw))
     return [
-      `playwright.smoke.config.ts: globalTimeout 写成了 \`${raw}\`，改成毫秒数字字面量（如 480_000），检查只核对数字`,
+      `playwright.smoke.config.ts: globalTimeout 写成了 \`${raw}\`，改成毫秒数字字面量（如 60_000），检查只核对数字`,
     ]
   const global = raw
   const problem = limitProblem(
