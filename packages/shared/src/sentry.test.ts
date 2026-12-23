@@ -1,6 +1,19 @@
 import { expect, it } from 'vitest'
 import { sentryBeforeSend, setLogContext, withLogContext } from './log.ts'
 
+it('分享页、分享卡片出错时上报的请求地址不含令牌，普通地址照旧', () => {
+  const reported = (url: string) =>
+    (sentryBeforeSend({ request: { url } }).request as { url?: string }).url
+  expect(reported('https://app.test/zh-hant/s/bazi/SECRET?a=1')).toBe(
+    'https://app.test/zh-hant/s/:token',
+  )
+  expect(reported('https://app.test/share-card/bazi/SECRET.png?v=1')).toBe(
+    'https://app.test/share-card/:token',
+  )
+  expect(reported('https://app.test/S%2Fbazi%2FSECRET')).toBe('https://app.test/:token')
+  expect(reported('https://app.test/api/chat?token=secret')).toBe('https://app.test/api/chat')
+})
+
 it('Sentry 事件脱敏且保留请求身份标签与源码堆栈', () => {
   const event = {
     tags: {},

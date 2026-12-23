@@ -4,7 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('../../paraglide/runtime.js', () => ({ getLocale: () => 'zh' }))
 
 import { templateConfig } from '../../server/template-config.ts'
-import { ensureFirstTouch, startClarity, trackEvent, trackProductEvent } from './track.ts'
+import {
+  ensureFirstTouch,
+  reloadSharePage,
+  startClarity,
+  trackEvent,
+  trackProductEvent,
+} from './track.ts'
 
 type Queued = ((...args: unknown[]) => void) & { q?: unknown[][] }
 let browser: { location: URL; plausible?: Queued }
@@ -81,6 +87,26 @@ describe('trackEvent', () => {
       ],
     ])
     expect(JSON.stringify(queue())).not.toContain('secret')
+  })
+
+  it('从分享页进站：页面浏览、字典事件与工具事件都不带分享令牌，旧 Cookie 里的原始路径同样遮掉', () => {
+    go('/zh-hant/s/bazi/RAW-TOKEN')
+    ensureFirstTouch()
+    expect(cookie).not.toContain('RAW-TOKEN')
+    trackEvent('page_view')
+    const touch = parseFirstTouch(readCookie(cookie, FIRST_TOUCH_COOKIE))
+    cookie = `${FIRST_TOUCH_COOKIE}=${encodeURIComponent(
+      JSON.stringify({ ...touch, landingPath: '/zh-hant/s/bazi/RAW-TOKEN' }),
+    )}`
+    go('/pricing')
+    trackEvent('paywall_view')
+    trackProductEvent('tool_submit', { tool: 'bazi' })
+    const sent = queue() as [string, { u: string; props: Record<string, string> }][]
+    expect(sent.map(([name, { u, props }]) => [name, u, props.landing_path])).toEqual([
+      ['pageview', 'https://acme.example/zh-hant/s/:token', '/zh-hant/s/:token'],
+      ['paywall_view', 'https://acme.example/pricing', '/zh-hant/s/:token'],
+      ['tool_submit', 'https://acme.example/pricing', '/zh-hant/s/:token'],
+    ])
   })
 
   it('示例展开带专属属性；取值不在白名单时整条不发，GPC 时不发', () => {
@@ -219,9 +245,26 @@ describe('trackEvent 多站', () => {
   })
 })
 
+describe('reloadSharePage', () => {
+  it('输出过 Cloudflare 脚本的文档进入分享页时整页重载，直接打开的分享页与其他页面不动', () => {
+    const reload = vi.fn()
+    const at = (path: string) => {
+      browser.location = Object.assign(new URL(path, 'https://acme.example'), { reload })
+      reloadSharePage()
+    }
+    at('/zh-hant/s/bazi/T')
+    // 守门代码在脚本前定义，脚本没下载完时值是 undefined
+    Object.defineProperty(browser, '__cfBeacon', { get: () => undefined, configurable: true })
+    at('/pricing')
+    expect(reload).not.toHaveBeenCalled()
+    at('/zh-hant/s/bazi/T')
+    expect(reload).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('startClarity', () => {
   it('默认关闭：未配置项目 ID 时任何页面都不加载', () => {
-    startClarity('/')
+    startClarity('/', false)
     expect(scripts).toEqual([])
   })
 
@@ -229,19 +272,22 @@ describe('startClarity', () => {
     const { analytics } = templateConfig
     Object.assign(templateConfig, { analytics: { ...analytics, clarityProjectId: 'abc123' } })
     try {
-      startClarity('/app/personal/chat')
+      startClarity('/app/personal/chat', false)
+      startClarity('/pricing', true)
       expect(scripts).toEqual([])
       nav.doNotTrack = '1'
-      startClarity('/')
+      startClarity('/', false)
       expect(scripts).toEqual([])
       nav.doNotTrack = null
-      startClarity('/')
-      startClarity('/pricing')
+      startClarity('/', false)
+      startClarity('/pricing', false)
       expect(scripts.map((script) => script.src)).toEqual(['https://www.clarity.ms/tag/abc123'])
       const reload = vi.fn()
       browser.location = Object.assign(new URL('https://acme.example/app/x'), { reload })
-      startClarity('/app/x')
+      startClarity('/app/x', false)
       expect(reload).toHaveBeenCalledTimes(1)
+      startClarity('/pricing', true)
+      expect(reload).toHaveBeenCalledTimes(2)
     } finally {
       Object.assign(templateConfig, { analytics })
     }

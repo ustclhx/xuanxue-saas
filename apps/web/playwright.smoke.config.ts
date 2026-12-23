@@ -31,6 +31,8 @@ export default defineConfig({
     'hydration-query.spec.ts',
     // 年度报告入口点击与示例展开：需要本配置按生产值输出的 Plausible 与 pvuv 头部
     'annual-entry-events.spec.ts',
+    // 普通页刷新后水合前后退到分享页，统计脚本不带令牌；另两种情形在夜间全量（share-page-beacon-nightly.spec.ts）
+    'share-page-beacon.spec.ts',
   ],
   testIgnore: '**/staging/**',
   globalSetup: './e2e/smoke-setup.ts',

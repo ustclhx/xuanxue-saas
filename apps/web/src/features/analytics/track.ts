@@ -16,6 +16,7 @@ import {
   readCookie,
   type SampleReportTool,
 } from '@xuanxue/shared/analytics'
+import { isSharePath } from '@xuanxue/shared/route-path'
 import { getLocale } from '../../paraglide/runtime.js'
 import { templateConfig } from '../../server/template-config.ts'
 import { isAppAreaPath } from '../i18n/app-area.ts'
@@ -105,15 +106,24 @@ function loadPlausible(scriptUrl: string, domain: string) {
 }
 
 /**
- * 可选热力图：默认关闭，只看公开页面，且不进入任何事件字典（不作为转化真相源）。
- * 由客户端注入才能判断 DNT / GPC。脚本加载后会持续录制，站内导航进入应用区时整页刷新卸载它，
+ * 站内进入分享页，而这份文档输出过 Cloudflare 脚本（守门代码 cloudflareGuardScript 定义了 `__cfBeacon`，不管脚本是否下载完）：
+ * 整页重新加载。服务端输出的分享页不带脚本也不带守门代码，新文档不会再刷新；重载生效前由守门代码拦住脚本。
+ * 只看地址栏当前的地址：快速后退又前进、已离开分享页时不重载。
+ */
+export function reloadSharePage() {
+  if ('__cfBeacon' in window && isSharePath(window.location.pathname)) window.location.reload()
+}
+
+/**
+ * 可选热力图：默认关闭，只看公开页面，到过分享页的文档不启动，且不进入任何事件字典（不作为转化真相源）。
+ * 由客户端注入才能判断 DNT / GPC。脚本加载后会持续录制，站内导航进入应用区或分享页时整页刷新卸载它，
  * 这一步只影响主动开启 Clarity 的站点。
  */
-export function startClarity(pathname: string) {
+export function startClarity(pathname: string, sawSharePage: boolean) {
   const id = templateConfig.analytics.clarityProjectId.trim()
   if (!id || !/^[a-z0-9]+$/i.test(id)) return
   const loaded = Boolean(document.getElementById(CLARITY_SCRIPT_ID))
-  if (isAppAreaPath(pathname)) {
+  if (isAppAreaPath(pathname) || sawSharePage) {
     if (loaded) window.location.reload()
     return
   }

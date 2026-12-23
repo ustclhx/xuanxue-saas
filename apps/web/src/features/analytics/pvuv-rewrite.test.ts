@@ -1,3 +1,4 @@
+import { isPvuvBlockedPath } from '@xuanxue/shared/route-path'
 import { describe, expect, it } from 'vitest'
 import {
   looksLikeAddress,
@@ -7,7 +8,6 @@ import {
   rewritePvuvSitePath,
   rewritePvuvUrl,
 } from './pvuv-rewrite.ts'
-import { isPvuvBlockedPath } from './pvuv-route.ts'
 import { PVUV_SENSITIVE_PATHS, pvuvPathAllowed } from './pvuv-url.ts'
 
 const origin = 'https://arcanumber.com'

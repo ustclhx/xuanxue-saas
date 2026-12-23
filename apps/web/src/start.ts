@@ -46,7 +46,8 @@ export const startInstance = createStart(() => ({
       const { lang, dataset } = document.documentElement
       if (dataset.adminLang === undefined)
         ((init as RequestInit).headers as Headers).set('x-page-lang', lang)
-      return fetch(input, init)
+      // 分享页把来源收紧到只剩域名（features/analytics/head.ts）；同源的服务端函数仍要完整来源来判断页面语言
+      return fetch(input, { ...init, referrerPolicy: 'strict-origin-when-cross-origin' })
     },
   },
 }))

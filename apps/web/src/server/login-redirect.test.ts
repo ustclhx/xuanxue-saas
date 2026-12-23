@@ -321,3 +321,9 @@ it('服务端函数请求的 fetch 把页面语言写进同名请求头（start.
   })
   expect(found).toBe(true)
 })
+
+it('服务端函数请求单独要求完整的同源来源：分享页把整页来源收紧到域名后，仍能按来源页判断语言', () => {
+  expect(readFileSync(join(SRC, 'start.ts'), 'utf8')).toMatch(
+    /fetch\(input, \{ \.\.\.init, referrerPolicy: 'strict-origin-when-cross-origin' \}\)/,
+  )
+})
