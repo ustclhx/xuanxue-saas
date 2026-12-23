@@ -7,7 +7,18 @@ import { test } from './proxy-site.ts'
  * 年度报告入口点击与示例展开（docs/analytics.md「年度报告入口与示例」）：Plausible 与 pvuv 各收到一次、属性正确。
  * 两个统计脚本换成行为相同的替身（排队回放、Plausible 立即 keepalive 请求、pvuv 攒批并在页面隐藏时 sendBeacon），
  * 上报在浏览器内拦截，不向真实服务发请求。正式域名经 proxy-site.ts 转到本地。
+ * 页面离开时发出的 sendBeacon 不经过 Playwright 的路由拦截，会直接发到网络：所以换成写进本标签的 sessionStorage，
+ * 到下一页再读；两个统计主机另外解析到本机的无效端口，拦截漏掉时也到不了真实服务。
  */
+test.use({
+  launchOptions: {
+    args: [
+      '--host-resolver-rules=MAP *.pvuv.ai 127.0.0.1:9,MAP pvuv.ai 127.0.0.1:9,MAP stats.ganjiday.com 127.0.0.1:9',
+    ],
+  },
+})
+const BEACONS = 'e2e-beacons'
+
 const HOST = 'ganjiday.com'
 const ORIGIN = `https://${HOST}`
 const HOME = `${ORIGIN}/zh-hant`
@@ -23,9 +34,10 @@ const PLAUSIBLE_STUB = `(() => {
   for (const args of q) send(...args)
 })()`
 const PVUV_STUB = `(() => {
+  const s = document.currentScript.dataset.site
   let batch = []
   const flush = () => { if (batch.length) navigator.sendBeacon('https://in.pvuv.ai/in', JSON.stringify(batch)); batch = [] }
-  const run = (kind, e, p) => { if (kind === 'event') { batch.push({ e, u: location.href, p }); setTimeout(flush, 3000) } }
+  const run = (kind, e, p) => { if (kind === 'event') { batch.push({ s, e, u: location.href, p }); setTimeout(flush, 3000) } }
   const q = (window.pvuv && window.pvuv.q) || []
   window.pvuv = run
   for (const args of q) run(...args)
@@ -40,6 +52,26 @@ async function intercept(page: Page) {
   /** 打开时统计脚本一直不返回，模拟慢网络 */
   const slow = { on: false }
   const context = page.context()
+  await page.addInitScript((key) => {
+    Navigator.prototype.sendBeacon = (_url, data) => {
+      const earlier: unknown[] = JSON.parse(sessionStorage.getItem(key) ?? '[]')
+      sessionStorage.setItem(key, JSON.stringify([...earlier, String(data)]))
+      return true
+    }
+  }, BEACONS)
+  const recordPvuv = (text: string) => {
+    for (const { e, u, p } of [JSON.parse(text)].flat())
+      if (EVENTS.includes(e)) pvuv.push({ name: e, props: p, url: u })
+  }
+  /** 取走页面离开时记下的 pvuv 上报 */
+  const takeBeacons = async () => {
+    const texts: string[] = await page.evaluate((key) => {
+      const value = JSON.parse(sessionStorage.getItem(key) ?? '[]')
+      sessionStorage.removeItem(key)
+      return value
+    }, BEACONS)
+    texts.forEach(recordPvuv)
+  }
   const script = (body: string) => async (route: Parameters<Parameters<Page['route']>[1]>[0]) => {
     if (slow.on) return
     await route.fulfill({ contentType: 'text/javascript', body })
@@ -54,9 +86,7 @@ async function intercept(page: Page) {
     await route.fulfill({ status: 202, headers })
   })
   await context.route('https://in.pvuv.ai/**', async (route) => {
-    const body = JSON.parse(route.request().postData() ?? '[]')
-    for (const { e, u, p } of [body].flat())
-      if (EVENTS.includes(e)) pvuv.push({ name: e, props: p, url: u })
+    recordPvuv(route.request().postData() ?? '[]')
     await route.fulfill({ status: 204, headers })
   })
   const expected: [string, string][] = []
@@ -68,15 +98,24 @@ async function intercept(page: Page) {
     /** 两个通道都恰好多收到这一条（之前的也不重复） */
     async expectSent(name: string, value: string) {
       expected.push([name, value])
-      await expect.poll(() => pairs(plausible), { timeout: 15_000 }).toEqual(expected)
-      await expect.poll(() => pairs(pvuv), { timeout: 15_000 }).toEqual(expected)
+      await expect.poll(() => pairs(plausible), { timeout: 30_000 }).toEqual(expected)
+      await expect
+        .poll(
+          async () => {
+            await takeBeacons()
+            return pairs(pvuv)
+          },
+          { timeout: 30_000 },
+        )
+        .toEqual(expected)
     },
   }
 }
 
 const open = async (page: Page, url: string) => {
   await page.goto(url)
-  await hydrated(page)
+  // 本文件在冒烟里最先运行，开发服务器冷启动时水合可能超过 hydrated() 的 30 秒
+  await expect(page.locator('html[data-hydrated]')).toBeAttached({ timeout: 60_000 })
   await expect(page.locator('html[data-pvuv-settled]')).toBeAttached({ timeout: 30_000 })
 }
 
@@ -84,7 +123,7 @@ test('首页色带、页脚、正文导流各点一次，示例展开一次：�
   page,
   proxySite,
 }) => {
-  test.setTimeout(120_000)
+  test.setTimeout(180_000)
   const unproxied: string[] = []
   await proxySite(HOST, unproxied)
   const events = await intercept(page)

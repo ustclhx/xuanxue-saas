@@ -12,6 +12,8 @@ const modelId = '019a0000-0000-7000-8000-000000000003'
 const SMOKE_MODEL_KEY = 'ci-smoke-reading-model'
 /** 积分只在详批开放时出售：冒烟购买前为全部详批选定夹具模型（Provider 由 e2e 占位 Gateway 满足） */
 const readingModelKeys = READING_KINDS.map((kind) => `readings.${kind}.modelKey`)
+/** 流年详批默认关闭，关闭时流年页没有示例报告入口（annual-entry-events.spec.ts 要点开它） */
+const ANNUAL_EAST_ENABLED = 'readings.annual-east.enabled'
 
 /** 冒烟只写本机 worktree 库或 CI 的一次性 xuanxue_ci_e2e 库 */
 export function smokeDatabaseUrl() {
@@ -101,6 +103,10 @@ export default async function setup() {
         .insert(setting)
         .values({ key, value: SMOKE_MODEL_KEY })
         .onConflictDoUpdate({ target: setting.key, set: { value: SMOKE_MODEL_KEY } })
+    await db
+      .insert(setting)
+      .values({ key: ANNUAL_EAST_ENABLED, value: true })
+      .onConflictDoUpdate({ target: setting.key, set: { value: true } })
   } finally {
     await db.$client.end()
   }
@@ -111,7 +117,9 @@ export default async function setup() {
       await db.transaction(async (tx) => {
         await tx.update(planPrice).set({ active: false }).where(eq(planPrice.id, SMOKE_PRICE_ID))
         await tx.update(plan).set({ active: false }).where(eq(plan.id, SMOKE_PLAN_ID))
-        await tx.delete(setting).where(inArray(setting.key, readingModelKeys))
+        await tx
+          .delete(setting)
+          .where(inArray(setting.key, [...readingModelKeys, ANNUAL_EAST_ENABLED]))
         await tx.update(aiModel).set({ enabled: false }).where(eq(aiModel.id, modelId))
       })
     } finally {
