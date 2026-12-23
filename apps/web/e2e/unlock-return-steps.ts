@@ -82,7 +82,7 @@ export const paymentPage = (page: Page) =>
     }),
   )
 
-/** 选第一个积分包并等到付款页，返回付款替身的单号（同一个结账标识得到同一个单号） */
+/** 选第一个积分包并等到付款页，返回付款替身的单号 */
 export async function choosePack(page: Page) {
   const pack = page.getByTestId('reading-pack').first()
   if (!(await pack.isVisible())) await unlockButton(page).click()
