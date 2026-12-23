@@ -164,7 +164,7 @@ const MOON = [
 
 /**
  * 全部页面在 beforeAll 里一起打开、一起观察：OBSERVE_MS 只付一次，合并前冒烟的总时长基本不变
- * （冒烟总时限 8 分钟，见 playwright.smoke.config.ts）。
+ * （总时限见 playwright.smoke.config.ts）。
  */
 const visits = new Map<string, Visit>()
 const visited = (path: string) => {

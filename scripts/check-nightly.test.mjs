@@ -126,7 +126,7 @@ test('合并前冒烟的上限按实际值核对：Playwright < 冒烟步骤 < j
   const ci = readFileSync(join(root, '.github', 'workflows', 'ci.yml'), 'utf8')
   const config = readFileSync(join(root, 'apps', 'web', 'playwright.smoke.config.ts'), 'utf8')
   assert.deepEqual(smokeProblems(ci, config), [])
-  // 冒烟步骤改成 7 分钟：短于 Playwright 的 8 分钟
+  // 冒烟步骤改成 7 分钟：短于 Playwright 的 10 分钟
   const shortStep = ci.replace(/(name: Run local e2e smoke\n {8}timeout-minutes: )\d+/, '$17')
   assert.notEqual(shortStep, ci)
   assert.ok(smokeProblems(shortStep, config).some((p) => p.includes('上限顺序')))
