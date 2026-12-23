@@ -314,8 +314,10 @@ jobs:
       - name: Rollback hint
         if: failure() && steps.domain.outcome != 'failure'
         run: >-
-          echo "::error::Production deploy failed. Roll back by re-running this workflow on the previous tag:
-          gh workflow run deploy-production.yml --ref main -f tag=<previous-tag>. Schema is not rolled back; see docs/runbooks/production-xuanxue.md."
+          echo "::error::Production deploy failed. If it stopped before any deploy step, the running Workers are unchanged and need no rollback.
+          If web was already deployed, roll back web only and keep jobs and the share renderer:
+          wrangler rollback <version-id> --name xuanxue-web-production.
+          Schema is not rolled back. Check the share renderer protocol first; see docs/runbooks/production-xuanxue.md."
 
       - name: Finalize Sentry release
         env:
