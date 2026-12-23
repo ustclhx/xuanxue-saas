@@ -6,7 +6,7 @@ import type { KeyValueStore, RateLimiter } from '@xuanxue/platform'
 const bindings = {
   app: env.HYPERDRIVE,
   migrator: env.HYPERDRIVE_MIGRATOR,
-  /** 拒绝连接的库（global-setup 提供的空闲端口），用来测查库失败 */
+  /** 拒绝连接的库（vitest.config.ts 的固定端口，没有进程监听），用来测查库失败 */
   refused: env.HYPERDRIVE_REFUSED,
 }
 export function createAdminTestDb(role: keyof typeof bindings = 'app') {

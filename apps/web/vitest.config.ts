@@ -96,7 +96,10 @@ export default defineConfig({
                   miniflare: {
                     hyperdrives: {
                       HYPERDRIVE_HANGING: `postgres://app:app@127.0.0.1:${inject('hangingDbPort')}/db`,
-                      HYPERDRIVE_REFUSED: `postgres://app:app@127.0.0.1:${inject('refusedDbPort')}/db`,
+                      // 固定用低位端口：系统只从高位自动分配，运行中不会被别的进程占用，连接必然立即被拒绝。
+                      // 不能「取一个空闲端口再释放」：之后被占用时驱动会不停重连，用例卡到超时。
+                      // 用四位数：health.test.ts 断言响应与日志不含端口号，一位数会误撞版本号和时间
+                      HYPERDRIVE_REFUSED: 'postgres://app:app@127.0.0.1:1023/db',
                       // audit_log 对 app 只追加（@xuanxue/db 迁移 0009），清理审计行改用 migrator
                       HYPERDRIVE_MIGRATOR: migratorUrl,
                     },

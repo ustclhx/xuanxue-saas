@@ -27,7 +27,8 @@ function expectNoConnectionDetails(text: string, hyperdrive: Hyperdrive) {
   expect(text).not.toContain('localhost')
 }
 
-describe('GET /api/health', () => {
+// 用例上限大于健康检查自己的上限（5 秒）：探测超时时由断言报出原因，而不是用例先超时
+describe('GET /api/health', { timeout: 15_000 }, () => {
   afterEach(() => {
     vi.restoreAllMocks()
   })
@@ -76,6 +77,8 @@ describe('GET /api/health', () => {
     expectNoConnectionDetails(text, env.HYPERDRIVE_REFUSED)
     const logged = error.mock.calls.map((args) => args.join(' ')).join('\n')
     expect(logged).toContain('health.db_down')
+    // 走的是拒绝连接，不是等到超时
+    expect(logged).not.toContain('"reason":"timeout"')
     expectNoConnectionDetails(logged, env.HYPERDRIVE_REFUSED)
   })
 
