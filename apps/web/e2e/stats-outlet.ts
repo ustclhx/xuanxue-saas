@@ -1,4 +1,4 @@
-import { type BrowserContext, test as base } from '@playwright/test'
+import { type APIResponse, type BrowserContext, test as base } from '@playwright/test'
 
 /**
  * 三家统计（pvuv、Plausible、Cloudflare）的上报在浏览器里没有出口，脚本照常加载、上报只记录。两层都要在：
@@ -9,6 +9,8 @@ import { type BrowserContext, test as base } from '@playwright/test'
  * 能证明离页上报没有发出的用例见 stats-outlet.spec.ts。
  */
 export const STATS_BROWSER_ARGS = [
+  // 走系统代理时主机名由代理解析，下面的规则不生效
+  '--proxy-server=direct://',
   `--host-resolver-rules=${[
     'pvuv.ai',
     '*.pvuv.ai',
@@ -23,6 +25,22 @@ export const STATS_BROWSER_ARGS = [
 const STATS_HOSTS = 'pvuv\\.ai|stats\\.ganjiday\\.com|cloudflareinsights\\.com'
 const SCRIPTS =
   /^https:\/\/(?:(?:www\.)?pvuv\.ai\/f\.js|stats\.ganjiday\.com\/js\/|static\.cloudflareinsights\.com\/)/
+
+type Script = { contentType: string; body: Buffer }
+const scripts = new Map<string, Script>()
+/** 每个进程只下载一次；2026-12-23 本机整套里有一次下载中断，失败时再取一次 */
+async function downloadScript(url: string, fetchScript: () => Promise<APIResponse>) {
+  for (let round = 0; round < 2 && !scripts.has(url); round += 1)
+    try {
+      const response = await fetchScript()
+      if (response.ok())
+        scripts.set(url, {
+          contentType: response.headers()['content-type'] ?? 'text/javascript',
+          body: await response.body(),
+        })
+    } catch {}
+  return scripts.get(url)
+}
 
 export interface StatsReport {
   readonly url: string
@@ -164,9 +182,9 @@ export async function closeStatsOutlet(
     async (route) => {
       const request = route.request()
       if (request.method() === 'GET' && SCRIPTS.test(request.url())) {
-        const response = await route.fetch().catch(() => undefined)
+        const script = await downloadScript(request.url(), () => route.fetch())
         // 页面已关闭时应答会报错，忽略
-        return (response ? route.fulfill({ response }) : route.abort()).catch(() => {})
+        return (script ? route.fulfill(script) : route.abort()).catch(() => {})
       }
       onReport({
         url: request.url(),

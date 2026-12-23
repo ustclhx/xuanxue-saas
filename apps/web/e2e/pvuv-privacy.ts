@@ -683,6 +683,8 @@ export const PVUV_SCENARIOS: readonly PvuvScenario[] = [
       // 开头的首页事件不算：只认跳回首页之后新收到的
       const since = captured.length
       await clientNavigateTo(page, '/')
+      // 重载后的分享页去首页可能是整页加载：先等新文档水合、插入 f.js
+      await waitForPvuv(page)
       await waitForPageview(captured, '/', since)
       // 最后进应用区（带令牌）：未登录会整页转到本站、来源页面语言的登录页，旧文档的事件在换页时送出
       await clientNavigateTo(

@@ -9,6 +9,10 @@ import { closeStatsOutlet, STATS_BROWSER_ARGS, type StatsReport } from './stats-
  */
 test.use({ launchOptions: { args: STATS_BROWSER_ARGS } })
 
+test('统计主机在浏览器里连不上，开着系统代理也一样', async ({ page }) => {
+  await expect(page.goto('https://www.pvuv.ai/f.js')).rejects.toThrow('ERR_CONNECTION_REFUSED')
+})
+
 for (const closed of [false, true])
   test(
     closed
