@@ -25,14 +25,18 @@ interface AssetsConfig {
   assets?: { run_worker_first?: boolean | string[] | undefined } | undefined
 }
 
-/** 只在开发服务器（serve 且不是 preview）追加上面两组规则 */
+/** 只在开发服务器（serve 且不是 preview）换成上面两组规则，并保留 wrangler.jsonc 里的排除项 */
 export function addDevModuleRouting(
   config: AssetsConfig,
   env: { command: 'serve' | 'build'; isPreview?: boolean | undefined },
 ) {
   const rules = config.assets?.run_worker_first
-  if (env.command !== 'serve' || env.isPreview || !Array.isArray(rules)) return
-  for (const rule of [...DEV_WORKER_FIRST, ...DEV_MODULE_DIRS.map((dir) => `!/${dir}/*`)]) {
-    if (!rules.includes(rule)) rules.push(rule)
-  }
+  if (env.command !== 'serve' || env.isPreview || !config.assets || !Array.isArray(rules)) return
+  config.assets.run_worker_first = [
+    ...new Set([
+      ...DEV_WORKER_FIRST,
+      ...rules.filter((rule) => rule.startsWith('!')),
+      ...DEV_MODULE_DIRS.map((dir) => `!/${dir}/*`),
+    ]),
+  ]
 }

@@ -69,6 +69,8 @@ describe('本地 dev 的模块请求不被 Worker 拦下', () => {
     const dev = published()
     addDevModuleRouting(dev, { command: 'serve', isPreview: false })
     const rules = new Set(dev.assets.run_worker_first)
+    // `/*` 之外再写先到 Worker 的路径，开发服务器会报「redundant」并拒绝启动
+    expect([...rules].filter((rule) => !rule.startsWith('!'))).toEqual(['/*'])
     const dirs = referencedTopDirs()
     // 守卫本身要能找到已知的三处引用，否则说明扫描失效
     expect([...dirs.keys()]).toEqual(
