@@ -68,18 +68,29 @@ xuanxue 详批解锁卡（`features/readings/unlock-card.tsx`）也上报字典�
 
 分享页 `/s/…` 与分享卡片 `/share-card/…` 的路径里带令牌，前缀之后整段换成 `:token`（`/zh-hant/s/bazi/令牌` → `/zh-hant/s/:token`），带语言前缀、大小写与编码写法都认；编码斜杠、连续斜杠等对不齐段的写法整条换成 `/:token`。只有 `packages/shared/src/analytics.ts` 的 `analyticsPath` 一处规则，页面地址、写首触 Cookie、注册时读 Cookie 入库、浏览器与 jobs 发送 `landing_path` 前都经过它，旧 Cookie 和已入库的原始路径因此也不会发出去。分享前缀清单与路由判断在 `packages/shared/src/route-path.ts`，与 pvuv 共用；新增路径里带令牌的公开页面时，把前缀加进那里的 `PVUV_SHARE_PATHS`。
 
-分享页上会自己带地址的脚本与请求，用同一判定（`route-path.ts` 的 `isSharePath`）处理：
+带令牌的地址统一由 `route-path.ts` 的 `isTokenAddress` 判定（语言前缀、编码写法都认）：
 
-| 来源 | 会带什么 | 分享页上的处理 |
+- 路径里：分享页、分享卡片；
+- 查询参数：重置密码等的 `token=`、邀请的 `id=`、解锁回跳的 `unlock=`；
+- 套在参数里：登录、注册的 `redirect=` 与账单页的 `returnTo=` 里带着以上任一种。
+
+新增查询参数带令牌的公开页面时，把参数加进那里的 `TOKEN_QUERY`。会自己带地址的脚本与请求这样处理：
+
+| 来源 | 会带什么 | 带令牌的地址上的处理 |
 |---|---|---|
 | Plausible | 我们传入的页面地址；脚本自带 `document.referrer` | 页面地址已遮；来源只剩域名（见下） |
-| pvuv | 当前地址、上一页、首触来源 | 不加载；脚本已在运行时整条丢弃，作来源时折叠 |
-| Cloudflare Web Analytics | 当前地址、`document.referrer`，没有脱敏设置（[字段说明](https://developers.cloudflare.com/speed/observatory/rum-beacon/)，2026-12-23 核对） | 不输出脚本。在分享页打开的文档，之后站内跳到哪里都不再加载；已输出过脚本的文档站内后退到分享页时，整页重新加载分享页。脚本标签前有一段守门代码（`features/analytics/head.ts` 的 `cloudflareGuardScript`），地址在分享页或到过分享页就让脚本读不到配置，重载生效前、脚本还在下载或页面尚未水合时也不启动、不上报 |
-| Clarity、PostHog（默认关闭） | SDK 自带当前地址 | 文档到过分享页就不再启动；Clarity 已加载时整页刷新卸载 |
-| Sentry（只在服务端） | 出错请求的地址 | 去掉查询参数并遮掉令牌（`packages/shared/src/log.ts`） |
-| Turnstile | 分享页没有验证组件，不加载 | 跳到注册等页面才加载，此时地址已不是分享页 |
+| pvuv | 当前地址、上一页、首触来源 | 分享页与认证页不加载，脚本已在运行时整条丢弃，作来源时折叠；工具页的 `unlock=` 上报前去掉（只留路径与 `utm_*`） |
+| Cloudflare Web Analytics | 当前地址、`document.referrer`，没有脱敏设置（[字段说明](https://developers.cloudflare.com/speed/observatory/rum-beacon/)，2026-12-23 核对） | 脚本上报前自己去掉查询参数与片段，只需处理路径里的令牌：分享页不输出脚本。在分享页打开的文档，之后站内跳到哪里都不再加载；已输出过脚本的文档站内后退到分享页时，整页重新加载分享页。脚本标签前有一段守门代码（`features/analytics/head.ts` 的 `cloudflareGuardScript`），地址在分享页或到过分享页就让脚本读不到配置，重载生效前、脚本还在下载或页面尚未水合时也不启动、不上报 |
+| Clarity、PostHog（默认关闭） | SDK 自带当前地址 | 文档到过带令牌的地址就不再启动；Clarity 已加载时整页刷新卸载 |
+| Sentry（只在服务端） | 出错请求的地址 | 去掉查询参数并遮掉路径里的令牌，含文件分享 `/api/files/shared/…` 与重置密码邮件链接 `/api/auth/reset-password/…` 两个接口（`packages/shared/src/log.ts`）；不采集请求头，来源不会上报 |
+| Turnstile | 跨域请求的来源 | 两种策略下跨域都只带域名，不受影响 |
 
-分享页另输出 `<meta name="referrer" content="strict-origin">`：整页离开或新标签打开站内链接时，下一页读到的来源只有域名；站内跳走后换回全站默认值。服务端函数请求在 `apps/web/src/start.ts` 单独要求完整的同源来源，语言仍按来源页判断。
+带令牌的地址上来源策略收紧为 `strict-origin`：整页离开、重新加载或新标签打开站内链接时，下一页读到的来源只有域名。实现在 `apps/web/src/features/analytics/referrer-policy.ts`：
+
+- 打开页面时由响应头 `Referrer-Policy` 决定，按访客请求的地址计算，预渲染页与水合前的点击也覆盖；
+- 站内跳转时跟着地址栏改 `<meta name="referrer">`，跳走后写回全站默认值；水合前的后退由一小段内联脚本先收紧。
+
+要靠来源页判断的同源请求单独要求完整来源：服务端函数（`apps/web/src/start.ts`，页面语言）、认证接口（`features/auth/auth-client.ts`，注册的解锁入口）。整页打开应用区时来源只有域名，分不清是首页还是带令牌的页面，语言先看语言 Cookie，没有才当作首页。
 
 ## 3. 首触归因
 
@@ -201,7 +212,7 @@ pvuv 同样由 `check-wrangler-envs` 校验映射格式和环境间 site ID 隔�
 
 ## 7. Clarity（默认关闭）
 
-在 `template.config.ts` 设置 `analytics.clarityProjectId` 后才加载，只在公开页面运行（到过分享页的文档除外），遵守 DNT / GPC；站内导航进入应用区或分享页时整页刷新以卸载脚本。Clarity 会录制会话，启用前须更新隐私政策；它不产生漏斗事件，不作为转化真相源。
+在 `template.config.ts` 设置 `analytics.clarityProjectId` 后才加载，只在公开页面运行（到过带令牌地址的文档除外），遵守 DNT / GPC；站内导航进入应用区或带令牌的地址时整页刷新以卸载脚本。Clarity 会录制会话，启用前须更新隐私政策；它不产生漏斗事件，不作为转化真相源。
 
 ## 8. pvuv 页面统计
 

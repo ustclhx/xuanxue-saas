@@ -13,6 +13,12 @@ export const PVUV_APP_AREA_PREFIXES = ['/app', '/account', '/admin', '/api'] as 
 export const PVUV_SHARE_PATHS = ['/s', '/share-card'] as const
 
 /**
+ * 令牌在路径里的接口：文件分享链接、Better Auth 的重置密码邮件链接。接口地址不会成为统计里的页面，
+ * 但出错时会作为请求地址上报 Sentry（{@link reportedPath}）。
+ */
+const API_TOKEN_PATHS = ['/api/files/shared', '/api/auth/reset-password'] as const
+
+/**
  * 公开页中地址带令牌、一次性 id、回跳地址或错误信息的路由（可带语言前缀），默认的敏感前缀列表：
  * - /reset-password?token=…：重置密码令牌
  * - /accept-invitation?id=…：空间邀请 id
@@ -130,13 +136,8 @@ const MAX_DECODE_ROUNDS = 10
  * 解了 {@link MAX_DECODE_ROUNDS} 轮仍在变化时返回 null（畸形，按敏感处理）。
  */
 export function pvuvRouteKeys(pathname: string): string[] | null {
-  let text = pathname
-  for (let round = 0; ; round += 1) {
-    const next = decodeValidRuns(text)
-    if (next === text) break
-    if (round === MAX_DECODE_ROUNDS) return null
-    text = next
-  }
+  const text = decodeStable(pathname)
+  if (text === null) return null
   const keys: string[] = []
   for (const segment of text.replaceAll('\\', '/').split('/')) {
     if (segment === '' || segment === '.') continue
@@ -144,6 +145,17 @@ export function pvuvRouteKeys(pathname: string): string[] | null {
     else keys.push(segment)
   }
   return keys
+}
+
+/** 反复解码到稳定；解了 {@link MAX_DECODE_ROUNDS} 轮仍在变化时返回 null */
+function decodeStable(value: string): string | null {
+  let text = value
+  for (let round = 0; ; round += 1) {
+    const next = decodeValidRuns(text)
+    if (next === text) return text
+    if (round === MAX_DECODE_ROUNDS) return null
+    text = next
+  }
 }
 
 /** 解码一轮：连续的 `%XX` 整段解码，不成 UTF-8 的原样保留 */
@@ -243,14 +255,14 @@ export function isPvuvBlockedPath(
 }
 
 /**
- * 分享页、分享卡片的路径：前缀之后整段换成一个 `:token`（`/zh/s/bazi/令牌` → `/zh/s/:token`）；段对不齐的写法
- * （编码斜杠、多重编码、点段、连续斜杠）整条换成 `/:token`。识别与结果都与 pvuv 的 rewritePvuvPath 相同。不是分享路径返回 null。
+ * 前缀之后整段换成一个 `:token`（`/zh/s/bazi/令牌` → `/zh/s/:token`）；段对不齐的写法（编码斜杠、多重编码、点段、连续斜杠）
+ * 与解不到底的多重编码整条换成 `/:token`。不在任何前缀之下返回 null。
  */
-export function sharePath(pathname: string): string | null {
+function foldTokenPath(pathname: string, prefixes: readonly string[]): string | null {
   const keys = pvuvRouteKeys(pathname)
   if (!keys) return '/:token'
   const route = pvuvRoute(pathname)
-  const stops = PVUV_SHARE_PATHS.flatMap((prefix) => pvuvPrefixEnds(route, keys, prefix, undefined))
+  const stops = prefixes.flatMap((prefix) => pvuvPrefixEnds(route, keys, prefix, undefined))
   if (stops.length === 0) return null
   const aligned =
     !hasEmptySegment(pathname) &&
@@ -261,7 +273,36 @@ export function sharePath(pathname: string): string | null {
   return `/${[...route.raw.slice(0, stop), ...(route.raw.length > stop ? [':token'] : [])].join('/')}`
 }
 
+/** 分享页、分享卡片的脱敏路径，识别与结果都与 pvuv 的 rewritePvuvPath 相同；不是分享路径返回 null。 */
+export function sharePath(pathname: string): string | null {
+  return foldTokenPath(pathname, PVUV_SHARE_PATHS)
+}
+
+/** 错误上报用的请求路径：分享路径与令牌在路径里的接口都遮掉，其余原样。 */
+export function reportedPath(pathname: string): string {
+  return foldTokenPath(pathname, [...PVUV_SHARE_PATHS, ...API_TOKEN_PATHS]) ?? pathname
+}
+
 /** 分享页、分享卡片的路径（含语言前缀、大小写与编码变体，以及无法判断的多重编码）：与 {@link sharePath} 同一判定。 */
 export function isSharePath(pathname: string): boolean {
   return sharePath(pathname) !== null
+}
+
+/**
+ * 查询参数里带令牌的地址，在「路径 + 查询」反复解码后的文本上匹配，所以回跳参数（`redirect=`、`returnTo=`）里套着的同样命中：
+ * - 任何页面的 `token=`（重置密码、临时对话 `/app/…/chat/context`、PayPal 回跳）与 `unlock=`（解锁、结账回跳）；
+ * - 空间邀请 `/accept-invitation?id=…`；
+ * - 参数值是分享地址。
+ */
+const TOKEN_QUERY = new RegExp(
+  `[?&](?:token|unlock)=|/accept-invitation/?\\?(?:[^#]*&)?id=|=(?:https?://[^/?&#]*)?(?:/[a-z]{2,3}(?:-[a-z0-9]{2,8})?)?(?:${PVUV_SHARE_PATHS.join('|')})/`,
+  'i',
+)
+
+/** 当前地址带令牌（分享路径，或 {@link TOKEN_QUERY} 的查询参数）：不能作为来源交给别的页面（web 的 analytics/referrer-policy.ts）。 */
+export function isTokenAddress(pathname: string, search = ''): boolean {
+  if (isSharePath(pathname)) return true
+  if (!search) return false
+  const text = decodeStable(pathname + search)
+  return text === null || TOKEN_QUERY.test(text)
 }

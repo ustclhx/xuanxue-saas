@@ -56,11 +56,20 @@ export function authPagePath(
 }
 
 /**
+ * 只有域名的 Referer：可能是首页，也可能是把来源收紧到域名的带令牌页面（重置密码、邀请、解锁回跳等，
+ * features/analytics/referrer-policy.ts），看不出页面语言。访客有语言记录（登录、注册或手动切换时写入）时以记录为准。
+ */
+export function isBareReferer(referer: string | null): boolean {
+  return referer !== null && URL.canParse(referer) && new URL(referer).pathname === '/'
+}
+
+/**
  * 服务端（会话中间件等）把未登录访客转到登录页的地址：保留访客当前所在页面的语言与站点。
  * 语言依次取（只认本站登记的语言）：
  * - 邮件进入个人空间、账户页时带的语言参数（entryLinkLocale，只认 /app、/account）；
  * - 客户端跳转时，访客所在页面的语言（PAGE_LOCALE_HEADER；后台页面的不算，那是后台界面语言）；
  * - 整页请求时没有该请求头，按 Referer 的语言前缀（无前缀为英文：两站无前缀地址都是英文页面）；
+ *   只有域名的 Referer 排在语言 Cookie 之后（{@link isBareReferer}）；
  * - 本次请求本身是公开页面（服务端渲染公开页时调用）时，用本次请求解析出的语言 `currentLocale`；
  * - 语言 Cookie：登录、注册或手动切换语言时写入，应用区响应也会同步；
  * - 以上都没有时，按本站规则回退 `currentLocale`：东方站回退到英文时
@@ -104,13 +113,15 @@ export function loginLocation(input: {
       return undefined
     }
   }
+  const bareReferer = isBareReferer(input.referer)
   if (config.i18n.enabled) {
     const page = [
       entryLinkLocale(request),
       fromAdminPage(input.referer) ? undefined : (input.pageLocale ?? undefined),
-      fromReferer(),
+      bareReferer ? undefined : fromReferer(),
       fromRequest,
       input.cookieLocale,
+      fromReferer(),
     ].find(serves)
     if (page) locale = page
     else if (site.known) {

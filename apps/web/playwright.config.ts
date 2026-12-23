@@ -36,6 +36,8 @@ export default defineConfig({
     '**/annual-entry-events.spec.ts',
     // 合并前冒烟已跑这一条；其余情形在 share-page-beacon-nightly.spec.ts，由本配置运行
     '**/share-page-beacon.spec.ts',
+    // 需要按生产值配置的 Plausible，只随冒烟配置运行；其余情形在 token-referrer-nightly.spec.ts，由本配置运行
+    '**/token-referrer.spec.ts',
     // 需要 e2e/subject-chat/vite.ts 的 dev 服务器，由 playwright.subject-chat.config.ts 运行
     '**/subject-chat.spec.ts',
     // 需要打开 auth.twoFactor 的 dev 服务器，由 playwright.two-factor.config.ts 运行

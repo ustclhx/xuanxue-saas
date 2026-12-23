@@ -175,6 +175,7 @@
 
 - nightly 的本地端到端每个套件一个 job（`e2e` 矩阵），各自的上限、报告与失败处理见 §8。
 - 「普通页刷新后后退到分享页，统计脚本不带令牌」拆成两处：水合前后退在合并前冒烟（`share-page-beacon.spec.ts`），脚本晚插入、脚本已启动两条在夜间全量（`share-page-beacon-nightly.spec.ts`）。改 `features/analytics/head.ts` 的守门代码时，本地把两份都跑一遍。
+- 「带令牌的地址不能作为来源」同样拆开：重置密码页水合前离开在合并前冒烟（`token-referrer.spec.ts`），邀请、登录嵌套回跳、解锁、分享页与站内跳转在每周全量（`token-referrer-nightly.spec.ts`）。改 `features/analytics/referrer-policy.ts` 或 `route-path.ts` 的 `isTokenAddress` 时，本地把两份都跑一遍。
 
 按需配置不进 CI，下列改动在本地运行并在 PR 描述写明结果：
 

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { sentryBeforeSend, setLogContext, withLogContext } from './log.ts'
 
-it('分享页、分享卡片出错时上报的请求地址不含令牌，普通地址照旧', () => {
+it('分享页、分享卡片与令牌在路径里的接口出错时，上报的请求地址不含令牌，普通地址照旧', () => {
   const reported = (url: string) =>
     (sentryBeforeSend({ request: { url } }).request as { url?: string }).url
   expect(reported('https://app.test/zh-hant/s/bazi/SECRET?a=1')).toBe(
@@ -11,6 +11,12 @@ it('分享页、分享卡片出错时上报的请求地址不含令牌，普通�
     'https://app.test/share-card/:token',
   )
   expect(reported('https://app.test/S%2Fbazi%2FSECRET')).toBe('https://app.test/:token')
+  expect(reported('https://app.test/api/files/shared/SECRET?download=1')).toBe(
+    'https://app.test/api/files/shared/:token',
+  )
+  expect(reported('https://app.test/api/auth/reset-password/SECRET?callbackURL=%2F')).toBe(
+    'https://app.test/api/auth/reset-password/:token',
+  )
   expect(reported('https://app.test/api/chat?token=secret')).toBe('https://app.test/api/chat')
 })
 

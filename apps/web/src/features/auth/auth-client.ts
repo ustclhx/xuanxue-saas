@@ -18,7 +18,12 @@ function create(headers?: Record<string, string>) {
   return createAuthClient({
     basePath: '/api/auth',
     disableDefaultFetchPlugins: true,
-    ...(headers && { fetchOptions: { headers } }),
+    fetchOptions: {
+      ...(headers && { headers }),
+      // 登录、注册页的地址带解锁或邀请回跳时来源收紧到只剩域名（features/analytics/referrer-policy.ts）；
+      // 同源的认证接口仍要完整来源，注册归因才读得到解锁入口（features/readings/unlock-entry.server.ts）
+      referrerPolicy: 'strict-origin-when-cross-origin',
+    },
     plugins: [
       organizationClient(),
       emailOTPClient(),

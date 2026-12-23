@@ -419,3 +419,38 @@ it('普通异常的文本照常上报', async () => {
     'fixture outer',
   ])
 })
+
+it.each([
+  ['share', '/zh-hant/s/sample/FAKESHARETOKEN?x=1'],
+  ['card', '/share-card/sample/FAKESHARETOKEN.png'],
+  ['reset-link', '/api/auth/reset-password/FAKESHARETOKEN?callbackURL=%2F'],
+  ['file', '/api/files/shared/FAKESHARETOKEN'],
+  ['reset', '/reset-password?token=FAKESHARETOKEN'],
+])('请求出错时 SDK 发出的整个信封都不含地址与来源里的令牌（%s）：%s', async (name, path) => {
+  const send = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('', { status: 200 }))
+  const ctx = createExecutionContext()
+  // SDK 会丢弃与上一条相同的异常，每例用不同的文本
+  const error = new Error(`fixture request failure ${name}`)
+  const handler = withSentry(sentryOptions, {
+    fetch() {
+      throw error
+    },
+  } as ExportedHandler<Cloudflare.Env>)
+  const url = `https://app.test${path}`
+  await expect(
+    Promise.resolve().then(() =>
+      handler.fetch?.(
+        new Request(url, { headers: { referer: url } }) as Parameters<
+          NonNullable<typeof handler.fetch>
+        >[0],
+        { ...env, SENTRY_DSN: 'https://fixture@example.test/1', SENTRY_ENVIRONMENT: 'staging' },
+        ctx,
+      ),
+    ),
+  ).rejects.toBe(error)
+  await waitOnExecutionContext(ctx)
+  const envelopes = send.mock.calls.map(([, init]) => String(init?.body)).join('\n')
+  expect(sentryEvents(send)).toHaveLength(1)
+  expect(envelopes).toContain('https://app.test/')
+  expect(envelopes).not.toContain('FAKESHARETOKEN')
+})

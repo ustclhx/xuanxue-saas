@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect } from 'react'
 import { templateConfig } from '../../server/template-config.ts'
 import { watchAnnualEntries } from './annual-entry.ts'
 import { startPostHog } from './client.ts'
-import { documentSawSharePage } from './page-path.isomorphic.ts'
+import { documentSawTokenAddress } from './referrer-policy.ts'
 import { ensureFirstTouch, reloadSharePage, startClarity, startPvuv, trackEvent } from './track.ts'
 
 export function ProductAnalytics({ pvuvConfigured }: { pvuvConfigured: boolean }) {
@@ -14,11 +14,11 @@ export function ProductAnalytics({ pvuvConfigured }: { pvuvConfigured: boolean }
   // 且先于页面组件的 effect（如定价页的 paywall_view），等待空闲时事件就可以排队
   const matchedPathname = useRouterState({ select: (state) => state.matches.at(-1)?.pathname })
   useEffect(() => {
-    // PostHog SDK 自己附带当前地址：后台不启动，到过分享页（令牌在路径里）的文档也不再启动
+    // PostHog SDK 自己附带当前地址：后台不启动，到过带令牌地址的文档也不再启动
     if (
       templateConfig.features.analytics !== 'posthog' ||
       /^\/(admin|api)(\/|$)/.test(pathname) ||
-      documentSawSharePage(pathname)
+      documentSawTokenAddress()
     )
       return
     return startPostHog(templateConfig)
@@ -29,7 +29,7 @@ export function ProductAnalytics({ pvuvConfigured }: { pvuvConfigured: boolean }
     // 先写首触再发事件，首个 page_view 就能带上来源。
     ensureFirstTouch()
     trackEvent('page_view')
-    startClarity(pathname, documentSawSharePage(pathname))
+    startClarity(pathname, documentSawTokenAddress())
   }, [pathname])
   useEffect(watchAnnualEntries, [])
   useLayoutEffect(() => {

@@ -197,6 +197,10 @@ describe.runIf(templateConfig.i18n.enabled)('应用区按本站语言回退', ()
     // 东方站无前缀页面是英文页面（英文首页、英文工具页、英文认证页）
     for (const path of ['/', '/bazi-calculator', '/pricing', '/login'])
       expect(await localeOf(`${east}/app`, { referer: `${east}${path}` }), path).toBe('en')
+    // 来源只有域名时可能是首页，也可能是收紧了来源的带令牌页面：有语言记录以记录为准，没有才当英文首页
+    expect(
+      await localeOf(`${east}/app`, { referer: `${east}/`, cookie: 'PARAGLIDE_LOCALE=ko' }),
+    ).toBe('ko')
     // 语言无从判断（没有来源页、没有 Cookie）时仍回退到繁体中文
     expect(await localeOf(`${east}/app`, {})).toBe('zh-Hant')
     expect(await localeOf(`${origin}/app`, { 'x-page-lang': 'ja' })).toBe('en')

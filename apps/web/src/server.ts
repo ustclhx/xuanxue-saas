@@ -37,6 +37,7 @@ import { createCloudflareStorage } from '@xuanxue/storage/cloudflare'
 import { APIError } from 'better-auth/api'
 import { gateAdminRequest } from './features/admin/gate.ts'
 import { handleAuthRequest } from './features/admin/impersonation-http.ts'
+import { referrerPolicy } from './features/analytics/referrer-policy.ts'
 import { createSignUpRecorder } from './features/analytics/server.ts'
 import {
   gatePublicApiRequest,
@@ -237,8 +238,10 @@ export default {
 
 // 构建生成的静态 HTML 不带本次请求的 nonce，由 withStaticSecurityHeaders 按内联脚本哈希授权。
 function staticSecurity(request: Request, env: Cloudflare.Env) {
+  const url = new URL(request.url)
   return {
-    https: new URL(request.url).protocol === 'https:',
+    https: url.protocol === 'https:',
+    referrerPolicy: referrerPolicy(url),
     r2AccountId: env.R2_ACCOUNT_ID,
     sentryDsn: env.SENTRY_DSN,
     analyticsOrigin: plausibleSite(templateConfig.features.analytics, env)?.origin,

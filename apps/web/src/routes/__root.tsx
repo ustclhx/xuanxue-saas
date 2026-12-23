@@ -3,8 +3,9 @@ import { type SiteId, siteBrandName } from '@xuanxue/config'
 import { themeInitScript } from '@xuanxue/ui/project'
 import { getAnnouncement } from '../features/admin/settings-announcement.functions.ts'
 import { ProductAnalytics } from '../features/analytics/analytics.tsx'
-import { analyticsHeadScripts, shareReferrerMeta } from '../features/analytics/head.ts'
+import { analyticsHeadScripts } from '../features/analytics/head.ts'
 import { documentSawSharePage, pvuvPagePath } from '../features/analytics/page-path.isomorphic.ts'
+import { referrerPolicyHeadScript } from '../features/analytics/referrer-policy.ts'
 import { AnnouncementBanner } from '../features/app-shell/announcement-banner.tsx'
 import { ImpersonationBanner } from '../features/app-shell/impersonation-banner.tsx'
 import { RootError, RootNotFound } from '../features/app-shell/root-fallbacks.project.tsx'
@@ -64,10 +65,6 @@ export const Route = createRootRoute({
           : rootBrand(loaderData?.site.id ?? 'west'),
       },
       ...privateMeta(matches.at(-1)?.pathname ?? '/'),
-      ...shareReferrerMeta(
-        pvuvPagePath(matches.at(-1)?.pathname ?? '/'),
-        documentSawSharePage(matches.at(-1)?.pathname ?? '/'),
-      ),
     ],
     // 全局样式（Tailwind + @xuanxue/ui 主题），SSR 输出的 <head> 中直接引用，避免首屏无样式闪烁
     links: [{ rel: 'stylesheet', href: appCss }, ...siteIconLinks(loaderData?.site.id ?? 'west')],
@@ -79,6 +76,7 @@ export const Route = createRootRoute({
       { children: themeInitScript() },
       // 页头与设置行的 <details> 菜单：点击外部与 Esc 关闭，水合前同样生效（features/site/header-menu-script.ts，只在服务端输出）
       { children: headerMenuDismissHeadScript() },
+      { children: referrerPolicyHeadScript() },
       // 没有站点字体的语言不输出条目（空脚本会与客户端的页头菜单空脚本被路由去重，水合错位）
       ...siteFontHeadScripts(loaderData?.site.id ?? 'west', getLocale()),
       // 语言切换提示只在客户端按浏览器语言出现（features/i18n/locale-prompt.tsx），不在首帧脚本与 SSR HTML 中
