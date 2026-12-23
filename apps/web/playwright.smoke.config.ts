@@ -25,6 +25,8 @@ const PARTS = [
       'hydration-clock.spec.ts',
       // 预渲染页带统计、广告、未知参数与分享参数打开时水合无报错（事项 277，page-search.ts）
       'hydration-query.spec.ts',
+      // 普通页刷新后水合前后退到分享页，统计脚本不带令牌；另两种情形在夜间全量（share-page-beacon-nightly.spec.ts）
+      'share-page-beacon.spec.ts',
     ],
   },
   {
@@ -41,8 +43,6 @@ const PARTS = [
       'unlock-return.spec.ts',
       // split-site-accounts 4.1：两站账户隔离的双 Host 流程
       'split-site-accounts.spec.ts',
-      // 普通页刷新后水合前后退到分享页，统计脚本不带令牌；另两种情形在夜间全量（share-page-beacon-nightly.spec.ts）
-      'share-page-beacon.spec.ts',
       // 主题刷新保留与手机导航面板关闭（就绪前后各一遍）
       'smoke-theme-nav.spec.ts',
     ],
