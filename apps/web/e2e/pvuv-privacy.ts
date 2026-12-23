@@ -1,10 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { expect, type Page, type Request, test } from '@playwright/test'
-<<<<<<< HEAD
 import { isSharePath } from '@xuanxue/shared/route-path'
-=======
 import { expectOpenedTab } from './opened-tab.ts'
->>>>>>> origin/main
 
 /**
  * pvuv 上报地址脱敏的端到端场景（本地 e2e/pvuv-privacy.spec.ts 与生产只读 e2e/production/pvuv-privacy.spec.ts 共用）：
