@@ -261,11 +261,11 @@ describe('对方资料不保存（12.2，浏览器内）', () => {
   })
 
   it('本人资料是别的账号填的：重新打开后两人字段都空白，存储里也删掉', async () => {
-    writeFormMemory(ME, 'user-before')
+    writeFormMemory(ME, { owner: { status: 'signed_in', userId: 'user-before' }, mark: '' })
     await mount('zh-Hans')
     expect(field('a_year')).toBe('')
     // 页头确认当前没有登录
-    settleFormMemory(null)
+    settleFormMemory({ status: 'guest' })
     expect(window.sessionStorage.getItem(BIRTH_STORAGE_KEY)).toBeNull()
   })
 

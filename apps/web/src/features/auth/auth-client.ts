@@ -87,9 +87,8 @@ export function renewSession(now = Date.now()): void {
 }
 
 /**
- * 退出登录：调用 Better Auth，成功后清除客户端登录信号、首页语言标记（multilingual-seo 4.4，home-locale.ts）
- * 、
- * 解锁流程与排盘表单暂存的填写内容（form-memory.ts）。
+ * 退出登录：调用 Better Auth，成功后清除客户端登录信号、首页语言标记（multilingual-seo 4.4，home-locale.ts），
+ * 以及解锁流程与排盘表单暂存的填写内容（form-memory.ts）。
  * 所有退出入口都应经过这里，公开页才不会在退出后继续按旧登录状态跳转。
  * 退出失败（服务端会话没删掉）时仍是登录状态，登录信号与续期标记保持不变。
  */

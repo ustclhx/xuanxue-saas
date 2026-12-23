@@ -13,7 +13,7 @@ export function usePageAccount(userId: string) {
   useEffect(() => {
     const entry = { userId }
     registrations.push(entry)
-    settleFormMemory(userId)
+    settleFormMemory({ status: 'signed_in', userId })
     return () => {
       const index = registrations.indexOf(entry)
       if (index !== -1) registrations.splice(index, 1)

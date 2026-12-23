@@ -1,4 +1,4 @@
-import { signedOutSince } from '../i18n/home-locale.ts'
+import { signOutMark } from '../i18n/home-locale.ts'
 import type { ShareInput } from './share.ts'
 
 /**
@@ -18,6 +18,8 @@ export interface UnlockRecord {
   /** 发起时的账号；未登录为 null */
   readonly userId: string | null
   readonly expiresAt: number
+  /** 存下时的退出编号（home-locale.ts）；没有的（旧格式）按初始值 */
+  readonly signOutMark?: string
   /** 与 `#r=` 分享片段相同的输入 */
   readonly share: ShareInput
   /** 提交给服务端的原始输入，可含姓名、问题 */
@@ -62,7 +64,7 @@ function isRecord(value: unknown): value is UnlockRecord {
 export const recordUsable = (record: UnlockRecord) =>
   record.expiresAt > Date.now() &&
   record.path === window.location.pathname &&
-  !signedOutSince(record.expiresAt - RETURN_TTL_MS)
+  (record.signOutMark ?? '') === signOutMark()
 
 /** 读一条记录；认不出来的（损坏、缺字段）当场删掉 */
 function read(key: string): UnlockRecord | null {
@@ -92,7 +94,9 @@ export const recordByToken = (token: string) =>
 export const dropRecord = (id: string) => storage()?.removeItem(PREFIX + id)
 
 /** 存一条记录并清掉过期的；存储不可用时返回 null，回来后不恢复，访客重新填写 */
-export function saveRecord(record: Omit<UnlockRecord, 'id' | 'path' | 'expiresAt'>): string | null {
+export function saveRecord(
+  record: Omit<UnlockRecord, 'id' | 'path' | 'expiresAt' | 'signOutMark'>,
+): string | null {
   for (const other of allRecords()) if (other.expiresAt <= Date.now()) dropRecord(other.id)
   const store = storage()
   const id = crypto.randomUUID()
@@ -104,6 +108,7 @@ export function saveRecord(record: Omit<UnlockRecord, 'id' | 'path' | 'expiresAt
         id,
         path: window.location.pathname,
         expiresAt: Date.now() + RETURN_TTL_MS,
+        signOutMark: signOutMark(),
       } satisfies UnlockRecord),
     )
   } catch {

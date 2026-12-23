@@ -3,6 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { signOut } from '../auth/auth-client.ts'
+import { forgetSignedIn } from '../i18n/home-locale.ts'
 import { getViewerSpaces } from '../workspace/viewer.functions.ts'
 import { loadViewer, peekViewerState, resetViewer } from '../workspace/viewer-store.ts'
 import { endReveal, endUnlockReturn, leaveForUnlock, scrollToResult } from './unlock-return.ts'
@@ -146,15 +147,61 @@ describe('离开去登录 / 付款后回来（事项 391 复审）', () => {
       reload.mockRestore()
     })
 
-  it('访客存的记录：之后在另一个标签页退出过，回来不恢复', async () => {
-    leave('Ada')
-    vi.advanceTimersByTime(1_000)
-    const signedOut = String(Date.now())
-    vi.stubGlobal('localStorage', { getItem: () => signedOut })
-    await open()
-    expect(onShared).not.toHaveBeenCalled()
-    expect(onNone).toHaveBeenCalledExactlyOnceWith(true)
-    expect(window.sessionStorage).toHaveLength(0)
+  describe('在另一个标签页退出（与本机时间、查询先后无关）', () => {
+    beforeEach(() => {
+      const local = new Map<string, string>()
+      vi.stubGlobal('localStorage', {
+        getItem: (key: string) => local.get(key) ?? null,
+        setItem: (key: string, value: string) => local.set(key, value),
+        removeItem: (key: string) => local.delete(key),
+      })
+    })
+    const refused = () => {
+      expect(onShared).not.toHaveBeenCalled()
+      expect(onNone).toHaveBeenCalledExactlyOnceWith(true)
+      expect(window.sessionStorage).toHaveLength(0)
+    }
+
+    for (const [name, shift] of [
+      ['时间照常', 1_000],
+      ['校时回拨', -60_000],
+    ] as const)
+      it(`访客存下记录后退出（${name}）：回来不恢复`, async () => {
+        leave('Ada')
+        vi.setSystemTime(Date.now() + shift)
+        forgetSignedIn()
+        await open()
+        refused()
+      })
+
+    it('退出后校时回拨，再存的记录照常恢复', async () => {
+      forgetSignedIn()
+      vi.setSystemTime(Date.now() - 60_000)
+      leave('Ada')
+      await open()
+      expect(onShared).toHaveBeenCalledTimes(1)
+    })
+
+    it('核对账号途中退出：迟到的「仍是同一账号」不作数', async () => {
+      leave('Ada', { userId: 'user-a' })
+      let confirm: (viewer: never) => void = () => {}
+      vi.mocked(getViewerSpaces).mockReturnValue(new Promise((resolve) => (confirm = resolve)))
+      await open()
+      forgetSignedIn()
+      await act(async () =>
+        confirm({ signedIn: true, userId: 'user-a', name: '', spaces: [] } as never),
+      )
+      refused()
+    })
+
+    it('上线前存下、没有退出编号的记录：没退出过照常恢复', async () => {
+      leave('Ada')
+      const key = window.sessionStorage.key(0) ?? ''
+      const { signOutMark: _, ...old } = JSON.parse(window.sessionStorage.getItem(key) ?? '{}')
+      window.sessionStorage.setItem(key, JSON.stringify(old))
+      await open()
+      expect(onShared).toHaveBeenCalledTimes(1)
+    })
   })
 
   describe('核对账号期间离开过，回来时不沿用同一页面里的旧答复', () => {

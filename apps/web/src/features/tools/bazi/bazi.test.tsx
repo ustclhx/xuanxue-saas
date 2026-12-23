@@ -154,11 +154,13 @@ describe('出生信息表单状态', () => {
   })
 })
 
+const GUEST = { owner: { status: 'guest' }, mark: '' } as const
+
 describe('跨页保留输入', () => {
   it('八字页保存的输入在紫微页读取后带入表单', () => {
     const storage = memoryStorage()
     // 八字页：访客填写后写入
-    writeFormMemory({ ...sample, gender: 'female' }, null, storage)
+    writeFormMemory({ ...sample, gender: 'female' }, GUEST, storage)
     // 紫微页：挂载时读取，作为非受控控件的默认值重新渲染
     const restored = normalizeBirthValues(
       readFormMemory(storage)?.values,
@@ -187,9 +189,9 @@ describe('跨页保留输入', () => {
       },
     }
     expect(readFormMemory(throwing)).toBeNull()
-    expect(() => writeFormMemory(sample, null, throwing)).not.toThrow()
+    expect(() => writeFormMemory(sample, GUEST, throwing)).not.toThrow()
     const storage = memoryStorage()
-    writeFormMemory({ calendar: 'gregorian' }, null, storage)
+    writeFormMemory({ calendar: 'gregorian' }, GUEST, storage)
     expect(
       normalizeBirthValues(readFormMemory(storage)?.values, defaultBirthValues('zh-Hant')),
     ).toBeNull()

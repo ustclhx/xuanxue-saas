@@ -110,7 +110,7 @@ async function untilPosted(count: number) {
 }
 
 it('旧请求挂起后再次提交：旧线程立即终止，超时后也不补算', async () => {
-  writeFormMemory(values, null)
+  writeFormMemory(values, { owner: { status: 'guest' }, mark: '' })
   await mount()
   await submit()
   await untilPosted(1)

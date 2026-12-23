@@ -52,10 +52,16 @@ async function navigate() {
 }
 /** 整页打开（刷新、换语言、登录回来）；页头随后读一次账号 */
 async function openPage() {
-  act(() => root?.unmount())
-  resetViewer()
+  newDocument()
   await navigate()
   await act(async () => void (await loadViewer()))
+}
+let loads = 0
+/** 旧页面卸载、开始一次新的页面加载 */
+function newDocument() {
+  act(() => root?.unmount())
+  resetViewer()
+  vi.spyOn(performance, 'timeOrigin', 'get').mockReturnValue(++loads)
 }
 async function type(year: string) {
   const data = new FormData()
@@ -197,6 +203,104 @@ describe('排盘表单记住的资料属于填写时的账号', () => {
   })
 })
 
+describe('还不知道是谁时填的', () => {
+  /** 页面打开了，账号一直没查到，访客先填了；返回放行答复的函数 */
+  const typedBeforeAnswer = async () => {
+    newDocument()
+    const answer = heldServer()
+    await navigate()
+    await type('1988')
+    return answer
+  }
+
+  for (const [name, fail] of [
+    ['慢', () => {}],
+    ['失败', () => vi.mocked(getViewerSpaces).mockRejectedValue(new Error('offline'))],
+  ] as const)
+    it(`账号查询${name}时填写，随后换成另一个账号：刷新后一刻也不带出，也不归给他`, async () => {
+      await typedBeforeAnswer()
+      fail()
+      server('user-b')
+      await openPage()
+      expect(years.join('')).toBe('')
+      expect(stored()).not.toContain('1988')
+    })
+
+  it('同一次页面加载里站内切换页面：仍带入', async () => {
+    await typedBeforeAnswer()
+    await navigate()
+    expect(tool.values.year).toBe('1988')
+  })
+
+  for (const [name, first, next, kept] of [
+    ['是访客，之后登录', null, 'user-a', '1988'],
+    ['是甲，之后换成乙', 'user-a', 'user-b', ''],
+    ['是甲，之后仍是甲', 'user-a', 'user-a', '1988'],
+  ] as const)
+    it(`第一个答复${name}：刷新后${kept ? '带入' : '空白'}`, async () => {
+      const answer = await typedBeforeAnswer()
+      void loadViewer()
+      await answer(first)
+      server(next)
+      await openPage()
+      expect(tool.values.year).toBe(kept)
+    })
+
+  it('第一个答复是甲，同一页面随后确认成乙，再接着改：仍不归给乙', async () => {
+    const answer = await typedBeforeAnswer()
+    void loadViewer()
+    await answer('user-a')
+    server('user-b')
+    resetViewer()
+    await act(async () => void (await loadViewer()))
+    await type('1989')
+    await openPage()
+    expect(tool.values.year).toBe('')
+  })
+})
+
+describe('退出与本机时间、查询先后无关', () => {
+  it('校时回拨后在另一个标签页退出：之前填的仍作废', async () => {
+    await filledBy(null)
+    vi.setSystemTime(Date.now() - 86_400_000)
+    forgetSignedIn()
+    await openPage()
+    expect(years.join('')).toBe('')
+    expect(stored()).not.toContain('1988')
+  })
+
+  it('退出后校时回拨，再填的：照常保留', async () => {
+    forgetSignedIn()
+    vi.setSystemTime(Date.now() - 86_400_000)
+    await filledBy(null)
+    await openPage()
+    expect(tool.values.year).toBe('1988')
+  })
+
+  for (const [name, before] of [
+    ['刷新', newDocument],
+    ['站内切换页面', () => {}],
+  ] as const)
+    it(`${name}后查询途中在另一个标签页退出：迟到的「仍是同一账号」不作数`, async () => {
+      await filledBy('user-a')
+      before()
+      const answer = heldServer()
+      await navigate()
+      forgetSignedIn()
+      await answer('user-a')
+      expect(years.join('')).toBe('')
+      expect(stored()).not.toContain('1988')
+    })
+
+  it('另一个标签页退出后，在仍开着的页面上接着改访客填的内容：刷新后不带出', async () => {
+    await filledBy(null)
+    forgetSignedIn()
+    await type('1989')
+    await openPage()
+    expect(tool.values.year).toBe('')
+  })
+})
+
 describe('整页从浏览器缓存原样回来', () => {
   const { dataset } = document.documentElement
   const reload = vi.fn()
@@ -252,6 +356,28 @@ describe('整页从浏览器缓存原样回来', () => {
       expect(masked()).toBe(true)
       expect(reload).toHaveBeenCalledTimes(1)
     })
+
+  it('查询途中在另一个标签页退出：迟到的「仍是同一账号」不揭开，重新加载', async () => {
+    await filledBy('user-a')
+    away()
+    const answer = heldServer()
+    await back()
+    forgetSignedIn()
+    await answer('user-a')
+    expect(masked()).toBe(true)
+    expect(reload).toHaveBeenCalledTimes(1)
+  })
+
+  it('离开时还不知道是谁填的：重新加载，不直接显示', async () => {
+    newDocument()
+    heldServer()
+    await navigate()
+    await type('1988')
+    away()
+    await back()
+    expect(masked()).toBe(true)
+    expect(reload).toHaveBeenCalledTimes(1)
+  })
 
   it('没填过的页面不遮', async () => {
     server('user-a')

@@ -1,5 +1,5 @@
 import { UNLOCK_PARAM } from '../readings/unlock-param.ts'
-import { reloadViewer } from '../workspace/viewer-store.ts'
+import { isCurrentAccount } from '../workspace/viewer-store.ts'
 import { SHARE_PARAM } from './share.ts'
 import {
   dropRecord,
@@ -123,7 +123,7 @@ export function openUnlockReturn(): UnlockReturn | Promise<UnlockReturn> {
     const checking: Opened = {
       key,
       record,
-      result: isAccount(record.userId, reloadViewer()).then((same) => {
+      result: isAccount(record.userId).then((same) => {
         window.removeEventListener('popstate', leave, { capture: true })
         if (!left && historyEntry() === entry) return same ? accept(record) : refuse()
         leave()
@@ -144,10 +144,11 @@ function forgetReturnAddress() {
 }
 
 /** 当前登录的是不是发起时的账号；读取失败或太久没有答复按「不是」处理 */
-async function isAccount(userId: string, viewer: ReturnType<typeof reloadViewer>) {
-  const timeout = new Promise<undefined>((resolve) => setTimeout(resolve, RESTORE_LIMIT_MS))
-  const current = await Promise.race([viewer, timeout])
-  return current?.signedIn === true && current.userId === userId
+function isAccount(userId: string) {
+  const timeout = new Promise<boolean>((resolve) =>
+    setTimeout(() => resolve(false), RESTORE_LIMIT_MS),
+  )
+  return Promise.race([isCurrentAccount(userId), timeout])
 }
 
 /**
@@ -188,7 +189,9 @@ function forgetMarker() {
 }
 
 /** 离开结果页之前调用（请求都已成功、马上跳转）：按返回键或登录 / 付款后回来时能恢复输入、结果和位置 */
-export function leaveForUnlock(record: Omit<UnlockRecord, 'id' | 'path' | 'expiresAt'>) {
+export function leaveForUnlock(
+  record: Omit<UnlockRecord, 'id' | 'path' | 'expiresAt' | 'signOutMark'>,
+) {
   returning = null
   guardFilledPage()
   const previous = marker()

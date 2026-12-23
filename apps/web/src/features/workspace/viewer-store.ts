@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import { signOutMark } from '../i18n/home-locale.ts'
 import { settleFormMemory } from '../tools/form-memory.ts'
 import { getViewerSpaces } from './viewer.functions.ts'
 
@@ -28,9 +29,7 @@ export let viewerSignedIn = false
 function publish(viewer: Viewer): void {
   current = viewer
   viewerSignedIn = viewer.signedIn
-  // 排盘表单记住的资料：访客填的归入刚确认的账号，别的账号填的删掉
-  const state = viewerStateOf(viewer)
-  if (state.status !== 'unknown') settleFormMemory(state.status === 'guest' ? null : state.userId)
+  settleFormMemory(viewerStateOf(viewer))
   for (const listener of listeners) listener()
 }
 
@@ -83,10 +82,11 @@ export function viewerStateOf(viewer: Viewer | null | undefined): ViewerState {
   return viewer.userId ? { status: 'signed_in', userId: viewer.userId } : { status: 'unknown' }
 }
 
-/** 重新问服务端：当前登录的是不是这个账号。读取失败、已退出都不是 */
+/** 重新问服务端：当前登录的是不是这个账号。读取失败、已退出、等答复期间在任一标签页退出过，都不是 */
 export async function isCurrentAccount(userId: string): Promise<boolean> {
+  const mark = signOutMark()
   const state = viewerStateOf(await reloadViewer())
-  return state.status === 'signed_in' && state.userId === userId
+  return mark === signOutMark() && state.status === 'signed_in' && state.userId === userId
 }
 
 /** 只读返回内存缓存里的访客身份三态，不发网络请求；未读取时为 unknown */

@@ -1,7 +1,14 @@
 import type { BirthInput, InputIssue } from '@xuanxue/bazi'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { signOutMark } from '../../i18n/home-locale.ts'
 import { isCurrentAccount, peekViewerState } from '../../workspace/viewer-store.ts'
-import { clearFormMemory, readFormMemory, writeFormMemory } from '../form-memory.ts'
+import {
+  clearFormMemory,
+  type FormOwner,
+  readFormMemory,
+  trackForm,
+  writeFormMemory,
+} from '../form-memory.ts'
 import {
   keepControlsOutOfHistory,
   pageGuarded,
@@ -48,8 +55,9 @@ export function useBirthValues(
   const [formKey, setFormKey] = useState(0)
   /** 表单里已有访客刚填的或恢复的内容：晚到的旧资料不再覆盖 */
   const touched = useRef(false)
-  /** 表单里的内容也在本标签页存着，以及它属于哪个账号（访客为 null） */
-  const kept = useRef<{ userId: string | null } | null>(null)
+  /** 表单里的内容也在本标签页存着，以及是谁填的；身份确认后由 form-memory.ts 更新 */
+  const kept = useRef<FormOwner | null>(null)
+  useEffect(() => trackForm(kept), [])
   const restore = useCallback((next: BirthFormValues) => {
     touched.current = true
     setValues(next)
@@ -58,11 +66,9 @@ export function useBirthValues(
   const save = useCallback(
     (next: BirthFormValues) => {
       if (!remember) return
-      const viewer = peekViewerState()
-      // 在别人的资料上接着改仍算那个账号的；还不知道是谁时先按访客存，确认后归入（viewer-store.ts）
-      const userId = kept.current?.userId ?? (viewer.status === 'signed_in' ? viewer.userId : null)
-      kept.current = { userId }
-      writeFormMemory(next, userId)
+      // 接着改仍算开始填的那个人的，也仍用当时的退出编号
+      kept.current ??= { owner: peekViewerState(), mark: signOutMark() }
+      writeFormMemory(next, kept.current)
     },
     [remember],
   )
@@ -81,16 +87,16 @@ export function useBirthValues(
       mounted.current = false
     }
   }, [])
-  /** 带入上次填的：访客填的立即带入；账号填的先问服务端，是同一个账号才带入，其间与失败时都是可用的空白表单 */
+  /** 带入上次填的：访客填的、本次页面加载里填的立即带入；账号填的先问服务端，是同一个账号才带入，其间与失败时都是可用的空白表单 */
   const restoreStored = useCallback(async () => {
     const memory = remember ? readFormMemory() : null
     const stored = memory && normalizeBirthValues(memory.values, defaults)
     if (!memory || !stored) return
-    if (memory.userId !== null) {
-      const same = await isCurrentAccount(memory.userId)
+    if (memory.owner.status === 'signed_in') {
+      const same = await isCurrentAccount(memory.owner.userId)
       if (!same || !mounted.current || touched.current) return
     }
-    kept.current = { userId: memory.userId }
+    kept.current = { owner: memory.owner, mark: memory.mark }
     restore(stored)
   }, [remember, defaults, restore])
   // 从出生档案填入（add-birth-profiles-daily-horoscope 6.2）：只覆盖档案里有的字段，
@@ -118,18 +124,24 @@ export function useBirthValues(
     }
     const back = (event: PageTransitionEvent) => {
       if (!event.persisted || !kept.current || pageGuarded()) return
+      const mine = kept.current
       const memory = readFormMemory()
-      const owner = kept.current.userId ?? memory?.userId ?? null
       const show = () => {
         delete dataset.checkingReturn
       }
-      if (!memory || memory.userId !== owner) return window.location.reload()
-      if (owner === null) return show()
-      kept.current = { userId: owner }
+      // 之后退出过、离开时还不知道是谁填的，都不再显示
+      if (memory?.mark !== mine.mark || mine.owner.status === 'unknown')
+        return window.location.reload()
+      // 访客填的，离开期间可能已归入登录的账号
+      if (mine.owner.status === 'guest') mine.owner = memory.owner
+      const { owner } = mine
+      if (owner.status !== 'signed_in') return show()
+      if (memory.owner.status !== 'signed_in' || memory.owner.userId !== owner.userId)
+        return window.location.reload()
       const late = new Promise<boolean>((resolve) =>
         setTimeout(() => resolve(false), RECHECK_LIMIT_MS),
       )
-      void Promise.race([isCurrentAccount(owner), late]).then((same) =>
+      void Promise.race([isCurrentAccount(owner.userId), late]).then((same) =>
         same ? show() : window.location.reload(),
       )
     }
