@@ -1,16 +1,10 @@
 import { useRouterState } from '@tanstack/react-router'
-import { isSharePath } from '@xuanxue/shared/route-path'
 import { useEffect, useLayoutEffect } from 'react'
 import { templateConfig } from '../../server/template-config.ts'
 import { watchAnnualEntries } from './annual-entry.ts'
 import { startPostHog } from './client.ts'
-import {
-  ensureFirstTouch,
-  startClarity,
-  startPvuv,
-  stopCloudflareBeacon,
-  trackEvent,
-} from './track.ts'
+import { documentSawSharePage } from './page-path.isomorphic.ts'
+import { ensureFirstTouch, reloadSharePage, startClarity, startPvuv, trackEvent } from './track.ts'
 
 export function ProductAnalytics({ pvuvConfigured }: { pvuvConfigured: boolean }) {
   const pathname = useRouterState({ select: (state) => state.location.pathname })
@@ -20,21 +14,22 @@ export function ProductAnalytics({ pvuvConfigured }: { pvuvConfigured: boolean }
   // 且先于页面组件的 effect（如定价页的 paywall_view），等待空闲时事件就可以排队
   const matchedPathname = useRouterState({ select: (state) => state.matches.at(-1)?.pathname })
   useEffect(() => {
-    // PostHog SDK 自己附带当前地址，分享页（令牌在路径里）与后台一样不启动
+    // PostHog SDK 自己附带当前地址：后台不启动，到过分享页（令牌在路径里）的文档也不再启动
     if (
       templateConfig.features.analytics !== 'posthog' ||
       /^\/(admin|api)(\/|$)/.test(pathname) ||
-      isSharePath(pathname)
+      documentSawSharePage(pathname)
     )
       return
     return startPostHog(templateConfig)
   }, [pathname])
-  useLayoutEffect(() => stopCloudflareBeacon(pathname), [pathname])
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 每次站内跳转后按地址栏判断一次
+  useLayoutEffect(reloadSharePage, [pathname])
   useEffect(() => {
     // 先写首触再发事件，首个 page_view 就能带上来源。
     ensureFirstTouch()
     trackEvent('page_view')
-    startClarity(pathname)
+    startClarity(pathname, documentSawSharePage(pathname))
   }, [pathname])
   useEffect(watchAnnualEntries, [])
   useLayoutEffect(() => {

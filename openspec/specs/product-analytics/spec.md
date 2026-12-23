@@ -45,7 +45,11 @@
 
 #### Scenario: 分享页上自带地址的第三方脚本
 - **WHEN** 访客打开分享页（含语言前缀、大小写与编码写法），再站内跳到别的页面、后退回分享页，或整页打开站内另一页
-- **THEN** 该文档到过分享页后不加载 Cloudflare Web Analytics、Clarity 或 PostHog，已加载的不再上报；下一页读到的来源只有域名；普通公开页面仍各输出一个 Cloudflare 脚本
+- **THEN** 该文档到过分享页后不启动 Cloudflare Web Analytics、Clarity 或 PostHog；下一页读到的来源只有域名；普通公开页面仍各输出一个 Cloudflare 脚本
+
+#### Scenario: 已输出统计脚本的文档站内回到分享页
+- **WHEN** 访客刷新普通公开页面后站内后退到分享页，此时 Cloudflare 脚本还在下载、已启动，或页面尚未水合
+- **THEN** 脚本不初始化、不上报带令牌的地址，分享页整页重新加载一次；直接打开的分享页不刷新
 
 #### Scenario: 分享页服务端出错
 - **WHEN** 分享页或分享卡片的请求出错并上报 Sentry

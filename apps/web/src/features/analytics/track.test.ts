@@ -6,8 +6,8 @@ vi.mock('../../paraglide/runtime.js', () => ({ getLocale: () => 'zh' }))
 import { templateConfig } from '../../server/template-config.ts'
 import {
   ensureFirstTouch,
+  reloadSharePage,
   startClarity,
-  stopCloudflareBeacon,
   trackEvent,
   trackProductEvent,
 } from './track.ts'
@@ -245,20 +245,26 @@ describe('trackEvent 多站', () => {
   })
 })
 
-describe('stopCloudflareBeacon', () => {
-  it('站内回到分享页时停掉已加载的 Cloudflare 脚本，其他页面不动', () => {
-    const loaded = browser as { __cfBeacon?: unknown }
-    loaded.__cfBeacon = { token: 'x' }
-    stopCloudflareBeacon('/pricing')
-    expect(loaded.__cfBeacon).toEqual({ token: 'x' })
-    stopCloudflareBeacon('/zh-hant/s/bazi/T')
-    expect(loaded.__cfBeacon).toBeUndefined()
+describe('reloadSharePage', () => {
+  it('输出过 Cloudflare 脚本的文档进入分享页时整页重载，直接打开的分享页与其他页面不动', () => {
+    const reload = vi.fn()
+    const at = (path: string) => {
+      browser.location = Object.assign(new URL(path, 'https://acme.example'), { reload })
+      reloadSharePage()
+    }
+    at('/zh-hant/s/bazi/T')
+    // 守门代码在脚本前定义，脚本没下载完时值是 undefined
+    Object.defineProperty(browser, '__cfBeacon', { get: () => undefined, configurable: true })
+    at('/pricing')
+    expect(reload).not.toHaveBeenCalled()
+    at('/zh-hant/s/bazi/T')
+    expect(reload).toHaveBeenCalledTimes(1)
   })
 })
 
 describe('startClarity', () => {
   it('默认关闭：未配置项目 ID 时任何页面都不加载', () => {
-    startClarity('/')
+    startClarity('/', false)
     expect(scripts).toEqual([])
   })
 
@@ -266,21 +272,21 @@ describe('startClarity', () => {
     const { analytics } = templateConfig
     Object.assign(templateConfig, { analytics: { ...analytics, clarityProjectId: 'abc123' } })
     try {
-      startClarity('/app/personal/chat')
-      startClarity('/zh-hant/s/bazi/T')
+      startClarity('/app/personal/chat', false)
+      startClarity('/pricing', true)
       expect(scripts).toEqual([])
       nav.doNotTrack = '1'
-      startClarity('/')
+      startClarity('/', false)
       expect(scripts).toEqual([])
       nav.doNotTrack = null
-      startClarity('/')
-      startClarity('/pricing')
+      startClarity('/', false)
+      startClarity('/pricing', false)
       expect(scripts.map((script) => script.src)).toEqual(['https://www.clarity.ms/tag/abc123'])
       const reload = vi.fn()
       browser.location = Object.assign(new URL('https://acme.example/app/x'), { reload })
-      startClarity('/app/x')
+      startClarity('/app/x', false)
       expect(reload).toHaveBeenCalledTimes(1)
-      startClarity('/s/bazi/T')
+      startClarity('/pricing', true)
       expect(reload).toHaveBeenCalledTimes(2)
     } finally {
       Object.assign(templateConfig, { analytics })

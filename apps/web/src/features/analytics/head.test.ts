@@ -1,3 +1,5 @@
+import { runInNewContext } from 'node:vm'
+import { isSharePath } from '@xuanxue/shared/route-path'
 import { themeInitScript } from '@xuanxue/ui/project'
 import { describe, expect, it, vi } from 'vitest'
 import { testLocale } from '../i18n/test-locales.ts'
@@ -20,7 +22,7 @@ import { Route } from '../../routes/__root.tsx'
 import { templateConfig } from '../../server/template-config.ts'
 import { headerMenuDismissScript } from '../site/header-menu-script.ts'
 import { siteFontScript, siteThemeScript } from '../site/theme.ts'
-import { analyticsHeadScripts, shareReferrerMeta } from './head.ts'
+import { analyticsHeadScripts, cloudflareGuardScript, shareReferrerMeta } from './head.ts'
 
 const site = { domain: 'acme-staging', scriptUrl: 'https://plausible.example/js/script.manual.js' }
 
@@ -81,6 +83,7 @@ describe('分析脚本页面 head', () => {
 
   it('按站点 token 在已登记域名的公开页面输出 defer beacon，应用、后台与预览域名不输出', () => {
     const beacon = (token: string) => [
+      { children: cloudflareGuardScript() },
       {
         src: 'https://static.cloudflareinsights.com/beacon.min.js',
         defer: true,
@@ -139,6 +142,72 @@ describe('分析脚本页面 head', () => {
     // 文档到过分享页：站内跳到别的页面、再回来都不补上
     for (const path of ['/', '/zh-hant/pricing', '/s/bazi/T'])
       expect(beacons(path, true), path).toBe(0)
+  })
+
+  /** 在独立环境里执行守门代码，返回可换地址的 window */
+  const guarded = (pathname: string) => {
+    const listeners: (() => void)[] = []
+    const window: Record<string, unknown> & { location: { pathname: string } } = {
+      location: { pathname },
+      addEventListener: (_name: string, listener: () => void) => listeners.push(listener),
+    }
+    window.window = window
+    const run = () => runInNewContext(cloudflareGuardScript(), window)
+    run()
+    return {
+      window,
+      run,
+      go: (path: string) => {
+        window.location.pathname = path
+        for (const listener of listeners) listener()
+      },
+    }
+  }
+  const active = (window: Record<string, unknown>) => {
+    window.__cfBeacon = { token: 'x' }
+    return window.__cfBeacon !== undefined
+  }
+
+  it('Cloudflare 守门代码认的分享路径与 isSharePath 一致', () => {
+    const prefixes = ['', '/', ...templateConfig.i18n.locales.map((locale) => `/${locale}`)]
+    for (const prefix of prefixes)
+      for (const path of [
+        '/s/bazi/T',
+        '/S/bazi/T',
+        '/%73/bazi/T',
+        '/s%2Fbazi%2FT',
+        '/s%252Fbazi/T',
+        '/s%5Cbazi/T',
+        '/%2573/bazi/T',
+        '//s/bazi/T',
+        '/s',
+        '/share-card/bazi/T.png',
+        '/Share%2Dcard/bazi/T.png',
+        '/',
+        '/pricing',
+        '/samples/s',
+        '/s1/x',
+        '/2027流年',
+        '/%EB%A7%8C%EC%84%B8%EB%A0%A5',
+      ]) {
+        const full = `${prefix}${path}`
+        expect(!active(guarded(full).window), full).toBe(isSharePath(full))
+      }
+  })
+
+  it('Cloudflare 守门代码：到过分享页就一直读不到配置，再执行一次也不恢复', () => {
+    const { window, run, go } = guarded('/pricing')
+    expect(active(window)).toBe(true)
+    run()
+    expect(window.__cfBeacon).toEqual({ token: 'x' })
+    go('/zh-hant/s/bazi/T')
+    expect(active(window)).toBe(false)
+    // 快速后退又前进：没人读取也要记住到过分享页
+    const quick = guarded('/pricing')
+    quick.go('/s/bazi/T')
+    quick.go('/pricing')
+    quick.run()
+    expect(active(quick.window)).toBe(false)
   })
 
   it('分享页把来源收紧到域名，站内跳走后换回默认，其他页面不输出', () => {

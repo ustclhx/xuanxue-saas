@@ -106,24 +106,24 @@ function loadPlausible(scriptUrl: string, domain: string) {
 }
 
 /**
- * Cloudflare 统计脚本在页面隐藏时上报**当时**的地址。站内没有指向分享页的链接，但「分享页 → 首页 → 刷新 → 后退」会让
- * 已加载脚本的文档回到分享页。脚本每次上报前都检查 `window.__cfBeacon`（2026-12-23 核对 beacon.min.js 2026.10.1，
- * 官方没有停用接口），进入分享页时删掉它；页面头部此后也不再插入脚本（documentSawSharePage），这份文档不再上报。
+ * 站内进入分享页，而这份文档输出过 Cloudflare 脚本（守门代码 cloudflareGuardScript 定义了 `__cfBeacon`，不管脚本是否下载完）：
+ * 整页重新加载。服务端输出的分享页不带脚本也不带守门代码，新文档不会再刷新；重载生效前由守门代码拦住脚本。
+ * 只看地址栏当前的地址：快速后退又前进、已离开分享页时不重载。
  */
-export function stopCloudflareBeacon(pathname: string) {
-  if (isSharePath(pathname)) delete (window as { __cfBeacon?: unknown }).__cfBeacon
+export function reloadSharePage() {
+  if ('__cfBeacon' in window && isSharePath(window.location.pathname)) window.location.reload()
 }
 
 /**
- * 可选热力图：默认关闭，只看公开页面（分享页除外），且不进入任何事件字典（不作为转化真相源）。
+ * 可选热力图：默认关闭，只看公开页面，到过分享页的文档不启动，且不进入任何事件字典（不作为转化真相源）。
  * 由客户端注入才能判断 DNT / GPC。脚本加载后会持续录制，站内导航进入应用区或分享页时整页刷新卸载它，
  * 这一步只影响主动开启 Clarity 的站点。
  */
-export function startClarity(pathname: string) {
+export function startClarity(pathname: string, sawSharePage: boolean) {
   const id = templateConfig.analytics.clarityProjectId.trim()
   if (!id || !/^[a-z0-9]+$/i.test(id)) return
   const loaded = Boolean(document.getElementById(CLARITY_SCRIPT_ID))
-  if (isAppAreaPath(pathname) || isSharePath(pathname)) {
+  if (isAppAreaPath(pathname) || sawSharePage) {
     if (loaded) window.location.reload()
     return
   }

@@ -74,8 +74,8 @@ xuanxue 详批解锁卡（`features/readings/unlock-card.tsx`）也上报字典�
 |---|---|---|
 | Plausible | 我们传入的页面地址；脚本自带 `document.referrer` | 页面地址已遮；来源只剩域名（见下） |
 | pvuv | 当前地址、上一页、首触来源 | 不加载；脚本已在运行时整条丢弃，作来源时折叠 |
-| Cloudflare Web Analytics | 当前地址、`document.referrer`，没有脱敏设置（[字段说明](https://developers.cloudflare.com/speed/observatory/rum-beacon/)，2026-12-23 核对） | 不输出脚本。这份文档只要到过分享页（在分享页打开，或「分享页 → 首页 → 刷新 → 后退」），之后站内跳到哪里都不再加载，已加载的停掉；下次整页加载恢复 |
-| Clarity、PostHog（默认关闭） | SDK 自带当前地址 | 不启动；Clarity 已加载时整页刷新卸载 |
+| Cloudflare Web Analytics | 当前地址、`document.referrer`，没有脱敏设置（[字段说明](https://developers.cloudflare.com/speed/observatory/rum-beacon/)，2026-12-23 核对） | 不输出脚本。在分享页打开的文档，之后站内跳到哪里都不再加载；已输出过脚本的文档站内后退到分享页时，整页重新加载分享页。脚本标签前有一段守门代码（`features/analytics/head.ts` 的 `cloudflareGuardScript`），地址在分享页或到过分享页就让脚本读不到配置，重载生效前、脚本还在下载或页面尚未水合时也不启动、不上报 |
+| Clarity、PostHog（默认关闭） | SDK 自带当前地址 | 文档到过分享页就不再启动；Clarity 已加载时整页刷新卸载 |
 | Sentry（只在服务端） | 出错请求的地址 | 去掉查询参数并遮掉令牌（`packages/shared/src/log.ts`） |
 | Turnstile | 分享页没有验证组件，不加载 | 跳到注册等页面才加载，此时地址已不是分享页 |
 
@@ -201,7 +201,7 @@ pvuv 同样由 `check-wrangler-envs` 校验映射格式和环境间 site ID 隔�
 
 ## 7. Clarity（默认关闭）
 
-在 `template.config.ts` 设置 `analytics.clarityProjectId` 后才加载，只在公开页面运行（分享页除外），遵守 DNT / GPC；站内导航进入应用区或分享页时整页刷新以卸载脚本。Clarity 会录制会话，启用前须更新隐私政策；它不产生漏斗事件，不作为转化真相源。
+在 `template.config.ts` 设置 `analytics.clarityProjectId` 后才加载，只在公开页面运行（到过分享页的文档除外），遵守 DNT / GPC；站内导航进入应用区或分享页时整页刷新以卸载脚本。Clarity 会录制会话，启用前须更新隐私政策；它不产生漏斗事件，不作为转化真相源。
 
 ## 8. pvuv 页面统计
 
