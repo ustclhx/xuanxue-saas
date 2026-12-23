@@ -68,6 +68,19 @@ xuanxue 详批解锁卡（`features/readings/unlock-card.tsx`）也上报字典�
 
 分享页 `/s/…` 与分享卡片 `/share-card/…` 的路径里带令牌，前缀之后整段换成 `:token`（`/zh-hant/s/bazi/令牌` → `/zh-hant/s/:token`），带语言前缀、大小写与编码写法都认；编码斜杠、连续斜杠等对不齐段的写法整条换成 `/:token`。只有 `packages/shared/src/analytics.ts` 的 `analyticsPath` 一处规则，页面地址、写首触 Cookie、注册时读 Cookie 入库、浏览器与 jobs 发送 `landing_path` 前都经过它，旧 Cookie 和已入库的原始路径因此也不会发出去。分享前缀清单与路由判断在 `packages/shared/src/route-path.ts`，与 pvuv 共用；新增路径里带令牌的公开页面时，把前缀加进那里的 `PVUV_SHARE_PATHS`。
 
+分享页上会自己带地址的脚本与请求，用同一判定（`route-path.ts` 的 `isSharePath`）处理：
+
+| 来源 | 会带什么 | 分享页上的处理 |
+|---|---|---|
+| Plausible | 我们传入的页面地址；脚本自带 `document.referrer` | 页面地址已遮；来源只剩域名（见下） |
+| pvuv | 当前地址、上一页、首触来源 | 不加载；脚本已在运行时整条丢弃，作来源时折叠 |
+| Cloudflare Web Analytics | 当前地址、`document.referrer`，没有脱敏设置（[字段说明](https://developers.cloudflare.com/speed/observatory/rum-beacon/)，2026-12-23 核对） | 不输出脚本。这份文档只要到过分享页（在分享页打开，或「分享页 → 首页 → 刷新 → 后退」），之后站内跳到哪里都不再加载，已加载的停掉；下次整页加载恢复 |
+| Clarity、PostHog（默认关闭） | SDK 自带当前地址 | 不启动；Clarity 已加载时整页刷新卸载 |
+| Sentry（只在服务端） | 出错请求的地址 | 去掉查询参数并遮掉令牌（`packages/shared/src/log.ts`） |
+| Turnstile | 分享页没有验证组件，不加载 | 跳到注册等页面才加载，此时地址已不是分享页 |
+
+分享页另输出 `<meta name="referrer" content="strict-origin">`：整页离开或新标签打开站内链接时，下一页读到的来源只有域名；站内跳走后换回全站默认值。服务端函数请求在 `apps/web/src/start.ts` 单独要求完整的同源来源，语言仍按来源页判断。
+
 ## 3. 首触归因
 
 1. 首次进站时，浏览器写第一方 Cookie `xuanxue_ft`（180 天，已存在则不覆盖）：UTM、来源主机名、落地路径、设备。公开页可能是静态预渲染，所以由客户端写入。
@@ -188,7 +201,7 @@ pvuv 同样由 `check-wrangler-envs` 校验映射格式和环境间 site ID 隔�
 
 ## 7. Clarity（默认关闭）
 
-在 `template.config.ts` 设置 `analytics.clarityProjectId` 后才加载，只在公开页面运行，遵守 DNT / GPC；站内导航进入应用区时整页刷新以卸载脚本。Clarity 会录制会话，启用前须更新隐私政策；它不产生漏斗事件，不作为转化真相源。
+在 `template.config.ts` 设置 `analytics.clarityProjectId` 后才加载，只在公开页面运行（分享页除外），遵守 DNT / GPC；站内导航进入应用区或分享页时整页刷新以卸载脚本。Clarity 会录制会话，启用前须更新隐私政策；它不产生漏斗事件，不作为转化真相源。
 
 ## 8. pvuv 页面统计
 

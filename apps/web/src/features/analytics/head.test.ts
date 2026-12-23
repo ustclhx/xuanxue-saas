@@ -20,7 +20,7 @@ import { Route } from '../../routes/__root.tsx'
 import { templateConfig } from '../../server/template-config.ts'
 import { headerMenuDismissScript } from '../site/header-menu-script.ts'
 import { siteFontScript, siteThemeScript } from '../site/theme.ts'
-import { analyticsHeadScripts } from './head.ts'
+import { analyticsHeadScripts, shareReferrerMeta } from './head.ts'
 
 const site = { domain: 'acme-staging', scriptUrl: 'https://plausible.example/js/script.manual.js' }
 
@@ -100,6 +100,53 @@ describe('分析脚本页面 head', () => {
     )
     for (const pathname of ['/app', '/account', '/admin', '/admin/users', '/api/health'])
       expect(analyticsHeadScripts(pathname, west, templateConfig)).toEqual([])
+  })
+
+  it('分享页不输出 Cloudflare 脚本（语言前缀、大小写与编码写法都算），普通公开页面照旧一个', () => {
+    const site = { id: 'east', known: true } as const
+    const beacons = (pathname: string, sawSharePage?: boolean) =>
+      analyticsHeadScripts(
+        pathname,
+        site,
+        templateConfig,
+        null,
+        null,
+        pathname,
+        sawSharePage,
+      ).filter((script) => 'data-cf-beacon' in script).length
+    const prefixes = ['', ...templateConfig.i18n.locales.map((locale) => `/${locale}`)]
+    for (const prefix of prefixes)
+      for (const path of [
+        '/s/bazi/T',
+        '/S/bazi/T',
+        '/%73/bazi/T',
+        '/s%2Fbazi%2FT',
+        '/s%252Fbazi/T',
+        '//s/bazi/T',
+        '/s',
+        '/share-card/bazi/T.png',
+      ])
+        expect(beacons(`${prefix}${path}`), `${prefix}${path}`).toBe(0)
+    for (const path of [
+      '/',
+      '/pricing',
+      '/zh-hant/pricing',
+      '/zh-hans/2027流年',
+      '/ko/만세력',
+      '/samples/s',
+    ])
+      expect(beacons(path), path).toBe(1)
+    // 文档到过分享页：站内跳到别的页面、再回来都不补上
+    for (const path of ['/', '/zh-hant/pricing', '/s/bazi/T'])
+      expect(beacons(path, true), path).toBe(0)
+  })
+
+  it('分享页把来源收紧到域名，站内跳走后换回默认，其他页面不输出', () => {
+    const policy = (path: string, sawSharePage: boolean) =>
+      shareReferrerMeta(path, sawSharePage).map((meta) => meta.content)
+    expect(policy('/zh-hant/s/bazi/T', true)).toEqual(['strict-origin'])
+    expect(policy('/pricing', true)).toEqual(['strict-origin-when-cross-origin'])
+    expect(policy('/pricing', false)).toEqual([])
   })
 
   it('根 head 把 loader 的 pvuv 映射输出到公开页，敏感页与应用区不输出', async () => {

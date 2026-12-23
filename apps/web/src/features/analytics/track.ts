@@ -16,6 +16,7 @@ import {
   readCookie,
   type SampleReportTool,
 } from '@xuanxue/shared/analytics'
+import { isSharePath } from '@xuanxue/shared/route-path'
 import { getLocale } from '../../paraglide/runtime.js'
 import { templateConfig } from '../../server/template-config.ts'
 import { isAppAreaPath } from '../i18n/app-area.ts'
@@ -105,15 +106,24 @@ function loadPlausible(scriptUrl: string, domain: string) {
 }
 
 /**
- * 可选热力图：默认关闭，只看公开页面，且不进入任何事件字典（不作为转化真相源）。
- * 由客户端注入才能判断 DNT / GPC。脚本加载后会持续录制，站内导航进入应用区时整页刷新卸载它，
+ * Cloudflare 统计脚本在页面隐藏时上报**当时**的地址。站内没有指向分享页的链接，但「分享页 → 首页 → 刷新 → 后退」会让
+ * 已加载脚本的文档回到分享页。脚本每次上报前都检查 `window.__cfBeacon`（2026-12-23 核对 beacon.min.js 2026.10.1，
+ * 官方没有停用接口），进入分享页时删掉它；页面头部此后也不再插入脚本（documentSawSharePage），这份文档不再上报。
+ */
+export function stopCloudflareBeacon(pathname: string) {
+  if (isSharePath(pathname)) delete (window as { __cfBeacon?: unknown }).__cfBeacon
+}
+
+/**
+ * 可选热力图：默认关闭，只看公开页面（分享页除外），且不进入任何事件字典（不作为转化真相源）。
+ * 由客户端注入才能判断 DNT / GPC。脚本加载后会持续录制，站内导航进入应用区或分享页时整页刷新卸载它，
  * 这一步只影响主动开启 Clarity 的站点。
  */
 export function startClarity(pathname: string) {
   const id = templateConfig.analytics.clarityProjectId.trim()
   if (!id || !/^[a-z0-9]+$/i.test(id)) return
   const loaded = Boolean(document.getElementById(CLARITY_SCRIPT_ID))
-  if (isAppAreaPath(pathname)) {
+  if (isAppAreaPath(pathname) || isSharePath(pathname)) {
     if (loaded) window.location.reload()
     return
   }

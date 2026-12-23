@@ -3,13 +3,7 @@
  * 这里只放纯函数，发送由 web 的 trackEvent 与 jobs 的服务端投递各自负责。
  */
 
-import {
-  hasEmptySegment,
-  PVUV_SHARE_PATHS,
-  pvuvPrefixEnds,
-  pvuvRoute,
-  pvuvRouteKeys,
-} from './route-path.ts'
+import { sharePath } from './route-path.ts'
 
 export const ANALYTICS_EVENTS = [
   'page_view',
@@ -103,25 +97,6 @@ export function analyticsDevice(userAgent: string | null | undefined): Analytics
 
 const UUID_SEGMENT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const MAX_PATH = 200
-
-/**
- * 分享页、分享卡片的路径：前缀之后整段换成一个 `:token`（`/zh/s/bazi/令牌` → `/zh/s/:token`）；段对不齐的写法
- * （编码斜杠、多重编码、点段、连续斜杠）整条换成 `/:token`。识别与结果都与 pvuv 的 rewritePvuvPath 相同。不是分享路径返回 null。
- */
-function sharePath(pathname: string): string | null {
-  const keys = pvuvRouteKeys(pathname)
-  if (!keys) return '/:token'
-  const route = pvuvRoute(pathname)
-  const stops = PVUV_SHARE_PATHS.flatMap((prefix) => pvuvPrefixEnds(route, keys, prefix, undefined))
-  if (stops.length === 0) return null
-  const aligned =
-    !hasEmptySegment(pathname) &&
-    keys.length === route.raw.length &&
-    keys.every((key, index) => key.toLowerCase() === route.keys[index])
-  if (!aligned) return '/:token'
-  const stop = Math.min(...stops)
-  return `/${[...route.raw.slice(0, stop), ...(route.raw.length > stop ? [':token'] : [])].join('/')}`
-}
 
 /** 分享令牌、空间 slug 与资源 ID 不进入分析系统；保留路由形状，漏斗仍可按页面聚合。重复调用结果不变。 */
 export function analyticsPath(pathname: string): string {

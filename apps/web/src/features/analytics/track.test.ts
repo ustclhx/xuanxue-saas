@@ -4,7 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('../../paraglide/runtime.js', () => ({ getLocale: () => 'zh' }))
 
 import { templateConfig } from '../../server/template-config.ts'
-import { ensureFirstTouch, startClarity, trackEvent, trackProductEvent } from './track.ts'
+import {
+  ensureFirstTouch,
+  startClarity,
+  stopCloudflareBeacon,
+  trackEvent,
+  trackProductEvent,
+} from './track.ts'
 
 type Queued = ((...args: unknown[]) => void) & { q?: unknown[][] }
 let browser: { location: URL; plausible?: Queued }
@@ -239,6 +245,17 @@ describe('trackEvent 多站', () => {
   })
 })
 
+describe('stopCloudflareBeacon', () => {
+  it('站内回到分享页时停掉已加载的 Cloudflare 脚本，其他页面不动', () => {
+    const loaded = browser as { __cfBeacon?: unknown }
+    loaded.__cfBeacon = { token: 'x' }
+    stopCloudflareBeacon('/pricing')
+    expect(loaded.__cfBeacon).toEqual({ token: 'x' })
+    stopCloudflareBeacon('/zh-hant/s/bazi/T')
+    expect(loaded.__cfBeacon).toBeUndefined()
+  })
+})
+
 describe('startClarity', () => {
   it('默认关闭：未配置项目 ID 时任何页面都不加载', () => {
     startClarity('/')
@@ -250,6 +267,7 @@ describe('startClarity', () => {
     Object.assign(templateConfig, { analytics: { ...analytics, clarityProjectId: 'abc123' } })
     try {
       startClarity('/app/personal/chat')
+      startClarity('/zh-hant/s/bazi/T')
       expect(scripts).toEqual([])
       nav.doNotTrack = '1'
       startClarity('/')
@@ -262,6 +280,8 @@ describe('startClarity', () => {
       browser.location = Object.assign(new URL('https://acme.example/app/x'), { reload })
       startClarity('/app/x')
       expect(reload).toHaveBeenCalledTimes(1)
+      startClarity('/s/bazi/T')
+      expect(reload).toHaveBeenCalledTimes(2)
     } finally {
       Object.assign(templateConfig, { analytics })
     }

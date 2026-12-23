@@ -241,3 +241,27 @@ export function isPvuvBlockedPath(
     (prefix) => pvuvPrefixEnds(route, keys, prefix, locales).length > 0,
   )
 }
+
+/**
+ * 分享页、分享卡片的路径：前缀之后整段换成一个 `:token`（`/zh/s/bazi/令牌` → `/zh/s/:token`）；段对不齐的写法
+ * （编码斜杠、多重编码、点段、连续斜杠）整条换成 `/:token`。识别与结果都与 pvuv 的 rewritePvuvPath 相同。不是分享路径返回 null。
+ */
+export function sharePath(pathname: string): string | null {
+  const keys = pvuvRouteKeys(pathname)
+  if (!keys) return '/:token'
+  const route = pvuvRoute(pathname)
+  const stops = PVUV_SHARE_PATHS.flatMap((prefix) => pvuvPrefixEnds(route, keys, prefix, undefined))
+  if (stops.length === 0) return null
+  const aligned =
+    !hasEmptySegment(pathname) &&
+    keys.length === route.raw.length &&
+    keys.every((key, index) => key.toLowerCase() === route.keys[index])
+  if (!aligned) return '/:token'
+  const stop = Math.min(...stops)
+  return `/${[...route.raw.slice(0, stop), ...(route.raw.length > stop ? [':token'] : [])].join('/')}`
+}
+
+/** 分享页、分享卡片的路径（含语言前缀、大小写与编码变体，以及无法判断的多重编码）：与 {@link sharePath} 同一判定。 */
+export function isSharePath(pathname: string): boolean {
+  return sharePath(pathname) !== null
+}

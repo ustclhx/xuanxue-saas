@@ -1,4 +1,5 @@
 import type { TemplateConfig } from '@xuanxue/config'
+import { isSharePath } from '@xuanxue/shared/route-path'
 import { isAppAreaPath } from '../i18n/app-area.ts'
 import type { ResolvedSite } from '../site/site.ts'
 import { pvuvHeadScript } from './pvuv.ts'
@@ -37,8 +38,20 @@ function plausibleScript(plausible: {
 }
 
 /**
+ * 分享页的来源策略：整页离开或新标签打开链接时，浏览器只把域名当来源（`document.referrer`），下一页的统计脚本读不到令牌。
+ * 从分享页站内跳走后换回全站默认值（security-headers.ts）；移除 meta 不会恢复策略，所以要写明。
+ * 服务端函数请求按来源页判断语言，不受它影响（start.ts 单独指定）。
+ */
+export function shareReferrerMeta(pathname: string, sawSharePage: boolean) {
+  if (isSharePath(pathname)) return [{ name: 'referrer', content: 'strict-origin' }]
+  return sawSharePage ? [{ name: 'referrer', content: 'strict-origin-when-cross-origin' }] : []
+}
+
+/**
  * Cloudflare Web Analytics 只放在公开页面；按站点使用各自的公开 token，未配置时不输出脚本。
  * 未登记的 Host（workers.dev 预览）不统计，避免预览流量混入正式站点。
+ * 它自己读取地址、没有脱敏钩子，而分享页的令牌在路径里：到过分享页的文档此后全程不输出，站内跳到别的页面也不补上。
+ * 已加载后才回到分享页的，由 track.ts 的 stopCloudflareBeacon 停掉。
  * Plausible 负责产品漏斗，应用区也要加载，但不进入后台与接口路径；多站时由映射按访问域名选择 site。
  * pvuv 只在公开、非敏感页面输出配置（pvuv.ts），由浏览器按访问域名选 site 后插入 f.js；未配置时不输出任何内容。
  */
@@ -54,11 +67,13 @@ export function analyticsHeadScripts(
   pvuv?: { fallback: string; sites: Readonly<Record<string, string>> } | null,
   /** pvuv 按访客实际地址判断（page-path.isomorphic.ts），不给时同 pathname */
   pvuvPathname = pathname,
+  /** 这份文档到过分享页（page-path.isomorphic.ts），不给时按 pathname 判断 */
+  sawSharePage = isSharePath(pathname),
 ) {
   const token = (config.sites[site.id].analyticsToken ?? config.analytics.cloudflareToken).trim()
   return [
     ...(plausible && !NOT_TRACKED.test(pathname) ? [plausibleScript(plausible)] : []),
-    ...(!site.known || isAppAreaPath(pathname) || !token
+    ...(!site.known || isAppAreaPath(pathname) || sawSharePage || !token
       ? []
       : [
           {
