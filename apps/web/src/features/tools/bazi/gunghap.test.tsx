@@ -6,9 +6,9 @@ import { renderToString } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { COMPAT_READING_LOCALES } from '../../readings/release.ts'
 import { SiteContext } from '../../site/context.tsx'
+import { BIRTH_STORAGE_KEY } from '../form-memory.ts'
 import { decodeShareInput, encodeShareInput, readShareFragment, SHARE_PARAM } from '../share.ts'
 import {
-  BIRTH_STORAGE_KEY,
   type BirthFormValues,
   LEGACY_PARTNER_STORAGE_KEY,
   toBirthInput,

@@ -8,6 +8,7 @@ import { useMountedRef } from '../auth/use-mounted.ts'
 import { forgetSignedIn } from '../i18n/home-locale.ts'
 import { usePageLocale } from '../i18n/page-locale.ts'
 import { knownErrorMessage } from '../settings/copy.ts'
+import { forgetFilledContent } from '../tools/form-memory.ts'
 import { removeAccount, removeWorkspace } from './deletion.functions.ts'
 
 /** 服务端错误码对应的界面文字；未收录的显示服务端原文 */
@@ -51,8 +52,12 @@ export function DeletionSection({
       const result = workspace
         ? await removeWorkspace({ data: { accountUserId, workspaceId: workspace.id } })
         : await removeAccount({ data: { accountUserId } })
-      // 账号已删除：即使组件已卸载也要清除客户端登录信号与首页语言标记，避免回到首页仍按已登录旧语言跳转
-      if (result.ok && !workspace) forgetSignedIn()
+      // 账号已删除：即使组件已卸载也要清除客户端登录信号与首页语言标记，避免回到首页仍按已登录旧语言跳转；
+      // 暂存的填写内容与退出时一样清掉
+      if (result.ok && !workspace) {
+        forgetSignedIn()
+        forgetFilledContent()
+      }
       if (!mounted.current) return
       if (result.ok) {
         // 账号已删除：清除客户端登录信号与首页语言标记

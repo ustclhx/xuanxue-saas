@@ -1,3 +1,4 @@
+import { signedOutSince } from '../i18n/home-locale.ts'
 import type { ShareInput } from './share.ts'
 
 /**
@@ -57,9 +58,11 @@ function isRecord(value: unknown): value is UnlockRecord {
   )
 }
 
-/** 未过期、属于当前页面的记录才能用 */
+/** 未过期、属于当前页面、存下后没有在任何标签页退出过的记录才能用 */
 export const recordUsable = (record: UnlockRecord) =>
-  record.expiresAt > Date.now() && record.path === window.location.pathname
+  record.expiresAt > Date.now() &&
+  record.path === window.location.pathname &&
+  !signedOutSince(record.expiresAt - RETURN_TTL_MS)
 
 /** 读一条记录；认不出来的（损坏、缺字段）当场删掉 */
 function read(key: string): UnlockRecord | null {

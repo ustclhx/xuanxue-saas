@@ -1,16 +1,20 @@
 import type { BirthInput, InputIssue } from '@xuanxue/bazi'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { scrollToResult, unlockReturnTarget } from '../unlock-return.ts'
+import { isCurrentAccount, peekViewerState } from '../../workspace/viewer-store.ts'
+import { clearFormMemory, readFormMemory, writeFormMemory } from '../form-memory.ts'
+import {
+  keepControlsOutOfHistory,
+  pageGuarded,
+  scrollToResult,
+  unlockReturnTarget,
+} from '../unlock-return.ts'
 import { useShareFragment } from '../use-share-fragment.ts'
 import {
-  BIRTH_STORAGE_KEY,
   type BirthFormValues,
   defaultBirthValues,
   fromShareInput,
-  loadBirthValues,
+  normalizeBirthValues,
   readBirthForm,
-  saveBirthValues,
-  sessionStore,
   toBirthInput,
 } from './birth-form-state.ts'
 import { inputIssuesOf } from './engine.ts'
@@ -24,14 +28,17 @@ export type ToolState<R> =
   | { readonly status: 'error' }
   | { readonly status: 'done'; readonly result: R }
 
+/** 从浏览器缓存回来核对账号的最长等待：正文这时遮着，等不到就重新加载成空白表单 */
+const RECHECK_LIMIT_MS = 3_000
+
 /**
- * 一个人的表单值：挂载后从 sessionStorage 恢复（切页保留），变化时写回；
+ * 一个人的表单值：挂载后从 form-memory.ts 恢复（切页保留），变化时写回；
  * 恢复时更换 formKey，让非受控控件以新值重新挂载。
- * `storageKey` 为 null 时不读写浏览器存储（合盘的对方资料属于第三方个人数据，
+ * `remember` 为 false 时不读写浏览器存储（合盘的对方资料属于第三方个人数据，
  * content-growth-v2-tools 决策 7：默认不保存）。
  */
 export function useBirthValues(
-  storageKey: string | null,
+  remember: boolean,
   locale: string,
   initial?: Partial<BirthFormValues>,
 ) {
@@ -39,38 +46,101 @@ export function useBirthValues(
   const [defaults] = useState(() => ({ ...defaultBirthValues(locale), ...initial }))
   const [values, setValues] = useState(defaults)
   const [formKey, setFormKey] = useState(0)
+  /** 表单里已有访客刚填的或恢复的内容：晚到的旧资料不再覆盖 */
+  const touched = useRef(false)
+  /** 表单里的内容也在本标签页存着，以及它属于哪个账号（访客为 null） */
+  const kept = useRef<{ userId: string | null } | null>(null)
   const restore = useCallback((next: BirthFormValues) => {
+    touched.current = true
     setValues(next)
     setFormKey((key) => key + 1)
   }, [])
+  const save = useCallback(
+    (next: BirthFormValues) => {
+      if (!remember) return
+      const viewer = peekViewerState()
+      // 在别人的资料上接着改仍算那个账号的；还不知道是谁时先按访客存，确认后归入（viewer-store.ts）
+      const userId = kept.current?.userId ?? (viewer.status === 'signed_in' ? viewer.userId : null)
+      kept.current = { userId }
+      writeFormMemory(next, userId)
+    },
+    [remember],
+  )
   const update = useCallback(
     (next: BirthFormValues) => {
+      touched.current = true
       setValues(next)
-      if (storageKey) saveBirthValues(sessionStore(), storageKey, next)
+      save(next)
     },
-    [storageKey],
+    [save],
   )
-  const loadStored = useCallback(
-    () => (storageKey ? loadBirthValues(sessionStore(), storageKey, defaults) : null),
-    [storageKey, defaults],
-  )
-  /** 回来的记录对不上（换了账号、已退出、过期）：上次填的内容也不再带出 */
-  const clearStored = useCallback(() => {
-    if (storageKey) sessionStore()?.removeItem(storageKey)
-  }, [storageKey])
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+  /** 带入上次填的：访客填的立即带入；账号填的先问服务端，是同一个账号才带入，其间与失败时都是可用的空白表单 */
+  const restoreStored = useCallback(async () => {
+    const memory = remember ? readFormMemory() : null
+    const stored = memory && normalizeBirthValues(memory.values, defaults)
+    if (!memory || !stored) return
+    if (memory.userId !== null) {
+      const same = await isCurrentAccount(memory.userId)
+      if (!same || !mounted.current || touched.current) return
+    }
+    kept.current = { userId: memory.userId }
+    restore(stored)
+  }, [remember, defaults, restore])
   // 从出生档案填入（add-birth-profiles-daily-horoscope 6.2）：只覆盖档案里有的字段，
-  // 缺失的字段保留当前输入；重新挂载控件并写回 sessionStorage
+  // 缺失的字段保留当前输入；重新挂载控件并写回本标签页
   const current = useRef(values)
   current.current = values
   const fill = useCallback(
     (partial: Partial<BirthFormValues>) => {
       const next = { ...current.current, ...partial }
       restore(next)
-      if (storageKey) saveBirthValues(sessionStore(), storageKey, next)
+      save(next)
     },
-    [restore, storageKey],
+    [restore, save],
   )
-  return { values, formKey, defaults, restore, update, loadStored, clearStored, fill }
+
+  // 浏览器自己也会带回填写内容：整页从缓存原样恢复，或把控件的值随浏览记录存下。
+  // 离开时遮住正文、不让它存；从缓存回来时资料还在、账号没变才显示，否则重新加载成空白表单
+  useEffect(() => {
+    if (!remember) return
+    const { dataset } = document.documentElement
+    const leave = () => {
+      if (!kept.current || pageGuarded()) return
+      keepControlsOutOfHistory()
+      dataset.checkingReturn = ''
+    }
+    const back = (event: PageTransitionEvent) => {
+      if (!event.persisted || !kept.current || pageGuarded()) return
+      const memory = readFormMemory()
+      const owner = kept.current.userId ?? memory?.userId ?? null
+      const show = () => {
+        delete dataset.checkingReturn
+      }
+      if (!memory || memory.userId !== owner) return window.location.reload()
+      if (owner === null) return show()
+      kept.current = { userId: owner }
+      const late = new Promise<boolean>((resolve) =>
+        setTimeout(() => resolve(false), RECHECK_LIMIT_MS),
+      )
+      void Promise.race([isCurrentAccount(owner), late]).then((same) =>
+        same ? show() : window.location.reload(),
+      )
+    }
+    window.addEventListener('pagehide', leave)
+    window.addEventListener('pageshow', back)
+    return () => {
+      window.removeEventListener('pagehide', leave)
+      window.removeEventListener('pageshow', back)
+    }
+  }, [remember])
+  return { values, formKey, defaults, restore, update, restoreStored, fill }
 }
 
 /**
@@ -97,7 +167,7 @@ export function useBirthTool<R>({
   /** 空亡等概念只强调区块中的对应项 */
   focusItem?: string | undefined
 }) {
-  const person = useBirthValues(BIRTH_STORAGE_KEY, locale, initial)
+  const person = useBirthValues(true, locale, initial)
   const [state, setState] = useState<ToolState<R>>({ status: 'idle' })
   const [submitted, setSubmitted] = useState<BirthFormValues | null>(null)
   const pendingScroll = useRef(false)
@@ -152,7 +222,7 @@ export function useBirthTool<R>({
     }
   }, [state, focusBlock, focusItem])
 
-  const { restore, update, defaults, loadStored, clearStored } = person
+  const { restore, update, defaults, restoreStored } = person
   useShareFragment(
     (shared) => {
       // 先校验并计算（含 2 月 30 日这类不存在的日期）：无效链接不改表单也不动已有结果
@@ -183,9 +253,9 @@ export function useBirthTool<R>({
       )
     },
     (refused) => {
-      if (refused) return clearStored()
-      const stored = loadStored()
-      if (stored) restore(stored)
+      // 回来的记录对不上（换了账号、已退出、过期）：上次填的内容也不再带出
+      if (refused) clearFormMemory()
+      else void restoreStored()
     },
   )
 

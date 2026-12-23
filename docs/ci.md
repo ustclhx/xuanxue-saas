@@ -167,7 +167,7 @@
 | `playwright.disconnect.config.ts` | 否 | `e2e (chat-disconnect)` | 改对话流式输出、断连或 hold 回收时本地先跑 |
 | `playwright.agents.config.ts` | 否 | 本项目未启用 agents 插件，不跑；启用时在 `e2e` 矩阵加一个套件 | 改 agents 插件或升级其 SDK 时本地先跑 |
 | `playwright.two-factor.config.ts` | 否 | `e2e (two-factor)` | 改登录页、两步验证或升级 Better Auth 时本地先跑 |
-| `playwright.unlock-return.config.ts` | 否（最关键的四条在 `e2e-smoke`） | `e2e (unlock-return)` | 改解锁卡、登录 / 付款回跳或返回恢复时本地先跑 |
+| `playwright.unlock-return.config.ts` | 否（最关键的四条在 `e2e-smoke`） | `e2e (unlock-return)` | 改解锁卡、登录 / 付款回跳、返回恢复或排盘表单的资料记忆时本地先跑 |
 | `playwright.db-hang.config.ts` | 否 | `e2e (db-hang)` | 数据库挂起时首页与 `/pricing` 整页快速返回；改根布局加载器、公开页取数或会话读取时本地先跑 |
 | `playwright.selfhost.config.ts` | `Selfhost disabled features`（按路径触发） | 否 | main push 全量 |
 | `playwright.pvuv.config.ts` | 否 | `e2e (pvuv)`（另有 `pvuv-fjs-check` 哈希巡检） | 按需，时机见下 |
@@ -211,7 +211,7 @@ job（`e2e` 矩阵），不在一个 job 里串跑多个套件；跑 Playwright 
 | `e2e (subject-chat)` | 嵌入式对话配置 | 20 / 13 / 12 | 2026-12-03 实测用例约 3 分钟，不含安装与准备 |
 | `e2e (chat-disconnect)` | 对话断连与 hold 回收配置 | 20 / 13 / 12 | 模板 0.14 新增，本地实测约 2 分钟；首次 CI 实测后收紧 |
 | `e2e (pvuv)` | pvuv 配置（下载真实 f.js） | 30 / 22 / 20 | 还没有 CI 完整实测（拆分前一开始就撞上旧的 45 分钟上限）；首次拆分后按实测收紧 |
-| `e2e (unlock-return)` | 点解锁去登录 / 付款再回来的完整用例 | 20 / 13 / 12 | 2026-12-23 新增，按本地实测暂定；首次 CI 实测后收紧 |
+| `e2e (unlock-return)` | 点解锁去登录 / 付款再回来的完整用例；排盘表单按账号记住资料 | 20 / 13 / 12 | 2026-12-23 新增，按本地实测暂定；首次 CI 实测后收紧 |
 | `e2e-multi-tenant` | 多空间配置（衍生项目未开启时跳过） | 30 / 22 / 20 | 沿用 |
 | `create-project-verify` | 生成器验证（衍生项目跳过） | 60 | 沿用 |
 | `pvuv-fjs-check` | f.js 巡检 | 5 | 沿用 |

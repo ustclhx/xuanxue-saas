@@ -207,6 +207,8 @@ function holdScroll() {
 
 /** 页面上有离开前填的、或刚恢复的内容时所在的路径 */
 let guardedPath: string | null = null
+/** 当前页由 guardFilledPage 管：从浏览器缓存回来一律重新加载 */
+export const pageGuarded = () => window.location.pathname === guardedPath
 
 /**
  * 页面上有解锁流程的填写内容（要离开，或刚恢复）时调用。这样的页面每次从浏览器缓存原样回来，都不直接显示：
@@ -215,12 +217,12 @@ let guardedPath: string | null = null
 export function guardFilledPage() {
   if (guardedPath === null) {
     window.addEventListener('pagehide', () => {
-      if (window.location.pathname !== guardedPath) return
+      if (!pageGuarded()) return
       keepControlsOutOfHistory()
       document.documentElement.dataset.checkingReturn = ''
     })
     window.addEventListener('pageshow', (event) => {
-      if (event.persisted && window.location.pathname === guardedPath) window.location.reload()
+      if (event.persisted && pageGuarded()) window.location.reload()
     })
   }
   guardedPath = window.location.pathname
@@ -231,7 +233,7 @@ export function guardFilledPage() {
  * 浏览器会把输入框里的字随浏览记录存下来，回来时自己填回去，绕过上面的核对；autocomplete=off 的控件不存。
  * 关掉后不再打开：回来时页面会重新加载，新页面里是原来的设置。
  */
-function keepControlsOutOfHistory() {
+export function keepControlsOutOfHistory() {
   for (const form of document.querySelectorAll<HTMLFormElement>('form[data-restoring-label]'))
     for (const element of [form, ...form.elements]) element.setAttribute('autocomplete', 'off')
 }
