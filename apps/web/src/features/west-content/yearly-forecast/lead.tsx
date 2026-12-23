@@ -58,6 +58,7 @@ export function YearlyForecastLead({
       <a
         href={toolHref(YEARLY_FORECAST_PATHS[locale], locale)}
         data-tool="yearly-forecast"
+        data-annual-entry="inline_cta"
         className="text-brand-ink underline underline-offset-4 hover:decoration-2"
       >
         {YEARLY_FORECAST_TITLES[locale]}

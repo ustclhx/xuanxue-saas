@@ -13,6 +13,8 @@ export const ANALYTICS_EVENTS = [
   'paywall_view',
   'checkout_start',
   'payment_success',
+  'annual_entry_click',
+  'sample_report_open',
 ] as const
 export type AnalyticsEvent = (typeof ANALYTICS_EVENTS)[number]
 
@@ -20,6 +22,35 @@ export type AnalyticsEvent = (typeof ANALYTICS_EVENTS)[number]
 export const SERVER_ONLY_EVENTS = ['sign_up', 'payment_success'] as const
 export type ServerAnalyticsEventName = (typeof SERVER_ONLY_EVENTS)[number]
 export type ClientAnalyticsEvent = Exclude<AnalyticsEvent, ServerAnalyticsEventName>
+
+/**
+ * 事件专属属性及允许的取值（公共属性见 AnalyticsProps）。发送前按这张表核对，不在表里的取值整条不发；
+ * `growth:provision` 据此在 Plausible 启用这些属性。
+ */
+export const ANALYTICS_EVENT_PROPS = {
+  annual_entry_click: { placement: ['home_banner', 'footer', 'inline_cta'] },
+  sample_report_open: { tool: ['annual-east', 'annual-west'] },
+} as const
+export type DetailedAnalyticsEvent = keyof typeof ANALYTICS_EVENT_PROPS
+export type AnnualEntryPlacement =
+  (typeof ANALYTICS_EVENT_PROPS)['annual_entry_click']['placement'][number]
+export type SampleReportTool = (typeof ANALYTICS_EVENT_PROPS)['sample_report_open']['tool'][number]
+
+/** 取出事件的专属属性；没有专属属性的事件返回空对象，缺少属性或取值不在表里时返回 null */
+export function analyticsEventProps(
+  event: AnalyticsEvent,
+  input: Readonly<Record<string, unknown>>,
+): Record<string, string> | null {
+  const allowed: Readonly<Record<string, readonly string[]>> =
+    event in ANALYTICS_EVENT_PROPS ? ANALYTICS_EVENT_PROPS[event as DetailedAnalyticsEvent] : {}
+  const props: Record<string, string> = {}
+  for (const [key, values] of Object.entries(allowed)) {
+    const value = input[key]
+    if (typeof value !== 'string' || !values.includes(value)) return null
+    props[key] = value
+  }
+  return props
+}
 
 /** 属性无值时的显式缺省，便于在仪表盘中与「没带这个属性」的历史数据区分。 */
 export const ANALYTICS_UNSET = '(none)'

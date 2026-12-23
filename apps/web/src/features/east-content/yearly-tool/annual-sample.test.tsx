@@ -3,9 +3,17 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { trackEvent } from '../../analytics/track.ts'
 import FIXTURE from './__fixtures__/annual-east.sample.ts'
-import { AnnualSample, annualSampleLoader, splitLeadingQuote } from './annual-sample.tsx'
+import {
+  AnnualSample,
+  annualSampleLoader,
+  splitLeadingQuote,
+  useSampleOpen,
+} from './annual-sample.tsx'
 import { COPY as HANT } from './copy/zh-Hant.ts'
+
+vi.mock('../../analytics/track.ts', () => ({ trackEvent: vi.fn() }))
 
 // annual-report-2027 tasks 3.5：示例报告按需加载并沿用报告的白名单 Markdown 渲染；正文用测试夹具，
 // 真实示例文件由协调者另行提交（2.4）
@@ -34,7 +42,7 @@ const settled = () =>
 describe('年度详批示例报告', () => {
   it('点开前不加载正文；点开后显示虚构样例说明与渲染后的报告，可收起再展开而不重复加载', async () => {
     const load = vi.fn(async () => FIXTURE)
-    act(() => root.render(<AnnualSample load={load} copy={HANT.sample} />))
+    act(() => root.render(<AnnualSample load={load} copy={HANT.sample} onOpen={() => {}} />))
     expect(load).not.toHaveBeenCalled()
     expect(button().textContent).toBe(HANT.sample.show)
     expect(button().getAttribute('aria-expanded')).toBe('false')
@@ -70,7 +78,7 @@ describe('年度详批示例报告', () => {
 
   it('加载失败时提示，可再点一次重试', async () => {
     const load = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue(FIXTURE)
-    act(() => root.render(<AnnualSample load={load} copy={HANT.sample} />))
+    act(() => root.render(<AnnualSample load={load} copy={HANT.sample} onOpen={() => {}} />))
     act(() => button().click())
     await settled()
     expect(container.querySelector('[role="alert"]')?.textContent).toBe(HANT.sample.failed)
@@ -84,7 +92,7 @@ describe('年度详批示例报告', () => {
   it('正文开头的免责声明并入示例说明，同一块里不再有带底色的引用块', async () => {
     const disclaimer = '免责声明 **一句**。'
     const load = vi.fn(async () => `> ${disclaimer}\n\n${FIXTURE}\n\n> 结尾声明。`)
-    act(() => root.render(<AnnualSample load={load} copy={HANT.sample} />))
+    act(() => root.render(<AnnualSample load={load} copy={HANT.sample} onOpen={() => {}} />))
     act(() => button().click())
     await settled()
     const notice = container.querySelector('[data-testid="annual-sample-notice"]')
@@ -97,6 +105,30 @@ describe('年度详批示例报告', () => {
     expect(container.querySelectorAll('blockquote')).toHaveLength(1)
     expect(splitLeadingQuote(FIXTURE)).toEqual({ quote: '', rest: FIXTURE })
   })
+
+  it.each(['annual-east', 'annual-west'] as const)(
+    '%s：点开才上报，收起再展开、示例重挂后再展开都不重复',
+    async (tool) => {
+      vi.mocked(trackEvent).mockClear()
+      const load = vi.fn(async () => FIXTURE)
+      function Page({ done }: { done: boolean }) {
+        const onOpen = useSampleOpen(tool)
+        return done && <AnnualSample load={load} copy={HANT.sample} onOpen={onOpen} />
+      }
+      act(() => root.render(<Page done />))
+      expect(trackEvent).not.toHaveBeenCalled()
+      act(() => button().click())
+      await settled()
+      expect(vi.mocked(trackEvent).mock.calls).toEqual([['sample_report_open', { tool }]])
+      act(() => button().click())
+      act(() => button().click())
+      act(() => root.render(<Page done={false} />))
+      act(() => root.render(<Page done />))
+      act(() => button().click())
+      await settled()
+      expect(trackEvent).toHaveBeenCalledTimes(1)
+    },
+  )
 
   it('入口按构建时的示例文件判定：没有文件的语言不给加载函数', () => {
     expect(annualSampleLoader('xx')).toBeNull()

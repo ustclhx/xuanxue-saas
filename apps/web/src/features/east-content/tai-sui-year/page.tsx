@@ -124,6 +124,7 @@ export function TaiSuiYearPage({ page }: { page: TaiSuiYearPageData }) {
               {copy.yearlyLead(ganzhi)}{' '}
               <a
                 href={href(YEARLY_TOOL_PATHS[TAI_SUI_YEAR_LOCALE])}
+                data-annual-entry="inline_cta"
                 className="text-brand-ink underline underline-offset-4 hover:decoration-2"
               >
                 {copy.yearlyLink(page.year)}

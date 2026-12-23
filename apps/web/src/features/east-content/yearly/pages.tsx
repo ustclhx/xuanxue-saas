@@ -286,7 +286,11 @@ function Band({
       <p className="m-0 text-body text-ink-muted">
         {tool ? m.yearly_band_text({ ganzhi }) : m.yearly_band_fallback_text({ ganzhi })}
       </p>
-      <a href={tool ?? baziHref} className={cn('shrink-0 text-body', inlineLink)}>
+      <a
+        href={tool ?? baziHref}
+        data-annual-entry={tool ? 'inline_cta' : undefined}
+        className={cn('shrink-0 text-body', inlineLink)}
+      >
         {tool ? m.yearly_band_tool({ year: year.year }) : m.yearly_band_fallback_link()}
       </a>
     </div>

@@ -67,6 +67,7 @@ export default defineTemplateConfig({
 
 /** 事件字典夹具：loadTargets 从 packages/shared/src/analytics.ts 读取目标与属性。 */
 const FIXTURE_ANALYTICS = `export const ANALYTICS_EVENTS = ['page_view', 'sign_up', 'fixture_goal']
+export const ANALYTICS_EVENT_PROPS = { fixture_goal: { placement: ['a'], locale: ['b'] } }
 export function analyticsProps() {
   return { source: '', locale: '' }
 }

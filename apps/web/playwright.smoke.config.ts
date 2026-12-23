@@ -23,6 +23,8 @@ export default defineConfig({
     'hydration-clock.spec.ts',
     // 预渲染页带统计、广告、未知参数与分享参数打开时水合无报错（事项 277，page-search.ts）
     'hydration-query.spec.ts',
+    // 年度报告入口点击与示例展开：需要本配置按生产值输出的 Plausible 与 pvuv 头部
+    'annual-entry-events.spec.ts',
   ],
   testIgnore: '**/staging/**',
   globalSetup: './e2e/smoke-setup.ts',

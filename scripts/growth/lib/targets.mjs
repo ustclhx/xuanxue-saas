@@ -150,7 +150,13 @@ async function loadAnalyticsDictionary(root) {
   const mod = await import(pathToFileURL(join(root, 'packages/shared/src/analytics.ts')).href)
   return {
     goals: mod.ANALYTICS_EVENTS.filter((event) => event !== 'page_view'),
-    props: Object.keys(mod.analyticsProps()),
+    // 公共属性之外，还要启用事件专属属性（ANALYTICS_EVENT_PROPS），否则后台看不到它们的分项
+    props: [
+      ...new Set([
+        ...Object.keys(mod.analyticsProps()),
+        ...Object.values(mod.ANALYTICS_EVENT_PROPS).flatMap(Object.keys),
+      ]),
+    ],
   }
 }
 

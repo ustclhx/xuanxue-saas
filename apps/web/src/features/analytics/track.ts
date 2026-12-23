@@ -1,16 +1,20 @@
 import { resolvePlausibleSite } from '@xuanxue/config'
 import {
+  type AnnualEntryPlacement,
   analyticsDevice,
+  analyticsEventProps,
   analyticsProps,
   analyticsUrl,
   type ClientAnalyticsEvent,
   captureFirstTouch,
+  type DetailedAnalyticsEvent,
   encodeFirstTouch,
   FIRST_TOUCH_COOKIE,
   FIRST_TOUCH_MAX_AGE_SECONDS,
   parseFirstTouch,
   plausibleEventName,
   readCookie,
+  type SampleReportTool,
 } from '@xuanxue/shared/analytics'
 import { getLocale } from '../../paraglide/runtime.js'
 import { templateConfig } from '../../server/template-config.ts'
@@ -25,6 +29,7 @@ interface PlausibleQueue {
 }
 type AnalyticsWindow = Window & {
   plausible?: PlausibleQueue
+  pvuv?: { q?: unknown[] }
   posthog?: { capture(event: string, properties: Record<string, unknown>): void }
 }
 
@@ -136,6 +141,12 @@ interface EventInput {
   entry?: 'unlock'
 }
 
+/** 带专属属性的事件（ANALYTICS_EVENT_PROPS）：调用时必须给出对应属性 */
+interface DetailedEventInput {
+  annual_entry_click: { placement: AnnualEntryPlacement }
+  sample_report_open: { tool: SampleReportTool }
+}
+
 function baseProps(input: EventInput = {}) {
   const touch = parseFirstTouch(firstTouchCookie())
   return analyticsProps({
@@ -148,7 +159,11 @@ function baseProps(input: EventInput = {}) {
   })
 }
 
-function sendPlausible(name: string, props: Record<string, string>) {
+function sendPlausible(
+  name: string,
+  props: Record<string, string>,
+  u = analyticsUrl(new URL(window.location.href)),
+) {
   const target = window as AnalyticsWindow
   const multi = multiSiteConfig()
   if (multi) {
@@ -172,16 +187,26 @@ function sendPlausible(name: string, props: Record<string, string>) {
       { q: [] as unknown[] },
     )
   target.plausible = plausible
-  plausible(name, { u: analyticsUrl(new URL(window.location.href)), props })
+  plausible(name, { u, props })
 }
 
 /**
  * 统一埋点入口。注册与付款事件由服务端上报，类型上不接受；
  * 脚本未注入（未配置或本环境关闭）时静默跳过。
  */
+export function trackEvent<E extends DetailedAnalyticsEvent>(
+  event: E,
+  input: DetailedEventInput[E],
+): void
+export function trackEvent(
+  event: Exclude<ClientAnalyticsEvent, DetailedAnalyticsEvent>,
+  input?: EventInput,
+): void
 export function trackEvent(event: ClientAnalyticsEvent, input: EventInput = {}) {
   if (!trackingAllowed() || !providerAllowed()) return
-  const props = baseProps(input)
+  const detail = analyticsEventProps(event, { ...input })
+  if (!detail) return
+  const props = { ...baseProps(input), ...detail }
   // 页面浏览由 f.js 自行统计；其余事件只在公开页面、已开始加载 f.js 时转发（规则见 pvuv.ts）
   if (event !== 'page_view') sendPvuvEvent(event, { ...props })
   if (templateConfig.features.analytics === 'posthog') {
@@ -205,4 +230,47 @@ export function trackProductEvent(event: string, payload: Record<string, string>
     return
   }
   sendPlausible(event, { ...baseProps(), ...payload })
+}
+
+const UNSENT_KEY = 'xuanxue_annual_unsent'
+const ANNUAL_ENTRY = 'annual_entry_click'
+
+/** 从排队函数的队列里拿走入口点击；脚本加载后会替换排队函数，届时没有队列 */
+function takeAnnualEntries(queue: unknown[] | undefined): unknown[][] {
+  const mine = ((queue ?? []) as unknown[][]).filter((args) => args.includes(ANNUAL_ENTRY))
+  for (const args of mine) queue?.splice(queue.indexOf(args), 1)
+  return mine
+}
+
+/**
+ * 离开页面时，统计脚本还没加载完的话，排队的入口点击会随页面丢掉。只把这一种事件暂存到本标签的 sessionStorage，
+ * 由下一页的 {@link resendUnsentAnnualEntry} 补发；脚本已加载的通道没有队列，由脚本自己发完。
+ */
+export function keepUnsentAnnualEntry() {
+  const { plausible, pvuv } = window as AnalyticsWindow
+  const unsent = [takeAnnualEntries(plausible?.q), takeAnnualEntries(pvuv?.q)]
+  if (!unsent.flat().length) return
+  try {
+    sessionStorage.setItem(UNSENT_KEY, JSON.stringify(unsent))
+  } catch {
+    // 浏览器禁用存储时放弃补发
+  }
+}
+
+/** 补发上一页暂存的入口点击：读出即删除，只补给当时没发出去的通道 */
+export function resendUnsentAnnualEntry() {
+  let text: string | null = null
+  try {
+    text = sessionStorage.getItem(UNSENT_KEY)
+    sessionStorage.removeItem(UNSENT_KEY)
+  } catch {
+    return
+  }
+  if (!text || !trackingAllowed() || !providerAllowed()) return
+  const [plausible, pvuv] = JSON.parse(text) as [
+    [string, { u: string; props: Record<string, string> }][],
+    [string, string, Record<string, string>][],
+  ]
+  for (const [name, { u, props }] of plausible) sendPlausible(name, props, u)
+  for (const [, name, props] of pvuv) sendPvuvEvent(name, props)
 }

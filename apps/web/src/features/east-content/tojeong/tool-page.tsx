@@ -221,7 +221,7 @@ export function TojeongToolPage({ page }: { page: TojeongPageData }) {
           {page.yearlyLink && (
             <p className="m-0 text-body text-ink-muted">
               {copy.yearlyLink.before}
-              <a href={href(page.yearlyLink)} className={bodyLink}>
+              <a href={href(page.yearlyLink)} data-annual-entry="inline_cta" className={bodyLink}>
                 {copy.yearlyLink.anchor}
               </a>
               {copy.yearlyLink.after}

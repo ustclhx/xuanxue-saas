@@ -7,7 +7,7 @@
 ## Requirements
 
 ### Requirement: 统一事件字典与属性
-前后端 SHALL 使用同一事件字典：`page_view`、`sign_up`、`upload`、`generate_start`、`generate_success`、`generate_fail`、`paywall_view`、`checkout_start`、`payment_success`。每个事件 MUST 携带 `source`、`landing_path`、`locale`、`plan`、`device`，无值时 MUST 为显式缺省值 `(none)`。
+前后端 SHALL 使用同一事件字典：`page_view`、`sign_up`、`upload`、`generate_start`、`generate_success`、`generate_fail`、`paywall_view`、`checkout_start`、`payment_success`、`annual_entry_click`、`sample_report_open`。每个事件 MUST 携带 `source`、`landing_path`、`locale`、`plan`、`device`，无值时 MUST 为显式缺省值 `(none)`。
 
 #### Scenario: 属性缺省
 - **WHEN** 未选择套餐的访客浏览页面
@@ -174,3 +174,14 @@ Clarity SHALL 仅在配置项目 ID 后加载，默认关闭，且 MUST 只在�
 #### Scenario: 付款后才取消标记
 - **WHEN** 测试账号付款未发送事件，之后被取消标记
 - **THEN** 这笔付款的事件不补发
+
+### Requirement: 年度报告入口与示例展开
+指向年度报告页的首页色带、页脚与正文导流链接被点击时 SHALL 上报 `annual_entry_click`，属性 `placement` 只取 `home_banner`、`footer`、`inline_cta`；使用者点开示例报告时 SHALL 上报 `sample_report_open`，属性 `tool` 只取 `annual-east`、`annual-west`。取值不在表内时 MUST NOT 发送，访客开启 DNT 或 GPC 时 MUST NOT 发送。
+
+#### Scenario: 点击后立即跳走
+- **WHEN** 访客在统计脚本加载完成前点击入口并在本标签跳走
+- **THEN** 到达页补发这一次点击，每个统计通道只收到一次
+
+#### Scenario: 重复展开示例
+- **WHEN** 访客在同一次页面访问中收起示例后再次展开
+- **THEN** 不再上报

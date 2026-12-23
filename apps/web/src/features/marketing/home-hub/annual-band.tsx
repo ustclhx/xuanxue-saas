@@ -139,6 +139,7 @@ export function AnnualBand({
                 href={annual.report.href}
                 data-tool={annual.report.id}
                 data-annual-cta
+                data-annual-entry="home_banner"
                 className={`inline-flex min-h-12 items-center justify-center whitespace-nowrap rounded-full bg-primary px-8 font-medium text-body text-primary-foreground no-underline transition-opacity hover:opacity-90 max-sm:w-full ${focusRing} ${keep}`}
               >
                 {copy.cta}

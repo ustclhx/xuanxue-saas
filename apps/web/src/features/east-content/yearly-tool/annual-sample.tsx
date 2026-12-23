@@ -1,4 +1,6 @@
-import { useId, useState } from 'react'
+import type { SampleReportTool } from '@xuanxue/shared/analytics'
+import { useCallback, useId, useRef, useState } from 'react'
+import { trackEvent } from '../../analytics/track.ts'
 import { secondaryButton } from '../../readings/buttons.ts'
 import type { YearlyToolCopy } from './copy/types.ts'
 
@@ -18,7 +20,7 @@ const SAMPLES = import.meta.glob<string>('../../readings/annual-samples/annual-*
 
 export function annualSampleLoader(
   locale: string,
-  kind: 'annual-east' | 'annual-west' = 'annual-east',
+  kind: SampleReportTool = 'annual-east',
 ): SampleLoader | null {
   return SAMPLES[`../../readings/annual-samples/${kind}.${locale}.ts`] ?? null
 }
@@ -49,8 +51,30 @@ type State =
   | { readonly name: 'failed' }
   | { readonly name: 'open'; readonly loaded: Loaded }
 
+/**
+ * 使用者点开示例报告时上报一次 `sample_report_open`。在页面组件里调用：重新提交生日会卸载并重挂示例，
+ * 「本次页面访问已上报」要记在页面上才不会重复。
+ */
+export function useSampleOpen(tool: SampleReportTool): () => void {
+  const sent = useRef(false)
+  return useCallback(() => {
+    if (sent.current) return
+    sent.current = true
+    trackEvent('sample_report_open', { tool })
+  }, [tool])
+}
+
 /** 解锁卡下方的「查看完整示例报告」：点开后加载正文与渲染器，标明是虚构样例命盘生成的示例 */
-export function AnnualSample({ load, copy }: { load: SampleLoader; copy: AnnualSampleCopy }) {
+export function AnnualSample({
+  load,
+  copy,
+  onOpen,
+}: {
+  load: SampleLoader
+  copy: AnnualSampleCopy
+  /** 使用者每次点开时调用；传 {@link useSampleOpen} 的返回值 */
+  onOpen: () => void
+}) {
   const [state, setState] = useState<State>({ name: 'closed' })
   const [cache, setCache] = useState<Loaded | null>(null)
   const regionId = useId()
@@ -58,6 +82,7 @@ export function AnnualSample({ load, copy }: { load: SampleLoader; copy: AnnualS
 
   const toggle = () => {
     if (open) return setState({ name: 'closed' })
+    onOpen()
     if (cache) return setState({ name: 'open', loaded: cache })
     setState({ name: 'loading' })
     Promise.all([load(), import('../../readings/markdown.tsx')]).then(
