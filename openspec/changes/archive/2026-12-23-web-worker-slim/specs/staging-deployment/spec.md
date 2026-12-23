@@ -3,11 +3,11 @@
 ## MODIFIED Requirements
 
 ### Requirement: main 合并后自动部署 staging
-main 分支的 CI 检查全部通过后，系统 SHALL 自动按「解析部署资源 → 数据库迁移 → 部署 jobs → 部署分享渲染 Worker → 部署 web」的顺序更新 staging；任一步失败 MUST 停止后续步骤并使流水线失败。资源解析在 staging 允许创建缺失的可自动创建资源，jobs、分享渲染 Worker 与 web MUST 使用解析生成的部署配置构建和部署。手动触发的 staging 发布 MUST 同样要求被发布的 main 提交已通过 CI，只有仓库发布阶段为测试阶段，或上线后手动选择紧急修复并填写原因时可以不要求，并 MUST 在流水线摘要中记录绕过类型、原因与触发人。
+main 分支的 CI 检查全部通过后，系统 SHALL 自动按「解析部署资源 → 核对分享渲染协议 → 数据库迁移 → 部署 jobs → 部署分享渲染 Worker → 部署 web」的顺序更新 staging；任一步失败 MUST 停止后续步骤并使流水线失败。资源解析在 staging 允许创建缺失的可自动创建资源，jobs、分享渲染 Worker 与 web MUST 使用解析生成的部署配置构建和部署。手动触发的 staging 发布 MUST 同样要求被发布的 main 提交已通过 CI，只有仓库发布阶段为测试阶段，或上线后手动选择紧急修复并填写原因时可以不要求，并 MUST 在流水线摘要中记录绕过类型、原因与触发人。
 
 #### Scenario: 正常发布
 - **WHEN** 一个提交合并到 main 且 CI 检查通过
-- **THEN** 资源解析成功后，staging 数据库应用该提交包含的全部迁移，随后 jobs-staging、分享渲染 Worker 的 staging 环境、web-staging 依次部署该提交
+- **THEN** 资源解析成功且分享渲染协议核对通过后，staging 数据库应用该提交包含的全部迁移，随后 jobs-staging、分享渲染 Worker 的 staging 环境、web-staging 依次部署该提交
 
 #### Scenario: 资源解析失败
 - **WHEN** staging 资源解析因缺少 Hyperdrive、名称冲突或令牌权限不足而失败
@@ -24,3 +24,20 @@ main 分支的 CI 检查全部通过后，系统 SHALL 自动按「解析部署�
 #### Scenario: 上线后手动触发未通过 CI 的提交
 - **WHEN** 发布阶段为上线后，维护者手动触发 staging 发布，该提交 CI 失败且未选择紧急修复
 - **THEN** 流水线在迁移前失败
+
+## ADDED Requirements
+
+### Requirement: staging 切换分享渲染 Worker 前核对请求协议
+staging 发布 SHALL 使用与生产相同的协议核对，在数据库迁移和任何部署之前，确认目标提交与 staging 线上分享渲染 Worker 的请求协议版本相同；两者不同或无法确认线上协议时 MUST 停止，staging 的数据库与 Worker MUST NOT 有变化。
+
+#### Scenario: 协议不同或无法确认
+- **WHEN** 目标提交的协议版本与 staging 线上分享渲染 Worker 不同，或线上版本分流、没有提交记录、查询出错
+- **THEN** 流水线在迁移前失败，staging 继续运行上一版本
+
+#### Scenario: staging 首次创建分享渲染 Worker
+- **WHEN** staging 还没有分享渲染 Worker（部署列表为空，或接口以 404 和错误码 10007 明确回答不存在）
+- **THEN** 核对通过，由本次发布创建它，再部署绑定它的 web
+
+#### Scenario: 目标提交没有分享渲染 Worker 应用
+- **WHEN** 被发布的提交早于分享渲染 Worker 拆分
+- **THEN** 跳过协议核对以及它的构建与部署，已有的分享渲染 Worker 保留不删

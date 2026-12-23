@@ -145,10 +145,10 @@ GitHub 不可读回 staging token；若用户也没有原值，需用户选择�
 本轮工作流修正必须由协调者合入 main，且**同一个完整 SHA** 通过 CI 与 staging，再打未使用的版本 tag。本轮不合并 PR、不绕过 check-release、不推送发布 tag，也不以旧工作流部署模板域名。预检时 main `b6ae303bdbf3f6c099f776d90efae30cedb99be6` 的 [staging run 39420919304](https://github.com/ustclhx/xuanxue-saas/actions/runs/39420919304) 为 failure；协调者正在修复，续跑以最新结果为准。
 
 1. 核对三项 production CI secrets、待发布 SHA 与该 SHA 的成功 CI / staging。确认现存生产迁移与 seed 状态仍满足上节记录（若有新增迁移，须应用后重新确认 seed）。
-2. 由协调者合并本 PR，等待同 SHA staging 成功后，对 main 上该 SHA 推送未使用的 `v*` tag（例如 `v0.1.0`，须先确认不存在）；回滚/重发才使用 `gh workflow run deploy-production.yml --ref main -f tag=<tag>`。
+2. 由协调者合并本 PR，等待同 SHA staging 成功后，对 main 上该 SHA 推送未使用的 `v*` tag（例如 `v0.1.0`，须先确认不存在）；重发整条 tag 才使用 `gh workflow run deploy-production.yml --ref main -f tag=<tag>`，常规回滚按上文只回滚 web。
 3. 用户在 GitHub 对 production environment 点批准；workflow 执行迁移 → 构建 → jobs → web → 双站完整 SHA/db 健康检查 → 双站只读冒烟。seed 已执行且本轮只读确认，不自动运行 sync。
 4. custom domains 生效后完成 [上线清单](launch-v1.md#发布后的验收)、真实普通账号注册/删号、移动端 Lighthouse，再做 GSC / Bing / Web Analytics。
-5. 首次上线没有可用旧生产版本可回滚；失败时停止后续步骤并诊断，保留数据库与资源。后续版本可对先前成功 tag 重跑 workflow，按向后兼容前提回滚 jobs/web；不执行 down migration，不删除资源。
+5. 首次上线没有可用旧生产版本可回滚；失败时停止后续步骤并诊断，保留数据库与资源。后续版本的回滚按上文「分享卡渲染 Worker 的上线与回滚顺序」：先只回滚 web，重发旧 tag 须协议相容；不执行 down migration，不删除资源。
 
 ### 管理员与邮件验收限制
 

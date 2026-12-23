@@ -130,7 +130,7 @@ pnpm --filter @xuanxue/jobs exec wrangler secret put PAYPAL_WEBHOOK_ID --env <en
   恢复售卖时重新执行 `billing:activate-packs`。
 - **断开 PayPal**：删除 web 与 jobs 的 `PAYPAL_*` secrets，provider 不可用后同样降级为「即将开放」。注意 jobs
   同时失去补 capture 与回调处理能力，已批准未 capture 的订单需恢复后补处理。
-- **代码回滚**：回滚到上一个已验证的 tag。已有 live 账务的数据库不能切回 test。
+- **代码回滚**：按 [生产运行手册](production-xuanxue.md#分享卡渲染-worker-的上线与回滚顺序) 的常规回滚处理。已有 live 账务的数据库不能切回 test。
 - 已入账的付款和积分不回滚，按退款流程处理。
 
 ## 6. 验收清单

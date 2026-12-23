@@ -3,7 +3,7 @@
 // 再用官方的 `wrangler check startup --worker` 在本机 workerd 里执行入口模块的顶层代码并记录 CPU 剖析；
 // 体积与启动耗时按 wrangler 的同一算法从包与剖析文件算出。
 // 同一份上传包还在本机 workerd 里核对默认导出至少有一个平台认的处理函数（fetch、scheduled、queue 等），否则上传会被拒。
-// 上限在 scripts/worker-budget.json（单位 KiB 与毫秒，某个 Worker 写 null 只报告不检查）。
+// 上限在 scripts/worker-budget.json（单位 KiB 与毫秒，某个 Worker 写 null 只报告不检查；本仓库的守卫 check-worker-budget-debt.mjs 拒绝 null）。
 // 用法：先 `pnpm build`，再 `pnpm check:worker-budget`；加 `--report` 时通过预算也列出最大模块、按来源的 gzip 估算与启动耗时最多的脚本。
 // 剖析文件写到 test-results/worker-budget/<worker>.cpuprofile（取启动耗时最小的那次）。
 import { spawnSync } from 'node:child_process'
@@ -619,7 +619,7 @@ if (isMain(import.meta.url)) {
     console.error(
       '查谁变大了：在本分支与 main 上分别 `pnpm build && pnpm check:worker-budget --report`，对比两份列表；' +
         '体积多出来的包改为按需 import() 或换更小的库，启动耗时多出来的顶层代码移进请求处理函数或构建期。' +
-        '确属必要的增长，在同一 PR 调高 scripts/worker-budget.json 并在说明里写明原因（docs/ci.md §3）。',
+        '本项目预算只许减少，不要调高 scripts/worker-budget.json：先瘦身（docs/ci.md §3）。',
     )
     process.exitCode = 1
   }

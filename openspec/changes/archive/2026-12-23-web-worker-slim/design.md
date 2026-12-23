@@ -40,7 +40,7 @@
 ### 结构事实
 
 - 预渲染页面作为静态资源发布，由项目闸门按 Host 读出返回，不运行 SSR；Worker 包里的内容数据只在客户端导航调用的 server function、未预渲染的 SSR 页面、站点地图与内链计算中用到。
-- `run_worker_first` 覆盖 `/*`（排除 `/assets/*`、字体、图片等），所以新增的内部数据路径默认先进 Worker，可以在 Worker 里一律 404；Worker 自己经 `env.ASSETS.fetch` 读取不受影响。`/_site` 已是同类内部前缀（`features/site/internal-path.ts` 的 `isInternalSitePath`）。判断前先规范化（逐层解码、转小写、合并斜杠、去一段语言前缀），站点闸门在任何跳转之前改写到本站 404，环境校验失败时也返回 404（审查 #460 P2）。
+- `run_worker_first` 覆盖 `/*`（排除 `/assets/*`、字体、图片等），所以新增的内部数据路径默认先进 Worker，可以在 Worker 里一律 404；Worker 自己经 `env.ASSETS.fetch` 读取不受影响。`/_site` 已是同类内部前缀（`features/site/internal-path.ts` 的 `isInternalSitePath`）。判断前先规范化（逐层解码、转小写、合并斜杠、去一段语言前缀），站点闸门在任何跳转之前改写到本站 404，环境校验失败时也返回 404（审查 #460 P2）；各种请求的分流见决策 1。
 - Workers 静态资源随 Worker 版本一起上传、一起生效，回滚到旧版本时读到的也是旧版本的资源（[Static Assets](https://developers.cloudflare.com/workers/static-assets/)，实施时核对并在文档旁注明核对日期）。当前 `dist/client` 4635 个文件，新增约 1400 个，低于平台单版本文件数上限（[Limits](https://developers.cloudflare.com/workers/platform/limits/#static-assets)，实施时核对）。
 - Worker 体积预算按「整个上传包」计算，动态 `import()` 拆出的块仍在包里，只改启动耗时不改体积。所以只有把数据移出包（静态资源或另一个 Worker）才会降预算数字。
 - 分享卡渲染已经是 WebRuntime 注入的能力（`runtime.shareCardRenderer`，`server.ts` 里动态 import `server/cloudflare/share-card-renderer.ts`），换实现只动注入点与渲染器模块，路由、缓存、限流代码不变。
@@ -70,8 +70,8 @@
 
 - 索引类型去掉正文字段，凡是同步读取正文的地方类型检查直接报错，逐个改成在 server function / loader 里 `await` 读取——改动点由类型检查列全，不靠人工搜。
 - 预渲染时 preview 服务同样有 `ASSETS`（dist/client），插件在 ssr 构建 `writeBundle` 时写出正文文件，早于预渲染。
-- `_data` 加入内部前缀（与 `/_site` 同一判断），公开请求一律返回本站 404。
-- 读取失败：server function 抛 503 AppError（带 `no-store`），客户端走现有兜底错误界面；预渲染页不经过这条路径，不受影响。读取路径不查库。
+- `_data` 加入内部前缀（与 `/_site` 同一判断），公开请求一律 404：环境正常时，接受 HTML 的 GET/HEAD 得到本站风格的 404；其他方法、不接受 HTML 的请求或环境校验失败时是纯文本 404 + `no-store`。
+- 读取失败：server function 与整页渲染都固定为 503 + `no-store`，失败结果不缓存，客户端走现有兜底错误界面；预渲染页不经过这条路径，不受影响。读取路径不查库。
 - 首屏与 SEO：直接打开的公开页是预渲染 HTML，不变；客户端导航多一次同机房静态资源读取（隔离区缓存命中后为零），预计增加几毫秒。站点地图与内链只用索引字段，仍同步计算。
 - 成本：经绑定读取静态资源不计费（[Pricing](https://developers.cloudflare.com/workers/platform/pricing/#static-assets)，实施时核对）；不新增数据库查询。
 - 备选：R2——不随 Worker 版本原子生效，回滚会读到新数据，还要额外的上传与清理步骤和读请求费用；KV——同样不随版本、最终一致、写入要另起流程。都不选。
@@ -87,7 +87,7 @@ web 侧只换 `runtime.shareCardRenderer` 的实现：版式仍在 web 里用注
 
 - 地址与缓存不变：`v=<version>-<digest8>[-<指纹8>]`、R2 持久存储、Cache API 与 KV 撤销标记都在 web 里，渲染位置换了不影响地址；旧分享链接照常命中已存图片，未存的按同一地址重新渲染。
 - 绑定缺失（例如新环境还没部署渲染 Worker）：分享卡能力判为不可用，只有卡片地址返回 503，分享页与其他页面不受影响（与插件绑定缺失的规则一致）。
-- 版本契约：请求带 `version: 1`，渲染 Worker 只接受已知版本、否则报明确错误。发布顺序是渲染 Worker 先于 web；回滚 web 到旧 tag 时旧 web 自带渲染器，不依赖新 Worker。
+- 版本契约：请求带 `version: 1`，渲染 Worker 只接受已知版本、否则报明确错误。发布顺序是渲染 Worker 先于 web；生产与预发都在迁移和任何部署之前核对目标提交与线上渲染 Worker 的协议版本，不同或无法确认即停（首次上线放行，拆分前的旧 tag 跳过）；web 回滚到拆分前的版本时自带渲染器，不依赖新 Worker。
 - 不放 jobs：jobs 预算 950 只剩约 128 KiB，渲染引擎约 1.25 MiB，放不下，也会让队列消费和定时任务的冷启动变慢。
 - 本地开发与 e2e 的多 Worker 联调：首选 web 的 Vite Cloudflare 插件 `auxiliaryWorkers` 在同一进程里同时运行渲染 Worker（已装的 @cloudflare/vite-plugin 1.62.4 类型里有该配置；[Vite plugin](https://developers.cloudflare.com/workers/vite-plugin/reference/api/#interface-pluginconfig)，实施时核对），`pnpm dev` 与 Playwright 的 webServer 命令都不用改。若它与现有 worktree 端口、`addDevModuleRouting` 或 e2e 配置冲突，退到「本地直连」：另起 `wrangler dev` 运行渲染 Worker，web 经本地开发注册表（dev registry）按同名服务绑定连过去，由根 dev 脚本一起启动和结束。两种方式 web 代码都只认 `SHARE_RENDERER` 绑定，不为开发另写渲染路径。现有 `share-card.spec.ts`、`share-cards.spec.ts`、`ui-preview.spec.ts` 不改用例即应通过。
 - 统一部署（定案）：渲染 Worker 纳入 `deploy-staging.yml` 与 `deploy-production.yml`，与 web、jobs 同一条流水线：资源解析（`scripts/deploy/resources.mjs`，生产只查找、staging 可创建）生成它的部署配置；在 jobs 之后、web 之前构建与部署并写 `WRANGLER_OUTPUT_FILE_PATH`；`verify-activation.mjs` 核对它的当前部署只有本次版本且占 100%；`check-worker-budget` 给它单独预算行；`scripts/ci/workflows.test.mjs` 与 `scripts/production/*.test.mjs` 按新顺序断言；`check-wrangler-envs.mjs` 校验 web 三段都声明了绑定、且指向对应环境的渲染 Worker 名。不单独手工维护。
@@ -136,7 +136,7 @@ web 侧只换 `runtime.shareCardRenderer` 的实现：版式仍在 web 里用注
 - 阈值：正文首次读取（部署后某地区第一次读某篇，走 `ASSETS`）p95 ≤ 200 ms（原定 50 ms，主人 2026-12-23 确认改为 200 ms）；热读（内存命中）p95 ≤ 1 ms；同一批 server function 的总耗时 p95 比上一版本增加不超过 30 ms。分享渲染（第二阶段）首次渲染 p95 比迁移前增加不超过 300 ms。不达标不发生产，先查原因。
 - 正文读取实测（预发，2026-12-22）：首次读取 p95 184 ms、中位 129 ms；第二轮重放同一批请求，冷读 p95 8 ms、中位 5 ms；内存命中 0 ms。总耗时新旧成对 600 对，中位差 4 ms；p95 因网络波动无法判定是否在 30 ms 以内。
 - 分享渲染实测（预发，2026-12-22）：首次渲染四轮 p95 为 514 / 536 / 790 / 1266 ms（中位 663），迁移前三轮 p95 中位 584 ms，按中位比增加约 79 ms，在 300 ms 以内；单轮之间波动大。
-- 失败降级与 public-site-availability 一致：预渲染页由项目闸门在环境校验与运行时之前从 `ASSETS` 直接返回，不经过读取层；数据库不可达时读取层不受影响（不查库）；读取失败只让需要该数据的动态请求返回带导航的兜底错误界面（5xx + `no-store`），不出现部分内容、英文替代或键名。验收用例：本地以不可达的数据库连接串、并让测试夹具使 `ASSETS` 读取失败，分别打开两站首页、塔罗牌义页、生肖配对页、月相 `?year=` 页并做客户端导航，核对上述表现。
+- 失败降级与 public-site-availability 一致：预渲染页由项目闸门在环境校验与运行时之前从 `ASSETS` 直接返回，不经过读取层；数据库不可达时读取层不受影响（不查库）；读取失败只让需要该数据的动态请求返回带导航的兜底错误界面（503 + `no-store`），不出现部分内容、英文替代或键名。验收用例：本地以不可达的数据库连接串、并让测试夹具使 `ASSETS` 读取失败，分别打开两站首页、塔罗牌义页、生肖配对页、月相 `?year=` 页并做客户端导航，核对上述表现。
 
 ### 预计与实际结果
 
@@ -178,9 +178,9 @@ web 侧只换 `runtime.shareCardRenderer` 的实现：版式仍在 web 里用注
 2. 合并到 main → staging 流水线依次部署 jobs、`xuanxue-share-renderer-staging`（首次创建）、web-staging（此时才带 `SHARE_RENDERER` 绑定）；staging 冒烟与延迟测量通过。
 3. 打 tag → 生产流水线同样先部署 `xuanxue-share-renderer-production`，再部署绑定它的 web；任何一步失败，后面的不部署，线上 web 仍是自带渲染器的旧版。
 
-第二阶段回滚顺序：先回滚 web（重新发布上一个 tag，旧 web 自带渲染器、不再调用渲染 Worker），渲染 Worker 保留不动、不删除；只有渲染 Worker 自身的新版本出问题而 web 正常时，才单独把渲染 Worker 回滚到上一版本（版本契约不变的前提下）。不能先删或先回滚渲染 Worker 再处理 web，否则仍在线的新 web 会失去绑定目标。
+第二阶段回滚顺序：先只回滚 web（用 `wrangler rollback` 把 web 切回目标版本，不是重发上一个 tag；拆分前的 web 自带渲染器，拆分后的须与线上渲染 Worker 协议相同），jobs 与渲染 Worker 保留不动、不删除；只有渲染 Worker 自身的新版本出问题而 web 正常时，才单独把渲染 Worker 回滚到上一版本（版本契约不变的前提下）。不能先删或先回滚渲染 Worker 再处理 web，否则仍在线的新 web 会失去绑定目标。
 
-回滚：每步回滚都是重新发布上一个 tag。内容正文的数据文件随 Worker 版本一起回滚；分享渲染回滚 web 后旧版自带渲染器，新 Worker 闲置即可，不需要删除。
+回滚：常规回滚都是只把 web 切回上一版本，内容正文的数据文件随 Worker 版本一起回滚；回到拆分前的 web 后渲染 Worker 闲置即可，不需要删除。重发整条旧 tag 会依次重新部署 jobs、渲染 Worker 与 web，只适用于与线上渲染 Worker 协议相容的 tag，协议不同或无法确认时流水线在构建与迁移前停下（拆分前的 tag 跳过核对与渲染 Worker 的部署）。操作步骤见 docs/runbooks/production-xuanxue.md「分享卡渲染 Worker 的上线与回滚顺序」。
 
 ## Open Questions
 

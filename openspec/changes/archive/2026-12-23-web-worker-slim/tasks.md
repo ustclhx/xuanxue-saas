@@ -16,10 +16,11 @@
 - [x] 2.5 按类型检查报出的读取点逐个改为 `await loadContent(...)`（约 25 个：`features/**/page.functions.ts`、`*.functions.ts`、`tarot/meaning.functions.ts`、`marketing/content.functions.ts`、`seo/pages.server.ts` 只用索引不改）；验证：`pnpm typecheck` 通过，现有单元测试（tarot meanings、zodiac、angel、compat、yearly、legal-pages、indexing、sitemap-lastmod 等）全部通过。
 - [x] 2.5a `features/readings/optin-email.ts` 的六语 `readings-email.json` 改为从 `_data/readings-email/<locale>.json` 经同一读取层读取；验证：解锁邮件相关单元测试与 `smoke-reading-unlock.spec.ts` 通过，服务端上传包中搜不到邮件文案片段。
 - [x] 2.6 预渲染与线上行为核对：改动前后各构建一次跑 `compare-prerender.mjs`，零差异；本地 preview 逐一客户端导航到塔罗牌义（西方 en/es、东方英文感情）、东方生肖配对、生肖、年运、合婚、八字概念、西方星座、天使数字、个人年、月相、逆行、法律页，内容与改动前一致；`e2e/tarot-meanings.spec.ts`、`tarot.spec.ts`、`dual-site-seo.spec.ts`、`hydration.spec.ts`、smoke 全过；`pnpm --filter @xuanxue/web check:links`、`audit:seo`、`check:i18n-seo`、`check-home-bundle.mjs` 的 head 快照通过；证据写入 `EVIDENCE_DIR`。
-- [x] 2.7 降级验收（与 public-site-availability 一致）：本地以不可达的数据库连接串启动，并用测试夹具让 `ASSETS` 读取正文失败；分别打开两站首页、塔罗牌义页、生肖配对页、月相 `?year=` 页并做客户端导航；验证：数据库不可达时内容照常显示且无数据库连接，正文读取失败时客户端导航显示带导航的兜底错误界面（5xx + `no-store`），直接打开预渲染地址仍返回完整页面；写成 e2e 或单元测试。
+- [x] 2.7 降级验收（与 public-site-availability 一致）：本地以不可达的数据库连接串启动，并用测试夹具让 `ASSETS` 读取正文失败；分别打开两站首页、塔罗牌义页、生肖配对页、月相 `?year=` 页并做客户端导航；验证：数据库不可达时内容照常显示且无数据库连接，正文读取失败时客户端导航显示带导航的兜底错误界面（503 + `no-store`），直接打开预渲染地址仍返回完整页面；写成 e2e 或单元测试。
 - [x] 2.8 文档：`docs/02-project-structure.md` 写明内容正文的位置与读取方式、`_data` 内部前缀；`apps/web/content-collections.ts` 顶部注释补「正文在服务端按需读取」；新增集合时要登记索引字段（由 2.1 的测试守着）。
 - [x] 2.9 按 CI 实测把 `scripts/worker-budget.json` 的 web 预算下调（实测向上取整到 50 再加 100，约 6350）并更新 `_说明`；验证：`check-worker-budget-debt` 通过，CI 的 Worker 预算步骤通过。
 - [x] 2.10 staging 延迟实测（design 决策 7）：两站各 200 次 server function 请求，`wrangler tail --format json` 收集 `content.read`；验证：首次读取 p95 ≤ 200 ms（原定 50 ms，主人 2026-12-23 确认）、热读 p95 ≤ 1 ms、server function 总耗时 p95 比上一版本增加 ≤ 30 ms，不达标不发生产；证据写入 `EVIDENCE_DIR`。
+  - 完成口径：已测量并记录，未判定的子项不算通过。首次读取与热读达标；总耗时 p95 这一项未判定。
   - 实测：首次读取 p95 184 ms（中位 129），第二轮冷读 p95 8 ms，内存命中 0 ms；总耗时新旧成对 600 对，中位差 4 ms，p95 因网络波动无法判定。预发只有一个域名，改为一批 200 次覆盖两站全部内容函数。
 - [x] 2.11 合并、发版，线上核对：两站各打开 3 个内容页的预渲染地址与客户端导航，`/api/health` 版本正确，`/_data/...` 返回 404；回执记录实测体积。
   - v0.1.105 上线，2026-12-23 核对通过。
@@ -36,6 +37,7 @@
 - [x] 3.7 staging 冒烟增加一张固定测试分享卡请求（返回 200、1200×630 PNG），生产冒烟保持只读、只请求已缓存的样例卡或跳过；验证：staging 部署流水线全绿。
 - [x] 3.8 文档：`docs/share-cards.md`（渲染位置、绑定、失败表现、本地开发）、`docs/02-project-structure.md`（新应用与依赖方向）、`docs/runbooks/production-xuanxue.md`（多一个 Worker 的首次上线顺序：先渲染 Worker 后 web；回滚顺序：先回滚 web、渲染 Worker 保留不删，只在 web 正常时单独回滚渲染 Worker）；官方文档链接旁注明核对日期（service binding 计费、satori 普通对象输入、Vite `auxiliaryWorkers`）。
 - [x] 3.9 按 CI 实测下调 web 预算（约 5150）；合并后先确认 staging 部署成功（含新冒烟，首次创建 `xuanxue-share-renderer-staging` 后才部署绑定它的 web），并在 staging 实测分享卡首次渲染 p95 比迁移前增加 ≤ 300 ms（证据写入 `EVIDENCE_DIR`），再打 tag 发生产；线上核对：两站各打开一条分享页，已存卡片与新渲染卡片都返回 PNG，旧分享链接（迁移前创建的）仍可用；回执记录实测体积。
+  - 完成口径：已测量并记录，未覆盖的子项不算通过。首次渲染耗时按三轮基线与四轮实测的中位比较达标；线上分享页与旧分享链接未覆盖。
   - 实测：首次渲染四轮 p95 514 / 536 / 790 / 1266 ms，基线三轮 p95 中位 584 ms；与第 2 组合并后 web 预算直接降到 4900。v0.1.104 上线。生产没有登记任何分享类型，没有分享页和旧分享链接可核，这一项线上核对没有做。
 
 ## 4. 服务端文案按请求语言读取：不做
