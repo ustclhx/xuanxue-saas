@@ -36,9 +36,9 @@ export default defineConfig({
   // 停用冒烟套餐，免得它留在本地 worktree 库里出现在定价页（CI 的 xuanxue_ci_e2e 为一次性库）
   globalTeardown: './e2e/smoke-teardown.ts',
   timeout: 60_000,
-  // 总时限含开发服务器启动（CI 最长约 2 分钟）；CI 实测全套约 5 分钟（2026-12-03，27 条），按 1.5 倍取 8 分钟，
-  // 比 ci.yml 冒烟步骤的 10 分钟早停、留出写报告的时间（docs/ci.md「合并前冒烟」）
-  globalTimeout: 480_000,
+  // 总时限含开发服务器启动（CI 最长约 2 分钟）；CI 实测全套 5.6–8 分钟（2026-12-23，45 条，中位 6.7），按中位 1.5 倍取 10 分钟，
+  // 比 ci.yml 冒烟步骤的 12 分钟早停、留出写报告的时间（docs/ci.md「合并前冒烟」）
+  globalTimeout: 600_000,
   reporter: [['list'], ['html', { open: 'never' }]],
   // trace 默认关；smoke-theme-nav.spec 失败时保留（只含公开页）
   use: { ...base.use, trace: 'off', video: 'off', screenshot: 'off', serviceWorkers: 'block' },
