@@ -146,6 +146,17 @@ describe('离开去登录 / 付款后回来（事项 391 复审）', () => {
       reload.mockRestore()
     })
 
+  it('访客存的记录：之后在另一个标签页退出过，回来不恢复', async () => {
+    leave('Ada')
+    vi.advanceTimersByTime(1_000)
+    const signedOut = String(Date.now())
+    vi.stubGlobal('localStorage', { getItem: () => signedOut })
+    await open()
+    expect(onShared).not.toHaveBeenCalled()
+    expect(onNone).toHaveBeenCalledExactlyOnceWith(true)
+    expect(window.sessionStorage).toHaveLength(0)
+  })
+
   describe('核对账号期间离开过，回来时不沿用同一页面里的旧答复', () => {
     type Answer = (userId: string) => Promise<void>
     /** 之后每次查询都等用例放行，按发出顺序返回 */

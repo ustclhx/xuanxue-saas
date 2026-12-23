@@ -1,5 +1,5 @@
 import { type BrowserContext, expect, type Page, test } from '@playwright/test'
-import { hydrated, signOutFromAccountMenu } from './fixtures.ts'
+import { signOutFromAccountMenu } from './fixtures.ts'
 import { signedInVisitor } from './session-fixture.ts'
 import { origin, PHONE, YEARLY } from './unlock-return-steps.ts'
 
@@ -17,9 +17,19 @@ const SHICHU = encodeURI('/ja/四柱推命')
 const SETTLE = { timeout: 20_000 }
 const field = (page: Page, name: string) => page.locator(`main form input[name="${name}"]`).first()
 
+/** 切到前台并等页面脚本就绪：两个标签页都开着时，后台那个加载得慢 */
+async function ready(page: Page) {
+  await page.bringToFront()
+  await expect(page.locator('html[data-hydrated]')).toBeAttached({ timeout: 90_000 })
+}
+async function refresh(page: Page) {
+  await page.bringToFront()
+  await page.reload({ waitUntil: 'commit' })
+  await ready(page)
+}
 async function openForm(page: Page, path: string) {
   await page.goto(path)
-  await hydrated(page)
+  await ready(page)
   await expect(page.locator('main form button[type="submit"]').first()).toBeEnabled(SETTLE)
 }
 async function fill(page: Page) {
@@ -31,7 +41,7 @@ async function fill(page: Page) {
   for (const value of ['1994', '11', '8']) expect(saved).toContain(`\\"${value}\\"`)
 }
 async function expectBlank(page: Page) {
-  await hydrated(page)
+  await ready(page)
   await expect(page.locator('main')).toBeVisible(SETTLE)
   // 等账号查询落定，晚到的结果也不能填回来
   await page.waitForTimeout(1_500)
@@ -46,12 +56,13 @@ async function awayAndBack(page: Page, meanwhile = async () => {}) {
   await expect(page).toHaveURL(/\/privacy$/, SETTLE)
   await meanwhile()
   await page.evaluate(() => history.back())
-  await expect(page).toHaveURL((url) => url.pathname === YEARLY, SETTLE)
+  // 从缓存回来时没有加载事件，只看地址
+  await expect.poll(() => new URL(page.url()).pathname, SETTLE).toBe(YEARLY)
 }
 const signIn = (context: BrowserContext, baseURL: string | undefined) =>
   signedInVisitor(context, origin(baseURL))
 
-test.slow()
+test.setTimeout(240_000)
 
 test('同一账号：刷新、换到另一个排盘页、后退都带着填过的资料；换了账号后都是空白', async ({
   page,
@@ -60,7 +71,7 @@ test('同一账号：刷新、换到另一个排盘页、后退都带着填过�
 }) => {
   await signIn(context, baseURL)
   await fill(page)
-  await page.reload()
+  await refresh(page)
   await expect(field(page, 'year')).toHaveValue('1994', SETTLE)
   await openForm(page, SHICHU)
   await expect(field(page, 'year')).toHaveValue('1994', SETTLE)
@@ -87,7 +98,7 @@ test('访客填了再登录仍在；在一个标签页退出后，后退和另�
   const other = await context.newPage()
   await fill(other)
   await signIn(context, baseURL)
-  await page.reload()
+  await refresh(page)
   await expect(field(page, 'year')).toHaveValue('1994', SETTLE)
 
   await page.goto('/pricing')
@@ -97,6 +108,6 @@ test('访客填了再登录仍在；在一个标签页退出后，后退和另�
     expect(new URL(page.url()).pathname).toBe(YEARLY)
   }).toPass()
   await expectBlank(page)
-  await other.reload()
+  await refresh(other)
   await expectBlank(other)
 })

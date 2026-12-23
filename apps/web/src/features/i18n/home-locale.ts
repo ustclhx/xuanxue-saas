@@ -61,7 +61,8 @@ export function forgetSignedIn(store = storage()): void {
 
 /** 这个时间之后，本浏览器有没有退出过（在哪个标签页退出都算） */
 export function signedOutSince(time: number, store = storage()): boolean {
-  return Number(read(SIGNED_OUT_KEY, store)) >= time
+  const at = read(SIGNED_OUT_KEY, store)
+  return at !== null && Number(at) >= time
 }
 
 /** 已登录用户手动选择语言时调用；未登录时不写 */
