@@ -102,20 +102,46 @@ export async function isCurrentAccount(userId: string): Promise<boolean> {
   return state.status === 'signed_in' && state.userId === userId
 }
 
-/** 页面从浏览器缓存原样回来：页头还显示离开时的账号。退出过的立即去掉，再重新问一次；没登录的不问 */
-function recheckOnReturn(event: PageTransitionEvent): void {
-  if (!event.persisted || !viewerSignedIn) return
-  if (currentMark !== signOutMark()) {
-    resetViewer()
-    for (const listener of listeners) listener()
-  }
-  // 填写内容的核对（tools/return-check.ts）也会问；它没问才由这里问，不重复请求
-  const before = issued
-  setTimeout(() => {
-    if (before === issued) void reloadViewer()
-  })
+/** 从浏览器缓存回来时核对账号的最长等待 */
+export const RECHECK_LIMIT_MS = 3_000
+/** 离开与回来各换一次号：上一次没做完的核对作废 */
+let returns = 0
+
+/** 登录着的离开时收起页头菜单、遮住账号入口（site/account-menu.tsx），原样回来时不露出旧名字 */
+function hideOnLeave(): void {
+  returns++
+  if (!viewerSignedIn) return
+  document.documentElement.dataset.checkingAccount = ''
+  for (const menu of document.querySelectorAll('details[data-dismiss][open]'))
+    menu.removeAttribute('open')
 }
-if (typeof window !== 'undefined') window.addEventListener('pageshow', recheckOnReturn)
+
+/** 页面从浏览器缓存原样回来：重新问一次，确认了才显示；问不到按没登录显示。没登录的不问 */
+async function recheckOnReturn(event: PageTransitionEvent): Promise<void> {
+  if (!event.persisted || !viewerSignedIn) return
+  const show = () => delete document.documentElement.dataset.checkingAccount
+  const forget = () => publish(SIGNED_OUT, null)
+  if (currentMark !== signOutMark()) {
+    forget()
+    show()
+  }
+  const run = ++returns
+  const asked = issued
+  const shown = published
+  // 填写内容的核对（tools/return-check.ts）也会问；它没问才由这里问，不重复请求
+  await new Promise((resolve) => setTimeout(resolve))
+  const viewer = await Promise.race([
+    asked === issued ? reloadViewer() : pending,
+    new Promise<undefined>((resolve) => setTimeout(resolve, RECHECK_LIMIT_MS)),
+  ])
+  if (run !== returns) return
+  if (!viewer && shown === published) forget()
+  show()
+}
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', hideOnLeave)
+  window.addEventListener('pageshow', (event) => void recheckOnReturn(event))
+}
 
 /** 只读返回内存缓存里的访客身份三态，不发网络请求；未读取、只有 seed、读取后退出过时为 unknown */
 export function peekViewerState(): ViewerState {

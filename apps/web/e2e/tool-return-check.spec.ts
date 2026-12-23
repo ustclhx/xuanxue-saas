@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
-import { hydrated, signOutFromAccountMenu } from './fixtures.ts'
+import { hydrated, message, signOutFromAccountMenu } from './fixtures.ts'
 import { chooseOption } from './select.ts'
 import { signedInVisitor } from './session-fixture.ts'
 import { origin, toolForm } from './unlock-return-steps.ts'
@@ -167,4 +167,164 @@ test('访客填写后按返回键照旧；没填写过的页面不遮，页头�
   await expect(page.locator('main')).toBeVisible()
   await expect(siteHeader(page)).not.toContainText(NAME)
   await expect(same(page)).toHaveCount(1)
+})
+
+/**
+ * 从缓存回来后，压住这一页问「当前登录的是谁」的答复，停在还没确认的一刻（最多 3 秒，之后按没确认处理）。
+ * 离开前调用；测试工具拦不到缓存页面发出的请求，所以接在页面自己的 fetch 上。放行用 release()。
+ */
+async function holdAnswer(page: Page) {
+  await page.evaluate(() => {
+    const { fetch } = window
+    const held = new Promise((resolve) => window.addEventListener('e2e-release', resolve))
+    window.addEventListener('pagehide', () => {
+      window.fetch = async (input, init) => {
+        const url = input instanceof Request ? input.url : String(input)
+        const id = url.split('/_serverFn/')[1]?.split('?')[0]
+        if (id && atob(id.replaceAll('-', '+').replaceAll('_', '/')).includes('getViewerSpaces'))
+          await held
+        return fetch(input, init)
+      }
+    })
+  })
+}
+const release = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event('e2e-release')))
+const other = { name: 'Second Person' }
+const accountMenu = (page: Page) => siteHeader(page).locator('details', { hasText: NAME })
+const visibility = (page: Page, selector: string) =>
+  page
+    .locator(selector)
+    .first()
+    .evaluate((element) => getComputedStyle(element).visibility)
+
+test('另存档案的弹窗开着就离开，回来前换了账号：核对时整页连弹窗和页头都遮着，随后是空白页', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await signedInVisitor(context, origin(baseURL))
+  await page.goto('/numerology-calculator')
+  await hydrated(page)
+  await expect(siteHeader(page)).toContainText(NAME)
+  await toolForm(page).locator('input[name="name"]').fill('Ada Zebra')
+  await birthday(page)
+  await toolForm(page)
+    .getByRole('button', { name: message('profiles_save_as') })
+    .click()
+  await expect(page.getByRole('dialog')).toContainText('1994')
+  await holdAnswer(page)
+  await awayAndBack(page, async () => void (await signedInVisitor(context, origin(baseURL), other)))
+  await expect(same(page)).toHaveCount(1)
+  for (const selector of ['[role="dialog"]', '[role="dialog"] input', 'main', 'header'])
+    expect(await visibility(page, selector), selector).toBe('hidden')
+  await page.keyboard.press('Tab')
+  expect(
+    await page.evaluate(() => document.activeElement?.closest('[role="dialog"], main')),
+  ).toBeNull()
+  await release(page)
+  await expect(same(page)).toHaveCount(0, SETTLE)
+  await hydrated(page)
+  await expect(page.locator('[role="dialog"]')).toHaveCount(0)
+  await expect(toolForm(page).locator('input[name="name"]')).toHaveValue('')
+  await expect(siteHeader(page)).toContainText(other.name)
+})
+
+test('没填写过的页面，回来前换了账号但没点退出：确认前页头不露出旧名字，确认后是新账号', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await signedInVisitor(context, origin(baseURL))
+  await page.goto('/tarot/cards')
+  await hydrated(page)
+  const menu = accountMenu(page)
+  await expect(menu).toHaveCount(1)
+  const place = await menu.boundingBox()
+  await menu.locator('summary').click()
+  await holdAnswer(page)
+  await awayAndBack(page, async () => void (await signedInVisitor(context, origin(baseURL), other)))
+  await expect(page.locator('main')).toBeVisible()
+  await expect(menu).toBeHidden()
+  await expect(menu).not.toHaveAttribute('open')
+  expect(await menu.boundingBox()).toEqual(place)
+  await release(page)
+  await expect(siteHeader(page)).toContainText(other.name)
+  await expect(siteHeader(page)).not.toContainText(NAME)
+  await expect(siteHeader(page).locator('details', { hasText: other.name })).toBeVisible()
+  await expect(same(page)).toHaveCount(1)
+})
+
+for (const [how, leave] of [
+  [
+    '浏览器后退到前一个工具页',
+    async (page: Page) => {
+      await page.evaluate(() => history.back())
+      await expect.poll(() => pathOf(page), SETTLE).toBe('/life-path-number')
+    },
+  ],
+  [
+    '站内换到首页（同一份页面，首页没有表单）',
+    async (page: Page) => {
+      // 遮着时点不到，由脚本触发
+      await page.evaluate(() =>
+        document.querySelector<HTMLElement>('header[data-link-zone="nav"] a[href="/"]')?.click(),
+      )
+      await expect.poll(() => pathOf(page), SETTLE).toBe('/')
+    },
+  ],
+] as const)
+  test(`核对还没有答复就${how}：不遮、不重新加载，新填的还在`, async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    await signedInVisitor(context, origin(baseURL))
+    await page.goto('/life-path-number')
+    await hydrated(page)
+    await page.goto('/numerology-calculator')
+    await hydrated(page)
+    await expect(siteHeader(page)).toContainText(NAME)
+    await toolForm(page).locator('input[name="name"]').fill('Ada Zebra')
+    await holdAnswer(page)
+    await awayAndBack(
+      page,
+      async () => void (await signedInVisitor(context, origin(baseURL), other)),
+    )
+    expect(await visibility(page, 'main')).toBe('hidden')
+    await leave(page)
+    await expect(page.locator('main')).toBeVisible(SETTLE)
+    await hydrated(page)
+    await expect(toolForm(page).locator('input[name="name"]')).toHaveCount(0)
+    const form = pathOf(page) !== '/'
+    if (form) await birthday(page)
+    await page.evaluate(() => {
+      document.documentElement.dataset.e2eNew = ''
+    })
+    await release(page)
+    await page.waitForTimeout(4_000)
+    await expect(page.locator('html[data-e2e-new]')).toHaveCount(1)
+    await expect(page.locator('main')).toBeVisible()
+    if (form) await expect(toolForm(page).locator('[data-part="year"]')).toHaveValue('1994')
+    // 首页与原来的工具页是同一份页面，离开前做的标记还在，说明中途也没有重新加载过
+    else await expect(same(page)).toHaveCount(1)
+  })
+
+test('打开别人分享的流年链接，回来前换了账号：重新加载后仍照链接显示', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await signedInVisitor(context, origin(baseURL))
+  const shared = Buffer.from(JSON.stringify({ month: 11, day: 8, year: 2026 })).toString(
+    'base64url',
+  )
+  await page.goto(`/personal-year-number#r=${shared}`)
+  await hydrated(page)
+  const result = page.locator('main [aria-live="polite"] :is(h2, h3, p)').first()
+  await expect(result).toBeVisible(SETTLE)
+  await expect(siteHeader(page)).toContainText(NAME)
+  await awayAndBack(page, async () => void (await signedInVisitor(context, origin(baseURL), other)))
+  await expect(same(page)).toHaveCount(0, SETTLE)
+  await expect(result).toBeVisible(SETTLE)
+  expect(new URL(page.url()).hash).toBe(`#r=${shared}`)
 })
