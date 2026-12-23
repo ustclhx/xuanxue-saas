@@ -2,10 +2,11 @@ import { type BirthDate, numerologyChart } from '@xuanxue/numerology'
 import { useId, useState } from 'react'
 import { m } from '../../../paraglide/messages.js'
 import { ProfileBar } from '../../profiles/profile-bar.tsx'
-import { ReadingUnlock } from '../../readings/unlock-card.tsx'
+import { ReadingUnlock, returningInput } from '../../readings/unlock-card.tsx'
 import { numerologyUnlock } from '../../readings/unlock-requests.ts'
 import { useTool } from '../context.tsx'
 import { SubmitButton, TextField, ToolForm } from '../form.tsx'
+import { setControl } from '../form-control.ts'
 import { ReadingSlots } from '../reading-slots.tsx'
 import { ResultBlock } from '../result-block.tsx'
 import { ShareLink } from '../share-link.tsx'
@@ -48,7 +49,16 @@ export function FullCalculator() {
     setState({ date, year, chart })
     track('result_view')
   }
-  const area = useSharedInput((shared) => shared.date && show(shared.date), { date: 'birthDate' })
+  const area = useSharedInput(
+    (shared) => {
+      if (!shared.date) return
+      // 分享输入不含姓名：登录 / 付款后回来时从本标签页的待办里补上
+      const name = returningInput('numerology-full')?.name
+      if (typeof name === 'string') setControl(area.current?.querySelector('form'), 'name', name)
+      show(shared.date, typeof name === 'string' ? name : undefined)
+    },
+    { date: 'birthDate' },
+  )
 
   const chart = state?.chart
   const nameError = chart?.nameError

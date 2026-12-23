@@ -11,6 +11,7 @@ import { createChatContextLink } from '../ai/chat-context.functions.ts'
 import { trackEvent, trackProductEvent } from '../analytics/track.ts'
 import { checkoutCustomer } from '../billing/customer.functions.ts'
 import { testLocale } from '../i18n/test-locales.ts'
+import { detectUnlockReturn, endUnlockReturn } from '../tools/unlock-return.ts'
 import { getViewerSpaces } from '../workspace/viewer.functions.ts'
 import { loadViewer, resetViewer } from '../workspace/viewer-store.ts'
 import {
@@ -1053,5 +1054,113 @@ describe('旧页面换号、登录失效、封禁与访客中途登老号防护'
       expect(askAlert()).toBe(expected)
       expect(createReadingUnlock).not.toHaveBeenCalled()
     }
+  })
+})
+
+describe('离开去登录 / 付款再回来（事项 391）', () => {
+  const restored = () =>
+    act(async () => {
+      window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }))
+    })
+  const paid = () =>
+    vi.mocked(getReadingOffer).mockImplementation(async () => ({
+      ...offer(balance),
+      packs: [
+        { planPriceId: 'price', provider: 'paypal', credits: 100, amount: 199, currency: 'USD' },
+      ],
+    }))
+
+  it('付款页按返回键、页面从浏览器缓存原样回来：积分包重新可选，不停在「跳转中」', async () => {
+    window.history.replaceState(null, '', '/')
+    window.sessionStorage.clear()
+    paid()
+    vi.mocked(createReadingUnlock).mockResolvedValue('tok' as never)
+    vi.mocked(checkoutCustomer).mockResolvedValue({
+      ok: true,
+      result: { url: '#paying' },
+    } as never)
+    await mount()
+    await act(async () => button().click())
+    const pack = () => container.querySelector('[data-testid="reading-pack"]') as HTMLButtonElement
+    await act(async () => pack().click())
+    await advance(0)
+    expect(pack()).toBeNull()
+    expect(button().disabled).toBe(true)
+    await restored()
+    expect(pack()).not.toBeNull()
+    expect(pack().disabled).toBe(false)
+  })
+
+  it('积分不足回来：价格与积分包进视口，焦点落在选项组；带到位后不再重复', async () => {
+    paid()
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
+    try {
+      window.history.replaceState(null, '', '/?unlock=tok')
+      // 真实页面由 useShareFragment 或令牌里的发起入口判定为「回来」；这里的令牌是占位值
+      detectUnlockReturn('reading')
+      await mount()
+      await advance(100)
+      expect(scroll.mock.contexts.at(-1)).toBe(
+        container.querySelector('[data-testid="reading-price"]'),
+      )
+      expect(document.activeElement).toBe(container.querySelector('[data-unlock-focus]'))
+      const calls = scroll.mock.calls.length
+      await mount()
+      await advance(100)
+      expect(scroll.mock.calls.length).toBe(calls)
+    } finally {
+      scroll.mockRestore()
+    }
+  })
+
+  it('回来途中访客已自己滚动：不移动页面，也不抢焦点', async () => {
+    paid()
+    document.documentElement.dataset.visitorMoved = ''
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
+    try {
+      window.history.replaceState(null, '', '/?unlock=tok')
+      // 真实页面由 useShareFragment 或令牌里的发起入口判定为「回来」；这里的令牌是占位值
+      detectUnlockReturn('reading')
+      await mount()
+      await advance(100)
+      expect(container.querySelector('[data-testid="reading-pack"]')).not.toBeNull()
+      expect(scroll).not.toHaveBeenCalled()
+      expect(document.activeElement).toBe(document.body)
+    } finally {
+      delete document.documentElement.dataset.visitorMoved
+      endUnlockReturn()
+      scroll.mockRestore()
+    }
+  })
+
+  it('订阅按钮只在分隔点处换行：名称、积分数与价格各自成段', async () => {
+    window.history.replaceState(null, '', '/')
+    window.sessionStorage.clear()
+    locale = 'ja'
+    vi.mocked(getReadingOffer).mockImplementation(async () => ({
+      ...offer(balance),
+      packs: [],
+      plans: [
+        {
+          key: 'plus',
+          name: 'plus',
+          planPriceId: 'plan',
+          provider: 'stripe',
+          credits: 1200,
+          amount: 999,
+          currency: 'USD',
+        },
+      ],
+    }))
+    await mount()
+    await act(async () => button().click())
+    const plan = container.querySelector('[data-testid="reading-plan"]')
+    const segments = [...(plan?.querySelectorAll('.whitespace-pre') ?? [])].map(
+      (segment) => segment.textContent,
+    )
+    expect(segments).toHaveLength(3)
+    expect(segments[0]).toMatch(/・$/)
+    expect(segments[1]).toContain('1200')
+    expect(segments[2]).toContain('9.99')
   })
 })

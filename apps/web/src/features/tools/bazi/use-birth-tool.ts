@@ -1,5 +1,6 @@
 import type { BirthInput, InputIssue } from '@xuanxue/bazi'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { scrollToResult, unlockReturnTarget } from '../unlock-return.ts'
 import { useShareFragment } from '../use-share-fragment.ts'
 import {
   BIRTH_STORAGE_KEY,
@@ -66,15 +67,6 @@ export function useBirthValues(
     [restore, storageKey],
   )
   return { values, formKey, defaults, restore, update, loadStored, fill }
-}
-
-/** 提交后把结果区滚到视口（手机上结果在表单下方）；减少动态效果时直接跳转 */
-export function scrollToResult(blockId = 'result') {
-  const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-  document.getElementById(blockId)?.scrollIntoView({
-    behavior: reduce ? 'auto' : 'smooth',
-    block: 'start',
-  })
 }
 
 /**
@@ -164,9 +156,14 @@ export function useBirthTool<R>({
       if (!values) return
       const parsed = toBirthInput(values)
       if (!parsed.ok) return
+      // 登录 / 付款后回来：这份输入离开前已经算出过结果，先填好表单，不等排盘引擎下载
+      if (unlockReturnTarget()) {
+        restore(values)
+        return void run(values)
+      }
       const id = ++generation.current
       const signal = nextSignal()
-      compute(parsed.input, signal).then(
+      return compute(parsed.input, signal).then(
         (result) => {
           if (id !== generation.current) return
           restore(values)

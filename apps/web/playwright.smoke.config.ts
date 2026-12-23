@@ -15,6 +15,8 @@ export default defineConfig({
     'smoke.spec.ts',
     'smoke-reading-unlock.spec.ts',
     'smoke-theme-nav.spec.ts',
+    // 点解锁去登录 / 付款再回来：返回键、恢复状态、解锁区进视口、键盘遮挡与语言提示（事项 391）
+    'unlock-return.spec.ts',
     'split-site-accounts.spec.ts',
     'i18n-preference.spec.ts',
     // 两站各语言首页与主工具页水合无报错：正式域名代理到本地，头部统计配置按生产值输出（hydration.spec.ts）

@@ -5,7 +5,10 @@ import { usePageLocale } from '../i18n/page-locale.ts'
 import { createReadingUnlock } from '../readings/readings.functions.ts'
 import { UNLOCK_PARAM, unlockReturnPath } from '../readings/unlock.ts'
 import type { UnlockRequest } from '../readings/unlock-card.tsx'
+import { useUnlockReveal } from '../readings/use-unlock-reveal.ts'
+import { usePageRestored } from '../routing/page-restored.ts'
 import type { ShareInput } from '../tools/share.ts'
+import { leaveForUnlock } from '../tools/unlock-return.ts'
 import { createChatContextLink } from './chat-context.functions.ts'
 
 /**
@@ -69,6 +72,12 @@ export function AskAiEntry({
     { readonly status: 'idle' | 'busy' } | { readonly status: 'error'; readonly message: string }
   >({ status: 'idle' })
   const resumeToken = useRef<string | null>(null)
+  const root = useRef<HTMLDivElement>(null)
+  // 去登录或进入对话后按返回键、页面从浏览器缓存原样回来：按钮不停在跳转中
+  usePageRestored(() =>
+    setState((current) => (current.status === 'busy' ? { status: 'idle' } : current)),
+  )
+  useUnlockReveal('chat', root, { ready: request !== null, busy: state.status === 'busy' })
 
   // 解锁卡在 useEffect 中清掉 `?unlock=`，这里在布局阶段先读出来
   useLayoutEffect(() => {
@@ -92,7 +101,10 @@ export function AskAiEntry({
               : {}),
         },
       })
-      if (link.status === 'ok') return window.location.assign(link.href)
+      if (link.status === 'ok') {
+        if (share) leaveForUnlock('chat', share)
+        return window.location.assign(link.href)
+      }
       if (link.status === 'account_switched')
         return setState({
           status: 'error',
@@ -116,6 +128,7 @@ export function AskAiEntry({
         })
         savePending({ token, kind, input })
         const redirect = unlockReturnPath(returnTo, token)
+        leaveForUnlock('chat', share)
         return window.location.assign(
           localizeHref(`/login?redirect=${encodeURIComponent(redirect)}`, { locale: pageLocale }),
         )
@@ -145,12 +158,13 @@ export function AskAiEntry({
   if (!request && state.status === 'idle') return null
   const label = kind === 'saju-compat' ? m.compat_ask() : m.ai_chat_ask()
   return (
-    <div className="flex flex-col gap-1.5" data-testid="ask-ai-entry">
+    <div ref={root} className="flex flex-col gap-1.5" data-testid="ask-ai-entry">
       <button
         type="button"
         onClick={() => request && void open(request.input, request.share)}
         disabled={state.status === 'busy' || !request}
         data-testid="ask-ai-button"
+        data-unlock-next="center"
         className="inline-flex min-h-11 items-center self-start rounded-lg border border-line-strong bg-transparent px-5 font-semibold text-ink transition-colors hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-70"
       >
         {state.status === 'busy' ? m.ai_chat_ask_busy() : label}

@@ -42,6 +42,7 @@ import { displayPrices } from '../../../features/marketing/pricing-data.ts'
 import { paypalUsdNotice } from '../../../features/readings/price.ts'
 import { getReadingPricing } from '../../../features/readings/readings.functions.ts'
 import { holdReloadDuring } from '../../../features/routing/chunk-reload.ts'
+import { usePageRestored } from '../../../features/routing/page-restored.ts'
 import { compactSearch, optionalEnum, optionalString } from '../../../features/routing/search.ts'
 import { m } from '../../../paraglide/messages.js'
 import { getLocale } from '../../../paraglide/runtime.js'
@@ -191,6 +192,8 @@ function BillingPage() {
     change &&
     Boolean(selected?.interval && currentInterval) &&
     selected?.interval !== currentInterval
+  // 从付款页按返回键、页面从浏览器缓存原样回来：不再显示「正在跳转」
+  usePageRestored(() => setMessage(''))
   async function manage(subscriptionId: string, action: 'cancel' | 'resume' | 'portal' | 'change') {
     setBusy(true)
     setMessage('')

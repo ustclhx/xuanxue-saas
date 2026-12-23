@@ -31,6 +31,7 @@ export function LocalePrompt() {
     null,
   )
   const [announced, setAnnounced] = useState(false)
+  const [yielding, setYielding] = useState(false)
   const section = useRef<HTMLElement>(null)
 
   useEffect(() => {
@@ -98,6 +99,49 @@ export function LocalePrompt() {
     }
   }, [offer])
 
+  // 页面的主按钮（表单提交、解锁、首页行动按钮）落在提示所在的位置时提示先让开，滚过去再出现：
+  // 工具页首屏的提交按钮在手机上正好在视口底部，提示会盖住它、点不到
+  useEffect(() => {
+    if (!offer) return
+    let frame = 0
+    const check = () => {
+      frame = 0
+      const own = section.current?.getBoundingClientRect()
+      // 键盘焦点在提示里时不收起
+      if (!own || section.current?.contains(document.activeElement)) return
+      setYielding(
+        [...document.querySelectorAll('main :is([type="submit"], .bg-primary, .bg-brand)')].some(
+          (element) => {
+            if (!element.matches('button, a')) return false
+            const box = element.getBoundingClientRect()
+            return (
+              box.height > 0 &&
+              box.bottom > own.top &&
+              box.top < own.bottom &&
+              box.right > own.left &&
+              box.left < own.right
+            )
+          },
+        ),
+      )
+    }
+    const schedule = () => {
+      frame ||= window.requestAnimationFrame(check)
+    }
+    schedule()
+    // 结果出现、内容增高会移动按钮而不触发滚动
+    const observer = new ResizeObserver(schedule)
+    observer.observe(document.body)
+    window.addEventListener('scroll', schedule, { passive: true })
+    window.addEventListener('resize', schedule)
+    return () => {
+      window.cancelAnimationFrame(frame)
+      observer.disconnect()
+      window.removeEventListener('scroll', schedule)
+      window.removeEventListener('resize', schedule)
+    }
+  }, [offer])
+
   if (!offer) return null
   const pair = offer.targets.length > 1
   const target = offer.targets[0] ?? ''
@@ -155,6 +199,7 @@ export function LocalePrompt() {
         announced
           ? 'translate-y-0 opacity-100'
           : 'translate-y-2 opacity-0 motion-reduce:translate-y-0',
+        yielding && 'invisible opacity-0',
       )}
     >
       <svg

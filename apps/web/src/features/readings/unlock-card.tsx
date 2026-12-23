@@ -10,9 +10,11 @@ import { sessionEndMessage } from '../auth/session-end.ts'
 import { checkoutCustomer } from '../billing/customer.functions.ts'
 import { planDisplayName } from '../billing/plan-name.ts'
 import { currentAppLocale, usePageLocale } from '../i18n/page-locale.ts'
+import { usePageRestored } from '../routing/page-restored.ts'
 import { useSiteId } from '../site/context.tsx'
 import { AiDisclaimer, Disclaimer } from '../tools/disclaimer.tsx'
 import { encodeShareInput, SHARE_PARAM, type ShareInput } from '../tools/share.ts'
+import { detectUnlockReturn, leaveForUnlock, unlockReturnTarget } from '../tools/unlock-return.ts'
 import { useToolEvents } from '../tools/use-tool-events.ts'
 import {
   peekViewerState,
@@ -39,6 +41,7 @@ import { EMAIL_DELIVERY_HEADER, readReadingStream } from './stream.ts'
 import { readingTitle } from './title.ts'
 import { PAYMENT_POLL_DELAYS, peekUnlockToken, UNLOCK_PARAM, unlockReturnPath } from './unlock.ts'
 import { checkGuestUnlock, checkReadingOffer } from './unlock-check.functions.ts'
+import { useUnlockReveal } from './use-unlock-reveal.ts'
 
 /**
  * 结果页的「完整分析」解锁卡（add-reading-monetization tasks.md 3.1；版式见设计稿 warm-refresh/ToolBazi.dc.html，
@@ -119,6 +122,20 @@ function takePending(): Pending | null {
   const pending = peekPending()
   clearPending()
   return pending
+}
+
+/**
+ * 登录 / 付款后回来时，离开前的原始输入里不放进地址的字段（姓名、塔罗问题）：只在本标签页的待办里有。
+ * 须在布局阶段或解锁卡挂载前读取，之后待办会被取走。
+ */
+export function returningInput(kind: string): Record<string, unknown> | null {
+  if (unlockReturnTarget() !== 'reading') return null
+  const pending = peekPending()
+  const token = new URLSearchParams(window.location.search).get(UNLOCK_PARAM)
+  if (!pending || pending.kind !== kind || (token && token !== pending.token)) return null
+  return pending.input && typeof pending.input === 'object'
+    ? (pending.input as Record<string, unknown>)
+    : null
 }
 
 /** 去掉 `unlock` 与 billing-return 追加的 `checkout`，保留其余查询串与片段 */
@@ -269,6 +286,17 @@ function ReadingUnlockCard({
   const notifyViewerState = useRef(onViewerState)
   notifyViewerState.current = onViewerState
   const track = useToolEvents(kind)
+  const section = useRef<HTMLElement>(null)
+  // 去登录 / 付款前所在的步骤：按返回键、页面从浏览器缓存原样回来时，按钮从「跳转中」回到这一步
+  const leftFrom = useRef<Phase | null>(null)
+  usePageRestored(() => {
+    if (leftFrom.current) setPhase(leftFrom.current)
+    leftFrom.current = null
+  })
+  useUnlockReveal('reading', section, {
+    ready: request !== null || phase.name === 'streaming' || phase.name === 'done',
+    busy: phase.name === 'busy',
+  })
 
   const lockViewerState = useCallback((next: ViewerState, force = false) => {
     if (next.status === 'unknown') return
@@ -296,7 +324,7 @@ function ReadingUnlockCard({
   // 支付回跳若携带 pending.userId，同时在所有 useEffect 之前锁存发起账号，确保后续请求绝不走公开 getReadingOffer
   useLayoutEffect(() => {
     const token = new URLSearchParams(window.location.search).get(UNLOCK_PARAM)
-    if (!token) return
+    if (!token) return detectUnlockReturn()
     resumeToken.current = token
     const pending = peekPending()
     if (pending && pending.token === token && pending.kind === kind && pending.userId) {
@@ -304,6 +332,7 @@ function ReadingUnlockCard({
       lockViewerState({ status: 'signed_in', userId: pending.userId }, true)
     }
     const payload = peekUnlockToken(token)
+    if (payload?.kind === kind) detectUnlockReturn(payload.intent ?? 'reading')
     const hasShare = new URLSearchParams(window.location.hash.slice(1)).has(SHARE_PARAM)
     if (payload && payload.kind === kind && !hasShare)
       window.history.replaceState(
@@ -437,6 +466,8 @@ function ReadingUnlockCard({
   const goLogin = async (input: unknown, share: ShareInput) => {
     setPhase({ name: 'busy', label: m.readings_unlock_redirecting({}, { locale: pageLocale }) })
     const redirect = await issueToken(input, share)
+    leftFrom.current = { name: 'idle' }
+    leaveForUnlock('reading', share)
     window.location.assign(
       localizeHref(`/login?redirect=${encodeURIComponent(redirect)}`, { locale: pageLocale }),
     )
@@ -638,6 +669,8 @@ function ReadingUnlockCard({
           checkoutUnavailable: result.error === 'BILLING_CHECKOUT_UNAVAILABLE',
         })
       }
+      leftFrom.current = { name: 'packs' }
+      leaveForUnlock('reading', request.share)
       window.location.assign(result.result.url)
     }, clearPending)
 
@@ -768,10 +801,16 @@ function ReadingUnlockCard({
         aria-labelledby="reading-full-title"
         aria-busy={phase.name === 'streaming'}
         data-testid="reading-stream"
+        ref={section}
         className={cn(shell, 'gap-5')}
       >
         <header className="flex flex-col gap-1">
-          <h2 id="reading-full-title" className="m-0 font-heading text-ink text-title">
+          <h2
+            id="reading-full-title"
+            tabIndex={-1}
+            data-unlock-next="start"
+            className="m-0 scroll-mt-12 font-heading text-ink text-title outline-none"
+          >
             {readingTitle(kind)}
           </h2>
           <p role="status" className="m-0 text-caption text-ink-subtle">
@@ -820,6 +859,7 @@ function ReadingUnlockCard({
     <section
       aria-labelledby="reading-unlock-title"
       data-testid="reading-unlock"
+      ref={section}
       className={cn(shell, 'gap-4')}
     >
       <h2 id="reading-unlock-title" className="m-0 font-heading text-ink text-subtitle">
@@ -849,8 +889,12 @@ function ReadingUnlockCard({
       )}
       {/* 免费时原价降为紧跟主文案的一行小字（间距 4 = gap-4 − 3）；空格只加在小字行里，原样时输出不变 */}
       <p
-        className={free ? cn(label, '-mt-3') : 'm-0 flex flex-wrap items-baseline gap-x-2.5'}
+        className={
+          free ? cn(label, '-mt-3') : 'm-0 flex scroll-mt-12 flex-wrap items-baseline gap-x-2.5'
+        }
         data-testid="reading-price"
+        // 积分不足回来时从价格开始露出：原因、余额与充值选项都在它下面
+        data-unlock-next={phase.name === 'packs' ? 'start' : undefined}
       >
         <span className={free ? undefined : 'font-heading text-ink text-title'}>
           {m.readings_unlock_credits({ credits: String(offer.credits) })}
@@ -888,6 +932,7 @@ function ReadingUnlockCard({
           onClick={unlock}
           disabled={busy || !request}
           data-testid="reading-unlock-button"
+          data-unlock-next="center"
           className={cn(primaryButton, 'w-full sm:w-auto sm:min-w-56 sm:self-start')}
         >
           {busy
@@ -928,7 +973,7 @@ const shell = 'flex flex-col rounded-object bg-surface p-6 sm:p-8'
 const label = 'm-0 text-caption text-ink-subtle'
 /** 积分包、订阅选项：整行可点，左侧名称、右侧价格 */
 const option =
-  'flex min-h-12 items-center justify-between gap-3 rounded-field px-4 text-left font-medium text-body transition-colors focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-3'
+  'flex min-h-12 flex-wrap items-center justify-between gap-x-3 gap-y-0.5 rounded-field px-4 py-2 text-left font-medium text-body transition-colors focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-3'
 
 /**
  * 运营关闭时的占位：只显示名称与「即将开放」，不显示价格、解锁按钮或目录。
@@ -993,6 +1038,19 @@ function PhaseMessage({
   return null
 }
 
+/** 窄屏放不下一行时只在分隔点「·」「・」处换行：套餐名、积分数与价格各自不从中间断开 */
+function Phrases({ text, className }: { text: string; className?: string }) {
+  return (
+    <span className={className}>
+      {text.split(/(?<=[·・])/).map((part) => (
+        <span key={part} className="inline-block whitespace-pre">
+          {part}
+        </span>
+      ))}
+    </span>
+  )
+}
+
 function PackChooser({
   packs,
   plans,
@@ -1013,7 +1071,11 @@ function PackChooser({
   const shown = packs.filter((pack) => pack.provider === (provider ?? providers[0]))
   const shownPlans = plans.filter((plan) => plan.provider === (provider ?? providers[0]))
   return (
-    <fieldset className="m-0 flex min-w-0 flex-col gap-2.5 border-0 p-0">
+    <fieldset
+      tabIndex={-1}
+      data-unlock-focus=""
+      className="m-0 flex min-w-0 flex-col gap-2.5 border-0 p-0 outline-none"
+    >
       <legend className="mb-2 p-0 text-body text-ink">
         {m.readings_unlock_need_credits()}{' '}
         <span className="text-ink-subtle">
@@ -1063,11 +1125,15 @@ function PackChooser({
                 : 'bg-background text-ink ring-1 ring-field-border ring-inset hover:bg-surface-2',
             )}
           >
-            <span>{m.readings_pack_credits({ credits: String(pack.credits) })}</span>
-            <span className="font-normal text-caption">
-              {price.text}
-              {price.reference && ` · ${m.billing_cny_reference({ price: price.reference })}`}
-            </span>
+            <Phrases text={m.readings_pack_credits({ credits: String(pack.credits) })} />
+            <Phrases
+              className="ml-auto text-right font-normal text-caption"
+              text={
+                price.reference
+                  ? `${price.text} · ${m.billing_cny_reference({ price: price.reference })}`
+                  : price.text
+              }
+            />
           </button>
         )
       })}
@@ -1087,16 +1153,20 @@ function PackChooser({
                   'bg-background text-ink ring-1 ring-field-border ring-inset hover:bg-surface-2',
                 )}
               >
-                <span>
-                  {m.readings_plan_option({
+                <Phrases
+                  text={m.readings_plan_option({
                     name: planDisplayName(plan),
                     credits: String(plan.credits),
                   })}
-                </span>
-                <span className="font-normal text-caption">
-                  {m.readings_plan_price({ price: price.text })}
-                  {price.reference && ` · ${m.billing_cny_reference({ price: price.reference })}`}
-                </span>
+                />
+                <Phrases
+                  className="ml-auto text-right font-normal text-caption"
+                  text={
+                    price.reference
+                      ? `${m.readings_plan_price({ price: price.text })} · ${m.billing_cny_reference({ price: price.reference })}`
+                      : m.readings_plan_price({ price: price.text })
+                  }
+                />
               </button>
             )
           })}

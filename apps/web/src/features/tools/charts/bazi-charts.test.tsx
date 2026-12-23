@@ -1,8 +1,9 @@
+// @vitest-environment happy-dom
 import { type BirthInput, computeChart } from '@xuanxue/bazi'
 import { describe, expect, it, vi } from 'vitest'
 import { ElementsChart } from './elements-chart.tsx'
 import { elementValueText } from './layout/elements.ts'
-import { PILLAR_ORDER } from './layout/pillars.ts'
+import { estimateTextWidth, PILLAR_ORDER } from './layout/pillars.ts'
 import { PillarsChart } from './pillars-chart.tsx'
 import { renderChartMarkup } from './render-static.ts'
 import { SAMPLE_BAZI_PILLARS } from './samples.ts'
@@ -73,6 +74,43 @@ describe('四柱图形', () => {
     expect(html).toContain('四柱命盤：年柱 庚午、月柱 辛巳、日柱 庚辰、時柱 辛巳；日主 庚')
     expect(html).not.toMatch(COLOR_LITERAL)
   })
+
+  it.each(['en', 'ja', 'ko', 'zh-Hans', 'zh-Hant'] as const)(
+    '%s 左侧行名完整留在图内，相邻两柱的十神不相叠',
+    (locale) => {
+      messages.locale = locale
+      const host = document.createElement('div')
+      host.innerHTML = renderChartMarkup(
+        <PillarsChart pillars={chart().pillars} locale={locale === 'en' ? 'zh-Hant' : locale} />,
+      )
+      const lines = (text: Element) =>
+        text.querySelector('tspan')
+          ? [...text.querySelectorAll('tspan')].map((line) => line.textContent ?? '')
+          : [text.textContent ?? '']
+      const width = (text: Element) =>
+        Math.max(
+          ...lines(text).map((line) =>
+            estimateTextWidth(line, Number.parseFloat((text as SVGTextElement).style.fontSize)),
+          ),
+        )
+      const names = [...host.querySelectorAll('svg > text')].filter(
+        (text) => text.getAttribute('text-anchor') === 'end',
+      )
+      expect(names).toHaveLength(4)
+      for (const name of names)
+        expect(width(name), name.textContent ?? '').toBeLessThanOrEqual(
+          Number(name.getAttribute('x')),
+        )
+      const gods = [...host.querySelectorAll('[data-pillar]')].map(
+        (pillar) => pillar.querySelectorAll('text')[1] as Element,
+      )
+      gods.slice(1).forEach((god, index) => {
+        const previous = gods[index] as Element
+        const distance = Number(god.getAttribute('x')) - Number(previous.getAttribute('x'))
+        expect((width(god) + width(previous)) / 2).toBeLessThanOrEqual(distance)
+      })
+    },
+  )
 
   it('韩语按시·일·월·연排列，并写韩文读音', () => {
     messages.locale = 'ko'

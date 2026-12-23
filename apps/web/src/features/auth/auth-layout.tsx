@@ -13,13 +13,14 @@ import {
   Separator,
   touchHitYClass,
 } from '@xuanxue/ui'
-import { type ReactNode, useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { getLocale } from '../../paraglide/runtime.js'
 import { templateConfig } from '../../server/template-config.ts'
 import { LanguageMenu } from '../i18n/language-controls.tsx'
 import { useSiteId } from '../site/context.tsx'
 import { siteServesLocale } from '../site/site.ts'
 import { ThemeToggle } from '../theme/theme-toggle.tsx'
+import { useKeepFormVisible } from './keep-form-visible.ts'
 
 /** 认证页面的公共外框：应用名 + 居中卡片（标题 / 说明 / 内容 / 页脚链接） */
 export function AuthLayout({
@@ -35,9 +36,14 @@ export function AuthLayout({
 }) {
   const [hydrated, setHydrated] = useState(false)
   useEffect(() => setHydrated(true), [])
+  const page = useRef<HTMLElement>(null)
+  useKeepFormVisible(page)
   const brand = authBrandName(useSiteId(), getLocale())
   return (
-    <main className="relative flex min-h-svh flex-col items-center justify-center gap-6 bg-background px-4 py-8 [&_a]:inline-flex [&_a]:min-h-11 [&_a]:items-center [&_button]:min-h-11 [&_button]:min-w-11 [&_input]:min-h-11 [&_input]:bg-background">
+    <main
+      ref={page}
+      className="relative flex min-h-svh flex-col items-center justify-center gap-6 bg-background px-4 py-8 [&_a]:inline-flex [&_a]:min-h-11 [&_a]:items-center [&_button]:min-h-11 [&_button]:min-w-11 [&_input]:min-h-11 [&_input]:bg-background"
+    >
       {/* 语言菜单与页头一致放在右上角；认证页没有公共页头，只保留这一个入口 */}
       <div className="absolute top-3 right-4">
         <LanguageMenu />

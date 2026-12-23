@@ -87,18 +87,35 @@ export interface ZiweiLayout {
   center: Box
 }
 
+/** 把一串依次排开的文字按宽度分行：返回每项的 x 偏移与行号。一项比整行还宽时独占一行 */
+export function flowItems(widths: readonly number[], available: number, gap: number) {
+  let x = 0
+  let line = 0
+  return widths.map((width) => {
+    if (x > 0 && x + width > available) {
+      x = 0
+      line += 1
+    }
+    const placed = { x, line }
+    x += width + gap
+    return placed
+  })
+}
+
 export function layoutZiwei(
   palaces: readonly ZiweiPalace[],
   soulBranch: Branch,
   bodyBranch: Branch,
   variant: ZiweiVariant = 'compact',
+  /** 宫内文字需要的格高（两颗主星加命宫 / 身宫标签，或英文换行时更高）；不高于版式默认值时用默认值 */
+  neededHeight = 0,
 ): ZiweiLayout {
   const metrics = ZIWEI_VARIANTS[variant]
   const CELL_WIDTH = metrics.size.width / COLUMNS
-  const CELL_HEIGHT = metrics.size.height / COLUMNS
+  const CELL_HEIGHT = Math.max(metrics.size.height / COLUMNS, neededHeight)
   return {
     metrics,
-    size: metrics.size,
+    size: { width: metrics.size.width, height: CELL_HEIGHT * COLUMNS },
     cells: palaces.map((palace) => {
       const [column, row] = BRANCH_POSITION[palace.branch]
       return {

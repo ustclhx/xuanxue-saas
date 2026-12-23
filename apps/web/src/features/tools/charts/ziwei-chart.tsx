@@ -1,4 +1,4 @@
-import type { ZiweiChart } from '@xuanxue/bazi/ziwei'
+import type { ZiweiChart, ZiweiPalace } from '@xuanxue/bazi/ziwei'
 import { m } from '../../../paraglide/messages.js'
 import { BRANCH_HANZI, formatDateTime, STEM_HANZI } from '../bazi/glyphs.ts'
 import {
@@ -13,7 +13,9 @@ import { ChartBox, ChartFrame, ChartText } from './chart-frame.tsx'
 import { type ChartColors, chartColors } from './colors.ts'
 import { estimateTextWidth } from './layout/pillars.ts'
 import {
+  flowItems,
   layoutZiwei,
+  ZIWEI_VARIANTS,
   type ZiweiMetrics,
   type ZiweiPalaceCell,
   type ZiweiVariant,
@@ -41,7 +43,7 @@ function Tag({
   color: string
   v: ZiweiMetrics
 }) {
-  const width = estimateTextWidth(text, v.small) + v.tagPad * 2
+  const width = tagWidth(text, v)
   return (
     <>
       <ChartBox
@@ -56,96 +58,157 @@ function Tag({
   )
 }
 
+const tagWidth = (text: string, v: ZiweiMetrics) => estimateTextWidth(text, v.small) + v.tagPad * 2
+
+/**
+ * 宫内文字的位置：星名、亮度、四化依次排开，放不下时后面的换到下一行（英文的星名与亮度是拼音和单词，
+ * 手机版一格放不下）；命宫、身宫标签同理。汉字与韩文一行放得下，位置与格高不变。
+ */
+function palaceContent(palace: ZiweiPalace, tags: readonly string[], v: ZiweiMetrics) {
+  const available = v.size.width / 4 - v.pad * 2
+  let y = v.pad + v.star
+  let wrapped = false
+  const stars = palace.majorStars.map((star, index) => {
+    if (index > 0) y += v.star + v.lineGap
+    const name = STAR_LABEL[star.star]()
+    const brightness = star.brightness ? label(BRIGHTNESS_LABEL, star.brightness) : ''
+    const mutagen = star.mutagen ? MUTAGEN_LABEL[star.mutagen]() : ''
+    const [, brightnessAt, mutagenAt] = flowItems(
+      [
+        estimateTextWidth(name, v.star),
+        brightness ? estimateTextWidth(brightness, v.small) : 0,
+        mutagen ? tagWidth(mutagen, v) : 0,
+      ],
+      available,
+      v.tagPad / 2,
+    )
+    const top = y
+    const lineY = (line: number) => top + line * (v.small + v.lineGap)
+    const placed = {
+      key: star.star,
+      name,
+      y,
+      brightness: brightness && {
+        text: brightness,
+        x: brightnessAt?.x ?? 0,
+        y: lineY(brightnessAt?.line ?? 0),
+      },
+      mutagen: mutagen && {
+        text: mutagen,
+        x: mutagenAt?.x ?? 0,
+        y: lineY(mutagenAt?.line ?? 0),
+      },
+    }
+    y = Math.max(
+      y,
+      placed.brightness ? placed.brightness.y : 0,
+      placed.mutagen ? placed.mutagen.y : 0,
+    )
+    if (y > top) wrapped = true
+    return placed
+  })
+  const tagsAt = flowItems(
+    tags.map((text) => tagWidth(text, v)),
+    available,
+    v.tagPad * 2,
+  )
+  const tagLines = (tagsAt.at(-1)?.line ?? -1) + 1
+  if (tagLines > 1) wrapped = true
+  const tagLine = v.small + v.tagPad * 2
+  return {
+    stars,
+    /** 从宫名往上数：最后一行标签紧贴宫名 */
+    tags: tags.map((text, index) => ({
+      text,
+      x: tagsAt[index]?.x ?? 0,
+      up: (tagLines - 1 - (tagsAt[index]?.line ?? 0)) * tagLine,
+    })),
+    wrapped,
+    height: y + v.lineGap + tagLines * tagLine + v.name + v.pad,
+  }
+}
+
 function PalaceCell({
   cell,
+  content,
+  wrapped,
   colors,
   v,
 }: {
   cell: ZiweiPalaceCell
+  content: ReturnType<typeof palaceContent>
+  wrapped: boolean
   colors: ChartColors
   v: ZiweiMetrics
 }) {
   const { box, palace, isSoul, isBody } = cell
-  const PAD = v.pad
-  const STAR = v.star
-  const SMALL = v.small
-  const left = box.x + PAD
-  const bottom = box.y + box.height - PAD
+  const left = box.x + v.pad
+  const bottom = box.y + box.height - v.pad
   return (
     <g data-palace={palace.key} data-soul={isSoul || undefined} data-body={isBody || undefined}>
       <ChartBox box={box} fill={colors.surface} stroke={colors.line} />
-      {palace.majorStars.length === 0 ? (
-        <ChartText x={left} y={box.y + PAD + STAR} color={colors.inkSubtle} size={SMALL}>
+      {content.stars.length === 0 ? (
+        <ChartText x={left} y={box.y + v.pad + v.star} color={colors.inkSubtle} size={v.small}>
           {m.bazi_ziwei_empty()}
         </ChartText>
       ) : (
-        palace.majorStars.map((star, index) => {
-          const y = box.y + PAD + STAR + index * (STAR + v.lineGap)
-          const name = STAR_LABEL[star.star]()
-          const brightness = star.brightness ? label(BRIGHTNESS_LABEL, star.brightness) : ''
-          const nameWidth = estimateTextWidth(name, STAR)
-          const mutagenX =
-            left +
-            nameWidth +
-            (brightness ? estimateTextWidth(brightness, SMALL) + v.tagPad : v.tagPad / 2)
-          return (
-            <g key={star.star}>
-              <ChartText x={left} y={y} color={colors.accentInk} size={STAR} font="heading">
-                {name}
-                {brightness && (
-                  <tspan dx={v.tagPad / 2} style={{ fill: colors.inkSubtle, fontSize: SMALL }}>
-                    {brightness}
-                  </tspan>
-                )}
-              </ChartText>
-              {star.mutagen && (
-                <Tag
-                  x={mutagenX}
-                  y={y}
-                  text={MUTAGEN_LABEL[star.mutagen]()}
-                  fill={colors.surface2}
-                  color={colors.accentInk}
-                  v={v}
-                />
+        content.stars.map(({ key, name, y, brightness, mutagen }) => (
+          <g key={key}>
+            <ChartText x={left} y={box.y + y} color={colors.accentInk} size={v.star} font="heading">
+              {name}
+              {brightness && (
+                <tspan
+                  {...(brightness.y > y
+                    ? { x: left, y: box.y + brightness.y }
+                    : { dx: v.tagPad / 2 })}
+                  style={{ fill: colors.inkSubtle, fontSize: v.small }}
+                >
+                  {brightness.text}
+                </tspan>
               )}
-            </g>
-          )
-        })
+            </ChartText>
+            {mutagen && (
+              <Tag
+                x={left + mutagen.x}
+                y={box.y + mutagen.y}
+                text={mutagen.text}
+                fill={colors.surface2}
+                color={colors.accentInk}
+                v={v}
+              />
+            )}
+          </g>
+        ))
       )}
-      {(isSoul || isBody) && (
-        <g>
-          {isSoul && (
-            <Tag
-              x={left}
-              y={bottom - v.name - v.tagPad * 2}
-              text={m.bazi_ziwei_soul()}
-              fill={colors.accent}
-              color={colors.onAccent}
-              v={v}
-            />
-          )}
-          {isBody && (
-            <Tag
-              x={
-                isSoul ? left + estimateTextWidth(m.bazi_ziwei_soul(), SMALL) + v.tagPad * 4 : left
-              }
-              y={bottom - v.name - v.tagPad * 2}
-              text={m.bazi_ziwei_body()}
-              fill={colors.inverse}
-              color={colors.onInverse}
-              v={v}
-            />
-          )}
-        </g>
-      )}
-      <ChartText x={left} y={bottom} color={colors.ink} size={v.name} weight={600}>
+      {content.tags.map(({ text, x, up }, index) => {
+        const soul = isSoul && index === 0
+        return (
+          <Tag
+            key={text}
+            x={left + x}
+            y={bottom - v.name - v.tagPad * 2 - up}
+            text={text}
+            fill={soul ? colors.accent : colors.inverse}
+            color={soul ? colors.onAccent : colors.onInverse}
+            v={v}
+          />
+        )
+      })}
+      <ChartText
+        x={left}
+        y={bottom}
+        color={colors.ink}
+        // 拼写的宫名与右侧干支同在一行，用最小字号才不相接
+        size={wrapped ? v.small : v.name}
+        weight={600}
+      >
         {PALACE_LABEL[palace.key]()}
       </ChartText>
       <ChartText
-        x={box.x + box.width - PAD}
+        x={box.x + box.width - v.pad}
         y={bottom}
         color={colors.inkSubtle}
-        size={SMALL}
+        size={v.small}
         textAnchor="end"
         font="heading"
       >
@@ -198,12 +261,38 @@ export function ZiweiBoard({
   className?: string | undefined
 }) {
   const colors = chartColors(overrides)
-  const layout = layoutZiwei(chart.palaces, chart.soulPalaceBranch, chart.bodyPalaceBranch, variant)
-  const v = layout.metrics
+  const v = ZIWEI_VARIANTS[variant]
+  const contents = chart.palaces.map((palace) =>
+    palaceContent(
+      palace,
+      [
+        palace.branch === chart.soulPalaceBranch && m.bazi_ziwei_soul(),
+        palace.branch === chart.bodyPalaceBranch && m.bazi_ziwei_body(),
+      ].filter((text) => text !== false),
+      v,
+    ),
+  )
+  const wrapped = contents.some((content) => content.wrapped)
+  const layout = layoutZiwei(
+    chart.palaces,
+    chart.soulPalaceBranch,
+    chart.bodyPalaceBranch,
+    variant,
+    Math.max(...contents.map((content) => content.height)),
+  )
   const soul = layout.cells.find((cell) => cell.isSoul)
   const cx = layout.center.x + layout.center.width / 2
   const cy = layout.center.y + layout.center.height / 2
   const line = v.small * 1.6
+  const palaces = m.chart_ziwei_center_palaces({
+    soul: BRANCH_HANZI[chart.soulPalaceBranch],
+    body: BRANCH_HANZI[chart.bodyPalaceBranch],
+  })
+  // 中宫放不下一行时在「·」处分成两行
+  const palaceLines =
+    estimateTextWidth(palaces, v.small) > layout.center.width - v.pad * 2
+      ? palaces.split(' · ')
+      : [palaces]
   return (
     <ChartFrame
       name="ziwei-palaces"
@@ -212,9 +301,21 @@ export function ZiweiBoard({
       description={m.chart_ziwei_equivalent_hint()}
       className={className}
     >
-      {layout.cells.map((cell) => (
-        <PalaceCell key={cell.palace.key} cell={cell} colors={colors} v={v} />
-      ))}
+      {layout.cells.map((cell, index) => {
+        const content = contents[index]
+        return (
+          content && (
+            <PalaceCell
+              key={cell.palace.key}
+              cell={cell}
+              content={content}
+              wrapped={wrapped}
+              colors={colors}
+              v={v}
+            />
+          )
+        )
+      })}
       <ChartBox box={layout.center} fill={colors.surface2} stroke={colors.line} />
       <ChartText
         x={cx}
@@ -237,18 +338,18 @@ export function ZiweiBoard({
       >
         {formatDateTime(chart.used)}
       </ChartText>
-      <ChartText
-        x={cx}
-        y={cy + v.small * 0.5 + line}
-        color={colors.inkMuted}
-        size={v.small}
-        textAnchor="middle"
-      >
-        {m.chart_ziwei_center_palaces({
-          soul: BRANCH_HANZI[chart.soulPalaceBranch],
-          body: BRANCH_HANZI[chart.bodyPalaceBranch],
-        })}
-      </ChartText>
+      {palaceLines.map((text, index) => (
+        <ChartText
+          key={text}
+          x={cx}
+          y={cy + v.small * 0.5 + line * (index + 1)}
+          color={colors.inkMuted}
+          size={v.small}
+          textAnchor="middle"
+        >
+          {text}
+        </ChartText>
+      ))}
       {/* 命宫粗框最后绘制，避免被相邻宫位的细线覆盖 */}
       {soul && (
         <ChartBox

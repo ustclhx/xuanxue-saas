@@ -1,4 +1,4 @@
-import { useRouter } from '@tanstack/react-router'
+import { ScriptOnce, useRouter } from '@tanstack/react-router'
 import { cn, Select, SelectContent, SelectItem, SelectTrigger } from '@xuanxue/ui'
 import {
   type ComponentProps,
@@ -12,6 +12,7 @@ import {
 } from 'react'
 import { m } from '../../paraglide/messages.js'
 import { useTool } from './context.tsx'
+import { endUnlockReturn, RESTORING_SCRIPT } from './unlock-return.ts'
 
 /** 表单是否已水合：水合前提交按钮禁用，避免原生提交 */
 const FormReadyContext = createContext(true)
@@ -58,11 +59,13 @@ export function ToolForm({
 }) {
   const { track } = useTool()
   const action = useCurrentPath()
+  const router = useRouter({ warn: false })
   const [ready, setReady] = useState(false)
   useEffect(() => setReady(true), [])
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     track('tool_submit')
+    endUnlockReturn()
     onSubmit(new FormData(event.currentTarget))
   }
   return (
@@ -73,11 +76,13 @@ export function ToolForm({
       onSubmit={submit}
       onChange={onChange && ((event) => onChange(new FormData(event.currentTarget)))}
       onFocus={onFocus}
+      data-restoring-label={m.tools_restoring()}
       className={cn(
         'grid max-w-190 grid-cols-1 gap-x-6 gap-y-4 rounded-object bg-surface p-6 shadow-raise sm:grid-cols-2 sm:p-8',
         className,
       )}
     >
+      {router && <ScriptOnce>{RESTORING_SCRIPT}</ScriptOnce>}
       <FormReadyContext value={ready}>{children}</FormReadyContext>
       <noscript>
         <p className="col-span-full m-0 text-caption text-danger">

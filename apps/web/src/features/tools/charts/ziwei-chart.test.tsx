@@ -1,8 +1,16 @@
+// @vitest-environment happy-dom
 import type { BirthInput } from '@xuanxue/bazi'
 import { computeZiwei } from '@xuanxue/bazi/ziwei'
 import { describe, expect, it, vi } from 'vitest'
 import { renderedFontPx } from './layout/geometry.ts'
-import { BRANCH_POSITION, layoutZiwei, ZIWEI_MIN_FONT, ZIWEI_SIZE } from './layout/ziwei.ts'
+import { estimateTextWidth } from './layout/pillars.ts'
+import {
+  BRANCH_POSITION,
+  flowItems,
+  layoutZiwei,
+  ZIWEI_MIN_FONT,
+  ZIWEI_SIZE,
+} from './layout/ziwei.ts'
 import { renderChartMarkup } from './render-static.ts'
 import { ZiweiBoard, ZiweiChartGraphic } from './ziwei-chart.tsx'
 
@@ -85,5 +93,45 @@ describe('紫微十二宫图形', () => {
     expect(html.match(/data-chart="ziwei-palaces"/g)).toHaveLength(2)
     expect(html).toMatch(/viewBox="0 0 716 616"[^>]*class="[^"]*lg:hidden/)
     expect(html).toMatch(/viewBox="0 0 880 480"[^>]*class="[^"]*hidden[^"]*lg:block/)
+  })
+
+  it('英文星名与亮度一行放不下时换行并加高格子，宫内文字不超出本格、不与宫名相叠', () => {
+    messages.locale = 'en'
+    const chart = okChart()
+    const host = document.createElement('div')
+    host.innerHTML = renderChartMarkup(<ZiweiBoard chart={chart} variant="compact" />)
+    messages.locale = 'zh-Hant'
+    const height = Number(host.querySelector('svg')?.getAttribute('viewBox')?.split(' ')[3])
+    expect(height).toBeGreaterThan(ZIWEI_SIZE.height)
+    const cellWidth = ZIWEI_SIZE.width / 4
+    for (const palace of host.querySelectorAll('[data-palace]')) {
+      const cell = palace.querySelector('rect')
+      const right = Number(cell?.getAttribute('x')) + cellWidth
+      const texts = [...palace.querySelectorAll(':scope > text, :scope > g > text')]
+      const nameY = Number(texts.at(-1)?.getAttribute('y'))
+      for (const text of texts.slice(0, -2)) {
+        const lines = [...text.childNodes].filter((node) => node.textContent)
+        // 亮度另起一行时带自己的 x、y；同一行时与星名连着算宽度
+        const size = Number.parseFloat((text as SVGTextElement).style.fontSize)
+        const first = estimateTextWidth(lines[0]?.textContent ?? '', size)
+        expect(Number(text.getAttribute('x')) + first, text.textContent ?? '').toBeLessThanOrEqual(
+          right + size,
+        )
+        expect(Number(text.getAttribute('y'))).toBeLessThan(nameY)
+      }
+    }
+  })
+
+  it('依次排开的文字放不下时换到下一行，比整行还宽的一项独占一行', () => {
+    expect(flowItems([60, 24, 60], 155, 4)).toEqual([
+      { x: 0, line: 0 },
+      { x: 64, line: 0 },
+      { x: 92, line: 0 },
+    ])
+    expect(flowItems([170, 110, 90], 155, 4)).toEqual([
+      { x: 0, line: 0 },
+      { x: 0, line: 1 },
+      { x: 0, line: 2 },
+    ])
   })
 })

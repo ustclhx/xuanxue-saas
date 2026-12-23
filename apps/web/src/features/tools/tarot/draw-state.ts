@@ -10,6 +10,7 @@ import {
 } from '@xuanxue/tarot'
 import { useEffect, useRef, useState } from 'react'
 import { readShareFragment, shareUrl } from '../share.ts'
+import { finishRestoring } from '../unlock-return.ts'
 import { prefetchCards } from './card.tsx'
 import { type Stage, useShuffleFrames } from './table.tsx'
 
@@ -49,6 +50,7 @@ export function useSpreadDraw<S extends AnySpreadId>(spread: S) {
   // 打开分享链接时直接显示同一组牌，不重新抽牌
   useEffect(() => {
     setHydrated(true)
+    finishRestoring()
     const result = sharedReading(window.location.hash, spread)
     if (result === 'invalid') setShared('invalid')
     else if (result) {
