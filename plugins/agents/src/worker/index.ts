@@ -3,6 +3,7 @@ import { instrumentAgentWithSentry } from '@sentry/cloudflare'
 import { sentryEnabled, sentryOptions } from '@web/server/cloudflare/sentry.ts'
 import { getWebRuntime, pluginUnavailable } from '@web/server/runtime.ts'
 import { log } from '@xuanxue/shared/log'
+import { reportedPath } from '@xuanxue/shared/route-path'
 import { routeAgentRequest } from 'agents'
 import { registerAgentDeletionSteps } from '../core/deletion.ts'
 import { agentInstanceCleaner, setAgentInstanceCleaner } from '../instances.ts'
@@ -67,7 +68,7 @@ export default {
       { onBeforeConnect: authorize, onBeforeRequest: authorize },
     )
     if (response) return response
-    log.warn('agents.route.miss', { path: new URL(request.url).pathname })
+    log.warn('agents.route.miss', { path: reportedPath(new URL(request.url).pathname) })
     return notFound()
   },
 }

@@ -224,3 +224,10 @@ describe('redactConnectionText', () => {
     expect(target.log).toBe(original)
   })
 })
+
+it('请求对象的地址同样遮掉路径里的令牌', () => {
+  const request = { method: 'GET', url: 'https://app.test/zh-hant/s/bazi/SECRET?a=1', headers: {} }
+  expect(redact({ request })).toEqual({
+    request: { method: 'GET', url: 'https://app.test/zh-hant/s/:token', headers: {} },
+  })
+})

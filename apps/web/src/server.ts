@@ -4,6 +4,7 @@
 // 启用插件声明的绑定按插件单独校验，缺失只让该插件入口返回 503（env.ts）。
 // 本项目的项目闸门按 Host 识别东方站 / 西方站：地址规范化与语言前缀跳转、按 Host 读取本站预渲染页与站点图标；
 // 动态请求仍经 gateSiteRequest：不属于本站的语言改写到本站风格的 404（features/site/gate.ts）。
+// IndexNow 密钥文件（features/seo/indexnow-key.ts）在公开 API 闸之后、Start 之前返回。
 // /admin/** 的请求先经角色守卫，非 admin 与不存在的页面得到相同的 404（features/admin/gate.ts）。
 // 之后由 Paraglide 按 URL 前缀 / Cookie 确定本次请求的语言（features/i18n/routing.ts）。
 // 账户站点同样只取自 Host（accountSiteOf），传给认证实例与空间解析，客户端无法指定（openspec split-site-accounts 决策 1）。
@@ -32,6 +33,7 @@ import {
 } from '@xuanxue/platform/cloudflare'
 import { AppError, toErrorResponse } from '@xuanxue/shared'
 import { log, withLogContext } from '@xuanxue/shared/log'
+import { reportedPath } from '@xuanxue/shared/route-path'
 import { createShareCardInvalidator, getFileDownload } from '@xuanxue/storage'
 import { createCloudflareStorage } from '@xuanxue/storage/cloudflare'
 import { APIError } from 'better-auth/api'
@@ -56,6 +58,7 @@ import {
 import { createPluginAiWorkflow, runPluginFetch } from './features/plugins/extensions.ts'
 import { workspaceContentDeletionStep } from './features/readings/deletion.server.ts'
 import { unlockSignupEntry } from './features/readings/unlock-entry.server.ts'
+import { indexNowKeyFile } from './features/seo/indexnow-key.ts'
 import { responseRobotsTag } from './features/seo/robots-header.ts'
 import { gateSiteRequest } from './features/site/gate.ts'
 import { accountSiteOf, siteHosts, siteOrigin } from './features/site/site.ts'
@@ -123,6 +126,7 @@ const worker = instrumentWeb({
             // 启用插件的 fetch 前置处理（plugins.worker.gen.ts）在网关与 Start 之前运行，返回 Response 即结束
             (await runPluginFetch(workerPlugins, request, env, ctx)) ??
             gatePublicApiRequest(request, templateConfig) ??
+            indexNowKeyFile(request, templateConfig, env) ??
             // 公开每日运势页：匿名请求按参考日缓存（add-birth-profiles-daily-horoscope design D7）
             (await dailyPageCache(
               request,
@@ -258,14 +262,15 @@ function workersCache() {
     : (caches as unknown as { default: DailyCacheStore }).default
 }
 
-// 只记录方法与路径：查询串可能带令牌（魔法链接、重置密码等）
+// 只记录方法与路径：查询串可能带令牌（魔法链接、重置密码等），路径里的令牌与 IndexNow 密钥由 reportedPath 遮掉
 async function logged(request: Request, handle: () => Promise<Response>): Promise<Response> {
   const started = Date.now()
   const { method } = request
-  const path = new URL(request.url).pathname
+  const pathname = new URL(request.url).pathname
+  const path = reportedPath(pathname)
   try {
     const handled = await handle()
-    const response = isPublicApiPath(path) ? await normalizePublicApiNotFound(handled) : handled
+    const response = isPublicApiPath(pathname) ? await normalizePublicApiNotFound(handled) : handled
     log.info('http.request', {
       method,
       path,
