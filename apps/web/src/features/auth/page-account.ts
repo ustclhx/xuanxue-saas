@@ -1,5 +1,4 @@
 import { useEffect } from 'react'
-import { settleFormMemory } from '../tools/form-memory.ts'
 
 // 当前页面加载时的登录账号（@xuanxue/auth/account-user 的旧标签页换号保护）。
 // 根布局上的全局控件（语言菜单等）不在页面的组件树里，拿不到页面数据；显示某个账号数据的页面
@@ -8,12 +7,11 @@ import { settleFormMemory } from '../tools/form-memory.ts'
 
 const registrations: { userId: string }[] = []
 
-/** 页面挂载期间登记它加载时的账号，排盘表单记住的资料也按它归属或删除（form-memory.ts）；卸载时只撤销这一次登记 */
+/** 页面挂载期间登记它加载时的账号；卸载时只撤销这一次登记 */
 export function usePageAccount(userId: string) {
   useEffect(() => {
     const entry = { userId }
     registrations.push(entry)
-    settleFormMemory({ status: 'signed_in', userId })
     return () => {
       const index = registrations.indexOf(entry)
       if (index !== -1) registrations.splice(index, 1)

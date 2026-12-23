@@ -3,9 +3,10 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { signOut } from '../../auth/auth-client.ts'
+import { usePageAccount } from '../../auth/page-account.ts'
 import { forgetSignedIn } from '../../i18n/home-locale.ts'
 import { getViewerSpaces } from '../../workspace/viewer.functions.ts'
-import { loadViewer, resetViewer } from '../../workspace/viewer-store.ts'
+import { loadViewer, resetViewer, useViewer } from '../../workspace/viewer-store.ts'
 import { useBirthTool } from './use-birth-tool.ts'
 
 vi.mock('../../workspace/viewer.functions.ts', () => ({ getViewerSpaces: vi.fn() }))
@@ -299,6 +300,67 @@ describe('退出与本机时间、查询先后无关', () => {
     await openPage()
     expect(tool.values.year).toBe('')
   })
+})
+
+describe('在另一个标签页退出后新填的内容，不会被退出前的身份认领', () => {
+  /** 本页重新问一次当前是谁（如页头），再切到另一个排盘页 */
+  const confirmed = async (userId: string | null) => {
+    server(userId)
+    await act(async () => void (await loadViewer()))
+    await navigate()
+  }
+  const ownerOf = () => JSON.parse(Object.values({ ...window.sessionStorage })[0] ?? '{}').owner
+
+  it('查询未返回时退出并新填，旧答复随后才到，再确认为访客：旧内容没恢复，新草稿仍在且归访客', async () => {
+    await filledBy('user-a')
+    newDocument()
+    const answer = heldServer()
+    await navigate()
+    forgetSignedIn()
+    await type('1977')
+    await answer('user-a')
+    expect(years.join('')).not.toContain('1988')
+    await confirmed(null)
+    expect(tool.values.year).toBe('1977')
+    expect(ownerOf()).toEqual({ status: 'guest' })
+  })
+
+  for (const [name, next, owner] of [
+    ['访客', null, { status: 'guest' }],
+    ['乙', 'user-b', { status: 'signed_in', userId: 'user-b' }],
+  ] as const) {
+    it(`已确认是甲后退出并新填，再确认为${name}：新草稿归${name}，甲的内容不出现`, async () => {
+      await filledBy('user-a')
+      forgetSignedIn()
+      await navigate()
+      await type('1977')
+      await confirmed(next)
+      expect(tool.values.year).toBe('1977')
+      expect(years.join('')).not.toContain('1988')
+      expect(ownerOf()).toEqual(owner)
+    })
+
+    it(`新填后打开仍带着甲的页面数据的帐户页，再确认为${name}：新草稿仍归${name}`, async () => {
+      server('user-a')
+      await openPage()
+      forgetSignedIn()
+      await type('1977')
+      resetViewer()
+      const answer = heldServer()
+      const seed = viewerOf('user-a')
+      function Account() {
+        usePageAccount('user-a')
+        useViewer(seed)
+        return null
+      }
+      await act(async () => root?.render(<Account />))
+      await answer(next)
+      await navigate()
+      if (next) await answer(next)
+      expect(tool.values.year).toBe('1977')
+      expect(ownerOf()).toEqual(owner)
+    })
+  }
 })
 
 describe('整页从浏览器缓存原样回来', () => {

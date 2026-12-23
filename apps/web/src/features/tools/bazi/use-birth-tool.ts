@@ -94,7 +94,9 @@ export function useBirthValues(
     if (!memory || !stored) return
     if (memory.owner.status === 'signed_in') {
       const same = await isCurrentAccount(memory.owner.userId)
-      if (!same || !mounted.current || touched.current) return
+      // 等确认期间退出过的，再读一次就会删掉
+      if (!same) return void readFormMemory()
+      if (!mounted.current || touched.current) return
     }
     kept.current = { owner: memory.owner, mark: memory.mark }
     restore(stored)
