@@ -20,6 +20,25 @@ it('分享页、分享卡片与令牌在路径里的接口出错时，上报的�
   expect(reported('https://app.test/api/chat?token=secret')).toBe('https://app.test/api/chat')
 })
 
+it('IndexNow 密钥文件与分享令牌不进上报的请求地址和事务名，其他路径照旧', () => {
+  const send = (path: string) =>
+    sentryBeforeSend({
+      transaction: `GET ${path}`,
+      request: { url: `https://app.test${path}?a=1` },
+    }) as { transaction: string; request: { url: string } }
+  for (const [path, reported] of [
+    ['/fake0key0for0tests0123.txt', '/{key}.txt'],
+    ['/zh/FAKE0key0for0tests0123.TXT/', '/{key}.txt'],
+    ['/zh-hant/s/bazi/SECRET', '/zh-hant/s/:token'],
+    ['/robots.txt', '/robots.txt'],
+    ['/api/ai/chat', '/api/ai/chat'],
+  ] as const)
+    expect(send(path)).toMatchObject({
+      transaction: `GET ${reported}`,
+      request: { url: `https://app.test${reported}` },
+    })
+})
+
 it('Sentry 事件脱敏且保留请求身份标签与源码堆栈', () => {
   const event = {
     tags: {},

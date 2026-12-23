@@ -312,6 +312,8 @@ describe('东方站入口页与无前缀路径', () => {
       '/_serverFn/abc',
       '/sitemap.xml',
       '/robots.txt',
+      // IndexNow 密钥文件：两站同一地址，不跳转
+      '/fake0key0for0tests0Abcd.txt',
       '/og/east/ko/index.png',
     ])
       expect(route(`${EAST}${path}`), path).toEqual(pass)
@@ -329,7 +331,7 @@ describe('东方站入口页与无前缀路径', () => {
   })
 
   it('西方站的无前缀路径正常进入应用', () => {
-    for (const path of ['/', '/pricing', '/blog/welcome'])
+    for (const path of ['/', '/pricing', '/blog/welcome', '/fake0key0for0tests0Abcd.txt'])
       expect(route(`${WEST}${path}`)).toEqual(pass)
   })
 })

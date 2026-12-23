@@ -46,4 +46,6 @@ it('错误上报的路径：分享与令牌在路径里的接口遮掉，其余�
   expect(reportedPath('/api/auth/reset-password/T')).toBe('/api/auth/reset-password/:token')
   expect(reportedPath('/api/auth/sign-in/email')).toBe('/api/auth/sign-in/email')
   expect(reportedPath('/Blog/My-Post')).toBe('/Blog/My-Post')
+  expect(reportedPath('/zh-hant/fake0key0for0tests.TXT')).toBe('/{key}.txt')
+  expect(reportedPath('/indexnow.txt')).toBe('/indexnow.txt')
 })

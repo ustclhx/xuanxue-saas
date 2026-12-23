@@ -278,9 +278,27 @@ export function sharePath(pathname: string): string | null {
   return foldTokenPath(pathname, PVUV_SHARE_PATHS)
 }
 
-/** 错误上报用的请求路径：分享路径与令牌在路径里的接口都遮掉，其余原样。 */
+/**
+ * 请求日志用的路径：形如 `/<密钥>.txt` 的 IndexNow 密钥文件地址（web 的 features/seo/indexnow-key.ts；
+ * 含大小写、百分号编码、语言前缀与尾斜杠变体，不论是否为当前密钥）一律记作 `/{key}.txt`；
+ * `/indexnow.txt` 与其他路径原样返回。
+ */
+export function requestLogPath(path: string): string {
+  let decoded = path
+  try {
+    decoded = decodeURIComponent(path)
+  } catch {
+    // 非法编码按原文判断
+  }
+  const name = /^(?:\/[^/]+)?\/([a-z0-9-]{8,128})\.txt\/*$/i.exec(decoded)?.[1]
+  return name && name.toLowerCase() !== 'indexnow' ? '/{key}.txt' : path
+}
+
+/** 错误上报用的请求路径：在 {@link requestLogPath} 之上，分享路径与令牌在路径里的接口也遮掉，其余原样。 */
 export function reportedPath(pathname: string): string {
-  return foldTokenPath(pathname, [...PVUV_SHARE_PATHS, ...API_TOKEN_PATHS]) ?? pathname
+  return (
+    foldTokenPath(pathname, [...PVUV_SHARE_PATHS, ...API_TOKEN_PATHS]) ?? requestLogPath(pathname)
+  )
 }
 
 /** 分享页、分享卡片的路径（含语言前缀、大小写与编码变体，以及无法判断的多重编码）：与 {@link sharePath} 同一判定。 */

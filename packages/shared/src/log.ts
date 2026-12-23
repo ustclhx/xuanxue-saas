@@ -62,7 +62,7 @@ export function getLogContext(): LogContext {
   return { ...storage.getStore() }
 }
 
-/** 错误上报里的请求地址：去掉查询与片段；路径里的令牌（分享页、分享卡片、文件分享与重置密码链接）遮掉。 */
+/** 错误上报里的请求地址：去掉查询与片段；路径里的令牌（分享页、分享卡片、文件分享与重置密码链接）和 IndexNow 密钥文件名遮掉。 */
 function reportedUrl(url: string): string {
   const [bare = ''] = url.split(/[?#]/)
   const origin = /^[a-z][a-z0-9+.-]*:\/\/[^/]*/i.exec(bare)?.[0] ?? ''
@@ -98,6 +98,10 @@ export function sentryBeforeSend<T extends object>(
     ...value,
     ...scrubbed,
     breadcrumbs: undefined,
+    // 事务名形如 `GET /路径`，与请求地址同样处理
+    ...(typeof value.transaction === 'string' && {
+      transaction: value.transaction.replace(/\/\S*/, reportedPath),
+    }),
     user: userId || user?.id ? { id: userId ?? user?.id } : undefined,
     request: request
       ? {
