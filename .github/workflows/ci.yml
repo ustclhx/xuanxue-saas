@@ -114,8 +114,8 @@ jobs:
             exit 0
           fi
           node scripts/check-test-copy.mjs --base "$COPY_BASE"
-      # 项目改动：web Worker 体积预算是存量欠账，只许减少：对照合并请求的目标提交（推送时对照推送前的提交）；
-      # 目标还没有预算文件时以引入上限 8500 KiB 为准（scripts/check-worker-budget-debt.mjs）
+      # 项目改动：各 Worker 的体积预算只许减少：对照合并请求的目标提交（推送时对照推送前的提交）；
+      # 目标还没有预算文件时以引入上限为准（web 5400 KiB）（scripts/check-worker-budget-debt.mjs）
       - name: Worker budget must not grow
         if: needs.changes.outputs.mode != 'docs'
         env:

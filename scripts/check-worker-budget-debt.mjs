@@ -1,6 +1,6 @@
-// Worker 体积预算只许减少（项目改动，模板默认 web gzipKiB 为 5400；本项目 web 存量超标记成欠账）。
+// Worker 体积预算只许减少（项目改动，模板允许按实测调高，本项目不许）。
 // 用法：
-//   node scripts/check-worker-budget-debt.mjs                 pnpm check：只查引入上限（web 8500、jobs 950），预算须为数值
+//   node scripts/check-worker-budget-debt.mjs                 pnpm check：只查引入上限（web 5400、jobs 950、share-renderer 1350），预算须为数值
 //   node scripts/check-worker-budget-debt.mjs --base <提交>   CI lint：对照目标提交上的预算，不得调高；目标还没有预算文件时按引入上限
 // 合并前对照方式同 scripts/check-test-copy.mjs 的 --base（ci.yml 的 lint 作业「Worker budget must not grow」）。
 import { spawnSync } from 'node:child_process'
@@ -10,10 +10,10 @@ import { isMain } from './lib/is-main.mjs'
 
 export const BUDGET_FILE = 'scripts/worker-budget.json'
 /**
- * 引入时的 gzip 上限（KiB）：web 是 2026-12-19 实测 8397 KiB 的欠账，jobs 沿用模板值；
+ * 没有目标提交可对照时的 gzip 上限（KiB）：web、jobs 用模板默认值；
  * share-renderer 是分享卡渲染 Worker（openspec web-worker-slim），2026-12-22 实测 1231 KiB 加余量
  */
-export const INTRO_CAPS_KIB = { web: 8500, jobs: 950, 'share-renderer': 1350 }
+export const INTRO_CAPS_KIB = { web: 5400, jobs: 950, 'share-renderer': 1350 }
 
 /** current / base 为预算文件内容（对象）；base 为 null 表示目标提交还没有预算文件。返回问题列表。 */
 export function budgetDebtProblems(current, base) {

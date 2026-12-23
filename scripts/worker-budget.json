@@ -1,5 +1,5 @@
 {
-  "_说明": "项目改动：模板默认 web gzipKiB 为 5400；本项目 web 存量超标（2026-12-19 实测 8397 KiB），先记成欠账定为 8500，只许往下调、不许调高（scripts/check-worker-budget-debt.mjs 对照合并目标提交守着）；内容正文移出与分享卡渲染拆出后 2026-12-22 本机实测 4785 KiB，按实测取整到 50 再加 100 调到 4900（openspec web-worker-slim）。4900 为本项目预算，平台限制按官方文档另查未压缩体积与启动耗时。jobs 沿用模板值。share-renderer 为项目自有的分享卡渲染 Worker（openspec web-worker-slim），2026-12-22 本机实测 1231 KiB 加 100 余量取整。",
+  "_说明": "项目改动：三个 Worker 的预算只许往下调、不许调高（scripts/check-worker-budget-debt.mjs 对照合并目标提交守着）。web 4900 低于模板默认的 5400：2026-12-22 CI 实测 4819 KiB（openspec web-worker-slim：内容正文按需读取、分享卡渲染拆成独立 Worker）；平台限制按官方文档另查未压缩体积与启动耗时。jobs 沿用模板值。share-renderer 为项目自有的分享卡渲染 Worker，2026-12-22 CI 实测 1241 KiB。",
   "web": { "gzipKiB": 4900, "startupMs": 500 },
   "jobs": { "gzipKiB": 950, "startupMs": 500 },
   "share-renderer": { "gzipKiB": 1350, "startupMs": 500 }
