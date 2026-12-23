@@ -53,8 +53,11 @@
 - **常规回滚：只回滚 web**。线上出问题时先只回滚 web，jobs 与渲染 Worker 保持现状。命令在仓库根目录运行，用仓库固定版本的 Wrangler：
   1. 找目标版本：`pnpm --dir apps/web exec wrangler versions list --name xuanxue-web-production`，发布流水线上传的版本说明是完整提交 SHA，按 SHA 找到版本 ID。
   2. 确认能安全回滚，两项都过才继续：
-     - 数据库：`PRODUCTION_URL=https://arcanumber.com node scripts/production/check-rollback.mjs <目标完整 SHA>` 通过。它比较线上 web 版本与目标之间新增的迁移，
-       规则见 [生产发布 runbook §7](production-neon.md#7-发布与回滚)；健康接口读不到时按同一规则人工核对。发布在迁移之后、web 部署之前失败的，线上 web 还是旧版本，没有 web 可回滚。
+     - 数据库：先确认线上 web 的提交覆盖数据库已应用的迁移：按 [生产发布 runbook §3](production-neon.md#3-权限与迁移验证) 查 `drizzle.__drizzle_migrations` 的条数，
+       与该提交 `packages/db/migrations/meta/_journal.json` 的条目数相等。相等时，`PRODUCTION_URL=https://arcanumber.com node scripts/production/check-rollback.mjs <目标完整 SHA>` 通过即可；
+       它只比较仓库里线上 web 提交与目标之间新增的迁移，看不到数据库。条数更多（例如某次发布已迁移、web 没有部署），或健康接口读不到时，脚本通过不算数：
+       按数据库实际应用的迁移逐条核对目标版本能否兼容，规则见 [§7](production-neon.md#7-发布与回滚)。无法确认就不回滚，改用向前修复。
+       发布在迁移之后、web 部署之前失败的，线上 web 还是旧版本，本次没有 web 可回滚。
      - 分享卡：目标版本与线上渲染 Worker 说同一版请求协议（见下文）。
   3. 回滚：`pnpm --dir apps/web exec wrangler rollback <版本 ID> --name xuanxue-web-production --message "<原因>"`。
   4. 核实激活：`pnpm --dir apps/web exec wrangler deployments status --name xuanxue-web-production` 只有目标版本、占 100%；两站 `/api/health` 回报目标 SHA；
