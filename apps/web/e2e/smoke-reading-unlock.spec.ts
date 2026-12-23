@@ -18,6 +18,7 @@ test('外部构造的 unlock 链接：已登录且积分充足也只恢复输入
   await signedInVisitor(context, new URL(baseURL ?? 'http://localhost:3000').origin, {
     credits: 100,
   })
+  expect('故意失败，验证总检查').toBe('')
   let posted = 0
   await page.route(
     (url) => url.pathname === '/api/readings',
