@@ -35,6 +35,9 @@ const REVEAL_LIMIT_MS = 15_000
  */
 export const RESTORING_SCRIPT = `(function(w,d,s,k){var h=d.documentElement.dataset,b=s&&s.${STATE_KEY};if(!b&&!/[?&]${UNLOCK_PARAM}=|[#&]${SHARE_PARAM}=/.test(location.search+location.hash)||'restoring'in h)return;h.restoring='';setTimeout(function(){var n=d.querySelector('[data-restoring-note]');if(n&&'restoring'in h)n.textContent=n.dataset.restoringNote},200);setTimeout(function(){delete h.restoring},${RESTORE_LIMIT_MS});['wheel','touchmove','keydown','pointerdown','mousedown'].forEach(function(t){w.addEventListener(t,function(){h.visitorMoved=''},{once:true,passive:true,capture:true})});if(b)try{var c=JSON.parse(sessionStorage.getItem(k)||'{}');if(c[s.__TSR_key]){delete c[s.__TSR_key].window;sessionStorage.setItem(k,JSON.stringify(c))}}catch(e){}})(window,document,history.state,'tsr-scroll-restoration-v1_3')`
 
+/** 当前这条浏览记录的标识：路由给每条记录写一个，改地址参数、写标识时都保留 */
+const historyEntry = () => String(window.history.state?.__TSR_key)
+
 type Marker = { readonly id: string; readonly target: ReturnTarget }
 
 function marker(): Marker | null {
@@ -69,12 +72,15 @@ interface Opened {
 let opened: Opened | null = null
 let returning: ReturnTarget | null = null
 let revealUntil = 0
+/** 正在恢复的浏览记录，它的工具结果还没出来；解锁卡可能先到位，晚到的结果仍按同一个期限（scrollToResult） */
+let resultEntry: string | null = null
 /** 正在恢复的记录：恢复结束时从本标签页删掉（内存里的留给解锁卡自动继续） */
 let restoringId: string | null = null
 
 /**
  * 判断本次打开是不是「离开后回来」并取回填写内容。同一次打开里各处调用得到同一个结果。
- * 发起时已登录的要等服务端确认当前账号，这时返回 Promise。
+ * 发起时已登录的要等服务端确认当前账号，这时返回 Promise；答复到时已离开这条浏览记录就丢弃，
+ * 不动当前页面，也不删记录：再回到这条记录时重新核对。
  */
 export function openUnlockReturn(): UnlockReturn | Promise<UnlockReturn> {
   const token = new URLSearchParams(window.location.search).get(UNLOCK_PARAM)
@@ -103,14 +109,22 @@ export function openUnlockReturn(): UnlockReturn | Promise<UnlockReturn> {
   }
   if (!record || !recordUsable(record)) opened = { key, record: null, result: refuse() }
   else if (record.userId === null) opened = { key, record, result: accept(record) }
-  else
-    opened = {
+  else {
+    const entry = historyEntry()
+    const checking: Opened = {
       key,
       record,
-      result: isAccount(record.userId, loadViewer()).then((same) =>
-        same ? accept(record) : refuse(),
-      ),
+      result: isAccount(record.userId, loadViewer()).then((same) => {
+        if (historyEntry() === entry) return same ? accept(record) : refuse()
+        if (opened === checking) {
+          opened = null
+          restoringId = null
+        }
+        return { status: 'none' }
+      }),
     }
+    opened = checking
+  }
   return opened.result
 }
 
@@ -219,6 +233,7 @@ function keepControlsOutOfHistory() {
 export function beginReturn(target: ReturnTarget) {
   if (!returning) {
     revealUntil = Date.now() + REVEAL_LIMIT_MS
+    resultEntry = historyEntry()
     for (const type of ['wheel', 'touchmove', 'keydown', 'pointerdown', 'mousedown'])
       window.addEventListener(
         type,
@@ -234,8 +249,14 @@ export function beginReturn(target: ReturnTarget) {
 /** 正在回到哪一处；不是回来的访问、或已经带到位后为 null */
 export const unlockReturnTarget = () => returning
 
-/** 已带到位，或访客重新提交了表单：之后的滚动照常。标识与记录一并去掉，刷新页面不会再恢复一次 */
+/** 访客重新提交了表单：之后的滚动照常 */
 export function endUnlockReturn() {
+  resultEntry = null
+  endReveal()
+}
+
+/** 解锁区已带到位（或已过期限）。标识与记录一并去掉，刷新页面不会再恢复一次；还没出来的工具结果仍按原期限 */
+export function endReveal() {
   returning = null
   opened = null
   forgetMarker()
@@ -247,11 +268,13 @@ export const revealOver = () =>
 
 /** 结果出现后把结果区滚到视口（手机上结果在表单下方）；减少动态效果时直接跳转 */
 export function scrollToResult(blockId = 'result') {
-  if (returning && revealOver()) return
+  const restoring = returning !== null || resultEntry === historyEntry()
+  resultEntry = null
+  if (restoring && revealOver()) return
   const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
   document.getElementById(blockId)?.scrollIntoView({
     // 回来时随后就要到解锁区，直接跳转，不先滑一段
-    behavior: reduce || returning ? 'auto' : 'smooth',
+    behavior: reduce || restoring ? 'auto' : 'smooth',
     block: 'start',
   })
 }

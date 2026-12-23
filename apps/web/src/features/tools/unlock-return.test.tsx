@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { signOut } from '../auth/auth-client.ts'
 import { getViewerSpaces } from '../workspace/viewer.functions.ts'
 import { resetViewer } from '../workspace/viewer-store.ts'
-import { endUnlockReturn, leaveForUnlock } from './unlock-return.ts'
+import { endReveal, endUnlockReturn, leaveForUnlock, scrollToResult } from './unlock-return.ts'
 import { useShareFragment } from './use-share-fragment.ts'
 
 vi.mock('../workspace/viewer.functions.ts', () => ({ getViewerSpaces: vi.fn() }))
@@ -113,6 +113,85 @@ describe('离开去登录 / 付款后回来（事项 391 复审）', () => {
       confirm({ signedIn: true, userId: 'user-a', name: '', spaces: [] } as never),
     )
     expect(onShared).toHaveBeenCalledExactlyOnceWith(expect.anything(), { name: 'Ada' })
+  })
+
+  for (const [name, userId] of [
+    ['同一账号', 'user-a'],
+    ['换了账号', 'user-b'],
+  ] as const)
+    it(`账号还没确认就经站内链接去了首页（${name}）：迟到的答复不碰首页，再回来重新核对`, async () => {
+      const reload = vi.spyOn(window.location, 'reload').mockImplementation(() => {})
+      const { dataset } = document.documentElement
+      visit({ __TSR_key: 'tool' })
+      const state = leave('Ada', { userId: 'user-a' })
+      let confirm: (viewer: never) => void = () => {}
+      vi.mocked(getViewerSpaces).mockReturnValue(new Promise((resolve) => (confirm = resolve)))
+      await open()
+      // 站内链接：不重新加载，新增一条浏览记录
+      window.history.pushState({ __TSR_key: 'home' }, '', '/?unlock=other')
+      act(() => root?.unmount())
+      await act(async () => confirm({ signedIn: true, userId, name: '', spaces: [] } as never))
+      expect(window.location.search).toBe('?unlock=other')
+      window.dispatchEvent(new Event('pagehide'))
+      expect('checkingReturn' in dataset).toBe(false)
+      window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }))
+      expect(reload).not.toHaveBeenCalled()
+      expect(onShared).not.toHaveBeenCalled()
+
+      signedInAs(userId)
+      visit(state)
+      await open()
+      expect(onShared).toHaveBeenCalledTimes(userId === 'user-a' ? 1 : 0)
+      expect(onNone).toHaveBeenCalledTimes(userId === 'user-a' ? 0 : 1)
+      reload.mockRestore()
+    })
+
+  describe('报告先显示、工具结果后算完', () => {
+    const result = document.createElement('div')
+    const scroll = vi.fn()
+    beforeEach(async () => {
+      scroll.mockReset()
+      result.id = 'result'
+      result.scrollIntoView = scroll
+      document.body.appendChild(result)
+      visit({ __TSR_key: 'tool' })
+      leave('Ada')
+      await open()
+      // 解锁卡先带到位
+      endReveal()
+    })
+    afterEach(() => {
+      result.remove()
+      delete document.documentElement.dataset.visitorMoved
+    })
+
+    it('15 秒内算完：照常带到结果区', () => {
+      vi.advanceTimersByTime(14_000)
+      scrollToResult()
+      expect(scroll).toHaveBeenCalledTimes(1)
+    })
+    it('16 秒后才算完：不滚动；这份结果之后的重算照常滚动', () => {
+      vi.advanceTimersByTime(16_000)
+      scrollToResult()
+      expect(scroll).not.toHaveBeenCalled()
+      scrollToResult()
+      expect(scroll).toHaveBeenCalledTimes(1)
+    })
+    it('访客已自己操作：不滚动', () => {
+      window.dispatchEvent(new Event('wheel'))
+      scrollToResult()
+      expect(scroll).not.toHaveBeenCalled()
+    })
+    it('访客重新提交，或已去了别的页面：照常滚动', () => {
+      vi.advanceTimersByTime(16_000)
+      window.history.pushState({ __TSR_key: 'other' }, '', '/bazi')
+      scrollToResult()
+      expect(scroll).toHaveBeenCalledTimes(1)
+      visit({ __TSR_key: 'tool' })
+      endUnlockReturn()
+      scrollToResult()
+      expect(scroll).toHaveBeenCalledTimes(2)
+    })
   })
 
   for (const [name, arrange] of [

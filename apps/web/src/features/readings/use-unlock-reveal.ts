@@ -1,5 +1,5 @@
 import { type RefObject, useEffect, useRef } from 'react'
-import { endUnlockReturn, revealOver, unlockReturnTarget } from '../tools/unlock-return.ts'
+import { endReveal, revealOver, unlockReturnTarget } from '../tools/unlock-return.ts'
 
 /**
  * 登录 / 付款后回到结果页（或按返回键回来）：结果恢复后，把访客要接着做的那一处带进视口并移入焦点。
@@ -29,7 +29,7 @@ export function useUnlockReveal(
             preventScroll: true,
           })
       }
-      if (!busy) endUnlockReturn()
+      if (!busy) endReveal()
     })
     return () => cancelAnimationFrame(frame)
   })

@@ -67,3 +67,53 @@ test('第二次后退前换了账号：空白表单，不显示上一个人的�
   await expect(page.locator('[data-part="year"]')).toHaveValue('')
   await expect(page.locator('#life-path')).toHaveCount(0)
 })
+
+test('账号还没确认就点站名去了首页：迟到的答复不碰首页，再后退仍能恢复', async ({
+  page,
+  context,
+}) => {
+  await choosePack(page)
+  let release = () => {}
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  let asked = 0
+  await context.route('**/_serverFn/**', async (route) => {
+    const id = route.request().url().split('/_serverFn/')[1]?.split('?')[0] ?? ''
+    if (Buffer.from(id, 'base64url').toString().includes('getViewerSpaces')) {
+      asked++
+      await held
+    }
+    await route.continue()
+  })
+  await page.evaluate(() => history.back())
+  await expect.poll(() => asked).toBeGreaterThan(0)
+  await hydrated(page)
+  await page.locator('header a[href="/"]').first().click()
+  await expect(page).toHaveURL(/\/$/)
+  await expect(toolForm(page).locator('input[name="name"]')).toHaveCount(0)
+  const answered = page.waitForResponse((response) => {
+    const id = response.url().split('/_serverFn/')[1]?.split('?')[0] ?? ''
+    return Buffer.from(id, 'base64url').toString().includes('getViewerSpaces')
+  })
+  release()
+  await answered
+  await page.waitForTimeout(500)
+
+  // 离开首页再从浏览器缓存回来：不遮、不重新加载（重新加载后这个标记就没了）
+  await page.evaluate(() => {
+    window.addEventListener('pageshow', (event) => {
+      const main = document.querySelector('main') as HTMLElement
+      document.documentElement.dataset.e2eCached = `${event.persisted} ${getComputedStyle(main).visibility}`
+    })
+    window.location.href = '/privacy'
+  })
+  await expect(page).toHaveURL(/\/privacy$/)
+  await page.evaluate(() => history.back())
+  await expect(page).toHaveURL(/\/$/)
+  await page.waitForTimeout(1_000)
+  await expect(page.locator('html')).toHaveAttribute('data-e2e-cached', 'true visible')
+
+  await page.evaluate(() => history.back())
+  await expect(name(page)).toHaveValue(/^ada lovelace$/i, { timeout: 20_000 })
+})

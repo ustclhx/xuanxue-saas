@@ -2,7 +2,7 @@
 
 import { redirect } from '@tanstack/react-router'
 import { ACCOUNT_SWITCHED, ACCOUNT_USER_HEADER } from '@xuanxue/auth/account-user'
-import { act } from 'react'
+import { act, useCallback } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { m } from '../../paraglide/messages.js'
@@ -11,6 +11,8 @@ import { createChatContextLink } from '../ai/chat-context.functions.ts'
 import { trackEvent, trackProductEvent } from '../analytics/track.ts'
 import { checkoutCustomer } from '../billing/customer.functions.ts'
 import { testLocale } from '../i18n/test-locales.ts'
+import { defaultBirthValues, toShareInput } from '../tools/bazi/birth-form-state.ts'
+import { useBirthTool } from '../tools/bazi/use-birth-tool.ts'
 import { saveRecord } from '../tools/unlock-records.ts'
 import { beginReturn, endUnlockReturn } from '../tools/unlock-return.ts'
 import { getViewerSpaces } from '../workspace/viewer.functions.ts'
@@ -1219,6 +1221,93 @@ describe('离开去登录 / 付款再回来（事项 391）', () => {
       expect(document.activeElement).toBe(field)
       expect(scroll).toHaveBeenCalledTimes(calls)
       field.remove()
+    })
+  })
+
+  describe('详批先显示，排盘后算完', () => {
+    const profile = {
+      ...defaultBirthValues('ja'),
+      year: '1988',
+      month: '4',
+      day: '23',
+      time: '14:30',
+      gender: 'female' as const,
+      place: 'tokyo',
+    }
+    let chart: (result: string) => void
+    let submit: () => void
+    const scrolled = vi.fn()
+    /** 排盘页：上方结果由 useBirthTool 计算，下方是解锁卡 */
+    function ToolPage() {
+      const tool = useBirthTool({
+        locale: 'ja',
+        compute: useCallback(() => new Promise<string>((resolve) => (chart = resolve)), []),
+      })
+      submit = () => {
+        endUnlockReturn()
+        const data = new FormData()
+        for (const [name, value] of Object.entries({ ...profile, calendar: 'solar' }))
+          data.set(name, String(value))
+        tool.onSubmit(data)
+      }
+      return (
+        <>
+          <div
+            id="result"
+            ref={(node) => {
+              if (node) node.scrollIntoView = scrolled
+            }}
+          />
+          <ReadingUnlock kind={KIND} request={{ input: INPUT, share: {} }} />
+        </>
+      )
+    }
+
+    it('16 秒后才算完：不滚动；访客自己重新提交后照常滚动', async () => {
+      endUnlockReturn()
+      scrolled.mockReset()
+      const scroll = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
+      balance = 100
+      vi.mocked(getReading).mockResolvedValue({ status: 'ready', content: 'Late chart' } as never)
+      fetchMock.mockResolvedValue({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'x-reading-id': 'r1' }),
+        body: new ReadableStream({
+          start(controller) {
+            controller.enqueue(
+              new TextEncoder().encode(
+                'data: {"type":"text-delta","id":"t","delta":"Late chart"}\n\ndata: {"type":"finish"}\n\n',
+              ),
+            )
+            controller.close()
+          },
+        }),
+      })
+      window.sessionStorage.clear()
+      window.history.replaceState(null, '', '/?unlock=tok')
+      saveRecord({
+        target: 'reading',
+        kind: KIND,
+        token: 'tok',
+        userId: null,
+        share: toShareInput(profile),
+        input: INPUT,
+      })
+      await act(async () => root.render(<ToolPage />))
+      await advance(1_000)
+      expect(container.querySelector('[data-testid="reading-stream"]')?.textContent).toContain(
+        'Late chart',
+      )
+      await advance(15_000)
+      await act(async () => chart('chart'))
+      await advance(100)
+      expect(scrolled).not.toHaveBeenCalled()
+      await act(async () => submit())
+      await act(async () => chart('chart'))
+      await advance(100)
+      expect(scrolled).toHaveBeenCalledTimes(1)
+      scroll.mockRestore()
     })
   })
 
