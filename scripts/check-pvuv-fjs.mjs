@@ -6,7 +6,9 @@
  * 2. 辅助检查（下面的说明）：
  * 公开页的保护靠客户端传输闸（apps/web/src/features/analytics/pvuv-transport.ts）——只放行 fetch / sendBeacon 到 `/in`
  * 并改写正文，XHR、WebSocket、EventSource 与图片等元素地址一律拦截。本脚本每晚下载线上 f.js，
- * 发现它改用了传输闸会拦截或不认识的方式时失败，提示复核传输闸与改写规则（届时统计可能已被传输闸丢弃，但不会泄露）。
+ * 发现它改用了传输闸会拦截或不认识的方式时失败，提示复核传输闸与改写规则（届时统计可能已被传输闸丢弃）。
+ * 传输闸只管上报，不管 f.js 加载的其他脚本：12-20 版起页面有 pvuv 广告位标记（data-pvuv-slot）时 f.js 会加载未复核的 fs.js，
+ * 传输闸不拦它。scripts/check-pvuv-slot.mjs（pnpm check）只拦已覆盖写法的已跟踪源码，其余写法靠人工复核。
  *
  * 运行：nightly.yml 的 pvuv-fjs-check job；失败时 notify-failure 开或更新 `nightly-failure` issue，
  * 并按退出码（{@link EXIT}）区分下载失败与内容变化。
@@ -19,8 +21,8 @@ export const PVUV_SCRIPT_URL = 'https://www.pvuv.ai/f.js'
 
 /**
  * 已复核的 f.js 版本（2026-12-21 复核，21370 字节）；更新步骤见 docs/runbooks/pvuv-fjs.md。
- * 这一版新增：页面有 `[data-pvuv-slot]` 时从 f.js 所在主机加载 fs.js；本项目不拦截，由 scripts/check-pvuv-slot.mjs
- * 禁止可渲染的源码与内容出现该标记。
+ * 这一版新增：页面有 `[data-pvuv-slot]` 时从 f.js 所在主机加载 fs.js；传输闸不拦它。scripts/check-pvuv-slot.mjs
+ * 只拦已覆盖写法的已跟踪源码，其余写法靠人工复核。
  */
 export const PVUV_FJS_SHA256 = '47d09fc4590814feb867c467c3b449d8a5a201210577652353a1c407e7c5c932'
 
@@ -142,7 +144,7 @@ export async function run({
     error(
       [
         `pvuv f.js 已变化：SHA-256 ${hash}（${source.length} 字节），已复核的版本是 ${PVUV_FJS_SHA256}。`,
-        `上一份认可原件在私有证据库 xuanxue-evidence 的 pvuv-fjs/ 目录（文件名含 ${PVUV_FJS_SHA256.slice(0, 12)}），先与新版做差异。`,
+        `上一份认可原件在私有证据库 xuanxue-saas-evidence 的 pvuv-fjs/ 目录（文件名含 ${PVUV_FJS_SHA256.slice(0, 12)}），先与新版做差异。`,
         '按 docs/runbooks/pvuv-fjs.md「收到报警后」核对：传输方式、发送的字段、地址相关的读取，确认改写规则仍然覆盖后再更新哈希，并留存新原件。',
         problems.length
           ? `辅助检查同时发现：\n- ${problems.join('\n- ')}`
