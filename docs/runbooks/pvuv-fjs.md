@@ -90,9 +90,7 @@ pvuv.ai 的统计脚本 `https://www.pvuv.ai/f.js` 是远程脚本，随时可�
 `PVUV_SITES`（`arcanumber.com` 与 `ganjiday.com` 各自的 site，不设兜底），staging 不统计。
 只能有这一个加载器：`scripts/check-pvuv-single-loader.mjs`（在 `pnpm check` 中）拦住另写的 f.js 加载代码。
 
-广告位标记检查另有一种漏报：对象键用不带插值的模板字面量写 `data-pvuv-slot`，再展开到 JSX
-（如 ``const p = { [`data-pvuv-slot`]: 'top' }`` 后写 `<div {...p} />`），`scripts/check-pvuv-slot.mjs` 拦不住。
-#457 的旧版能拦；本项目与模板保持逐字一致，已报模板，仓库里目前没有这种写法。复核时用下面的命令人工搜索，没有输出（退出码 1）才算没有：
+上面「加载其他脚本」里的最后一种漏报（无插值模板字面量作对象键再展开到 JSX），仓库里目前没有。复核时用下面的命令人工搜索，没有输出（退出码 1）才算没有：
 
 ```sh
 git grep -niF '`data-pvuv-slot`' -- apps/web plugins packages/ui
