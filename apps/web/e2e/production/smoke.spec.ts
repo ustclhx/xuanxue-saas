@@ -154,6 +154,8 @@ test('带回跳参数的登录页 noindex，canonical 为不带参数的登录�
 })
 
 test('静态文件：存在的缓存一年，不存在的 404 不缓存', async ({ page, request }) => {
+  // 本地冒烟也会跑到本文件，开发服务器没有 /assets/ 构建产物；构建产物由 check:legacy-paths 检查
+  test.skip(!process.env.PRODUCTION_URL, '只核对构建后的站点')
   const html = await (await page.goto('/pricing'))?.text()
   const script = html?.match(/\/assets\/[\w-]+\.js/)?.[0]
   expect(script, '定价页里没有找到 /assets/ 脚本').toBeTruthy()
