@@ -235,10 +235,20 @@ export function smokeProblems(ciText, smokeConfigText) {
   const { matrix, ...strategy } = job.strategy ?? {}
   const keys = matrix && typeof matrix === 'object' ? Object.keys(matrix) : []
   const parts = keys.includes('part') && Array.isArray(matrix.part) ? matrix.part.map(String) : []
-  if (keys.join() !== 'part' || !parts.length || parts.some((part) => part.includes('${{')))
+  if (
+    keys.length !== 1 ||
+    keys[0] !== 'part' ||
+    !parts.length ||
+    parts.some((part) => part.includes('${{'))
+  )
     report('矩阵只能有写死的 part 列表，不用 include、exclude、表达式或其他键，否则可能少跑一份')
   const projects = [...smokeConfigText.matchAll(/^\s*name: '([^']+)'/gm)].map((m) => m[1])
-  if (!projects.length || projects.toSorted().join() !== parts.toSorted().join())
+  const sorted = parts.toSorted()
+  if (
+    !projects.length ||
+    projects.length !== parts.length ||
+    projects.toSorted().some((name, i) => name !== sorted[i])
+  )
     report(
       `矩阵 part（${parts.join('、') || '无'}）要与 playwright.smoke.config.ts 的项目名（${projects.join('、') || '无'}）各一一对应`,
     )

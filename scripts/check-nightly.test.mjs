@@ -144,6 +144,7 @@ test('合并前冒烟：上限按实际值核对，两份与配置的项目一�
   broken(ci, /(name: Run local e2e smoke)\n {8}timeout-minutes: \d+/, '$1', '缺少 测试步骤的')
   broken(ci, 'part: [smoke-1, smoke-2]', 'part: [smoke-1]', '一一对应')
   broken(ci, 'part: [smoke-1, smoke-2]', 'part: [smoke-1, smoke-1]', '一一对应')
+  broken(ci, 'part: [smoke-1, smoke-2]', "part: ['smoke-1,smoke-2']", '一一对应')
   broken(ci, ' --project=${{ matrix.part }}', '', '冒烟命令只能是')
   broken(ci, 'playwright-smoke-report-${{ matrix.part }}', 'playwright-smoke-report', '报告名')
   broken(ci, /(e2e-smoke:[\s\S]*?)fail-fast: false/, '$1fail-fast: true', 'fail-fast')

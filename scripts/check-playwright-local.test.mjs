@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { coverageProblems, listedFiles, remoteListProblems } from './check-playwright-local.mjs'
+import {
+  coverageProblems,
+  listedFiles,
+  remoteListProblems,
+  SMOKE_REQUIRED,
+} from './check-playwright-local.mjs'
 
 const local = [{ file: 'pvuv-privacy.spec.ts', project: 'chromium' }]
 const production = [{ file: 'production/pvuv-privacy.spec.ts', project: 'chromium' }]
@@ -42,11 +47,11 @@ test('继承冒烟配置却带着它的项目时报错；冒烟配置自己不�
 test('没有任何配置跑的用例文件报错并写清放哪里；远程用例除外', () => {
   const listed = { [SMOKE]: [{ file: 'smoke.spec.ts', project: 'smoke-2' }] }
   const specs = ['smoke.spec.ts', 'smoke-reading-unlock.spec.ts', 'production/x.spec.ts']
-  const problems = coverageProblems(listed, specs)
+  const problems = coverageProblems(listed, specs, [])
   assert.equal(problems.length, 1)
   assert.match(problems[0] ?? '', /e2e\/smoke-reading-unlock\.spec\.ts: 没有任何.*PARTS/)
   assert.deepEqual(
-    coverageProblems({ ...listed, 'playwright.config.ts': [{ file: specs[1] }] }, specs),
+    coverageProblems({ ...listed, 'playwright.config.ts': [{ file: specs[1] }] }, specs, []),
     [],
   )
 })
@@ -54,7 +59,7 @@ test('没有任何配置跑的用例文件报错并写清放哪里；远程用�
 test('冒烟两份含同一个文件时报错', () => {
   const both = ['smoke-1', 'smoke-2'].map((project) => ({ file: 'smoke.spec.ts', project }))
   assert.match(
-    coverageProblems({ [SMOKE]: both }, ['smoke.spec.ts']).join(),
+    coverageProblems({ [SMOKE]: both }, ['smoke.spec.ts'], []).join(),
     /smoke\.spec\.ts 同时在 smoke-1、smoke-2/,
   )
 })
@@ -69,4 +74,23 @@ test('清单按用例文件归类：用例定义在共用文件里也算原文�
     { file: 'a.spec.ts', project: 'p1' },
     { file: 'a.spec.ts', project: 'p2' },
   ])
+})
+
+test('必须合并前跑的文件从冒烟里漏掉时报错，即使默认配置仍覆盖它', () => {
+  const smoke = SMOKE_REQUIRED.map((file) => ({ file, project: 'smoke-1' }))
+  const full = SMOKE_REQUIRED.map((file) => ({ file, project: 'chromium' }))
+  const check = (entries) =>
+    coverageProblems({ [SMOKE]: entries, 'playwright.config.ts': full }, SMOKE_REQUIRED)
+  assert.deepEqual(check(smoke), [])
+  const problems = check(smoke.filter(({ file }) => file !== 'hydration.spec.ts'))
+  assert.equal(problems.length, 1)
+  assert.match(problems[0] ?? '', /e2e\/hydration\.spec\.ts 不在冒烟清单里.*SMOKE_REQUIRED/)
+})
+
+test('冒烟里跑、别的配置也在跑的文件没登记时报错；只在冒烟里跑的不用登记', () => {
+  const smoke = ['a.spec.ts', 'only.spec.ts'].map((file) => ({ file, project: 'smoke-1' }))
+  const listed = { [SMOKE]: smoke, 'playwright.config.ts': [{ file: 'a.spec.ts' }] }
+  const problems = coverageProblems(listed, ['a.spec.ts', 'only.spec.ts'], [])
+  assert.equal(problems.length, 1)
+  assert.match(problems[0] ?? '', /e2e\/a\.spec\.ts .*没有登记.*加一行 'a\.spec\.ts'/)
 })
