@@ -33,6 +33,7 @@ export default defineConfig({
     /\/e2e\/unlock-return(-full|-bfcache)?\.spec\.ts$/,
     // 要真实的浏览器缓存，由 playwright.unlock-return.config.ts 运行
     '**/chart-form-memory.spec.ts',
+    '**/tool-return-check.spec.ts',
     // 合并前冒烟专用（主题刷新保留、手机导航面板关闭），夜间完整端到端不重复跑
     /\/e2e\/smoke-theme-nav\.spec\.ts$/,
     ...(!stagingURL ? ['**/staging/**', '**/ai-chat-disconnect.spec.ts'] : []),

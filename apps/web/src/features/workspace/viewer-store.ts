@@ -102,6 +102,21 @@ export async function isCurrentAccount(userId: string): Promise<boolean> {
   return state.status === 'signed_in' && state.userId === userId
 }
 
+/** 页面从浏览器缓存原样回来：页头还显示离开时的账号。退出过的立即去掉，再重新问一次；没登录的不问 */
+function recheckOnReturn(event: PageTransitionEvent): void {
+  if (!event.persisted || !viewerSignedIn) return
+  if (currentMark !== signOutMark()) {
+    resetViewer()
+    for (const listener of listeners) listener()
+  }
+  // 填写内容的核对（tools/return-check.ts）也会问；它没问才由这里问，不重复请求
+  const before = issued
+  setTimeout(() => {
+    if (before === issued) void reloadViewer()
+  })
+}
+if (typeof window !== 'undefined') window.addEventListener('pageshow', recheckOnReturn)
+
 /** 只读返回内存缓存里的访客身份三态，不发网络请求；未读取、只有 seed、读取后退出过时为 unknown */
 export function peekViewerState(): ViewerState {
   return currentMark === signOutMark() ? currentState : UNKNOWN
