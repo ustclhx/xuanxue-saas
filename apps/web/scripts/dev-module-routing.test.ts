@@ -27,9 +27,12 @@ function sourceFiles(dir: string): string[] {
 const SPECIFIER =
   /(?:^import\s+(?!type\s)[^;]*?from\s+|import\s*\(\s*|import\.meta\.glob(?:<[^>]*>)?\(\s*)['"`](\.{1,2}\/[^'"`]+)['"`]/gm
 
+/** src/server 里 dev 的客户端模块图经 *.functions.ts 仍会请求到的文件：它的引用也要能在 dev 里加载 */
+const CONTENT_STORE = join('src', 'server', 'content-store.ts')
+
 /** 只在 Worker 里运行、不进客户端模块图的文件 */
 const serverOnly = (file: string) =>
-  file.startsWith(`src${sep}server${sep}`) ||
+  (file.startsWith(`src${sep}server${sep}`) && file !== CONTENT_STORE) ||
   /\.server\.tsx?$/.test(file) ||
   // 邮件文案（messages/*/readings-email.json）只由 growth/service.ts、reading-delivery.ts 在服务端引用
   file === join('src', 'features', 'readings', 'optin-email.ts')
@@ -39,7 +42,6 @@ function referencedTopDirs(): Map<string, string> {
   for (const file of sourceFiles(srcRoot)) {
     const text = readFileSync(file, 'utf8')
     // @content-collections/vite 把 `content-collections` 别名到 apps/web/.content-collections/generated。
-    // 只有 src/server/content-store.ts 导入它，但 dev 的客户端模块图经 *.functions.ts 仍会请求到它，不按服务端文件跳过
     if (/from\s+['"]content-collections['"]/.test(text) && !dirs.has('.content-collections'))
       dirs.set('.content-collections', relative(webRoot, file))
     if (serverOnly(relative(webRoot, file))) continue
@@ -68,8 +70,10 @@ describe('本地 dev 的模块请求不被 Worker 拦下', () => {
     addDevModuleRouting(dev, { command: 'serve', isPreview: false })
     const rules = new Set(dev.assets.run_worker_first)
     const dirs = referencedTopDirs()
-    // 守卫本身要能找到已知的两处引用，否则说明扫描失效
-    expect([...dirs.keys()]).toEqual(expect.arrayContaining(['content', '.content-collections']))
+    // 守卫本身要能找到已知的三处引用，否则说明扫描失效
+    expect([...dirs.keys()]).toEqual(
+      expect.arrayContaining(['content', '.content-collections', 'scripts']),
+    )
     const missing = [...dirs]
       .filter(([dir]) => !rules.has(`!/${dir}/*`))
       .map(([dir, file]) => `${dir}（${file} 引用）`)
