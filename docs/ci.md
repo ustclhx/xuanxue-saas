@@ -75,7 +75,10 @@
   不沿站内链接另行抓取；结构化数据的站点已在类型层面必填（`structured-data.ts`），这项检查是第二道。
   之后运行站外旧地址检查 `pnpm --filter @xuanxue/web check:legacy-paths`（`apps/web/scripts/check-legacy-paths.mjs`），
   对增长官交来的 AI 与非 200 落地地址逐条请求、逐跳核对：有对应页的一次 301 后 200，没有对应页的直接 404。`e2e-smoke` 跑的是 `vite dev`，没有生产产物，不放在那里。
-  合并前冒烟的上限：Playwright `globalTimeout` 10 分钟 < 冒烟步骤 12 分钟 < job 18 分钟（2026-12-23 CI 实测 45 条 5.6–8 分钟、中位 6.7，含开发服务器启动），顺序由 `scripts/check-nightly.mjs` 按实际值核对；加用例后实测接近 10 分钟时，先查慢在哪里再调整。
+  合并前冒烟 `e2e-smoke` 用矩阵分成 `smoke-1`、`smoke-2` 两份在两台机器上并行，各有自己的临时数据库；分组是 `playwright.smoke.config.ts` 里的两个 Playwright 项目，每个用例文件只写进一份，新增文件放较短的那份。
+  不用 `--shard`：它按条数切，按 2026-12-23 的 CI 日志推算，慢机器上第一份 6.2–6.5 分钟、第二份约 5 分钟，用例增减时文件还会换边。用例之前由 `e2e/smoke-warmup.ts` 预热开发服务器，每份的第一条用例不用承担冷启动。
+  每份的上限：Playwright 8 分钟（命令里的 `--global-timeout`）< 冒烟步骤 10 分钟 < job 16 分钟；慢机器上两份各约 5.8 分钟，其中开发服务器启动与预热约 1.8 分钟（2026-12-23 CI 实测，按文件折算）。三层顺序、矩阵只有写死的 `part` 且与项目一一对应、没有按份跳过或吞掉失败的写法、报告不重名都由 `scripts/check-nightly.mjs` 核对；`scripts/check-playwright-local.mjs` 按各配置的实际清单核对 `e2e/` 下每个用例文件都有配置在跑、冒烟两份不含同一个文件；冒烟里跑、别的配置也在跑的文件登记在它的 `SMOKE_REQUIRED`，从冒烟里漏掉或没登记都报错。某份实测超过 6 分钟时，先查慢在哪里，再在两份之间挪文件或加一份。
+  总检查 `CI result` 在整套检查里要求每个 job 都成功：任一份冒烟失败、取消或被跳过都判失败；Node 目标在 `plan.mjs` 的 `node` 输出为 true 时同样不许跳过（`scripts/ci/workflows.test.mjs` 逐种情况执行总检查的脚本核对）。
   Turbo 缓存命中时恢复的 `dist` 不含 `.dev.vars`（刻意不缓存），检查脚本会按 `.dev.vars.example` 临时补一份。
   `vite preview` 还读取 Cloudflare 插件写出的 `.wrangler/deploy/config.json`，因此它在 web 的 build `outputs` 中，缓存命中时一并恢复。
 - `build` 随后跑 Worker 服务端预算 `pnpm check:worker-budget`（`scripts/check-worker-budget.mjs`，只在 `full` 跑，三个 Worker 合计约 30 秒）：
@@ -157,12 +160,12 @@
 ## 6. e2e 配置一览
 
 配置文件都在 `apps/web/`。默认配置 `playwright.config.ts` 的 `testIgnore` 排除下表其他配置负责的用例；
-新增独立配置时同步本表，并写明它在 PR CI、nightly 还是按需运行。
+新增独立配置时同步本表，并写明它在 PR CI、nightly 还是按需运行。没有任何配置会跑的用例文件由 `scripts/check-playwright-local.mjs`（`pnpm check`）报出。
 
 | 配置 | PR CI | nightly | 其他 |
 | --- | --- | --- | --- |
 | `playwright.config.ts`（默认，离线） | 否 | `e2e (full-1)`、`e2e (full-2)` 两片全量；`e2e-multi-tenant` 开启多空间后跑 workspace、app-shell、account-switch | `staging` project 在 `deploy-staging`，`production` project 在 `deploy-production`（`v*` tag） |
-| `playwright.smoke.config.ts` | `e2e-smoke` | 否 | — |
+| `playwright.smoke.config.ts` | `e2e-smoke`，分 `smoke-1`、`smoke-2` 两份并行（§3） | 否 | 本地 `pnpm --filter @xuanxue/web test:e2e:smoke` 一次跑完两份 |
 | `playwright.subject-chat.config.ts` | 否 | `e2e (subject-chat)` | — |
 | `playwright.disconnect.config.ts` | 否 | `e2e (chat-disconnect)` | 改对话流式输出、断连或 hold 回收时本地先跑 |
 | `playwright.agents.config.ts` | 否 | 本项目未启用 agents 插件，不跑；启用时在 `e2e` 矩阵加一个套件 | 改 agents 插件或升级其 SDK 时本地先跑 |

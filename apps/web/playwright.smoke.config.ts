@@ -1,4 +1,4 @@
-import { defineConfig } from '@playwright/test'
+import { defineConfig, devices } from '@playwright/test'
 import { logTo, serverLogPath } from './e2e/server-log.ts'
 import base from './playwright.config.ts'
 
@@ -8,44 +8,62 @@ if (process.env.STAGING_URL || process.env.E2E_REAL_TURNSTILE === '1' || process
 // 首页年度色带只在季节窗口内出现（annual-entry-events.spec.ts 要点它）：固定构建日期，用例不随运行日期变化
 process.env.BUILD_DATE = '2026-12-15'
 
+/**
+ * 合并前冒烟分两份，在 CI 上两台机器并行（ci.yml 的 e2e-smoke 矩阵，各有自己的数据库）；本地不带 --project 时依次全跑。
+ * 新增文件只写进其中一份，放较短的那份（各份耗时见 docs/ci.md §3）。不用 --shard：它按条数切，慢机器上第一份 6.2–6.5 分钟、
+ * 第二份约 5 分钟，用例增减时文件还会换边。两份与矩阵一致、文件不重复由 scripts/check-nightly.mjs 核对。
+ */
+const PARTS = [
+  {
+    name: 'smoke-1',
+    testMatch: [
+      // 年度报告入口点击与示例展开：需要本配置按生产值输出的 Plausible 与 pvuv 头部
+      'annual-entry-events.spec.ts',
+      // 两站各语言首页与主工具页水合无报错：正式域名代理到本地，头部统计配置按生产值输出（hydration.spec.ts）
+      'hydration.spec.ts',
+      // 旧 HTML 跨年、跨月（浏览器时钟改到下一年元旦与 3 月 1 日）后水合与控制台无报错
+      'hydration-clock.spec.ts',
+      // 预渲染页带统计、广告、未知参数与分享参数打开时水合无报错（事项 277，page-search.ts）
+      'hydration-query.spec.ts',
+      // 普通页刷新后水合前后退到分享页，统计脚本不带令牌；另两种情形在夜间全量（share-page-beacon-nightly.spec.ts）
+      'share-page-beacon.spec.ts',
+    ],
+  },
+  {
+    name: 'smoke-2',
+    testMatch: [
+      // 语言偏好（东方站应用区语言回退、页头语言菜单）只依赖本地服务
+      'i18n-preference.spec.ts',
+      // 注册、登录与购买；同名的 production/smoke.spec.ts 也由它匹配到，只访问本地服务
+      'smoke.spec.ts',
+      // 外部 unlock 链接不自动扣费的关键断言拆成轻量用例（不经注册）
+      'smoke-reading-unlock.spec.ts',
+      // 点解锁去登录 / 付款再回来最关键的四条：返回键重载、回来后解锁区进视口、键盘遮挡、换号不露出资料（事项 391）；
+      // 其余由 playwright.unlock-return.config.ts 在夜间运行
+      'unlock-return.spec.ts',
+      // split-site-accounts 4.1：两站账户隔离的双 Host 流程
+      'split-site-accounts.spec.ts',
+      // 主题刷新保留与手机导航面板关闭（就绪前后各一遍）
+      'smoke-theme-nav.spec.ts',
+      // 重置密码页水合前离开，令牌不作为来源进统计；其余情形在每周全量（token-referrer-nightly.spec.ts）
+      'token-referrer.spec.ts',
+      // 线上只读用例的统计出口：离页上报只记录、不发出（只用本机服务端，约 2 秒）
+      'stats-outlet.spec.ts',
+    ],
+  },
+]
+
 export default defineConfig({
   ...base,
-  // split-site-accounts 4.1：两站账户隔离的双 Host 流程同样只依赖本地服务与隔离库，随冒烟进入 CI；
-  // 语言偏好用例（东方站应用区语言回退、页头语言菜单）也只依赖本地服务，一并进入。
-  // 外部 unlock 链接不自动扣费的关键断言拆成轻量用例（不经注册），进合并前检查
-  // 主题刷新保留与手机导航面板关闭（就绪前后各一遍）也只依赖本地服务，进合并前检查
-  testMatch: [
-    'smoke.spec.ts',
-    'smoke-reading-unlock.spec.ts',
-    'smoke-theme-nav.spec.ts',
-    // 点解锁去登录 / 付款再回来最关键的四条：返回键重载、回来后解锁区进视口、键盘遮挡、换号不露出资料（事项 391）；
-    // 其余由 playwright.unlock-return.config.ts 在夜间运行
-    'unlock-return.spec.ts',
-    'split-site-accounts.spec.ts',
-    'i18n-preference.spec.ts',
-    // 两站各语言首页与主工具页水合无报错：正式域名代理到本地，头部统计配置按生产值输出（hydration.spec.ts）
-    'hydration.spec.ts',
-    // 旧 HTML 跨年、跨月（浏览器时钟改到下一年元旦与 3 月 1 日）后水合与控制台无报错
-    'hydration-clock.spec.ts',
-    // 预渲染页带统计、广告、未知参数与分享参数打开时水合无报错（事项 277，page-search.ts）
-    'hydration-query.spec.ts',
-    // 年度报告入口点击与示例展开：需要本配置按生产值输出的 Plausible 与 pvuv 头部
-    'annual-entry-events.spec.ts',
-    // 普通页刷新后水合前后退到分享页，统计脚本不带令牌；另两种情形在夜间全量（share-page-beacon-nightly.spec.ts）
-    'share-page-beacon.spec.ts',
-    // 重置密码页水合前离开，令牌不作为来源进统计；其余情形在每周全量（token-referrer-nightly.spec.ts）
-    'token-referrer.spec.ts',
-    // 线上只读用例的统计出口：离页上报只记录、不发出（只用本机服务端，约 2 秒）
-    'stats-outlet.spec.ts',
-  ],
+  projects: PARTS.map((part) => ({ use: { ...devices['Desktop Chrome'] }, ...part })),
   testIgnore: '**/staging/**',
-  globalSetup: './e2e/smoke-setup.ts',
+  // 先写夹具，再预热开发服务器：否则两份各自的第一条用例要承担冷启动
+  globalSetup: ['./e2e/smoke-setup.ts', './e2e/smoke-warmup.ts'],
   // 停用冒烟套餐，免得它留在本地 worktree 库里出现在定价页（CI 的 xuanxue_ci_e2e 为一次性库）
   globalTeardown: './e2e/smoke-teardown.ts',
   timeout: 60_000,
-  // 总时限含开发服务器启动（CI 最长约 2 分钟）；CI 实测全套 5.6–8 分钟（2026-12-23，45 条，中位 6.7），按中位 1.5 倍取 10 分钟，
-  // 比 ci.yml 冒烟步骤的 12 分钟早停、留出写报告的时间（docs/ci.md「合并前冒烟」）
-  globalTimeout: 600_000,
+  // 本地一次跑完两份的总时限；CI 每份的上限由 ci.yml 命令里的 --global-timeout 给出（docs/ci.md §3）
+  globalTimeout: 900_000,
   reporter: [['list'], ['html', { open: 'never' }]],
   // trace 默认关；smoke-theme-nav.spec 失败时保留（只含公开页）
   use: { ...base.use, trace: 'off', video: 'off', screenshot: 'off', serviceWorkers: 'block' },
