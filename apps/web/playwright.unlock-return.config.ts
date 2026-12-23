@@ -1,5 +1,6 @@
 import { defineConfig } from '@playwright/test'
 import { logTo, serverLogPath } from './e2e/server-log.ts'
+import base from './playwright.config.ts'
 import smoke from './playwright.smoke.config.ts'
 
 // 「点解锁 → 登录 / 付款 → 回来」的完整用例（事项 391）：与合并前冒烟用同一套准备（详批模型、积分包、付款替身），
@@ -9,6 +10,8 @@ const server = Array.isArray(smoke.webServer) ? smoke.webServer[0] : smoke.webSe
 
 export default defineConfig({
   ...smoke,
+  // 冒烟配置按两个项目分文件，项目自己的 testMatch 优先：换回默认项目，否则跑的是冒烟用例
+  projects: base.projects,
   testMatch: /(unlock-return-(full|bfcache)|chart-form-memory)\.spec\.ts$/,
   webServer: {
     ...server,

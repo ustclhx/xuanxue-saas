@@ -1,6 +1,8 @@
 import { randomBytes } from 'node:crypto'
 import { expect, type Page, type Request, test } from '@playwright/test'
+import { isSharePath } from '@xuanxue/shared/route-path'
 import { expectOpenedTab } from './opened-tab.ts'
+import { closeStatsOutlet, type StatsReport, settleStatsReports } from './stats-outlet.ts'
 
 /**
  * pvuv 上报地址脱敏的端到端场景（本地 e2e/pvuv-privacy.spec.ts 与生产只读 e2e/production/pvuv-privacy.spec.ts 共用）：
@@ -96,19 +98,18 @@ export async function expectNoPvuv(page: Page) {
   await expect(page.locator(FJS)).toHaveCount(0)
 }
 
-export interface CapturedReport {
-  readonly url: string
-  readonly type: string
-  readonly body: string
-}
+export type CapturedReport = StatsReport
 
 /**
- * 拦截上报主机：任何类型的请求（fetch、beacon、图片、iframe 等）都记录下来并就地应答 204。
- * 挂在 BrowserContext 上：页面关闭时 f.js 用 sendBeacon 发出的 page_leave、新开的标签页同样经过拦截。
+ * 记录发往 pvuv 上报主机的全部请求（fetch、beacon、图片、iframe 等），返回的数组随上报实时增加。
+ * 三家统计的上报都不发出，离页时的 sendBeacon 也一样（stats-outlet.ts）；另两家不在这里核对。
  * 外链点击场景的目标主机（example.com）也在这里就地应答，不访问真实站点。
  */
 export async function capturePvuv(page: Page): Promise<CapturedReport[]> {
   const captured: CapturedReport[] = []
+  await closeStatsOutlet(page.context(), (report) => {
+    if (new URL(report.url).hostname === PVUV_API_HOST) captured.push(report)
+  })
   // 整页换页（如应用区守卫转去登录页）会丢掉旧文档的丢弃计数：离开前存进本标签页的 sessionStorage，
   // expectNoDrops 一并核对（同源换页时保留）
   await page.addInitScript((key) => {
@@ -126,15 +127,6 @@ export async function capturePvuv(page: Page): Promise<CapturedReport[]> {
       body: '<!doctype html><title>x</title>',
     }),
   )
-  await page.context().route(`**://${PVUV_API_HOST}/**`, async (route) => {
-    const request = route.request()
-    captured.push({
-      url: request.url(),
-      type: request.resourceType(),
-      body: request.postData() ?? '',
-    })
-    await route.fulfill({ status: 204, body: '' })
-  })
   return captured
 }
 
@@ -190,7 +182,7 @@ function secrets(fake: FakeValues): string[] {
   return [...new Set(raw.flatMap((value) => [value, encodeURIComponent(value)]))]
 }
 
-export function expectNoLeak(captured: readonly CapturedReport[], fake: FakeValues) {
+function expectNoLeak(captured: readonly CapturedReport[], fake: FakeValues) {
   for (const report of captured) {
     const text = `${report.url}\n${report.body}`
     for (const secret of secrets(fake))
@@ -214,12 +206,13 @@ function field(event: Record<string, unknown>, path: string): unknown {
 
 function reportedEvents(captured: readonly CapturedReport[]): Record<string, unknown>[] {
   return captured.flatMap((report) => {
+    let parsed: unknown
     try {
-      const parsed = JSON.parse(report.body) as unknown
-      return (Array.isArray(parsed) ? parsed : [parsed]) as Record<string, unknown>[]
+      parsed = JSON.parse(report.body)
     } catch {
-      return []
+      throw new Error(`pvuv 上报的正文不是 JSON，无法核对内容：${report.type} ${report.url}`)
     }
+    return (Array.isArray(parsed) ? parsed : [parsed]) as Record<string, unknown>[]
   })
 }
 
@@ -227,7 +220,7 @@ function reportedEvents(captured: readonly CapturedReport[]): Record<string, unk
  * 逐条核对拦截到的上报（本地与生产只读共用同一规则）：站点标识是当前站点自己的 site；每个地址字段不带片段，
  * 查询参数只有 utm_* 与 __pvhp=1；分享页令牌已折叠为 :token。
  */
-export function expectCleanReports(captured: readonly CapturedReport[], origin: string) {
+function expectCleanReports(captured: readonly CapturedReport[], origin: string) {
   const site = PVUV_SITE_BY_HOST[new URL(origin).hostname.replace(/^www\./, '')]
   for (const event of reportedEvents(captured)) {
     const where = String(event.e)
@@ -245,6 +238,18 @@ export function expectCleanReports(captured: readonly CapturedReport[], origin: 
       )
     }
   }
+}
+
+/** 场景结束时的核对：先等上报交齐，再逐条看（本地与生产只读共用） */
+export async function expectPrivateReports(
+  page: Page,
+  captured: readonly CapturedReport[],
+  fake: FakeValues,
+  origin: string,
+) {
+  await settleStatsReports(page.context())
+  expectNoLeak(captured, fake)
+  expectCleanReports(captured, origin)
 }
 
 /** 从页面事件中取出所有地址字段，用于确认场景确实产生了上报（避免空跑通过） */
@@ -376,6 +381,7 @@ async function expectedLoginUrl(page: Page) {
  * 否则直接 pushState（f.js 包住了 pushState，同样把上一个地址记为 referrer；`toLogin` 时走路由器，守卫才会执行）。
  * 触发前先算好终点：本站的完整目标地址；`toLogin`（未登录进入应用区）时是按来源页面语言算出的本站登录页
  * ——地址栏会先切到应用区地址，守卫随后整页转去登录页，所以不能把应用区地址当作到达。
+ * 跳进分享页时，输出过 Cloudflare 脚本的文档会整页重载一次（track.ts 的 reloadSharePage）：等到没有该脚本的新文档水合完成才返回。
  */
 export async function clientNavigateTo(
   page: Page,
@@ -411,6 +417,9 @@ export async function clientNavigateTo(
       )
     : undefined
   if (options.toLogin) page.on('request', onRequest)
+  // 守门代码定义的变量在，说明这份文档输出过 Cloudflare 脚本；没有该脚本时不会重载
+  const reloads =
+    isSharePath(target.pathname) && (await page.evaluate(() => '__cfBeacon' in window))
   await page.evaluate(
     ({ href, viaRouter }) => {
       const existing = [...document.querySelectorAll<HTMLAnchorElement>('a[href]')].find(
@@ -427,6 +436,12 @@ export async function clientNavigateTo(
     { href: `${target.pathname}${target.search}`, viaRouter: options.toLogin === true },
   )
   await reached
+  if (reloads)
+    await page.waitForFunction(
+      () => !('__cfBeacon' in window) && document.documentElement.dataset.hydrated !== undefined,
+      undefined,
+      { timeout: 60_000 },
+    )
   if (!options.toLogin) return
   page.off('request', onRequest)
   // 守卫转去登录页是整页加载：等新文档的路由完成，再核对完整地址（不带查询串与片段）
@@ -479,7 +494,7 @@ export async function flushPvuv(page: Page) {
     Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' })
     document.dispatchEvent(new Event('visibilitychange'))
   })
-  await page.waitForTimeout(500)
+  await settleStatsReports(page.context())
 }
 
 /** 会读取 `?unlock=` 的结果页路径（URL 编码形式，与 f.js 上报的 pathname 一致） */
@@ -669,8 +684,8 @@ export const PVUV_SCENARIOS: readonly PvuvScenario[] = [
     name: '先开公开页，客户端跳进重置密码页（带查询串）再跳出，最后跳进应用区',
     expectReports: true,
     async run(page, origin, fake, captured) {
-      // 两次整页加载加五次客户端跳转，开发服务器上每步 4–6 秒，超过默认的单条 30 秒
-      test.setTimeout(90_000)
+      // 两次整页加载、五次客户端跳转，加跳进分享页的一次重载，开发服务器上每步 4–6 秒，超过默认的单条 30 秒
+      test.setTimeout(120_000)
       await page.goto(`${origin}/`)
       await waitForPvuv(page)
       await waitForPageview(captured, '/')
@@ -681,6 +696,8 @@ export const PVUV_SCENARIOS: readonly PvuvScenario[] = [
       // 开头的首页事件不算：只认跳回首页之后新收到的
       const since = captured.length
       await clientNavigateTo(page, '/')
+      // 重载后的分享页去首页可能是整页加载：先等新文档水合、插入 f.js
+      await waitForPvuv(page)
       await waitForPageview(captured, '/', since)
       // 最后进应用区（带令牌）：未登录会整页转到本站、来源页面语言的登录页，旧文档的事件在换页时送出
       await clientNavigateTo(
@@ -694,7 +711,7 @@ export const PVUV_SCENARIOS: readonly PvuvScenario[] = [
     },
   },
   {
-    name: '从重置密码页整页跳到首页（同源完整 referrer）',
+    name: '从重置密码页整页跳到首页：来源只有域名',
     expectReports: true,
     async run(page, origin, fake, captured) {
       await page.goto(`${origin}/reset-password?token=${fake.fullToken}`)
@@ -702,7 +719,7 @@ export const PVUV_SCENARIOS: readonly PvuvScenario[] = [
         window.location.assign('/')
       })
       await page.waitForURL((url) => url.pathname === '/')
-      expect(await page.evaluate(() => document.referrer)).toContain(fake.fullToken)
+      expect(await page.evaluate(() => document.referrer)).toBe(`${origin}/`)
       await waitForPvuv(page)
       await waitForPageview(captured, '/')
     },

@@ -3,6 +3,7 @@ import { defineConfig, devices } from '@playwright/test'
 import { loadEnv } from 'vite'
 import { paymentKeys } from '../../scripts/local-payment-env.mjs'
 import { logTo, serverLogPath } from './e2e/server-log.ts'
+import { STATS_BROWSER_ARGS } from './e2e/stats-outlet.ts'
 
 // 项目：离线 e2e 只为 anthropic 设置占位 Gateway（E2E_AI_GATEWAY_PLACEHOLDER），夹具模型用该 Provider（chat-fixtures.ts #373）
 process.env.E2E_CHAT_PROVIDER ??= 'anthropic'
@@ -39,6 +40,10 @@ export default defineConfig({
     '**/annual-entry-events.spec.ts',
     // 合并前冒烟已跑这一条；其余情形在 share-page-beacon-nightly.spec.ts，由本配置运行
     '**/share-page-beacon.spec.ts',
+    // 需要按生产值配置的 Plausible，只随冒烟配置运行；其余情形在 token-referrer-nightly.spec.ts，由本配置运行
+    '**/token-referrer.spec.ts',
+    // 合并前冒烟已跑
+    '**/stats-outlet.spec.ts',
     // 需要 e2e/subject-chat/vite.ts 的 dev 服务器，由 playwright.subject-chat.config.ts 运行
     '**/subject-chat.spec.ts',
     // 需要打开 auth.twoFactor 的 dev 服务器，由 playwright.two-factor.config.ts 运行
@@ -78,7 +83,8 @@ export default defineConfig({
           {
             name: 'production',
             testDir: './e2e/production',
-            use: { ...devices['Desktop Chrome'] },
+            // 线上只读用例一律连不到统计主机，新增的用例也一样（e2e/stats-outlet.ts）
+            use: { ...devices['Desktop Chrome'], launchOptions: { args: STATS_BROWSER_ARGS } },
           },
         ]
       : [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],

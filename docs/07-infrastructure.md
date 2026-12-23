@@ -274,7 +274,7 @@ AI                                (Workers AI，可选)
 
 ```
 PR:    install → biome check → typecheck → unit test (vitest-plugin) → build
-       并行 e2e-smoke：临时 PG → migrate → 本地 vite dev → Chromium 冒烟
+       并行 e2e-smoke（两份）：临时 PG → migrate → 本地 vite dev → Chromium 冒烟
        → （可选，且 PR 不含新迁移时）部署预览版本
 main:  以上；带预发的仓库另有 数据库迁移(staging) → 部署 staging → e2e (Playwright)
 tag:   发布门禁 → production 审批 → 核对生产域名 → 解析部署资源（只查找） → 构建 jobs/web → 数据库迁移 → 部署 jobs/web → 冒烟测试
@@ -292,7 +292,7 @@ jobs 用 `wrangler deploy --config wrangler.deploy.json --env staging --dry-run 
 
 ### 本地冒烟 e2e
 
-PR 与 main 的 `e2e-smoke` job 和 `check` 并行运行，使用独立 Postgres 17 服务，先初始化角色并应用现有迁移，再由 Playwright 启动本地 `vite dev`。只运行 `playwright.smoke.config.ts` 选中的一个主流程用例：注册进入个人空间、真实退出后密码登录、购买积分包、付款回调入账及重复投递不重复发积分。job 预算 6 分钟，Chromium headless shell 按 Playwright 版本缓存；无 PR secrets，认证签名密钥在临时 runner 随机生成。
+合并前整套检查的 `e2e-smoke` 分两份与其他 job 并行运行，各用独立的 Postgres 17 服务，先初始化角色并应用现有迁移，再由 Playwright 启动本地 `vite dev`，运行 `playwright.smoke.config.ts` 列出的用例（分组、耗时与上限见 [CI 规范 §3](./ci.md#3-任务拆分与缓存)）；主流程用例覆盖注册进入个人空间、真实退出后密码登录、购买积分包、付款回调入账及重复投递不重复发积分。Chromium headless shell 按 Playwright 版本缓存；无 PR secrets，认证签名密钥在临时 runner 随机生成。
 
 在已完成 Orca setup 的 worktree 中，确保本地 PG 已启动、认证 `.dev.vars` 按模板配置，且本 worktree 的 dev 端口空闲，运行：
 
@@ -340,7 +340,7 @@ Cloudflare 回滚先读取生产 `/api/health.version`，逐条检查当前版�
 
 ### 安全响应头与 CSP 上线
 
-`apps/web/src/security-headers.ts` 是 Cloudflare / Node 共用的响应头策略。页面、API、Server Function、重定向与错误响应都补齐 `X-Frame-Options: DENY`、`X-Content-Type-Options: nosniff`、`Referrer-Policy: strict-origin-when-cross-origin`；只有 HTTPS 响应补 `Strict-Transport-Security: max-age=31536000; includeSubDomains`。已有同名头原样保留，错误响应也携带请求 ID。分享页另用 `<meta name="referrer">` 收紧为 `strict-origin`，见[产品分析](analytics.md)。
+`apps/web/src/security-headers.ts` 是 Cloudflare / Node 共用的响应头策略。页面、API、Server Function、重定向与错误响应都补齐 `X-Frame-Options: DENY`、`X-Content-Type-Options: nosniff`、`Referrer-Policy: strict-origin-when-cross-origin`；只有 HTTPS 响应补 `Strict-Transport-Security: max-age=31536000; includeSubDomains`。已有同名头原样保留，错误响应也携带请求 ID。地址里带令牌时（分享页、重置密码、邀请、解锁回跳等）`Referrer-Policy` 改为 `strict-origin`，站内跳转后由 `<meta name="referrer">` 跟着地址调整，见[产品分析](analytics.md)。
 
 完整 CSP 只发送 `Content-Security-Policy-Report-Only`，其中 `frame-ancestors 'none'` 与 X-Frame-Options 一致；当前实际防嵌入由 X-Frame-Options 执行。脚本来源含同源与 Turnstile，表单允许 Stripe Checkout / Portal 跳转，R2 使用 `R2_ACCOUNT_ID` 拼接的精确下载 origin，Node 对象存储使用 `S3_ENDPOINT` 的 origin；Sentry 使用配置 DSN 的 ingest origin（目前 SDK 仅在服务端运行）。不使用全局 `*`。样式允许组件库实际使用的内联 style 属性。
 

@@ -11,7 +11,7 @@ import { isEastEnglishPath } from '../east-en/paths.ts'
 import { EAST_ENGLISH_LOCALE, resolveSite } from '../site/site.ts'
 import { withAdminLocale } from './admin-locale.server.ts'
 import { isAppAreaPath } from './app-area.ts'
-import { fromAdminPage, isAuthPagePath, PAGE_LOCALE_HEADER } from './auth-locale.ts'
+import { fromAdminPage, isAuthPagePath, isBareReferer, PAGE_LOCALE_HEADER } from './auth-locale.ts'
 import { eastDefaultLocale } from './east-home.ts'
 import { entryLinkLocale } from './entry-locale.ts'
 import { languageUrl, localeCookie, readCookie, usesAccountLocale } from './preference.ts'
@@ -144,7 +144,7 @@ function siteLocale(request: Request): Locale {
  * 访客进来的站点语言，依次取（都须属于本站）：
  * 1. 邮件等站外链接带的语言参数（linkLocale）；
  * 2. 地址里的语言：客户端跳转时访客所在页面的语言（PAGE_LOCALE_HEADER；后台页面的不算），整页打开时同源来源页的
- *    语言（refererLocale：语言前缀；东方站无前缀页面为英文）；
+ *    语言（refererLocale：语言前缀；东方站无前缀页面为英文）；来源只有域名时排在下一项之后；
  * 3. 已有的语言记录：Paraglide 语言 Cookie（登录、注册、手动切换语言时写入，应用区响应也会同步）。
  * 都没有时返回 undefined，由调用方按本站规则回退。不读浏览器语言。
  */
@@ -156,9 +156,12 @@ function entryLocale(request: Request): Locale | undefined {
   const page = request.headers.get(PAGE_LOCALE_HEADER)
   if (own(page) && !fromAdminPage(request.headers.get('referer'))) return page
   const referer = refererLocale(request)
-  if (own(referer)) return referer
+  // 来源只有域名时分不清是首页，还是收紧了来源的带令牌页面（features/analytics/referrer-policy.ts）：先看语言记录
+  const bare = isBareReferer(request.headers.get('referer'))
+  if (!bare && own(referer)) return referer
   const cookie = readCookie(request.headers.get('cookie') ?? '', cookieName)
-  return own(cookie) ? cookie : undefined
+  if (own(cookie)) return cookie
+  return own(referer) ? referer : undefined
 }
 
 /** 本次打开的应用区地址带的语言参数（entry-locale.ts）；不属于本站的忽略 */

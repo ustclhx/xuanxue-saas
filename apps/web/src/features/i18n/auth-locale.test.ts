@@ -38,6 +38,15 @@ describe('loginLocation：服务端转登录页保留访客所在页面的语言
     // 整页请求按 Referer 的语言前缀
     expect(at(origin, `${origin}${encodeURI(page)}`)).toBe(expected)
   })
+  it('来源只有域名（首页或收紧了来源的带令牌页面）：先看语言记录，没有才进英文登录页', () => {
+    expect(at(EAST, `${EAST}/`, 'en', undefined, null, 'ja')).toBe('/ja/login')
+    expect(at(EAST, `${EAST}/`)).toBe('/login')
+    expect(at(EAST, `${EAST}/ko`, 'en', undefined, null, 'ja')).toBe('/ko/login')
+    // 带普通参数的首页是完整来源，看得出是英文首页
+    expect(at(EAST, `${EAST}/?utm_source=x`, 'en', undefined, null, 'ja')).toBe('/login')
+    expect(at(WEST, `${WEST}/`, 'en', undefined, null, 'es')).toBe('/es/login')
+    expect(at(WEST, `${WEST}/?utm_source=x`, 'en', undefined, null, 'es')).toBe('/login')
+  })
   it.each([
     [WEST, 'en', '/login'],
     [WEST, 'es', '/es/login'],

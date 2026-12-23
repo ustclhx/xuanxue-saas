@@ -11,7 +11,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { newId } from './id.ts'
 import { redact } from './redact.ts'
-import { sharePath } from './route-path.ts'
+import { reportedPath } from './route-path.ts'
 import { isDatabaseError, safeErrorMessage } from './safe-error.ts'
 
 export { isSensitiveKey, REDACTED, redact } from './redact.ts'
@@ -62,12 +62,11 @@ export function getLogContext(): LogContext {
   return { ...storage.getStore() }
 }
 
-/** 错误上报里的请求地址：去掉查询与片段；分享页、分享卡片的令牌在路径里，与统计用同一规则遮掉。 */
+/** 错误上报里的请求地址：去掉查询与片段；路径里的令牌（分享页、分享卡片、文件分享与重置密码链接）遮掉。 */
 function reportedUrl(url: string): string {
   const [bare = ''] = url.split(/[?#]/)
   const origin = /^[a-z][a-z0-9+.-]*:\/\/[^/]*/i.exec(bare)?.[0] ?? ''
-  const pathname = bare.slice(origin.length)
-  return `${origin}${sharePath(pathname) ?? pathname}`
+  return `${origin}${reportedPath(bare.slice(origin.length))}`
 }
 
 /**
