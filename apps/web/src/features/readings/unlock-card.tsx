@@ -10,7 +10,6 @@ import { sessionEndMessage } from '../auth/session-end.ts'
 import { checkoutCustomer } from '../billing/customer.functions.ts'
 import { planDisplayName } from '../billing/plan-name.ts'
 import { currentAppLocale, usePageLocale } from '../i18n/page-locale.ts'
-import { usePageRestored } from '../routing/page-restored.ts'
 import { useSiteId } from '../site/context.tsx'
 import { AiDisclaimer, Disclaimer } from '../tools/disclaimer.tsx'
 import { encodeShareInput, SHARE_PARAM, type ShareInput } from '../tools/share.ts'
@@ -28,7 +27,6 @@ import {
   type ViewerState,
 } from '../workspace/viewer-store.ts'
 import { primaryButton, secondaryButton } from './buttons.ts'
-import { endCheckout, reuseCheckout, startCheckout } from './checkout-intent.ts'
 import type { FreeCopy } from './free-copy.ts'
 import { toTraditional } from './hant.ts'
 import { Markdown } from './markdown.tsx'
@@ -221,12 +219,6 @@ function ReadingUnlockCard({
   notifyViewerState.current = onViewerState
   const track = useToolEvents(kind)
   const section = useRef<HTMLElement>(null)
-  // 去登录 / 付款前所在的步骤：按返回键、页面从浏览器缓存原样回来时，按钮从「跳转中」回到这一步
-  const leftFrom = useRef<Phase | null>(null)
-  usePageRestored(() => {
-    if (leftFrom.current) setPhase(leftFrom.current)
-    leftFrom.current = null
-  })
   useUnlockReveal('reading', section, {
     ready: request !== null || phase.name === 'streaming' || phase.name === 'done',
     busy: phase.name === 'busy',
@@ -399,7 +391,6 @@ function ReadingUnlockCard({
     setPhase({ name: 'busy', label: m.readings_unlock_redirecting({}, { locale: pageLocale }) })
     const token = await issueToken(share)
     const redirect = unlockReturnPath(returnPath(), token)
-    leftFrom.current = { name: 'idle' }
     leaveForUnlock({ target: 'reading', kind, token, userId: null, share, input })
     window.location.assign(
       localizeHref(`/login?redirect=${encodeURIComponent(redirect)}`, { locale: pageLocale }),
@@ -583,34 +574,22 @@ function ReadingUnlockCard({
         plan: 'key' in pack ? pack.key : `credits-${pack.credits}`,
       })
       setPhase({ name: 'busy', label: m.readings_unlock_redirecting({}, { locale: pageLocale }) })
-      const { slug } = offer.viewer
-      const key = [accountUserId, slug, pack.provider, pack.planPriceId, kind, returnPath()].join()
-      const checkout = async () => {
-        const intent = reuseCheckout(key) ?? startCheckout(key, await issueToken(request.share))
-        const result = await checkoutCustomer({
-          data: {
-            slug,
-            accountUserId,
-            provider: pack.provider as 'stripe' | 'paypal',
-            planPriceId: pack.planPriceId,
-            idempotencyKey: intent.id,
-            returnTo: unlockReturnPath(returnPath(), intent.token),
-          },
-        })
-        // 明确失败的不再沿用；请求本身没有答复（断网）时保留，重按仍是同一单
-        if (!result.ok) endCheckout()
-        return { result, token: intent.token }
-      }
-      let { result, token } = await checkout()
-      if (!result.ok && result.error === 'BILLING_CHECKOUT_EXPIRED')
-        ({ result, token } = await checkout())
-      const paid = !result.ok && result.error === 'BILLING_CHECKOUT_COMPLETED'
-      if (!result.ok && !paid)
+      const token = await issueToken(request.share)
+      const result = await checkoutCustomer({
+        data: {
+          slug: offer.viewer.slug,
+          ...(accountUserId ? { accountUserId } : {}),
+          provider: pack.provider as 'stripe' | 'paypal',
+          planPriceId: pack.planPriceId,
+          idempotencyKey: crypto.randomUUID(),
+          returnTo: unlockReturnPath(returnPath(), token),
+        },
+      })
+      if (!result.ok)
         return setPhase({
           name: 'error',
           checkoutUnavailable: result.error === 'BILLING_CHECKOUT_UNAVAILABLE',
         })
-      leftFrom.current = { name: 'packs' }
       leaveForUnlock({
         target: 'reading',
         kind,
@@ -619,10 +598,7 @@ function ReadingUnlockCard({
         share: request.share,
         input: request.input,
       })
-      // 这一单其实已经付过（付完没等到跳回就按了返回）：不再付款，直接去等积分到账
-      if (paid)
-        return window.location.replace(`${unlockReturnPath(returnPath(), token)}&checkout=success`)
-      if (result.ok) window.location.assign(result.result.url)
+      window.location.assign(result.result.url)
     })
 
   // 第 2 步：本标签页发起的解锁在登录 / 支付回跳后自动继续
@@ -632,8 +608,6 @@ function ReadingUnlockCard({
     if (!token) return
     const pending = takeUnlockRecord(token, 'reading', kind)
     const params = cleanUnlockParams()
-    // 这一单已付完：再选积分包是新的一单
-    if (params.get('checkout') === 'success') endCheckout()
     if (!pending) return
     void run(async () => {
       setPhase({ name: 'busy', label: m.readings_generating({}, { locale: pageLocale }) })

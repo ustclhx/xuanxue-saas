@@ -154,20 +154,6 @@ describe('PayPal transport', () => {
     expect(paths).toEqual(['/v1/oauth2/token', '/v1/billing/subscriptions'])
   })
 
-  it.each([
-    ['COMPLETED', 'BILLING_CHECKOUT_COMPLETED'],
-    ['ACTIVE', 'BILLING_CHECKOUT_COMPLETED'],
-    ['VOIDED', 'BILLING_CHECKOUT_EXPIRED'],
-  ])('refuses to send the buyer back to a %s checkout', async (status, code) => {
-    const transport = {
-      apiOrigin: 'https://api-m.sandbox.paypal.com',
-      request: async <T>() => ({ id: 'I-TEST', status }) as T,
-    }
-    await expect(createPayPalOperations(transport).createCheckout(checkout)).rejects.toMatchObject({
-      code,
-    })
-  })
-
   it('defers missing credentials until a call', async () => {
     let called = false
     const transport = createPayPalTransport({

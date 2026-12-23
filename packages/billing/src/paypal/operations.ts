@@ -1,7 +1,6 @@
 import {
   type CheckoutInput,
   type CheckoutPresentation,
-  checkoutClosed,
   PaymentDeclinedError,
   type PaymentProvider,
   type PlanSyncInput,
@@ -24,7 +23,7 @@ export type PayPalOperations = Required<
   >
 >
 
-type RemoteResource = { id: string; status?: string; links?: { rel: string; href: string }[] }
+type RemoteResource = { id: string; links?: { rel: string; href: string }[] }
 type RemotePlan = {
   id: string
   product_id: string
@@ -163,12 +162,6 @@ async function createCheckout(transport: PayPalTransport, input: CheckoutInput) 
           },
     },
   )
-  // 同一个 PayPal-Request-Id 重发时，PayPal 返回那一单当前的状态
-  // （https://developer.paypal.com/api/rest/reference/idempotency/ ，2026-12-23 核对）
-  if (resource.status === 'COMPLETED' || resource.status === 'ACTIVE')
-    throw checkoutClosed('BILLING_CHECKOUT_COMPLETED')
-  if (resource.status && ['VOIDED', 'CANCELLED', 'EXPIRED'].includes(resource.status))
-    throw checkoutClosed('BILLING_CHECKOUT_EXPIRED')
   const url = resource.links?.find(
     (link) => link.rel === 'approve' || link.rel === 'payer-action',
   )?.href

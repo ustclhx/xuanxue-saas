@@ -8,7 +8,7 @@ const server = Array.isArray(smoke.webServer) ? smoke.webServer[0] : smoke.webSe
 
 export default defineConfig({
   ...smoke,
-  testMatch: 'unlock-return-full.spec.ts',
+  testMatch: /unlock-return-(full|bfcache)\.spec\.ts$/,
   webServer: {
     ...server,
     command: logTo('pnpm exec vite dev --config e2e/smoke.vite.ts', serverLogPath('unlock-return')),

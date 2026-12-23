@@ -1,5 +1,5 @@
 import { UNLOCK_PARAM } from '../readings/unlock-param.ts'
-import { loadViewer, reloadViewer } from '../workspace/viewer-store.ts'
+import { loadViewer } from '../workspace/viewer-store.ts'
 import { SHARE_PARAM } from './share.ts'
 import {
   dropRecord,
@@ -18,11 +18,13 @@ import {
  * 三种回来的方式都经 openUnlockReturn 核对标识、有效期与账号，对不上就删掉记录、显示正常表单：
  * - 登录 / 付款完成：地址带 `?unlock=`，按令牌找记录；没有记录的令牌（别处打开的链接）沿用令牌里的分享输入；
  * - 按返回键、页面重新加载：按 history.state 的标识找记录；
- * - 按返回键、命中浏览器缓存：页面原样回来，由 watchCachedReturn 核对，对不上就重新加载。
+ * - 按返回键、命中浏览器缓存：guardFilledPage 先遮住正文再重新加载，随后与上一种相同。
  */
 const STATE_KEY = 'xuanxueUnlockReturn'
 /** 核对账号的最长等待；与下面脚本里「正在恢复」的上限相同 */
 const RESTORE_LIMIT_MS = 15_000
+/** 恢复后替访客滚动、移焦点的期限；等付款到账、出报告都不重新计时 */
+const REVEAL_LIMIT_MS = 15_000
 
 /**
  * 表单里的内联脚本（form.tsx 的 ToolForm，只在服务端输出）：页面脚本下载完之前就生效。
@@ -66,6 +68,7 @@ interface Opened {
 }
 let opened: Opened | null = null
 let returning: ReturnTarget | null = null
+let revealUntil = 0
 /** 正在恢复的记录：恢复结束时从本标签页删掉（内存里的留给解锁卡自动继续） */
 let restoringId: string | null = null
 
@@ -94,6 +97,7 @@ export function openUnlockReturn(): UnlockReturn | Promise<UnlockReturn> {
     return { status: 'refused' }
   }
   const accept = (valid: UnlockRecord): UnlockReturn => {
+    guardFilledPage()
     beginReturn(valid.target)
     return { status: 'ok', record: valid }
   }
@@ -165,68 +169,56 @@ function forgetMarker() {
 /** 离开结果页之前调用（请求都已成功、马上跳转）：按返回键或登录 / 付款后回来时能恢复输入、结果和位置 */
 export function leaveForUnlock(record: Omit<UnlockRecord, 'id' | 'path' | 'expiresAt'>) {
   returning = null
+  guardFilledPage()
   const previous = marker()
   if (previous) dropRecord(previous.id)
   const id = saveRecord(record)
   if (!id) return setMarker(null)
   setMarker({ id, target: record.target })
-  const restoreControls = keepControlsOutOfHistory()
   // 路由在 pagehide 里把滚动交还给浏览器，返回时浏览器会先跳到旧位置（此时没有结果，那里是页脚）。
   // 这里登记得更晚、随后执行，让这条历史记录回来时停在顶部的「正在恢复」，恢复后再带到解锁区
   window.addEventListener('pagehide', holdScroll, { once: true })
-  watchCachedReturn(id, restoreControls)
 }
 
 function holdScroll() {
   window.history.scrollRestoration = 'manual'
 }
 
+/** 页面上有离开前填的、或刚恢复的内容时所在的路径 */
+let guardedPath: string | null = null
+
 /**
- * 浏览器会把输入框里的字随浏览记录存下来，按返回键时自己填回去，绕过上面的核对。
- * 离开前关掉（autocomplete=off 的控件不存），从缓存原样回来时恢复原值。
+ * 页面上有解锁流程的填写内容（要离开，或刚恢复）时调用。这样的页面每次从浏览器缓存原样回来，都不直接显示：
+ * 离开时就遮住正文（app.css），回来后重新加载，由 openUnlockReturn 按标识、账号与有效期决定填不填。
  */
-function keepControlsOutOfHistory() {
-  const elements = [...document.querySelectorAll<HTMLFormElement>('form[data-restoring-label]')]
-    .flatMap((form) => [form, ...form.elements])
-    .map((element) => [element, element.getAttribute('autocomplete')] as const)
-  for (const [element] of elements) element.setAttribute('autocomplete', 'off')
-  return () => {
-    for (const [element, value] of elements)
-      if (value === null) element.removeAttribute('autocomplete')
-      else element.setAttribute('autocomplete', value)
+export function guardFilledPage() {
+  if (guardedPath === null) {
+    window.addEventListener('pagehide', () => {
+      if (window.location.pathname !== guardedPath) return
+      keepControlsOutOfHistory()
+      document.documentElement.dataset.checkingReturn = ''
+    })
+    window.addEventListener('pageshow', (event) => {
+      if (event.persisted && window.location.pathname === guardedPath) window.location.reload()
+    })
   }
+  guardedPath = window.location.pathname
+  keepControlsOutOfHistory()
 }
 
-/** 页面从浏览器缓存原样回来：内容还在页面上，同样核对；核对期间与对不上时先遮住正文（app.css） */
-let stopWatching = () => {}
-function watchCachedReturn(id: string, restoreControls: () => void) {
-  stopWatching()
-  const onPageShow = async (event: PageTransitionEvent) => {
-    if (!event.persisted) return
-    stopWatching()
-    restoreControls()
-    const { dataset } = document.documentElement
-    const record = recordById(id)
-    if (record && recordUsable(record)) {
-      if (record.userId === null) return
-      dataset.checkingReturn = ''
-      if (await isAccount(record.userId, reloadViewer())) {
-        delete dataset.checkingReturn
-        return
-      }
-    }
-    dataset.checkingReturn = ''
-    dropRecord(id)
-    // 标识还在 history.state 里而记录已删：重新加载后按「对不上」处理，显示正常表单
-    window.location.reload()
-  }
-  window.addEventListener('pageshow', onPageShow)
-  stopWatching = () => window.removeEventListener('pageshow', onPageShow)
+/**
+ * 浏览器会把输入框里的字随浏览记录存下来，回来时自己填回去，绕过上面的核对；autocomplete=off 的控件不存。
+ * 关掉后不再打开：回来时页面会重新加载，新页面里是原来的设置。
+ */
+function keepControlsOutOfHistory() {
+  for (const form of document.querySelectorAll<HTMLFormElement>('form[data-restoring-label]'))
+    for (const element of [form, ...form.elements]) element.setAttribute('autocomplete', 'off')
 }
 
 /** 开始一次恢复：从这时起记下访客是否自己操作过（服务端输出的页面已由 RESTORING_SCRIPT 更早记起） */
 export function beginReturn(target: ReturnTarget) {
-  if (!returning)
+  if (!returning) {
+    revealUntil = Date.now() + REVEAL_LIMIT_MS
     for (const type of ['wheel', 'touchmove', 'keydown', 'pointerdown', 'mousedown'])
       window.addEventListener(
         type,
@@ -235,6 +227,7 @@ export function beginReturn(target: ReturnTarget) {
         },
         { once: true, passive: true, capture: true },
       )
+  }
   returning = target
 }
 
@@ -248,12 +241,13 @@ export function endUnlockReturn() {
   forgetMarker()
 }
 
-/** 回来途中访客已自己操作（滚动、滑动、按键、点按）：整次恢复都不再替访客移动 */
-export const visitorMoved = () => 'visitorMoved' in document.documentElement.dataset
+/** 访客已自己操作（滚动、滑动、按键、点按）或过了期限：这次恢复不再替访客滚动，也不移焦点 */
+export const revealOver = () =>
+  'visitorMoved' in document.documentElement.dataset || Date.now() >= revealUntil
 
 /** 结果出现后把结果区滚到视口（手机上结果在表单下方）；减少动态效果时直接跳转 */
 export function scrollToResult(blockId = 'result') {
-  if (returning && visitorMoved()) return
+  if (returning && revealOver()) return
   const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
   document.getElementById(blockId)?.scrollIntoView({
     // 回来时随后就要到解锁区，直接跳转，不先滑一段

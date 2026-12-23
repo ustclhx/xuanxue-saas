@@ -51,12 +51,6 @@ export function loadViewer(): Promise<Viewer | undefined> {
   return pending
 }
 
-/** 不用本页已有的结果，重新向服务端确认当前账号（页面从浏览器缓存原样回来时，期间可能换过账号） */
-export function reloadViewer(): Promise<Viewer | undefined> {
-  pending = undefined
-  return loadViewer()
-}
-
 /** 页面初始身份三态：区分「尚未加载」、「已确认访客」与「已确认登录账号」 */
 export type ViewerState =
   | { readonly status: 'unknown' }

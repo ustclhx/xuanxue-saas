@@ -6,7 +6,6 @@ import type {
   PlanPrice,
   SubscriptionStatus,
 } from '@xuanxue/db/schema'
-import { AppError } from '@xuanxue/shared'
 
 /** Invalid delivery authentication; transport/enrichment failures remain retryable errors. */
 export class WebhookVerificationError extends Error {}
@@ -24,10 +23,6 @@ export class PaymentDeclinedError extends Error {
     this.name = 'PaymentDeclinedError'
   }
 }
-
-/** 用同一个标识重新结账，而那一单已付完或已过期：旧付款页打不开，由页面改查到账或换新标识 */
-export const checkoutClosed = (code: 'BILLING_CHECKOUT_COMPLETED' | 'BILLING_CHECKOUT_EXPIRED') =>
-  new AppError(code, 'Checkout is no longer open', { status: 409 })
 
 const PUBLIC_ID = /^[A-Za-z0-9_-]{1,100}$/
 const publicId = (value: string) => (PUBLIC_ID.test(value) ? value : '(unrecognized id)')

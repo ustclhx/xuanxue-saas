@@ -6,9 +6,8 @@ import { createReadingUnlock } from '../readings/readings.functions.ts'
 import { UNLOCK_PARAM, unlockReturnPath } from '../readings/unlock.ts'
 import type { UnlockRequest } from '../readings/unlock-card.tsx'
 import { useUnlockReveal } from '../readings/use-unlock-reveal.ts'
-import { usePageRestored } from '../routing/page-restored.ts'
 import type { ShareInput } from '../tools/share.ts'
-import { leaveForUnlock, takeUnlockRecord } from '../tools/unlock-return.ts'
+import { guardFilledPage, leaveForUnlock, takeUnlockRecord } from '../tools/unlock-return.ts'
 import { loadViewer } from '../workspace/viewer-store.ts'
 import { createChatContextLink } from './chat-context.functions.ts'
 
@@ -40,10 +39,6 @@ export function AskAiEntry({
   >({ status: 'idle' })
   const resumeToken = useRef<string | null>(null)
   const root = useRef<HTMLDivElement>(null)
-  // 去登录或进入对话后按返回键、页面从浏览器缓存原样回来：按钮不停在跳转中
-  usePageRestored(() =>
-    setState((current) => (current.status === 'busy' ? { status: 'idle' } : current)),
-  )
   useUnlockReveal('chat', root, { ready: request !== null, busy: state.status === 'busy' })
 
   // 解锁卡在 useEffect 中清掉 `?unlock=`，这里在布局阶段先读出来
@@ -74,6 +69,7 @@ export function AskAiEntry({
         const userId = accountUserId ?? (viewer?.signedIn ? viewer.userId : undefined)
         if (share && userId)
           leaveForUnlock({ target: 'chat', kind, token: null, userId, share, input })
+        else guardFilledPage()
         return window.location.assign(link.href)
       }
       if (link.status === 'account_switched')

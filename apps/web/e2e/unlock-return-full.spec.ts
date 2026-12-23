@@ -23,21 +23,6 @@ import {
 
 test.use({ viewport: PHONE, hasTouch: true })
 
-test('从登录页按返回键、页面从浏览器缓存原样回来：解锁按钮恢复可点', async ({ page }) => {
-  await yearlyResult(page)
-  // 测试浏览器关闭了前进后退缓存：登录页返回 204 时浏览器留在原页，再派发缓存恢复事件，与真实顺序相同
-  await page.route('**/login?**', (route) => route.fulfill({ status: 204 }))
-  const leaving = page.waitForRequest('**/login?**')
-  await unlockButton(page).click()
-  await leaving
-  await expect(unlockButton(page)).toHaveText(message('readings_unlock_redirecting', 'ja'))
-  await page.evaluate(() =>
-    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })),
-  )
-  await expect(unlockButton(page)).toBeEnabled()
-  await expect(unlockButton(page)).not.toHaveText(message('readings_unlock_redirecting', 'ja'))
-})
-
 test('从「问 AI」去登录后按返回键：上方内容陆续加载完，按钮仍在视口内', async ({ page }) => {
   await stubTurnstile(page)
   await page.goto(LIFE_PATH)
@@ -88,23 +73,14 @@ test.describe('去付款再按返回键', () => {
     await numerologyResult(page, 'Ada Lovelace', '1990-02-03')
   })
 
-  test('重新加载后再选同一个积分包：付款替身只有一单', async ({ page }) => {
+  test('返回后按钮可点，再选同一个积分包能正常开单', async ({ page }) => {
     const order = await choosePack(page)
     expect(order).toMatch(/^smoke:/)
     await page.goBack()
     await expect(name(page)).toHaveValue(/^ada lovelace$/i, { timeout: 20_000 })
-    expect(await choosePack(page)).toBe(order)
-  })
-
-  test('从浏览器缓存原样回来再选同一个积分包：付款替身只有一单', async ({ page }) => {
-    // 付款页返回 204 时浏览器留在原页，再派发缓存恢复事件，与真实顺序相同
-    await page.route('**/billing-return?**', (route) => route.fulfill({ status: 204 }))
-    const order = await choosePack(page)
-    await page.evaluate(() =>
-      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })),
-    )
-    await expect(page.getByTestId('reading-pack').first()).toBeVisible()
-    expect(await choosePack(page)).toBe(order)
+    const again = await choosePack(page)
+    expect(again).toMatch(/^smoke:/)
+    expect(again).not.toBe(order)
   })
 
   test('同一工具先后两次去付款：各自返回时只看到各自填的内容', async ({ page }) => {

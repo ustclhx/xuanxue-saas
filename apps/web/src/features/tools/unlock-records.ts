@@ -23,12 +23,8 @@ export interface UnlockRecord {
   readonly input: unknown
 }
 
-/** 解锁流程在 sessionStorage 里的键都以此开头，退出登录时一并删除 */
-const PREFIX = 'xuanxue.unlock-'
-const RECORD_PREFIX = `${PREFIX}return.`
-/** 续用结账标识（readings/checkout-intent.ts） */
-export const CHECKOUT_KEY = `${PREFIX}checkout`
-export const RETURN_TTL_MS = 30 * 60_000
+const PREFIX = 'xuanxue.unlock-return.'
+const RETURN_TTL_MS = 30 * 60_000
 
 function storage(): Storage | undefined {
   try {
@@ -38,34 +34,10 @@ function storage(): Storage | undefined {
   }
 }
 
-function keys(prefix: string): string[] {
-  const store = storage()
-  if (!store) return []
-  return Array.from({ length: store.length }, (_, index) => store.key(index) ?? '').filter((key) =>
-    key.startsWith(prefix),
+const keys = (store: Storage) =>
+  Array.from({ length: store.length }, (_, index) => store.key(index) ?? '').filter((key) =>
+    key.startsWith(PREFIX),
   )
-}
-
-export function readStored(key: string): unknown {
-  try {
-    return JSON.parse(storage()?.getItem(key) ?? 'null')
-  } catch {
-    return null
-  }
-}
-
-/** 存储不可用时返回 false：回来后不恢复，访客重新填写 */
-export function writeStored(key: string, value: unknown): boolean {
-  try {
-    const store = storage()
-    store?.setItem(key, JSON.stringify(value))
-    return store !== undefined
-  } catch {
-    return false
-  }
-}
-
-export const removeStored = (key: string) => storage()?.removeItem(key)
 
 const nullableText = (value: unknown) => value === null || typeof value === 'string'
 
@@ -89,40 +61,56 @@ function isRecord(value: unknown): value is UnlockRecord {
 export const recordUsable = (record: UnlockRecord) =>
   record.expiresAt > Date.now() && record.path === window.location.pathname
 
-export function recordById(id: string): UnlockRecord | null {
-  const value = readStored(RECORD_PREFIX + id)
-  return isRecord(value) && value.id === id ? value : null
+/** 读一条记录；认不出来的（损坏、缺字段）当场删掉 */
+function read(key: string): UnlockRecord | null {
+  const store = storage()
+  const raw = store?.getItem(key)
+  if (!raw) return null
+  try {
+    const value: unknown = JSON.parse(raw)
+    if (isRecord(value) && key === PREFIX + value.id) return value
+  } catch {
+    // 不是 JSON，按损坏处理
+  }
+  store?.removeItem(key)
+  return null
 }
 
+export const recordById = (id: string) => read(PREFIX + id)
+
 function allRecords(): UnlockRecord[] {
-  return keys(RECORD_PREFIX)
-    .map((key) => readStored(key))
-    .filter(isRecord)
+  const store = storage()
+  return store ? keys(store).flatMap((key) => read(key) ?? []) : []
 }
 
 export const recordByToken = (token: string) =>
   allRecords().find((record) => record.token === token) ?? null
 
-export const dropRecord = (id: string) => removeStored(RECORD_PREFIX + id)
+export const dropRecord = (id: string) => storage()?.removeItem(PREFIX + id)
 
-/** 存一条记录并清掉过期的；同一个令牌只指向最后一次离开（续用结账时令牌不变，填写内容可能已改） */
+/** 存一条记录并清掉过期的；存储不可用时返回 null，回来后不恢复，访客重新填写 */
 export function saveRecord(record: Omit<UnlockRecord, 'id' | 'path' | 'expiresAt'>): string | null {
-  for (const other of allRecords()) {
-    if (other.expiresAt <= Date.now()) dropRecord(other.id)
-    else if (record.token !== null && other.token === record.token)
-      writeStored(RECORD_PREFIX + other.id, { ...other, token: null })
-  }
+  for (const other of allRecords()) if (other.expiresAt <= Date.now()) dropRecord(other.id)
+  const store = storage()
   const id = crypto.randomUUID()
-  const saved = writeStored(RECORD_PREFIX + id, {
-    ...record,
-    id,
-    path: window.location.pathname,
-    expiresAt: Date.now() + RETURN_TTL_MS,
-  } satisfies UnlockRecord)
-  return saved ? id : null
+  try {
+    store?.setItem(
+      PREFIX + id,
+      JSON.stringify({
+        ...record,
+        id,
+        path: window.location.pathname,
+        expiresAt: Date.now() + RETURN_TTL_MS,
+      } satisfies UnlockRecord),
+    )
+  } catch {
+    return null
+  }
+  return store ? id : null
 }
 
 /** 退出登录：解锁流程存下的内容全部删除 */
 export function forgetUnlockRecords() {
-  for (const key of keys(PREFIX)) removeStored(key)
+  const store = storage()
+  if (store) for (const key of keys(store)) store.removeItem(key)
 }

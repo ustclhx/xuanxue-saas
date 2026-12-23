@@ -118,9 +118,6 @@ type NormalizedEvent =
   `subscription_data.metadata` 写入三个关联编号 `workspaceId`、`planPriceId`、`userId` 和项目标识 `app`（来自 `billing.appId`）。
   项目标识也用来忽略同一 Stripe 账户下别的项目的通知，见 [§3](#忽略别的项目的-stripe-通知)。PayPal 沿用原有字段，不参与判断。
   Stripe 结账在原幂等键前加 `v4:`（`v2:` 起加了项目标识，`v3:` 起总是带空间客户、不再带 `customer_email`，`v4:` 起成功回跳地址带结账编号占位 `{CHECKOUT_SESSION_ID}`），发布与回滚各用对应版本的键。同一版本用相同的参数重试时，Stripe 可返回该版本的已有会话。
-  重试拿回的是第一次的响应，不反映那一单后来的状态，所以命中重放（响应头 `Idempotent-Replayed`）时再查一次会话：已付完返回 `BILLING_CHECKOUT_COMPLETED`，
-  已过期返回 `BILLING_CHECKOUT_EXPIRED`；PayPal 按订单现状返回同样两个错误。解锁卡与账单页遇到前者转到付款结果，遇到后者换新标识重新下单。
-  2026-12-23 核对。[Stripe 重放响应头](https://docs.stripe.com/error-low-level)
   2026-12-04 核对。[Stripe 结账元数据](https://docs.stripe.com/metadata#set-metadata-indirectly) · [Stripe 幂等请求](https://docs.stripe.com/api/idempotent_requests)
 - **订阅的卡账单站名**（`billing.statementSuffix`，默认 `null` 不加）：多个站共用一个 Stripe 账户时设成本站名（2–10 个大写拉丁字母、数字或空格，至少一个字母）。
   只作用于价格同步（测试模式 `billing:sync` 与正式环境 `billing:sync-stripe-live`）**之后新建**的订阅商品：商品描述设为「账户缩短前缀 后缀」，

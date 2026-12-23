@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { signOut } from '../auth/auth-client.ts'
 import { getViewerSpaces } from '../workspace/viewer.functions.ts'
 import { resetViewer } from '../workspace/viewer-store.ts'
-import { recordByToken } from './unlock-records.ts'
 import { endUnlockReturn, leaveForUnlock } from './unlock-return.ts'
 import { useShareFragment } from './use-share-fragment.ts'
 
@@ -104,13 +103,6 @@ describe('离开去登录 / 付款后回来（事项 391 复审）', () => {
     expect(onShared).toHaveBeenCalledExactlyOnceWith(expect.anything(), { name: 'Grace' })
   })
 
-  it('同一个令牌续用时指向最后一次填写的内容', () => {
-    leave('Ada', { token: 'tok-1' })
-    visit()
-    leave('Grace', { token: 'tok-1' })
-    expect(recordByToken('tok-1')?.input).toEqual({ name: 'Grace' })
-  })
-
   it('发起时已登录：同一账号才恢复；账号确认前不填表', async () => {
     leave('Ada', { userId: 'user-a' })
     let confirm: (viewer: never) => void = () => {}
@@ -153,8 +145,8 @@ describe('离开去登录 / 付款后回来（事项 391 复审）', () => {
         await open()
         expect(onShared).not.toHaveBeenCalled()
         expect(onNone).toHaveBeenCalledExactlyOnceWith(refused)
+        expect(window.sessionStorage).toHaveLength(0)
         if (!refused) return
-        expect(recordByToken('tok-1')).toBeNull()
         expect(window.location.search).toBe('')
         // 再刷新一次也不会改用令牌里的内容
         await open()
@@ -163,7 +155,6 @@ describe('离开去登录 / 付款后回来（事项 391 复审）', () => {
 
   it('退出登录后按返回键：记录已随退出删除', async () => {
     const state = leave('Ada', { userId: 'user-a' })
-    window.sessionStorage.setItem('xuanxue.unlock-checkout', '{}')
     await signOut()
     expect(window.sessionStorage).toHaveLength(0)
     signedInAs('user-a')
@@ -174,37 +165,67 @@ describe('离开去登录 / 付款后回来（事项 391 复审）', () => {
 
   describe('页面从浏览器缓存原样回来', () => {
     const reload = vi.fn()
+    const { dataset } = document.documentElement
     beforeEach(() => {
       reload.mockReset()
       vi.spyOn(window.location, 'reload').mockImplementation(reload)
     })
-    const restored = () =>
-      act(async () => {
+    afterEach(() => {
+      delete dataset.checkingReturn
+    })
+    /** 离开后从缓存拿回：离开时就已遮住，回来必定重新加载；随后按重新加载打开 */
+    const cachedReturn = async () => {
+      const before = reload.mock.calls.length
+      window.dispatchEvent(new Event('pagehide'))
+      expect('checkingReturn' in dataset).toBe(true)
+      await act(async () => {
         window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }))
       })
-    const checking = () => 'checkingReturn' in document.documentElement.dataset
-    afterEach(() => {
-      delete document.documentElement.dataset.checkingReturn
-    })
+      expect('checkingReturn' in dataset).toBe(true)
+      expect(reload).toHaveBeenCalledTimes(before + 1)
+      delete dataset.checkingReturn
+      await open()
+    }
 
-    it('同一账号：照常显示，不重新加载', async () => {
-      leave('Ada', { userId: 'user-a' })
-      signedInAs('user-a')
-      await restored()
-      expect(reload).not.toHaveBeenCalled()
-      expect(checking()).toBe(false)
-    })
-    for (const [name, arrange] of [
-      ['换了账号', () => signedInAs('user-b')],
-      ['已在本标签页退出', () => signOut()],
+    for (const [name, arrange, restored] of [
+      ['同一账号', () => {}, true],
+      ['换了账号', () => signedInAs('user-b'), false],
+      ['已退出', () => signOut(), false],
+      ['超过 30 分钟', () => vi.advanceTimersByTime(30 * 60_000 + 1), false],
     ] as const)
-      it(`${name}：遮住正文并重新加载`, async () => {
+      it(`连续两次，第二次${name}：每次都先遮住再重新加载，${restored ? '仍能恢复' : '第二次是空白表单'}`, async () => {
+        signedInAs('user-a')
+        leave('Ada', { userId: 'user-a' })
+        await cachedReturn()
+        expect(onShared).toHaveBeenCalledExactlyOnceWith(expect.anything(), { name: 'Ada' })
         leave('Ada', { userId: 'user-a' })
         await arrange()
-        await restored()
-        expect(reload).toHaveBeenCalledTimes(1)
-        expect(checking()).toBe(true)
+        await cachedReturn()
+        expect(onShared).toHaveBeenCalledTimes(restored ? 1 : 0)
         expect(window.sessionStorage).toHaveLength(0)
       })
+
+    it('恢复后没有再去登录 / 付款就离开：回来同样重新加载，内容已用过，是空白表单', async () => {
+      signedInAs('user-a')
+      leave('Ada', { userId: 'user-a' })
+      await open()
+      expect(onShared).toHaveBeenCalledTimes(1)
+      await cachedReturn()
+      expect(onShared).not.toHaveBeenCalled()
+    })
+
+    it('离开与恢复过的表单不让浏览器自己存填写内容', async () => {
+      const form = document.body.appendChild(document.createElement('form'))
+      form.dataset.restoringLabel = ''
+      const field = form.appendChild(document.createElement('input'))
+      field.autocomplete = 'name'
+      leave('Ada')
+      expect(field.getAttribute('autocomplete')).toBe('off')
+      field.autocomplete = 'name'
+      await open()
+      expect(form.getAttribute('autocomplete')).toBe('off')
+      expect(field.getAttribute('autocomplete')).toBe('off')
+      form.remove()
+    })
   })
 })

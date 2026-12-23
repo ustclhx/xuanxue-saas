@@ -94,6 +94,7 @@ jobs:
           - suite: unlock-return
             timeout: 20
             step_timeout: 13
+            full_chromium: true
             command: pnpm --filter @xuanxue/web exec playwright test -c playwright.unlock-return.config.ts --reporter=github,html --global-timeout=720000
     # 服务与连接配置沿用 ci.yml/e2e-smoke；全量夹具要求独立库使用 xuanxue_wt_ 前缀。
     services:
@@ -132,6 +133,10 @@ jobs:
           VARS
       - if: matrix.build
         run: pnpm build
+      # 默认只装精简版（install-chromium），它不支持前进 / 后退缓存；这一套要测真实的缓存返回
+      - if: matrix.full_chromium
+        timeout-minutes: 5
+        run: pnpm --filter @xuanxue/web exec playwright install --no-shell chromium
       - name: Run ${{ matrix.suite }} e2e
         timeout-minutes: ${{ matrix.step_timeout }}
         run: ${{ matrix.command }}
