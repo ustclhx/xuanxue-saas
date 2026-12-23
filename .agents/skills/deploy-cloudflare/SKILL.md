@@ -5,7 +5,7 @@ description: 为本 SaaS 模板准备或部署 Cloudflare 环境，检查 Worker
 
 # Cloudflare 部署
 
-在含 `template.config.ts` 的项目根执行。技能接受 `--env <name>`（模板仓库默认 staging；新生成的项目不带预发，默认 production）、`--domain <HTTPS主机名>`、`--admin-email <邮箱>`；这些是技能输入，不是新 shell CLI。读取 `apps/{web,jobs}/package.json` 获取当前包名，下面 `@xuanxue/*` 示例在生成项目中替换为实际 scope。管理员邮箱仅作为受限 secret 输入，报告中脱敏。
+在含 `template.config.ts` 的项目根执行。技能接受 `--env <name>`（模板仓库默认 staging；新生成的项目不带预发，默认 production）、`--domain <HTTPS主机名>`、`--admin-email <邮箱>`；这些是技能输入，不是新 shell CLI。读取 `apps/{web,jobs,share-renderer}/package.json` 获取当前包名，下面 `@xuanxue/*` 示例在生成项目中替换为实际 scope。管理员邮箱仅作为受限 secret 输入，报告中脱敏。
 
 本机可能另装有 Cloudflare / Neon 官方 skill 或 MCP，它们只作命令语法与平台能力参考；与本技能或所引 runbook 冲突时以本技能为准：先只读预检、写入前确认动作清单，不经 Cloudflare / Neon 的 API 类 MCP 写入资源，写操作使用仓库内 wrangler 与 runbook 命令。
 
@@ -13,7 +13,7 @@ description: 为本 SaaS 模板准备或部署 Cloudflare 环境，检查 Worker
 
 新站首次部署：准备新环境之前，先按 [docs/runbooks/launch-gate.md](../../../docs/runbooks/launch-gate.md) 确认本地 Demo 已验收，再往下做。
 
-完整阅读 `docs/07-infrastructure.md` 与 `docs/runbooks/sentry.md`。production 读 `docs/runbooks/production-neon.md`，首次正式上线另读 `docs/runbooks/launch-gate.md`「正式环境首次上线核对」。核对两个 Wrangler 文件与 `.github/workflows/deploy-production.yml`。
+完整阅读 `docs/07-infrastructure.md` 与 `docs/runbooks/sentry.md`。production 读 `docs/runbooks/production-neon.md`，首次正式上线另读 `docs/runbooks/launch-gate.md`「正式环境首次上线核对」。核对三个 Wrangler 文件（`apps/{web,jobs,share-renderer}/wrangler.jsonc`）与 `.github/workflows/deploy-production.yml`。
 1. 确认是新生成项目还是模板已有环境，核对账户/项目归属、部署分支、完整 SHA、环境和域名。新生成的项目不带预发，线上只有 production，上线前在本地演示里检查；首次正式发布在 `RELEASE_PHASE=testing` 下进行。新项目不可复用模板资源 ID、账号、Gateway 或限流 namespace。各环境块中 KV、R2、队列由部署资源解析处理（`docs/07-infrastructure.md` §0「部署资源自动解析」），Hyperdrive、域名、vars 与凭据仍逐项配置；其他 `--env` 先规划完整环境块。
 2. 读 `template.config.ts` 与 `PROJECT_SETUP.md`（生成项目有此文件），按开关建立绑定与 secret **名称**清单。billing 要求 credits；AI 要求 billing/credits；关闭媒体跳过 Workflow 与媒体密钥，FILES 仍供清理 Cron 使用。故障注入只在本地验收与模板 staging 使用，新环境常规部署省略 `AI_FAULT_INJECTION`，production 禁止该项。
 3. 用部署资源解析的只读计划核对 KV、R2、队列与 Hyperdrive：它按约定名称查找，列出每个绑定的期望名称、来源（已固定 / 按名称找到 / 待创建 / 不能自动创建）与 ID，不创建资源，只写已 gitignore 的部署配置。
@@ -34,8 +34,12 @@ pnpm --dir apps/jobs exec wrangler secret list --env <env> --format json
    构建读取第 3 步 plan 写出的 `wrangler.deploy.json`（与流水线一致）；plan 仍有缺项、没有写出部署配置时，先报告缺口，不改用已提交的占位 ID 构建。
 
 ```sh
+node scripts/plugins/generate.mjs
 APP_VERSION="$(git rev-parse HEAD)" pnpm --filter @xuanxue/jobs exec wrangler deploy --config wrangler.deploy.json \
   --env <env> --dry-run --no-x-provision --outdir dist --var "APP_VERSION:$(git rev-parse HEAD)"
+pnpm --filter @xuanxue/share-renderer exec node scripts/copy-fonts.mjs
+pnpm --filter @xuanxue/share-renderer exec wrangler deploy --config wrangler.deploy.json \
+  --env <env> --dry-run --no-x-provision --outdir dist/worker
 CLOUDFLARE_ENV=<env> WRANGLER_DEPLOY_CONFIG=wrangler.deploy.json APP_VERSION="$(git rev-parse HEAD)" \
   CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE='postgres://app:app@127.0.0.1:1/unused' \
   CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_CACHED='postgres://app:app@127.0.0.1:1/unused' \
@@ -78,26 +82,38 @@ web 包括 BETTER_AUTH_SECRET、可选 BOOTSTRAP_ADMIN_EMAILS、所选 OAuth/Tur
 
 ## 4. 迁移、发布与验收
 
-1. 从受保护环境读取新库 migrator URL（禁用 tracing，禁止输出连接串），核对库名/角色后以 `MIGRATION_DATABASE_URL` 进程环境运行 `pnpm --filter @xuanxue/db db:migrate`。billing 开启才从受保护输入取得目标app URL，先核对 current_database/current_user，再显式设置 `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE` 进程环境运行 `pnpm billing:seed`；seed 不读取 DATABASE_URL/MIGRATION_DATABASE_URL，不让它回退到当前 `.env.worktree`。首次 free.models=[]，重跑保留既有模型授权。`billing:sync` 会调用支付平台，单独确认测试模式/目标账户后才运行。
-2. production 按 `docs/runbooks/production-neon.md` §7 的 `v*` tag 与 environment 审批发布及回滚（仓库带预发时还要求该提交 staging 发布成功）。新项目首次正式发布在 `RELEASE_PHASE=testing` 下进行，发布后按 `docs/runbooks/launch-gate.md`「正式环境首次上线核对」逐条核对，全部通过再切 `live`。其他环境由已审阅的发布方案承载。
-3. 明确允许手工部署的新环境，沿现有 workflow 的资源解析、构建与 Sentry 步骤制作同 SHA 产物，先跑分享卡请求协议核对（`node scripts/deploy/check-share-render-protocol.mjs --root . --env <env>`，不通过就停），再迁移 → jobs → 分享卡渲染 Worker → web；部署注入后的产物，不再重建：
+手工发布先跑分享卡请求协议核对，通过后才做第 1 步的迁移与 seed；不通过或无法确认就停，此时线上还没有任何变化（流水线自带同一核对）：
 
 ```sh
+node scripts/deploy/check-share-render-protocol.mjs --root . --env <env>
+```
+
+1. 从受保护环境读取新库 migrator URL（禁用 tracing，禁止输出连接串），核对库名/角色后以 `MIGRATION_DATABASE_URL` 进程环境运行 `node scripts/production/migrate.mjs`（与流水线相同，带锁等待与语句超时）。billing 开启才从受保护输入取得目标app URL，先核对 current_database/current_user，再显式设置 `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE` 进程环境运行 `pnpm billing:seed`；seed 不读取 DATABASE_URL/MIGRATION_DATABASE_URL，不让它回退到当前 `.env.worktree`。首次 free.models=[]，重跑保留既有模型授权。`billing:sync` 会调用支付平台，单独确认测试模式/目标账户后才运行。
+2. production 按 `docs/runbooks/production-neon.md` §7 的 `v*` tag 与 environment 审批发布及回滚（仓库带预发时还要求该提交 staging 发布成功）。新项目首次正式发布在 `RELEASE_PHASE=testing` 下进行，发布后按 `docs/runbooks/launch-gate.md`「正式环境首次上线核对」逐条核对，全部通过再切 `live`。其他环境由已审阅的发布方案承载。
+3. 明确允许手工部署的新环境，沿现有 workflow 的资源解析、构建与 Sentry 步骤制作同 SHA 产物（三个 Worker 的构建命令见 §1 第 4 步），顺序是协议核对 → 迁移 → jobs → 分享卡渲染 Worker → web；部署注入后的产物，不再重建。下面整段一起运行，任一步失败即停；`<域名…>` 列出该环境的全部域名（本项目生产为两站，各核对一次）：
+
+```sh
+(
+set -eu
+sha=$(git rev-parse HEAD)
 out=$(mktemp -d)
 WRANGLER_OUTPUT_FILE_PATH="$out/jobs.ndjson" pnpm --filter @xuanxue/jobs exec wrangler deploy dist/index.js \
   --config wrangler.deploy.json --env <env> --no-bundle --no-x-provision \
-  --var "APP_VERSION:$(git rev-parse HEAD)" --message "$(git rev-parse HEAD)"
+  --var "APP_VERSION:$sha" --message "$sha"
 WRANGLER_OUTPUT_FILE_PATH="$out/share-renderer.ndjson" pnpm --filter @xuanxue/share-renderer exec wrangler deploy dist/worker/index.js \
-  --config wrangler.deploy.json --env <env> --no-bundle --no-x-provision --message "$(git rev-parse HEAD)"
+  --config wrangler.deploy.json --env <env> --no-bundle --no-x-provision --message "$sha"
 WRANGLER_OUTPUT_FILE_PATH="$out/web.ndjson" pnpm --filter @xuanxue/web exec wrangler deploy \
-  --config dist/server/wrangler.json --no-bundle --no-x-provision --message "$(git rev-parse HEAD)"
-node scripts/deploy/wait-healthy.mjs https://<domain>/api/health <full-sha>
-node scripts/deploy/verify-activation.mjs --jobs "$out/jobs.ndjson" --web "$out/web.ndjson" \
-  --share-renderer "$out/share-renderer.ndjson" \
-  --health https://<domain>/api/health --web-config apps/web/dist/server/wrangler.json
+  --config dist/server/wrangler.json --no-bundle --no-x-provision --message "$sha"
+for domain in <域名…>; do
+  node scripts/deploy/wait-healthy.mjs "https://$domain/api/health" "$sha"
+  node scripts/deploy/verify-activation.mjs --jobs "$out/jobs.ndjson" --web "$out/web.ndjson" \
+    --share-renderer "$out/share-renderer.ndjson" \
+    --health "https://$domain/api/health" --web-config apps/web/dist/server/wrangler.json
+done
+)
 ```
 
-4. 版本门要求 HTTP200、db.up、完整 SHA 相等；`verify-activation.mjs`（只读，需 `CLOUDFLARE_API_TOKEN` 与 `CLOUDFLARE_ACCOUNT_ID`）再要求 web、jobs 与分享卡渲染 Worker 当前部署都只有这次上传的版本且占 100%，`/api/health.workerVersionId` 与控制面一致，失败按输出的「排查」提示处理，不自行改分流或回滚；每个参数只写一次，重复参数会被直接拒绝。本项目两站同一 web Worker：两个域名各自跑版本门，版本核对用西方站健康接口。核对 jobs 心跳按调度推进（staging reduced 是半小时，不要求10分钟），注册/登录/个人空间与所启功能冒烟。staging 浏览器配置先核对 `apps/web/playwright.config.ts` 的 URL 来源，再运行 `pnpm --filter @xuanxue/web exec playwright test --project staging`；production 只读冒烟：`PRODUCTION_URL=<URL> pnpm --filter @xuanxue/web exec playwright test --project production`（两站各跑一次）。
+4. 版本门要求 HTTP200、db.up、完整 SHA 相等；`verify-activation.mjs`（只读，需 `CLOUDFLARE_API_TOKEN` 与 `CLOUDFLARE_ACCOUNT_ID`）再要求 web、jobs 与分享卡渲染 Worker 当前部署都只有这次上传的版本且占 100%，`/api/health.workerVersionId` 与控制面一致，失败按输出的「排查」提示处理，不自行改分流或回滚；每个参数只写一次，重复参数会被直接拒绝。本项目两站同一 web Worker：两个域名各自跑版本门与版本核对，用同样的三份部署输出，只换健康地址；同一提交重发时 SHA 相同，只有版本 ID 能分出旧上传。核对 jobs 心跳按调度推进（staging reduced 是半小时，不要求10分钟），注册/登录/个人空间与所启功能冒烟。staging 浏览器配置先核对 `apps/web/playwright.config.ts` 的 URL 来源，再运行 `pnpm --filter @xuanxue/web exec playwright test --project staging`；production 只读冒烟：`PRODUCTION_URL=<URL> pnpm --filter @xuanxue/web exec playwright test --project production`（两站各跑一次）。
 5. BOOTSTRAP_ADMIN_EMAILS 仅 web secret；名单内账号已验证且未封禁才提升。注册→验证邮箱→重新登录→访问 `/admin`，核对 bootstrap 审计。移除名单不自动撤权。按 README「本地开发」第 4 步完成模型、套餐授权、余额与首个 AI 调用；缺凭据标记待验收。
 
 ## 故障与完成条件
@@ -105,7 +121,7 @@ node scripts/deploy/verify-activation.mjs --jobs "$out/jobs.ndjson" --web "$out/
 - 占位 ID、缺绑定或 wrong env：先看 `pnpm deploy:resources --env <env>` 的 plan；KV/R2/队列缺失经确认后 `--apply`，Hyperdrive 按上表处理，修正已授权配置后重做 dry-run；禁止指向模板现有资源“先跑通”。
 - 资源解析失败：名称冲突时列出的多个 ID 交用户决定保留哪个或在配置中固定，不自行挑选；缺权限时按提示调整令牌，不跳过绑定。
 - 迁移失败：停止发布，调查迁移/角色/目标库，不用 app 提权或忽略错误；数据库可能已有部分新 schema。
-- 旧 SHA/503：版本门有界失败，记录安全字段；按已审阅 schema 向后兼容条件只回滚 web 到上一版本（步骤与分享卡协议限制见 `docs/runbooks/production-xuanxue.md`），保留 jobs、渲染 Worker、新库与资源，不执行 down migration，不照抄 runbook 已删除的旧资源 ID。
+- 旧 SHA/503：版本门有界失败，记录安全字段；按已审阅 schema 向后兼容条件只回滚 web 到上一版本（先确认迁移与分享卡协议都允许，步骤见 `docs/runbooks/production-xuanxue.md`），保留 jobs、渲染 Worker、新库与资源，不执行 down migration，不照抄 runbook 已删除的旧资源 ID。
 - secret 缺项、BYOK401、模型不可见：分别查名称/所属Worker、Gateway Run鉴权、套餐授权；不输出 key。
 
 交付环境/完整 SHA、实际资源清单、命令退出码、health/冒烟与未完成项；dry-run 仅证明构建可用。只有实际迁移、发布、SHA、管理员与所启功能验收完成才声明部署成功。

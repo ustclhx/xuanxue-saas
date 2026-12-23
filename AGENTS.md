@@ -88,7 +88,7 @@ billing/credits/storage/entitlements 只跑离线用例；绝不回退到开发�
 | `pnpm check:deps` | 内部依赖方向检查 |
 | `pnpm check:singletons` | 关键依赖唯一实例检查 |
 | `pnpm test` | 单元测试与已启用的集成测试 |
-| `pnpm build` | web 生产构建与 jobs 部署 dry-run |
+| `pnpm build` | web 生产构建与 jobs、分享卡渲染 Worker 部署 dry-run |
 | `pnpm check:worker-budget` | 构建后检查三个 Worker 的 gzip 体积与本机启动耗时上限 |
 | `pnpm eval:prompts --suite <name>` | 提示词评测，默认离线回放；真实调用须 `--live`/`--record` 与 `--budget-usd` |
 | `openspec list --json` | 查看当前 change 与项目根 |

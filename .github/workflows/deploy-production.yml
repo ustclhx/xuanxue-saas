@@ -314,10 +314,10 @@ jobs:
       - name: Rollback hint
         if: failure() && steps.domain.outcome != 'failure'
         run: >-
-          echo "::error::Production deploy failed. If it stopped before any deploy step, the running Workers are unchanged and need no rollback.
-          If web was already deployed, roll back web only and keep jobs and the share renderer:
-          wrangler rollback <version-id> --name xuanxue-web-production.
-          Schema is not rolled back. Check the share renderer protocol first; see docs/runbooks/production-xuanxue.md."
+          echo "::error::Production deploy failed. Do not roll back yet: check which Workers this run already deployed.
+          If web was not deployed, there is no web version to roll back.
+          If it was, first confirm that migrations and the share renderer protocol allow the target version, then roll back web only.
+          Schema is never rolled back. Checks and commands: docs/runbooks/production-xuanxue.md (rollback order section)."
 
       - name: Finalize Sentry release
         env:
