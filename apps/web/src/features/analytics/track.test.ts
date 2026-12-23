@@ -83,6 +83,26 @@ describe('trackEvent', () => {
     expect(JSON.stringify(queue())).not.toContain('secret')
   })
 
+  it('从分享页进站：页面浏览、字典事件与工具事件都不带分享令牌，旧 Cookie 里的原始路径同样遮掉', () => {
+    go('/zh-hant/s/bazi/RAW-TOKEN')
+    ensureFirstTouch()
+    expect(cookie).not.toContain('RAW-TOKEN')
+    trackEvent('page_view')
+    const touch = parseFirstTouch(readCookie(cookie, FIRST_TOUCH_COOKIE))
+    cookie = `${FIRST_TOUCH_COOKIE}=${encodeURIComponent(
+      JSON.stringify({ ...touch, landingPath: '/zh-hant/s/bazi/RAW-TOKEN' }),
+    )}`
+    go('/pricing')
+    trackEvent('paywall_view')
+    trackProductEvent('tool_submit', { tool: 'bazi' })
+    const sent = queue() as [string, { u: string; props: Record<string, string> }][]
+    expect(sent.map(([name, { u, props }]) => [name, u, props.landing_path])).toEqual([
+      ['pageview', 'https://acme.example/zh-hant/s/:token', '/zh-hant/s/:token'],
+      ['paywall_view', 'https://acme.example/pricing', '/zh-hant/s/:token'],
+      ['tool_submit', 'https://acme.example/pricing', '/zh-hant/s/:token'],
+    ])
+  })
+
   it('示例展开带专属属性；取值不在白名单时整条不发，GPC 时不发', () => {
     trackEvent('sample_report_open', { tool: 'annual-west' })
     expect(queue()).toEqual([

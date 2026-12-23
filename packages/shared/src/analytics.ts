@@ -3,6 +3,14 @@
  * 这里只放纯函数，发送由 web 的 trackEvent 与 jobs 的服务端投递各自负责。
  */
 
+import {
+  hasEmptySegment,
+  PVUV_SHARE_PATHS,
+  pvuvPrefixEnds,
+  pvuvRoute,
+  pvuvRouteKeys,
+} from './route-path.ts'
+
 export const ANALYTICS_EVENTS = [
   'page_view',
   'sign_up',
@@ -70,7 +78,8 @@ export function analyticsProps(
 ): AnalyticsProps {
   return {
     source: input.source || ANALYTICS_UNSET,
-    landing_path: input.landing_path || ANALYTICS_UNSET,
+    // 旧 Cookie 与已入库的首触路径可能写于脱敏规则之前，发送前再过一遍
+    landing_path: input.landing_path ? analyticsPath(input.landing_path) : ANALYTICS_UNSET,
     locale: input.locale || ANALYTICS_UNSET,
     plan: input.plan || ANALYTICS_UNSET,
     device: input.device || ANALYTICS_UNSET,
@@ -95,8 +104,29 @@ export function analyticsDevice(userAgent: string | null | undefined): Analytics
 const UUID_SEGMENT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const MAX_PATH = 200
 
-/** 空间 slug 与资源 ID 不进入分析系统；保留路由形状，漏斗仍可按页面聚合。 */
+/**
+ * 分享页、分享卡片的路径：前缀之后整段换成一个 `:token`（`/zh/s/bazi/令牌` → `/zh/s/:token`）；段对不齐的写法
+ * （编码斜杠、多重编码、点段、连续斜杠）整条换成 `/:token`。识别与结果都与 pvuv 的 rewritePvuvPath 相同。不是分享路径返回 null。
+ */
+function sharePath(pathname: string): string | null {
+  const keys = pvuvRouteKeys(pathname)
+  if (!keys) return '/:token'
+  const route = pvuvRoute(pathname)
+  const stops = PVUV_SHARE_PATHS.flatMap((prefix) => pvuvPrefixEnds(route, keys, prefix, undefined))
+  if (stops.length === 0) return null
+  const aligned =
+    !hasEmptySegment(pathname) &&
+    keys.length === route.raw.length &&
+    keys.every((key, index) => key.toLowerCase() === route.keys[index])
+  if (!aligned) return '/:token'
+  const stop = Math.min(...stops)
+  return `/${[...route.raw.slice(0, stop), ...(route.raw.length > stop ? [':token'] : [])].join('/')}`
+}
+
+/** 分享令牌、空间 slug 与资源 ID 不进入分析系统；保留路由形状，漏斗仍可按页面聚合。重复调用结果不变。 */
 export function analyticsPath(pathname: string): string {
+  const shared = sharePath(pathname)
+  if (shared) return shared.slice(0, MAX_PATH)
   const segments = pathname
     .split('/')
     .map((segment) => (UUID_SEGMENT.test(segment) ? ':id' : segment))
@@ -191,11 +221,13 @@ export function parseFirstTouch(encoded: string | null | undefined): FirstTouch 
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
   const input = value as Record<string, unknown>
   const source = clean(input.source)
-  const landingPath = clean(input.landingPath)
+  const rawPath = clean(input.landingPath)
+  // 旧 Cookie 里可能是脱敏规则之前写下的分享路径
+  const landingPath = rawPath?.startsWith('/') ? analyticsPath(rawPath) : null
   const firstSeenAt = typeof input.firstSeenAt === 'string' ? new Date(input.firstSeenAt) : null
   if (
     !source ||
-    !landingPath?.startsWith('/') ||
+    !landingPath ||
     !firstSeenAt ||
     !Number.isFinite(firstSeenAt.getTime()) ||
     // 超出四位年份的日期能通过 Date 解析，却会被 Postgres 拒绝。

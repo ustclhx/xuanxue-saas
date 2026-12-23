@@ -107,6 +107,38 @@ describe('事件属性与路径', () => {
     expect(analyticsPath('/pricing')).toBe('/pricing')
   })
 
+  it.each([
+    ['/s/bazi/RAW-TOKEN', '/s/:token'],
+    ['/s/bazi/RAW-TOKEN/', '/s/:token'],
+    ['/zh-hant/s/bazi/RAW-TOKEN', '/zh-hant/s/:token'],
+    ['/share-card/bazi/RAW-TOKEN.png', '/share-card/:token'],
+    ['/ko/Share-Card/bazi/RAW-TOKEN.png', '/ko/Share-Card/:token'],
+    ['/S/bazi/RAW-TOKEN', '/S/:token'],
+    ['/%73/bazi/RAW-TOKEN', '/%73/:token'],
+    ['/s%2Fbazi%2FRAW-TOKEN', '/:token'],
+    ['/%2573/bazi/RAW-TOKEN', '/:token'],
+    ['/s//bazi/RAW-TOKEN', '/:token'],
+    ['/blog/..%2Fs/bazi/RAW-TOKEN', '/:token'],
+  ])('分享路径 %s 的令牌不进入页面地址、首触路径与事件属性', (path, expected) => {
+    const url = new URL('https://acme.example/')
+    // 直接写 pathname 会被 URL 规范化点段，这里只取规范化后仍可能出现的形态
+    url.pathname = path
+    expect(analyticsPath(path)).toBe(expected)
+    expect(analyticsPath(expected)).toBe(expected)
+    expect(analyticsProps({ landing_path: path }).landing_path).toBe(expected)
+    expect(analyticsUrl(url)).not.toContain('RAW-TOKEN')
+    const touch = captureFirstTouch({ url })
+    expect(touch.landingPath).not.toContain('RAW-TOKEN')
+    // 旧 Cookie：规则之前写下的原始路径
+    const old = encodeFirstTouch({ ...touch, landingPath: path })
+    expect(parseFirstTouch(old)?.landingPath).toBe(expected)
+  })
+
+  it('名字相近的普通页面不受影响', () => {
+    for (const path of ['/', '/s', '/zh/s', '/saju', '/blog/s/x', '/share-cards/x', '/八字/s'])
+      expect(analyticsPath(path)).toBe(path)
+  })
+
   it('URL 只保留 UTM，令牌等查询参数被丢弃', () => {
     expect(
       analyticsUrl(new URL('https://a.example/reset-password?token=t&utm_source=x&q=secret')),

@@ -1,5 +1,6 @@
 /**
- * pvuv 的路由段视图（无任何导入，浏览器门禁 pvuv-url.ts 与路径改写 pvuv-rewrite.ts 共用，轻量到可以静态加载）。
+ * pvuv 的路由段视图（无任何导入，轻量到可以静态加载）：web 的浏览器门禁 pvuv-url.ts、路径改写 pvuv-rewrite.ts，
+ * 与发给 Plausible、写进首触归因的路径脱敏（analytics.ts 的 analyticsPath）共用，两个统计通道认同一份分享路由。
  * 同一次拆分、解码、去空段的结果同时供「是否上报」和「怎么改写」使用，两边不会对同一路径得出不同结论。
  */
 
