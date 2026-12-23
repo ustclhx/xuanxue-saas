@@ -13,8 +13,8 @@ export const pvuvPagePath = createIsomorphicFn()
 
 /**
  * 这份文档（一次整页加载）到过分享页：在分享页打开，或站内后退回到分享页。服务端只看本次请求的路径。
- * 浏览器记在 window 上，整页加载才清掉：自己读地址的脚本（Cloudflare、Clarity、PostHog）到过分享页后都不再启动，
- * 它们先前记下的分享地址会随之后的上报发出。Cloudflare 的守门代码（head.ts）也读这个标记。
+ * 浏览器记在 window 上，整页加载才清掉：Cloudflare 脚本自己读地址，到过分享页后不再启动，
+ * 它先前记下的分享地址会随之后的上报发出。守门代码（head.ts）也读这个标记。
  */
 export const documentSawSharePage = createIsomorphicFn()
   .server((routePath: string) => isSharePath(requestedPath() ?? routePath))

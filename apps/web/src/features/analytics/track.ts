@@ -24,6 +24,11 @@ import { captureProductEvent, mayCapture } from './client.ts'
 import { type MultiSiteConfig, PLAUSIBLE_CONFIG_ID } from './head.ts'
 import { loadPvuv, sendPvuvEvent } from './pvuv.ts'
 import { pvuvPathAllowed } from './pvuv-url.ts'
+import {
+  leavingForTokenAddress,
+  requireFullLoadForToken,
+  TOKEN_ADDRESS_EVENT,
+} from './referrer-policy.ts'
 
 interface PlausibleQueue {
   (event: string, options: { u: string; props: Record<string, string> }): void
@@ -108,6 +113,7 @@ function loadPlausible(scriptUrl: string, domain: string) {
 /**
  * 站内进入分享页，而这份文档输出过 Cloudflare 脚本（守门代码 cloudflareGuardScript 定义了 `__cfBeacon`，不管脚本是否下载完）：
  * 整页重新加载。服务端输出的分享页不带脚本也不带守门代码，新文档不会再刷新；重载生效前由守门代码拦住脚本。
+ * 重载时浏览器把当前地址当来源：地址变化时来源策略已收紧到只剩域名（referrer-policy.ts），这里与 startClarity 都不用再处理。
  * 只看地址栏当前的地址：快速后退又前进、已离开分享页时不重载。
  */
 export function reloadSharePage() {
@@ -115,16 +121,16 @@ export function reloadSharePage() {
 }
 
 /**
- * 可选热力图：默认关闭，只看公开页面，到过分享页的文档不启动，且不进入任何事件字典（不作为转化真相源）。
- * 由客户端注入才能判断 DNT / GPC。脚本加载后会持续录制，站内导航进入应用区或分享页时整页刷新卸载它，
+ * 可选热力图：默认关闭，只看公开页面，到过带令牌地址的文档不启动，且不进入任何事件字典（不作为转化真相源）。
+ * 由客户端注入才能判断 DNT / GPC。脚本加载后会持续录制，站内导航进入应用区或带令牌的地址时整页刷新卸载它，
  * 这一步只影响主动开启 Clarity 的站点。
  */
-export function startClarity(pathname: string, sawSharePage: boolean) {
+export function startClarity(pathname: string, sawTokenAddress: boolean) {
   const id = templateConfig.analytics.clarityProjectId.trim()
   if (!id || !/^[a-z0-9]+$/i.test(id)) return
   const loaded = Boolean(document.getElementById(CLARITY_SCRIPT_ID))
-  if (isAppAreaPath(pathname) || sawSharePage) {
-    if (loaded) window.location.reload()
+  if (isAppAreaPath(pathname) || sawTokenAddress) {
+    if (loaded) unloadClarity()
     return
   }
   if (loaded || !trackingAllowed()) return
@@ -133,6 +139,15 @@ export function startClarity(pathname: string, sawSharePage: boolean) {
   script.async = true
   script.src = `https://www.clarity.ms/tag/${id}`
   document.head.appendChild(script)
+  // 站内跳进带令牌的地址改为整页前往；前进、后退进入的（只变查询参数也算）收到通知后停止并重载
+  requireFullLoadForToken()
+  window.addEventListener(TOKEN_ADDRESS_EVENT, unloadClarity)
+}
+
+/** 先停再重载：Clarity 见地址变化会按新地址重新开始记录，重载等新文档期间它还在运行 */
+function unloadClarity() {
+  ;(window as Window & { clarity?: (command: string) => void }).clarity?.('stop')
+  if (!leavingForTokenAddress()) window.location.reload()
 }
 
 /**

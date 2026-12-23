@@ -79,7 +79,12 @@ async function routeSite(
       const target = new URL(location.replace(/^https?:\/\/[^/]+/, ''), `https://${host}`).href
       await route.fulfill({
         status: 200,
-        headers: { 'content-type': 'text/html', [PROXIED]: '1' },
+        // 真实的 3xx 按它自己的来源策略跳转，模拟页同样带上，否则跳转页会把完整地址当来源
+        headers: {
+          'content-type': 'text/html',
+          [PROXIED]: '1',
+          'referrer-policy': headers['referrer-policy'] ?? '',
+        },
         body: `<!doctype html><script>location.replace(${JSON.stringify(target)})</script>`,
       })
       return

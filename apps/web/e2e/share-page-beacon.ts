@@ -40,9 +40,12 @@ async function setup(page: Page) {
   const script = { requests: 0, hold: undefined as Promise<void> | undefined }
   const context = page.context()
   await context.addInitScript((key) => {
-    // 每加载一份分享页文档记一次（开发模式会把首次 effect 跑两遍，连发的重载请求只有最后一个生效，所以数文档不数请求）
+    // 每加载一份分享页文档记一次，连同它的来源：重载时浏览器把当前地址当来源，Plausible 会读走（开发模式会把首次 effect 跑两遍，连发的重载请求只有最后一个生效，所以数文档不数请求）
     if (location.pathname.startsWith('/s/'))
-      sessionStorage.setItem(key, `${sessionStorage.getItem(key) ?? ''}share-document\n`)
+      sessionStorage.setItem(
+        key,
+        `${sessionStorage.getItem(key) ?? ''}share-document ${document.referrer}\n`,
+      )
     Navigator.prototype.sendBeacon = (_url, data) => {
       const save = (text: string) =>
         sessionStorage.setItem(key, `${sessionStorage.getItem(key) ?? ''}${text}\n`)

@@ -33,6 +33,10 @@ export default defineConfig({
     'annual-entry-events.spec.ts',
     // 普通页刷新后水合前后退到分享页，统计脚本不带令牌；另两种情形在夜间全量（share-page-beacon-nightly.spec.ts）
     'share-page-beacon.spec.ts',
+    // 重置密码页水合前离开，令牌不作为来源进统计；其余情形在每周全量（token-referrer-nightly.spec.ts）
+    'token-referrer.spec.ts',
+    // 线上只读用例的统计出口：离页上报只记录、不发出（只用本机服务端，约 2 秒）
+    'stats-outlet.spec.ts',
   ],
   testIgnore: '**/staging/**',
   globalSetup: './e2e/smoke-setup.ts',

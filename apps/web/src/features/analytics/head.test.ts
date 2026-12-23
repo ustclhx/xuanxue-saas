@@ -22,7 +22,8 @@ import { Route } from '../../routes/__root.tsx'
 import { templateConfig } from '../../server/template-config.ts'
 import { headerMenuDismissScript } from '../site/header-menu-script.ts'
 import { siteFontScript, siteThemeScript } from '../site/theme.ts'
-import { analyticsHeadScripts, cloudflareGuardScript, shareReferrerMeta } from './head.ts'
+import { analyticsHeadScripts, cloudflareGuardScript } from './head.ts'
+import { referrerPolicyHeadScript } from './referrer-policy.ts'
 
 const site = { domain: 'acme-staging', scriptUrl: 'https://plausible.example/js/script.manual.js' }
 
@@ -69,6 +70,8 @@ describe('分析脚本页面 head', () => {
       { children: themeInitScript() },
       // 页头菜单水合前也能 Esc / 点外部关闭（features/site/header-menu.tsx）
       { children: headerMenuDismissScript() },
+      // 水合前后退到带令牌的地址时先收紧来源（features/analytics/referrer-policy.ts）
+      { children: referrerPolicyHeadScript() },
       { children: siteFontScript('west', getLocale()) },
       // 语言切换提示只在客户端出现，head 中没有语言建议脚本（使用者 2026-11-20）
     ]
@@ -208,14 +211,6 @@ describe('分析脚本页面 head', () => {
     quick.go('/pricing')
     quick.run()
     expect(active(quick.window)).toBe(false)
-  })
-
-  it('分享页把来源收紧到域名，站内跳走后换回默认，其他页面不输出', () => {
-    const policy = (path: string, sawSharePage: boolean) =>
-      shareReferrerMeta(path, sawSharePage).map((meta) => meta.content)
-    expect(policy('/zh-hant/s/bazi/T', true)).toEqual(['strict-origin'])
-    expect(policy('/pricing', true)).toEqual(['strict-origin-when-cross-origin'])
-    expect(policy('/pricing', false)).toEqual([])
   })
 
   it('根 head 把 loader 的 pvuv 映射输出到公开页，敏感页与应用区不输出', async () => {
