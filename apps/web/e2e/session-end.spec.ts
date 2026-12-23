@@ -59,6 +59,8 @@ for (const item of CASES)
       await expect(
         page.getByRole('heading', { name: text('account_deletion_heading_account'), exact: true }),
       ).toBeVisible()
+      // 帐户区块水合后才记下本页语言，可能晚于根布局的水合标记；等输入框可用再改 Cookie
+      await expect(deletion().getByRole('textbox')).toBeEnabled()
       await language(context, item.other)
     }
     const deletion = () => page.locator('section.border-destructive')
