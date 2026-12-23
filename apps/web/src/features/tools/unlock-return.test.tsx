@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { signOut } from '../auth/auth-client.ts'
 import { getViewerSpaces } from '../workspace/viewer.functions.ts'
-import { resetViewer } from '../workspace/viewer-store.ts'
+import { loadViewer, peekViewerState, resetViewer } from '../workspace/viewer-store.ts'
 import { endReveal, endUnlockReturn, leaveForUnlock, scrollToResult } from './unlock-return.ts'
 import { useShareFragment } from './use-share-fragment.ts'
 
@@ -145,6 +145,78 @@ describe('离开去登录 / 付款后回来（事项 391 复审）', () => {
       expect(onNone).toHaveBeenCalledTimes(userId === 'user-a' ? 0 : 1)
       reload.mockRestore()
     })
+
+  describe('核对账号期间离开过，回来时不沿用同一页面里的旧答复', () => {
+    type Answer = (userId: string) => Promise<void>
+    /** 之后每次查询都等用例放行，按发出顺序返回 */
+    const heldQueries = () => {
+      const answers: Answer[] = []
+      vi.mocked(getViewerSpaces)
+        .mockReset()
+        .mockImplementation(
+          () =>
+            new Promise((resolve) => {
+              answers.push((userId) =>
+                act(async () => resolve({ signedIn: true, userId, name: '', spaces: [] })),
+              )
+            }),
+        )
+      return answers
+    }
+    /** 站内跳转：只换挂载的页面，模块状态与账号缓存都保留 */
+    const goHome = () => {
+      act(() => root?.unmount())
+      window.history.pushState({ __TSR_key: 'home' }, '', '/')
+    }
+    const goBack = async (state: unknown) => {
+      visit(state)
+      window.dispatchEvent(new PopStateEvent('popstate', { state }))
+      root = createRoot(document.createElement('div'))
+      await act(async () => root?.render(<Probe />))
+    }
+    const start = async () => {
+      visit({ __TSR_key: 'tool' })
+      const state = leave('Ada', { userId: 'user-a' })
+      const answers = heldQueries()
+      await open()
+      goHome()
+      return { state, answers }
+    }
+
+    for (const [name, userId] of [
+      ['换了账号', 'user-b'],
+      ['同一账号', 'user-a'],
+    ] as const)
+      it(`首个答复已丢弃，回来时${name}：再查一次，按新答复决定`, async () => {
+        const { state, answers } = await start()
+        await answers[0]?.('user-a')
+        await goBack(state)
+        expect(getViewerSpaces).toHaveBeenCalledTimes(2)
+        expect(onShared).not.toHaveBeenCalled()
+        // 重查期间页头仍是原来的登录状态
+        expect(peekViewerState()).toEqual({ status: 'signed_in', userId: 'user-a' })
+        await answers[1]?.(userId)
+        expect(onShared).toHaveBeenCalledTimes(userId === 'user-a' ? 1 : 0)
+        if (userId === 'user-b') expect(onNone).toHaveBeenCalledExactlyOnceWith(true)
+        expect(window.sessionStorage).toHaveLength(0)
+      })
+
+    for (const order of ['先到', '后到'] as const)
+      it(`首个答复还没到就回来了，它比新答复${order}：都不采用，也不留在页头`, async () => {
+        const { state, answers } = await start()
+        await goBack(state)
+        expect(getViewerSpaces).toHaveBeenCalledTimes(2)
+        if (order === '先到') await answers[0]?.('user-a')
+        expect(onShared).not.toHaveBeenCalled()
+        await answers[1]?.('user-b')
+        if (order === '后到') await answers[0]?.('user-a')
+        expect(onShared).not.toHaveBeenCalled()
+        expect(onNone).toHaveBeenCalledExactlyOnceWith(true)
+        expect(window.sessionStorage).toHaveLength(0)
+        expect(peekViewerState()).toEqual({ status: 'signed_in', userId: 'user-b' })
+        await expect(loadViewer()).resolves.toMatchObject({ userId: 'user-b' })
+      })
+  })
 
   describe('报告先显示、工具结果后算完', () => {
     const result = document.createElement('div')

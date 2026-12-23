@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test'
+import { type BrowserContext, expect, type Page, test } from '@playwright/test'
 import { hydrated } from './fixtures.ts'
 import { signedInVisitor } from './session-fixture.ts'
 import { choosePack, numerologyResult, origin, PHONE, toolForm } from './unlock-return-steps.ts'
@@ -68,10 +68,13 @@ test('第二次后退前换了账号：空白表单，不显示上一个人的�
   await expect(page.locator('#life-path')).toHaveCount(0)
 })
 
-test('账号还没确认就点站名去了首页：迟到的答复不碰首页，再后退仍能恢复', async ({
-  page,
-  context,
-}) => {
+const asksViewer = (url: string) => {
+  const id = url.split('/_serverFn/')[1]?.split('?')[0] ?? ''
+  return Buffer.from(id, 'base64url').toString().includes('getViewerSpaces')
+}
+
+/** 从付款页后退，账号还没确认就点站名去首页，随后才放行答复；返回至今查过几次账号 */
+async function homeBeforeAnswer(page: Page, context: BrowserContext) {
   await choosePack(page)
   let release = () => {}
   const held = new Promise<void>((resolve) => {
@@ -79,8 +82,7 @@ test('账号还没确认就点站名去了首页：迟到的答复不碰首页�
   })
   let asked = 0
   await context.route('**/_serverFn/**', async (route) => {
-    const id = route.request().url().split('/_serverFn/')[1]?.split('?')[0] ?? ''
-    if (Buffer.from(id, 'base64url').toString().includes('getViewerSpaces')) {
+    if (asksViewer(route.request().url())) {
       asked++
       await held
     }
@@ -92,13 +94,18 @@ test('账号还没确认就点站名去了首页：迟到的答复不碰首页�
   await page.locator('header a[href="/"]').first().click()
   await expect(page).toHaveURL(/\/$/)
   await expect(toolForm(page).locator('input[name="name"]')).toHaveCount(0)
-  const answered = page.waitForResponse((response) => {
-    const id = response.url().split('/_serverFn/')[1]?.split('?')[0] ?? ''
-    return Buffer.from(id, 'base64url').toString().includes('getViewerSpaces')
-  })
+  const answered = page.waitForResponse((response) => asksViewer(response.url()))
   release()
   await answered
   await page.waitForTimeout(500)
+  return () => asked
+}
+
+test('账号还没确认就点站名去了首页：迟到的答复不碰首页，再后退仍能恢复', async ({
+  page,
+  context,
+}) => {
+  await homeBeforeAnswer(page, context)
 
   // 离开首页再从浏览器缓存回来：不遮、不重新加载（重新加载后这个标记就没了）
   await page.evaluate(() => {
@@ -116,4 +123,21 @@ test('账号还没确认就点站名去了首页：迟到的答复不碰首页�
 
   await page.evaluate(() => history.back())
   await expect(name(page)).toHaveValue(/^ada lovelace$/i, { timeout: 20_000 })
+})
+
+test('账号还没确认就去了首页，随后在另一标签页换了账号：后退时重新查账号，空白表单', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const asked = await homeBeforeAnswer(page, context)
+  const before = asked()
+  await signedInVisitor(context, origin(baseURL))
+  await page.evaluate(() => history.back())
+  await expect.poll(asked).toBe(before + 1)
+  await expect(name(page)).toBeVisible({ timeout: 20_000 })
+  await page.waitForTimeout(1_000)
+  await expect(name(page)).toHaveValue('')
+  await expect(page.locator('[data-part="year"]')).toHaveValue('')
+  await expect(page.locator('#life-path')).toHaveCount(0)
 })

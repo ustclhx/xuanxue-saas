@@ -1,5 +1,5 @@
 import { UNLOCK_PARAM } from '../readings/unlock-param.ts'
-import { loadViewer } from '../workspace/viewer-store.ts'
+import { reloadViewer } from '../workspace/viewer-store.ts'
 import { SHARE_PARAM } from './share.ts'
 import {
   dropRecord,
@@ -79,8 +79,8 @@ let restoringId: string | null = null
 
 /**
  * 判断本次打开是不是「离开后回来」并取回填写内容。同一次打开里各处调用得到同一个结果。
- * 发起时已登录的要等服务端确认当前账号，这时返回 Promise；答复到时已离开这条浏览记录就丢弃，
- * 不动当前页面，也不删记录：再回到这条记录时重新核对。
+ * 发起时已登录的每次都重新问服务端当前账号，这时返回 Promise；答复到之前离开过这条浏览记录就丢弃，
+ * 不动当前页面，也不删记录：再回到这条记录时重新核对（期间可能在别的标签页换了账号）。
  */
 export function openUnlockReturn(): UnlockReturn | Promise<UnlockReturn> {
   const token = new URLSearchParams(window.location.search).get(UNLOCK_PARAM)
@@ -111,15 +111,22 @@ export function openUnlockReturn(): UnlockReturn | Promise<UnlockReturn> {
   else if (record.userId === null) opened = { key, record, result: accept(record) }
   else {
     const entry = historyEntry()
+    let left = false
+    const leave = () => {
+      left = true
+      if (opened !== checking) return
+      opened = null
+      restoringId = null
+    }
+    // 离开后又回来必经 popstate；赶在路由重新显示工具页之前作废这次核对
+    window.addEventListener('popstate', leave, { once: true, capture: true })
     const checking: Opened = {
       key,
       record,
-      result: isAccount(record.userId, loadViewer()).then((same) => {
-        if (historyEntry() === entry) return same ? accept(record) : refuse()
-        if (opened === checking) {
-          opened = null
-          restoringId = null
-        }
+      result: isAccount(record.userId, reloadViewer()).then((same) => {
+        window.removeEventListener('popstate', leave, { capture: true })
+        if (!left && historyEntry() === entry) return same ? accept(record) : refuse()
+        leave()
         return { status: 'none' }
       }),
     }
@@ -137,7 +144,7 @@ function forgetReturnAddress() {
 }
 
 /** 当前登录的是不是发起时的账号；读取失败或太久没有答复按「不是」处理 */
-async function isAccount(userId: string, viewer: ReturnType<typeof loadViewer>) {
+async function isAccount(userId: string, viewer: ReturnType<typeof reloadViewer>) {
   const timeout = new Promise<undefined>((resolve) => setTimeout(resolve, RESTORE_LIMIT_MS))
   const current = await Promise.race([viewer, timeout])
   return current?.signedIn === true && current.userId === userId

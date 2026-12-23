@@ -35,16 +35,31 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener)
 }
 
-/** 读取当前访客并写入 store；失败时得到 undefined，store 不变 */
+/** 读取当前访客并写入 store；失败时得到 undefined，store 不变。同一页面里共用一次成功的读取 */
 export function loadViewer(): Promise<Viewer | undefined> {
+  return pending ?? reloadViewer()
+}
+
+/** 各次读取按发出先后编号；`published` 是 store 里那份的编号 */
+let issued = 0
+let published = 0
+
+/**
+ * 不用已有或进行中的读取，重新问一次服务端（回到工具页恢复填写内容前核对账号）。期间 store 保持原样；
+ * 更早发出、更晚到的答复不覆盖新的，它的调用方得到 store 里较新的那份。
+ */
+export function reloadViewer(): Promise<Viewer | undefined> {
+  const order = ++issued
   const failed = () => {
-    pending = undefined
+    if (order === issued) pending = undefined
     return undefined
   }
-  pending ??= getViewerSpaces().then((viewer: Viewer | undefined) => {
+  pending = getViewerSpaces().then((viewer: Viewer | undefined) => {
     // 服务端函数收到不是框架格式的失败响应（如 500 的 JSON 报错体）时不抛错而是解析成 undefined，
     // 同样按读取失败处理，不能在页面上留下未捕获异常
     if (typeof viewer?.signedIn !== 'boolean') return failed()
+    if (order < published) return current ?? undefined
+    published = order
     publish(viewer)
     return viewer
   }, failed)
