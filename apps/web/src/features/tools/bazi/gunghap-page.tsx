@@ -22,6 +22,7 @@ import { compatUnlock } from '../../readings/unlock-requests.ts'
 import { useTool } from '../context.tsx'
 import type { FaqItem } from '../faq.tsx'
 import { SubmitButton, ToolForm } from '../form.tsx'
+import { clearFormMemory, sessionStore } from '../form-memory.ts'
 import { ResultBlock } from '../result-block.tsx'
 import { toolHref } from '../tool-href.ts'
 import { type ToolLink, ToolLinks } from '../tool-links.tsx'
@@ -30,13 +31,11 @@ import { scrollToResult } from '../unlock-return.ts'
 import { useShareFragment } from '../use-share-fragment.ts'
 import { BirthFields } from './birth-fields.tsx'
 import {
-  BIRTH_STORAGE_KEY,
   type BirthFormValues,
   clearLegacyPartner,
   fromShareInput,
   KO_TRUE_SOLAR_DEFAULT,
   readBirthForm,
-  sessionStore,
   toBirthInput,
 } from './birth-form-state.ts'
 import { PillarsGrid } from './chart-parts.tsx'
@@ -132,8 +131,8 @@ export function GunghapPage({
   const locale = localeProp ?? (getLocale() as CompatLocale)
   // 默认值只在挂载时读取：韩语页진태양시默认开启（决策 D5），其他语言与排盘页相同
   const initial = locale === 'ko' ? { trueSolar: KO_TRUE_SOLAR_DEFAULT } : undefined
-  const a = useBirthValues(BIRTH_STORAGE_KEY, locale, initial)
-  const b = useBirthValues(null, locale, initial)
+  const a = useBirthValues(true, locale, initial)
+  const b = useBirthValues(false, locale, initial)
   const [state, setState] = useState<ToolState<Compatibility>>({ status: 'idle' })
   const [shared, setShared] = useState<CompatSummary | null>(null)
   const [issues, setIssues] = useState<Issues>({ a: [], b: [] })
@@ -217,9 +216,8 @@ export function GunghapPage({
       })
     },
     (refused) => {
-      if (refused) return a.clearStored()
-      const sa = a.loadStored()
-      if (sa) a.restore(sa)
+      if (refused) clearFormMemory()
+      else void a.restoreStored()
     },
   )
 

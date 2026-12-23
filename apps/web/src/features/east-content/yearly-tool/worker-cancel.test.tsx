@@ -4,12 +4,8 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { SiteContext } from '../../site/context.tsx'
-import {
-  BIRTH_STORAGE_KEY,
-  defaultBirthValues,
-  saveBirthValues,
-  toShareInput,
-} from '../../tools/bazi/birth-form-state.ts'
+import { defaultBirthValues, toShareInput } from '../../tools/bazi/birth-form-state.ts'
+import { writeFormMemory } from '../../tools/form-memory.ts'
 import { shareUrl } from '../../tools/share.ts'
 import { COPY } from './copy/zh-Hans.ts'
 import { YearlyToolPage } from './page.tsx'
@@ -114,7 +110,7 @@ async function untilPosted(count: number) {
 }
 
 it('旧请求挂起后再次提交：旧线程立即终止，超时后也不补算', async () => {
-  saveBirthValues(window.sessionStorage, BIRTH_STORAGE_KEY, values)
+  writeFormMemory(values, { owner: { status: 'guest' }, mark: '' })
   await mount()
   await submit()
   await untilPosted(1)

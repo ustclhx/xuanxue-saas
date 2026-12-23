@@ -5,17 +5,16 @@ import { describe, expect, it, vi } from 'vitest'
 import { BEFORE_JA_ES_EAST_EN, withRelease } from '../../i18n/rollout-fixture.ts'
 import { SiteContext } from '../../site/context.tsx'
 import { ToolForm } from '../form.tsx'
+import { BIRTH_STORAGE_KEY, readFormMemory, writeFormMemory } from '../form-memory.ts'
 import { decodeShareInput, encodeShareInput } from '../share.ts'
 import { BirthFields } from './birth-fields.tsx'
 import {
-  BIRTH_STORAGE_KEY,
   defaultBirthValues,
   fromShareInput,
   KO_TRUE_SOLAR_DEFAULT,
-  loadBirthValues,
+  normalizeBirthValues,
   PLACE_IDS,
   readBirthForm,
-  saveBirthValues,
   toBirthInput,
   toShareInput,
 } from './birth-form-state.ts'
@@ -155,13 +154,18 @@ describe('出生信息表单状态', () => {
   })
 })
 
+const GUEST = { owner: { status: 'guest' }, mark: '' } as const
+
 describe('跨页保留输入', () => {
   it('八字页保存的输入在紫微页读取后带入表单', () => {
     const storage = memoryStorage()
     // 八字页：访客填写后写入
-    saveBirthValues(storage, BIRTH_STORAGE_KEY, { ...sample, gender: 'female' })
+    writeFormMemory({ ...sample, gender: 'female' }, GUEST, storage)
     // 紫微页：挂载时读取，作为非受控控件的默认值重新渲染
-    const restored = loadBirthValues(storage, BIRTH_STORAGE_KEY, defaultBirthValues('zh-Hant'))
+    const restored = normalizeBirthValues(
+      readFormMemory(storage)?.values,
+      defaultBirthValues('zh-Hant'),
+    )
     expect(restored).toMatchObject({ year: '1990', month: '5', day: '15', gender: 'female' })
     const html = render(
       <ToolForm label="出生資料" onSubmit={() => {}}>
@@ -184,14 +188,15 @@ describe('跨页保留输入', () => {
         throw new Error('QuotaExceededError')
       },
     }
-    const fallback = defaultBirthValues('zh-Hant')
-    expect(loadBirthValues(throwing, BIRTH_STORAGE_KEY, fallback)).toBeNull()
-    expect(() => saveBirthValues(throwing, BIRTH_STORAGE_KEY, sample)).not.toThrow()
+    expect(readFormMemory(throwing)).toBeNull()
+    expect(() => writeFormMemory(sample, GUEST, throwing)).not.toThrow()
     const storage = memoryStorage()
-    storage.setItem(BIRTH_STORAGE_KEY, '{"calendar":"gregorian"}')
-    expect(loadBirthValues(storage, BIRTH_STORAGE_KEY, fallback)).toBeNull()
+    writeFormMemory({ calendar: 'gregorian' }, GUEST, storage)
+    expect(
+      normalizeBirthValues(readFormMemory(storage)?.values, defaultBirthValues('zh-Hant')),
+    ).toBeNull()
     storage.setItem(BIRTH_STORAGE_KEY, 'not json')
-    expect(loadBirthValues(storage, BIRTH_STORAGE_KEY, fallback)).toBeNull()
+    expect(readFormMemory(storage)).toBeNull()
   })
 
   it('分享片段往返：单人与带前缀的双人输入', () => {

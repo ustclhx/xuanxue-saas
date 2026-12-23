@@ -9,6 +9,7 @@ import {
   SIGNED_IN_KEY,
   SIGNED_IN_TTL_MS,
   signedInHint,
+  signOutMark,
 } from './home-locale.ts'
 
 function memory() {
@@ -90,6 +91,13 @@ describe('客户端登录信号与标记', () => {
     forgetSignedIn(store)
     expect(store.data.has(SIGNED_IN_KEY)).toBe(false)
     expect(store.data.has(HOME_LOCALE_KEY)).toBe(false)
+    // 退出编号留给其他标签页判断：每次退出都换，没退出过、存储不可用时是同一个初始值
+    const first = signOutMark(store)
+    expect(first).not.toBe('')
+    forgetSignedIn(store)
+    expect(signOutMark(store)).not.toBe(first)
+    expect(signOutMark(memory())).toBe('')
+    expect(signOutMark(broken)).toBe('')
   })
 
   it('无效的登录信号视为未登录；存储不可用时读写不抛错', () => {

@@ -4,6 +4,11 @@
 
 /** 客户端登录信号：已登录的应用区页面挂载时写入（带过期时间），退出登录时清除 */
 export const SIGNED_IN_KEY = 'saas:signed-in'
+/**
+ * 退出编号：每次退出换一个随机值，不含账号。各标签页暂存填写内容时一并记下，读取时不相等就是之后退出过，作废。
+ * 不用时间比较：本机校时会让先后颠倒。
+ */
+export const SIGN_OUT_KEY = 'saas:sign-out'
 /** 首页记住语言的标记：已登录用户在语言切换器中手动选择的语言 */
 export const HOME_LOCALE_KEY = 'saas:home-locale'
 /**
@@ -50,10 +55,16 @@ export function signedInHint(now = Date.now(), store = storage()): boolean {
   return Number.isFinite(expires) && expires > now
 }
 
-/** 退出登录（或注销账号）时调用：清除登录信号与首页语言标记 */
+/** 退出登录（或注销账号）时调用：清除登录信号与首页语言标记，换一个退出编号 */
 export function forgetSignedIn(store = storage()): void {
+  write(SIGN_OUT_KEY, Math.random().toString(36).slice(2), store)
   write(SIGNED_IN_KEY, null, store)
   write(HOME_LOCALE_KEY, null, store)
+}
+
+/** 当前的退出编号；从没退出过、存储不可用时都是同一个初始值 */
+export function signOutMark(store = storage()): string {
+  return read(SIGN_OUT_KEY, store) ?? ''
 }
 
 /** 已登录用户手动选择语言时调用；未登录时不写 */

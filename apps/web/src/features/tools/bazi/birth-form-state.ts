@@ -4,7 +4,7 @@ import type { ShareInput, ShareValue } from '../share.ts'
 
 /**
  * 出生信息表单的状态（openspec add-bazi-saju-chart tasks.md 2.1）：表单值、换算为引擎输入、
- * 跨页保留（sessionStorage）与分享片段。只引用引擎的类型，页面首屏不加载引擎代码。
+ * 分享片段；跨页保留见 ../form-memory.ts。只引用引擎的类型，页面首屏不加载引擎代码。
  */
 export interface BirthFormValues {
   readonly calendar: 'solar' | 'lunar'
@@ -271,8 +271,6 @@ export function issuesByField(
   return result
 }
 
-/** 八字、紫微、命盘查询与韩语만세력 / 궁합（本人）共用一份输入，切页时带入 */
-export const BIRTH_STORAGE_KEY = 'xuanxue.bazi.birth'
 /**
  * 合盘对方资料的旧存储键（content-growth-v2-tools 决策 7）：对方出生资料属于第三方个人数据，
  * 新版不再写入浏览器存储；首次加载新版时清除旧会话中残留的值（clearLegacyPartner）。
@@ -307,41 +305,6 @@ export function normalizeBirthValues(
   if (result.calendar !== 'solar' && result.calendar !== 'lunar') return null
   if (result.gender !== 'male' && result.gender !== 'female') return null
   return result as unknown as BirthFormValues
-}
-
-/** 存储不可用（隐私模式、禁用站点数据）时静默失败，不影响排盘 */
-export function loadBirthValues(
-  storage: Pick<Storage, 'getItem'> | undefined,
-  key: string,
-  fallback: BirthFormValues,
-): BirthFormValues | null {
-  try {
-    const text = storage?.getItem(key)
-    return text ? normalizeBirthValues(JSON.parse(text), fallback) : null
-  } catch {
-    return null
-  }
-}
-
-export function saveBirthValues(
-  storage: Pick<Storage, 'setItem'> | undefined,
-  key: string,
-  values: BirthFormValues,
-): void {
-  try {
-    storage?.setItem(key, JSON.stringify(values))
-  } catch {
-    // 配额已满或被禁用：跨页保留失效，排盘照常
-  }
-}
-
-/** 浏览器的 sessionStorage；访问本身也可能抛错（禁用站点数据时） */
-export function sessionStore(): Storage | undefined {
-  try {
-    return typeof window === 'undefined' ? undefined : window.sessionStorage
-  } catch {
-    return undefined
-  }
 }
 
 /** 分享片段：每个人的字段加前缀（单人为空前缀） */

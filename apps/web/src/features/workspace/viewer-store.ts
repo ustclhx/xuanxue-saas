@@ -1,4 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import { signOutMark } from '../i18n/home-locale.ts'
+import { settleFormMemory } from '../tools/form-memory.ts'
 import { getViewerSpaces } from './viewer.functions.ts'
 
 /**
@@ -6,6 +8,8 @@ import { getViewerSpaces } from './viewer.functions.ts'
  * 共用同一次请求（add-birth-profiles-daily-horoscope design D4「复用页头的 viewer 状态，不另发请求」）。
  * 只在浏览器水合后读取。服务端确认的访客（布局 loader 给的 seed）只用来在 store 为空时初始化它；
  * 任何一次读取成功（含换了账号、已退出）都覆盖 store 并通知所有订阅者；读取失败不写 store、不缓存，允许之后重读。
+ * 每份答复只在它发出时的退出编号（home-locale.ts）仍有效时算数：之后在任一标签页退出过，store 里的只供页头显示，
+ * 不再当作当前身份交出去。seed 是页面数据，不知道何时查的，同样只供显示。
  */
 type ViewerSpace = Awaited<ReturnType<typeof getViewerSpaces>>['spaces'][number]
 export type Viewer =
@@ -20,13 +24,22 @@ export type Viewer =
 const SIGNED_OUT: Viewer = { signedIn: false, name: '', spaces: [] }
 let pending: Promise<Viewer | undefined> | undefined
 let current: Viewer | null = null
+/** `pending` 与 `current` 发出查询时的退出编号；`current` 来自 seed 时为 null */
+let pendingMark = ''
+let currentMark: string | null = null
+const UNKNOWN: ViewerState = { status: 'unknown' }
+/** `current` 归成的身份三态；每次写入时算一次，供 useSyncExternalStore 取到同一个对象 */
+let currentState: ViewerState = UNKNOWN
 const listeners = new Set<() => void>()
 /** 本页已确认的登录状态（router.tsx 只在已登录时为进应用区的跳转写语言 Cookie） */
 export let viewerSignedIn = false
 
-function publish(viewer: Viewer): void {
+function publish(viewer: Viewer, mark: string | null): void {
   current = viewer
+  currentMark = mark
+  currentState = viewerStateOf(viewer)
   viewerSignedIn = viewer.signedIn
+  settleFormMemory(peekViewerState())
   for (const listener of listeners) listener()
 }
 
@@ -35,9 +48,9 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener)
 }
 
-/** 读取当前访客并写入 store；失败时得到 undefined，store 不变。同一页面里共用一次成功的读取 */
+/** 读取当前访客并写入 store；失败时得到 undefined，store 不变。同一页面里共用一次成功的读取，之后退出过就重读 */
 export function loadViewer(): Promise<Viewer | undefined> {
-  return pending ?? reloadViewer()
+  return pending && pendingMark === signOutMark() ? pending : reloadViewer()
 }
 
 /** 各次读取按发出先后编号；`published` 是 store 里那份的编号 */
@@ -50,6 +63,8 @@ let published = 0
  */
 export function reloadViewer(): Promise<Viewer | undefined> {
   const order = ++issued
+  const mark = signOutMark()
+  pendingMark = mark
   const failed = () => {
     if (order === issued) pending = undefined
     return undefined
@@ -58,9 +73,11 @@ export function reloadViewer(): Promise<Viewer | undefined> {
     // 服务端函数收到不是框架格式的失败响应（如 500 的 JSON 报错体）时不抛错而是解析成 undefined，
     // 同样按读取失败处理，不能在页面上留下未捕获异常
     if (typeof viewer?.signedIn !== 'boolean') return failed()
+    // 等答复期间在任一标签页退出过：答复说的是退出前，不算数
+    if (mark !== signOutMark()) return failed()
     if (order < published) return current ?? undefined
     published = order
-    publish(viewer)
+    publish(viewer, mark)
     return viewer
   }, failed)
   return pending
@@ -79,9 +96,15 @@ export function viewerStateOf(viewer: Viewer | null | undefined): ViewerState {
   return viewer.userId ? { status: 'signed_in', userId: viewer.userId } : { status: 'unknown' }
 }
 
-/** 只读返回内存缓存里的访客身份三态，不发网络请求；未读取时为 unknown */
+/** 重新问服务端：当前登录的是不是这个账号。读取失败、已退出、等答复期间在任一标签页退出过，都不是 */
+export async function isCurrentAccount(userId: string): Promise<boolean> {
+  const state = viewerStateOf(await reloadViewer())
+  return state.status === 'signed_in' && state.userId === userId
+}
+
+/** 只读返回内存缓存里的访客身份三态，不发网络请求；未读取、只有 seed、读取后退出过时为 unknown */
 export function peekViewerState(): ViewerState {
-  return viewerStateOf(current)
+  return currentMark === signOutMark() ? currentState : UNKNOWN
 }
 
 /**
@@ -89,31 +112,19 @@ export function peekViewerState(): ViewerState {
  * 之后不再随 store 变更覆盖；读取失败时不误判成访客。供年度页等延迟挂载解锁卡的页面把初始身份传给解锁卡与问 AI。
  */
 export function useInitialViewerState(): ViewerState {
-  const stored = useSyncExternalStore(
-    subscribe,
-    () => current,
-    () => null,
-  )
+  const known = useSyncExternalStore(subscribe, peekViewerState, () => UNKNOWN)
   const [locked, setLocked] = useState<ViewerState>(() => peekViewerState())
   useEffect(() => {
     if (locked.status !== 'unknown') return
-    if (stored) {
-      const next = viewerStateOf(stored)
-      if (next.status !== 'unknown') setLocked(next)
-      return
-    }
-    void loadViewer()
-  }, [locked.status, stored])
+    if (known.status !== 'unknown') setLocked(known)
+    else void loadViewer()
+  }, [locked.status, known])
   return locked
 }
 
 /** 被动订阅 store 变化（不主动发起请求），同步锁存首次确认的访客/登录身份 */
 export function useLatchedViewerState(initial?: ViewerState): ViewerState {
-  const stored = useSyncExternalStore(
-    subscribe,
-    () => current,
-    () => null,
-  )
+  const known = useSyncExternalStore(subscribe, peekViewerState, () => UNKNOWN)
   const [locked, setLocked] = useState<ViewerState>(() =>
     initial && initial.status !== 'unknown' ? initial : peekViewerState(),
   )
@@ -123,9 +134,8 @@ export function useLatchedViewerState(initial?: ViewerState): ViewerState {
       setLocked(initial)
       return
     }
-    const next = viewerStateOf(stored)
-    if (next.status !== 'unknown') setLocked(next)
-  }, [initial, locked.status, stored])
+    if (known.status !== 'unknown') setLocked(known)
+  }, [initial, locked.status, known])
   return locked
 }
 
@@ -133,6 +143,8 @@ export function useLatchedViewerState(initial?: ViewerState): ViewerState {
 export function resetViewer(): void {
   pending = undefined
   current = null
+  currentMark = null
+  currentState = UNKNOWN
   viewerSignedIn = false
 }
 
@@ -151,7 +163,7 @@ export function useViewer(seed?: Viewer): Viewer | null {
   const [failed, setFailed] = useState(false)
   useEffect(() => {
     let active = true
-    if (seed && !current) publish(seed)
+    if (seed && !current) publish(seed, null)
     void loadViewer().then((value) => {
       if (active && !value) setFailed(true)
     })

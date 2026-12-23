@@ -6,9 +6,9 @@ import { renderToString } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { COMPAT_READING_LOCALES } from '../../readings/release.ts'
 import { SiteContext } from '../../site/context.tsx'
+import { BIRTH_STORAGE_KEY, settleFormMemory, writeFormMemory } from '../form-memory.ts'
 import { decodeShareInput, encodeShareInput, readShareFragment, SHARE_PARAM } from '../share.ts'
 import {
-  BIRTH_STORAGE_KEY,
   type BirthFormValues,
   LEGACY_PARTNER_STORAGE_KEY,
   toBirthInput,
@@ -258,6 +258,15 @@ describe('对方资料不保存（12.2，浏览器内）', () => {
     expect(field('a_year')).toBe('1990')
     expect(field('b_year')).toBe('')
     expect(window.sessionStorage.getItem(BIRTH_STORAGE_KEY)).toContain('1990')
+  })
+
+  it('本人资料是别的账号填的：重新打开后两人字段都空白，存储里也删掉', async () => {
+    writeFormMemory(ME, { owner: { status: 'signed_in', userId: 'user-before' }, mark: '' })
+    await mount('zh-Hans')
+    expect(field('a_year')).toBe('')
+    // 页头确认当前没有登录
+    settleFormMemory({ status: 'guest' })
+    expect(window.sessionStorage.getItem(BIRTH_STORAGE_KEY)).toBeNull()
   })
 
   it('ko 开放详批：解锁卡带上「对方资料随报告保存」的说明，不显示占位', async () => {
