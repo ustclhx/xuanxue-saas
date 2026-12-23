@@ -1,5 +1,6 @@
 import type { BirthInput, InputIssue } from '@xuanxue/bazi'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { scrollToResult, unlockReturnTarget } from '../unlock-return.ts'
 import { useShareFragment } from '../use-share-fragment.ts'
 import {
   BIRTH_STORAGE_KEY,
@@ -53,6 +54,10 @@ export function useBirthValues(
     () => (storageKey ? loadBirthValues(sessionStore(), storageKey, defaults) : null),
     [storageKey, defaults],
   )
+  /** 回来的记录对不上（换了账号、已退出、过期）：上次填的内容也不再带出 */
+  const clearStored = useCallback(() => {
+    if (storageKey) sessionStore()?.removeItem(storageKey)
+  }, [storageKey])
   // 从出生档案填入（add-birth-profiles-daily-horoscope 6.2）：只覆盖档案里有的字段，
   // 缺失的字段保留当前输入；重新挂载控件并写回 sessionStorage
   const current = useRef(values)
@@ -65,16 +70,7 @@ export function useBirthValues(
     },
     [restore, storageKey],
   )
-  return { values, formKey, defaults, restore, update, loadStored, fill }
-}
-
-/** 提交后把结果区滚到视口（手机上结果在表单下方）；减少动态效果时直接跳转 */
-export function scrollToResult(blockId = 'result') {
-  const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-  document.getElementById(blockId)?.scrollIntoView({
-    behavior: reduce ? 'auto' : 'smooth',
-    block: 'start',
-  })
+  return { values, formKey, defaults, restore, update, loadStored, clearStored, fill }
 }
 
 /**
@@ -156,7 +152,7 @@ export function useBirthTool<R>({
     }
   }, [state, focusBlock, focusItem])
 
-  const { restore, update, defaults, loadStored } = person
+  const { restore, update, defaults, loadStored, clearStored } = person
   useShareFragment(
     (shared) => {
       // 先校验并计算（含 2 月 30 日这类不存在的日期）：无效链接不改表单也不动已有结果
@@ -164,9 +160,14 @@ export function useBirthTool<R>({
       if (!values) return
       const parsed = toBirthInput(values)
       if (!parsed.ok) return
+      // 登录 / 付款后回来：这份输入离开前已经算出过结果，先填好表单，不等排盘引擎下载
+      if (unlockReturnTarget()) {
+        restore(values)
+        return void run(values)
+      }
       const id = ++generation.current
       const signal = nextSignal()
-      compute(parsed.input, signal).then(
+      return compute(parsed.input, signal).then(
         (result) => {
           if (id !== generation.current) return
           restore(values)
@@ -181,7 +182,8 @@ export function useBirthTool<R>({
         },
       )
     },
-    () => {
+    (refused) => {
+      if (refused) return clearStored()
       const stored = loadStored()
       if (stored) restore(stored)
     },

@@ -3,6 +3,7 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
+import { m } from '../../paraglide/messages.js'
 import { TURNSTILE_SCRIPT_URL } from '../auth/turnstile.tsx'
 import { getGrowthFormOptions } from '../growth/growth.functions.ts'
 import { ReadingSlots } from '../tools/reading-slots.tsx'
@@ -66,7 +67,12 @@ describe('结果后订阅卡', () => {
       expect(button.disabled).toBe(true)
       expect(button.textContent).toBe('Loading…')
       expect(fetchMock).not.toHaveBeenCalled()
-      expect(container.querySelector('[role="status"]')?.textContent).toBe('')
+      // 人机验证说明按钮为何不可点；订阅结果（卡内最后一条状态）仍为空
+      const statuses = [...container.querySelectorAll('[role="status"]')]
+      expect(statuses.map((status) => status.textContent)).toEqual([
+        m.auth_human_verification_pending(),
+        '',
+      ])
 
       window.turnstile = {
         render: vi.fn((_element, options) => {

@@ -18,6 +18,9 @@ export default defineConfig({
     'smoke.spec.ts',
     'smoke-reading-unlock.spec.ts',
     'smoke-theme-nav.spec.ts',
+    // 点解锁去登录 / 付款再回来最关键的四条：返回键重载、回来后解锁区进视口、键盘遮挡、换号不露出资料（事项 391）；
+    // 其余由 playwright.unlock-return.config.ts 在夜间运行
+    'unlock-return.spec.ts',
     'split-site-accounts.spec.ts',
     'i18n-preference.spec.ts',
     // 两站各语言首页与主工具页水合无报错：正式域名代理到本地，头部统计配置按生产值输出（hydration.spec.ts）

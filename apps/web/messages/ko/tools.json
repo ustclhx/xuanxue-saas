@@ -13,5 +13,6 @@
   "tools_links_title": "함께 읽기",
   "tools_faq_title": "자주 묻는 질문",
   "tools_requires_js": "결과를 계산하려면 JavaScript를 켜 주세요.",
-  "tools_breadcrumb_label": "현재 위치"
+  "tools_breadcrumb_label": "현재 위치",
+  "tools_restoring": "입력한 내용을 불러오는 중…"
 }

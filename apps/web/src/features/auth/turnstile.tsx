@@ -145,7 +145,12 @@ export function useTurnstile(
           <p className="text-destructive text-body">
             {m.auth_human_verification_could_not_load_refresh_the_page()}{' '}
           </p>
-        ) : null}
+        ) : (
+          // 提交按钮在验证完成前不可点，这一行说明原因；始终占一行，验证完成后按钮不跳动
+          <p role="status" className="min-h-5 text-caption text-muted-foreground">
+            {token === null ? m.auth_human_verification_pending() : null}
+          </p>
+        )}
       </div>
     ) : null,
   }

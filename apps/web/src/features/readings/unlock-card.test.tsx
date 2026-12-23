@@ -2,7 +2,7 @@
 
 import { redirect } from '@tanstack/react-router'
 import { ACCOUNT_SWITCHED, ACCOUNT_USER_HEADER } from '@xuanxue/auth/account-user'
-import { act } from 'react'
+import { act, useCallback } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { m } from '../../paraglide/messages.js'
@@ -11,6 +11,10 @@ import { createChatContextLink } from '../ai/chat-context.functions.ts'
 import { trackEvent, trackProductEvent } from '../analytics/track.ts'
 import { checkoutCustomer } from '../billing/customer.functions.ts'
 import { testLocale } from '../i18n/test-locales.ts'
+import { defaultBirthValues, toShareInput } from '../tools/bazi/birth-form-state.ts'
+import { useBirthTool } from '../tools/bazi/use-birth-tool.ts'
+import { saveRecord } from '../tools/unlock-records.ts'
+import { beginReturn, endUnlockReturn } from '../tools/unlock-return.ts'
 import { getViewerSpaces } from '../workspace/viewer.functions.ts'
 import { loadViewer, resetViewer } from '../workspace/viewer-store.ts'
 import {
@@ -84,15 +88,16 @@ beforeEach(() => {
   vi.mocked(getReadingOffer).mockImplementation(async () => offer(balance))
   vi.mocked(checkReadingOffer).mockImplementation(async (args) => getReadingOffer(args as never))
   vi.mocked(checkGuestUnlock).mockReset().mockResolvedValue({ status: 'guest' })
-  vi.mocked(getViewerSpaces).mockReset()
+  vi.mocked(getViewerSpaces)
+    .mockReset()
+    .mockResolvedValue({ signedIn: false, name: '', spaces: [] })
   vi.mocked(createChatContextLink).mockReset()
   resetViewer()
+  endUnlockReturn()
+  window.sessionStorage.clear()
   vi.mocked(openReadingUnlock).mockResolvedValue({ kind: KIND } as never)
   window.history.replaceState(null, '', '/?unlock=tok&checkout=success')
-  window.sessionStorage.setItem(
-    'xuanxue.readings.pending-unlock',
-    JSON.stringify({ token: 'tok', kind: KIND, input: INPUT }),
-  )
+  left('tok')
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
@@ -104,6 +109,12 @@ afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
 })
+
+/** 从当前地址离开去登录（没有账号）或付款时留下的填写内容 */
+const left = (token: string, userId: string | null = null) =>
+  saveRecord({ target: 'reading', kind: KIND, token, userId, share: {}, input: INPUT })
+const records = () =>
+  Object.keys(window.sessionStorage).filter((key) => key.startsWith('xuanxue.unlock-return.'))
 
 const mount = () =>
   act(async () => root.render(<ReadingUnlock kind={KIND} request={{ input: INPUT, share: {} }} />))
@@ -683,10 +694,7 @@ describe('积分不足时提供订阅（enable-subscriptions-daily-credits 4.3�
 
   it('订阅首付回跳后轮询到首期积分入账即自动生成', async () => {
     window.history.replaceState(null, '', '/?unlock=tok&checkout=success')
-    window.sessionStorage.setItem(
-      'xuanxue.readings.pending-unlock',
-      JSON.stringify({ token: 'tok', kind: KIND, input: INPUT }),
-    )
+    left('tok')
     await mount()
     expect(generated()).toBe(0)
     // 首期 400 积分由 invoice.paid 入账
@@ -903,7 +911,7 @@ describe('旧页面换号、登录失效、封禁与访客中途登老号防护'
         data: expect.objectContaining({ accountUserId: 'user-a', slug: 'me' }),
       }),
     )
-    expect(window.sessionStorage.getItem('xuanxue.readings.pending-unlock')).toBeNull()
+    expect(records()).toEqual([])
     expect(container.querySelector('[data-testid="reading-pack"]')).toBeNull()
     expect(
       container.querySelector('[data-testid="reading-unlock"] [role="alert"]')?.textContent,
@@ -924,18 +932,16 @@ describe('旧页面换号、登录失效、封禁与访客中途登老号防护'
       locale = 'en'
       vi.mocked(getReadingOffer).mockClear()
       vi.mocked(checkReadingOffer).mockReset().mockRejectedValueOnce(err)
+      endUnlockReturn()
       window.history.replaceState(null, '', '/life-path-number?unlock=tok-ret&checkout=success')
-      window.sessionStorage.setItem(
-        'xuanxue.readings.pending-unlock',
-        JSON.stringify({ token: 'tok-ret', kind: KIND, input: INPUT, userId: 'user-a' }),
-      )
+      left('tok-ret', 'user-a')
       await mount()
       await advance(0)
       expect(getReadingOffer).not.toHaveBeenCalled()
       expect(checkReadingOffer).toHaveBeenCalledWith({
         data: { kind: KIND, locale: 'en', accountUserId: 'user-a' },
       })
-      expect(window.sessionStorage.getItem('xuanxue.readings.pending-unlock')).toBeNull()
+      expect(records()).toEqual([])
       expect(generated()).toBe(0)
       expect(
         container.querySelector('[data-testid="reading-unlock"] [role="alert"]')?.textContent,
@@ -952,10 +958,7 @@ describe('旧页面换号、登录失效、封禁与访客中途登老号防护'
       .mockResolvedValueOnce(offer(0))
       .mockRejectedValueOnce(new Error(ACCOUNT_SWITCHED))
     window.history.replaceState(null, '', '/life-path-number?unlock=tok-poll&checkout=success')
-    window.sessionStorage.setItem(
-      'xuanxue.readings.pending-unlock',
-      JSON.stringify({ token: 'tok-poll', kind: KIND, input: INPUT, userId: 'user-a' }),
-    )
+    left('tok-poll', 'user-a')
     await mount()
     await advance(2_000)
     expect(getReadingOffer).not.toHaveBeenCalled()
@@ -1053,5 +1056,289 @@ describe('旧页面换号、登录失效、封禁与访客中途登老号防护'
       expect(askAlert()).toBe(expected)
       expect(createReadingUnlock).not.toHaveBeenCalled()
     }
+  })
+})
+
+describe('离开去登录 / 付款再回来（事项 391）', () => {
+  const paid = () =>
+    vi.mocked(getReadingOffer).mockImplementation(async () => ({
+      ...offer(balance),
+      packs: [
+        { planPriceId: 'price', provider: 'paypal', credits: 100, amount: 199, currency: 'USD' },
+      ],
+    }))
+
+  it('付款页按返回键、页面从浏览器缓存原样回来：重新加载后按钮可点，再选积分包照常新开一单', async () => {
+    window.history.replaceState(null, '', '/')
+    window.sessionStorage.clear()
+    paid()
+    vi.mocked(createReadingUnlock).mockResolvedValue({ token: 'tok' } as never)
+    vi.mocked(checkoutCustomer)
+      .mockReset()
+      .mockResolvedValue({ ok: true, result: { url: '#paying' } } as never)
+    const reload = vi.spyOn(window.location, 'reload').mockImplementation(() => {})
+    const choose = async () => {
+      expect(button().disabled).toBe(false)
+      await act(async () => button().click())
+      const pack = container.querySelector('[data-testid="reading-pack"]') as HTMLButtonElement
+      await act(async () => pack.click())
+      await advance(0)
+    }
+    await mount()
+    await choose()
+    expect(button().disabled).toBe(true)
+    window.dispatchEvent(new Event('pagehide'))
+    window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }))
+    expect(reload).toHaveBeenCalledTimes(1)
+    delete document.documentElement.dataset.checkingReturn
+    act(() => root.unmount())
+    root = createRoot(container)
+    await mount()
+    await choose()
+    const ids = vi.mocked(checkoutCustomer).mock.calls.map(([call]) => call?.data.idempotencyKey)
+    expect(new Set(ids).size).toBe(2)
+    reload.mockRestore()
+  })
+
+  it('积分不足回来：价格与积分包进视口，焦点落在选项组；带到位后不再重复', async () => {
+    paid()
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
+    try {
+      window.history.replaceState(null, '', '/?unlock=tok')
+      // 真实页面由 useShareFragment 或令牌里的发起入口判定为「回来」；这里的令牌是占位值
+      beginReturn('reading')
+      await mount()
+      await advance(100)
+      expect(scroll.mock.contexts.at(-1)).toBe(
+        container.querySelector('[data-testid="reading-price"]'),
+      )
+      expect(document.activeElement).toBe(container.querySelector('[data-unlock-focus]'))
+      const calls = scroll.mock.calls.length
+      await mount()
+      await advance(100)
+      expect(scroll.mock.calls.length).toBe(calls)
+    } finally {
+      scroll.mockRestore()
+    }
+  })
+
+  it('回来途中访客已自己滚动：不移动页面，也不抢焦点', async () => {
+    paid()
+    document.documentElement.dataset.visitorMoved = ''
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
+    try {
+      window.history.replaceState(null, '', '/?unlock=tok')
+      // 真实页面由 useShareFragment 或令牌里的发起入口判定为「回来」；这里的令牌是占位值
+      beginReturn('reading')
+      await mount()
+      await advance(100)
+      expect(container.querySelector('[data-testid="reading-pack"]')).not.toBeNull()
+      expect(scroll).not.toHaveBeenCalled()
+      expect(document.activeElement).toBe(document.body)
+    } finally {
+      delete document.documentElement.dataset.visitorMoved
+      endUnlockReturn()
+      scroll.mockRestore()
+    }
+  })
+
+  describe('访客接管与自动对齐的时限', () => {
+    let scroll: ReturnType<typeof vi.spyOn>
+    let resized: () => void
+    beforeEach(() => {
+      paid()
+      scroll = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          active = true
+          constructor(callback: () => void) {
+            resized = () => this.active && callback()
+          }
+          observe() {}
+          disconnect() {
+            this.active = false
+          }
+        },
+      )
+      endUnlockReturn()
+      window.history.replaceState(null, '', '/?unlock=tok&checkout=success')
+      left('tok')
+    })
+    afterEach(() => {
+      delete document.documentElement.dataset.visitorMoved
+      scroll.mockRestore()
+    })
+
+    for (const event of ['wheel', 'touchmove', 'keydown', 'pointerdown'])
+      it(`等待到账时访客操作过（${event}）：之后轮询、到账都不再滚动或移焦点`, async () => {
+        await mount()
+        await advance(100)
+        expect(scroll).toHaveBeenCalled()
+        const field = document.body.appendChild(document.createElement('input'))
+        field.focus()
+        window.dispatchEvent(new Event(event))
+        const calls = scroll.mock.calls.length
+        await advance(10_000)
+        resized()
+        await advance(300_000)
+        // 移焦点在状态变化后的下一帧
+        await advance(100)
+        expect(button().disabled).toBe(false)
+        expect(scroll).toHaveBeenCalledTimes(calls)
+        expect(document.activeElement).toBe(field)
+        field.remove()
+      })
+
+    it('没有操作：从恢复起最多对齐 15 秒，轮询不重新计时', async () => {
+      await mount()
+      await advance(14_000)
+      resized()
+      const before = scroll.mock.calls.length
+      await advance(500)
+      resized()
+      expect(scroll.mock.calls.length).toBeGreaterThan(before)
+      await advance(1_000)
+      const calls = scroll.mock.calls.length
+      resized()
+      await advance(20_000)
+      resized()
+      expect(scroll).toHaveBeenCalledTimes(calls)
+    })
+
+    it('超过 15 秒才到账：不滚动，也不把焦点移进卡片', async () => {
+      await mount()
+      await advance(100)
+      const field = document.body.appendChild(document.createElement('input'))
+      field.focus()
+      await advance(16_000)
+      const calls = scroll.mock.calls.length
+      expect(button().disabled).toBe(true)
+      await advance(300_000)
+      // 移焦点在状态变化后的下一帧
+      await advance(100)
+      expect(button().disabled).toBe(false)
+      expect(document.activeElement).toBe(field)
+      expect(scroll).toHaveBeenCalledTimes(calls)
+      field.remove()
+    })
+  })
+
+  describe('详批先显示，排盘后算完', () => {
+    const profile = {
+      ...defaultBirthValues('ja'),
+      year: '1988',
+      month: '4',
+      day: '23',
+      time: '14:30',
+      gender: 'female' as const,
+      place: 'tokyo',
+    }
+    let chart: (result: string) => void
+    let submit: () => void
+    const scrolled = vi.fn()
+    /** 排盘页：上方结果由 useBirthTool 计算，下方是解锁卡 */
+    function ToolPage() {
+      const tool = useBirthTool({
+        locale: 'ja',
+        compute: useCallback(() => new Promise<string>((resolve) => (chart = resolve)), []),
+      })
+      submit = () => {
+        endUnlockReturn()
+        const data = new FormData()
+        for (const [name, value] of Object.entries({ ...profile, calendar: 'solar' }))
+          data.set(name, String(value))
+        tool.onSubmit(data)
+      }
+      return (
+        <>
+          <div
+            id="result"
+            ref={(node) => {
+              if (node) node.scrollIntoView = scrolled
+            }}
+          />
+          <ReadingUnlock kind={KIND} request={{ input: INPUT, share: {} }} />
+        </>
+      )
+    }
+
+    it('16 秒后才算完：不滚动；访客自己重新提交后照常滚动', async () => {
+      endUnlockReturn()
+      scrolled.mockReset()
+      const scroll = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
+      balance = 100
+      vi.mocked(getReading).mockResolvedValue({ status: 'ready', content: 'Late chart' } as never)
+      fetchMock.mockResolvedValue({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'x-reading-id': 'r1' }),
+        body: new ReadableStream({
+          start(controller) {
+            controller.enqueue(
+              new TextEncoder().encode(
+                'data: {"type":"text-delta","id":"t","delta":"Late chart"}\n\ndata: {"type":"finish"}\n\n',
+              ),
+            )
+            controller.close()
+          },
+        }),
+      })
+      window.sessionStorage.clear()
+      window.history.replaceState(null, '', '/?unlock=tok')
+      saveRecord({
+        target: 'reading',
+        kind: KIND,
+        token: 'tok',
+        userId: null,
+        share: toShareInput(profile),
+        input: INPUT,
+      })
+      await act(async () => root.render(<ToolPage />))
+      await advance(1_000)
+      expect(container.querySelector('[data-testid="reading-stream"]')?.textContent).toContain(
+        'Late chart',
+      )
+      await advance(15_000)
+      await act(async () => chart('chart'))
+      await advance(100)
+      expect(scrolled).not.toHaveBeenCalled()
+      await act(async () => submit())
+      await act(async () => chart('chart'))
+      await advance(100)
+      expect(scrolled).toHaveBeenCalledTimes(1)
+      scroll.mockRestore()
+    })
+  })
+
+  it('订阅按钮只在分隔点处换行：名称、积分数与价格各自成段', async () => {
+    window.history.replaceState(null, '', '/')
+    window.sessionStorage.clear()
+    locale = 'ja'
+    vi.mocked(getReadingOffer).mockImplementation(async () => ({
+      ...offer(balance),
+      packs: [],
+      plans: [
+        {
+          key: 'plus',
+          name: 'plus',
+          planPriceId: 'plan',
+          provider: 'stripe',
+          credits: 1200,
+          amount: 999,
+          currency: 'USD',
+        },
+      ],
+    }))
+    await mount()
+    await act(async () => button().click())
+    const plan = container.querySelector('[data-testid="reading-plan"]')
+    const segments = [...(plan?.querySelectorAll('.whitespace-pre') ?? [])].map(
+      (segment) => segment.textContent,
+    )
+    expect(segments).toHaveLength(3)
+    expect(segments[0]).toMatch(/・$/)
+    expect(segments[1]).toContain('1200')
+    expect(segments[2]).toContain('9.99')
   })
 })

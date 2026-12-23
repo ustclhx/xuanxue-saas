@@ -8,8 +8,9 @@ import {
   type Reading,
   shuffleDeck,
 } from '@xuanxue/tarot'
-import { useEffect, useRef, useState } from 'react'
-import { readShareFragment, shareUrl } from '../share.ts'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { readShareFragment, type ShareInput, shareUrl } from '../share.ts'
+import { finishRestoring, openUnlockReturn, type UnlockReturn } from '../unlock-return.ts'
 import { prefetchCards } from './card.tsx'
 import { type Stage, useShuffleFrames } from './table.tsx'
 
@@ -24,10 +25,14 @@ export function sharedReading<S extends AnySpreadId>(
 ): Reading<S> | 'invalid' | null {
   const shared = readShareFragment(hash)
   if (!shared) return hash.includes('r=') ? 'invalid' : null
+  return decodeShared(shared, spread)
+}
+
+function decodeShared<S extends AnySpreadId>(shared: ShareInput, spread: S) {
   try {
     return decodeReading(String(shared.reading ?? ''), spread)
   } catch {
-    return 'invalid'
+    return 'invalid' as const
   }
 }
 
@@ -36,7 +41,11 @@ export function sharedReading<S extends AnySpreadId>(
  * 洗牌与抽牌只在浏览器中进行（加密随机数）；打开分享链接时直接显示同一组牌；全部翻开后结果写入 `#r=` 片段，
  * 阅读牌义后用浏览器后退返回，页面会恢复同一组牌。
  */
-export function useSpreadDraw<S extends AnySpreadId>(spread: S) {
+export function useSpreadDraw<S extends AnySpreadId>(
+  spread: S,
+  /** 登录 / 付款后回来：离开前的原始输入（含问题） */
+  onReturn?: (input: unknown) => void,
+) {
   const [stage, setStage] = useState<Stage>('ready')
   const [deck, setDeck] = useState<DrawnCard[] | null>(null)
   const [reading, setReading] = useState<Reading<S> | null>(null)
@@ -46,16 +55,38 @@ export function useSpreadDraw<S extends AnySpreadId>(spread: S) {
   const table = useRef<HTMLElement>(null)
   const frame = useShuffleFrames(stage === 'shuffling', () => setStage('cut'))
 
-  // 打开分享链接时直接显示同一组牌，不重新抽牌
+  const returned = useRef(onReturn)
+  returned.current = onReturn
+  // 解锁卡在 useEffect 里清掉 `?unlock=`，须在布局阶段先取回；只取一次（开发模式会重跑一遍，那时地址已清）
+  const back = useRef<ReturnType<typeof openUnlockReturn>>(undefined)
+  useLayoutEffect(() => {
+    back.current ??= openUnlockReturn()
+  }, [])
+  // 打开分享链接、或登录 / 付款后回来时直接显示同一组牌，不重新抽牌
   useEffect(() => {
+    let active = true
     setHydrated(true)
-    const result = sharedReading(window.location.hash, spread)
-    if (result === 'invalid') setShared('invalid')
-    else if (result) {
-      setReading(result)
-      setRevealed(result.cards.map(() => true))
-      setStage('reveal')
-      setShared('ok')
+    const restore = (opened: UnlockReturn) => {
+      if (!active) return
+      finishRestoring()
+      if (opened.status === 'ok') returned.current?.(opened.record.input)
+      const result =
+        opened.status === 'ok'
+          ? decodeShared(opened.record.share, spread)
+          : sharedReading(window.location.hash, spread)
+      if (result === 'invalid') setShared('invalid')
+      else if (result) {
+        setReading(result)
+        setRevealed(result.cards.map(() => true))
+        setStage('reveal')
+        setShared('ok')
+      }
+    }
+    const result = back.current ?? openUnlockReturn()
+    if (result instanceof Promise) void result.then(restore)
+    else restore(result)
+    return () => {
+      active = false
     }
   }, [spread])
 

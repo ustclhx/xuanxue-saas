@@ -13,5 +13,6 @@
   "tools_links_title": "Sigue leyendo",
   "tools_faq_title": "Preguntas frecuentes",
   "tools_requires_js": "Se necesita JavaScript para calcular los resultados.",
-  "tools_breadcrumb_label": "Ruta de navegación"
+  "tools_breadcrumb_label": "Ruta de navegación",
+  "tools_restoring": "Recuperando los datos que ingresaste…"
 }

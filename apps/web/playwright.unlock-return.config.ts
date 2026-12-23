@@ -1,0 +1,16 @@
+import { defineConfig } from '@playwright/test'
+import { logTo, serverLogPath } from './e2e/server-log.ts'
+import smoke from './playwright.smoke.config.ts'
+
+// 「点解锁 → 登录 / 付款 → 回来」的完整用例（事项 391）：与合并前冒烟用同一套准备（详批模型、积分包、付款替身），
+// 冒烟只跑最关键的四条（unlock-return.spec.ts），这里跑其余的，由夜间检查运行（nightly.yml 的 unlock-return 套件）。
+const server = Array.isArray(smoke.webServer) ? smoke.webServer[0] : smoke.webServer
+
+export default defineConfig({
+  ...smoke,
+  testMatch: /unlock-return-(full|bfcache)\.spec\.ts$/,
+  webServer: {
+    ...server,
+    command: logTo('pnpm exec vite dev --config e2e/smoke.vite.ts', serverLogPath('unlock-return')),
+  },
+})

@@ -65,7 +65,11 @@ export function TarotSpreadPage({
   const site = eastEn ? ('east' as const) : undefined
   const positions = spreadPositions(spread, locale)
   const [question, setQuestion] = useState('')
-  const draw = useSpreadDraw(spread)
+  // 问题不进地址：登录 / 付款后回来时从离开前的原始输入里补上
+  const draw = useSpreadDraw(spread, (input) => {
+    const asked = (input as { question?: unknown } | null)?.question
+    if (typeof asked === 'string') setQuestion(asked)
+  })
   const { reading, complete } = draw
 
   const others = TAROT_SPREADS.filter((item) => item !== spread)

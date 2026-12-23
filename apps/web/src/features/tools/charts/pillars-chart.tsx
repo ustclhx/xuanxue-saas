@@ -5,7 +5,13 @@ import { BRANCH_HANGUL, ganzhi, STEM_HANGUL, STEM_HANZI } from '../bazi/glyphs.t
 import { ELEMENT_LABEL, PILLAR_LABEL, TEN_GOD_LABEL } from '../bazi/labels.ts'
 import { ChartBox, ChartFrame, ChartText } from './chart-frame.tsx'
 import { type ChartColors, chartColors, ELEMENT_SLOTS } from './colors.ts'
-import { estimateTextWidth, type GlyphCell, layoutPillars, PILLAR_ORDER } from './layout/pillars.ts'
+import {
+  estimateTextWidth,
+  type GlyphCell,
+  layoutPillars,
+  PILLAR_ORDER,
+  TEN_GOD_LINE,
+} from './layout/pillars.ts'
 
 // 四柱命盘图形（openspec redesign-home-chart-visuals tasks 4.1，「命盘图形」画布 ① 四柱命盤）。
 // 天干地支格底色为 surface-2，日柱反色并在十神行写「日主」；每个字下方写五行名并配五行色圆点，
@@ -97,10 +103,31 @@ export function PillarsChart({
   const colors = chartColors(overrides)
   const ko = locale === 'ko'
   const keys = order ?? (ko ? PILLAR_ORDER.korean : PILLAR_ORDER.chinese)
-  const layout = layoutPillars(pillars, keys)
+  const rowNames = {
+    tenGod: m.bazi_ten_gods(),
+    stem: m.bazi_stem_row(),
+    branch: m.bazi_branch_row(),
+    hidden: m.bazi_hidden_stems(),
+  }
+  const tenGods = Object.fromEntries(
+    keys.map((key) => {
+      const god = pillars[key]?.tenGod
+      return [key, key === 'day' ? m.bazi_day_master() : god ? TEN_GOD_LABEL[god]() : '—']
+    }),
+  )
+  // 柱名、十神与行名都是按词写的语言（英文）每词一行；汉字与韩文一行写完
+  const wrap = (text: string) => (/[a-z]/i.test(text) ? text.split(' ') : [text])
+  const layout = layoutPillars(pillars, keys, {
+    labelTextWidth: Math.max(
+      ...Object.values(rowNames).flatMap((name) =>
+        wrap(name).map((line) => estimateTextWidth(line, LABEL_SIZE)),
+      ),
+    ),
+    tenGodLines: Math.max(...Object.values(tenGods).map((name) => wrap(name).length)),
+  })
   const { rows } = layout
   const dayMaster = pillars.day
-  const rowLabel = (text: string, row: keyof typeof rows) => (
+  const rowLabel = (row: keyof typeof rowNames) => (
     <ChartText
       x={layout.labelX}
       y={rows[row].baseline}
@@ -108,7 +135,7 @@ export function PillarsChart({
       size={LABEL_SIZE}
       textAnchor="end"
     >
-      {text}
+      <Lines x={layout.labelX} lines={wrap(rowNames[row])} height={LABEL_SIZE * 1.2} />
     </ChartText>
   )
   return (
@@ -122,10 +149,10 @@ export function PillarsChart({
       description={m.chart_equivalent_hint()}
       className={['max-w-2xl', className].filter(Boolean).join(' ')}
     >
-      {rowLabel(m.bazi_ten_gods(), 'tenGod')}
-      {rowLabel(m.bazi_stem_row(), 'stem')}
-      {rowLabel(m.bazi_branch_row(), 'branch')}
-      {rowLabel(m.bazi_hidden_stems(), 'hidden')}
+      {rowLabel('tenGod')}
+      {rowLabel('stem')}
+      {rowLabel('branch')}
+      {rowLabel('hidden')}
       {layout.columns.map((column) => (
         <g key={column.key} data-pillar={column.key} data-day-master={column.isDay || undefined}>
           <ChartText
@@ -146,11 +173,7 @@ export function PillarsChart({
             weight={column.isDay ? 600 : 400}
             textAnchor="middle"
           >
-            {column.tenGod === 'dayMaster'
-              ? m.bazi_day_master()
-              : column.tenGod
-                ? TEN_GOD_LABEL[column.tenGod]()
-                : '—'}
+            <Lines x={column.x} lines={wrap(tenGods[column.key] ?? '—')} height={TEN_GOD_LINE} />
           </ChartText>
           {column.stem && (
             <GlyphBox
@@ -199,6 +222,16 @@ export function PillarsChart({
       ))}
     </ChartFrame>
   )
+}
+
+/** 以所在行的基线为中心上下排开的多行文字；只有一行时与直接写文字相同 */
+function Lines({ x, lines, height }: { x: number; lines: readonly string[]; height: number }) {
+  if (lines.length === 1) return lines[0]
+  return lines.map((line, index) => (
+    <tspan key={line} x={x} dy={index === 0 ? (-(lines.length - 1) * height) / 2 : height}>
+      {line}
+    </tspan>
+  ))
 }
 
 /** 时辰未知：在合并的占位框中竖排写「需要出生時辰」，不绘制虚构的干支 */

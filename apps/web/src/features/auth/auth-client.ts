@@ -8,6 +8,7 @@ import {
   twoFactorClient,
 } from 'better-auth/client/plugins'
 import { forgetSignedIn } from '../i18n/home-locale.ts'
+import { forgetUnlockRecords } from '../tools/unlock-records.ts'
 
 /**
  * 浏览器端的 Better Auth 客户端（接口挂在同源的 /api/auth/*）。
@@ -86,7 +87,8 @@ export function renewSession(now = Date.now()): void {
 }
 
 /**
- * 退出登录：调用 Better Auth，成功后清除客户端登录信号与首页语言标记（multilingual-seo 4.4，home-locale.ts）。
+ * 退出登录：调用 Better Auth，成功后清除客户端登录信号、首页语言标记（multilingual-seo 4.4，home-locale.ts）
+ * 与解锁流程暂存的填写内容（unlock-records.ts）。
  * 所有退出入口都应经过这里，公开页才不会在退出后继续按旧登录状态跳转。
  * 退出失败（服务端会话没删掉）时仍是登录状态，登录信号与续期标记保持不变。
  */
@@ -94,6 +96,7 @@ export async function signOut() {
   const result = await authClient().signOut()
   if (result.error) return result
   forgetSignedIn()
+  forgetUnlockRecords()
   try {
     window.localStorage.removeItem(RENEWED_KEY)
   } catch {

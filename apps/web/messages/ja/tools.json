@@ -13,5 +13,6 @@
   "tools_links_title": "あわせて読みたい",
   "tools_faq_title": "よくある質問",
   "tools_requires_js": "結果を計算するには JavaScript を有効にしてください。",
-  "tools_breadcrumb_label": "パンくずリスト"
+  "tools_breadcrumb_label": "パンくずリスト",
+  "tools_restoring": "入力内容を復元しています…"
 }
