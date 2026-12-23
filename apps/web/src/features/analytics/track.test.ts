@@ -83,6 +83,21 @@ describe('trackEvent', () => {
     expect(JSON.stringify(queue())).not.toContain('secret')
   })
 
+  it('示例展开带专属属性；取值不在白名单时整条不发，GPC 时不发', () => {
+    trackEvent('sample_report_open', { tool: 'annual-west' })
+    expect(queue()).toEqual([
+      [
+        'sample_report_open',
+        expect.objectContaining({ props: expect.objectContaining({ tool: 'annual-west' }) }),
+      ],
+    ])
+    trackEvent('sample_report_open', { tool: 'Alice 1990' as never })
+    trackEvent('annual_entry_click', {} as never)
+    Object.assign(nav, { globalPrivacyControl: true })
+    trackEvent('sample_report_open', { tool: 'annual-east' })
+    expect(queue()).toHaveLength(1)
+  })
+
   it('脚本加载前事件先进队列且限长，加载后直接交给脚本', () => {
     for (let i = 0; i < 150; i += 1) trackEvent('page_view')
     expect(queue().length).toBe(100)

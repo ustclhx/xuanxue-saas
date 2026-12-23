@@ -13,7 +13,8 @@ const DEV_ONLY = /This library called use\(\) to suspend in a previous render/
 // 第三方统计脚本不发真实请求，返回空脚本（中断请求会在控制台留下资源加载失败）
 const THIRD_PARTY = /static\.cloudflareinsights\.com|stats\.ganjiday\.com|plausible|pvuv\.ai/
 
-const NEXT_YEAR = new Date().getFullYear() + 1
+// 冒烟配置把构建日期固定在季节窗口内（playwright.smoke.config.ts），页脚年份随它
+const NEXT_YEAR = Number((process.env.BUILD_DATE ?? new Date().toISOString()).slice(0, 4)) + 1
 const CLOCKS = [
   ['跨年', `${NEXT_YEAR}-01-01T00:00:30-08:00`],
   ['跨月', `${NEXT_YEAR}-03-01T00:00:30-08:00`],

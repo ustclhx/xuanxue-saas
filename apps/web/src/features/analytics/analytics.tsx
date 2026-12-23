@@ -1,6 +1,7 @@
 import { useRouterState } from '@tanstack/react-router'
 import { useEffect, useLayoutEffect } from 'react'
 import { templateConfig } from '../../server/template-config.ts'
+import { watchAnnualEntries } from './annual-entry.ts'
 import { startPostHog } from './client.ts'
 import { ensureFirstTouch, startClarity, startPvuv, trackEvent } from './track.ts'
 
@@ -22,6 +23,7 @@ export function ProductAnalytics({ pvuvConfigured }: { pvuvConfigured: boolean }
     trackEvent('page_view')
     startClarity(pathname)
   }, [pathname])
+  useEffect(watchAnnualEntries, [])
   useLayoutEffect(() => {
     // 敏感页不输出 #xuanxue-pvuv，是否配置只能看根路由数据。插入或放弃插入后才标记，避免测试猜测下载耗时。
     if (!pvuvConfigured || !matchedPathname) return

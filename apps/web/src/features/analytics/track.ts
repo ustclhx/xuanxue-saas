@@ -1,16 +1,20 @@
 import { resolvePlausibleSite } from '@xuanxue/config'
 import {
+  type AnnualEntryPlacement,
   analyticsDevice,
+  analyticsEventProps,
   analyticsProps,
   analyticsUrl,
   type ClientAnalyticsEvent,
   captureFirstTouch,
+  type DetailedAnalyticsEvent,
   encodeFirstTouch,
   FIRST_TOUCH_COOKIE,
   FIRST_TOUCH_MAX_AGE_SECONDS,
   parseFirstTouch,
   plausibleEventName,
   readCookie,
+  type SampleReportTool,
 } from '@xuanxue/shared/analytics'
 import { getLocale } from '../../paraglide/runtime.js'
 import { templateConfig } from '../../server/template-config.ts'
@@ -18,6 +22,7 @@ import { isAppAreaPath } from '../i18n/app-area.ts'
 import { captureProductEvent, mayCapture } from './client.ts'
 import { type MultiSiteConfig, PLAUSIBLE_CONFIG_ID } from './head.ts'
 import { loadPvuv, sendPvuvEvent } from './pvuv.ts'
+import { pvuvPathAllowed } from './pvuv-url.ts'
 
 interface PlausibleQueue {
   (event: string, options: { u: string; props: Record<string, string> }): void
@@ -25,6 +30,7 @@ interface PlausibleQueue {
 }
 type AnalyticsWindow = Window & {
   plausible?: PlausibleQueue
+  pvuv?: { q?: unknown[] }
   posthog?: { capture(event: string, properties: Record<string, unknown>): void }
 }
 
@@ -136,6 +142,12 @@ interface EventInput {
   entry?: 'unlock'
 }
 
+/** 带专属属性的事件（ANALYTICS_EVENT_PROPS）：调用时必须给出对应属性 */
+interface DetailedEventInput {
+  annual_entry_click: { placement: AnnualEntryPlacement }
+  sample_report_open: { tool: SampleReportTool }
+}
+
 function baseProps(input: EventInput = {}) {
   const touch = parseFirstTouch(firstTouchCookie())
   return analyticsProps({
@@ -179,9 +191,25 @@ function sendPlausible(name: string, props: Record<string, string>) {
  * 统一埋点入口。注册与付款事件由服务端上报，类型上不接受；
  * 脚本未注入（未配置或本环境关闭）时静默跳过。
  */
+export function trackEvent<E extends DetailedAnalyticsEvent>(
+  event: E,
+  input: DetailedEventInput[E],
+): void
+export function trackEvent(
+  event: Exclude<ClientAnalyticsEvent, DetailedAnalyticsEvent>,
+  input?: EventInput,
+): void
 export function trackEvent(event: ClientAnalyticsEvent, input: EventInput = {}) {
   if (!trackingAllowed() || !providerAllowed()) return
-  const props = baseProps(input)
+  const detail = analyticsEventProps(event, { ...input })
+  if (!detail) return
+  // 带专属属性的事件在认证、分享与应用区等敏感页两个通道都不发，与 pvuv 用同一份敏感页判断
+  if (
+    Object.keys(detail).length > 0 &&
+    !pvuvPathAllowed(window.location.pathname, templateConfig.i18n.locales)
+  )
+    return
+  const props = { ...baseProps(input), ...detail }
   // 页面浏览由 f.js 自行统计；其余事件只在公开页面、已开始加载 f.js 时转发（规则见 pvuv.ts）
   if (event !== 'page_view') sendPvuvEvent(event, { ...props })
   if (templateConfig.features.analytics === 'posthog') {

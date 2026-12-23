@@ -28,6 +28,8 @@
 | `paywall_view` | 浏览器 | 定价页、账单页、额度或套餐不足的错误 |
 | `checkout_start` | 浏览器 | 发起结账 |
 | `payment_success` | **服务端** | 验签并提交后的支付事件（含后台重放） |
+| `annual_entry_click` | 浏览器 | 点击指向年度报告页的入口，见[年度报告入口与示例](#年度报告入口与示例) |
+| `sample_report_open` | 浏览器 | 在年度报告页点开示例报告 |
 
 每个事件都带 `source`、`landing_path`、`locale`、`plan`、`device`、`entry`，无值时为 `(none)`（转发到 pvuv 时省略值为 `(none)` 的 `landing_path`，见下文 pvuv 一节）。
 
@@ -38,6 +40,21 @@
 xuanxue 详批解锁卡（`features/readings/unlock-card.tsx`）也上报字典事件：显示积分包时记 `paywall_view`，选积分包时记 `checkout_start`（`plan` 为 `credits-<积分数>`），拿到报告 id 时记 `generate_start`，报告完成或失败时记 `generate_success` / `generate_fail`。
 
 工具页另有项目自有事件 `tool_submit`、`result_view`、`block_open`、`tool_link_click`、`optin_submit`、`unlock_click`（`features/tools/events.ts`，载荷只含工具标识、站点、语言与白名单 slug）。它们经 `trackProductEvent` 与字典事件走同一通道和隐私边界；Plausible 下还附带上面六个属性。
+
+### 年度报告入口与示例
+
+两个事件只带公共属性和一个专属属性，取值写在 `packages/shared/src/analytics.ts` 的 `ANALYTICS_EVENT_PROPS`；取值不在表里的事件整条不发。
+
+| 事件 | 属性 | 取值 |
+|---|---|---|
+| `annual_entry_click` | `placement` | `home_banner`：首页年度色带的按钮；`footer`：分类页脚；`inline_cta`：正文里的句内链接、段末导流与导流带 |
+| `sample_report_open` | `tool` | `annual-east`、`annual-west` |
+
+- **哪些算入口**：链接带 `data-annual-entry="<placement>"`。页面组件里手写；`content/` 正文里指向年度报告页的链接在内容构建时自动加（`content-collections.ts`，地址表 `features/analytics/annual-pages.ts`）。页头菜单、「全部工具」、工具卡、延伸阅读列表与语言切换不带标记，不计入；年度报告页自己的页脚也链接本页，点它不算进入，不上报。
+- **怎么识别点击**：`features/analytics/annual-entry.ts` 全站只挂一个监听，普通点击、键盘回车、新标签打开（Ctrl／⌘ 点击）与中键点击各记一次；右键菜单里选「在新标签页打开」浏览器不通知页面，记不到。
+- **点击后立即跳走**：统计脚本已加载时不会丢——Plausible 每条立即用 `keepalive` 请求发出，pvuv 最多攒 3 秒，页面隐藏时用 `sendBeacon` 发完。脚本还没加载完就在本标签跳走时，这次点击会丢，和站内其他浏览器事件一样，不另外暂存补发；所以慢网络下的入口点击会偏少。新标签与中键打开时原页面还在，队列照常发出。水合完成前的点击也记不到。
+- **敏感页不发**：认证、分享、应用区与后台页面上，这两个事件两个通道都不发，判断与 pvuv 共用 `pvuvPathAllowed`（`features/analytics/pvuv-url.ts`）。
+- **示例报告**：只记使用者亲自展开（鼠标、键盘、触屏），脚本触发的展开不记；同一次页面访问里收起再展开、重新提交生日后再展开都不重复记。
 
 媒体任务的终态只在用户停留在详情页时才记录，离开页面后结束的任务不计入 `generate_success` / `generate_fail`。
 
@@ -135,8 +152,8 @@ order by payments desc;
 SSH 或 RPC 不可用时，按以下步骤在 Plausible 实例后台手工开通。
 
 1. 为已配置的生产 site ID（带预发时另有 staging）分别添加站点。 [添加站点](https://plausible.io/docs/add-website)（2026-12-02 核对）
-2. 在 Goals 中添加 `sign_up`、`upload`、`generate_start`、`generate_success`、`generate_fail`、`paywall_view`、`checkout_start`、`payment_success`。添加后事件目标才会显示在仪表盘。 [目标](https://plausible.io/docs/goal-conversions)（2026-12-02 核对）
-3. 在 Site settings 启用 `source`、`landing_path`、`locale`、`plan`、`device`、`entry` 六个自定义属性。 [自定义属性](https://plausible.io/docs/custom-props/introduction)（2026-12-02 核对）
+2. 在 Goals 中添加 `sign_up`、`upload`、`generate_start`、`generate_success`、`generate_fail`、`paywall_view`、`checkout_start`、`payment_success`、`annual_entry_click`、`sample_report_open`。添加后事件目标才会显示在仪表盘，添加前已收到的事件也会一并显示。 [目标](https://plausible.io/docs/goal-conversions)（2026-12-23 核对）
+3. 在 Site settings 启用 `source`、`landing_path`、`locale`、`plan`、`device`、`entry`、`placement`、`tool` 八个自定义属性。 发过的属性不会自动出现，启用后才显示。 [自定义属性](https://plausible.io/docs/custom-props/props-dashboard)（2026-12-23 核对）
 
 ### 开关
 

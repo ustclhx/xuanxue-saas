@@ -32,6 +32,8 @@ export default defineConfig({
     // 合并前冒烟专用（主题刷新保留、手机导航面板关闭），夜间完整端到端不重复跑
     /\/e2e\/smoke-theme-nav\.spec\.ts$/,
     ...(!stagingURL ? ['**/staging/**', '**/ai-chat-disconnect.spec.ts'] : []),
+    // 需要按生产值配置的 Plausible 与 pvuv，只随冒烟配置运行
+    '**/annual-entry-events.spec.ts',
     // 需要 e2e/subject-chat/vite.ts 的 dev 服务器，由 playwright.subject-chat.config.ts 运行
     '**/subject-chat.spec.ts',
     // 需要打开 auth.twoFactor 的 dev 服务器，由 playwright.two-factor.config.ts 运行

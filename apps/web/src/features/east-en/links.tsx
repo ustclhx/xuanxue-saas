@@ -60,6 +60,7 @@ export function EastEnText({
         <a
           key={`a${index}`}
           href={toolHref(path, 'en')}
+          data-annual-entry={key === 'bazi-2027' ? 'inline_cta' : undefined}
           onClick={() => track('tool_link_click', { target: key })}
           className={inlineLinkClass}
         >

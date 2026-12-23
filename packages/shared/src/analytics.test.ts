@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   ANALYTICS_UNSET,
   analyticsDevice,
+  analyticsEventProps,
   analyticsPath,
   analyticsProps,
   analyticsUrl,
@@ -87,6 +88,15 @@ describe('事件属性与路径', () => {
   it('page_view 映射 Plausible 内置事件', () => {
     expect(plausibleEventName('page_view')).toBe('pageview')
     expect(plausibleEventName('checkout_start')).toBe('checkout_start')
+  })
+
+  it('专属属性只接受登记的取值，其他字段不带出', () => {
+    expect(
+      analyticsEventProps('annual_entry_click', { placement: 'footer', email: 'a@example.com' }),
+    ).toEqual({ placement: 'footer' })
+    expect(analyticsEventProps('annual_entry_click', { placement: 'header' })).toBeNull()
+    expect(analyticsEventProps('sample_report_open', {})).toBeNull()
+    expect(analyticsEventProps('checkout_start', { plan: 'pro' })).toEqual({})
   })
 
   it('空间 slug 与资源 ID 不进入分析路径', () => {

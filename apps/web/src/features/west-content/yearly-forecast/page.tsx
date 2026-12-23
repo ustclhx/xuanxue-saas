@@ -1,7 +1,11 @@
 import { FactTable, PlaceCombobox } from '@xuanxue/ui/project'
 import { useRef, useState } from 'react'
 import { m } from '../../../paraglide/messages.js'
-import { AnnualSample, annualSampleLoader } from '../../east-content/yearly-tool/annual-sample.tsx'
+import {
+  AnnualSample,
+  annualSampleLoader,
+  useSampleOpen,
+} from '../../east-content/yearly-tool/annual-sample.tsx'
 import { fill } from '../../east-content/yearly-tool/copy/types.ts'
 import { westPlanetName, westSignName } from '../../readings/annual-west-data.ts'
 import { ReadingUnlock, type UnlockRequest } from '../../readings/unlock-card.tsx'
@@ -131,6 +135,7 @@ export function YearlyForecastPage({
   const initialViewer = useInitialViewerState()
   const kind = useAnnualUnlockKind('west')
   const sample = kind === 'annual-west' ? annualSampleLoader(locale, 'annual-west') : null
+  const onSampleOpen = useSampleOpen('annual-west')
 
   const run = (date: string, time: string, chosen: LabeledPlace | null) => {
     const parsed = parseForecastForm({ date, time, place: chosen }, todayKey())
@@ -266,7 +271,7 @@ export function YearlyForecastPage({
           </p>
         )}
         {kind && <ReadingUnlock kind={kind} request={request} initialViewer={initialViewer} />}
-        {done && sample && <AnnualSample load={sample} copy={copy.sample} />}
+        {done && sample && <AnnualSample load={sample} copy={copy.sample} onOpen={onSampleOpen} />}
       </ReadingSlots>
     </ToolPage>
   )
