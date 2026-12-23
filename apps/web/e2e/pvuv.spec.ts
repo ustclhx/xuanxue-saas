@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test'
 import templateConfig from '../../../template.config.ts'
+import { openedTab } from './opened-tab.ts'
 
 /**
  * pvuv 敏感地址（add-growth-autoprovision 决策 7）：有 pvuv 配置时，打开带令牌 / 一次性 id 的页面，再客户端跳到普通公开页，
@@ -325,9 +326,7 @@ test('自定义事件、外链点击与 not_found：属性与来源里的地址�
     link.textContent = 'external'
     document.body.appendChild(link)
   }, TOKEN)
-  const popup = page.waitForEvent('popup')
-  await page.click('#e2e-outbound')
-  await (await popup).close()
+  await openedTab(page, () => page.click('#e2e-outbound'))
   await waitForReport('outbound_click')
 
   // not_found：来源（p.referrer）是上一个完整地址，带外部传入的邮箱；当前地址带令牌
