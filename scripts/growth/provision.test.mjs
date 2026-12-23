@@ -409,7 +409,8 @@ describe('目标推导', () => {
     assert.equal(targets.analytics.enabled, true)
     assert.equal(targets.analytics.tool, 'plausible')
     assert.deepEqual(targets.analytics.goals, ['sign_up', 'fixture_goal'])
-    assert.deepEqual(targets.analytics.props, ['source', 'locale'])
+    // 事件专属属性排在公共属性之后，重名只算一次
+    assert.deepEqual(targets.analytics.props, ['source', 'locale', 'placement'])
   })
 
   it('注入的 templateConfig 优先于 template.config.ts', async () => {

@@ -5,6 +5,9 @@ import base from './playwright.config.ts'
 if (process.env.STAGING_URL || process.env.E2E_REAL_TURNSTILE === '1' || process.env.CLOUDFLARE_ENV)
   throw new Error('Smoke e2e only supports the isolated local server and Turnstile stub')
 
+// 首页年度色带只在季节窗口内出现（annual-entry-events.spec.ts 要点它）：固定构建日期，用例不随运行日期变化
+process.env.BUILD_DATE = '2026-12-15'
+
 export default defineConfig({
   ...base,
   // split-site-accounts 4.1：两站账户隔离的双 Host 流程同样只依赖本地服务与隔离库，随冒烟进入 CI；
@@ -25,6 +28,8 @@ export default defineConfig({
     'hydration-clock.spec.ts',
     // 预渲染页带统计、广告、未知参数与分享参数打开时水合无报错（事项 277，page-search.ts）
     'hydration-query.spec.ts',
+    // 年度报告入口点击与示例展开：需要本配置按生产值输出的 Plausible 与 pvuv 头部
+    'annual-entry-events.spec.ts',
   ],
   testIgnore: '**/staging/**',
   globalSetup: './e2e/smoke-setup.ts',

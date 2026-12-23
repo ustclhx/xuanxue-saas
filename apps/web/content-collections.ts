@@ -18,6 +18,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import remarkGfm from 'remark-gfm'
 import { z } from 'zod'
 import templateConfig from '../../template.config.ts'
+import { isAnnualPageHref } from './src/features/analytics/annual-pages.ts'
 import { contentParents, sitePathPattern } from './src/features/seo/content-parents.ts'
 import { TAROT_LOCALES } from './src/features/tools/tarot/routes.ts'
 
@@ -43,6 +44,12 @@ async function renderMdx(context: CompileContext, document: { _meta: Meta; conte
   return renderToStaticMarkup(
     React.createElement(Component, {
       components: {
+        // 正文里指向年度报告页的链接带上入口标记（docs/analytics.md「年度报告入口与示例」）
+        a: (props: React.ComponentProps<'a'>) =>
+          React.createElement('a', {
+            ...props,
+            ...(isAnnualPageHref(props.href) && { 'data-annual-entry': 'inline_cta' }),
+          }),
         // 保留原生表格语义；宽表只在自身容器内滚动，并允许键盘聚焦滚动。
         table: ({ children, ...props }: React.ComponentProps<'table'>) =>
           React.createElement(

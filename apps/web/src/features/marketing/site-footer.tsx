@@ -70,6 +70,9 @@ export const FOOTER_TOOL_GROUPS = {
   ],
 } as const satisfies Record<SiteId, readonly { label: string; ids: readonly string[] }[]>
 
+/** 两站年度报告页的注册表 id：页脚里这两项带入口标记（docs/analytics.md「年度报告入口与示例」） */
+const ANNUAL_TOOL_IDS: readonly string[] = ['yearly-tool', 'yearly-forecast']
+
 type FooterGroupLabel = (typeof FOOTER_TOOL_GROUPS)[SiteId][number]['label']
 
 const groupTitle: Record<FooterGroupLabel, () => string> = {
@@ -161,7 +164,11 @@ export function SiteFooter({
                 <ul className="m-0 flex list-none flex-col p-0">
                   {group.tools.map((tool) => (
                     <li key={tool.id}>
-                      <a href={toolHref(tool.path, navLocale)} className={footerLink}>
+                      <a
+                        href={toolHref(tool.path, navLocale)}
+                        data-annual-entry={ANNUAL_TOOL_IDS.includes(tool.id) ? 'footer' : undefined}
+                        className={footerLink}
+                      >
                         {tool.title}
                       </a>
                     </li>

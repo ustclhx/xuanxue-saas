@@ -223,7 +223,7 @@ export function installPvuvTransportGuard(
       const url = requestUrl(input)
       if (!toReport(url) || (init as Record<symbol, unknown> | undefined)?.[PASSED])
         return originalFetch(input, init)
-      // 丢弃时返回 204：f.js 只在 200 时读响应，不会重试
+      // 丢弃时返回 204：f.js 只在 200 与 503 时读响应、500 以上才重试
       const dropped = () => {
         drop()
         return new Response(null, { status: 204 })

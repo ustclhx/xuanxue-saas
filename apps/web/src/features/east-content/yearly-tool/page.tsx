@@ -45,7 +45,7 @@ import type { ToolLink } from '../../tools/tool-links.tsx'
 import { ToolPage } from '../../tools/tool-page.tsx'
 import { useInitialViewerState } from '../../workspace/viewer-store.ts'
 import { ZODIAC_HUB_PATHS, ZODIAC_HUB_TITLES } from '../zodiac/paths.ts'
-import { AnnualSample, annualSampleLoader } from './annual-sample.tsx'
+import { AnnualSample, annualSampleLoader, useSampleOpen } from './annual-sample.tsx'
 import type { YearlyToolResult } from './compute.ts'
 import { computeInWorker, prepareYearlyWorker, warmYearlyWorker } from './compute-in-worker.ts'
 import { fill, type YearlyToolCopy } from './copy/types.ts'
@@ -116,6 +116,7 @@ export function YearlyToolPage({
   // 解锁卡挂年度详批还是终身详批由服务端判定（design 决策 4）；读取中不渲染，免得先出终身详批再换
   const kind = useAnnualUnlockKind()
   const sample = kind === 'annual-east' ? annualSampleLoader(locale) : null
+  const onSampleOpen = useSampleOpen('annual-east')
   return (
     <ToolPage
       tool="yearly-tool"
@@ -198,7 +199,7 @@ export function YearlyToolPage({
             initialViewer={initialViewer}
           />
         )}
-        {done && sample && <AnnualSample load={sample} copy={copy.sample} />}
+        {done && sample && <AnnualSample load={sample} copy={copy.sample} onOpen={onSampleOpen} />}
       </ReadingSlots>
     </ToolPage>
   )

@@ -66,9 +66,11 @@ async function routeSite(
         maxRedirects: document ? 0 : 5,
       })
     // 本地开发服务器在整页换页（应用区守卫转去登录页）的大批模块请求中偶尔重置连接（2026-12-03 本地 6 次里 2 次
-    // read ECONNRESET）：只对这一种代理连接错误再取一次，其余错误照常失败
+    // read ECONNRESET；2026-12-23 整套冒烟里 1 次 socket hang up，是同一种断连的另一种报错）：
+    // 只对这种连接被对方断开的错误再取一次，其余错误照常失败
     const response = await fetchLocal().catch((error: unknown) => {
-      if (error instanceof Error && error.message.includes('ECONNRESET')) return fetchLocal()
+      if (error instanceof Error && /ECONNRESET|socket hang up/.test(error.message))
+        return fetchLocal()
       throw error
     })
     const headers: Record<string, string> = { ...response.headers(), [PROXIED]: '1' }
