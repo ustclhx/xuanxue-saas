@@ -55,10 +55,17 @@ export async function staticAsset(
 const STATIC_FILE = /^\/(?:(?:assets|fonts|geo|images|og)\/|tarot\/.*\.webp$)/
 
 /**
- * 静态目录里不存在的文件：Worker 只在文件不存在时收到这些路径，直接回不缓存的 404，不渲染页面。
- * 发版时新旧版本混用约 1 分钟，新页面的脚本可能落到还没有它的旧版本，这个 404 不能让浏览器记住。
+ * 静态目录下送到 Worker 的请求：文件不存在，或地址带转义而文件存在（静态层会答 307 到规范地址，原样返回）。
+ * 真的没有时直接回不缓存的 404，不渲染页面：发版时新旧版本混用约 1 分钟，新页面的脚本可能落到还没有它的旧版本，
+ * 这个 404 不能让浏览器记住。其他路径返回 null。
  */
-export function missingStaticFile(request: Request): Response | null {
+export async function staticDirectoryResponse(
+  request: Request,
+  assets: Cloudflare.Env['ASSETS'] | undefined,
+): Promise<Response | null> {
   if (!STATIC_FILE.test(new URL(request.url).pathname)) return null
-  return new Response('Not Found', { status: 404, headers: { 'cache-control': 'no-store' } })
+  return (
+    (await staticAsset(request, assets)) ??
+    new Response('Not Found', { status: 404, headers: { 'cache-control': 'no-store' } })
+  )
 }

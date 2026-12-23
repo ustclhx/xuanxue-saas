@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { m } from '../../paraglide/messages.js'
 import { type Locale, locales, localizeUrl } from '../../paraglide/runtime.js'
 import { pageAccountId } from '../auth/page-account.ts'
+import { leaveTo } from '../routing/chunk-reload.ts'
 import { isAppAreaPath } from './app-area.ts'
 import { usePageLocale } from './page-locale.ts'
 import { saveLanguagePreference } from './preference.functions.ts'
@@ -40,11 +41,11 @@ export function useLocaleSwitch() {
       rememberPromptChoice()
       // 完整导航让账号语言、SSR 与客户端同时刷新；营销页始终以目的 URL 为准。
       // 工具页各语言路径不同，先按注册表换成目标语言的页面，再加语言前缀
-      if (isAppAreaPath(window.location.pathname)) window.location.assign(window.location.href)
+      if (isAppAreaPath(window.location.pathname)) leaveTo(window.location.href)
       else {
         const url = new URL(window.location.href)
         url.pathname = encodeURI(switchLocalePath(url.pathname, next, locales))
-        window.location.assign(localizeUrl(url, { locale: next }).href)
+        leaveTo(localizeUrl(url, { locale: next }).href)
       }
     } catch {
       setError(m.i18n_save_failed({}, { locale: pageLocale }))

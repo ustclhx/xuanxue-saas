@@ -25,7 +25,7 @@ export const REQUIRED_RULES = {
   '/geo/*': IMMUTABLE,
 }
 
-/** 可以不经 Worker 直接返回的文件；缺失时由 src/server/cloudflare/assets.ts 的 missingStaticFile 返回 404（那里的目录要一致） */
+/** 可以不经 Worker 直接返回的文件；缺失时由 src/server/cloudflare/assets.ts 的 staticDirectoryResponse 返回 404（那里的目录要一致） */
 export const DIRECT_FILES = [
   '/assets/*',
   '/fonts/*',
@@ -65,14 +65,17 @@ export function findRoutingProblems(rules, files = []) {
         `run_worker_first 里有规则让 ${path} 全部先到 Worker，每个静态文件都会计费并变慢；只列必须先到 Worker 的路径，不要写 "/*"。`,
       )
   }
+  // 按实际生效结果判断：`!` 规则优先于正向规则，两边都匹配的文件仍由静态层直接返回
+  const matches = (list, file) => list.some((rule) => matchesRule(rule, file))
   const exposed = files.filter(
     (file) =>
-      ![...DIRECT_FILES, ...IGNORED_FILES, ...first].some((rule) => matchesRule(rule, file)),
+      !matches([...DIRECT_FILES, ...IGNORED_FILES], file) &&
+      (matches(excluded, file) || !matches(first, file)),
   )
   if (exposed.length)
     problems.push(
       `构建产物里有 ${exposed.length} 个文件会不经 Worker 直接公开（如 ${exposed.slice(0, 3).join('、')}）：` +
-        '要过站点守卫的，把路径加进 wrangler.jsonc 的 run_worker_first；可以直出的，加进本文件的 DIRECT_FILES 与 missingStaticFile。',
+        '要过站点守卫的，把路径加进 wrangler.jsonc 的 run_worker_first，并删掉盖住它的 `!` 规则；可以直出的，加进本文件的 DIRECT_FILES 与 staticDirectoryResponse。',
     )
   return problems
 }

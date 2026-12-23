@@ -93,4 +93,12 @@ describe('不存在的静态文件不带长期缓存', () => {
       /private\.json/,
     )
   })
+
+  it('`!` 规则盖住正向规则的文件仍会直出：报错', () => {
+    const page = '/zh-hant/%E5%85%AB%E5%AD%97.html'
+    expect(findRoutingProblems(['/*.html'], [page])).toEqual([])
+    expect(findRoutingProblems(['/*.html', '!/zh-hant/*'], [page]).join('\n')).toMatch(
+      /不经 Worker 直接公开.*zh-hant/,
+    )
+  })
 })

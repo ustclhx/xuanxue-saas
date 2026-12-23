@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { m } from '../../paraglide/messages.js'
+import { holdReloadDuring, leaveTo } from '../routing/chunk-reload.ts'
 
 const errors: Record<string, () => string> = {
   WORKSPACE_READ_ONLY: () => m.workspace_error_workspace_read_only(),
@@ -31,11 +32,13 @@ export async function workspaceAction<T>(
   body: object,
   schema: z.ZodType<T>,
 ): Promise<T> {
-  const response = await fetch(`/api/auth/organization/${action}`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(body),
-  })
+  const response = await holdReloadDuring(() =>
+    fetch(`/api/auth/organization/${action}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+  )
   const value: unknown = await response.json()
   if (!response.ok) {
     const parsed = responseError.safeParse(value)
@@ -48,5 +51,5 @@ export async function workspaceAction<T>(
 export const actionResult = z.unknown()
 export async function activateWorkspace(workspace: { id: string; slug: string }) {
   await workspaceAction('set-active', { organizationId: workspace.id }, actionResult)
-  window.location.assign(`/app/${encodeURIComponent(workspace.slug)}`)
+  leaveTo(`/app/${encodeURIComponent(workspace.slug)}`)
 }

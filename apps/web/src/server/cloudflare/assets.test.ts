@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { DIRECT_FILES } from '../../../scripts/check-headers-output.mjs'
-import { missingStaticFile, type ProjectGate, responseBeforeRuntime } from './assets.ts'
+import { type ProjectGate, responseBeforeRuntime, staticDirectoryResponse } from './assets.ts'
 
 const html = (body: string) => new Response(body, { headers: { 'content-type': 'text/html' } })
 
@@ -82,15 +82,26 @@ describe('静态资源前的项目闸门', () => {
   })
 })
 
-describe('静态目录里不存在的文件', () => {
-  it('直出目录里缺失的文件都由 Worker 返回 no-store 的 404；页面地址不受影响', () => {
+describe('送到 Worker 的静态目录请求', () => {
+  const env = (status: number, headers = {}) =>
+    ({ fetch: async () => new Response(null, { status, headers }) }) as never
+  const at = (path: string, assets: never) =>
+    staticDirectoryResponse(new Request(`https://a.example${path}`), assets)
+
+  it('文件不存在时返回 no-store 的 404；页面地址不受影响', async () => {
     for (const rule of DIRECT_FILES) {
       const path = rule.replace('*', 'missing')
-      const response = missingStaticFile(new Request(`https://a.example${path}`))
+      const response = await at(path, env(404, { 'cache-control': 'immutable' }))
       expect(response?.status, path).toBe(404)
       expect(response?.headers.get('cache-control'), path).toBe('no-store')
     }
     for (const path of ['/', '/tarot', '/tarot/cards/the-fool', '/pricing', '/assets'])
-      expect(missingStaticFile(new Request(`https://a.example${path}`)), path).toBeNull()
+      expect(await at(path, env(200)), path).toBeNull()
+  })
+
+  it('地址带转义、文件存在：静态层给的跳转原样返回', async () => {
+    const response = await at('/images/a%2Db.webp', env(307, { location: '/images/a-b.webp' }))
+    expect(response?.status).toBe(307)
+    expect(response?.headers.get('location')).toBe('/images/a-b.webp')
   })
 })

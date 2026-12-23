@@ -25,6 +25,7 @@ const ASSETS: Record<string, string> = {
   '/assets/dep.js': 'export{}',
   '/assets/chunk-reload.js': chunkReload,
   '/assets/next.js': "document.title='next-loaded'",
+  '/assets/extra.js': 'export{}',
 }
 
 /** 脚本执行之前就有人在表单里填了内容 */
@@ -52,6 +53,7 @@ async function site(
         .setHeader('cache-control', 'no-store')
         .end(`<!doctype html><head><link rel="stylesheet" href="/assets/app.css">${guard}</head><body>
           <form><input></form><button>next</button>${path === '/page-typed' ? TYPED : ''}
+          ${path === '/page-extra' ? '<script type="module" src="/assets/extra.js"></script>' : ''}
           <script type="module" async src="/assets/entry.js"></script></body>`)
       return
     }
@@ -117,11 +119,39 @@ test('新旧版本混用几秒：重取到脚本之后才刷新，只刷一次',
     expect(visits()).toBe(2)
   }))
 
-test('样式表的 404 已在缓存里：恢复后样式正常', async ({ page }) =>
-  site(page, { '/assets/app.css': 1 }, YEAR, async (origin) => {
+const styled = (page: Page) =>
+  expect(page.locator('body')).toHaveCSS('color', 'rgb(1, 2, 3)', { timeout: 15_000 })
+
+test('样式表的 404 已在缓存里：换上样式，不刷新', async ({ page }) =>
+  site(page, { '/assets/app.css': 1 }, YEAR, async (origin, visits) => {
     await page.goto(`${origin}/plain`)
     await page.goto(`${origin}/page`)
-    await expect(page.locator('body')).toHaveCSS('color', 'rgb(1, 2, 3)')
+    await styled(page)
+    expect(visits()).toBe(1)
+  }))
+
+test('样式表几秒后才取到、此时正在结账：样式换上，页面不刷新', async ({ page }) =>
+  // 打开 1 次、重取 2 次都没有，约 6 秒后第三次取到
+  site(page, { '/assets/app.css': 3 }, 'no-store', async (origin, visits) => {
+    await page.goto(`${origin}/page`)
+    await ready(page)
+    // 结账流程走到一半；刷新会把它清掉
+    await page.evaluate(() => {
+      document.title = 'checking-out'
+    })
+    await styled(page)
+    await page.waitForTimeout(500)
+    await expect(page).toHaveTitle('checking-out')
+    expect(visits()).toBe(1)
+  }))
+
+test('脚本失败、等待重取期间页面已经可用：不刷新', async ({ page }) =>
+  // 与启动无关的脚本先失败，页面照常水合；取到后也不刷新
+  site(page, { '/assets/extra.js': 5 }, 'no-store', async (origin, visits) => {
+    await page.goto(`${origin}/page-extra`)
+    await ready(page)
+    await page.waitForTimeout(8_000)
+    expect(visits()).toBe(1)
   }))
 
 test('脚本没到之前已经填了表单：不刷新、内容还在；再次打开就好', async ({ page }) =>

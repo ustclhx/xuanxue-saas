@@ -3,6 +3,7 @@ import { type ReactNode, useState } from 'react'
 import { m } from '../../paraglide/messages.js'
 import { getLocale } from '../../paraglide/runtime.js'
 import { rememberLocale } from '../i18n/preference.ts'
+import { leaveTo } from '../routing/chunk-reload.ts'
 import { usePageRestored } from '../routing/page-restored.ts'
 import { authClient } from './auth-client.ts'
 import { FormAlert } from './auth-layout.tsx'
@@ -44,7 +45,7 @@ export function OAuthButton({
       errorCallbackURL: signInErrorCallbackURL(),
     })
     if (data?.url) {
-      window.location.assign(data.url)
+      leaveTo(data.url)
       return
     }
     setPending(false)

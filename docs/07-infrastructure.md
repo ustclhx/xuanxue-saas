@@ -350,12 +350,12 @@ Cloudflare 配置 `ASSETS` 绑定与 `assets.run_worker_first`（以 `apps/web/w
 Cloudflare 直接返回以下静态资源，响应头由 [`apps/web/public/_headers`](../apps/web/public/_headers) 配置（构建产物里只有这一份 `_headers`，`apps/web/scripts/check-headers-output.mjs` 在 `pnpm build` 里检查，同时拦住 `/assets/` 下不带指纹的文件）。构建时该文件复制到 `dist/client/_headers`，Workers 只解析规则，不公开文件本身（[官方文档](https://developers.cloudflare.com/workers/static-assets/headers/)，2026-12-13 核对）。
 
 - `/assets/*` 仅放文件名含内容哈希的构建资源，返回 `Cache-Control: public, max-age=31536000, immutable`，一年内回访无需重新验证。固定文件名的资源不放进 `/assets/`。
-  静态目录里不存在的文件由 Worker 返回 `no-store` 的 404（`src/server/cloudflare/assets.ts` 的 `missingStaticFile`）。不要在 `run_worker_first` 里用 `!` 排除这些目录：那样 404 由静态层返回并带上一年缓存，发版时短暂取不到的脚本会被浏览器记住一年；由 `check-headers-output.mjs` 与 `check:legacy-paths` 检查。
+  静态目录里不存在的文件由 Worker 返回 `no-store` 的 404（`src/server/cloudflare/assets.ts` 的 `staticDirectoryResponse`）。不要在 `run_worker_first` 里用 `!` 排除这些目录：那样 404 由静态层返回并带上一年缓存，发版时短暂取不到的脚本会被浏览器记住一年；由 `check-headers-output.mjs` 与 `check:legacy-paths` 检查。
   已经记住旧 404 的浏览器，由页面 `<head>` 内联的恢复脚本绕过缓存重取后刷新（`src/features/routing/asset-recovery.ts`）。
 - `/og/*` 的分享图缓存一天。`/fonts/share-card/*` 的字体内容稳定，沿用一年缓存。分享图和分享卡片字体均带 `noindex` 与 `nosniff`。
 - `/geo/*` 的出生地切片（`/geo/places/v<版本>/<首字母>.json`，GeoNames CC BY 4.0）路径带数据版本，设一年 immutable 缓存、`noindex` 与 `nosniff`。
 
-其他路径继续经过 Worker。预渲染 HTML、站点图标、robots.txt 与站点地图等固定地址不使用上述一年缓存。新增静态目录时登记到 `check-headers-output.mjs` 的 `DIRECT_FILES` 与 `missingStaticFile`，否则构建失败。
+其他路径继续经过 Worker。预渲染 HTML、站点图标、robots.txt 与站点地图等固定地址不使用上述一年缓存。新增静态目录时登记到 `check-headers-output.mjs` 的 `DIRECT_FILES` 与 `staticDirectoryResponse`，否则构建失败。
 
 上线步骤：
 

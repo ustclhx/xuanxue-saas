@@ -6,6 +6,8 @@ import {
   holdReloadDuring,
   installChunkReload,
   isChunkLoadError,
+  leaveTo,
+  reloadHeld,
 } from './chunk-reload.ts'
 
 const missing = (chunk: string) =>
@@ -94,6 +96,7 @@ function page(options: { fail?: 'get' | 'set'; onLine?: boolean; pathname?: stri
 afterEach(() => {
   vi.restoreAllMocks()
   vi.useRealTimers()
+  vi.unstubAllGlobals()
 })
 
 /** 等重取结束、该刷新的已经刷新 */
@@ -219,6 +222,30 @@ describe('脚本分块取不到时全站只刷新一次', () => {
     expect(tab.preloadError(missing('billing-3'))).toBe(true)
     await settled()
     expect(tab.location.reload).toHaveBeenCalledOnce()
+  })
+
+  it('写完整页跳转后一直不刷新；从浏览器的后退缓存回来才恢复', async () => {
+    const tab = page()
+    const events = new EventTarget()
+    const location = { assign: vi.fn(), replace: vi.fn() }
+    vi.stubGlobal('window', {
+      location,
+      addEventListener: events.addEventListener.bind(events),
+    })
+    const shown = (persisted: boolean) =>
+      events.dispatchEvent(Object.assign(new Event('pageshow'), { persisted }))
+    await holdReloadDuring(async () => leaveTo('https://pay.example/1'))
+    expect(location.assign).toHaveBeenCalledWith('https://pay.example/1')
+    // 首次显示页面的 pageshow 不解除
+    shown(false)
+    expect(tab.preloadError(missing('billing-1'))).toBe(false)
+    shown(true)
+    shown(true)
+    expect(reloadHeld()).toBe(false)
+    expect(tab.preloadError(missing('billing-1'))).toBe(true)
+    leaveTo('/app/w/billing', 'replace')
+    expect(location.replace).toHaveBeenCalledWith('/app/w/billing')
+    shown(true)
   })
 
   it.each(['get', 'set'] as const)(

@@ -5,6 +5,7 @@ import { m } from '../../paraglide/messages.js'
 import { pageAccountId } from '../auth/page-account.ts'
 import { sessionEndMessage } from '../auth/session-end.ts'
 import { usePageLocale } from '../i18n/page-locale.ts'
+import { leaveTo } from '../routing/chunk-reload.ts'
 import { BRANCH_HANZI, STEM_HANZI } from '../tools/bazi/glyphs.ts'
 import { TEN_GOD_LABEL } from '../tools/bazi/labels.ts'
 import { toolHref } from '../tools/tool-href.ts'
@@ -358,7 +359,7 @@ function AskAi({
       const result = await createDailyChatLink({
         data: { slug, ...(accountUserId ? { accountUserId } : {}), profile: profileId, date },
       })
-      if ('href' in result) window.location.assign(result.href)
+      if ('href' in result) leaveTo(result.href)
       else setError(m.daily_panel_ask_ai_failed())
     } catch (error) {
       setError(sessionEndMessage(error, pageLocale) ?? m.daily_panel_ask_ai_failed())

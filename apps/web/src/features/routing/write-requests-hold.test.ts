@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { parseSync } from 'oxc-parser'
 import { describe, expect, it } from 'vitest'
 
@@ -26,6 +26,15 @@ const FILES = [
   '../billing/refund-section.tsx',
   '../../routes/app/$slug/billing-return.tsx',
   '../../routes/admin/billing/refunds.tsx',
+  '../readings/unlock-card.tsx',
+]
+/** 直接整页跳转的文件：跳转前没有写请求，或写请求已经失败结束。其余一律用 leaveTo */
+const LEAVES_WITHOUT_WRITE = [
+  'features/auth/session-end.ts', // 会话失效，写请求已被拒绝
+  'features/i18n/language-assist.tsx', // 首页换语言，不写服务端
+  'features/site/account-menu.tsx', // 点「登录」去登录页；退出登录用 leaveTo
+  'features/site/legacy-hash.ts', // 旧分享链接改到新地址
+  'features/west-content/personal-year/pages.tsx', // 免费工具按年份打开页面
 ]
 
 type Node = { type: string; start: number; [key: string]: unknown }
@@ -46,6 +55,17 @@ const calleeName = (node: Node) => {
   return node.type === 'CallExpression' && callee?.type === 'Identifier'
     ? (callee.name as string)
     : null
+}
+/** 直接写的 fetch：第二个参数里有 method 且不是 GET / HEAD（写成变量的也算写请求） */
+function isWriteFetch(node: Node) {
+  if (calleeName(node) !== 'fetch') return false
+  const init = (node.arguments as Node[])[1]
+  if (init?.type !== 'ObjectExpression') return false
+  return (init.properties as Node[]).some(
+    (property) =>
+      (property.key as Node | undefined)?.name === 'method' &&
+      !['GET', 'HEAD'].includes((property.value as Node).value as string),
+  )
 }
 const isFunction = (node: Node) =>
   node.type === 'ArrowFunctionExpression' || node.type === 'FunctionExpression'
@@ -113,7 +133,7 @@ function unprotectedWriteCalls(source: string) {
         bad.push(`${lineOf(start)} 包装函数不要同名覆盖：${name}`)
   walk(program, (node, ancestors) => {
     const name = calleeName(node)
-    if (!name || !writes.has(name)) return
+    if (!name || !(writes.has(name) || isWriteFetch(node))) return
     // 某一层外围函数，正是交到 holdReloadDuring 或包装函数「被转交的那个入参位置」上的回调
     const chain = [...ancestors, node]
     const guarded = chain.some((at, index) => {
@@ -140,6 +160,44 @@ describe('写请求挂起期间不被自动刷新打断', () => {
           '包装函数不要同名覆盖（内层再声明同名变量、参数或函数）',
       ).toEqual([])
     }
+  })
+
+  // 服务端函数与认证接口的写请求在各自唯一的出口登记（start.test.ts、auth-client.test.ts），这里查剩下的两种写法
+  it('自己写 fetch 的写请求都在 holdReloadDuring 里；写完整页跳转都用 leaveTo', () => {
+    const root = new URL('../../', import.meta.url)
+    const files = ['features/', 'routes/'].flatMap((dir) =>
+      readdirSync(new URL(dir, root), { recursive: true, encoding: 'utf8' })
+        .map((file) => dir + file.replaceAll('\\', '/'))
+        .filter(
+          (file) =>
+            /\.tsx?$/.test(file) &&
+            !/\.(?:test|server|functions)\.|\.server\/|^routes\/api\//.test(file),
+        ),
+    )
+    const problems: string[] = []
+    const leaving: string[] = []
+    for (const file of files) {
+      const source = readFileSync(new URL(file, root), 'utf8')
+      if (/\bfetch\(/.test(source))
+        for (const call of unprotectedWriteCalls(source))
+          problems.push(`${file}:${call}：改成 await holdReloadDuring(() => fetch(...))`)
+      if (/\blocation\.(?:assign|replace)\(|\blocation\.href\s*=[^=]/.test(source))
+        leaving.push(file)
+    }
+    expect(problems).toEqual([])
+    expect(
+      leaving.sort(),
+      '整页跳转改用 features/routing/chunk-reload.ts 的 leaveTo；跳转前确实没有写请求的，登记到 LEAVES_WITHOUT_WRITE 并写明理由',
+    ).toEqual(LEAVES_WITHOUT_WRITE)
+  })
+
+  it('反例：没包住的 POST 会被拦下，读取不受影响', () => {
+    expect(
+      unprotectedWriteCalls("await fetch('/x', { method: 'POST' })\nawait fetch('/y')"),
+    ).toEqual(['1 fetch'])
+    expect(
+      unprotectedWriteCalls("await holdReloadDuring(() => fetch('/x', { method: 'POST' }))"),
+    ).toEqual([])
   })
 
   it('反例：后台退款审批直接调用 review(...) 绕过 act，会被拦下', () => {

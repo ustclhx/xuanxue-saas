@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { type MouseEvent, useState } from 'react'
 import { m } from '../../paraglide/messages.js'
 import { getLocale, localizeHref } from '../../paraglide/runtime.js'
+import { leaveTo } from '../routing/chunk-reload.ts'
 import { hasDefaultPersonalName } from '../workspace/personal-name.ts'
 import { useViewer, type Viewer } from '../workspace/viewer-store.ts'
 import { closeHeaderMenu, HeaderMenu, headerMenuItem, UserIcon } from './header-menu.tsx'
@@ -38,7 +39,7 @@ export function AccountMenu({ viewer: seed }: { viewer?: Viewer | undefined }) {
       const { signOut: signOutClient } = await import('../auth/auth-client.ts')
       const result = await signOutClient()
       if (result.error) throw new Error(result.error.message)
-      window.location.assign(loginHref)
+      leaveTo(loginHref)
     } catch {
       setSignOutFailed(true)
       setSigningOut(false)

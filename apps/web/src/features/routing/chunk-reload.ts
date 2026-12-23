@@ -1,6 +1,7 @@
 // 路由分块、启动分块取不到时（发布后短时间内新旧版本混用，或旧标签页要的分块已不在新版里）的处理：
 // 交给 <head> 内联的 asset-recovery.ts，先绕过缓存重取，再刷新一次。额度、离线、填过表单等条件都在那里判断，
-// 这里只负责认出这类错误、登记进行中的写请求（结账、退款等用 holdReloadDuring 包住）。
+// 这里只负责认出这类错误、登记进行中的写请求。服务端函数的 POST（start.ts）与认证接口（auth-client.ts）统一登记；
+// 自己写 fetch 的写请求、连续几步的付款流程用 holdReloadDuring 包住，写完整页跳转用 leaveTo（write-requests-hold.test.ts 检查）。
 // 不刷新时把原错误交回页面原有的处理（路由错误页等），保留当前页面。
 //
 // TanStack Router 的懒加载组件遇到同类错误会按 `tanstack_router_reload:<错误消息>` 自己再刷一次。
@@ -55,6 +56,18 @@ export async function holdReloadDuring<T>(request: () => Promise<T>): Promise<T>
   } finally {
     release()
   }
+}
+
+/**
+ * 写请求成功后整页跳转（去支付、登录成功、退出等）：浏览器离开前还要等新页面响应，这段时间也不自动刷新。
+ * 不提前解除；从浏览器的后退缓存原样回来时才解除。
+ */
+export function leaveTo(url: string, how: 'assign' | 'replace' = 'assign') {
+  const release = holdReload()
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) release()
+  })
+  window.location[how](url)
 }
 
 /** 有登记的写操作时不自动刷新 */

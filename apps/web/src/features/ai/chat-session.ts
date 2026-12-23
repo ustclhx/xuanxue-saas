@@ -8,6 +8,7 @@ import { templateConfig } from '../../server/template-config.ts'
 import { trackEvent } from '../analytics/track.ts'
 import { pageAccountId } from '../auth/page-account.ts'
 import { sessionEndMessage } from '../auth/session-end.ts'
+import { holdReloadDuring } from '../routing/chunk-reload.ts'
 import {
   type ChatMessageStatus,
   type ChatUIMessage,
@@ -240,7 +241,8 @@ export class ChatSession {
     if (this.#disposed) return
     trackEvent('generate_start')
     this.#requestId = crypto.randomUUID()
-    void this.chat.sendMessage({ text })
+    // 回复扣积分：到流结束为止不让自动刷新打断
+    void holdReloadDuring(() => this.chat.sendMessage({ text }))
   }
 
   /**
@@ -255,14 +257,16 @@ export class ChatSession {
     this.set({ stopError: null, stopping: true })
     const accountUserId = this.#resolveAccountUserId()
     const post = (url: string, body: unknown) =>
-      fetch(url, {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          ...(accountUserId ? { [ACCOUNT_USER_HEADER]: accountUserId } : {}),
-        },
-        body: JSON.stringify(body),
-      })
+      holdReloadDuring(() =>
+        fetch(url, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            ...(accountUserId ? { [ACCOUNT_USER_HEADER]: accountUserId } : {}),
+          },
+          body: JSON.stringify(body),
+        }),
+      )
     const request = messageId
       ? post(`/api/ai/chat/${messageId}/stop`, { slug: this.slug })
       : requestId && conversationId

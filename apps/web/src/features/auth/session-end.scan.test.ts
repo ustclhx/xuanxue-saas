@@ -155,6 +155,10 @@ function calledName(node: Node): string | undefined {
   if (node.type !== 'CallExpression') return undefined
   const callee = unwrap(node.callee as Node)
   if (callee.type === 'MemberExpression') return memberPropertyName(callee)
+  // `holdReloadDuring(action)` 会执行 action 并把错误原样抛出，等同于 `action()`（routing/chunk-reload.ts）
+  const [action] = node.arguments as Node[]
+  if (callee.name === 'holdReloadDuring' && action?.type === 'Identifier')
+    return String(action.name)
   return callee.type === 'Identifier' ? String(callee.name) : undefined
 }
 

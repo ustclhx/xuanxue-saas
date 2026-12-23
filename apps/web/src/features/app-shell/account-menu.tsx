@@ -13,6 +13,7 @@ import { type ReactElement, useState } from 'react'
 import { m } from '../../paraglide/messages.js'
 import { getLocale, localizeHref } from '../../paraglide/runtime.js'
 import { signOut as signOutClient } from '../auth/auth-client.ts'
+import { leaveTo } from '../routing/chunk-reload.ts'
 import type { WorkspacePage } from '../workspace/components.tsx'
 
 /** 名称首字（头像占位） */
@@ -52,7 +53,7 @@ export function AccountMenu({
     try {
       const result = await signOutClient()
       if (result.error) throw new Error(result.error.message)
-      window.location.assign(localizeHref('/login', { locale: getLocale() }))
+      leaveTo(localizeHref('/login', { locale: getLocale() }))
     } catch {
       setError(m.app_shell_sign_out_failed())
     }

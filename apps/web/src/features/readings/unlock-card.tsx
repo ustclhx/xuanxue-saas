@@ -10,6 +10,7 @@ import { sessionEndMessage } from '../auth/session-end.ts'
 import { checkoutCustomer } from '../billing/customer.functions.ts'
 import { planDisplayName } from '../billing/plan-name.ts'
 import { currentAppLocale, usePageLocale } from '../i18n/page-locale.ts'
+import { holdReloadDuring, leaveTo } from '../routing/chunk-reload.ts'
 import { useSiteId } from '../site/context.tsx'
 import { AiDisclaimer, Disclaimer } from '../tools/disclaimer.tsx'
 import { encodeShareInput, SHARE_PARAM, type ShareInput } from '../tools/share.ts'
@@ -392,9 +393,7 @@ function ReadingUnlockCard({
     const token = await issueToken(share)
     const redirect = unlockReturnPath(returnPath(), token)
     leaveForUnlock({ target: 'reading', kind, token, userId: null, share, input })
-    window.location.assign(
-      localizeHref(`/login?redirect=${encodeURIComponent(redirect)}`, { locale: pageLocale }),
-    )
+    leaveTo(localizeHref(`/login?redirect=${encodeURIComponent(redirect)}`, { locale: pageLocale }))
   }
 
   /**
@@ -409,14 +408,16 @@ function ReadingUnlockCard({
     accountUserId?: string,
   ) => {
     setPhase({ name: 'busy', label: m.readings_generating({}, { locale: pageLocale }) })
-    const response = await fetch('/api/readings', {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        ...(accountUserId ? { [ACCOUNT_USER_HEADER]: accountUserId } : {}),
-      },
-      body: JSON.stringify({ kind, input, locale, site }),
-    })
+    const response = await holdReloadDuring(() =>
+      fetch('/api/readings', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          ...(accountUserId ? { [ACCOUNT_USER_HEADER]: accountUserId } : {}),
+        },
+        body: JSON.stringify({ kind, input, locale, site }),
+      }),
+    )
     if (response.status === 409) {
       const body = (await response.json().catch(() => null)) as {
         error?: { code?: string }
@@ -473,8 +474,7 @@ function ReadingUnlockCard({
       const existing = (await response.json().catch(() => null)) as {
         reading?: { id: string }
       } | null
-      if (existing?.reading)
-        return window.location.assign(`/app/${slug}/readings/${existing.reading.id}`)
+      if (existing?.reading) return leaveTo(`/app/${slug}/readings/${existing.reading.id}`)
       return setPhase({ name: 'error' })
     }
     const emailed = response.headers.get(EMAIL_DELIVERY_HEADER) === 'queued'
@@ -514,9 +514,10 @@ function ReadingUnlockCard({
     void refreshAfterGenerate()
   }
 
-  const run = async (action: () => Promise<unknown>) => {
+  // 签发凭据、创建结账、扣积分生成到跳转离开的整段都不让自动刷新打断；跳转后由 leaveTo 接着保护
+  async function run(action: () => Promise<unknown>) {
     try {
-      await action()
+      await holdReloadDuring(action)
     } catch (error) {
       const end = sessionEndMessage(error, pageLocale)
       if (end) return setPhase({ name: 'error', message: end, retryable: false })
@@ -598,7 +599,7 @@ function ReadingUnlockCard({
         share: request.share,
         input: request.input,
       })
-      window.location.assign(result.result.url)
+      leaveTo(result.result.url)
     })
 
   // 第 2 步：本标签页发起的解锁在登录 / 支付回跳后自动继续

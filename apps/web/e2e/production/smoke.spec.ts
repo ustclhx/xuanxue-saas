@@ -167,7 +167,7 @@ test('静态文件：存在的缓存一年，不存在的 404 不缓存', async 
     expect(response.status(), missing).toBe(404)
     expect(
       response.headers()['cache-control'],
-      '不存在的脚本被长期缓存：浏览器会一直记住发版瞬间的 404。检查 apps/web/wrangler.jsonc 的 run_worker_first 是否又排除了 /assets/*，以及 server.ts 的 missingStaticFile',
+      '不存在的脚本被长期缓存：浏览器会一直记住发版瞬间的 404。检查 apps/web/wrangler.jsonc 的 run_worker_first 是否又排除了 /assets/*，以及 server.ts 的 staticDirectoryResponse',
     ).toBe('no-store')
   }).toPass({ timeout: 90_000, intervals: [5_000] })
 })

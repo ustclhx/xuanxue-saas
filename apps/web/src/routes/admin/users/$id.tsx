@@ -20,6 +20,7 @@ import {
   setAdminUserBan,
   startAdminImpersonation,
 } from '../../../features/admin/users.functions.ts'
+import { leaveTo } from '../../../features/routing/chunk-reload.ts'
 import { m } from '../../../paraglide-admin/messages.js'
 import { templateConfig } from '../../../server/template-config.ts'
 
@@ -68,7 +69,7 @@ function UserDetail() {
       if (impersonate) {
         const result = await impersonateCall({ data: { userId: data.user.id } })
         if (isStepUpCancelled(result)) return
-        window.location.assign('/app')
+        leaveTo('/app')
       } else {
         const result = await banCall({
           data: { userId: data.user.id, banned: !data.user.banned, reason },
