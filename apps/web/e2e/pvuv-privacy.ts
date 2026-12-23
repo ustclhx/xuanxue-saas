@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { expect, type Page, type Request, test } from '@playwright/test'
+import { expectOpenedTab } from './opened-tab.ts'
 
 /**
  * pvuv 上报地址脱敏的端到端场景（本地 e2e/pvuv-privacy.spec.ts 与生产只读 e2e/production/pvuv-privacy.spec.ts 共用）：
@@ -735,16 +736,17 @@ export const PVUV_SCENARIOS: readonly PvuvScenario[] = [
       await page.goto(`${origin}/pricing`)
       await waitForPvuv(page)
       await waitForPageview(captured, '/pricing')
-      const popup = page.context().waitForEvent('page')
-      await page.evaluate((token) => {
-        const link = document.createElement('a')
-        link.href = `https://example.com/out?token=${token}`
-        link.target = '_blank'
-        link.textContent = 'out'
-        document.body.appendChild(link)
-        link.click()
-      }, fake.resetToken)
-      await (await popup).close()
+      const outbound = `https://example.com/out?token=${fake.resetToken}`
+      await expectOpenedTab(page, outbound, () =>
+        page.evaluate((href) => {
+          const link = document.createElement('a')
+          link.href = href
+          link.target = '_blank'
+          link.textContent = 'out'
+          document.body.appendChild(link)
+          link.click()
+        }, outbound),
+      )
       await expect
         .poll(() => captured.some((report) => report.body.includes('outbound_click')), {
           timeout: 20_000,
