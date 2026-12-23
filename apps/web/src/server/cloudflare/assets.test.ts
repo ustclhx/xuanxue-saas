@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { type ProjectGate, responseBeforeRuntime } from './assets.ts'
+import { DIRECT_FILES } from '../../../scripts/check-headers-output.mjs'
+import { missingStaticFile, type ProjectGate, responseBeforeRuntime } from './assets.ts'
 
 const html = (body: string) => new Response(body, { headers: { 'content-type': 'text/html' } })
 
@@ -78,5 +79,18 @@ describe('静态资源前的项目闸门', () => {
     expect(fetch).not.toHaveBeenCalled()
     expect((await run('https://a.example/gone', false))?.status).toBe(404)
     expect(await (await run('https://a.example/about', true))?.text()).toBe('site-a')
+  })
+})
+
+describe('静态目录里不存在的文件', () => {
+  it('直出目录里缺失的文件都由 Worker 返回 no-store 的 404；页面地址不受影响', () => {
+    for (const rule of DIRECT_FILES) {
+      const path = rule.replace('*', 'missing')
+      const response = missingStaticFile(new Request(`https://a.example${path}`))
+      expect(response?.status, path).toBe(404)
+      expect(response?.headers.get('cache-control'), path).toBe('no-store')
+    }
+    for (const path of ['/', '/tarot', '/tarot/cards/the-fool', '/pricing', '/assets'])
+      expect(missingStaticFile(new Request(`https://a.example${path}`)), path).toBeNull()
   })
 })

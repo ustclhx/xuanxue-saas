@@ -17,7 +17,8 @@ const KNOWN: Record<string, string> = {
   'features/i18n/language-assist.tsx': '语言提示是否关闭过',
   'features/i18n/locale-prompt.tsx': '语言提示是否关闭过',
   'features/i18n/prompt-match.ts': '语言提示是否关闭过',
-  'features/routing/chunk-reload.ts': '上次自动刷新的时间',
+  'features/routing/asset-recovery.ts': '上次自动刷新的时间',
+  'features/routing/chunk-reload.ts': '让路由不再自己刷新的标记',
   'features/site/theme.ts': '主题偏好',
 }
 

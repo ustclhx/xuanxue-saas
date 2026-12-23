@@ -152,3 +152,22 @@ test('带回跳参数的登录页 noindex，canonical 为不带参数的登录�
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/)
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `${origin}${path}`)
 })
+
+test('静态文件：存在的缓存一年，不存在的 404 不缓存', async ({ page, request }) => {
+  const html = await (await page.goto('/pricing'))?.text()
+  const script = html?.match(/\/assets\/[\w-]+\.js/)?.[0]
+  expect(script, '定价页里没有找到 /assets/ 脚本').toBeTruthy()
+  const missing = '/assets/missing-00000000.js'
+  // 边缘可能还有上一版在应答（发版后约 1 分钟），只为读到这一版的响应头而重试；脚本取不取得到由其他用例核对
+  await expect(async () => {
+    const found = await request.get(script ?? '')
+    expect(found.status(), script).toBe(200)
+    expect(found.headers()['cache-control'], script).toBe('public, max-age=31536000, immutable')
+    const response = await request.get(missing)
+    expect(response.status(), missing).toBe(404)
+    expect(
+      response.headers()['cache-control'],
+      '不存在的脚本被长期缓存：浏览器会一直记住发版瞬间的 404。检查 apps/web/wrangler.jsonc 的 run_worker_first 是否又排除了 /assets/*，以及 server.ts 的 missingStaticFile',
+    ).toBe('no-store')
+  }).toPass({ timeout: 90_000, intervals: [5_000] })
+})

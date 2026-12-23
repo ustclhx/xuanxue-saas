@@ -44,6 +44,7 @@ export default defineConfig({
     '**/token-referrer.spec.ts',
     // 合并前冒烟已跑
     '**/stats-outlet.spec.ts',
+    '**/asset-recovery.spec.ts',
     // 需要 e2e/subject-chat/vite.ts 的 dev 服务器，由 playwright.subject-chat.config.ts 运行
     '**/subject-chat.spec.ts',
     // 需要打开 auth.twoFactor 的 dev 服务器，由 playwright.two-factor.config.ts 运行

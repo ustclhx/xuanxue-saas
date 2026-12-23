@@ -1,8 +1,9 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { findHeadersProblems } from './check-headers-output.mjs'
+import { parseJsonc } from '../../../scripts/production/check-wrangler-envs.mjs'
+import { findHeadersProblems, findRoutingProblems } from './check-headers-output.mjs'
 
 const PUBLIC_HEADERS = new URL('../public/_headers', import.meta.url)
 
@@ -62,6 +63,34 @@ describe('构建产物的 _headers 与 /assets/', () => {
     expect(findHeadersProblems(join(dir, 'dist')).join('\n')).not.toMatch(/notice/)
     expect(findHeadersProblems(join(dir, 'dist'), join(dir, 'public')).join('\n')).toMatch(
       /public\/assets\/notice-20261213\.txt/,
+    )
+  })
+})
+
+describe('不存在的静态文件不带长期缓存', () => {
+  const { assets } = parseJsonc(
+    readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8'),
+  ) as { assets: { run_worker_first: string[] } }
+
+  it('仓库的 run_worker_first 通过；页面 HTML 与内容正文（含转义写法）都先到 Worker', () => {
+    expect(
+      findRoutingProblems(assets.run_worker_first, [
+        '/assets/main-Ab3_x-9Z.js',
+        '/og/zh-hant/%E5%85%AB%E5%AD%97.png',
+        '/index.html',
+        '/zh-hant/%E5%85%AB%E5%AD%97.html',
+        '/_data/readings-email/en.json',
+        '/%5Fdata/readings-email/en.json',
+        '/zh-hant%2Ehtml',
+      ]),
+    ).toEqual([])
+  })
+
+  it('改回排除写法、整站先到 Worker 或多出未归类的文件时报错', () => {
+    expect(findRoutingProblems(['/*', '!/assets/*']).join('\n')).toMatch(/!\/assets\/\*.*删掉这条/)
+    expect(findRoutingProblems(['/*']).join('\n')).toMatch(/不要写 "\/\*"/)
+    expect(findRoutingProblems(assets.run_worker_first, ['/private.json']).join('\n')).toMatch(
+      /private\.json/,
     )
   })
 })

@@ -5,6 +5,7 @@
 // 清单来自增长官 2026-12-03 的 AI 落地与非 200 落地地址（两份按站点、路径去重），外加两条简繁改写后没有对应页的地址。
 // 有跳转到本站页面的，另带查询参数再请求一次，核对查询串原样保留、仍是一次跳转。
 // 另检查内部路径（INTERNAL_PATHS）：两站各种写法直接 404、不跳转、不含正文。
+// 再检查静态目录里不存在的文件（MISSING_FILES）：直接 404 且 no-store，不带 _headers 的一年缓存。
 // 用法（先 pnpm --filter @xuanxue/web build）：pnpm --filter @xuanxue/web check:legacy-paths [--base-url <地址>]
 import http from 'node:http'
 import { parseArgs } from 'node:util'
@@ -125,6 +126,28 @@ export const INTERNAL_REQUESTS = [
   ['DELETE', { accept: '*/*' }, false],
   // OPTIONS 不在这里查：vite preview 的 CORS 中间件在 Worker 之前把所有 OPTIONS 答成 204
 ]
+
+/** 静态目录里不存在的文件：发版时短暂取不到的脚本也是这种 404，被浏览器记住就一直坏着（wrangler.jsonc 的 run_worker_first） */
+export const MISSING_FILES = [
+  '/assets/missing-00000000.js',
+  '/fonts/share-card/missing.otf',
+  '/geo/places/v0/missing.json',
+  '/og/missing.png',
+]
+
+export async function missingFileProblems(baseUrl, port) {
+  const problems = []
+  for (const site of /** @type {const} */ (['east', 'west']))
+    for (const path of MISSING_FILES) {
+      const { status, cacheControl } = await request(baseUrl, `${HOSTS[site]}:${port}`, path)
+      if (status !== 404 || cacheControl !== 'no-store')
+        problems.push(
+          `${site} ${path}：预期 404 + no-store，实际 ${status} ${cacheControl ?? '无缓存头'}；` +
+            '看 wrangler.jsonc 的 run_worker_first 是否又排除了这个目录',
+        )
+    }
+  return problems
+}
 
 export async function internalPathProblems(baseUrl, port) {
   const problems = []
@@ -262,6 +285,12 @@ async function main() {
       console.log(
         `内部路径检查通过：${INTERNAL_PATHS.length} 个写法 × 两站 × ${INTERNAL_REQUESTS.length} 种请求直接 404`,
       )
+    const missing = await missingFileProblems(baseUrl, port)
+    if (missing.length) {
+      console.error(`缺失静态文件检查失败：\n${missing.map((p) => `  - ${p}`).join('\n')}`)
+      process.exitCode = 1
+    } else
+      console.log(`缺失静态文件检查通过：${MISSING_FILES.length} 个地址 × 两站都是不缓存的 404`)
   } finally {
     preview?.stop()
   }
