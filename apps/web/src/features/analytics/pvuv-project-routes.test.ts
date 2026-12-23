@@ -1,8 +1,9 @@
+import { analyticsPath } from '@xuanxue/shared/analytics'
+import { isPvuvBlockedPath, PVUV_SHARE_PATHS } from '@xuanxue/shared/route-path'
 import { describe, expect, it } from 'vitest'
 import { templateConfig } from '../../server/template-config.ts'
 import { APP_AREA_PREFIXES } from '../i18n/app-area.ts'
 import { PVUV_TOKEN_PATHS, rewritePvuvPath, rewritePvuvReport } from './pvuv-rewrite.ts'
-import { isPvuvBlockedPath } from './pvuv-route.ts'
 import { PVUV_SENSITIVE_PATHS, pvuvPathAllowed } from './pvuv-url.ts'
 
 // 本项目两站的实际语言前缀（模板用例只覆盖 en / zh）：参数与 pvuv.ts、pvuv-loader.ts 的绑定一致
@@ -33,6 +34,24 @@ describe('本项目语言前缀下的 pvuv 路由判定', () => {
   it('两站的每种语言都在 i18n.locales 里（pvuv 判定只读这一份）', () => {
     for (const site of Object.values(templateConfig.sites))
       for (const locale of site.locales) expect(locales).toContain(locale)
+  })
+
+  it('Plausible 与首触归因的分享路径脱敏结果与 pvuv 相同', () => {
+    for (const locale of ['', ...locales.map((value) => `/${value.toLowerCase()}`)])
+      for (const share of PVUV_SHARE_PATHS)
+        for (const path of [
+          `${locale}${share}/bazi/${FAKE}`,
+          `${locale}${share}/bazi/${FAKE}/x/`,
+          `${locale}${share.toUpperCase()}/bazi/${FAKE}`,
+          `${locale}/%${share.charCodeAt(1).toString(16)}${share.slice(2)}/bazi/${FAKE}`,
+          `${locale}/%25${share.charCodeAt(1).toString(16)}${share.slice(2)}/bazi/${FAKE}`,
+          `${locale}${share}%2Fbazi%2F${FAKE}`,
+          `${locale}${share}//bazi/${FAKE}`,
+          `${locale}/blog/..%2F..%2F${share.slice(1)}/${FAKE}`,
+        ]) {
+          expect(analyticsPath(path), path).toBe(rewritePvuvPath(path, options))
+          expect(analyticsPath(path), path).not.toContain(FAKE)
+        }
   })
 
   for (const locale of locales) {

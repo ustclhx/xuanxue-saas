@@ -174,6 +174,7 @@
 | `playwright.stripe.config.ts`（`e2e-live/`） | 否 | 否 | 需要真实 Stripe 测试凭据与 `stripe listen`，时机见下 |
 
 - nightly 的本地端到端每个套件一个 job（`e2e` 矩阵），各自的上限、报告与失败处理见 §8。
+- 「普通页刷新后后退到分享页，统计脚本不带令牌」拆成两处：水合前后退在合并前冒烟（`share-page-beacon.spec.ts`），脚本晚插入、脚本已启动两条在夜间全量（`share-page-beacon-nightly.spec.ts`）。改 `features/analytics/head.ts` 的守门代码时，本地把两份都跑一遍。
 
 按需配置不进 CI，下列改动在本地运行并在 PR 描述写明结果：
 

@@ -92,7 +92,17 @@ const serverOnly = {
   server: JSON.stringify({ children: headerMenuDismissScript() }),
   client: JSON.stringify({ children: '' }),
 }
-const pathnames = ['/', '/pricing', '/ja', '/ko', '/zh-hant', '/app/personal/chat', '/admin/users']
+const pathnames = [
+  '/',
+  '/pricing',
+  '/ja',
+  '/ko',
+  '/zh-hant',
+  '/s/sample/T',
+  '/zh-hant/s/sample/T',
+  '/app/personal/chat',
+  '/admin/users',
+]
 
 // 确认各种统计脚本确实被覆盖到，而不是 head 恰好为空
 const seen = new Set<string>()
@@ -102,11 +112,13 @@ async function headScripts(
   side: 'server' | 'client',
   pathname: string,
   loaderData: Record<string, unknown> | undefined,
+  // 站内跳转时传同一个对象：浏览器端把「到过分享页」记在 window 上
+  page: Record<string, unknown> = {},
 ) {
   const head = Route.options.head as Head
   state.side = side
   // 浏览器端按地址栏路径判断 pvuv（page-path.isomorphic.ts）：地址栏就是这个页面
-  if (side === 'client') vi.stubGlobal('window', { location: { pathname } })
+  if (side === 'client') vi.stubGlobal('window', Object.assign(page, { location: { pathname } }))
   try {
     const result = await head({
       matches: [{ pathname }],
@@ -157,6 +169,32 @@ async function problems(label: string, pathname: string, loaderData?: Record<str
       )
   return found
 }
+
+it('文档到过分享页后，站内跳到公开页、再回来，浏览器端都不补 Cloudflare 脚本；整页加载后照常输出', async () => {
+  const loaderData = { site: { id: 'west', known: true } }
+  /** 同一份文档里依次站内打开这些路径，各有几个 Cloudflare 脚本 */
+  const visit = async (...paths: string[]) => {
+    const page = {}
+    const counts: number[] = []
+    for (const path of paths)
+      counts.push(
+        (await headScripts('client', path, loaderData, page)).filter((script) =>
+          script.includes('cloudflareinsights'),
+        ).length,
+      )
+    return counts
+  }
+  state.token = 'guard-token'
+  overwriteGetLocale(() => baseLocale)
+  try {
+    expect(await visit('/s/sample/T', '/', '/pricing', '/s/sample/T', '/')).toEqual([0, 0, 0, 0, 0])
+    // 刷新首页得到新文档，再后退回分享页、前进
+    expect(await visit('/', '/zh-hant/s/sample/T', '/')).toEqual([1, 0, 0])
+    expect(await visit('/', '/pricing')).toEqual([1, 1])
+  } finally {
+    state.token = null
+  }
+})
 
 describe('根布局 head 脚本两端一致（防水合错位 #418）', () => {
   it('各语言、各统计配置下没有空脚本、没有重复条目，服务端与浏览器端逐条相同', async () => {

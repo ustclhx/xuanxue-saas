@@ -3,8 +3,8 @@ import { type SiteId, siteBrandName } from '@xuanxue/config'
 import { themeInitScript } from '@xuanxue/ui/project'
 import { getAnnouncement } from '../features/admin/settings-announcement.functions.ts'
 import { ProductAnalytics } from '../features/analytics/analytics.tsx'
-import { analyticsHeadScripts } from '../features/analytics/head.ts'
-import { pvuvPagePath } from '../features/analytics/page-path.isomorphic.ts'
+import { analyticsHeadScripts, shareReferrerMeta } from '../features/analytics/head.ts'
+import { documentSawSharePage, pvuvPagePath } from '../features/analytics/page-path.isomorphic.ts'
 import { AnnouncementBanner } from '../features/app-shell/announcement-banner.tsx'
 import { ImpersonationBanner } from '../features/app-shell/impersonation-banner.tsx'
 import { RootError, RootNotFound } from '../features/app-shell/root-fallbacks.project.tsx'
@@ -64,6 +64,10 @@ export const Route = createRootRoute({
           : rootBrand(loaderData?.site.id ?? 'west'),
       },
       ...privateMeta(matches.at(-1)?.pathname ?? '/'),
+      ...shareReferrerMeta(
+        pvuvPagePath(matches.at(-1)?.pathname ?? '/'),
+        documentSawSharePage(matches.at(-1)?.pathname ?? '/'),
+      ),
     ],
     // 全局样式（Tailwind + @xuanxue/ui 主题），SSR 输出的 <head> 中直接引用，避免首屏无样式闪烁
     links: [{ rel: 'stylesheet', href: appCss }, ...siteIconLinks(loaderData?.site.id ?? 'west')],
@@ -85,6 +89,7 @@ export const Route = createRootRoute({
         loaderData?.plausible,
         loaderData && 'pvuv' in loaderData ? loaderData.pvuv : null,
         pvuvPagePath(matches.at(-1)?.pathname ?? '/'),
+        documentSawSharePage(matches.at(-1)?.pathname ?? '/'),
       ),
     ],
   }),
