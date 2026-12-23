@@ -108,7 +108,7 @@ xuanxue/
 `await loadContent(集合, 索引条目)`；它经 `env.ASSETS` 读同一版本的文件，隔离区内按条数与 UTF-8 字节数缓存，只缓存已读完的结果（未完成的读取不跨请求共用：Workers 的 I/O 属于发起它的请求），
 每次读取（含内存命中）记 `content.read` 日志，读取失败时本次响应（server function 与整页渲染都是）为 503 + `no-store`。`vite dev` 与单元测试从生成目录的同一份数据读取。
 `/_data` 与 `/_site` 同属内部前缀（`features/site/internal-path.ts` 的 `isInternalSitePath`，先解码、转小写、合并斜杠、去语言前缀再判断），
-公开请求在任何跳转之前一律得到本站 404，环境校验失败时也是 404（构建后的 `check:legacy-paths` 逐个写法核对两站）。
+公开请求在任何跳转之前一律 404：`/_data` 只对接受 HTML 的 GET/HEAD 给本站风格的 404，其他方法、不接受 HTML 的请求、`/_site` 以及环境校验失败时都是纯文本 404 + `no-store`（构建后的 `check:legacy-paths` 逐个写法核对两站）。
 新增集合时在 `content-index-fields.ts` 登记索引字段（`content-index-fields.test.ts` 检查登记齐全且不含正文字段）；
 构建后 `apps/web/scripts/check-content-split.mjs` 按源头独立算出的清单检查正文文件齐全且无多余、服务端包里没有正文、浏览器包里没有内容集合（缺 sourcemap 即失败）；
 改动前后用 `node scripts/compare-prerender.mjs` 比对预渲染输出（先 `snapshot <目录>` 再比对两个目录；两次构建用同一个 `BUILD_DATE`）。

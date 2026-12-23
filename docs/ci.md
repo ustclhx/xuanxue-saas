@@ -82,11 +82,11 @@
   用 `pnpm build` 的产物生成与上传相同的包（web 用 `dist/server/wrangler.json`，jobs 用 `dist/index.js`、分享卡渲染 Worker 用 `dist/worker/index.js`，后两者加 `--no-bundle`，
   都不从源码重新打包，构建缓存命中、没有插件生成文件的干净工作区也能跑），再用官方的 `wrangler check startup --worker`
   在执行机上的 workerd 里执行入口模块顶层代码并录 CPU 剖析（[命令说明](https://developers.cloudflare.com/workers/wrangler/commands/workers/#startup)，
-  2026-12-18 按锁定的 wrangler 4.146 的 `--help` 与官方文档核对）。某个 Worker 在 `scripts/worker-budget.json` 写 `null` 只报告。
+  2026-12-18 按锁定的 wrangler 4.146 的 `--help` 与官方文档核对）。这个测量命令单独运行时，某个 Worker 在 `scripts/worker-budget.json` 写 `null` 表示只报告；本仓库不能这样提交，预算守卫 `scripts/check-worker-budget-debt.mjs` 拒绝 `null`。
   - **体积**（确定值，硬性阻断）：gzip 按部署日志 `Total Upload … / gzip` 的同一算法（其余模块在前、入口在最后拼接后整体压缩）算出，
     超过 `gzipKiB` 即失败；未压缩体积另按平台上限 64 MiB 检查（[Workers 限制](https://developers.cloudflare.com/workers/platform/limits/)：
     未压缩 64 MiB、启动 1 秒，没有压缩后上限，2026-12-18 核对）。上限按实测加约一成余量（2026-12-18 GitHub 执行机：
-    web 4923 KiB → 5400 KiB，jobs 831 KiB → 950 KiB）。本项目 web 存量超标，预算按欠账定为 8500 KiB 起步、瘦身后逐步调低（当前值见 `scripts/worker-budget.json`；jobs 沿用 950；分享卡渲染 Worker 按实测 1231 KiB 加 100 定为 1350），只许减少、不许调高：包变大时先瘦身，瘦身后在同一 PR 调低预算；守卫是 `scripts/check-worker-budget-debt.mjs`，三个 Worker 都查：普通 `pnpm check` 只查引入上限（web 8500、jobs 950、分享卡渲染 Worker 1350，预算须为数值），本地先降后改回不会被它拦下；CI lint 作业的「Worker budget must not grow」步骤带 `--base` 对照合并目标提交上的预算，不得高于目标值，回涨在这一步拦住。
+    web 4923 KiB → 5400 KiB，jobs 831 KiB → 950 KiB）。本项目 web 预算 4900 KiB，低于模板默认（2026-12-22 CI 实测 4819；当前值见 `scripts/worker-budget.json`；jobs 沿用 950；分享卡渲染 Worker 按实测 1231 KiB 加 100 定为 1350），只许减少、不许调高：包变大时先瘦身，瘦身后在同一 PR 调低预算；守卫是 `scripts/check-worker-budget-debt.mjs`，三个 Worker 都查：普通 `pnpm check` 只查引入上限（web 5400、jobs 950、分享卡渲染 Worker 1350，预算须为数值），本地先降后改回不会被它拦下；CI lint 作业的「Worker budget must not grow」步骤带 `--base` 对照合并目标提交上的预算，不得高于目标值，回涨在这一步拦住。
   - **启动耗时**（本机测量，只防严重退化）：同一个包测 3 次取最小值，每次的实测值都打在日志里供看趋势。
     同一包多次测量波动很大（关闭插件的生成项目 jobs 5 次 92–175 ms），贴着实测值设上限会偶发失败，
     所以 `startupMs` 以平台的 1 秒上限为准留一半安全余量，各 Worker 都是 500 ms；超过它说明顶层代码已接近会被平台拒绝部署的程度。
@@ -190,7 +190,7 @@
 - 设置了正确的 `concurrency`（PR 取消、main 不取消）。
 - 是否引入新的串行长步骤？超过 2 分钟的步骤先考虑并行或缓存。
 - 不在公开仓库使用 `self-hosted` 或 `pull_request_target`（`scripts/ci/workflows.test.mjs` 检查；本项目不注册自建执行机，模板的 Mac 端到端只用于模板发版）；部署与发布类固定分组加 `queue: max`（§4）。
-- 生产与预发发布（`deploy-production.yml`、`deploy-staging.yml`）的线上版本核对：jobs、分享卡渲染 Worker、web 三步部署的 `WRANGLER_OUTPUT_FILE_PATH` 与 `Verify active Worker versions` 的命令都是固定写法（预发只把健康地址换成 `$STAGING_URL`），与 `scripts/ci/workflows.test.mjs` 里的约定常量逐字一致；核对步骤在健康检查之后、冒烟之前无条件运行（不带 `if`、不 `continue-on-error`）。改写法时同时改这两处。核对脚本自己拒绝重复参数和多个 Worker 指向同一文件。生产另在部署渲染 Worker 前运行 `Check share renderer protocol`（`scripts/deploy/check-share-render-protocol.mjs`），目标提交与线上渲染 Worker 的请求协议版本不同即停。
+- 生产与预发发布（`deploy-production.yml`、`deploy-staging.yml`）的线上版本核对：jobs、分享卡渲染 Worker、web 三步部署的 `WRANGLER_OUTPUT_FILE_PATH` 与 `Verify active Worker versions` 的命令都是固定写法（预发只把健康地址换成 `$STAGING_URL`），与 `scripts/ci/workflows.test.mjs` 里的约定常量逐字一致；核对步骤在健康检查之后、冒烟之前无条件运行（不带 `if`、不 `continue-on-error`）。改写法时同时改这两处。核对脚本自己拒绝重复参数和多个 Worker 指向同一文件。两者都在数据库迁移和任何部署之前（生产还在构建之前）运行 `Check share renderer protocol`（`scripts/deploy/check-share-render-protocol.mjs`），目标提交与线上渲染 Worker 的请求协议版本不同或无法确认即停；首次上线放行，目标没有渲染应用时跳过。
 - 合并后核对 main 的 CI、staging 部署与发布流水线结论。
 
 ## 8. Nightly

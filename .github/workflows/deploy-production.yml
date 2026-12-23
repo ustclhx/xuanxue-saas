@@ -314,8 +314,10 @@ jobs:
       - name: Rollback hint
         if: failure() && steps.domain.outcome != 'failure'
         run: >-
-          echo "::error::Production deploy failed. Roll back by re-running this workflow on the previous tag:
-          gh workflow run deploy-production.yml --ref main -f tag=<previous-tag>. Schema is not rolled back; see docs/runbooks/production-xuanxue.md."
+          echo "::error::Production deploy failed. Do not roll back yet: check which Workers this run already deployed.
+          If web was not deployed, there is no web version to roll back.
+          If it was, first confirm that migrations and the share renderer protocol allow the target version, then roll back web only.
+          Schema is never rolled back. Checks and commands: docs/runbooks/production-xuanxue.md (rollback order section)."
 
       - name: Finalize Sentry release
         env:

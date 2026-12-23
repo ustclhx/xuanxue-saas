@@ -114,8 +114,8 @@ jobs:
             exit 0
           fi
           node scripts/check-test-copy.mjs --base "$COPY_BASE"
-      # 项目改动：web Worker 体积预算是存量欠账，只许减少：对照合并请求的目标提交（推送时对照推送前的提交）；
-      # 目标还没有预算文件时以引入上限 8500 KiB 为准（scripts/check-worker-budget-debt.mjs）
+      # 项目改动：各 Worker 的体积预算只许减少：对照合并请求的目标提交（推送时对照推送前的提交）；
+      # 目标还没有预算文件时以引入上限为准（web 5400 KiB）（scripts/check-worker-budget-debt.mjs）
       - name: Worker budget must not grow
         if: needs.changes.outputs.mode != 'docs'
         env:
@@ -174,7 +174,7 @@ jobs:
         if: needs.changes.outputs.mode == 'full'
         run: pnpm --filter @xuanxue/web check:legacy-paths
       # Worker 服务端预算（docs/ci.md §3）：复用上面的生产构建产物（不重新打包），gzip 体积硬性比较上限，
-      # 启动耗时用 wrangler check startup 测 3 次取最小、上限按平台 1 秒留余量；两个 Worker 合计约 20 秒
+      # 启动耗时用 wrangler check startup 测 3 次取最小、上限按平台 1 秒留余量；三个 Worker 依次测
       - name: Check Worker size and startup budget
         id: worker-budget
         if: needs.changes.outputs.mode == 'full'

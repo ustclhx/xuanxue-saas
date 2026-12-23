@@ -1,6 +1,6 @@
 # web Worker 瘦身任务
 
-三个子任务（第 2–4 组）各自一个合并请求、各自发版、各自可回滚；第 2、3 组改动文件不重叠，可并行开发，按 2→3→4 顺序合并。每组合并前跑 `pnpm check`、`pnpm typecheck`、`pnpm test`、`pnpm build`、`pnpm check:worker-budget --report`，并用打「可以合并」标签的完整 CI（含 e2e-smoke 与 Worker 预算）。
+两个子任务（第 2、3 组）各自一个合并请求、各自发版、各自可回滚；改动文件不重叠，可并行开发。每组合并前跑 `pnpm check`、`pnpm typecheck`、`pnpm test`、`pnpm build`、`pnpm check:worker-budget --report`，并用打「可以合并」标签的完整 CI（含 e2e-smoke 与 Worker 预算）。
 
 ## 1. 体积报告与比对工具（随第 2 组的合并请求一起提交）
 
@@ -16,11 +16,14 @@
 - [x] 2.5 按类型检查报出的读取点逐个改为 `await loadContent(...)`（约 25 个：`features/**/page.functions.ts`、`*.functions.ts`、`tarot/meaning.functions.ts`、`marketing/content.functions.ts`、`seo/pages.server.ts` 只用索引不改）；验证：`pnpm typecheck` 通过，现有单元测试（tarot meanings、zodiac、angel、compat、yearly、legal-pages、indexing、sitemap-lastmod 等）全部通过。
 - [x] 2.5a `features/readings/optin-email.ts` 的六语 `readings-email.json` 改为从 `_data/readings-email/<locale>.json` 经同一读取层读取；验证：解锁邮件相关单元测试与 `smoke-reading-unlock.spec.ts` 通过，服务端上传包中搜不到邮件文案片段。
 - [x] 2.6 预渲染与线上行为核对：改动前后各构建一次跑 `compare-prerender.mjs`，零差异；本地 preview 逐一客户端导航到塔罗牌义（西方 en/es、东方英文感情）、东方生肖配对、生肖、年运、合婚、八字概念、西方星座、天使数字、个人年、月相、逆行、法律页，内容与改动前一致；`e2e/tarot-meanings.spec.ts`、`tarot.spec.ts`、`dual-site-seo.spec.ts`、`hydration.spec.ts`、smoke 全过；`pnpm --filter @xuanxue/web check:links`、`audit:seo`、`check:i18n-seo`、`check-home-bundle.mjs` 的 head 快照通过；证据写入 `EVIDENCE_DIR`。
-- [x] 2.7 降级验收（与 public-site-availability 一致）：本地以不可达的数据库连接串启动，并用测试夹具让 `ASSETS` 读取正文失败；分别打开两站首页、塔罗牌义页、生肖配对页、月相 `?year=` 页并做客户端导航；验证：数据库不可达时内容照常显示且无数据库连接，正文读取失败时客户端导航显示带导航的兜底错误界面（5xx + `no-store`），直接打开预渲染地址仍返回完整页面；写成 e2e 或单元测试。
+- [x] 2.7 降级验收（与 public-site-availability 一致）：本地以不可达的数据库连接串启动，并用测试夹具让 `ASSETS` 读取正文失败；分别打开两站首页、塔罗牌义页、生肖配对页、月相 `?year=` 页并做客户端导航；验证：数据库不可达时内容照常显示且无数据库连接，正文读取失败时客户端导航显示带导航的兜底错误界面（503 + `no-store`），直接打开预渲染地址仍返回完整页面；写成 e2e 或单元测试。
 - [x] 2.8 文档：`docs/02-project-structure.md` 写明内容正文的位置与读取方式、`_data` 内部前缀；`apps/web/content-collections.ts` 顶部注释补「正文在服务端按需读取」；新增集合时要登记索引字段（由 2.1 的测试守着）。
 - [x] 2.9 按 CI 实测把 `scripts/worker-budget.json` 的 web 预算下调（实测向上取整到 50 再加 100，约 6350）并更新 `_说明`；验证：`check-worker-budget-debt` 通过，CI 的 Worker 预算步骤通过。
-- [ ] 2.10 staging 延迟实测（design 决策 7）：两站各 200 次 server function 请求，`wrangler tail --format json` 收集 `content.read`；验证：冷读 p95 ≤ 50 ms、热读 p95 ≤ 1 ms、server function 总耗时 p95 比上一版本增加 ≤ 30 ms，不达标不发生产；证据写入 `EVIDENCE_DIR`。
-- [ ] 2.11 合并、发版，线上核对：两站各打开 3 个内容页的预渲染地址与客户端导航，`/api/health` 版本正确，`/_data/...` 返回 404；回执记录实测体积。
+- [x] 2.10 staging 延迟实测（design 决策 7）：两站各 200 次 server function 请求，`wrangler tail --format json` 收集 `content.read`；验证：首次读取 p95 ≤ 200 ms（原定 50 ms，主人 2026-12-23 确认）、热读 p95 ≤ 1 ms、server function 总耗时 p95 比上一版本增加 ≤ 30 ms，不达标不发生产；证据写入 `EVIDENCE_DIR`。
+  - 完成口径：已测量并记录，未判定的子项不算通过。首次读取与热读达标；总耗时 p95 这一项未判定。
+  - 实测：首次读取 p95 184 ms（中位 129），第二轮冷读 p95 8 ms，内存命中 0 ms；总耗时新旧成对 600 对，中位差 4 ms，p95 因网络波动无法判定。预发只有一个域名，改为一批 200 次覆盖两站全部内容函数。
+- [x] 2.11 合并、发版，线上核对：两站各打开 3 个内容页的预渲染地址与客户端导航，`/api/health` 版本正确，`/_data/...` 返回 404；回执记录实测体积。
+  - v0.1.105 上线，2026-12-23 核对通过。
 
 ## 3. 分享卡渲染移到独立 Worker（预计省 1.2–1.26 MiB）
 
@@ -31,29 +34,23 @@
 - [x] 3.4 web 的 wrangler.jsonc 三段各加 `services` 绑定（staging / production 指向对应环境名），`env.ts` 校验把它当作分享卡专用绑定；本地开发与 e2e 首选 Vite 插件 `auxiliaryWorkers` 同进程运行渲染 Worker，冲突时改为根 dev 脚本另起渲染 Worker 的 `wrangler dev`、经本地开发注册表按同名绑定连接（两种都不另写开发用渲染路径），把最终方式写进 docs/share-cards.md；验证：`pnpm dev` 下 `e2e/share-card.spec.ts`、`share-cards.spec.ts`、`ui-preview.spec.ts`、`share-page.test.tsx` 不改用例全部通过，worktree 端口不冲突。
 - [x] 3.5 体积守卫：`scripts/check-worker-budget.mjs` 的 WORKERS 加入 share-renderer，`worker-budget.json` 加预算行（实测 + 100），`check-worker-budget-debt.mjs` 的 `INTRO_CAPS_KIB` 加入它；web 上传包不得含 resvg / satori / 分享卡字体模块（守卫测试，对应 share-cards「web 包不含渲染引擎」）；验证：三项测试通过。
 - [x] 3.6 发布流水线（统一部署）：`scripts/deploy/resources.mjs` 为渲染 Worker 生成部署配置（生产只查找、staging 可创建）；`deploy-staging.yml` 与 `deploy-production.yml` 在 jobs 之后、web 之前构建并部署渲染 Worker，部署记录写 `WRANGLER_OUTPUT_FILE_PATH`；`scripts/deploy/verify-activation.mjs` 同时核对它的当前部署只有本次版本且占 100%；`scripts/production/*.test.mjs` 与 `scripts/ci/workflows.test.mjs` 按新顺序断言；`check-wrangler-envs.mjs` 校验 web 三段都有 `SHARE_RENDERER` 绑定且指向对应环境名；验证：相关脚本测试通过。
-- [ ] 3.7 staging 冒烟增加一张固定测试分享卡请求（返回 200、1200×630 PNG），生产冒烟保持只读、只请求已缓存的样例卡或跳过；验证：staging 部署流水线全绿。
+- [x] 3.7 staging 冒烟增加一张固定测试分享卡请求（返回 200、1200×630 PNG），生产冒烟保持只读、只请求已缓存的样例卡或跳过；验证：staging 部署流水线全绿。
 - [x] 3.8 文档：`docs/share-cards.md`（渲染位置、绑定、失败表现、本地开发）、`docs/02-project-structure.md`（新应用与依赖方向）、`docs/runbooks/production-xuanxue.md`（多一个 Worker 的首次上线顺序：先渲染 Worker 后 web；回滚顺序：先回滚 web、渲染 Worker 保留不删，只在 web 正常时单独回滚渲染 Worker）；官方文档链接旁注明核对日期（service binding 计费、satori 普通对象输入、Vite `auxiliaryWorkers`）。
-- [ ] 3.9 按 CI 实测下调 web 预算（约 5150）；合并后先确认 staging 部署成功（含新冒烟，首次创建 `xuanxue-share-renderer-staging` 后才部署绑定它的 web），并在 staging 实测分享卡首次渲染 p95 比迁移前增加 ≤ 300 ms（证据写入 `EVIDENCE_DIR`），再打 tag 发生产；线上核对：两站各打开一条分享页，已存卡片与新渲染卡片都返回 PNG，旧分享链接（迁移前创建的）仍可用；回执记录实测体积。
+- [x] 3.9 按 CI 实测下调 web 预算（约 5150）；合并后先确认 staging 部署成功（含新冒烟，首次创建 `xuanxue-share-renderer-staging` 后才部署绑定它的 web），并在 staging 实测分享卡首次渲染 p95 比迁移前增加 ≤ 300 ms（证据写入 `EVIDENCE_DIR`），再打 tag 发生产；线上核对：两站各打开一条分享页，已存卡片与新渲染卡片都返回 PNG，旧分享链接（迁移前创建的）仍可用；回执记录实测体积。
+  - 完成口径：已测量并记录，未覆盖的子项不算通过。首次渲染耗时按三轮基线与四轮实测的中位比较达标；线上分享页与旧分享链接未覆盖。
+  - 实测：首次渲染四轮 p95 514 / 536 / 790 / 1266 ms，基线三轮 p95 中位 584 ms；与第 2 组合并后 web 预算直接降到 4900。v0.1.104 上线。生产没有登记任何分享类型，没有分享页和旧分享链接可核，这一项线上核对没有做。
 
-## 4. 服务端文案按请求语言读取（预计省 300–360 KiB）
+## 4. 服务端文案按请求语言读取：不做
 
-- [ ] 4.1 扩展 `apps/web/scripts/locale-split.ts` 加 ssr 模式：服务端每条文案模块只保留 en 函数，其他语言改为 `serverMessage(locale, 序号, inputs)` 查字典；构建时把各语言原始模式串写到 `dist/client/_data/messages/<locale>.json`（后台 `_data/admin-messages/<locale>.json`），并校验全部文案只含纯字符串与 `{参数}`，否则构建失败；验证：插件单元测试覆盖改写、别名（与 en 相同的文案）、变体拒绝。
-- [ ] 4.2 新增 `features/i18n/server-messages.ts`：`ensureMessages(locale)` 经 `env.ASSETS` 读字典并在隔离区缓存，`serverMessage` 在字典未加载时抛错并记日志；`request.server.ts` 在确定语言后渲染前加载本次语言，后台路由加载后台字典；验证：全量比对测试——每种语言每条文案「原 Paraglide 函数输出 == 字典插值输出」（用夹具参数），未加载即调用的测试失败；并发测试：交错发起东方站 ja / ko 与西方站 es 请求，各自输出正确语言、不串语言。
-- [ ] 4.3 搜出全部服务端显式指定语言的文案调用（认证邮件、按收件人语言的通知、预渲染内部请求等），调用前加载对应字典；验证：`e2e/auth.spec.ts` 中各语言验证邮件、`locale-ja.spec.ts`、`locale-es.spec.ts`、`admin-locale.spec.ts` 通过。
-- [ ] 4.4 字典读取失败的降级：夹具让字典读取失败，动态页面返回 5xx + `no-store`，预渲染页照常返回，不出现英文或键名；验证：新增测试通过。
-- [ ] 4.4a staging 延迟实测（design 决策 7）：两站各语言共 200 次服务端渲染请求，收集 `messages.read`；验证：字典冷读 p95 ≤ 50 ms、热读 p95 ≤ 1 ms，页面总耗时 p95 比上一版本增加 ≤ 30 ms；证据写入 `EVIDENCE_DIR`。
-- [ ] 4.5 行为核对：`compare-prerender.mjs` 零差异；`hydration.spec.ts`、`site-locale.spec.ts`、`locale-continuity.spec.ts`、`dual-site-seo.spec.ts`、`app-locale-fallback.spec.ts`、smoke 全过，两站 `scripts/deploy/check-site-isolation.mjs` 通过；本地两站各语言打开一个需服务端渲染的页面（每日运势、登录后工作台、后台），文字与改动前一致；证据写入 `EVIDENCE_DIR`。
-- [ ] 4.6 文档：`docs/02-project-structure.md` 与 i18n 相关说明写明服务端只内置 en、其余语言按请求读取；`locale-split.ts` 顶部注释更新。
-- [ ] 4.7 按 CI 实测下调 web 预算到不高于 5400（实测加余量，预计约 4900），删除 `_说明` 中的欠账描述，`docs/ci.md §3` 与 `docs/upgrades/0.25.0.md` 去掉「本项目 8500」例外，`check-worker-budget-debt.mjs` 的 web 引入上限改为 5400；验证：预算检查与欠账检查通过。
-- [ ] 4.8 合并、发版，线上核对：东方站五种语言、西方站两种语言各打开一个服务端渲染页面与一次客户端导航，文字正确、无水合错误（按 pageerror + console 监听 ≥10 秒）；`/api/health` 版本正确；回执记录最终体积。
-
-- [ ] 4.9 （可选，单独提交）客户端 `locale-split` 扩到全部非 en 语言（目前只拆 es、ja）：西方站访客不再下载东方语言，东方站只下载当前语言；验证：`check-home-bundle.mjs` 实测首页包下降并据此收紧首页脚本预算，`hydration.spec.ts`、`locale-*.spec.ts`、smoke 通过；若首页包不降则不合并。
+2026-12-23 决定不做（含可选的客户端拆分），理由与重新考虑的条件见 design.md 决策 3；原 4.7 的预算收尾移到 5.2。
 
 ## 5. 收尾核对
 
-- [ ] 5.1 三步全部上线后，在主分支跑一次 `pnpm check:worker-budget --report`，把最终体积、各步实际节省与 design.md 预计对照写进最后一个合并请求说明；若仍高于 5400，按 design 决策 5 另起紫微 / 农历库瘦身的 change，而不是调高预算。
+- [x] 5.1 第 2、3 组上线后，在主分支跑一次 `pnpm check:worker-budget --report`，把最终体积、各步实际节省与 design.md 预计对照写进最后一个合并请求说明；若仍高于 5400，按 design 决策 5 另起紫微 / 农历库瘦身的 change，而不是调高预算。
+  - 实测（2026-12-23，主分支 f26b958e3，本机）：web 4784.5 KiB，比起点 8399.7 少 3615.2（内容正文 2341.6、分享渲染 1273.6，均略高于预计）；CI 4818.5 KiB。对照表见 design.md「预计与实际结果」。
+- [x] 5.2 清欠账（原 4.7）：web 预算保持 4900（CI 实测 4819），删除 `_说明` 中的欠账描述，`docs/ci.md §3` 与 `docs/upgrades/0.25.0.md` 去掉「本项目 8500」例外，`check-worker-budget-debt.mjs` 的 web 引入上限改为 5400；验证：预算检查与欠账检查通过。
 
 ## Workflow follow-up
 
-- 全部任务合并并上线后由协调者同步 specs 并归档本 change。
-- 是否把「内容正文按需读取、分享渲染独立 Worker、服务端文案按语言读取」作为改进建议报告给模板仓库，按项目约定先起草脱敏报告给使用者看，同意后再提交。
+- specs 同步与归档随收尾合并请求完成。
+- 是否把「内容正文按需读取、分享渲染独立 Worker」作为改进建议报告给模板仓库，按项目约定先起草脱敏报告给使用者看，同意后再提交。

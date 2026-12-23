@@ -23,6 +23,7 @@ v1 产品需求见 `doc/design.md`，任务拆分、波次与补充共享文件�
 
 - `apps/web`：TanStack Start 路由、页面、Server Functions 和 HTTP 接口。
 - `apps/jobs`：Cloudflare Workflows、Queue 消费者和 Cron；web 经绑定调用 jobs。
+- `apps/share-renderer`：分享卡渲染 Worker，不对外公开，web 经 `SHARE_RENDERER` 绑定调用；上线与回滚顺序见 [生产手册](docs/runbooks/production-xuanxue.md)。
 - `plugins/<id>` 承载可选功能。新增、启停或调整插件入口时，见 [插件开发与部署](docs/plugins.md)。
 - `packages/shared`：类型、错误、ID、结构化日志；`config`：模板类型、默认值和环境校验；
   `db`：Drizzle schema、迁移、租户查询和运行时设置；`platform`：目标中立能力契约与 Cloudflare 适配。
@@ -87,8 +88,8 @@ billing/credits/storage/entitlements 只跑离线用例；绝不回退到开发�
 | `pnpm check:deps` | 内部依赖方向检查 |
 | `pnpm check:singletons` | 关键依赖唯一实例检查 |
 | `pnpm test` | 单元测试与已启用的集成测试 |
-| `pnpm build` | web 生产构建与 jobs 部署 dry-run |
-| `pnpm check:worker-budget` | 构建后检查两个 Worker 的 gzip 体积与本机启动耗时上限 |
+| `pnpm build` | web 生产构建与 jobs、分享卡渲染 Worker 部署 dry-run |
+| `pnpm check:worker-budget` | 构建后检查三个 Worker 的 gzip 体积与本机启动耗时上限 |
 | `pnpm eval:prompts --suite <name>` | 提示词评测，默认离线回放；真实调用须 `--live`/`--record` 与 `--budget-usd` |
 | `openspec list --json` | 查看当前 change 与项目根 |
 
