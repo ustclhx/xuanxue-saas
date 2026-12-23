@@ -215,7 +215,7 @@ describe('还不知道是谁时填的', () => {
 
   for (const [name, fail] of [
     ['慢', () => {}],
-    ['失败', () => vi.mocked(getViewerSpaces).mockRejectedValue(new Error('offline'))],
+    ['没有答复', () => vi.mocked(getViewerSpaces).mockRejectedValue(new Error('offline'))],
   ] as const)
     it(`账号查询${name}时填写，随后换成另一个账号：刷新后一刻也不带出，也不归给他`, async () => {
       await typedBeforeAnswer()

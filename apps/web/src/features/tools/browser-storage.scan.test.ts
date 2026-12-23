@@ -13,7 +13,7 @@ const KNOWN: Record<string, string> = {
   'features/analytics/client.ts': '统计同意',
   'features/auth/auth-client.ts': '上次续期会话的时间',
   'features/credits/daily-notice.tsx': '每日积分提示是否显示过',
-  'features/i18n/home-locale.ts': '登录信号、首页语言、退出时间',
+  'features/i18n/home-locale.ts': '登录信号、首页语言、退出编号',
   'features/i18n/language-assist.tsx': '语言提示是否关闭过',
   'features/i18n/locale-prompt.tsx': '语言提示是否关闭过',
   'features/i18n/prompt-match.ts': '语言提示是否关闭过',
