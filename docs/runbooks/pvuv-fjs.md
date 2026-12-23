@@ -22,11 +22,12 @@ pvuv.ai 的统计脚本 `https://www.pvuv.ai/f.js` 是远程脚本，随时可�
 | 3 / `error` | `pvuv f.js 巡检脚本异常：…` | 脚本自身出错（不是下载或内容问题），按日志中的堆栈修脚本。 |
 
 巡检只负责报警，不阻止加载：哈希变化后、复核完成前，线上页面照常从远程地址加载新版 f.js。现有保护只覆盖已列明的传输方式和地址：传输闸对发往上报主机的未知路径、传输方式和字段失败关闭（最坏情况是统计数据变少），新版若改用其他主机、其他加载方式或新的触发条件，在复核并改好规则之前不受保护，所以报警后要尽快复核。
+传输闸只管上报，不管 f.js 加载的其他脚本：12-20 版起页面有 pvuv 广告位标记（`data-pvuv-slot`）时 f.js 会加载未复核的 `fs.js`，传输闸不拦它。`scripts/check-pvuv-slot.mjs`（`pnpm check`）只拦已覆盖写法的已跟踪源码，其余写法靠人工复核。
 本地丢弃计数在页面的 `window.__pvuvDropped`（requests / events / fields），排查统计变少时可以在浏览器控制台查看。
 
 ## 模板与 xuanxue-saas 各有一份固定哈希
 
-模板（`xuanxue`）与 xuanxue-saas 各有一份 `scripts/check-pvuv-fjs.mjs`，固定同一个哈希。pvuv 更新 f.js 时两边的 nightly 都会报警。
+模板（`saas-template`）与 xuanxue-saas 各有一份 `scripts/check-pvuv-fjs.mjs`，固定同一个哈希。pvuv 更新 f.js 时两边的 nightly 都会报警。
 
 1. **先在 xuanxue-saas 核对。** 它有线上流量和生产数据：部署前后可以对照 pvuv 后台的访问量，
    以及线上页面的 `window.__pvuvDropped`，确认改写后统计没有异常减少。按下面「收到报警后」完成核对，合并 xuanxue-saas 的 PR。
@@ -41,7 +42,7 @@ pvuv.ai 的统计脚本 `https://www.pvuv.ai/f.js` 是远程脚本，随时可�
 ## 收到报警后
 
 1. 下载新版，与上一份认可原件做差异（只读，不向 in.pvuv.ai 发送任何请求）。认可过的原件按版本存在私有证据库
-   `xuanxue-evidence:pvuv-fjs/`（`<复核日期>-<SHA-256 前 12 位>.js` 与 `.pretty.js`，`README.md` 的表格第一行是当前认可版本）：
+   `xuanxue-saas-evidence:pvuv-fjs/`（`<复核日期>-<SHA-256 前 12 位>.js` 与 `.pretty.js`，`README.md` 的表格第一行是当前认可版本）：
 
    ```sh
    mkdir -p "$TMPDIR/pvuv-fjs" && cd "$TMPDIR/pvuv-fjs"
@@ -59,11 +60,16 @@ pvuv.ai 的统计脚本 `https://www.pvuv.ai/f.js` 是远程脚本，随时可�
    - **传输方式**：发送仍只用全局 `fetch(api + "/in", { body: JSON 字符串 })` 与 `navigator.sendBeacon(api + "/in", JSON 字符串)`。
      出现 XHR、图片、iframe、WebSocket、`fetchLater`、新的上报路径等，要先在传输闸里处理，再更新哈希。
    - **加载其他脚本**：f.js 按自身地址拼出、再插入页面的脚本。12-20 版在页面有 `[data-pvuv-slot]`（或 `data-<data-ns>-slot`）时
-     从 f.js 所在主机加载未复核的 `fs.js`；本项目不拦截它，而是由 `scripts/check-pvuv-slot.mjs`（在 `pnpm check` 中）禁止
-     可渲染的源码与内容出现该标记。这是源码字面量守卫：只认直接写出的属性名与 `dataset` 直接赋值，项目不动态构造
-     pvuv 广告位属性，运行时拼出的属性名不在它的覆盖范围内；加载器设置命名空间只认 `setAttribute('data-ns', '<字面量>')`，
-     其他写法会被它拒绝。巡检脚本的 `KNOWN_EXTRA_SCRIPTS` 辅助检查只提示新的 `new URL()` 字面量首参，不能代替通读：复核时还要确认每个额外脚本的触发条件、地址来源和插入方式，触发条件变了要同步改标记检查。
-   - **事件字段**：事件构造函数（压缩名每版不同，12-20 版是美化件第 895 行的 `T()`）构造的顶层字段与 `PVUV_KNOWN_FIELDS` 一致；新字段默认会被改写函数删除，需要保留时加进白名单，
+     从 f.js 所在主机加载未复核的 `fs.js`；传输闸不拦它。`scripts/check-pvuv-slot.mjs`（在 `pnpm check` 中）只拦已覆盖写法的已跟踪源码，
+     其余写法靠人工复核。它扫描可渲染的源码、文案、内容与 raw import 的 html 片段，认标签属性、属性名字符串（含 `*Attribute()` 里不带插值的模板字面量）、
+     选择器里直接写出的完整属性名与 `dataset` 直接赋值；项目不动态构造 pvuv 广告位属性，运行时拼出的属性名不在覆盖范围内。
+     加载器设置命名空间只认 `setAttribute('data-ns', '<字面量>')`，其他写法会被它拒绝。已知限制：经 `Object.assign` 写 `dataset`
+     （如 `Object.assign(el.dataset, { ns: 'x' })` 或 `{ pvuvSlot: 'a' }`）设命名空间或广告位识别不了，复核时人工确认没有这种写法；
+     JSX `title` 等属性值或正文、文案里恰好等于属性名的字符串、被注释掉的标签可能误报，误报时改写法或加说明。
+     会漏报的少见写法（复核时人工确认）：JSX 属性值以反斜杠结尾时其后的标记；JSON 字符串里转义引号的 HTML 属性
+     （如 `"<div data-pvuv-slot=\"x\">"`）；嵌套 JSX 正文带撇号时外层的标记；`setAttribute (` 括号前有空格或首参前有注释的无插值模板字面量。
+     巡检脚本的 `KNOWN_EXTRA_SCRIPTS` 辅助检查只提示新的 `new URL()` 字面量首参，不能代替通读：复核时还要确认每个额外脚本的触发条件、地址来源和插入方式，触发条件变了要同步改标记检查。
+   - **事件字段**：事件构造函数（压缩名每版不同，12-20 版是美化件第 895 行的 `T()`）构造的顶层字段与 `pvuv-rewrite.ts` 的 `PVUV_KNOWN_FIELDS` 一致；新字段默认会被改写函数删除，需要保留时加进白名单，
      并确认它不含地址。
    - **地址相关的读取**：`location.href`、`location.search`、`location.hash`、`document.referrer`、`a.href` 等的用处。
      新出现的地址字段要加进 `PVUV_URL_FIELDS`（或 `pvuv-loader.ts` 中 `pvuvRewrite` 绑定的 `urlFields`）；只含站内路径的字段加进 `PVUV_PATH_FIELDS`（按本站路径改写，不会被当成别的主机；只记路径，第一个 `?` 或 `#` 起的查询和片段整段丢弃、不去空白；路径部分原文只许英文字母、数字、`-._~/`，不含连续 `/` 与点段，否则整条折叠为 `/:token`；首次落在含中文或编码字符的页面时也记为 `/:token`），`form@路径` 这类带前缀的按 `p.form` 的方式处理。
@@ -82,6 +88,14 @@ pvuv.ai 的统计脚本 `https://www.pvuv.ai/f.js` 是远程脚本，随时可�
 两站由模板实现 `apps/web/src/features/analytics/pvuv*.ts` 加载 f.js，生产配置是 `apps/web/wrangler.jsonc` 的
 `PVUV_SITES`（`arcanumber.com` 与 `ganjiday.com` 各自的 site，不设兜底），staging 不统计。
 只能有这一个加载器：`scripts/check-pvuv-single-loader.mjs`（在 `pnpm check` 中）拦住另写的 f.js 加载代码。
+
+广告位标记检查另有一种漏报：对象键用不带插值的模板字面量写 `data-pvuv-slot`，再展开到 JSX
+（如 ``const p = { [`data-pvuv-slot`]: 'top' }`` 后写 `<div {...p} />`），`scripts/check-pvuv-slot.mjs` 拦不住。
+#457 的旧版能拦；本项目与模板保持逐字一致，已报模板，仓库里目前没有这种写法。复核时用下面的命令人工搜索，没有输出（退出码 1）才算没有：
+
+```sh
+git grep -niF '`data-pvuv-slot`' -- apps/web plugins packages/ui
+```
 
 公开页在浏览器空闲时才下载传输闸分包（空闲回调超时 4 秒，不支持时等页面加载完成后再延迟 1.5 秒）。传输闸生效后才插入 `f.js`。
 已配置 pvuv 的站点在插入或放弃插入脚本后，会在 `<html>` 上标记 `data-pvuv-settled`。等标记出现后再核对脚本数量，敏感页应为 0。
