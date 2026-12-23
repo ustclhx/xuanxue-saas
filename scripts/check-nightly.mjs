@@ -4,9 +4,11 @@
 // 跑 Playwright 的步骤有自己的 timeout-minutes，命令（或矩阵 command）带 --global-timeout，比 job 上限早停、
 // 留出上传时间；跑 Playwright 的 job 必须有上传报告的步骤，且用 `failure() || cancelled()`；
 // notify-failure 的 needs 包含全部其他 job。
-// 只做文本检查（不引入 YAML 解析依赖），依赖 nightly.yml 的两空格缩进写法；矩阵项按列表项读取，不依赖键的顺序。
+// nightly.yml 只做文本检查，依赖它的两空格缩进写法；矩阵项按列表项读取，不依赖键的顺序。
+// ci.yml 的冒烟 job 按 YAML 语义解析：换一种写法（行内映射、锚点、引号）也要核对得准。
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { parse } from 'yaml'
 import { isMain } from './lib/is-main.mjs'
 
 const FILE = join(import.meta.dirname, '..', '.github', 'workflows', 'nightly.yml')
@@ -200,47 +202,64 @@ export function queueProblems(text) {
   return problems
 }
 
+const SMOKE_IF = "needs.changes.outputs.mode == 'full'"
+const SMOKE_COMMAND =
+  /^pnpm --filter @xuanxue\/web test:e2e:smoke --project=\$\{\{ matrix\.part \}\} --global-timeout=\d+$/
+
 /**
- * 合并前冒烟（ci.yml 的 e2e-smoke，docs/ci.md §3）分几份并行：
+ * 合并前冒烟（ci.yml 的 e2e-smoke，docs/ci.md §3）分几份并行，每份都必须真的跑：
  * - 按实际值核对三层上限：命令的 --global-timeout < 「Run local e2e smoke」步骤的 timeout-minutes < job 的 timeout-minutes；
- * - 矩阵的 part 与 playwright.smoke.config.ts 的项目名完全一致，命令按 part 选项目、报告名带 part：否则会漏跑一份、
- *   重复跑一份，或两份报告互相覆盖；
- * - 每个用例文件只写进一份。
+ * - 矩阵只有写死的 part，与 playwright.smoke.config.ts 的项目名完全一致。include、exclude、表达式会改变实际展开的份数，
+ *   而总检查只看到整个 job 的一个结果，发现不了少了一份；
+ * - job 的 if 只看 CI 模式，步骤不带 if（上传报告除外），不允许失败后继续：否则某一份可以什么都没跑就算通过；
+ * - 命令按 part 选项目，报告名带 part；每个用例文件只写进一份（实际清单由 check-playwright-local.mjs 核对）。
  */
 export function smokeProblems(ciText, smokeConfigText) {
-  const job = jobsOf(ciText)['e2e-smoke']
+  const job = parse(ciText, { merge: true })?.jobs?.['e2e-smoke']
   if (!job) return ['ci.yml: 缺少 e2e-smoke job']
-  const steps = job.split(/\n {6}- /)
-  const step = steps.find((s) => /name: Run local e2e smoke/.test(s)) ?? ''
   const problems = []
+  const report = (text) => problems.push(`ci.yml e2e-smoke: ${text}`)
+  const steps = job.steps ?? []
+  const smoke = steps.filter((s) => s.name === 'Run local e2e smoke')
+  if (smoke.length !== 1) report(`要恰好有一个「Run local e2e smoke」步骤，现在 ${smoke.length} 个`)
+  const step = smoke[0] ?? {}
+  const command = String(step.run ?? '').trim()
   const limit = limitProblem(
     'ci.yml e2e-smoke',
-    minutes(/^ {4}timeout-minutes: (.+)$/m.exec(job)?.[1]),
-    minutes(/^ {8}timeout-minutes: (.+)$/m.exec(step)?.[1]),
-    globalTimeout(step),
+    job['timeout-minutes'],
+    step['timeout-minutes'],
+    globalTimeout(command),
   )
   if (limit) problems.push(limit)
 
-  const parts = (/^ {8}part: \[([^\]]*)\]$/m.exec(job)?.[1] ?? '')
-    .split(',')
-    .map((part) => part.trim())
-    .filter(Boolean)
+  const { matrix, ...strategy } = job.strategy ?? {}
+  const keys = matrix && typeof matrix === 'object' ? Object.keys(matrix) : []
+  const parts = keys.includes('part') && Array.isArray(matrix.part) ? matrix.part.map(String) : []
+  if (keys.join() !== 'part' || !parts.length || parts.some((part) => part.includes('${{')))
+    report('矩阵只能有写死的 part 列表，不用 include、exclude、表达式或其他键，否则可能少跑一份')
   const projects = [...smokeConfigText.matchAll(/^\s*name: '([^']+)'/gm)].map((m) => m[1])
   if (!projects.length || projects.toSorted().join() !== parts.toSorted().join())
-    problems.push(
-      `ci.yml e2e-smoke: 矩阵 part（${parts.join('、') || '无'}）要与 playwright.smoke.config.ts 的项目名（${projects.join('、') || '无'}）各一一对应`,
+    report(
+      `矩阵 part（${parts.join('、') || '无'}）要与 playwright.smoke.config.ts 的项目名（${projects.join('、') || '无'}）各一一对应`,
     )
-  if (!/^ {6}fail-fast: false$/m.test(job))
-    problems.push('ci.yml e2e-smoke: 矩阵要写 fail-fast: false，一份失败时另一份照常跑完')
-  if (!/ --project=\$\{\{ matrix\.part \}\}(?: |$)/m.test(step))
-    problems.push(
-      'ci.yml e2e-smoke: 冒烟命令要带 --project=${{ matrix.part }}，否则每份都跑全部用例',
+  if (strategy['fail-fast'] !== false) report('矩阵要写 fail-fast: false，一份失败时另一份照常跑完')
+
+  if (job.if !== SMOKE_IF)
+    report(`job 的 if 只能是 ${SMOKE_IF}，不能按 part 或其他条件跳过；现在是 ${job.if ?? '（无）'}`)
+  if ([job, ...steps].some((item) => item['continue-on-error'] !== undefined))
+    report('不能写 continue-on-error，失败要让总检查失败')
+  const uploads = steps.filter((s) => String(s.uses ?? '').startsWith('actions/upload-artifact@'))
+  for (const item of steps)
+    if (item.if !== undefined && !uploads.includes(item))
+      report(`步骤「${item.name ?? item.uses ?? item.run}」不能带 if，否则某一份可能没跑就算通过`)
+  if (!SMOKE_COMMAND.test(command))
+    report(
+      '冒烟命令只能是 pnpm --filter @xuanxue/web test:e2e:smoke --project=${{ matrix.part }} --global-timeout=<毫秒>，不加其他筛选或 || true',
     )
-  const upload = steps.find((s) => s.includes('actions/upload-artifact')) ?? ''
-  if (!/^ {10}name: .*\$\{\{ matrix\.part \}\}/m.test(upload))
-    problems.push(
-      'ci.yml e2e-smoke: 报告名要带 ${{ matrix.part }}，否则两份报告重名、后一份上传失败',
-    )
+  if (uploads.length !== 1 || uploads[0].if !== 'failure()')
+    report('要有一个 if: failure() 的上传报告步骤')
+  if (!uploads.every((s) => String(s.with?.name ?? '').includes('${{ matrix.part }}')))
+    report('报告名要带 ${{ matrix.part }}，否则两份报告重名、后一份上传失败')
 
   const files = [...smokeConfigText.matchAll(/^\s*'([^']+\.spec\.ts)',?$/gm)].map((m) => m[1])
   for (const file of new Set(files))

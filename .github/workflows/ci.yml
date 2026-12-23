@@ -348,7 +348,8 @@ jobs:
           TREE: ${{ needs.changes.outputs.tree }}
 
   # 合并前必须通过的总检查（分支保护只要求它）：汇总上面全部 job。整套检查（full）里每个 job 都必须成功，
-  # 被跳过也算失败（Node 目标按 plan 的 node 输出运行，除外）；其他模式按规则跳过的不算失败，所以只改文档的 PR 也会出结果。fast 模式下改名为「CI quick checks」，不产生「CI result」，
+  # 被跳过也算失败；其他模式按规则跳过的不算失败，所以只改文档的 PR 也会出结果。
+  # Node 目标（node-*）不看模式：plan 的 node 输出为 true 时必须成功，否则可以跳过。fast 模式下改名为「CI quick checks」，不产生「CI result」，
   # 分支保护会一直等到打「可以合并」标签后的整套检查给出结果。增删上面的 job 时同步 needs。
   # 无关标签事件里本 job 照常运行（不跳过）并改名「CI ignored label」：跳过的 job 会以 skipped 结论
   # 出现在检查列表，若沿用「CI result」这个名字会被分支保护当成通过。
@@ -370,9 +371,10 @@ jobs:
           fi
           echo "模式：${MODE:-未知}；各 job：$(jq -c 'map_values(.result)' <<< "$NEEDS")"
           BAD=$(jq -r --arg mode "$MODE" '
-            to_entries
+            (.changes.outputs.node == "true") as $node
+            | to_entries
             | map(select(.value.result != "success"
-                and (.value.result != "skipped" or ($mode == "full" and (.key | startswith("node-") | not)))))
+                and (.value.result != "skipped" or (if .key | startswith("node-") then $node else $mode == "full" end))))
             | map("\(.key)=\(.value.result)") | join("、")' <<< "$NEEDS")
           if [ -z "$MODE" ] || [ -n "$BAD" ]; then
             echo "::error::有 job 失败、被取消、在整套检查里被跳过，或没算出 CI 模式：${BAD:-模式未知}"

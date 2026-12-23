@@ -144,9 +144,25 @@ test('合并前冒烟：上限按实际值核对，两份与配置的项目一�
   broken(ci, /(name: Run local e2e smoke)\n {8}timeout-minutes: \d+/, '$1', '缺少 测试步骤的')
   broken(ci, 'part: [smoke-1, smoke-2]', 'part: [smoke-1]', '一一对应')
   broken(ci, 'part: [smoke-1, smoke-2]', 'part: [smoke-1, smoke-1]', '一一对应')
-  broken(ci, ' --project=${{ matrix.part }}', '', '--project=')
+  broken(ci, ' --project=${{ matrix.part }}', '', '冒烟命令只能是')
   broken(ci, 'playwright-smoke-report-${{ matrix.part }}', 'playwright-smoke-report', '报告名')
   broken(ci, /(e2e-smoke:[\s\S]*?)fail-fast: false/, '$1fail-fast: true', 'fail-fast')
+  // 改小矩阵：总检查只看到整个 job 的一个结果，少一份看不出来
+  const matrix = '        part: [smoke-1, smoke-2]\n'
+  const extra = (line) => `${matrix}        ${line}\n`
+  broken(ci, matrix, extra('exclude: [{ part: smoke-2 }]'), '矩阵只能有写死的 part')
+  broken(ci, matrix, extra('include: [{ part: smoke-1, extra: 1 }]'), '矩阵只能有写死的 part')
+  broken(ci, matrix, extra('os: [ubuntu-latest]'), '矩阵只能有写死的 part')
+  broken(ci, `matrix:\n${matrix}`, "matrix: ${{ fromJSON('{}') }}\n", '矩阵只能有写死的 part')
+  broken(ci, 'part: [smoke-1, smoke-2]', "part: ['${{ inputs.part }}']", '矩阵只能有写死的 part')
+  // 某一份跳过或吞掉失败
+  const jobIf = /(e2e-smoke:\n {4}needs: changes\n {4}if: needs\.changes\.outputs\.mode == 'full')/
+  broken(ci, jobIf, "$1 && matrix.part == 'smoke-1'", 'job 的 if 只能是')
+  const stepName = /( {6}- name: Run local e2e smoke\n)/
+  broken(ci, stepName, "$1        if: matrix.part == 'smoke-1'\n", '不能带 if')
+  broken(ci, stepName, '$1        continue-on-error: true\n', 'continue-on-error')
+  broken(ci, '--global-timeout=480000', '--global-timeout=480000 || true', '冒烟命令只能是')
+  broken(ci, '--global-timeout=480000', '--global-timeout=480000 --grep=x', '冒烟命令只能是')
   broken(config, "name: 'smoke-2'", "name: 'smoke-3'", '一一对应', 'config')
   broken(
     config,

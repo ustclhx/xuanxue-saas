@@ -176,10 +176,12 @@ test('ci.yml 总检查：整套检查里任一 job 失败、取消或被跳过�
   assert.equal(jobs.result.if, 'always()')
   const [step] = jobs.result.steps
   assert.equal(step.env.NEEDS, '${{ toJSON(needs) }}')
-  const run = (mode, overrides = {}, label = '') => {
+  const run = (mode, overrides = {}, label = '', node = 'false') => {
     const needs = Object.fromEntries(
       others.map((id) => [id, { result: overrides[id] ?? 'success', outputs: {} }]),
     )
+    needs.changes.outputs = { mode, node }
+    if (overrides['node-web']) needs['node-web'] = { result: overrides['node-web'], outputs: {} }
     return spawnSync('bash', ['-e', '-c', step.run], {
       encoding: 'utf8',
       env: {
@@ -198,7 +200,7 @@ test('ci.yml 总检查：整套检查里任一 job 失败、取消或被跳过�
   passes('full')
   for (const id of others)
     for (const outcome of ['failure', 'cancelled', 'skipped']) {
-      if (outcome === 'skipped' && NODE_JOBS.includes(id)) continue
+      if (outcome === 'skipped' && NODE_JOBS.includes(id)) continue // 见下方 node-web
       const result = run('full', { [id]: outcome })
       assert.equal(result.status, 1, `full 模式 ${id}=${outcome} 要判失败`)
       assert.match(result.stdout, new RegExp(`::error::.*${id}=${outcome}`))
@@ -207,6 +209,11 @@ test('ci.yml 总检查：整套检查里任一 job 失败、取消或被跳过�
   passes('fast', skipped(['e2e-smoke', 'tested']))
   passes('docs', skipped(['build', 'test-packages', 'test-web', 'e2e-smoke', 'tested']))
   passes('reuse', skipped(others.filter((id) => id !== 'changes')))
+  // Node 目标：plan 说要跑（node=true）却被跳过，任何模式都判失败；没要求跑时跳过不算
+  for (const mode of ['full', 'docs', 'reuse']) {
+    passes(mode, { 'node-web': 'skipped' }, '', 'false')
+    assert.equal(run(mode, { 'node-web': 'skipped' }, '', 'true').status, 1, `${mode} node=true`)
+  }
   assert.equal(run('fast', { lint: 'failure' }).status, 1)
   assert.equal(run('', skipped(others)).status, 1, '没算出模式要判失败')
   passes('', skipped(others), '其他标签')

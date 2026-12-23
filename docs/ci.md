@@ -77,8 +77,8 @@
   对增长官交来的 AI 与非 200 落地地址逐条请求、逐跳核对：有对应页的一次 301 后 200，没有对应页的直接 404。`e2e-smoke` 跑的是 `vite dev`，没有生产产物，不放在那里。
   合并前冒烟 `e2e-smoke` 用矩阵分成 `smoke-1`、`smoke-2` 两份在两台机器上并行，各有自己的临时数据库；分组是 `playwright.smoke.config.ts` 里的两个 Playwright 项目，每个用例文件只写进一份，新增文件放较短的那份。
   不用 `--shard`：它按条数切，按 2026-12-23 的 CI 日志推算，慢机器上第一份 6.2–6.5 分钟、第二份约 5 分钟，用例增减时文件还会换边。用例之前由 `e2e/smoke-warmup.ts` 预热开发服务器，每份的第一条用例不用承担冷启动。
-  每份的上限：Playwright 8 分钟（命令里的 `--global-timeout`）< 冒烟步骤 10 分钟 < job 16 分钟；慢机器上两份各约 5.8 分钟，其中开发服务器启动与预热约 1.8 分钟（2026-12-23 CI 实测，按文件折算）。三层顺序、矩阵与项目一一对应、报告不重名、文件不重复都由 `scripts/check-nightly.mjs` 核对。某份实测超过 6 分钟时，先查慢在哪里，再在两份之间挪文件或加一份。
-  总检查 `CI result` 在整套检查里要求每个 job 都成功：任一份冒烟失败、取消或被跳过都判失败（`scripts/ci/workflows.test.mjs` 逐种情况执行总检查的脚本核对）。
+  每份的上限：Playwright 8 分钟（命令里的 `--global-timeout`）< 冒烟步骤 10 分钟 < job 16 分钟；慢机器上两份各约 5.8 分钟，其中开发服务器启动与预热约 1.8 分钟（2026-12-23 CI 实测，按文件折算）。三层顺序、矩阵只有写死的 `part` 且与项目一一对应、没有按份跳过或吞掉失败的写法、报告不重名都由 `scripts/check-nightly.mjs` 核对；`scripts/check-playwright-local.mjs` 按各配置的实际清单核对 `e2e/` 下每个用例文件都有配置在跑、冒烟两份不含同一个文件。某份实测超过 6 分钟时，先查慢在哪里，再在两份之间挪文件或加一份。
+  总检查 `CI result` 在整套检查里要求每个 job 都成功：任一份冒烟失败、取消或被跳过都判失败；Node 目标在 `plan.mjs` 的 `node` 输出为 true 时同样不许跳过（`scripts/ci/workflows.test.mjs` 逐种情况执行总检查的脚本核对）。
   Turbo 缓存命中时恢复的 `dist` 不含 `.dev.vars`（刻意不缓存），检查脚本会按 `.dev.vars.example` 临时补一份。
   `vite preview` 还读取 Cloudflare 插件写出的 `.wrangler/deploy/config.json`，因此它在 web 的 build `outputs` 中，缓存命中时一并恢复。
 - `build` 随后跑 Worker 服务端预算 `pnpm check:worker-budget`（`scripts/check-worker-budget.mjs`，只在 `full` 跑，三个 Worker 合计约 30 秒）：
@@ -160,7 +160,7 @@
 ## 6. e2e 配置一览
 
 配置文件都在 `apps/web/`。默认配置 `playwright.config.ts` 的 `testIgnore` 排除下表其他配置负责的用例；
-新增独立配置时同步本表，并写明它在 PR CI、nightly 还是按需运行。
+新增独立配置时同步本表，并写明它在 PR CI、nightly 还是按需运行。没有任何配置会跑的用例文件由 `scripts/check-playwright-local.mjs`（`pnpm check`）报出。
 
 | 配置 | PR CI | nightly | 其他 |
 | --- | --- | --- | --- |
