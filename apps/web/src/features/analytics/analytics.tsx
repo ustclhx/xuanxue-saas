@@ -23,7 +23,6 @@ export function ProductAnalytics({ pvuvConfigured }: { pvuvConfigured: boolean }
     trackEvent('page_view')
     startClarity(pathname)
   }, [pathname])
-  // 排在页面浏览之后：补发上一页暂存的点击时，首触与 pvuv 排队都已就绪
   useEffect(watchAnnualEntries, [])
   useLayoutEffect(() => {
     // 敏感页不输出 #xuanxue-pvuv，是否配置只能看根路由数据。插入或放弃插入后才标记，避免测试猜测下载耗时。

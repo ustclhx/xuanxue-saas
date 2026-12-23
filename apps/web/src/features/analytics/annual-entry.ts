@@ -1,5 +1,5 @@
 import type { AnnualEntryPlacement } from '@xuanxue/shared/analytics'
-import { keepUnsentAnnualEntry, resendUnsentAnnualEntry, trackEvent } from './track.ts'
+import { trackEvent } from './track.ts'
 
 /**
  * 年度报告页入口点击（docs/analytics.md「年度报告入口与示例」）：全站只挂一个监听，靠链接上的
@@ -18,16 +18,13 @@ function onClick(event: MouseEvent) {
   })
 }
 
-/** 开始监听并补发上一页没来得及发出的点击；返回停止函数 */
+/** 开始监听；返回停止函数 */
 export function watchAnnualEntries(): () => void {
-  resendUnsentAnnualEntry()
   // 捕获阶段：组件里拦截冒泡的处理不影响统计
   document.addEventListener('click', onClick, true)
   document.addEventListener('auxclick', onClick, true)
-  window.addEventListener('pagehide', keepUnsentAnnualEntry)
   return () => {
     document.removeEventListener('click', onClick, true)
     document.removeEventListener('auxclick', onClick, true)
-    window.removeEventListener('pagehide', keepUnsentAnnualEntry)
   }
 }

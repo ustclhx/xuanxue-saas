@@ -22,6 +22,7 @@ import { isAppAreaPath } from '../i18n/app-area.ts'
 import { captureProductEvent, mayCapture } from './client.ts'
 import { type MultiSiteConfig, PLAUSIBLE_CONFIG_ID } from './head.ts'
 import { loadPvuv, sendPvuvEvent } from './pvuv.ts'
+import { pvuvPathAllowed } from './pvuv-url.ts'
 
 interface PlausibleQueue {
   (event: string, options: { u: string; props: Record<string, string> }): void
@@ -159,11 +160,7 @@ function baseProps(input: EventInput = {}) {
   })
 }
 
-function sendPlausible(
-  name: string,
-  props: Record<string, string>,
-  u = analyticsUrl(new URL(window.location.href)),
-) {
+function sendPlausible(name: string, props: Record<string, string>) {
   const target = window as AnalyticsWindow
   const multi = multiSiteConfig()
   if (multi) {
@@ -187,7 +184,7 @@ function sendPlausible(
       { q: [] as unknown[] },
     )
   target.plausible = plausible
-  plausible(name, { u, props })
+  plausible(name, { u: analyticsUrl(new URL(window.location.href)), props })
 }
 
 /**
@@ -206,6 +203,12 @@ export function trackEvent(event: ClientAnalyticsEvent, input: EventInput = {}) 
   if (!trackingAllowed() || !providerAllowed()) return
   const detail = analyticsEventProps(event, { ...input })
   if (!detail) return
+  // 带专属属性的事件在认证、分享与应用区等敏感页两个通道都不发，与 pvuv 用同一份敏感页判断
+  if (
+    Object.keys(detail).length > 0 &&
+    !pvuvPathAllowed(window.location.pathname, templateConfig.i18n.locales)
+  )
+    return
   const props = { ...baseProps(input), ...detail }
   // 页面浏览由 f.js 自行统计；其余事件只在公开页面、已开始加载 f.js 时转发（规则见 pvuv.ts）
   if (event !== 'page_view') sendPvuvEvent(event, { ...props })
@@ -230,47 +233,4 @@ export function trackProductEvent(event: string, payload: Record<string, string>
     return
   }
   sendPlausible(event, { ...baseProps(), ...payload })
-}
-
-const UNSENT_KEY = 'xuanxue_annual_unsent'
-const ANNUAL_ENTRY = 'annual_entry_click'
-
-/** 从排队函数的队列里拿走入口点击；脚本加载后会替换排队函数，届时没有队列 */
-function takeAnnualEntries(queue: unknown[] | undefined): unknown[][] {
-  const mine = ((queue ?? []) as unknown[][]).filter((args) => args.includes(ANNUAL_ENTRY))
-  for (const args of mine) queue?.splice(queue.indexOf(args), 1)
-  return mine
-}
-
-/**
- * 离开页面时，统计脚本还没加载完的话，排队的入口点击会随页面丢掉。只把这一种事件暂存到本标签的 sessionStorage，
- * 由下一页的 {@link resendUnsentAnnualEntry} 补发；脚本已加载的通道没有队列，由脚本自己发完。
- */
-export function keepUnsentAnnualEntry() {
-  const { plausible, pvuv } = window as AnalyticsWindow
-  const unsent = [takeAnnualEntries(plausible?.q), takeAnnualEntries(pvuv?.q)]
-  if (!unsent.flat().length) return
-  try {
-    sessionStorage.setItem(UNSENT_KEY, JSON.stringify(unsent))
-  } catch {
-    // 浏览器禁用存储时放弃补发
-  }
-}
-
-/** 补发上一页暂存的入口点击：读出即删除，只补给当时没发出去的通道 */
-export function resendUnsentAnnualEntry() {
-  let text: string | null = null
-  try {
-    text = sessionStorage.getItem(UNSENT_KEY)
-    sessionStorage.removeItem(UNSENT_KEY)
-  } catch {
-    return
-  }
-  if (!text || !trackingAllowed() || !providerAllowed()) return
-  const [plausible, pvuv] = JSON.parse(text) as [
-    [string, { u: string; props: Record<string, string> }][],
-    [string, string, Record<string, string>][],
-  ]
-  for (const [name, { u, props }] of plausible) sendPlausible(name, props, u)
-  for (const [, name, props] of pvuv) sendPvuvEvent(name, props)
 }

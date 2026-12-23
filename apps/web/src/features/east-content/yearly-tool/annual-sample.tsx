@@ -1,5 +1,5 @@
 import type { SampleReportTool } from '@xuanxue/shared/analytics'
-import { useCallback, useId, useRef, useState } from 'react'
+import { type MouseEvent, useCallback, useId, useRef, useState } from 'react'
 import { trackEvent } from '../../analytics/track.ts'
 import { secondaryButton } from '../../readings/buttons.ts'
 import type { YearlyToolCopy } from './copy/types.ts'
@@ -52,7 +52,7 @@ type State =
   | { readonly name: 'open'; readonly loaded: Loaded }
 
 /**
- * 使用者点开示例报告时上报一次 `sample_report_open`。在页面组件里调用：重新提交生日会卸载并重挂示例，
+ * 使用者亲自点开示例报告时上报一次 `sample_report_open`。在页面组件里调用：重新提交生日会卸载并重挂示例，
  * 「本次页面访问已上报」要记在页面上才不会重复。
  */
 export function useSampleOpen(tool: SampleReportTool): () => void {
@@ -72,7 +72,7 @@ export function AnnualSample({
 }: {
   load: SampleLoader
   copy: AnnualSampleCopy
-  /** 使用者每次点开时调用；传 {@link useSampleOpen} 的返回值 */
+  /** 使用者亲自点开时调用，脚本触发的展开不调用；传 {@link useSampleOpen} 的返回值 */
   onOpen: () => void
 }) {
   const [state, setState] = useState<State>({ name: 'closed' })
@@ -80,9 +80,10 @@ export function AnnualSample({
   const regionId = useId()
   const open = state.name !== 'closed'
 
-  const toggle = () => {
+  const toggle = (event: MouseEvent) => {
     if (open) return setState({ name: 'closed' })
-    onOpen()
+    // 鼠标、键盘、触屏激活按钮产生的 click 都是可信事件；脚本调用 click() 或派发的不是，不计
+    if (event.isTrusted) onOpen()
     if (cache) return setState({ name: 'open', loaded: cache })
     setState({ name: 'loading' })
     Promise.all([load(), import('../../readings/markdown.tsx')]).then(

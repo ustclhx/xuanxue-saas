@@ -176,11 +176,19 @@ Clarity SHALL 仅在配置项目 ID 后加载，默认关闭，且 MUST 只在�
 - **THEN** 这笔付款的事件不补发
 
 ### Requirement: 年度报告入口与示例展开
-指向年度报告页的首页色带、页脚与正文导流链接被点击时 SHALL 上报 `annual_entry_click`，属性 `placement` 只取 `home_banner`、`footer`、`inline_cta`；使用者点开示例报告时 SHALL 上报 `sample_report_open`，属性 `tool` 只取 `annual-east`、`annual-west`。取值不在表内时 MUST NOT 发送，访客开启 DNT 或 GPC 时 MUST NOT 发送。
+指向年度报告页的首页色带、页脚与正文导流链接被点击时 SHALL 上报 `annual_entry_click`，属性 `placement` 只取 `home_banner`、`footer`、`inline_cta`；使用者亲自点开示例报告时 SHALL 上报 `sample_report_open`，属性 `tool` 只取 `annual-east`、`annual-west`。取值不在表内时 MUST NOT 发送，访客开启 DNT 或 GPC 时 MUST NOT 发送。
 
-#### Scenario: 点击后立即跳走
+#### Scenario: 敏感页
+- **WHEN** 访客在认证、分享或应用区页面点击带标记的入口
+- **THEN** 两个统计通道都不发送
+
+#### Scenario: 统计脚本尚未加载就跳走
 - **WHEN** 访客在统计脚本加载完成前点击入口并在本标签跳走
-- **THEN** 到达页补发这一次点击，每个统计通道只收到一次
+- **THEN** 这次点击可以丢失，不暂存也不补发
+
+#### Scenario: 脚本触发的展开
+- **WHEN** 示例报告由脚本而不是访客的鼠标、键盘或触屏操作展开
+- **THEN** 不上报；访客之后第一次亲自展开时上报一次
 
 #### Scenario: 重复展开示例
 - **WHEN** 访客在同一次页面访问中收起示例后再次展开

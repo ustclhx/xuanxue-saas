@@ -20,8 +20,8 @@ import { watchAnnualEntries } from './annual-entry.ts'
 import { ANNUAL_PAGE_HREFS, isAnnualPageHref } from './annual-pages.ts'
 
 type Call = [name: string, options: { u: string; props: Record<string, string> }]
-type Queue = ((...args: unknown[]) => void) & { q?: unknown[][] }
-const target = window as unknown as { plausible?: Queue; pvuv?: Queue }
+type Queue = (...args: unknown[]) => void
+const target = window as unknown as { plausible?: Queue }
 
 let plausible: ReturnType<typeof vi.fn>
 let stop: () => void
@@ -43,7 +43,6 @@ const sent = () =>
   (plausible.mock.calls as unknown as Call[]).map(([name, { props }]) => [name, props.placement])
 
 beforeEach(() => {
-  sessionStorage.clear()
   pvuv.send.mockClear()
   plausible = vi.fn()
   target.plausible = plausible as unknown as Queue
@@ -53,7 +52,6 @@ afterEach(() => {
   stop()
   document.body.replaceChildren()
   delete target.plausible
-  delete target.pvuv
   vi.unstubAllGlobals()
 })
 
@@ -86,64 +84,30 @@ describe('annual_entry_click', () => {
     expect(pvuv.send).not.toHaveBeenCalled()
   })
 
-  it('访客开启 GPC 时不发，也不补发上一页暂存的点击', () => {
-    stop()
-    target.plausible = Object.assign(vi.fn(), {
-      q: [['annual_entry_click', { u: 'https://a.example/', props: { placement: 'footer' } }]],
-    }) as unknown as Queue
-    stop = watchAnnualEntries()
-    window.dispatchEvent(new Event('pagehide'))
-    expect(sessionStorage).toHaveLength(1)
-
-    stop()
-    target.plausible = plausible as unknown as Queue
+  it('访客开启 GPC 时不发', () => {
     vi.stubGlobal(
       'navigator',
       Object.create(navigator, { globalPrivacyControl: { value: true, configurable: true } }),
     )
-    stop = watchAnnualEntries()
     fire(link('home_banner'), 'click')
     expect(plausible).not.toHaveBeenCalled()
     expect(pvuv.send).not.toHaveBeenCalled()
-    expect(sessionStorage).toHaveLength(0)
-  })
-})
-
-describe('脚本还没加载完就跳走', () => {
-  it('只暂存还在排队的入口点击，下一页补发一次并删除；原页面地址保留', () => {
-    const entry = { u: 'https://a.example/zh-hant', props: { placement: 'home_banner' } }
-    const waiting = [
-      ['pageview', { u: 'https://a.example/zh-hant', props: {} }],
-      ['annual_entry_click', entry],
-    ]
-    const waitingPvuv = [
-      ['event', 'paywall_view', {}],
-      ['event', 'annual_entry_click', { placement: 'home_banner' }],
-    ]
-    target.plausible = Object.assign(vi.fn(), { q: waiting }) as unknown as Queue
-    target.pvuv = Object.assign(vi.fn(), { q: waitingPvuv }) as unknown as Queue
-    window.dispatchEvent(new Event('pagehide'))
-    // 从原队列拿走：页面经后退恢复、脚本随后加载时不会再发一次
-    expect(waiting.map(([name]) => name)).toEqual(['pageview'])
-    expect(waitingPvuv.map(([, name]) => name)).toEqual(['paywall_view'])
-
-    stop()
-    target.plausible = plausible as unknown as Queue
-    delete target.pvuv
-    stop = watchAnnualEntries()
-    expect(plausible.mock.calls).toEqual([['annual_entry_click', entry]])
-    expect(pvuv.send.mock.calls).toEqual([['annual_entry_click', { placement: 'home_banner' }]])
-
-    stop()
-    stop = watchAnnualEntries()
-    expect(plausible).toHaveBeenCalledTimes(1)
-    expect(pvuv.send).toHaveBeenCalledTimes(1)
   })
 
-  it('脚本已加载（没有队列）时不暂存', () => {
-    fire(link('inline_cta'), 'click')
-    window.dispatchEvent(new Event('pagehide'))
-    expect(sessionStorage).toHaveLength(0)
+  it.each([
+    '/reset-password',
+    '/zh-hant/login',
+    '/Register',
+    '/s/bazi/raw-token',
+    '/app/demo',
+    '/account/profile',
+  ])('敏感页 %s：两个通道都不发', (path) => {
+    const before = window.location.href
+    window.history.replaceState(null, '', path)
+    fire(link('footer'), 'click')
+    window.history.replaceState(null, '', before)
+    expect(plausible).not.toHaveBeenCalled()
+    expect(pvuv.send).not.toHaveBeenCalled()
   })
 })
 

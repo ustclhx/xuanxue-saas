@@ -32,6 +32,12 @@ afterEach(() => {
 })
 
 const button = () => container.querySelector('button') as HTMLButtonElement
+/** 访客亲自点按：浏览器给出可信事件；脚本调用 click() 的不是 */
+const visitorClick = () => {
+  const event = new MouseEvent('click', { bubbles: true, cancelable: true })
+  Object.defineProperty(event, 'isTrusted', { value: true })
+  button().dispatchEvent(event)
+}
 /** 正文与渲染器都是动态加载：等到加载结束（出现报告或失败提示） */
 const settled = () =>
   vi.waitFor(async () => {
@@ -107,7 +113,7 @@ describe('年度详批示例报告', () => {
   })
 
   it.each(['annual-east', 'annual-west'] as const)(
-    '%s：点开才上报，收起再展开、示例重挂后再展开都不重复',
+    '%s：脚本触发的展开不上报；访客第一次展开上报一次，收起再展开、示例重挂后再展开都不重复',
     async (tool) => {
       vi.mocked(trackEvent).mockClear()
       const load = vi.fn(async () => FIXTURE)
@@ -116,15 +122,20 @@ describe('年度详批示例报告', () => {
         return done && <AnnualSample load={load} copy={HANT.sample} onOpen={onOpen} />
       }
       act(() => root.render(<Page done />))
-      expect(trackEvent).not.toHaveBeenCalled()
       act(() => button().click())
       await settled()
+      expect(button().getAttribute('aria-expanded')).toBe('true')
+      expect(trackEvent).not.toHaveBeenCalled()
+
+      act(visitorClick)
+      act(visitorClick)
       expect(vi.mocked(trackEvent).mock.calls).toEqual([['sample_report_open', { tool }]])
-      act(() => button().click())
-      act(() => button().click())
+
+      act(visitorClick)
+      act(visitorClick)
       act(() => root.render(<Page done={false} />))
       act(() => root.render(<Page done />))
-      act(() => button().click())
+      act(visitorClick)
       await settled()
       expect(trackEvent).toHaveBeenCalledTimes(1)
     },
