@@ -15,8 +15,12 @@ export const PILLAR_ORDER = {
 export const PILLARS_SIZE: ChartSize = { width: 640, height: 404 }
 
 const LABEL_WIDTH = 76
+/** 行名与右侧第一列的间距 */
+const LABEL_GAP = 14
 const GAP = 12
-const ROW = {
+/** 十神每多一行增加的高度 */
+export const TEN_GOD_LINE = 28
+const BASE_ROW = {
   header: { y: 0, height: 36 },
   tenGod: { y: 36, height: 36 },
   stem: { y: 80, height: 128 },
@@ -24,7 +28,7 @@ const ROW = {
   hidden: { y: 356, height: 48 },
 } as const
 
-export type PillarsRow = keyof typeof ROW
+export type PillarsRow = keyof typeof BASE_ROW
 
 export interface GlyphCell {
   box: Box
@@ -63,13 +67,27 @@ const baseline = (row: { y: number; height: number }, size = 24) =>
 export function layoutPillars(
   pillars: Pillars,
   order: readonly PillarKey[] = PILLAR_ORDER.chinese,
+  { labelTextWidth = 0, tenGodLines = 1 }: { labelTextWidth?: number; tenGodLines?: number } = {},
 ): PillarsLayout {
-  const columnWidth = (PILLARS_SIZE.width - LABEL_WIDTH - GAP * (order.length - 1)) / order.length
+  // 行名较长的语言（英文）加宽左栏、十神折成两行：多出的行高整体下移，汉字与韩文按原尺寸
+  const labelWidth = Math.max(LABEL_WIDTH, Math.ceil(labelTextWidth) + LABEL_GAP)
+  const extra = (tenGodLines - 1) * TEN_GOD_LINE
+  const ROW = Object.fromEntries(
+    Object.entries(BASE_ROW).map(([key, row]) => [
+      key,
+      key === 'header'
+        ? row
+        : key === 'tenGod'
+          ? { ...row, height: row.height + extra }
+          : { ...row, y: row.y + extra },
+    ]),
+  ) as Record<PillarsRow, { y: number; height: number }>
+  const columnWidth = (PILLARS_SIZE.width - labelWidth - GAP * (order.length - 1)) / order.length
   const rows = Object.fromEntries(
     Object.entries(ROW).map(([key, row]) => [key, { ...row, baseline: baseline(row) }]),
   ) as PillarsLayout['rows']
   const columns = order.map((key, index): PillarColumn => {
-    const left = LABEL_WIDTH + index * (columnWidth + GAP)
+    const left = labelWidth + index * (columnWidth + GAP)
     const pillar: Pillar | null = pillars[key]
     const cell = (row: PillarsRow): Box => ({
       x: left,
@@ -110,7 +128,12 @@ export function layoutPillars(
       hidden: pillar ? pillar.hiddenStems.map((h) => STEM_HANZI[h.stem]) : [],
     }
   })
-  return { size: PILLARS_SIZE, labelX: LABEL_WIDTH - 14, rows, columns }
+  return {
+    size: { ...PILLARS_SIZE, height: PILLARS_SIZE.height + extra },
+    labelX: labelWidth - LABEL_GAP,
+    rows,
+    columns,
+  }
 }
 
 /**

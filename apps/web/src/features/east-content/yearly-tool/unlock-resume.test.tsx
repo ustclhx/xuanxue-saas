@@ -14,6 +14,8 @@ import {
 } from '../../readings/readings.functions.ts'
 import { checkGuestUnlock, checkReadingOffer } from '../../readings/unlock-check.functions.ts'
 import { SiteContext } from '../../site/context.tsx'
+import { saveRecord } from '../../tools/unlock-records.ts'
+import { endUnlockReturn } from '../../tools/unlock-return.ts'
 import { getViewerSpaces } from '../../workspace/viewer.functions.ts'
 import { resetViewer } from '../../workspace/viewer-store.ts'
 import { COPY } from './copy/zh-Hant.ts'
@@ -146,10 +148,15 @@ beforeEach(() => {
     .mockResolvedValue({ kind: 'annual-east' } as never)
   // 后台已关闭年度详批：普通访问会判为终身详批；回跳页不应采用
   vi.mocked(getAnnualUnlockKind).mockReset().mockResolvedValue({ kind: 'bazi-full' })
-  window.sessionStorage.setItem(
-    'xuanxue.readings.pending-unlock',
-    JSON.stringify({ token: token('annual-east'), kind: 'annual-east', input: INPUT }),
-  )
+  endUnlockReturn()
+  saveRecord({
+    target: 'reading',
+    kind: 'annual-east',
+    token: token('annual-east'),
+    userId: null,
+    share: {},
+    input: INPUT,
+  })
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)

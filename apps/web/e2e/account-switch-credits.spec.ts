@@ -330,24 +330,28 @@ for (const item of TOOL_CASES)
           )
 
           // 5) 支付回跳中途换号（发起账号 A，回到工具页时 Cookie 已是已验证账号 B）：
-          //    首查与挂载全部走 checkReadingOffer，409 留页提示、保结果、清续跑，绝不替 B 领每日积分
+          //    首查与挂载全部走 checkReadingOffer，409 留页提示、不显示 A 的结果、清续跑，绝不替 B 领每日积分
           const returnToken = await signUnlockToken(authSecret(), {
             kind: item.kind,
             share: item.share,
             returnTo: item.path,
           })
           await visitor.evaluate(
-            ({ token, kind, input, userId }) => {
+            (record) =>
               window.sessionStorage.setItem(
-                'xuanxue.readings.pending-unlock',
-                JSON.stringify({ token, kind, input, userId }),
-              )
-            },
+                `xuanxue.unlock-return.${record.id}`,
+                JSON.stringify(record),
+              ),
             {
-              token: returnToken,
+              id: 'left-by-owner',
+              target: 'reading',
               kind: item.kind,
-              input: { year: 1987, month: 11, day: 29 },
+              path: item.path,
+              token: returnToken,
               userId: ownerActor.userId,
+              expiresAt: Date.now() + 30 * 60_000,
+              share: item.share,
+              input: { year: 1987, month: 11, day: 29 },
             },
           )
           const returnConflict = visitor.waitForResponse(
@@ -360,12 +364,15 @@ for (const item of TOOL_CASES)
           await expect(visitor.getByTestId('reading-unlock').getByRole('alert')).toHaveText(
             text('account_errors_account_switched'),
           )
-          await expect(visitor.locator(item.result)).toBeVisible()
+          // 换了账号：不带出 A 填的出生日期与结果，暂存的内容已删（事项 391 复审）
+          // 页面本来就有样例结果，所以比对内容而不是有没有结果
+          expect(await visitor.locator(item.input).first().inputValue()).not.toBe(snapshot.input)
+          expect(await visitor.locator(item.result).innerText()).not.toBe(snapshot.result)
           expect(
             await visitor.evaluate(() =>
-              window.sessionStorage.getItem('xuanxue.readings.pending-unlock'),
+              Object.keys(window.sessionStorage).filter((key) => key.includes('unlock-return')),
             ),
-          ).toBeNull()
+          ).toEqual([])
           await visitor.unrouteAll({ behavior: 'ignoreErrors' })
         } finally {
           await visitorCtx.close()

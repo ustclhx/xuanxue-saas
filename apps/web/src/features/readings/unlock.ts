@@ -1,5 +1,8 @@
 import { z } from 'zod'
 import type { ShareInput } from '../tools/share.ts'
+import { UNLOCK_PARAM } from './unlock-param.ts'
+
+export { UNLOCK_PARAM }
 
 /**
  * 解锁意图保留（add-reading-monetization design 决策 5）：点击解锁时把 `{kind, share, returnTo}`
@@ -7,7 +10,6 @@ import type { ShareInput } from '../tools/share.ts'
  * 自动生成。`share` 与 `#r=` 分享片段相同（不含姓名等个人信息字段），令牌正文只签名不加密。
  * 纯函数，浏览器与服务端都可使用；签名与验签只在服务端执行（密钥不进浏览器）。
  */
-export const UNLOCK_PARAM = 'unlock'
 /** 留出登录、收邮件验证码与完成支付的时间 */
 export const UNLOCK_TTL_MS = 6 * 60 * 60_000
 const SCOPE = 'reading-unlock'

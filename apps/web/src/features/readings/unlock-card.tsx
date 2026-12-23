@@ -13,6 +13,13 @@ import { currentAppLocale, usePageLocale } from '../i18n/page-locale.ts'
 import { useSiteId } from '../site/context.tsx'
 import { AiDisclaimer, Disclaimer } from '../tools/disclaimer.tsx'
 import { encodeShareInput, SHARE_PARAM, type ShareInput } from '../tools/share.ts'
+import {
+  beginReturn,
+  leaveForUnlock,
+  openUnlockReturn,
+  peekUnlockRecord,
+  takeUnlockRecord,
+} from '../tools/unlock-return.ts'
 import { useToolEvents } from '../tools/use-tool-events.ts'
 import {
   peekViewerState,
@@ -39,6 +46,7 @@ import { EMAIL_DELIVERY_HEADER, readReadingStream } from './stream.ts'
 import { readingTitle } from './title.ts'
 import { PAYMENT_POLL_DELAYS, peekUnlockToken, UNLOCK_PARAM, unlockReturnPath } from './unlock.ts'
 import { checkGuestUnlock, checkReadingOffer } from './unlock-check.functions.ts'
+import { useUnlockReveal } from './use-unlock-reveal.ts'
 
 /**
  * 结果页的「完整分析」解锁卡（add-reading-monetization tasks.md 3.1；版式见设计稿 warm-refresh/ToolBazi.dc.html，
@@ -48,9 +56,9 @@ import { checkGuestUnlock, checkReadingOffer } from './unlock-check.functions.ts
  * 点击后：未登录 → 本语言登录页；积分不足 → 选择积分包或月付订阅（enable-subscriptions-daily-credits 4.3）
  * 并跳转 Checkout；否则直接生成并流式显示。订阅首期积分由 webhook 入账，回跳后沿用同一轮询。
  * 登录与 Checkout 的回跳地址带签名的 `unlock` 参数（design 决策 5）。回到本页时：
- * 1. 挂载时把令牌中的分享输入写成 `#r=` 片段，工具页沿用分享链接的逻辑恢复输入并出结果；
- * 2. 令牌与本标签页 sessionStorage 中的待办一致且服务端验签通过时，自动 POST /api/readings。
- * 只有本标签页发起的解锁才会自动扣费，外部构造的 `unlock` 链接只会恢复输入。
+ * 1. 本标签页发起的：离开前的填写内容在 sessionStorage 里（tools/unlock-return.ts），核对通过后由工具页恢复；
+ *    别处打开的 `unlock` 链接没有记录：挂载时把令牌中的分享输入写成 `#r=` 片段，沿用分享链接的逻辑；
+ * 2. 有记录且服务端验签通过时，自动 POST /api/readings。外部构造的链接只会恢复输入，不会自动扣费。
  *
  * 组件须在页面首次渲染时即挂载（`request` 可以先为 null），第 1 步才会早于工具页读取片段。
  */
@@ -60,65 +68,6 @@ export interface UnlockRequest {
   readonly input: unknown
   /** 与结果页 `#r=` 分享片段相同的输入，用于登录 / 支付回跳后恢复结果 */
   readonly share: ShareInput
-}
-
-const PENDING_KEY = 'xuanxue.readings.pending-unlock'
-
-interface Pending {
-  readonly token: string
-  readonly kind: string
-  readonly input: unknown
-  /** 结账前发起购买时的账号 id；结账回跳时核对一致才自动续跑，换号即中止不扣新号积分 */
-  readonly userId?: string | undefined
-}
-
-function sessionStore(): Storage | undefined {
-  try {
-    return window.sessionStorage
-  } catch {
-    return undefined
-  }
-}
-
-function savePending(pending: Pending) {
-  try {
-    sessionStore()?.setItem(PENDING_KEY, JSON.stringify(pending))
-  } catch {
-    // 存储不可用时回跳后不自动生成，用户可以再次点击
-  }
-}
-
-function clearPending() {
-  try {
-    sessionStore()?.removeItem(PENDING_KEY)
-  } catch {
-    // 存储不可用时忽略
-  }
-}
-
-function peekPending(): Pending | null {
-  const store = sessionStore()
-  try {
-    const raw = store?.getItem(PENDING_KEY)
-    const value: unknown = raw ? JSON.parse(raw) : null
-    if (
-      value &&
-      typeof value === 'object' &&
-      typeof (value as Pending).token === 'string' &&
-      typeof (value as Pending).kind === 'string' &&
-      ((value as Pending).userId === undefined || typeof (value as Pending).userId === 'string')
-    )
-      return value as Pending
-  } catch {
-    // 损坏的记录视为没有
-  }
-  return null
-}
-
-function takePending(): Pending | null {
-  const pending = peekPending()
-  clearPending()
-  return pending
 }
 
 /** 去掉 `unlock` 与 billing-return 追加的 `checkout`，保留其余查询串与片段 */
@@ -269,6 +218,11 @@ function ReadingUnlockCard({
   const notifyViewerState = useRef(onViewerState)
   notifyViewerState.current = onViewerState
   const track = useToolEvents(kind)
+  const section = useRef<HTMLElement>(null)
+  useUnlockReveal('reading', section, {
+    ready: request !== null || phase.name === 'streaming' || phase.name === 'done',
+    busy: phase.name === 'busy',
+  })
 
   const lockViewerState = useCallback((next: ViewerState, force = false) => {
     if (next.status === 'unknown') return
@@ -292,20 +246,23 @@ function ReadingUnlockCard({
     if (phase.name === 'packs') trackEvent('paywall_view')
   }, [phase.name])
 
-  // 第 1 步：回跳地址只有 `?unlock=`，把其中的分享输入写成 `#r=`，早于工具页读取片段；
-  // 支付回跳若携带 pending.userId，同时在所有 useEffect 之前锁存发起账号，确保后续请求绝不走公开 getReadingOffer
+  // 第 1 步：早于工具页读取输入。有发起账号的在所有 useEffect 之前锁存它，确保后续请求绝不走公开 getReadingOffer；
+  // 没有本标签页记录的令牌把其中的分享输入写成 `#r=`
   useLayoutEffect(() => {
     const token = new URLSearchParams(window.location.search).get(UNLOCK_PARAM)
     if (!token) return
     resumeToken.current = token
-    const pending = peekPending()
-    if (pending && pending.token === token && pending.kind === kind && pending.userId) {
-      resumeAccountUserIdRef.current = pending.userId
-      lockViewerState({ status: 'signed_in', userId: pending.userId }, true)
+    const back = openUnlockReturn()
+    const userId = peekUnlockRecord(token, 'reading', kind)?.userId
+    if (userId) {
+      resumeAccountUserIdRef.current = userId
+      lockViewerState({ status: 'signed_in', userId }, true)
     }
+    if (back instanceof Promise || back.status !== 'none') return
     const payload = peekUnlockToken(token)
-    const hasShare = new URLSearchParams(window.location.hash.slice(1)).has(SHARE_PARAM)
-    if (payload && payload.kind === kind && !hasShare)
+    if (payload?.kind !== kind) return
+    beginReturn(payload.intent ?? 'reading')
+    if (!new URLSearchParams(window.location.hash.slice(1)).has(SHARE_PARAM))
       window.history.replaceState(
         window.history.state,
         '',
@@ -426,17 +383,15 @@ function ReadingUnlockCard({
 
   const returnPath = () => window.location.pathname
 
-  const issueToken = async (input: unknown, share: ShareInput, userId?: string) => {
-    const { token } = await createReadingUnlock({
-      data: { kind, share: { ...share }, returnTo: returnPath() },
-    })
-    savePending({ token, kind, input, ...(userId ? { userId } : {}) })
-    return unlockReturnPath(returnPath(), token)
-  }
+  const issueToken = async (share: ShareInput) =>
+    (await createReadingUnlock({ data: { kind, share: { ...share }, returnTo: returnPath() } }))
+      .token
 
   const goLogin = async (input: unknown, share: ShareInput) => {
     setPhase({ name: 'busy', label: m.readings_unlock_redirecting({}, { locale: pageLocale }) })
-    const redirect = await issueToken(input, share)
+    const token = await issueToken(share)
+    const redirect = unlockReturnPath(returnPath(), token)
+    leaveForUnlock({ target: 'reading', kind, token, userId: null, share, input })
     window.location.assign(
       localizeHref(`/login?redirect=${encodeURIComponent(redirect)}`, { locale: pageLocale }),
     )
@@ -559,11 +514,10 @@ function ReadingUnlockCard({
     void refreshAfterGenerate()
   }
 
-  const run = async (action: () => Promise<unknown>, onError?: () => void) => {
+  const run = async (action: () => Promise<unknown>) => {
     try {
       await action()
     } catch (error) {
-      onError?.()
       const end = sessionEndMessage(error, pageLocale)
       if (end) return setPhase({ name: 'error', message: end, retryable: false })
       setPhase({ name: 'error' })
@@ -620,7 +574,7 @@ function ReadingUnlockCard({
         plan: 'key' in pack ? pack.key : `credits-${pack.credits}`,
       })
       setPhase({ name: 'busy', label: m.readings_unlock_redirecting({}, { locale: pageLocale }) })
-      const returnTo = await issueToken(request.input, request.share, accountUserId)
+      const token = await issueToken(request.share)
       const result = await checkoutCustomer({
         data: {
           slug: offer.viewer.slug,
@@ -628,27 +582,33 @@ function ReadingUnlockCard({
           provider: pack.provider as 'stripe' | 'paypal',
           planPriceId: pack.planPriceId,
           idempotencyKey: crypto.randomUUID(),
-          returnTo,
+          returnTo: unlockReturnPath(returnPath(), token),
         },
       })
-      if (!result.ok) {
-        clearPending()
+      if (!result.ok)
         return setPhase({
           name: 'error',
           checkoutUnavailable: result.error === 'BILLING_CHECKOUT_UNAVAILABLE',
         })
-      }
+      leaveForUnlock({
+        target: 'reading',
+        kind,
+        token,
+        userId: accountUserId,
+        share: request.share,
+        input: request.input,
+      })
       window.location.assign(result.result.url)
-    }, clearPending)
+    })
 
   // 第 2 步：本标签页发起的解锁在登录 / 支付回跳后自动继续
   // biome-ignore lint/correctness/useExhaustiveDependencies: 只在挂载时处理一次回跳
   useEffect(() => {
     const token = resumeToken.current
     if (!token) return
+    const pending = takeUnlockRecord(token, 'reading', kind)
     const params = cleanUnlockParams()
-    const pending = takePending()
-    if (!pending || pending.token !== token || pending.kind !== kind) return
+    if (!pending) return
     void run(async () => {
       setPhase({ name: 'busy', label: m.readings_generating({}, { locale: pageLocale }) })
       const payload = await openReadingUnlock({ data: { token } })
@@ -768,10 +728,16 @@ function ReadingUnlockCard({
         aria-labelledby="reading-full-title"
         aria-busy={phase.name === 'streaming'}
         data-testid="reading-stream"
+        ref={section}
         className={cn(shell, 'gap-5')}
       >
         <header className="flex flex-col gap-1">
-          <h2 id="reading-full-title" className="m-0 font-heading text-ink text-title">
+          <h2
+            id="reading-full-title"
+            tabIndex={-1}
+            data-unlock-next="start"
+            className="m-0 scroll-mt-12 font-heading text-ink text-title outline-none"
+          >
             {readingTitle(kind)}
           </h2>
           <p role="status" className="m-0 text-caption text-ink-subtle">
@@ -820,6 +786,7 @@ function ReadingUnlockCard({
     <section
       aria-labelledby="reading-unlock-title"
       data-testid="reading-unlock"
+      ref={section}
       className={cn(shell, 'gap-4')}
     >
       <h2 id="reading-unlock-title" className="m-0 font-heading text-ink text-subtitle">
@@ -849,8 +816,12 @@ function ReadingUnlockCard({
       )}
       {/* 免费时原价降为紧跟主文案的一行小字（间距 4 = gap-4 − 3）；空格只加在小字行里，原样时输出不变 */}
       <p
-        className={free ? cn(label, '-mt-3') : 'm-0 flex flex-wrap items-baseline gap-x-2.5'}
+        className={
+          free ? cn(label, '-mt-3') : 'm-0 flex scroll-mt-12 flex-wrap items-baseline gap-x-2.5'
+        }
         data-testid="reading-price"
+        // 积分不足回来时从价格开始露出：原因、余额与充值选项都在它下面
+        data-unlock-next={phase.name === 'packs' ? 'start' : undefined}
       >
         <span className={free ? undefined : 'font-heading text-ink text-title'}>
           {m.readings_unlock_credits({ credits: String(offer.credits) })}
@@ -888,6 +859,7 @@ function ReadingUnlockCard({
           onClick={unlock}
           disabled={busy || !request}
           data-testid="reading-unlock-button"
+          data-unlock-next="center"
           className={cn(primaryButton, 'w-full sm:w-auto sm:min-w-56 sm:self-start')}
         >
           {busy
@@ -928,7 +900,7 @@ const shell = 'flex flex-col rounded-object bg-surface p-6 sm:p-8'
 const label = 'm-0 text-caption text-ink-subtle'
 /** 积分包、订阅选项：整行可点，左侧名称、右侧价格 */
 const option =
-  'flex min-h-12 items-center justify-between gap-3 rounded-field px-4 text-left font-medium text-body transition-colors focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-3'
+  'flex min-h-12 flex-wrap items-center justify-between gap-x-3 gap-y-0.5 rounded-field px-4 py-2 text-left font-medium text-body transition-colors focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-3'
 
 /**
  * 运营关闭时的占位：只显示名称与「即将开放」，不显示价格、解锁按钮或目录。
@@ -993,6 +965,19 @@ function PhaseMessage({
   return null
 }
 
+/** 窄屏放不下一行时只在分隔点「·」「・」处换行：套餐名、积分数与价格各自不从中间断开 */
+function Phrases({ text, className }: { text: string; className?: string }) {
+  return (
+    <span className={className}>
+      {text.split(/(?<=[·・])/).map((part) => (
+        <span key={part} className="inline-block whitespace-pre">
+          {part}
+        </span>
+      ))}
+    </span>
+  )
+}
+
 function PackChooser({
   packs,
   plans,
@@ -1013,7 +998,11 @@ function PackChooser({
   const shown = packs.filter((pack) => pack.provider === (provider ?? providers[0]))
   const shownPlans = plans.filter((plan) => plan.provider === (provider ?? providers[0]))
   return (
-    <fieldset className="m-0 flex min-w-0 flex-col gap-2.5 border-0 p-0">
+    <fieldset
+      tabIndex={-1}
+      data-unlock-focus=""
+      className="m-0 flex min-w-0 flex-col gap-2.5 border-0 p-0 outline-none"
+    >
       <legend className="mb-2 p-0 text-body text-ink">
         {m.readings_unlock_need_credits()}{' '}
         <span className="text-ink-subtle">
@@ -1063,11 +1052,15 @@ function PackChooser({
                 : 'bg-background text-ink ring-1 ring-field-border ring-inset hover:bg-surface-2',
             )}
           >
-            <span>{m.readings_pack_credits({ credits: String(pack.credits) })}</span>
-            <span className="font-normal text-caption">
-              {price.text}
-              {price.reference && ` · ${m.billing_cny_reference({ price: price.reference })}`}
-            </span>
+            <Phrases text={m.readings_pack_credits({ credits: String(pack.credits) })} />
+            <Phrases
+              className="ml-auto text-right font-normal text-caption"
+              text={
+                price.reference
+                  ? `${price.text} · ${m.billing_cny_reference({ price: price.reference })}`
+                  : price.text
+              }
+            />
           </button>
         )
       })}
@@ -1087,16 +1080,20 @@ function PackChooser({
                   'bg-background text-ink ring-1 ring-field-border ring-inset hover:bg-surface-2',
                 )}
               >
-                <span>
-                  {m.readings_plan_option({
+                <Phrases
+                  text={m.readings_plan_option({
                     name: planDisplayName(plan),
                     credits: String(plan.credits),
                   })}
-                </span>
-                <span className="font-normal text-caption">
-                  {m.readings_plan_price({ price: price.text })}
-                  {price.reference && ` · ${m.billing_cny_reference({ price: price.reference })}`}
-                </span>
+                />
+                <Phrases
+                  className="ml-auto text-right font-normal text-caption"
+                  text={
+                    price.reference
+                      ? `${m.readings_plan_price({ price: price.text })} · ${m.billing_cny_reference({ price: price.reference })}`
+                      : m.readings_plan_price({ price: price.text })
+                  }
+                />
               </button>
             )
           })}

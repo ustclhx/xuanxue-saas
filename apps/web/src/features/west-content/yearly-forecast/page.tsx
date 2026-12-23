@@ -19,6 +19,7 @@ import { ToolArticle } from '../../tools/tool-article.tsx'
 import { toolHref } from '../../tools/tool-href.ts'
 import type { ToolLink } from '../../tools/tool-links.tsx'
 import { ToolPage } from '../../tools/tool-page.tsx'
+import { scrollToResult } from '../../tools/unlock-return.ts'
 import { useShareFragment } from '../../tools/use-share-fragment.ts'
 import { useInitialViewerState } from '../../workspace/viewer-store.ts'
 import { ordinal } from '../natal-chart/model.ts'
@@ -175,10 +176,7 @@ export function YearlyForecastPage({
     const date = String(data.get('date') ?? '')
     const time = String(data.get('time') ?? '')
     setValues({ date, time })
-    if (run(date, time, place.place))
-      requestAnimationFrame(() =>
-        document.getElementById('result')?.scrollIntoView({ block: 'start', behavior: 'smooth' }),
-      )
+    if (run(date, time, place.place)) requestAnimationFrame(() => scrollToResult())
   }
 
   // 分享链接与登录 / 支付回跳（`#r=`）：恢复日期、时间与出生地并直接出结果；无效链接不改表单

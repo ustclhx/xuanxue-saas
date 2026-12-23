@@ -5,51 +5,20 @@ import { usePageLocale } from '../i18n/page-locale.ts'
 import { createReadingUnlock } from '../readings/readings.functions.ts'
 import { UNLOCK_PARAM, unlockReturnPath } from '../readings/unlock.ts'
 import type { UnlockRequest } from '../readings/unlock-card.tsx'
+import { useUnlockReveal } from '../readings/use-unlock-reveal.ts'
 import type { ShareInput } from '../tools/share.ts'
+import { guardFilledPage, leaveForUnlock, takeUnlockRecord } from '../tools/unlock-return.ts'
+import { loadViewer } from '../workspace/viewer-store.ts'
 import { createChatContextLink } from './chat-context.functions.ts'
 
 /**
  * 结果页「用这个结果问 AI」（specs/ai-chat「从结果页携带命盘上下文」）：
  * 原始输入只发给服务端复算，地址里只有服务端签发的上下文令牌。
  *
- * 未登录时沿用解锁卡的回跳令牌（只含分享片段，不含姓名）去登录，并在本标签页 sessionStorage
- * 记下待办；登录回到结果页、令牌一致时自动继续进入对话。组件须随解锁卡在首次渲染时挂载
+ * 未登录时沿用解锁卡的回跳令牌（只含分享片段，不含姓名）去登录，填写内容
+ * 暂存在本标签页（tools/unlock-return.ts）；登录回到结果页、核对一致时自动继续进入对话。组件须随解锁卡在首次渲染时挂载
  * （`request` 可以先为 null），才能在解锁卡清理地址前读到 `?unlock=`。
  */
-const PENDING_KEY = 'xuanxue.chat.pending-context'
-
-interface Pending {
-  readonly token: string
-  readonly kind: string
-  readonly input: unknown
-}
-
-function savePending(pending: Pending) {
-  try {
-    window.sessionStorage.setItem(PENDING_KEY, JSON.stringify(pending))
-  } catch {
-    // 存储不可用时登录后不自动继续，用户再点一次即可
-  }
-}
-
-function takePending(): Pending | null {
-  try {
-    const raw = window.sessionStorage.getItem(PENDING_KEY)
-    window.sessionStorage.removeItem(PENDING_KEY)
-    const value: unknown = raw ? JSON.parse(raw) : null
-    if (
-      value &&
-      typeof value === 'object' &&
-      typeof (value as Pending).token === 'string' &&
-      typeof (value as Pending).kind === 'string'
-    )
-      return value as Pending
-  } catch {
-    // 损坏或不可用视为没有
-  }
-  return null
-}
-
 export function AskAiEntry({
   kind,
   request,
@@ -69,6 +38,8 @@ export function AskAiEntry({
     { readonly status: 'idle' | 'busy' } | { readonly status: 'error'; readonly message: string }
   >({ status: 'idle' })
   const resumeToken = useRef<string | null>(null)
+  const root = useRef<HTMLDivElement>(null)
+  useUnlockReveal('chat', root, { ready: request !== null, busy: state.status === 'busy' })
 
   // 解锁卡在 useEffect 中清掉 `?unlock=`，这里在布局阶段先读出来
   useLayoutEffect(() => {
@@ -92,7 +63,15 @@ export function AskAiEntry({
               : {}),
         },
       })
-      if (link.status === 'ok') return window.location.assign(link.href)
+      if (link.status === 'ok') {
+        // 能进入对话就是已登录；账号还没读到时读一次，仍不知道是谁就不留下填写内容
+        const viewer = accountUserId || !share ? undefined : await loadViewer()
+        const userId = accountUserId ?? (viewer?.signedIn ? viewer.userId : undefined)
+        if (share && userId)
+          leaveForUnlock({ target: 'chat', kind, token: null, userId, share, input })
+        else guardFilledPage()
+        return window.location.assign(link.href)
+      }
       if (link.status === 'account_switched')
         return setState({
           status: 'error',
@@ -114,8 +93,8 @@ export function AskAiEntry({
           // 标为对话意图：登录页不显示「免费获取详批」的注册说明（openspec unlock-login-funnel 决策 4）
           data: { kind, share: { ...share }, returnTo, intent: 'chat' },
         })
-        savePending({ token, kind, input })
         const redirect = unlockReturnPath(returnTo, token)
+        leaveForUnlock({ target: 'chat', kind, token, userId: null, share, input })
         return window.location.assign(
           localizeHref(`/login?redirect=${encodeURIComponent(redirect)}`, { locale: pageLocale }),
         )
@@ -137,20 +116,21 @@ export function AskAiEntry({
   useEffect(() => {
     const token = resumeToken.current
     if (!token) return
-    const pending = takePending()
-    if (pending && pending.token === token && pending.kind === kind) void open(pending.input, null)
+    const pending = takeUnlockRecord(token, 'chat', kind)
+    if (pending) void open(pending.input, null)
   }, [])
 
   // 结果出现前不显示；登录回跳自动继续时结果可能尚未恢复，仍显示进行中的状态
   if (!request && state.status === 'idle') return null
   const label = kind === 'saju-compat' ? m.compat_ask() : m.ai_chat_ask()
   return (
-    <div className="flex flex-col gap-1.5" data-testid="ask-ai-entry">
+    <div ref={root} className="flex flex-col gap-1.5" data-testid="ask-ai-entry">
       <button
         type="button"
         onClick={() => request && void open(request.input, request.share)}
         disabled={state.status === 'busy' || !request}
         data-testid="ask-ai-button"
+        data-unlock-next="center"
         className="inline-flex min-h-11 items-center self-start rounded-lg border border-line-strong bg-transparent px-5 font-semibold text-ink transition-colors hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-70"
       >
         {state.status === 'busy' ? m.ai_chat_ask_busy() : label}

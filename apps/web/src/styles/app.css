@@ -61,3 +61,27 @@
 @utility font-symbol {
   font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
 }
+
+/* 从登录 / 付款回来、或打开带输入的链接：页面脚本恢复内容之前，表单里不露出空白默认值，只写「正在恢复」。
+   标记由表单内的内联脚本加在 <html> 上（features/tools/unlock-return.ts）；表单照常占位，恢复时不跳动 */
+html[data-restoring] form[data-restoring-label] {
+  position: relative;
+}
+html[data-restoring] form[data-restoring-label] > :not([data-restoring-note]) {
+  visibility: hidden;
+}
+html[data-restoring] form[data-restoring-label]::after {
+  position: absolute;
+  inset: 0;
+  padding: 6rem 1.5rem;
+  color: var(--color-ink-muted);
+  text-align: center;
+  content: attr(data-restoring-label);
+  /* 读屏软件念表单里的状态区（role=status），这里不重复；不认识这种写法的浏览器用上一行 */
+  /* biome-ignore lint/suspicious/noDuplicateProperties: 上一行是旧浏览器的回退 */
+  content: attr(data-restoring-label) / "";
+}
+/* 有解锁填写内容的页面离开时就遮住：从浏览器缓存原样回来会重新加载，其间不露出填过的内容（features/tools/unlock-return.ts） */
+html[data-checking-return] main {
+  visibility: hidden;
+}

@@ -26,6 +26,7 @@ import { ResultBlock } from '../result-block.tsx'
 import { toolHref } from '../tool-href.ts'
 import { type ToolLink, ToolLinks } from '../tool-links.tsx'
 import { ToolPage } from '../tool-page.tsx'
+import { scrollToResult } from '../unlock-return.ts'
 import { useShareFragment } from '../use-share-fragment.ts'
 import { BirthFields } from './birth-fields.tsx'
 import {
@@ -59,7 +60,7 @@ import {
 import { loadBazi } from './engine.ts'
 import { BRANCH_HANZI, ganzhi, STEM_HANZI } from './glyphs.ts'
 import { ELEMENT_LABEL } from './labels.ts'
-import { inputIssuesOf, scrollToResult, type ToolState, useBirthValues } from './use-birth-tool.ts'
+import { inputIssuesOf, type ToolState, useBirthValues } from './use-birth-tool.ts'
 
 /** 合盘工具的语言：东方站各语言与东方站根路径英文（content-growth-v2-tools 决策 2） */
 export type CompatLocale = EastLocale | 'en'
@@ -197,7 +198,7 @@ export function GunghapPage({
         setShared(summary)
         return
       }
-      // 旧版分享链接与详批登录 / 支付回跳（unlock-card 把令牌中的输入写成 `#r=`）带两人资料：兼容读取并重算
+      // 旧版分享链接与详批登录 / 支付后回来带两人资料：兼容读取并重算
       // 先完整校验两人资料（含 2 月 30 日这类不存在的日期），通过后才替换表单、取代当前结果
       const va = fromShareInput(fragment, a.defaults, A)
       const vb = fromShareInput(fragment, b.defaults, B)
@@ -206,7 +207,7 @@ export function GunghapPage({
       const pb = toBirthInput(vb)
       if (!pa.ok || !pb.ok) return
       const id = ++generation.current
-      void loadBazi().then((engine) => {
+      return loadBazi().then((engine) => {
         if (id !== generation.current) return
         if (engine.validateInput(pa.input).length > 0 || engine.validateInput(pb.input).length > 0)
           return
@@ -215,7 +216,8 @@ export function GunghapPage({
         void run(va, vb)
       })
     },
-    () => {
+    (refused) => {
+      if (refused) return a.clearStored()
       const sa = a.loadStored()
       if (sa) a.restore(sa)
     },

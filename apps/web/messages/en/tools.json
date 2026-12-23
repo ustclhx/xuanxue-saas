@@ -13,5 +13,6 @@
   "tools_links_title": "Related reading",
   "tools_faq_title": "Frequently asked questions",
   "tools_requires_js": "JavaScript is required to calculate results.",
-  "tools_breadcrumb_label": "Breadcrumb"
+  "tools_breadcrumb_label": "Breadcrumb",
+  "tools_restoring": "Restoring what you entered…"
 }

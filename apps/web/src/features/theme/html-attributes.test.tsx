@@ -51,6 +51,10 @@ describe('项目根文档属性', () => {
       'data-value': { secret: true },
       dir: 'project-secret',
       translate: 'project-secret',
+      // 页面脚本临时加的标记：读回来当成固定属性的话，去掉后又会被重新渲染加回去
+      'data-restoring': '',
+      'data-visitor-moved': '',
+      'data-checking-return': '',
     }
     vi.mocked(getProjectHtmlAttributes).mockReturnValue({
       ...rejected,

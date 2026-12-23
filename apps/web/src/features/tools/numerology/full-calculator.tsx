@@ -6,6 +6,7 @@ import { ReadingUnlock } from '../../readings/unlock-card.tsx'
 import { numerologyUnlock } from '../../readings/unlock-requests.ts'
 import { useTool } from '../context.tsx'
 import { SubmitButton, TextField, ToolForm } from '../form.tsx'
+import { setControl } from '../form-control.ts'
 import { ReadingSlots } from '../reading-slots.tsx'
 import { ResultBlock } from '../result-block.tsx'
 import { ShareLink } from '../share-link.tsx'
@@ -48,7 +49,16 @@ export function FullCalculator() {
     setState({ date, year, chart })
     track('result_view')
   }
-  const area = useSharedInput((shared) => shared.date && show(shared.date), { date: 'birthDate' })
+  const area = useSharedInput(
+    (shared, input) => {
+      if (!shared.date) return
+      // 分享输入不含姓名：登录 / 付款后回来时从离开前的原始输入里补上
+      const name = (input as { name?: unknown } | undefined)?.name
+      if (typeof name === 'string') setControl(area.current?.querySelector('form'), 'name', name)
+      show(shared.date, typeof name === 'string' ? name : undefined)
+    },
+    { date: 'birthDate' },
+  )
 
   const chart = state?.chart
   const nameError = chart?.nameError

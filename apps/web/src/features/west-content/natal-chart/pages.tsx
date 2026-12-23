@@ -20,6 +20,7 @@ import { CheckboxField, ChoiceGroup, SubmitButton, ToolForm } from '../../tools/
 import type { ShareInput } from '../../tools/share.ts'
 import { toolHref } from '../../tools/tool-href.ts'
 import { ToolPage } from '../../tools/tool-page.tsx'
+import { scrollToResult } from '../../tools/unlock-return.ts'
 import { useShareFragment } from '../../tools/use-share-fragment.ts'
 import { YearlyForecastLead } from '../yearly-forecast/lead.tsx'
 import {
@@ -174,9 +175,7 @@ export function NatalPage({ payload }: { payload: NatalPayload }) {
       const engine = await loadChartEngine()
       const result = computeNatal(parsed.input, engine, timeEngine)
       setPhase({ name: 'done', result, label: place?.label ?? '' })
-      requestAnimationFrame(() =>
-        document.getElementById('result')?.scrollIntoView({ block: 'start', behavior: 'smooth' }),
-      )
+      requestAnimationFrame(() => scrollToResult())
     } catch {
       setPhase({ name: 'failed' })
     }
