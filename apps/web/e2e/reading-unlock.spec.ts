@@ -225,7 +225,7 @@ test('新访客登录并购买积分包后回到原结果页，自动开始生�
   await expect(page).toHaveURL((url) => url.pathname === TOOL && !url.search && !url.hash, {
     timeout: 30_000,
   })
-  await expect(page.locator('#life-path-result')).toBeVisible()
+  await expect(page.locator('input[name="birthDate"]').first()).toHaveValue('1987-11-29')
   const pack = page.getByTestId('reading-pack')
   await expect(pack).toContainText('50 credits')
   expect(generated).toEqual([])

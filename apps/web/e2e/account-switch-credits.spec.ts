@@ -365,7 +365,9 @@ for (const item of TOOL_CASES)
             text('account_errors_account_switched'),
           )
           // 换了账号：不带出 A 填的出生日期与结果，暂存的内容已删（事项 391 复审）
-          await expect(visitor.locator(item.result)).toHaveCount(0)
+          // 页面本来就有样例结果，所以比对内容而不是有没有结果
+          expect(await visitor.locator(item.input).first().inputValue()).not.toBe(snapshot.input)
+          expect(await visitor.locator(item.result).innerText()).not.toBe(snapshot.result)
           expect(
             await visitor.evaluate(() =>
               Object.keys(window.sessionStorage).filter((key) => key.includes('unlock-return')),
