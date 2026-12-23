@@ -14,6 +14,7 @@ function openDocument(path: string) {
   const page = {
     location: new URL(path, 'https://app.example'),
     addEventListener: (_name: string, run: () => void) => popstate.push(run),
+    dispatchEvent: vi.fn(),
     history: {
       pushState: (_state: unknown, _title: string, url: string) => go(url),
       replaceState: (_state: unknown, _title: string, url: string) => go(url),
@@ -77,6 +78,7 @@ it('站内跳转：地址一变策略就跟着变，跳走后写明默认；普�
   expect(install.documentSawTokenAddress()).toBe(false)
   page.history.pushState({}, '', RESET)
   expect(policy()).toEqual(['referrer:strict-origin'])
+  expect(page.dispatchEvent).toHaveBeenCalledTimes(1)
   page.history.pushState({}, '', '/pricing')
   expect(policy()).toEqual([`referrer:${DEFAULT}`])
   back(RESET)

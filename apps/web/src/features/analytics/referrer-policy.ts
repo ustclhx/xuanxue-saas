@@ -24,8 +24,12 @@ export function referrerPolicy(address: { pathname: string; search: string }): s
 
 let seen = false
 
+/** 文档第一次到带令牌的地址时在 window 上派发：已启动的可选脚本（Clarity、PostHog）据此当场停下，只变查询参数也算 */
+export const TOKEN_ADDRESS_EVENT = 'token-address'
+
 /** 这份文档（一次整页加载）到过带令牌的地址：自己读地址的可选脚本（Clarity、PostHog）之后都不再启动。 */
-export const documentSawTokenAddress = () => seen
+export const documentSawTokenAddress = () =>
+  seen || referrerPolicy(window.location) === TOKEN_REFERRER_POLICY
 
 /**
  * 在路由与统计脚本之前安装一次（client.tsx）。直接接在 History 接口上，地址栏一变就同步改好：
@@ -35,7 +39,8 @@ export const documentSawTokenAddress = () => seen
 export function installReferrerPolicy() {
   const sync = () => {
     const policy = referrerPolicy(window.location)
-    seen ||= policy === TOKEN_REFERRER_POLICY
+    const first = !seen && policy === TOKEN_REFERRER_POLICY
+    seen ||= first
     let meta = document.getElementById(META_ID) as HTMLMetaElement | null
     if (!meta) {
       // 没到过带令牌的地址：响应头就是默认值，不用写。不能拿此刻的地址推断响应头：后退可能发生在接手之前
@@ -46,6 +51,8 @@ export function installReferrerPolicy() {
       document.head.appendChild(meta)
     }
     meta.content = policy
+    // 来源收紧之后再派发：Clarity 会整页重载
+    if (first) window.dispatchEvent(new Event(TOKEN_ADDRESS_EVENT))
   }
   for (const method of ['pushState', 'replaceState'] as const) {
     const change = window.history[method]

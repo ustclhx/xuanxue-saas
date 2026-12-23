@@ -24,6 +24,7 @@ import { captureProductEvent, mayCapture } from './client.ts'
 import { type MultiSiteConfig, PLAUSIBLE_CONFIG_ID } from './head.ts'
 import { loadPvuv, sendPvuvEvent } from './pvuv.ts'
 import { pvuvPathAllowed } from './pvuv-url.ts'
+import { TOKEN_ADDRESS_EVENT } from './referrer-policy.ts'
 
 interface PlausibleQueue {
   (event: string, options: { u: string; props: Record<string, string> }): void
@@ -125,7 +126,7 @@ export function startClarity(pathname: string, sawTokenAddress: boolean) {
   if (!id || !/^[a-z0-9]+$/i.test(id)) return
   const loaded = Boolean(document.getElementById(CLARITY_SCRIPT_ID))
   if (isAppAreaPath(pathname) || sawTokenAddress) {
-    if (loaded) window.location.reload()
+    if (loaded) unloadClarity()
     return
   }
   if (loaded || !trackingAllowed()) return
@@ -134,6 +135,14 @@ export function startClarity(pathname: string, sawTokenAddress: boolean) {
   script.async = true
   script.src = `https://www.clarity.ms/tag/${id}`
   document.head.appendChild(script)
+  // 路径不变、只多了带令牌的查询参数时，上面按路径的判断不会再执行
+  window.addEventListener(TOKEN_ADDRESS_EVENT, unloadClarity)
+}
+
+/** 先停再重载：Clarity 见地址变化会按新地址重新开始记录，重载等新文档期间它还在运行 */
+function unloadClarity() {
+  ;(window as Window & { clarity?: (command: string) => void }).clarity?.('stop')
+  window.location.reload()
 }
 
 /**

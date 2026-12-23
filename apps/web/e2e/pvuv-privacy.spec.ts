@@ -15,12 +15,15 @@ import {
   silencePvuv,
   waitForPvuv,
 } from './pvuv-privacy.ts'
+import { STATS_BROWSER_ARGS } from './stats-outlet.ts'
 
 /**
  * pvuv 上报地址脱敏（features/analytics/pvuv-transport.ts、pvuv-rewrite.ts）与每页最多一份 f.js：pvuv 只在正式域名加载，正式域名又会被升级到 HTTPS，
  * 所以浏览器访问 `https://<正式域名>`，由 Playwright 把这两个域名的请求转给本地 dev 服务器上对应的 `<站点>.localhost`。
- * 加载真实 f.js（需要访问 www.pvuv.ai），发往 in.pvuv.ai 的请求全部在浏览器内拦截应答，不向真实服务上报。
+ * 加载真实 f.js（需要访问 www.pvuv.ai），统计上报没有出口、只记录（stats-outlet.ts），不向真实服务上报。
  */
+test.use({ launchOptions: { args: STATS_BROWSER_ARGS } })
+
 let unproxied: string[] = []
 test.beforeEach(() => {
   unproxied = []

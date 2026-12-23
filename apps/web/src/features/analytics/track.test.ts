@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('../../paraglide/runtime.js', () => ({ getLocale: () => 'zh' }))
 
 import { templateConfig } from '../../server/template-config.ts'
+import { TOKEN_ADDRESS_EVENT } from './referrer-policy.ts'
 import {
   ensureFirstTouch,
   reloadSharePage,
@@ -17,6 +18,7 @@ let browser: { location: URL; plausible?: Queued }
 let nav: { userAgent: string; doNotTrack: string | null }
 let scripts: { id?: string; src?: string; textContent?: string; 'data-domain'?: string }[]
 let cookie: string
+let windowEvents: EventTarget
 
 const go = (path: string) => {
   browser.location = new URL(path, 'https://acme.example')
@@ -26,7 +28,11 @@ const queue = () => browser.plausible?.q ?? []
 beforeEach(() => {
   cookie = ''
   scripts = []
-  browser = { location: new URL('https://acme.example/guides/x?utm_source=chatgpt&token=secret') }
+  windowEvents = new EventTarget()
+  browser = Object.assign(
+    { location: new URL('https://acme.example/guides/x?utm_source=chatgpt&token=secret') },
+    { addEventListener: windowEvents.addEventListener.bind(windowEvents) },
+  )
   nav = { userAgent: 'Mozilla/5.0 (Macintosh)', doNotTrack: null }
   vi.stubGlobal('window', browser)
   vi.stubGlobal('navigator', nav)
@@ -288,6 +294,12 @@ describe('startClarity', () => {
       expect(reload).toHaveBeenCalledTimes(1)
       startClarity('/pricing', true)
       expect(reload).toHaveBeenCalledTimes(2)
+      // 同一路径只多了带令牌的查询参数：按地址变化的通知先停、再重载，不等路径变化
+      const calls: string[] = []
+      Object.assign(browser, { clarity: (command: string) => calls.push(command) })
+      reload.mockImplementation(() => calls.push('reload'))
+      windowEvents.dispatchEvent(new Event(TOKEN_ADDRESS_EVENT))
+      expect(calls).toEqual(['stop', 'reload'])
     } finally {
       Object.assign(templateConfig, { analytics })
     }

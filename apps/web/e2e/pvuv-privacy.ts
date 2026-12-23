@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { expect, type Page, type Request, test } from '@playwright/test'
 import { isSharePath } from '@xuanxue/shared/route-path'
 import { expectOpenedTab } from './opened-tab.ts'
+import { closeStatsOutlet, type StatsReport } from './stats-outlet.ts'
 
 /**
  * pvuv 上报地址脱敏的端到端场景（本地 e2e/pvuv-privacy.spec.ts 与生产只读 e2e/production/pvuv-privacy.spec.ts 共用）：
@@ -97,19 +98,18 @@ export async function expectNoPvuv(page: Page) {
   await expect(page.locator(FJS)).toHaveCount(0)
 }
 
-export interface CapturedReport {
-  readonly url: string
-  readonly type: string
-  readonly body: string
-}
+export type CapturedReport = StatsReport
 
 /**
- * 拦截上报主机：任何类型的请求（fetch、beacon、图片、iframe 等）都记录下来并就地应答 204。
- * 挂在 BrowserContext 上：页面关闭时 f.js 用 sendBeacon 发出的 page_leave、新开的标签页同样经过拦截。
+ * 记录发往 pvuv 上报主机的全部请求（fetch、beacon、图片、iframe 等），返回的数组随上报实时增加。
+ * 三家统计的上报都不发出，离页时的 sendBeacon 也一样（stats-outlet.ts）；另两家不在这里核对。
  * 外链点击场景的目标主机（example.com）也在这里就地应答，不访问真实站点。
  */
 export async function capturePvuv(page: Page): Promise<CapturedReport[]> {
   const captured: CapturedReport[] = []
+  await closeStatsOutlet(page.context(), (report) => {
+    if (new URL(report.url).hostname === PVUV_API_HOST) captured.push(report)
+  })
   // 整页换页（如应用区守卫转去登录页）会丢掉旧文档的丢弃计数：离开前存进本标签页的 sessionStorage，
   // expectNoDrops 一并核对（同源换页时保留）
   await page.addInitScript((key) => {
@@ -127,21 +127,6 @@ export async function capturePvuv(page: Page): Promise<CapturedReport[]> {
       body: '<!doctype html><title>x</title>',
     }),
   )
-  // 其他统计通道不在这里核对（token-referrer.ts、share-page-beacon.ts），只拦住上报，不把用例的访问计进真实数据
-  await page
-    .context()
-    .route(/^https:\/\/(?:stats\.ganjiday\.com\/api|cloudflareinsights\.com)\//, (route) =>
-      route.fulfill({ status: 202, headers: { 'access-control-allow-origin': '*' }, body: '' }),
-    )
-  await page.context().route(`**://${PVUV_API_HOST}/**`, async (route) => {
-    const request = route.request()
-    captured.push({
-      url: request.url(),
-      type: request.resourceType(),
-      body: request.postData() ?? '',
-    })
-    await route.fulfill({ status: 204, body: '' })
-  })
   return captured
 }
 

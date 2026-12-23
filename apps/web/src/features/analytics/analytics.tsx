@@ -14,12 +14,8 @@ export function ProductAnalytics({ pvuvConfigured }: { pvuvConfigured: boolean }
   // 且先于页面组件的 effect（如定价页的 paywall_view），等待空闲时事件就可以排队
   const matchedPathname = useRouterState({ select: (state) => state.matches.at(-1)?.pathname })
   useEffect(() => {
-    // PostHog SDK 自己附带当前地址：后台不启动，到过带令牌地址的文档也不再启动
-    if (
-      templateConfig.features.analytics !== 'posthog' ||
-      /^\/(admin|api)(\/|$)/.test(pathname) ||
-      documentSawTokenAddress()
-    )
+    // 后台不启动；到过带令牌地址的文档由 mayCapture（client.ts）拒绝
+    if (templateConfig.features.analytics !== 'posthog' || /^\/(admin|api)(\/|$)/.test(pathname))
       return
     return startPostHog(templateConfig)
   }, [pathname])

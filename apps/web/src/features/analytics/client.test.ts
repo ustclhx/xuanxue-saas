@@ -158,4 +158,34 @@ describe('PostHog 同意与路由边界', () => {
     })
     expect(scripts[0]?.src).toBe('https://analytics.example.com/proxy/static/array.js')
   })
+
+  it('已启动后同一路径只多了带令牌的查询参数：当场退出采集，之后的事件与新挂载都拒绝', async () => {
+    vi.resetModules()
+    const { installReferrerPolicy } = await import('./referrer-policy.ts')
+    const client = await import('./client.ts')
+    const page = browser as unknown as { location: URL; history: History }
+    page.location = new URL('https://arcanumber.com/tarot')
+    const go = (_state: unknown, _title: string, url?: string | URL | null) => {
+      page.location = new URL(url ?? '', page.location)
+    }
+    page.history = { pushState: go, replaceState: go } as History
+    Object.assign(document, { getElementById: () => null })
+    installReferrerPolicy()
+    client.grantAnalyticsConsent()
+    stop = client.startPostHog(config)
+    finishLoading()
+    const beforeSend = posthog.init.mock.calls[0]?.[1].before_send
+    page.history.pushState({}, '', '/tarot?card=1')
+    expect(posthog.opt_out_capturing).not.toHaveBeenCalled()
+    expect(beforeSend({ event: 'x' })).toEqual({ event: 'x' })
+
+    page.history.pushState({}, '', '/tarot?unlock=T')
+    expect(posthog.opt_out_capturing).toHaveBeenCalled()
+    expect(beforeSend({ event: 'x' })).toBeNull()
+    // 参数清掉后，这份文档仍不恢复
+    page.history.replaceState({}, '', '/tarot')
+    expect(beforeSend({ event: 'x' })).toBeNull()
+    expect(client.captureProductEvent(config, 'x', {})).toBe(false)
+    expect(posthog.capture).toHaveBeenCalledTimes(1)
+  })
 })

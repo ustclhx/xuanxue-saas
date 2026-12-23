@@ -201,6 +201,20 @@ describe.runIf(templateConfig.i18n.enabled)('应用区按本站语言回退', ()
     expect(
       await localeOf(`${east}/app`, { referer: `${east}/`, cookie: 'PARAGLIDE_LOCALE=ko' }),
     ).toBe('ko')
+    // 带普通参数的首页是完整来源：东方站是英文首页；西方站无前缀来源一律跳过、看语言记录（见下一条用例），与主分支相同
+    const campaign = '/?utm_source=x'
+    expect(
+      await localeOf(`${east}/app`, {
+        referer: `${east}${campaign}`,
+        cookie: 'PARAGLIDE_LOCALE=ko',
+      }),
+    ).toBe('en')
+    expect(
+      await localeOf(`${origin}/app`, {
+        referer: `${origin}${campaign}`,
+        cookie: 'PARAGLIDE_LOCALE=es',
+      }),
+    ).toBe('es')
     // 语言无从判断（没有来源页、没有 Cookie）时仍回退到繁体中文
     expect(await localeOf(`${east}/app`, {})).toBe('zh-Hant')
     expect(await localeOf(`${origin}/app`, { 'x-page-lang': 'ja' })).toBe('en')

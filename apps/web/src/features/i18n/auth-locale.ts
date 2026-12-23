@@ -56,11 +56,13 @@ export function authPagePath(
 }
 
 /**
- * 只有域名的 Referer：可能是首页，也可能是把来源收紧到域名的带令牌页面（重置密码、邀请、解锁回跳等，
+ * 只有域名的 Referer（带查询串的首页不算，那是完整来源）：可能是首页，也可能是把来源收紧到域名的带令牌页面（重置密码、邀请、解锁回跳等，
  * features/analytics/referrer-policy.ts），看不出页面语言。访客有语言记录（登录、注册或手动切换时写入）时以记录为准。
  */
 export function isBareReferer(referer: string | null): boolean {
-  return referer !== null && URL.canParse(referer) && new URL(referer).pathname === '/'
+  if (referer === null || !URL.canParse(referer)) return false
+  const { pathname, search } = new URL(referer)
+  return pathname === '/' && !search
 }
 
 /**
