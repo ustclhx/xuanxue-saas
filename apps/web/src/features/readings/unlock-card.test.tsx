@@ -1180,6 +1180,8 @@ describe('离开去登录 / 付款再回来（事项 391）', () => {
         await advance(10_000)
         resized()
         await advance(300_000)
+        // 移焦点在状态变化后的下一帧
+        await advance(100)
         expect(button().disabled).toBe(false)
         expect(scroll).toHaveBeenCalledTimes(calls)
         expect(document.activeElement).toBe(field)
@@ -1211,6 +1213,8 @@ describe('离开去登录 / 付款再回来（事项 391）', () => {
       const calls = scroll.mock.calls.length
       expect(button().disabled).toBe(true)
       await advance(300_000)
+      // 移焦点在状态变化后的下一帧
+      await advance(100)
       expect(button().disabled).toBe(false)
       expect(document.activeElement).toBe(field)
       expect(scroll).toHaveBeenCalledTimes(calls)
