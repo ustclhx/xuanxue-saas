@@ -198,7 +198,7 @@ export function GunghapPage({
         setShared(summary)
         return
       }
-      // 旧版分享链接与详批登录 / 支付回跳（unlock-card 把令牌中的输入写成 `#r=`）带两人资料：兼容读取并重算
+      // 旧版分享链接与详批登录 / 支付后回来带两人资料：兼容读取并重算
       // 先完整校验两人资料（含 2 月 30 日这类不存在的日期），通过后才替换表单、取代当前结果
       const va = fromShareInput(fragment, a.defaults, A)
       const vb = fromShareInput(fragment, b.defaults, B)
@@ -216,7 +216,8 @@ export function GunghapPage({
         void run(va, vb)
       })
     },
-    () => {
+    (refused) => {
+      if (refused) return a.clearStored()
       const sa = a.loadStored()
       if (sa) a.restore(sa)
     },

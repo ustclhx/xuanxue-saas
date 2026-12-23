@@ -3,7 +3,13 @@ import { AppError } from '@xuanxue/shared'
 import { log } from '@xuanxue/shared/log'
 import Stripe from 'stripe'
 import { assertMinorAmount, enabledCurrency } from '../currency.ts'
-import type { CheckoutInput, PaymentProvider, PlanSyncInput, RefundInput } from '../provider.ts'
+import {
+  type CheckoutInput,
+  checkoutClosed,
+  type PaymentProvider,
+  type PlanSyncInput,
+  type RefundInput,
+} from '../provider.ts'
 import type { StripeClients } from './client.ts'
 import {
   canonicalProductId,
@@ -178,6 +184,14 @@ export async function createStripeCheckout(
       }
       throw error
     })
+  // 同一个幂等键重发时，Stripe 原样返回第一次的响应（带这个响应头），不反映那一单后来是否已付款或过期；
+  // 这时查一次现状，免得把访客送去打不开的旧付款页（https://docs.stripe.com/error-low-level ，2026-12-23 核对）
+  // 类型写的是普通对象，用 fetch 客户端时实际是 Headers，两种都能读
+  if (new Headers(session.lastResponse?.headers).get('idempotent-replayed') === 'true') {
+    const { status } = await stripe.checkout.sessions.retrieve(session.id)
+    if (status === 'complete') throw checkoutClosed('BILLING_CHECKOUT_COMPLETED')
+    if (status === 'expired') throw checkoutClosed('BILLING_CHECKOUT_EXPIRED')
+  }
   if (!session.url) throw new Error('Stripe hosted Checkout session has no URL')
   return { url: session.url, providerRef: session.id }
 }

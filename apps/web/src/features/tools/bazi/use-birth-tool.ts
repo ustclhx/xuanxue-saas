@@ -54,6 +54,10 @@ export function useBirthValues(
     () => (storageKey ? loadBirthValues(sessionStore(), storageKey, defaults) : null),
     [storageKey, defaults],
   )
+  /** 回来的记录对不上（换了账号、已退出、过期）：上次填的内容也不再带出 */
+  const clearStored = useCallback(() => {
+    if (storageKey) sessionStore()?.removeItem(storageKey)
+  }, [storageKey])
   // 从出生档案填入（add-birth-profiles-daily-horoscope 6.2）：只覆盖档案里有的字段，
   // 缺失的字段保留当前输入；重新挂载控件并写回 sessionStorage
   const current = useRef(values)
@@ -66,7 +70,7 @@ export function useBirthValues(
     },
     [restore, storageKey],
   )
-  return { values, formKey, defaults, restore, update, loadStored, fill }
+  return { values, formKey, defaults, restore, update, loadStored, clearStored, fill }
 }
 
 /**
@@ -148,7 +152,7 @@ export function useBirthTool<R>({
     }
   }, [state, focusBlock, focusItem])
 
-  const { restore, update, defaults, loadStored } = person
+  const { restore, update, defaults, loadStored, clearStored } = person
   useShareFragment(
     (shared) => {
       // 先校验并计算（含 2 月 30 日这类不存在的日期）：无效链接不改表单也不动已有结果
@@ -178,7 +182,8 @@ export function useBirthTool<R>({
         },
       )
     },
-    () => {
+    (refused) => {
+      if (refused) return clearStored()
       const stored = loadStored()
       if (stored) restore(stored)
     },

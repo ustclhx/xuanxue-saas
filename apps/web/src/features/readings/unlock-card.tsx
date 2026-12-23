@@ -14,7 +14,13 @@ import { usePageRestored } from '../routing/page-restored.ts'
 import { useSiteId } from '../site/context.tsx'
 import { AiDisclaimer, Disclaimer } from '../tools/disclaimer.tsx'
 import { encodeShareInput, SHARE_PARAM, type ShareInput } from '../tools/share.ts'
-import { detectUnlockReturn, leaveForUnlock, unlockReturnTarget } from '../tools/unlock-return.ts'
+import {
+  beginReturn,
+  leaveForUnlock,
+  openUnlockReturn,
+  peekUnlockRecord,
+  takeUnlockRecord,
+} from '../tools/unlock-return.ts'
 import { useToolEvents } from '../tools/use-tool-events.ts'
 import {
   peekViewerState,
@@ -22,6 +28,7 @@ import {
   type ViewerState,
 } from '../workspace/viewer-store.ts'
 import { primaryButton, secondaryButton } from './buttons.ts'
+import { endCheckout, reuseCheckout, startCheckout } from './checkout-intent.ts'
 import type { FreeCopy } from './free-copy.ts'
 import { toTraditional } from './hant.ts'
 import { Markdown } from './markdown.tsx'
@@ -51,9 +58,9 @@ import { useUnlockReveal } from './use-unlock-reveal.ts'
  * 点击后：未登录 → 本语言登录页；积分不足 → 选择积分包或月付订阅（enable-subscriptions-daily-credits 4.3）
  * 并跳转 Checkout；否则直接生成并流式显示。订阅首期积分由 webhook 入账，回跳后沿用同一轮询。
  * 登录与 Checkout 的回跳地址带签名的 `unlock` 参数（design 决策 5）。回到本页时：
- * 1. 挂载时把令牌中的分享输入写成 `#r=` 片段，工具页沿用分享链接的逻辑恢复输入并出结果；
- * 2. 令牌与本标签页 sessionStorage 中的待办一致且服务端验签通过时，自动 POST /api/readings。
- * 只有本标签页发起的解锁才会自动扣费，外部构造的 `unlock` 链接只会恢复输入。
+ * 1. 本标签页发起的：离开前的填写内容在 sessionStorage 里（tools/unlock-return.ts），核对通过后由工具页恢复；
+ *    别处打开的 `unlock` 链接没有记录：挂载时把令牌中的分享输入写成 `#r=` 片段，沿用分享链接的逻辑；
+ * 2. 有记录且服务端验签通过时，自动 POST /api/readings。外部构造的链接只会恢复输入，不会自动扣费。
  *
  * 组件须在页面首次渲染时即挂载（`request` 可以先为 null），第 1 步才会早于工具页读取片段。
  */
@@ -63,79 +70,6 @@ export interface UnlockRequest {
   readonly input: unknown
   /** 与结果页 `#r=` 分享片段相同的输入，用于登录 / 支付回跳后恢复结果 */
   readonly share: ShareInput
-}
-
-const PENDING_KEY = 'xuanxue.readings.pending-unlock'
-
-interface Pending {
-  readonly token: string
-  readonly kind: string
-  readonly input: unknown
-  /** 结账前发起购买时的账号 id；结账回跳时核对一致才自动续跑，换号即中止不扣新号积分 */
-  readonly userId?: string | undefined
-}
-
-function sessionStore(): Storage | undefined {
-  try {
-    return window.sessionStorage
-  } catch {
-    return undefined
-  }
-}
-
-function savePending(pending: Pending) {
-  try {
-    sessionStore()?.setItem(PENDING_KEY, JSON.stringify(pending))
-  } catch {
-    // 存储不可用时回跳后不自动生成，用户可以再次点击
-  }
-}
-
-function clearPending() {
-  try {
-    sessionStore()?.removeItem(PENDING_KEY)
-  } catch {
-    // 存储不可用时忽略
-  }
-}
-
-function peekPending(): Pending | null {
-  const store = sessionStore()
-  try {
-    const raw = store?.getItem(PENDING_KEY)
-    const value: unknown = raw ? JSON.parse(raw) : null
-    if (
-      value &&
-      typeof value === 'object' &&
-      typeof (value as Pending).token === 'string' &&
-      typeof (value as Pending).kind === 'string' &&
-      ((value as Pending).userId === undefined || typeof (value as Pending).userId === 'string')
-    )
-      return value as Pending
-  } catch {
-    // 损坏的记录视为没有
-  }
-  return null
-}
-
-function takePending(): Pending | null {
-  const pending = peekPending()
-  clearPending()
-  return pending
-}
-
-/**
- * 登录 / 付款后回来时，离开前的原始输入里不放进地址的字段（姓名、塔罗问题）：只在本标签页的待办里有。
- * 须在布局阶段或解锁卡挂载前读取，之后待办会被取走。
- */
-export function returningInput(kind: string): Record<string, unknown> | null {
-  if (unlockReturnTarget() !== 'reading') return null
-  const pending = peekPending()
-  const token = new URLSearchParams(window.location.search).get(UNLOCK_PARAM)
-  if (!pending || pending.kind !== kind || (token && token !== pending.token)) return null
-  return pending.input && typeof pending.input === 'object'
-    ? (pending.input as Record<string, unknown>)
-    : null
 }
 
 /** 去掉 `unlock` 与 billing-return 追加的 `checkout`，保留其余查询串与片段 */
@@ -320,21 +254,23 @@ function ReadingUnlockCard({
     if (phase.name === 'packs') trackEvent('paywall_view')
   }, [phase.name])
 
-  // 第 1 步：回跳地址只有 `?unlock=`，把其中的分享输入写成 `#r=`，早于工具页读取片段；
-  // 支付回跳若携带 pending.userId，同时在所有 useEffect 之前锁存发起账号，确保后续请求绝不走公开 getReadingOffer
+  // 第 1 步：早于工具页读取输入。有发起账号的在所有 useEffect 之前锁存它，确保后续请求绝不走公开 getReadingOffer；
+  // 没有本标签页记录的令牌把其中的分享输入写成 `#r=`
   useLayoutEffect(() => {
     const token = new URLSearchParams(window.location.search).get(UNLOCK_PARAM)
-    if (!token) return detectUnlockReturn()
+    if (!token) return
     resumeToken.current = token
-    const pending = peekPending()
-    if (pending && pending.token === token && pending.kind === kind && pending.userId) {
-      resumeAccountUserIdRef.current = pending.userId
-      lockViewerState({ status: 'signed_in', userId: pending.userId }, true)
+    const back = openUnlockReturn()
+    const userId = peekUnlockRecord(token, 'reading', kind)?.userId
+    if (userId) {
+      resumeAccountUserIdRef.current = userId
+      lockViewerState({ status: 'signed_in', userId }, true)
     }
+    if (back instanceof Promise || back.status !== 'none') return
     const payload = peekUnlockToken(token)
-    if (payload?.kind === kind) detectUnlockReturn(payload.intent ?? 'reading')
-    const hasShare = new URLSearchParams(window.location.hash.slice(1)).has(SHARE_PARAM)
-    if (payload && payload.kind === kind && !hasShare)
+    if (payload?.kind !== kind) return
+    beginReturn(payload.intent ?? 'reading')
+    if (!new URLSearchParams(window.location.hash.slice(1)).has(SHARE_PARAM))
       window.history.replaceState(
         window.history.state,
         '',
@@ -455,19 +391,16 @@ function ReadingUnlockCard({
 
   const returnPath = () => window.location.pathname
 
-  const issueToken = async (input: unknown, share: ShareInput, userId?: string) => {
-    const { token } = await createReadingUnlock({
-      data: { kind, share: { ...share }, returnTo: returnPath() },
-    })
-    savePending({ token, kind, input, ...(userId ? { userId } : {}) })
-    return unlockReturnPath(returnPath(), token)
-  }
+  const issueToken = async (share: ShareInput) =>
+    (await createReadingUnlock({ data: { kind, share: { ...share }, returnTo: returnPath() } }))
+      .token
 
   const goLogin = async (input: unknown, share: ShareInput) => {
     setPhase({ name: 'busy', label: m.readings_unlock_redirecting({}, { locale: pageLocale }) })
-    const redirect = await issueToken(input, share)
+    const token = await issueToken(share)
+    const redirect = unlockReturnPath(returnPath(), token)
     leftFrom.current = { name: 'idle' }
-    leaveForUnlock('reading', share)
+    leaveForUnlock({ target: 'reading', kind, token, userId: null, share, input })
     window.location.assign(
       localizeHref(`/login?redirect=${encodeURIComponent(redirect)}`, { locale: pageLocale }),
     )
@@ -590,11 +523,10 @@ function ReadingUnlockCard({
     void refreshAfterGenerate()
   }
 
-  const run = async (action: () => Promise<unknown>, onError?: () => void) => {
+  const run = async (action: () => Promise<unknown>) => {
     try {
       await action()
     } catch (error) {
-      onError?.()
       const end = sessionEndMessage(error, pageLocale)
       if (end) return setPhase({ name: 'error', message: end, retryable: false })
       setPhase({ name: 'error' })
@@ -651,37 +583,58 @@ function ReadingUnlockCard({
         plan: 'key' in pack ? pack.key : `credits-${pack.credits}`,
       })
       setPhase({ name: 'busy', label: m.readings_unlock_redirecting({}, { locale: pageLocale }) })
-      const returnTo = await issueToken(request.input, request.share, accountUserId)
-      const result = await checkoutCustomer({
-        data: {
-          slug: offer.viewer.slug,
-          ...(accountUserId ? { accountUserId } : {}),
-          provider: pack.provider as 'stripe' | 'paypal',
-          planPriceId: pack.planPriceId,
-          idempotencyKey: crypto.randomUUID(),
-          returnTo,
-        },
-      })
-      if (!result.ok) {
-        clearPending()
+      const { slug } = offer.viewer
+      const key = [accountUserId, slug, pack.provider, pack.planPriceId, kind, returnPath()].join()
+      const checkout = async () => {
+        const intent = reuseCheckout(key) ?? startCheckout(key, await issueToken(request.share))
+        const result = await checkoutCustomer({
+          data: {
+            slug,
+            accountUserId,
+            provider: pack.provider as 'stripe' | 'paypal',
+            planPriceId: pack.planPriceId,
+            idempotencyKey: intent.id,
+            returnTo: unlockReturnPath(returnPath(), intent.token),
+          },
+        })
+        // 明确失败的不再沿用；请求本身没有答复（断网）时保留，重按仍是同一单
+        if (!result.ok) endCheckout()
+        return { result, token: intent.token }
+      }
+      let { result, token } = await checkout()
+      if (!result.ok && result.error === 'BILLING_CHECKOUT_EXPIRED')
+        ({ result, token } = await checkout())
+      const paid = !result.ok && result.error === 'BILLING_CHECKOUT_COMPLETED'
+      if (!result.ok && !paid)
         return setPhase({
           name: 'error',
           checkoutUnavailable: result.error === 'BILLING_CHECKOUT_UNAVAILABLE',
         })
-      }
       leftFrom.current = { name: 'packs' }
-      leaveForUnlock('reading', request.share)
-      window.location.assign(result.result.url)
-    }, clearPending)
+      leaveForUnlock({
+        target: 'reading',
+        kind,
+        token,
+        userId: accountUserId,
+        share: request.share,
+        input: request.input,
+      })
+      // 这一单其实已经付过（付完没等到跳回就按了返回）：不再付款，直接去等积分到账
+      if (paid)
+        return window.location.replace(`${unlockReturnPath(returnPath(), token)}&checkout=success`)
+      if (result.ok) window.location.assign(result.result.url)
+    })
 
   // 第 2 步：本标签页发起的解锁在登录 / 支付回跳后自动继续
   // biome-ignore lint/correctness/useExhaustiveDependencies: 只在挂载时处理一次回跳
   useEffect(() => {
     const token = resumeToken.current
     if (!token) return
+    const pending = takeUnlockRecord(token, 'reading', kind)
     const params = cleanUnlockParams()
-    const pending = takePending()
-    if (!pending || pending.token !== token || pending.kind !== kind) return
+    // 这一单已付完：再选积分包是新的一单
+    if (params.get('checkout') === 'success') endCheckout()
+    if (!pending) return
     void run(async () => {
       setPhase({ name: 'busy', label: m.readings_generating({}, { locale: pageLocale }) })
       const payload = await openReadingUnlock({ data: { token } })

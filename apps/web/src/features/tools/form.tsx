@@ -82,6 +82,15 @@ export function ToolForm({
         className,
       )}
     >
+      {/* 读屏软件念「正在恢复」用；文字由下面的脚本写入，React 不管其内容 */}
+      <p
+        role="status"
+        data-restoring-note={m.tools_restoring()}
+        className="sr-only"
+        // biome-ignore lint/security/noDangerouslySetInnerHtml: 固定的空内容，水合时保留脚本写入的文字
+        dangerouslySetInnerHTML={{ __html: '' }}
+        suppressHydrationWarning
+      />
       {router && <ScriptOnce>{RESTORING_SCRIPT}</ScriptOnce>}
       <FormReadyContext value={ready}>{children}</FormReadyContext>
       <noscript>

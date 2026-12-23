@@ -245,6 +245,24 @@ describe('Stripe checkout and transport', () => {
     },
   )
 
+  it.each([
+    ['open', null],
+    ['complete', 'BILLING_CHECKOUT_COMPLETED'],
+    ['expired', 'BILLING_CHECKOUT_EXPIRED'],
+  ] as const)('checks a replayed session that is now %s', async (status, code) => {
+    const session = { id: 'cs_replayed', url: 'https://checkout.stripe.com/replayed' }
+    const operations = createStripeOperations(
+      createStripeClient('sk_test_offline_only', async (_url, init) =>
+        init?.method === 'POST'
+          ? Response.json(session, { headers: { 'idempotent-replayed': 'true' } })
+          : Response.json({ ...session, status }),
+      ),
+    )
+    const result = operations.createCheckout(checkout)
+    if (code) await expect(result).rejects.toMatchObject({ code, status: 409 })
+    else expect(await result).toEqual({ url: session.url, providerRef: session.id })
+  })
+
   it('uses a separate Stripe session for the new key and reuses it for a same-version retry', async () => {
     const oldKey = `checkout:${workspaceId}:checkout-intent`
     const sessions = new Map([

@@ -67,7 +67,7 @@
 html[data-restoring] form[data-restoring-label] {
   position: relative;
 }
-html[data-restoring] form[data-restoring-label] > * {
+html[data-restoring] form[data-restoring-label] > :not([data-restoring-note]) {
   visibility: hidden;
 }
 html[data-restoring] form[data-restoring-label]::after {
@@ -77,4 +77,11 @@ html[data-restoring] form[data-restoring-label]::after {
   color: var(--color-ink-muted);
   text-align: center;
   content: attr(data-restoring-label);
+  /* 读屏软件念表单里的状态区（role=status），这里不重复；不认识这种写法的浏览器用上一行 */
+  /* biome-ignore lint/suspicious/noDuplicateProperties: 上一行是旧浏览器的回退 */
+  content: attr(data-restoring-label) / "";
+}
+/* 从浏览器缓存原样回来：确认还是同一个账号之前不露出填过的内容（features/tools/unlock-return.ts） */
+html[data-checking-return] main {
+  visibility: hidden;
 }

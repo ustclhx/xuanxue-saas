@@ -11,9 +11,11 @@ import { createChatContextLink } from '../ai/chat-context.functions.ts'
 import { trackEvent, trackProductEvent } from '../analytics/track.ts'
 import { checkoutCustomer } from '../billing/customer.functions.ts'
 import { testLocale } from '../i18n/test-locales.ts'
-import { detectUnlockReturn, endUnlockReturn } from '../tools/unlock-return.ts'
+import { saveRecord } from '../tools/unlock-records.ts'
+import { beginReturn, endUnlockReturn } from '../tools/unlock-return.ts'
 import { getViewerSpaces } from '../workspace/viewer.functions.ts'
 import { loadViewer, resetViewer } from '../workspace/viewer-store.ts'
+import { endCheckout } from './checkout-intent.ts'
 import {
   createReadingUnlock,
   getReading,
@@ -85,15 +87,17 @@ beforeEach(() => {
   vi.mocked(getReadingOffer).mockImplementation(async () => offer(balance))
   vi.mocked(checkReadingOffer).mockImplementation(async (args) => getReadingOffer(args as never))
   vi.mocked(checkGuestUnlock).mockReset().mockResolvedValue({ status: 'guest' })
-  vi.mocked(getViewerSpaces).mockReset()
+  vi.mocked(getViewerSpaces)
+    .mockReset()
+    .mockResolvedValue({ signedIn: false, name: '', spaces: [] })
   vi.mocked(createChatContextLink).mockReset()
   resetViewer()
+  endUnlockReturn()
+  endCheckout()
+  window.sessionStorage.clear()
   vi.mocked(openReadingUnlock).mockResolvedValue({ kind: KIND } as never)
   window.history.replaceState(null, '', '/?unlock=tok&checkout=success')
-  window.sessionStorage.setItem(
-    'xuanxue.readings.pending-unlock',
-    JSON.stringify({ token: 'tok', kind: KIND, input: INPUT }),
-  )
+  left('tok')
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
@@ -105,6 +109,12 @@ afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
 })
+
+/** 从当前地址离开去登录（没有账号）或付款时留下的填写内容 */
+const left = (token: string, userId: string | null = null) =>
+  saveRecord({ target: 'reading', kind: KIND, token, userId, share: {}, input: INPUT })
+const records = () =>
+  Object.keys(window.sessionStorage).filter((key) => key.startsWith('xuanxue.unlock-return.'))
 
 const mount = () =>
   act(async () => root.render(<ReadingUnlock kind={KIND} request={{ input: INPUT, share: {} }} />))
@@ -684,10 +694,7 @@ describe('积分不足时提供订阅（enable-subscriptions-daily-credits 4.3�
 
   it('订阅首付回跳后轮询到首期积分入账即自动生成', async () => {
     window.history.replaceState(null, '', '/?unlock=tok&checkout=success')
-    window.sessionStorage.setItem(
-      'xuanxue.readings.pending-unlock',
-      JSON.stringify({ token: 'tok', kind: KIND, input: INPUT }),
-    )
+    left('tok')
     await mount()
     expect(generated()).toBe(0)
     // 首期 400 积分由 invoice.paid 入账
@@ -904,7 +911,7 @@ describe('旧页面换号、登录失效、封禁与访客中途登老号防护'
         data: expect.objectContaining({ accountUserId: 'user-a', slug: 'me' }),
       }),
     )
-    expect(window.sessionStorage.getItem('xuanxue.readings.pending-unlock')).toBeNull()
+    expect(records()).toEqual([])
     expect(container.querySelector('[data-testid="reading-pack"]')).toBeNull()
     expect(
       container.querySelector('[data-testid="reading-unlock"] [role="alert"]')?.textContent,
@@ -925,18 +932,16 @@ describe('旧页面换号、登录失效、封禁与访客中途登老号防护'
       locale = 'en'
       vi.mocked(getReadingOffer).mockClear()
       vi.mocked(checkReadingOffer).mockReset().mockRejectedValueOnce(err)
+      endUnlockReturn()
       window.history.replaceState(null, '', '/life-path-number?unlock=tok-ret&checkout=success')
-      window.sessionStorage.setItem(
-        'xuanxue.readings.pending-unlock',
-        JSON.stringify({ token: 'tok-ret', kind: KIND, input: INPUT, userId: 'user-a' }),
-      )
+      left('tok-ret', 'user-a')
       await mount()
       await advance(0)
       expect(getReadingOffer).not.toHaveBeenCalled()
       expect(checkReadingOffer).toHaveBeenCalledWith({
         data: { kind: KIND, locale: 'en', accountUserId: 'user-a' },
       })
-      expect(window.sessionStorage.getItem('xuanxue.readings.pending-unlock')).toBeNull()
+      expect(records()).toEqual([])
       expect(generated()).toBe(0)
       expect(
         container.querySelector('[data-testid="reading-unlock"] [role="alert"]')?.textContent,
@@ -953,10 +958,7 @@ describe('旧页面换号、登录失效、封禁与访客中途登老号防护'
       .mockResolvedValueOnce(offer(0))
       .mockRejectedValueOnce(new Error(ACCOUNT_SWITCHED))
     window.history.replaceState(null, '', '/life-path-number?unlock=tok-poll&checkout=success')
-    window.sessionStorage.setItem(
-      'xuanxue.readings.pending-unlock',
-      JSON.stringify({ token: 'tok-poll', kind: KIND, input: INPUT, userId: 'user-a' }),
-    )
+    left('tok-poll', 'user-a')
     await mount()
     await advance(2_000)
     expect(getReadingOffer).not.toHaveBeenCalled()
@@ -1097,7 +1099,7 @@ describe('离开去登录 / 付款再回来（事项 391）', () => {
     try {
       window.history.replaceState(null, '', '/?unlock=tok')
       // 真实页面由 useShareFragment 或令牌里的发起入口判定为「回来」；这里的令牌是占位值
-      detectUnlockReturn('reading')
+      beginReturn('reading')
       await mount()
       await advance(100)
       expect(scroll.mock.contexts.at(-1)).toBe(
@@ -1120,7 +1122,7 @@ describe('离开去登录 / 付款再回来（事项 391）', () => {
     try {
       window.history.replaceState(null, '', '/?unlock=tok')
       // 真实页面由 useShareFragment 或令牌里的发起入口判定为「回来」；这里的令牌是占位值
-      detectUnlockReturn('reading')
+      beginReturn('reading')
       await mount()
       await advance(100)
       expect(container.querySelector('[data-testid="reading-pack"]')).not.toBeNull()
@@ -1131,6 +1133,177 @@ describe('离开去登录 / 付款再回来（事项 391）', () => {
       endUnlockReturn()
       scroll.mockRestore()
     }
+  })
+
+  describe('同一次停留里重选积分包', () => {
+    const packIds = ['pack-a', 'pack-b']
+    const packs = () =>
+      [...container.querySelectorAll('[data-testid="reading-pack"]')] as HTMLButtonElement[]
+    const pick = async (index: number) => {
+      await act(async () => packs()[index]?.click())
+      await advance(0)
+    }
+    /** 服务端收到的结账标识与回跳地址；相同标识在支付平台只算一单 */
+    const orders = () =>
+      vi
+        .mocked(checkoutCustomer)
+        .mock.calls.map(([call]) => `${call?.data.idempotencyKey} ${call?.data.returnTo}`)
+    const distinct = () => new Set(orders()).size
+    /** 整页重新加载：组件与模块内存都没有了，只剩 sessionStorage */
+    const reloadPage = async () => {
+      act(() => root.unmount())
+      vi.resetModules()
+      const fresh = await import('./unlock-card.tsx')
+      root = createRoot(container)
+      await act(async () =>
+        root.render(<fresh.ReadingUnlock kind={KIND} request={{ input: INPUT, share: {} }} />),
+      )
+      await act(async () => button().click())
+    }
+    const answer = (value: unknown) =>
+      vi.mocked(checkoutCustomer).mockResolvedValueOnce(value as never)
+
+    beforeEach(async () => {
+      vi.mocked(getViewerSpaces).mockResolvedValue({
+        signedIn: true,
+        userId: 'user-a',
+        name: '',
+        spaces: [],
+      })
+      window.history.replaceState(null, '', '/')
+      window.sessionStorage.clear()
+      let issued = 0
+      vi.mocked(createReadingUnlock).mockImplementation(
+        async () => ({ token: `tok-${++issued}` }) as never,
+      )
+      vi.mocked(checkoutCustomer)
+        .mockReset()
+        .mockResolvedValue({ ok: true, result: { url: '#paying' } } as never)
+      vi.mocked(getReadingOffer).mockImplementation(async () => ({
+        ...offer(balance),
+        packs: packIds.map((planPriceId) => ({
+          planPriceId,
+          provider: 'stripe',
+          credits: 100,
+          amount: 199,
+          currency: 'USD',
+        })),
+      }))
+      await mount()
+      await act(async () => button().click())
+      await pick(0)
+    })
+
+    it('按返回键从浏览器缓存回来、或整页重新加载后再选同一个：还是同一单', async () => {
+      await restored()
+      await pick(0)
+      await reloadPage()
+      await pick(0)
+      expect(orders()).toHaveLength(3)
+      expect(distinct()).toBe(1)
+    })
+
+    it('换了选项，或那一单已付款回跳：换新标识', async () => {
+      await restored()
+      await pick(1)
+      expect(distinct()).toBe(2)
+      act(() => root.unmount())
+      root = createRoot(container)
+      window.history.replaceState(null, '', '/?unlock=tok-2&checkout=success')
+      balance = 0
+      await mount()
+      await advance(400_000)
+      window.history.replaceState(null, '', '/')
+      act(() => root.unmount())
+      root = createRoot(container)
+      await mount()
+      await act(async () => button().click())
+      await pick(1)
+      expect(distinct()).toBe(3)
+    })
+
+    it('沿用的那一单已过期：自动换新的一单，访客不用再点', async () => {
+      await restored()
+      answer({ ok: false, error: 'BILLING_CHECKOUT_EXPIRED' })
+      await pick(0)
+      expect(orders()).toHaveLength(3)
+      expect(orders()[1]).toBe(orders()[0])
+      expect(orders()[2]).not.toBe(orders()[0])
+      expect(container.querySelector('[role="alert"]')).toBeNull()
+    })
+
+    it('沿用的那一单已付过：不再付款，直接回到确认到账', async () => {
+      await restored()
+      const replace = vi.spyOn(window.location, 'replace').mockImplementation(() => {})
+      answer({ ok: false, error: 'BILLING_CHECKOUT_COMPLETED' })
+      await pick(0)
+      expect(orders()).toHaveLength(2)
+      expect(replace).toHaveBeenCalledExactlyOnceWith('/?unlock=tok-1&checkout=success')
+      replace.mockRestore()
+    })
+  })
+
+  describe('访客接管与自动对齐的时限', () => {
+    let scroll: ReturnType<typeof vi.spyOn>
+    let resized: () => void
+    beforeEach(() => {
+      paid()
+      scroll = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          active = true
+          constructor(callback: () => void) {
+            resized = () => this.active && callback()
+          }
+          observe() {}
+          disconnect() {
+            this.active = false
+          }
+        },
+      )
+      endUnlockReturn()
+      window.history.replaceState(null, '', '/?unlock=tok&checkout=success')
+      left('tok')
+    })
+    afterEach(() => {
+      delete document.documentElement.dataset.visitorMoved
+      scroll.mockRestore()
+    })
+
+    for (const event of ['wheel', 'touchmove', 'keydown', 'pointerdown'])
+      it(`等待到账时访客操作过（${event}）：之后轮询、到账都不再滚动或移焦点`, async () => {
+        await mount()
+        await advance(100)
+        expect(scroll).toHaveBeenCalled()
+        const field = document.body.appendChild(document.createElement('input'))
+        field.focus()
+        window.dispatchEvent(new Event(event))
+        const calls = scroll.mock.calls.length
+        await advance(10_000)
+        resized()
+        await advance(300_000)
+        expect(button().disabled).toBe(false)
+        expect(scroll).toHaveBeenCalledTimes(calls)
+        expect(document.activeElement).toBe(field)
+        field.remove()
+      })
+
+    it('没有操作：从第一次带到位起最多对齐 15 秒，轮询不重新计时', async () => {
+      await mount()
+      await advance(14_000)
+      resized()
+      const before = scroll.mock.calls.length
+      await advance(500)
+      resized()
+      expect(scroll.mock.calls.length).toBeGreaterThan(before)
+      await advance(1_000)
+      const calls = scroll.mock.calls.length
+      resized()
+      await advance(20_000)
+      resized()
+      expect(scroll).toHaveBeenCalledTimes(calls)
+    })
   })
 
   it('订阅按钮只在分隔点处换行：名称、积分数与价格各自成段', async () => {

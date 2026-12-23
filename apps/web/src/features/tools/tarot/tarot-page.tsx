@@ -10,10 +10,10 @@ import {
   yesNoAnswer,
 } from '@xuanxue/tarot'
 import { cn } from '@xuanxue/ui'
-import { Fragment, type ReactNode, useLayoutEffect, useState } from 'react'
+import { Fragment, type ReactNode, useState } from 'react'
 import { m } from '../../../paraglide/messages.js'
 import type { SpreadCopy } from '../../east-en/copy/types.ts'
-import { ReadingUnlock, returningInput } from '../../readings/unlock-card.tsx'
+import { ReadingUnlock } from '../../readings/unlock-card.tsx'
 import { Breadcrumb } from '../breadcrumb.tsx'
 import type { FaqItem } from '../faq.tsx'
 import { CheckboxField, SubmitButton, TextField, ToolForm } from '../form.tsx'
@@ -65,12 +65,11 @@ export function TarotSpreadPage({
   const site = eastEn ? ('east' as const) : undefined
   const positions = spreadPositions(spread, locale)
   const [question, setQuestion] = useState('')
-  // 问题不进地址：登录 / 付款后回来时从本标签页的待办里补上（解锁卡随后会取走待办，须在布局阶段读）
-  useLayoutEffect(() => {
-    const asked = returningInput('tarot-spread')?.question
+  // 问题不进地址：登录 / 付款后回来时从离开前的原始输入里补上
+  const draw = useSpreadDraw(spread, (input) => {
+    const asked = (input as { question?: unknown } | null)?.question
     if (typeof asked === 'string') setQuestion(asked)
-  }, [])
-  const draw = useSpreadDraw(spread)
+  })
   const { reading, complete } = draw
 
   const others = TAROT_SPREADS.filter((item) => item !== spread)
