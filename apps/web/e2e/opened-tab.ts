@@ -1,36 +1,55 @@
 import { expect, type Page } from '@playwright/test'
 
 /**
- * 执行 `action`，等它开出新标签，关掉后返回新标签要打开的地址。
+ * 执行 `action`，确认 `page` 恰好开出一个新标签、地址与 `expected` 完全相同（来源站、路径、参数、片段），再关掉它。
  *
  * 不用 Playwright 的 `page` / `popup` 事件：它要等新标签的首次导航提交后才触发，而 Chromium 偶尔漏发这条提交消息
  * （标签已开、请求已发，Page.frameNavigated 不来；2026-12-23 本地几百次里 1 次），事件就永远等不到。
  * 这里直接看浏览器登记的标签，标签一开就有，不依赖那条消息。
+ *
+ * 登记表包含整个浏览器的标签，所以只认同一上下文里由 `page` 开出的：`target="_blank"` 与 window.open 看 openerId；
+ * Ctrl／⌘ 点击和中键点击没有 openerId，看 `page` 自己有没有请求在新标签打开这个地址。其他标签不算数，也不关。
+ * 用 Ctrl／⌘ 或中键点跨站链接时，不要在用例里就地应答目标页（改为中断）：否则登记的地址停在 about:blank，这里会报失败。
  */
-export async function openedTab(page: Page, action: () => Promise<unknown>) {
+export async function expectOpenedTab(
+  page: Page,
+  expected: string,
+  action: () => Promise<unknown>,
+  timeout = 10_000,
+) {
   const browser = page.context().browser()
   if (!browser) throw new Error('新标签检查需要由 Playwright 启动的浏览器')
   const cdp = await browser.newBrowserCDPSession()
+  const source = await page.context().newCDPSession(page)
   try {
-    const tabs = async () =>
-      (await cdp.send('Target.getTargets')).targetInfos.filter(({ type }) => type === 'page')
+    const requested = new Set<string>()
+    source.on('Page.frameRequestedNavigation', ({ url, disposition }) => {
+      if (disposition === 'newTab') requested.add(url)
+    })
+    await source.send('Page.enable')
+    const { targetInfo: self } = await source.send('Target.getTargetInfo')
+    const tabs = async () => (await cdp.send('Target.getTargets')).targetInfos
     const before = new Set((await tabs()).map(({ targetId }) => targetId))
     await action()
     let opened: Awaited<ReturnType<typeof tabs>> = []
     await expect
       .poll(
         async () => {
-          opened = (await tabs()).filter(({ targetId }) => !before.has(targetId))
-          return opened.map(({ url }) => /^https?:/.test(url))
+          opened = (await tabs()).filter(
+            ({ targetId, type, browserContextId, openerId, url }) =>
+              type === 'page' &&
+              !before.has(targetId) &&
+              browserContextId === self.browserContextId &&
+              (openerId ? openerId === self.targetId : requested.has(url)),
+          )
+          return opened.map(({ url }) => url)
         },
-        { message: '应当恰好开出一个新标签', timeout: 10_000 },
+        { message: '当前页面应当恰好开出一个新标签，地址与预期完全相同', timeout },
       )
-      .toEqual([true])
-    const [tab] = opened
-    if (!tab) throw new Error('没有开出新标签')
-    await cdp.send('Target.closeTarget', { targetId: tab.targetId })
-    return tab.url
+      .toEqual([new URL(expected).href])
+    for (const { targetId } of opened) await cdp.send('Target.closeTarget', { targetId })
   } finally {
+    await source.detach()
     await cdp.detach()
   }
 }

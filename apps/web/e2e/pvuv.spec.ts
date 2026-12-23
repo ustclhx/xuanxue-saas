@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test'
 import templateConfig from '../../../template.config.ts'
-import { openedTab } from './opened-tab.ts'
+import { expectOpenedTab } from './opened-tab.ts'
 
 /**
  * pvuv 敏感地址（add-growth-autoprovision 决策 7）：有 pvuv 配置时，打开带令牌 / 一次性 id 的页面，再客户端跳到普通公开页，
@@ -318,15 +318,16 @@ test('自定义事件、外链点击与 not_found：属性与来源里的地址�
   await waitForReport('e2e_custom')
 
   // 外链点击：f.js 记录外链完整地址（p.href），改写后只剩外站 origin
-  await page.evaluate((token) => {
+  const outboundUrl = `https://external.example/callback?token=${TOKEN}#frag`
+  await page.evaluate((href) => {
     const link = document.createElement('a')
     link.id = 'e2e-outbound'
-    link.href = `https://external.example/callback?token=${token}#frag`
+    link.href = href
     link.target = '_blank'
     link.textContent = 'external'
     document.body.appendChild(link)
-  }, TOKEN)
-  await openedTab(page, () => page.click('#e2e-outbound'))
+  }, outboundUrl)
+  await expectOpenedTab(page, outboundUrl, () => page.click('#e2e-outbound'))
   await waitForReport('outbound_click')
 
   // not_found：来源（p.referrer）是上一个完整地址，带外部传入的邮箱；当前地址带令牌

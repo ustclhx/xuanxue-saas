@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import { openedTab } from './opened-tab.ts'
+import { expectOpenedTab } from './opened-tab.ts'
 import { test } from './proxy-site.ts'
 
 /**
@@ -128,8 +128,9 @@ test('东方站：首页色带、页脚、正文导流与新标签各点一次�
   await open(page, url('/zh-hant'))
   const footer = page.locator('footer a[data-annual-entry="footer"]')
   // Ctrl／⌘ 点击在新标签打开，原页面留在原处；新标签不经代理，请求被中断，不会连到正式站点
-  const tab = await openedTab(page, () => footer.click({ modifiers: ['ControlOrMeta'] }))
-  expect(new URL(tab).pathname).toBe(annual)
+  await expectOpenedTab(page, `https://ganjiday.com${annual}`, () =>
+    footer.click({ modifiers: ['ControlOrMeta'] }),
+  )
   await events.expectSent('annual_entry_click', 'footer')
   expect(new URL(page.url()).pathname).toBe('/zh-hant')
   await footer.click()
