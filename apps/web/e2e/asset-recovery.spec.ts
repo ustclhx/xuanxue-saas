@@ -19,12 +19,12 @@ const ASSETS: Record<string, string> = {
   '/assets/entry.js': `import"./dep.js";import{installChunkReload}from"./chunk-reload.js";installChunkReload();
     document.querySelector('button').onclick=()=>import('./next.js').catch((payload)=>{
       const event=Object.assign(new Event('vite:preloadError',{cancelable:true}),{payload});
-      dispatchEvent(event);if(!event.defaultPrevented)document.title='原错误'});
+      dispatchEvent(event);if(!event.defaultPrevented)document.title='original-error'});
     import('./start.js')`,
   '/assets/start.js': "document.documentElement.dataset.hydrated=''",
   '/assets/dep.js': 'export{}',
   '/assets/chunk-reload.js': chunkReload,
-  '/assets/next.js': "document.title='下一页'",
+  '/assets/next.js': "document.title='next-loaded'",
 }
 
 /** 脚本执行之前就有人在表单里填了内容 */
@@ -51,7 +51,7 @@ async function site(
         .setHeader('content-type', 'text/html; charset=utf-8')
         .setHeader('cache-control', 'no-store')
         .end(`<!doctype html><head><link rel="stylesheet" href="/assets/app.css">${guard}</head><body>
-          <form><input></form><button>下一页</button>${path === '/page-typed' ? TYPED : ''}
+          <form><input></form><button>next</button>${path === '/page-typed' ? TYPED : ''}
           <script type="module" async src="/assets/entry.js"></script></body>`)
       return
     }
@@ -147,7 +147,7 @@ test('点链接时分块被缓存成 404：刷新一次后可用', async ({ page
     await expect.poll(visits).toBe(2)
     await ready(page)
     await page.locator('button').click()
-    await expect(page).toHaveTitle('下一页')
+    await expect(page).toHaveTitle('next-loaded')
   }))
 
 test('分块一直取不到：五分钟内只刷一次，之后交回原错误', async ({ page }) =>
@@ -158,7 +158,7 @@ test('分块一直取不到：五分钟内只刷一次，之后交回原错误',
     await expect.poll(visits).toBe(2)
     await ready(page)
     await page.locator('button').click()
-    await expect(page).toHaveTitle('原错误')
+    await expect(page).toHaveTitle('original-error')
     await page.waitForTimeout(1_000)
     expect(visits()).toBe(2)
   }))
