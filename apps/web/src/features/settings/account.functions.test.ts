@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
   loadAccount: vi.fn(),
   signupBonusState: vi.fn(),
   signupBonusConfig: vi.fn(),
-  settleRecentSignIn: vi.fn(async () => {}),
+  settleRecentSignIn: vi.fn(async () => ({ arrival: 'settled', deadline: null })),
   logWarn: vi.fn(),
 }))
 

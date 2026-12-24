@@ -1,6 +1,6 @@
 import { createFileRoute, notFound as featureNotFound } from '@tanstack/react-router'
 import { Button } from '@xuanxue/ui'
-import { useEffect, useState } from 'react'
+import { useContext, useEffect, useState } from 'react'
 import { SpacePage, SpacePanel } from '../../../features/app-shell/space-frame.tsx'
 import { getCustomerUsage } from '../../../features/billing/customer.functions.ts'
 import { batchExpiry } from '../../../features/billing/expiry-copy.ts'
@@ -10,6 +10,7 @@ import {
   type LedgerDetail,
   usageLabel,
 } from '../../../features/billing/ledger-detail.ts'
+import { CreditsWaitingContext } from '../../../features/credits/arrival.ts'
 import { m } from '../../../paraglide/messages.js'
 import { templateConfig } from '../../../server/template-config.ts'
 
@@ -58,6 +59,7 @@ const typeLabels: Record<string, () => string> = {
 function UsagePage() {
   const initial = Route.useLoaderData()
   const { slug } = Route.useParams()
+  const creditsWaiting = useContext(CreditsWaitingContext)
   const [page, setPage] = useState(initial)
   const [ready, setReady] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -86,13 +88,15 @@ function UsagePage() {
     <SpacePage
       title={m.billing_usage_title()}
       description={
-        page.balance
-          ? m.billing_usage_balance({
-              available: page.balance.available,
-              held: page.balance.held,
-              debt: page.balance.debt,
-            })
-          : m.billing_usage_own_activity()
+        !page.balance
+          ? m.billing_usage_own_activity()
+          : creditsWaiting
+            ? m.billing_signup_wait()
+            : m.billing_usage_balance({
+                available: page.balance.available,
+                held: page.balance.held,
+                debt: page.balance.debt,
+              })
       }
     >
       {page.batches && (

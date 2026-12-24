@@ -3,11 +3,13 @@ import {
   isNotFound,
   type NotFoundRouteProps,
   notFound,
+  useRouter,
 } from '@tanstack/react-router'
 import { getChatAvailable } from '../../../features/ai/model-picker.functions.ts'
 import { APP_LAYOUTS } from '../../../features/app-shell/layouts.tsx'
 import { readSidebarOpen } from '../../../features/app-shell/sidebar-state.ts'
 import { usePageAccount } from '../../../features/auth/page-account.ts'
+import { CreditsWaitingContext, useCreditsArrival } from '../../../features/credits/arrival.ts'
 import { useSignedInHint } from '../../../features/i18n/signed-in.ts'
 import { SiteHeader } from '../../../features/marketing/site-header.tsx'
 import { NotificationsProvider } from '../../../features/notifications/store.tsx'
@@ -91,11 +93,16 @@ function WorkspaceLayout() {
   // 写账号设置的全局控件带上本页加载的账号（page-account.ts）
   usePageAccount(page.user.id)
   const { sidebarOpen } = Route.useRouteContext()
+  // 刚登录、积分还在到账：重新读取本页，账单与用量的余额在办完之前显示等待
+  const router = useRouter()
+  const creditsWaiting = useCreditsArrival(page.creditsPending, () => router.invalidate())
   const Layout = APP_LAYOUTS[templateConfig.ui.appLayout]
   // 铃铛与首页通知区共用一份通知数据与 30 秒轮询（模板 0.3.1），按空间重建
   return (
-    <NotificationsProvider key={page.workspace.slug} slug={page.workspace.slug}>
-      <Layout page={page} sidebarOpen={sidebarOpen} />
-    </NotificationsProvider>
+    <CreditsWaitingContext value={creditsWaiting}>
+      <NotificationsProvider key={page.workspace.slug} slug={page.workspace.slug}>
+        <Layout page={page} sidebarOpen={sidebarOpen} />
+      </NotificationsProvider>
+    </CreditsWaitingContext>
   )
 }

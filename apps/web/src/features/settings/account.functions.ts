@@ -22,7 +22,7 @@ export const getAccount = createServerFn({ method: 'GET' }).handler(async () => 
   const { db, auth, cache, background } = getWebRuntime()
   try {
     const fresh = await readRequestSession({ auth, db, headers: getRequest().headers })
-    await settleRecentSignIn({ db, cache, background, fresh })
+    const { arrival } = await settleRecentSignIn({ db, cache, background, fresh })
     const { user } = fresh
     const reminders = templateConfig.billing.enabled
       ? await listDeletionRefundReminders(
@@ -55,6 +55,8 @@ export const getAccount = createServerFn({ method: 'GET' }).handler(async () => 
           signupBonusCredits: credits,
           signupBonusGranted: granted,
           signupBonusReason: reason,
+          /** 刚登录、赠送还在发：页面显示等待，不显示领取按钮 */
+          signupBonusPending: arrival === 'pending' && !granted,
         }),
         async (error: unknown) => {
           // 原因读取失败按原样显示领取入口
@@ -63,6 +65,7 @@ export const getAccount = createServerFn({ method: 'GET' }).handler(async () => 
             signupBonusCredits: (await signupBonusConfig(db, user.id)).signupBonusCredits,
             signupBonusGranted: false,
             signupBonusReason: null,
+            signupBonusPending: arrival === 'pending',
           }
         },
       )),

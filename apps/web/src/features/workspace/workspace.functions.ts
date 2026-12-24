@@ -13,21 +13,22 @@ import {
   workspaceInvitations,
   workspaceMembers,
 } from '../../server/workspace-data.ts'
-import { checkDailyCredits } from '../credits/daily.server.ts'
+import { checkDailyWithin } from '../billing/signup-settle.server.ts'
 import { invitationSearch } from './invitation-search.ts'
 
 export const getWorkspacePage = createServerFn({ method: 'GET' })
   .middleware([withWorkspace])
   .handler(async ({ context }) => {
-    const { db, workspace, member, workspaceReadOnly } = context
+    const { db, workspace, member, workspaceReadOnly, signIn } = context
+    const { auth, cache, background } = getWebRuntime()
     const { user, session } = await requireFreshSession({
-      auth: getWebRuntime().auth,
+      auth,
       db,
       headers: getRequest().headers,
     })
-    const dailyCredits = await checkDailyCredits({
+    const { daily, arrival } = await checkDailyWithin(signIn, background, {
       db,
-      cache: getWebRuntime().cache,
+      cache,
       user,
       session,
       enabled: templateConfig.credits.enabled && templateConfig.credits.dailyEnabled,
@@ -38,7 +39,9 @@ export const getWorkspacePage = createServerFn({ method: 'GET' })
       !workspaceReadOnly &&
       (member.role === 'owner' || member.role === 'admin')
     return {
-      dailyCredits,
+      dailyCredits: daily,
+      /** 刚登录、积分还在到账：布局稍后重新读取，余额显示等待 */
+      creditsPending: arrival === 'pending',
       user: { id: user.id, name: user.name, email: user.email },
       workspace: {
         id: workspace.id,

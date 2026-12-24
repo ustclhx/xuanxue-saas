@@ -9,9 +9,11 @@ import { type RefObject, useEffect, useId, useState } from 'react'
 import { m } from '../../paraglide/messages.js'
 import type { Locale } from '../../paraglide/runtime.js'
 import { trackEvent } from '../analytics/track.ts'
+import { useCreditsArrival } from '../credits/arrival.ts'
 import { usePageLocale } from '../i18n/page-locale.ts'
 import { pricingSnapshot } from '../marketing/pricing-snapshot.ts'
 import { ProjectComposerEstimate } from './chat-composer.project.tsx'
+import { getChatCostContext } from './chat-cost.functions.ts'
 import { CreditsDialog, formatNumber } from './chat-extras.tsx'
 import { type ChatSession, useChatSessionState } from './chat-session.ts'
 import { CHAT_THROTTLE_MS } from './chat-thread.tsx'
@@ -60,15 +62,39 @@ export function ChatErrorAlert({
   const fallbackLocale = usePageLocale()
   const pageLocale = locale ?? fallbackLocale
   const code = chatErrorCode(error)
-  const insufficient = parseInsufficientCredits(error)
+  const rejected = parseInsufficientCredits(error)
   const [dialogOpen, setDialogOpen] = useState(false)
+  // 刚登录、积分还在到账时被拒：先重新读余额，够了就撤掉提示（输入已放回草稿），办完仍不够才提示购买
+  const [reread, setReread] = useState<{ error: Error; available: number; pending: boolean }>()
+  const latest = reread?.error === error ? reread : undefined
+  const waiting = useCreditsArrival(
+    rejected?.creditsPending === true && latest?.pending !== false,
+    async () => {
+      const cost = await getChatCostContext({ data: { slug } })
+      setReread({ error, available: cost.availableCredits, pending: cost.creditsPending })
+    },
+  )
+  const arrived = rejected && latest ? latest.available >= rejected.estimatedCredits : false
+  const settling = waiting || arrived
+  const insufficient =
+    rejected && !settling
+      ? { ...rejected, availableCredits: latest?.available ?? rejected.availableCredits }
+      : undefined
+  const short = insufficient !== undefined
   useEffect(() => {
-    if (handledErrors.has(error)) return
+    if (settling || handledErrors.has(error)) return
     handledErrors.add(error)
     if (code && BILLING_CODES.has(code)) trackEvent('paywall_view')
     // 积分不足（带预计消耗与余额）时弹出余额不足弹窗；关闭后可经提示中的按钮再次打开
-    if (insufficient) setDialogOpen(true)
-  }, [error, code, insufficient])
+    if (short) setDialogOpen(true)
+  }, [error, code, short, settling])
+  if (arrived) return null
+  if (waiting)
+    return (
+      <p role="status" className="text-caption text-muted-foreground">
+        {m.billing_signup_wait({}, { locale: pageLocale })}
+      </p>
+    )
   return (
     <div
       role="alert"

@@ -12,7 +12,7 @@ import { AppError } from '@xuanxue/shared'
 import { z } from 'zod'
 import { assertRealSession } from '../features/admin/impersonation.ts'
 import { isLoginRedirect } from '../features/auth/session-end.ts'
-import { settleRecentSignIn } from '../features/billing/signup-settle.server.ts'
+import { NOT_RECENT, settleRecentSignIn } from '../features/billing/signup-settle.server.ts'
 import { readRequestSession } from '../features/i18n/session.server.ts'
 import { accountSwitched } from './account-user.ts'
 import { requireFeature } from './feature-gates.ts'
@@ -121,8 +121,12 @@ export const withWorkspace = createMiddleware({ type: 'function' })
     const { db, user, session } = context
     const { site, cache, background } = getWebRuntime()
     // 刚登录时先等注册赠送到账，后面读到的余额才对，其余会话直接返回。放在这里而不是 withSession：
-    // 旧页面换号要先由 withAccountUser 拒绝，不替新账号做任何事
-    await settleRecentSignIn({ db, cache, background, fresh: { user, session } })
+    // 旧页面换号要先由 withAccountUser 拒绝，不替新账号做任何事。
+    // 没有 slug 的入口只解析默认空间再跳转、不读余额：不等，由跳转后的页面等，一次打开只等一份时间
+    const signIn =
+      data.slug === undefined
+        ? NOT_RECENT
+        : await settleRecentSignIn({ db, cache, background, fresh: { user, session } })
     const resolved =
       data.slug === undefined
         ? await resolveDefaultWorkspace(db, user, session.activeOrganizationId, site)
@@ -131,6 +135,8 @@ export const withWorkspace = createMiddleware({ type: 'function' })
     return next({
       context: {
         ...resolved,
+        /** 刚登录时积分到账的进度；读余额的入口据此告诉页面「还在到账」 */
+        signIn,
         workspaceReadOnly: !templateConfig.tenancy.multiTenant && !resolved.workspace.isPersonal,
       },
     })

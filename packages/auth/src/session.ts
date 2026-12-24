@@ -69,7 +69,19 @@ function cachedUserSite(value: string): unknown {
  * 会话已不在时返回 null。
  */
 export interface SessionCacheGuard {
-  current(token: string): Promise<{ readonly session: Session; readonly user: User } | null>
+  current(token: string): Promise<{
+    readonly session: Partial<Session>
+    readonly user: Partial<User>
+  } | null>
+}
+
+/** 只留 Better Auth 登记过的字段（含已启用插件的），与它经 adapter 读出、写进副本的内容一致 */
+export function registeredFields<Row extends { id: string }>(
+  row: Row,
+  table: { readonly fields: object } | undefined,
+): Partial<Row> {
+  const names = new Set(['id', ...Object.keys(table?.fields ?? {})])
+  return Object.fromEntries(Object.entries(row).filter(([name]) => names.has(name))) as Partial<Row>
 }
 
 const DEVICE_LIST_PREFIX = 'active-sessions-'

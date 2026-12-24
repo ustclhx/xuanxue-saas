@@ -1,5 +1,7 @@
+import type { FreshSession } from '@xuanxue/auth'
 import { requireCapability } from '@xuanxue/platform'
 import { getWebRuntime } from '../../server/runtime.ts'
+import { settleRecentSignIn } from '../billing/signup-settle.server.ts'
 
 /** 路由只组装业务依赖；原始 bindings 与目标 adapter 由请求入口负责。 */
 export function getAiHttpDeps() {
@@ -18,5 +20,12 @@ export function getAiHttpDeps() {
     rateLimiter: runtime.rateLimiter,
     waitUntil: (promise: Promise<unknown>) => ai.background.waitUntil(promise),
     downloadFile: ai.downloadFile,
+    settleSignIn: (fresh: FreshSession) =>
+      settleRecentSignIn({
+        db: runtime.db,
+        cache: runtime.cache,
+        background: ai.background,
+        fresh,
+      }),
   }
 }

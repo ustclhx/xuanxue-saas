@@ -32,7 +32,7 @@ import { EMAIL_OTP_EXPIRES_IN_SECONDS } from './otp-expiry.ts'
 import { passwordHasher } from './password.ts'
 import { personalWorkspaceHooks } from './personal-workspace.ts'
 import { authProtection, TWO_FACTOR_SIGN_IN_PATHS } from './protection.ts'
-import { sessionStorageOptions } from './session.ts'
+import { registeredFields, sessionStorageOptions } from './session.ts'
 import { signOutGuard } from './sign-out-guard.ts'
 import { signedInNotice } from './signed-in-notice.ts'
 import { siteFields, siteScopedAdapter } from './site-adapter.ts'
@@ -130,7 +130,13 @@ export function createAuth(env: AuthEnv, db: Database, deps: CreateAuthDeps) {
         .innerJoin(schema.user, eq(schema.user.id, schema.session.userId))
         .where(and(eq(schema.session.token, token), eq(schema.user.site, site)))
         .limit(1)
-      return row ?? null
+      if (!row) return null
+      // 只带 Better Auth 登记过的字段，与它自己写的副本一致：没启用的插件的列（如 twoFactorEnabled）不进会话返回与 Cookie
+      const { tables } = await auth.$context
+      return {
+        session: registeredFields(row.session, tables.session),
+        user: registeredFields(row.user, tables.user),
+      }
     },
   })
   const verifiedAccountRequests = new WeakSet<Request>()

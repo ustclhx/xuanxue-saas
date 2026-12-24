@@ -70,6 +70,8 @@ export interface ReadingOffer {
     readonly userId: string
     readonly slug: string
     readonly balance: number
+    /** 刚登录、积分还在到账：余额还会变，不能据此判断不够（credits/arrival.ts）。发放失败时为 false */
+    readonly creditsPending: boolean
     /** 个人空间已有续费中的订阅：换档走账单页，解锁卡不再提供订阅 */
     readonly subscribed: boolean
     /**

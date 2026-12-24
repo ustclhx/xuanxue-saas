@@ -95,7 +95,13 @@ it('从团队空间访问 App 时，每日领取只记入该用户的个人空�
       user: account,
       session: { activeOrganizationId: teamId, impersonatedBy: null },
     })
-    const context = { db, workspace, member: membership, workspaceReadOnly: false }
+    const context = {
+      db,
+      workspace,
+      member: membership,
+      workspaceReadOnly: false,
+      signIn: { arrival: 'settled', deadline: null },
+    }
     const result = await (
       getWorkspacePage as unknown as (input: { context: typeof context }) => Promise<{
         workspace: { id: string; isPersonal: boolean }

@@ -66,10 +66,12 @@ const offer = (balance: number): ReadingOffer => ({
     userId: 'user-a',
     slug: 'me',
     balance,
+    creditsPending,
     subscribed: false,
     signupBonusReason: bonusReason,
   },
 })
+let creditsPending = false
 let bonusReason: 'already_claimed' | 'blacklisted' | null = null
 
 let balance = 0
@@ -84,6 +86,7 @@ beforeEach(() => {
   fetchMock.mockReset().mockResolvedValue({ ok: false, status: 500, body: null })
   balance = 0
   bonusReason = null
+  creditsPending = false
   locale = 'en'
   vi.mocked(getReadingOffer).mockImplementation(async () => offer(balance))
   vi.mocked(checkReadingOffer).mockImplementation(async (args) => getReadingOffer(args as never))
@@ -334,6 +337,112 @@ describe('解锁登录回跳后没拿到注册赠送的原因', () => {
     expect(getReadingOffer).not.toHaveBeenCalledWith({
       data: expect.objectContaining({ bonusReason: true }),
     })
+  })
+})
+
+describe('刚登录、积分还在到账', () => {
+  const purchase = () =>
+    container.querySelectorAll('[data-testid="reading-pack"], [data-testid="reading-plan"]').length
+  beforeEach(() => {
+    creditsPending = true
+    vi.mocked(getReadingOffer).mockClear()
+    vi.mocked(trackEvent).mockClear()
+    window.history.replaceState(null, '', '/?unlock=tok')
+  })
+
+  it('登录回跳：先等到账，不出现购买入口；到账后自动生成', async () => {
+    await mount()
+    await advance(4_000)
+    expect(button().textContent).toBe(m.billing_signup_wait())
+    expect(button().disabled).toBe(true)
+    expect(purchase()).toBe(0)
+    expect(generated()).toBe(0)
+    balance = 100
+    creditsPending = false
+    await advance(2_000)
+    expect(generated()).toBe(1)
+    expect(trackEvent).not.toHaveBeenCalledWith('paywall_view')
+  })
+
+  it('确定没发成时停止等待，按真实余额显示积分包', async () => {
+    await mount()
+    await advance(2_000)
+    creditsPending = false
+    await advance(2_000)
+    expect(purchase()).toBeGreaterThan(0)
+    const reads = vi.mocked(getReadingOffer).mock.calls.length
+    await advance(60_000)
+    expect(vi.mocked(getReadingOffer).mock.calls.length).toBe(reads)
+  })
+
+  it('一直没到账：读到次数上限后按当时的余额显示，不停在等待', async () => {
+    await mount()
+    const reads = vi.mocked(getReadingOffer).mock.calls.length
+    await advance(29_000)
+    expect(purchase()).toBe(0)
+    await advance(1_000)
+    expect(purchase()).toBeGreaterThan(0)
+    await advance(60_000)
+    expect(vi.mocked(getReadingOffer).mock.calls.length - reads).toBe(15)
+  })
+
+  it('已登录打开结果页再点解锁：同样先等到账，单次读取失败不中断', async () => {
+    window.sessionStorage.clear()
+    window.history.replaceState(null, '', '/')
+    await mount()
+    expect(button().disabled).toBe(false)
+    expect(purchase()).toBe(0)
+    await act(async () => button().click())
+    expect(button().textContent).toBe(m.billing_signup_wait())
+    vi.mocked(checkReadingOffer).mockRejectedValueOnce(new Error('offline'))
+    await advance(2_000)
+    expect(purchase()).toBe(0)
+    balance = 100
+    creditsPending = false
+    await advance(2_000)
+    expect(generated()).toBe(1)
+  })
+
+  it('取消付款回来时：到账后回到可以解锁，不停在积分包，也不自动生成', async () => {
+    window.history.replaceState(null, '', '/?unlock=tok&checkout=canceled')
+    await mount()
+    await advance(0)
+    expect(purchase()).toBe(0)
+    balance = 100
+    creditsPending = false
+    await advance(2_000)
+    expect(purchase()).toBe(0)
+    expect(button().disabled).toBe(false)
+    expect(generated()).toBe(0)
+  })
+
+  it('生成时因积分还没到账被拒：等到账后只再生成一次', async () => {
+    window.sessionStorage.clear()
+    window.history.replaceState(null, '', '/')
+    balance = 100
+    fetchMock.mockImplementation(async () => {
+      balance = 0
+      return { ok: false, status: 402, body: null }
+    })
+    await mount()
+    await act(async () => button().click())
+    await advance(0)
+    expect(generated()).toBe(1)
+    expect(purchase()).toBe(0)
+    balance = 100
+    await advance(2_000)
+    expect(generated()).toBe(2)
+    await advance(60_000)
+    expect(generated()).toBe(2)
+    expect(purchase()).toBeGreaterThan(0)
+  })
+
+  it('没有可购买的积分包时，还在到账的卡片照常显示', async () => {
+    window.sessionStorage.clear()
+    window.history.replaceState(null, '', '/')
+    vi.mocked(getReadingOffer).mockImplementation(async () => ({ ...offer(balance), packs: [] }))
+    await mount()
+    expect(button().disabled).toBe(false)
   })
 })
 
@@ -1001,6 +1110,7 @@ describe('旧页面换号、登录失效、封禁与访客中途登老号防护'
         userId: 'user-b',
         slug: 'other',
         balance: 500,
+        creditsPending: false,
         subscribed: false,
         signupBonusReason: null,
       },

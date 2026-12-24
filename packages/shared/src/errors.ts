@@ -41,6 +41,8 @@ export const INSUFFICIENT_CREDITS = 'INSUFFICIENT_CREDITS'
 export interface InsufficientCreditsDetails {
   estimatedCredits: number
   availableCredits: number
+  /** 刚登录、积分还在到账：余额还会变，页面先等，不推购买 */
+  creditsPending?: true
 }
 
 export type ErrorBody = {
@@ -49,7 +51,7 @@ export type ErrorBody = {
 
 function creditDetails(value: unknown): InsufficientCreditsDetails | undefined {
   if (!value || typeof value !== 'object') return undefined
-  const { estimatedCredits, availableCredits } = value as Record<string, unknown>
+  const { estimatedCredits, availableCredits, creditsPending } = value as Record<string, unknown>
   if (
     typeof estimatedCredits !== 'number' ||
     !Number.isSafeInteger(estimatedCredits) ||
@@ -60,14 +62,19 @@ function creditDetails(value: unknown): InsufficientCreditsDetails | undefined {
   )
     return undefined
   // 显式复制白名单，调用方附加的内部字段不会外发。
-  return { estimatedCredits, availableCredits }
+  return {
+    estimatedCredits,
+    availableCredits,
+    ...(creditsPending === true ? { creditsPending } : {}),
+  }
 }
 
 export function insufficientCreditsError(
   estimatedCredits: number,
   availableCredits: number,
+  creditsPending = false,
 ): AppError {
-  const details = creditDetails({ estimatedCredits, availableCredits })
+  const details = creditDetails({ estimatedCredits, availableCredits, creditsPending })
   return new AppError(INSUFFICIENT_CREDITS, 'Insufficient credits', {
     status: 402,
     details: { estimatedCredits, availableCredits },

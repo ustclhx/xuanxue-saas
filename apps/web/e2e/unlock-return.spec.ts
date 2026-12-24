@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { hydrated, message } from './fixtures.ts'
-import { signedInVisitor } from './session-fixture.ts'
+import { holdCredits, signedInVisitor } from './session-fixture.ts'
 import { stubTurnstile } from './turnstile.ts'
 import {
   card,
@@ -18,7 +18,7 @@ import {
 } from './unlock-return-steps.ts'
 
 // 事项 391：手机访客「点解锁 → 登录 / 注册 → 回来」。每一步都知道自己在哪、填的东西都在、下一步在眼前。
-// 合并前只跑最关键的四条，其余在 unlock-return-full.spec.ts（夜间）。会话直接写库（session-fixture.ts），不经注册页。
+// 合并前只跑最关键的五条，其余在 unlock-return-full.spec.ts（夜间）。会话直接写库（session-fixture.ts），不经注册页。
 
 test.use({ viewport: PHONE, hasTouch: true })
 
@@ -67,6 +67,40 @@ test('登录后回来：恢复完成前显示「正在恢复」，之后充值�
   await expect(page.locator('input[name="year"]')).toHaveValue('1994')
   await expectInside(page, page.getByTestId('reading-pack').first(), '第一个积分包')
   await expect(card(page).getByRole('group').first()).toBeFocused()
+})
+
+test('登录后积分还在到账：先等，不出现充值选项；到账后自动开始生成', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await stubTurnstile(page)
+  let generated = 0
+  await page.route('**/api/readings', (route) => {
+    generated++
+    return route.fulfill({ status: 500, json: {} })
+  })
+  await yearlyResult(page)
+  await unlockButton(page).click()
+  await expect(page).toHaveURL(/\/ja\/login\?redirect=/)
+  const back = new URL(page.url()).searchParams.get('redirect') ?? ''
+  const { userId } = await signedInVisitor(context, origin(baseURL), { justSignedIn: true })
+  const release = await holdCredits(userId)
+  try {
+    await page.goto(back, { waitUntil: 'commit' })
+    await expect(unlockButton(page)).toHaveText(message('billing_signup_wait', 'ja'), {
+      timeout: 20_000,
+    })
+    await expect(unlockButton(page)).toBeDisabled()
+    // 再读过一次余额仍在等，期间一直没有充值选项
+    await page.waitForResponse((response) => response.url().includes('/_serverFn/'))
+    await expect(page.getByTestId('reading-pack')).toHaveCount(0)
+    expect(generated).toBe(0)
+  } finally {
+    await release()
+  }
+  await expect.poll(() => generated, { timeout: 20_000 }).toBe(1)
+  await expect(page.getByTestId('reading-pack')).toHaveCount(0)
 })
 
 test('从解锁进入的登录页：键盘弹出后邮箱、人机验证与发送按钮一起可见，并说明按钮为何不可点', async ({

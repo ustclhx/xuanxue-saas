@@ -3,6 +3,7 @@ import { DEFAULT_TOKENS_PER_CHAR, estimateCredits, estimateInputTokens } from '@
 import { CreditEstimate } from '@xuanxue/ui'
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { m } from '../../paraglide/messages.js'
+import { useCreditsArrival } from '../credits/arrival.ts'
 import { getChatCostContext } from './chat-cost.functions.ts'
 import type { ChatCostContext } from './chat-cost.server.ts'
 import { formatNumber } from './chat-extras.tsx'
@@ -64,14 +65,15 @@ export function ChatCostView({
       ? { ...typical, min: Math.max(typical.min, minimum), max: Math.max(typical.max, minimum) }
       : typical
   const upper = estimate.kind === 'range' ? estimate.max : estimate.credits
-  const insufficient = loaded !== null && upper > loaded.availableCredits
+  const insufficient = loaded !== null && !loaded.creditsPending && upper > loaded.availableCredits
   const credits = loaded ? formatNumber(loaded.availableCredits) : ''
   const text = m.ai_chat_per_message({ estimate: formatEstimate(estimate) })
-  const balance = loaded
-    ? insufficient
-      ? m.chat_cost_balance_low({ credits })
-      : m.chat_cost_balance({ credits })
-    : undefined
+  const balance =
+    loaded && !loaded.creditsPending
+      ? insufficient
+        ? m.chat_cost_balance_low({ credits })
+        : m.chat_cost_balance({ credits })
+      : undefined
   return (
     <CreditEstimate
       data-testid="chat-cost"
@@ -85,7 +87,7 @@ export function ChatCostView({
   )
 }
 
-/** 挂载时读取一次；`refreshKey` 变化（每轮回复结束）时再读一次，不轮询 */
+/** 挂载时读取一次；`refreshKey` 变化（每轮回复结束）时再读一次；只在刚登录、积分还在到账时有限次重读 */
 export function ChatCost({
   slug,
   conversationId,
@@ -104,11 +106,18 @@ export function ChatCost({
   className?: string
 }) {
   const [cost, setCost] = useState<ChatCostState>(null)
+  const [reread, setReread] = useState(0)
+  // 积分还在到账时重新读取；次数用完后按读到的余额显示
+  const waiting = useCreditsArrival(
+    cost !== null && cost !== 'error' && cost.creditsPending === true,
+    async () => setReread((count) => count + 1),
+  )
   const subjectType = subject?.type
   const subjectId = subject?.id
   useEffect(() => {
     // refreshKey 只用于触发重新读取
     void refreshKey
+    void reread
     let active = true
     getChatCostContext({
       data: {
@@ -131,8 +140,13 @@ export function ChatCost({
     return () => {
       active = false
     }
-  }, [slug, conversationId, subjectType, subjectId, token, refreshKey])
-  return <ChatCostView cost={cost} {...props} />
+  }, [slug, conversationId, subjectType, subjectId, token, refreshKey, reread])
+  return (
+    <ChatCostView
+      cost={cost && cost !== 'error' ? { ...cost, creditsPending: waiting } : cost}
+      {...props}
+    />
+  )
 }
 
 /**

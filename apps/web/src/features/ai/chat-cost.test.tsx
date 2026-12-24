@@ -29,6 +29,15 @@ describe('ChatCostView', () => {
   })
 
   it('预计上限超过余额：危险提示，带图标与「不足」文字', () => {
+    // 积分还在到账：余额还会变，不说不足也不报余额
+    const waiting = render({
+      availableCredits: 0,
+      creditsPending: true,
+      prefixChars: 0,
+      minOutputTokens: 256,
+    })
+    expect(waiting).not.toContain(m.chat_cost_balance_low({ credits: '0' }))
+    expect(waiting).not.toContain(m.chat_cost_balance({ credits: '0' }))
     const html = render({ availableCredits: 10, prefixChars: 0, minOutputTokens: 256 })
     expect(html).toContain('data-insufficient="true"')
     expect(html).toContain('data-icon="insufficient"')

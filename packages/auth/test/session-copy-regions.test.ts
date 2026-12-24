@@ -18,7 +18,7 @@ const users = testUsers('session-regions')
 beforeAll(() => users.start())
 afterAll(() => users.cleanup())
 
-function region() {
+function region(twoFactor = true) {
   const values = new Map<string, string>()
   const cache = {
     get: async (key: string) => values.get(key) ?? null,
@@ -28,7 +28,7 @@ function region() {
   const app = setup({
     cache,
     rateLimiter: undefined,
-    config: { auth: { turnstile: false, twoFactor: true } },
+    config: { auth: { turnstile: false, twoFactor } },
   })
   return { values, app }
 }
@@ -68,6 +68,31 @@ async function account(label: string) {
 }
 
 describe('访客附近的旧会话副本', () => {
+  it('没启用两步验证插件时，账户的两步验证字段不进会话返回，也不进 Cookie', async () => {
+    const { app, values } = region(false)
+    const email = users.email('registered-fields')
+    const signUp = await app.post('/sign-up/email', signUpBody(email))
+    expect(signUp.status).toBe(200)
+    // 确实读的是 KV 副本这条路
+    expect([...values.values()].some((value) => value.includes('"session"'))).toBe(true)
+    const response = await app.get('/get-session', {
+      cookie: withoutCookieCache(cookieHeader(signUp)),
+    })
+    const body = (await response.json()) as { user: Record<string, unknown> }
+    expect(body.user).toMatchObject({ email, emailVerified: false })
+    expect(body.user).not.toHaveProperty('twoFactorEnabled')
+    const cached = response.headers
+      .getSetCookie()
+      .map((cookie) => /session_data=([^;]+)/.exec(cookie)?.[1])
+      .filter((value) => value !== undefined)
+    expect(cached.length).toBeGreaterThan(0)
+    for (const value of cached) {
+      const text = Buffer.from(decodeURIComponent(value), 'base64url').toString()
+      expect(text).toContain(email)
+      expect(text).not.toContain('twoFactorEnabled')
+    }
+  })
+
   it('验证邮箱后立即是已验证，之后在附近改资料也不会把旧状态写回去', async () => {
     const a = await account('verify')
     expect((await a.read(a.near, a.cookie))?.user.emailVerified).toBe(false)

@@ -9,6 +9,7 @@ import { trackEvent } from '../analytics/track.ts'
 import { sessionEndMessage } from '../auth/session-end.ts'
 import { checkoutCustomer } from '../billing/customer.functions.ts'
 import { planDisplayName } from '../billing/plan-name.ts'
+import { ARRIVAL_POLL_DELAYS } from '../credits/arrival.ts'
 import { withEntryLocale } from '../i18n/entry-locale.ts'
 import { currentAppLocale, usePageLocale } from '../i18n/page-locale.ts'
 import { useSiteId } from '../site/context.tsx'
@@ -81,6 +82,12 @@ function cleanUnlockParams(): URLSearchParams {
   return original
 }
 
+interface PollOptions {
+  readonly delays: readonly number[]
+  readonly waiting: (offer: ReadingOffer) => boolean
+  readonly label: string
+}
+
 type Phase =
   | { readonly name: 'idle' }
   | { readonly name: 'busy'; readonly label: string }
@@ -102,6 +109,11 @@ type Phase =
       readonly checkoutUnavailable?: boolean
     }
   | { readonly name: 'payment-pending' }
+
+const enough = (offer: ReadingOffer) =>
+  Boolean(offer.viewer && offer.viewer.balance >= offer.credits)
+/** 余额不够但积分还在到账：不能判「不够」、不能推购买 */
+const arriving = (offer: ReadingOffer) => Boolean(offer.viewer?.creditsPending) && !enough(offer)
 
 const wait = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms))
 
@@ -321,6 +333,7 @@ function ReadingUnlockCard({
                     userId: locked.userId,
                     slug: '',
                     balance: 0,
+                    creditsPending: false,
                     subscribed: false,
                     signupBonusReason: null,
                   },
@@ -399,6 +412,49 @@ function ReadingUnlockCard({
   }
 
   /**
+   * 等余额变够：按 `delays` 重新读报价，`waiting` 为 false 即停，次数用完返回最后一次读到的报价。
+   * 单次读取失败沿用上一次结果继续等；换号/过期/封禁立即中止，由 run() 提示
+   */
+  const pollOffer = async (
+    first: ReadingOffer,
+    read: () => Promise<ReadingOffer>,
+    { delays, waiting, label }: PollOptions,
+  ) => {
+    let current = first
+    for (const delay of delays) {
+      if (!waiting(current)) break
+      setPhase({ name: 'busy', label })
+      await wait(delay)
+      try {
+        current = await read()
+      } catch (error) {
+        if (sessionEndMessage(error, pageLocale)) throw error
+      }
+      setOffer(current)
+      notifyOffer.current?.(current)
+    }
+    return current
+  }
+
+  /**
+   * 刚登录、积分还在到账时先等它办完，再按余额决定能不能解锁。办完、确定没办成或次数用完即停，
+   * 之后一律按当时的数据库余额处理
+   */
+  const awaitCredits = (first: ReadingOffer, accountUserId: string, bonusReason = false) =>
+    pollOffer(
+      first,
+      () =>
+        checkReadingOffer({
+          data: { kind, locale, accountUserId, ...(bonusReason && { bonusReason: true }) },
+        }),
+      {
+        delays: ARRIVAL_POLL_DELAYS,
+        waiting: arriving,
+        label: m.billing_signup_wait({}, { locale: pageLocale }),
+      },
+    )
+
+  /**
    * `slug` 取调用方刚读到的报价（回跳时组件里的报价可能还是挂载时的空值），用于读取报告的保存状态；
    * `fromLogin`：未登录点解锁、登录后回到本页自动继续，成功事件带 `entry=unlock`（AnalyticsProps.entry）；
    * `accountUserId`：已登录页面的初始账号 id，经请求头交给服务端核对，换号返 409 且绝不跳去登录页
@@ -408,7 +464,8 @@ function ReadingUnlockCard({
     slug: string,
     fromLogin = false,
     accountUserId?: string,
-  ) => {
+    retried = false,
+  ): Promise<void> => {
     setPhase({ name: 'busy', label: m.readings_generating({}, { locale: pageLocale }) })
     const response = await fetch('/api/readings', {
       method: 'POST',
@@ -462,6 +519,9 @@ function ReadingUnlockCard({
         const current = await checkReadingOffer({ data: { kind, locale, accountUserId } })
         setOffer(current)
         notifyOffer.current?.(current)
+        // 积分还在到账时被拒：等到账后再生成一次，仍不够才显示积分包
+        if (arriving(current) && !retried && enough(await awaitCredits(current, accountUserId)))
+          return generate(input, slug, fromLogin, accountUserId, true)
       } else {
         await refresh()
       }
@@ -537,13 +597,15 @@ function ReadingUnlockCard({
       track('unlock_click', lockedUserId || offer?.viewer ? {} : { entry: 'unlock' })
       setPhase({ name: 'busy', label: m.readings_generating({}, { locale: pageLocale }) })
       if (lockedUserId !== null) {
-        const current = previewOffer
+        const checked = previewOffer
           ? previewOffer
           : await checkReadingOffer({
               data: { kind, locale, accountUserId: lockedUserId },
             })
-        setOffer(current)
-        notifyOffer.current?.(current)
+        setOffer(checked)
+        notifyOffer.current?.(checked)
+        if (!checked.available || !checked.viewer) return setPhase({ name: 'error' })
+        const current = await awaitCredits(checked, lockedUserId)
         if (!current.available || !current.viewer) return setPhase({ name: 'error' })
         // 付款确认超时后点击：仍未到账时留在当前提示，不回到积分包选择，避免重复付款
         if (current.viewer.balance < current.credits)
@@ -650,30 +712,30 @@ function ReadingUnlockCard({
       )
       setOffer(current)
       notifyOffer.current?.(current)
-      if (checkout === 'canceled') return setPhase({ name: 'packs' })
-      // 积分由支付 webhook 异步入账：付款成功回跳后按 PAYMENT_POLL_DELAYS 轮询余额，
-      // 单次读取失败沿用上一次结果继续等待；换号/过期/封禁立即中止轮询并提示
-      for (const delay of checkout === 'success' ? PAYMENT_POLL_DELAYS : []) {
-        if (!current.viewer || current.viewer.balance >= current.credits) break
-        setPhase({ name: 'busy', label: m.readings_unlock_confirming({}, { locale: pageLocale }) })
-        await wait(delay)
-        const previous = current
-        if (pending.userId) {
-          try {
-            current = await checkReadingOffer({
-              data: { kind, locale, accountUserId: pending.userId },
-            })
-          } catch (error) {
-            const end = sessionEndMessage(error, pageLocale)
-            if (end) return setPhase({ name: 'error', message: end, retryable: false })
-            current = previous
-          }
-        } else {
-          current = await fetchOffer().catch(() => previous)
-        }
-        setOffer(current)
-        notifyOffer.current?.(current)
+      const { userId } = current.viewer
+      if (checkout === 'canceled') {
+        // 取消付款回来时积分还在到账：等办完，够了就回到可以解锁的样子，不再停在积分包
+        const waited = arriving(current)
+        current = await awaitCredits(current, userId)
+        return setPhase(waited && enough(current) ? { name: 'idle' } : { name: 'packs' })
       }
+      // 积分由支付 webhook 异步入账：付款成功回跳后按 PAYMENT_POLL_DELAYS 轮询余额。
+      // 登录回跳没有付款，只在注册赠送与每日积分还没到账时等（awaitCredits）
+      current =
+        checkout === 'success'
+          ? await pollOffer(
+              current,
+              () =>
+                pending.userId
+                  ? checkReadingOffer({ data: { kind, locale, accountUserId: pending.userId } })
+                  : fetchOffer(),
+              {
+                delays: PAYMENT_POLL_DELAYS,
+                waiting: (offer) => Boolean(offer.viewer) && !enough(offer),
+                label: m.readings_unlock_confirming({}, { locale: pageLocale }),
+              },
+            )
+          : await awaitCredits(current, userId, true)
       if (!current.viewer) return setPhase({ name: 'idle' })
       if (current.viewer.balance < current.credits) {
         // 登录回跳、且注册赠送本可让这一份免费（freeBonus > 0，与登录前卡片的「免费」同一判定）却没到账：
@@ -766,7 +828,9 @@ function ReadingUnlockCard({
   if (
     offer.packs.length === 0 &&
     offer.plans.length === 0 &&
-    (offer.viewer?.balance ?? 0) < offer.credits
+    !enough(offer) &&
+    // 积分还在到账时照常显示，点击后等到账再判断
+    !(arriving(offer) && phase.name !== 'packs')
   )
     return null
   // 标价取首选付款方式（packs 已按 template.config 顺序排列）的积分包，与结账扣款币种一致
