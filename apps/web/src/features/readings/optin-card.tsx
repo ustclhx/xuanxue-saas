@@ -7,6 +7,7 @@ import { getGrowthFormOptions } from '../growth/growth.functions.ts'
 import { useSiteId } from '../site/context.tsx'
 import { useTool } from '../tools/context.tsx'
 import { SelectField, TextField } from '../tools/form.tsx'
+import { pageFilled } from '../tools/return-check.ts'
 import { shareableInput } from '../tools/share.ts'
 import { OPTIN_TOPICS, type ReadingOptinData } from './optin-schema.ts'
 
@@ -63,7 +64,10 @@ function EnabledOptinCard({ tool, data }: { tool: string; data: ReadingOptinData
           // 主题下拉是 @xuanxue/ui 的 Select，可聚焦的是 combobox 触发器
           if (event.target.matches('input, select, [role="combobox"]')) setInteracted(true)
         }}
-        onInput={() => setInteracted(true)}
+        onInput={() => {
+          setInteracted(true)
+          pageFilled()
+        }}
         onChange={() => setInteracted(true)}
         onSubmit={async (event) => {
           event.preventDefault()

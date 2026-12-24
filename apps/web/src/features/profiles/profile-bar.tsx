@@ -2,6 +2,7 @@ import { cn } from '@xuanxue/ui'
 import { lazy, Suspense, useRef, useState } from 'react'
 import { m } from '../../paraglide/messages.js'
 import type { BirthFormValues } from '../tools/bazi/birth-form-state.ts'
+import { pageFilled } from '../tools/return-check.ts'
 import { useViewer } from '../workspace/viewer-store.ts'
 
 /**
@@ -92,6 +93,8 @@ export function ProfileBar({
           type="button"
           aria-expanded={picking}
           onClick={() => {
+            // 展开后列出账号存的档案，选中的填进表单
+            pageFilled()
             setNotice(null)
             setPicking((open) => !open)
           }}

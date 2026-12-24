@@ -12,6 +12,7 @@ import {
 } from 'react'
 import { m } from '../../paraglide/messages.js'
 import { useTool } from './context.tsx'
+import { pageFilled } from './return-check.ts'
 import { endUnlockReturn, RESTORING_SCRIPT } from './unlock-return.ts'
 
 /** 表单是否已水合：水合前提交按钮禁用，避免原生提交 */
@@ -65,6 +66,7 @@ export function ToolForm({
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     track('tool_submit')
+    pageFilled()
     endUnlockReturn()
     onSubmit(new FormData(event.currentTarget))
   }
@@ -74,6 +76,7 @@ export function ToolForm({
       method="post"
       action={action}
       onSubmit={submit}
+      onInput={() => pageFilled()}
       onChange={onChange && ((event) => onChange(new FormData(event.currentTarget)))}
       onFocus={onFocus}
       data-restoring-label={m.tools_restoring()}

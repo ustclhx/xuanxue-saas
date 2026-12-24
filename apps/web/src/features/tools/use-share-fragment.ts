@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { pageFilled } from './return-check.ts'
 import { readShareFragment, type ShareInput } from './share.ts'
 import { finishRestoring, openUnlockReturn, type UnlockReturn } from './unlock-return.ts'
 
@@ -34,7 +35,9 @@ export function useShareFragment(
       const { onShared, onNone } = handlers.current
       if (result.status === 'ok') return onShared(result.record.share, result.record.input)
       const shared = readShareFragment(window.location.hash)
-      return shared ? onShared(shared) : onNone?.(result.status === 'refused')
+      if (!shared) return onNone?.(result.status === 'refused')
+      pageFilled()
+      return onShared(shared)
     }
     const result = back.current ?? openUnlockReturn()
     const pending = result instanceof Promise ? result.then(restore) : restore(result)
@@ -43,7 +46,9 @@ export function useShareFragment(
     else done()
     const onHashChange = () => {
       const next = readShareFragment(window.location.hash)
-      if (next) handlers.current.onShared(next)
+      if (!next) return
+      pageFilled()
+      handlers.current.onShared(next)
     }
     window.addEventListener('hashchange', onHashChange)
     return () => {

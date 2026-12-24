@@ -1,5 +1,6 @@
 import { UNLOCK_PARAM } from '../readings/unlock-param.ts'
 import { isCurrentAccount } from '../workspace/viewer-store.ts'
+import { keepControlsOutOfHistory, pageFilled } from './return-check.ts'
 import { SHARE_PARAM } from './share.ts'
 import {
   dropRecord,
@@ -18,7 +19,7 @@ import {
  * 三种回来的方式都经 openUnlockReturn 核对标识、有效期与账号，对不上就删掉记录、显示正常表单：
  * - 登录 / 付款完成：地址带 `?unlock=`，按令牌找记录；没有记录的令牌（别处打开的链接）沿用令牌里的分享输入；
  * - 按返回键、页面重新加载：按 history.state 的标识找记录；
- * - 按返回键、命中浏览器缓存：guardFilledPage 先遮住正文再重新加载，随后与上一种相同。
+ * - 按返回键、命中浏览器缓存：guardFilledPage 先遮住整页再重新加载，随后与上一种相同。
  */
 const STATE_KEY = 'xuanxueUnlockReturn'
 /** 核对账号的最长等待；与下面脚本里「正在恢复」的上限相同 */
@@ -208,37 +209,13 @@ function holdScroll() {
   window.history.scrollRestoration = 'manual'
 }
 
-/** 页面上有离开前填的、或刚恢复的内容时所在的路径 */
-let guardedPath: string | null = null
-/** 当前页由 guardFilledPage 管：从浏览器缓存回来一律重新加载 */
-export const pageGuarded = () => window.location.pathname === guardedPath
-
 /**
  * 页面上有解锁流程的填写内容（要离开，或刚恢复）时调用。这样的页面每次从浏览器缓存原样回来，都不直接显示：
- * 离开时就遮住正文（app.css），回来后重新加载，由 openUnlockReturn 按标识、账号与有效期决定填不填。
+ * 离开时就遮住整页，回来后重新加载（return-check.ts），由 openUnlockReturn 按标识、账号与有效期决定填不填。
  */
 export function guardFilledPage() {
-  if (guardedPath === null) {
-    window.addEventListener('pagehide', () => {
-      if (!pageGuarded()) return
-      keepControlsOutOfHistory()
-      document.documentElement.dataset.checkingReturn = ''
-    })
-    window.addEventListener('pageshow', (event) => {
-      if (event.persisted && pageGuarded()) window.location.reload()
-    })
-  }
-  guardedPath = window.location.pathname
+  pageFilled({ reload: true })
   keepControlsOutOfHistory()
-}
-
-/**
- * 浏览器会把输入框里的字随浏览记录存下来，回来时自己填回去，绕过上面的核对；autocomplete=off 的控件不存。
- * 关掉后不再打开：回来时页面会重新加载，新页面里是原来的设置。
- */
-export function keepControlsOutOfHistory() {
-  for (const form of document.querySelectorAll<HTMLFormElement>('form[data-restoring-label]'))
-    for (const element of [form, ...form.elements]) element.setAttribute('autocomplete', 'off')
 }
 
 /** 开始一次恢复：从这时起记下访客是否自己操作过（服务端输出的页面已由 RESTORING_SCRIPT 更早记起） */

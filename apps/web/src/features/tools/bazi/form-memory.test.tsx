@@ -63,6 +63,8 @@ function newDocument() {
   act(() => root?.unmount())
   resetViewer()
   vi.spyOn(performance, 'timeOrigin', 'get').mockReturnValue(++loads)
+  // 本页有没有填过按地址记（return-check.ts）：真实的新页面从头记起，这里换个地址
+  window.history.replaceState(null, '', `/ja/x${loads}`)
 }
 async function type(year: string) {
   const data = new FormData()

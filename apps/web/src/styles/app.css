@@ -81,7 +81,9 @@ html[data-restoring] form[data-restoring-label]::after {
   /* biome-ignore lint/suspicious/noDuplicateProperties: 上一行是旧浏览器的回退 */
   content: attr(data-restoring-label) / "";
 }
-/* 有解锁填写内容的页面离开时就遮住：从浏览器缓存原样回来会重新加载，其间不露出填过的内容（features/tools/unlock-return.ts） */
-html[data-checking-return] main {
+/* 有访客填写内容的页面离开时就遮住：从浏览器缓存原样回来、核对账号之前，整页（含页头与挂在正文外的弹窗）不露出，
+   也不能点、不能聚焦、读屏念不到（features/tools/return-check.ts）。过渡一并停掉，否则遮住会慢一拍 */
+html[data-checking-return] :is(body, body *) {
   visibility: hidden;
+  transition: none;
 }

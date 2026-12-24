@@ -9,6 +9,7 @@ import {
   shuffleDeck,
 } from '@xuanxue/tarot'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { pageFilled } from '../return-check.ts'
 import { readShareFragment, type ShareInput, shareUrl } from '../share.ts'
 import { finishRestoring, openUnlockReturn, type UnlockReturn } from '../unlock-return.ts'
 import { prefetchCards } from './card.tsx'
@@ -76,6 +77,7 @@ export function useSpreadDraw<S extends AnySpreadId>(
           : sharedReading(window.location.hash, spread)
       if (result === 'invalid') setShared('invalid')
       else if (result) {
+        pageFilled()
         setReading(result)
         setRevealed(result.cards.map(() => true))
         setStage('reveal')
