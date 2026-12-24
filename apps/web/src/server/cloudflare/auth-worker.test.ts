@@ -1,10 +1,11 @@
+import { PROTECTED_AUTH_PATHS, RATE_LIMIT_ONLY_AUTH_PATHS } from '@xuanxue/auth'
 import { describe, expect, it } from 'vitest'
 import {
   authWorkerBinding,
   forwardToAuthWorker,
   isAuthWorker,
   openForwardedRequest,
-  signsInNearDatabase,
+  runsNearDatabase,
 } from './auth-worker.ts'
 
 const SECRET = 'test-only-'.repeat(4)
@@ -39,24 +40,24 @@ async function forward(request: Request, reply: () => Response = () => new Respo
 }
 
 describe('转到登录 Worker 的接口', () => {
-  const at = (path: string) =>
-    signsInNearDatabase(new Request(`https://arcanumber.com${path}?code=x`))
+  const at = (path: string) => runsNearDatabase(new Request(`https://arcanumber.com${path}?code=x`))
   it.each([
-    '/api/auth/sign-in/email',
-    '/api/auth/sign-in/email-otp',
+    // 扣防刷额度的接口一个都不能漏：漏掉的会在访客附近另算一份额度
+    ...PROTECTED_AUTH_PATHS.map((path) => `/api/auth${path}`),
+    ...RATE_LIMIT_ONLY_AUTH_PATHS.map((path) => `/api/auth${path}`),
     '/api/auth/sign-in/social',
-    '/api/auth/sign-up/email',
     '/api/auth/callback/google',
-    '/api/auth/email-otp/send-verification-otp',
     '/api/auth/ok',
   ])('转 %s', (path) => expect(at(path)).toBe(true))
-  // 会改写已有会话副本的接口与后台接口留在原地
+  // 不扣额度的接口与后台接口留在原地
   it.each([
     '/api/auth/get-session',
     '/api/auth/sign-out',
     '/api/auth/update-user',
     '/api/auth/organization/set-active',
     '/api/auth/verify-email',
+    '/api/auth/two-factor/enable',
+    '/api/auth/reset-password/token-in-link',
     '/api/auth/admin/list-users',
     '/api/auth/sign-in/',
     '/api/authx/sign-in/email',

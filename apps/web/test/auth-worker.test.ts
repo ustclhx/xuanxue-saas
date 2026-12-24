@@ -1,5 +1,10 @@
 import { env as bindings } from 'cloudflare:workers'
-import type { FreshSession } from '@xuanxue/auth'
+import {
+  AUTH_TURNSTILE_ACTIONS,
+  type FreshSession,
+  PROTECTED_AUTH_PATHS,
+  RATE_LIMIT_ONLY_AUTH_PATHS,
+} from '@xuanxue/auth'
 import { grantSignupBonus } from '@xuanxue/billing'
 import { getCreditBalance } from '@xuanxue/credits'
 import { createDb } from '@xuanxue/db'
@@ -19,9 +24,11 @@ vi.mock('@tanstack/react-start/server', () => ({
 }))
 
 import {
+  SETTLE_WAIT_MS,
   settleNewAccountCredits,
   settleRecentSignIn,
 } from '../src/features/billing/signup-settle.server.ts'
+import { checkDailyCredits } from '../src/features/credits/daily.server.ts'
 import worker from '../src/server.ts'
 
 const DOMAIN = `${newId()}.auth-worker.example.com`
@@ -47,17 +54,18 @@ async function background() {
 }
 
 /** 两份 env 共用的资源，记录限流键与统计消息 */
-function deployment(forwarded: boolean) {
+function deployment(forwarded: boolean, { limit = Number.POSITIVE_INFINITY } = {}) {
   const kv = new Map<string, string>()
-  const limited: string[] = []
+  // 限流绑定按执行机房各算各的：两边各用一份计数
+  const counted = { web: [] as string[], authWorker: [] as string[] }
   const mails: { props?: { otp?: string } }[] = []
   const events: { analytics?: Record<string, unknown> }[] = []
-  const rate = {
+  const rate = (keys: string[]) => ({
     limit: async ({ key }: { key: string }) => {
-      limited.push(key)
-      return { success: true }
+      keys.push(key)
+      return { success: keys.filter((used) => used === key).length <= limit }
     },
-  }
+  })
   const shared = {
     APP_URL: 'https://arcanumber.com',
     TURNSTILE_SITE_KEY: 'site-key',
@@ -69,10 +77,9 @@ function deployment(forwarded: boolean) {
       put: async (key: string, value: string) => void kv.set(key, value),
       delete: async (key: string) => void kv.delete(key),
     },
-    RL_AUTH: rate,
-    RL_AI: rate,
-    RL_API: rate,
-    RL_ADMIN_MCP: rate,
+    RL_AI: rate([]),
+    RL_API: rate([]),
+    RL_ADMIN_MCP: rate([]),
     EMAIL_QUEUE: { send: async (message: (typeof mails)[number]) => void mails.push(message) },
     EVENTS_QUEUE: { send: async (message: (typeof events)[number]) => void events.push(message) },
   }
@@ -83,26 +90,28 @@ function deployment(forwarded: boolean) {
       env as Cloudflare.Env,
       ctx,
     )
+  // 登录 Worker 的部署里没有任何密钥
+  const authWorkerEnv = { ...shared, RL_AUTH: rate(counted.authWorker), AUTH_WORKER: 'true' }
   const web = {
     ...shared,
+    RL_AUTH: rate(counted.web),
     ...SECRETS,
     ...(forwarded && {
       AUTH_NEAR_DB: {
         fetch: (input: RequestInfo, init?: RequestInit) => {
           forwards += 1
-          // 登录 Worker 的部署里没有任何密钥
-          return call(new Request(input, init), { ...shared, AUTH_WORKER: 'true' })
+          return call(new Request(input, init), authWorkerEnv)
         },
       },
     }),
   }
   return {
-    limited,
+    counted,
     events,
     mails,
     cache: createCloudflareKv(shared.CACHE as unknown as KVNamespace),
     forwards: () => forwards,
-    authWorkerEnv: { ...shared, AUTH_WORKER: 'true' },
+    authWorkerEnv,
     call,
     web: (path: string, init: RequestInit = {}, origin = ORIGIN) =>
       call(
@@ -263,7 +272,7 @@ describe.each([
       body: JSON.stringify({ ...body, name: '王' }),
     })
     expect(signUp.status).toBe(200)
-    expect(app.limited[0]).toBe(`auth:ip:${VISITOR_IP}`)
+    expect(app.counted[forwarded ? 'authWorker' : 'web'][0]).toBe(`auth:ip:${VISITOR_IP}`)
     expect(siteverify[0]?.get('remoteip')).toBe(VISITOR_IP)
     action = 'sign-in'
     const signIn = await app.web('/api/auth/sign-in/email', {
@@ -288,6 +297,70 @@ describe.each([
   })
 })
 
+describe('防刷额度只有一份', () => {
+  // 关闭的登录方式没有接口（404），不会计数
+  const closed = [
+    '/sign-in/magic-link',
+    '/two-factor/verify-totp',
+    '/two-factor/verify-backup-code',
+  ]
+  const paths = [...new Set([...PROTECTED_AUTH_PATHS, ...RATE_LIMIT_ONLY_AUTH_PATHS])].filter(
+    (path) => !closed.includes(path),
+  )
+  const LIMIT = paths.length - 1
+  const send = (app: ReturnType<typeof deployment>, path: string, email: string, ip: string) =>
+    app.web(`/api/auth${path}`, {
+      method: 'POST',
+      headers: { 'cf-connecting-ip': ip },
+      // 每个接口都带齐各自的必填项：缺项也会先计数，但这里要走到按邮箱计数那一步
+      body: JSON.stringify({
+        email,
+        name: 'n',
+        type: 'sign-in',
+        otp: '000000',
+        password: 'wrong-password-1',
+        newPassword: 'wrong-password-1',
+        token: 'no-such-token',
+      }),
+    })
+  /** 人机验证按各接口的动作名放行 */
+  const passTurnstile = () =>
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+      // 不同接口的动作名不同，由 current 指定
+      Response.json({ success: true, action: AUTH_TURNSTILE_ACTIONS[current] }),
+    )
+  let current: keyof typeof AUTH_TURNSTILE_ACTIONS = '/sign-in/email'
+
+  it('同一 IP 在这组接口间切换，合计到限额就拒绝，web 一侧不计数', async () => {
+    const app = deployment(true, { limit: LIMIT })
+    passTurnstile()
+    const statuses: number[] = []
+    for (const [index, path] of paths.entries()) {
+      current = path as typeof current
+      statuses.push((await send(app, path, `ip-${index}@${DOMAIN}`, VISITOR_IP)).status)
+    }
+    expect(app.counted.web).toEqual([])
+    expect(statuses.slice(0, LIMIT)).not.toContain(429)
+    expect(statuses[LIMIT]).toBe(429)
+  })
+
+  it('同一邮箱换着 IP 在这组接口间切换，合计到限额就拒绝，web 一侧不计数', async () => {
+    const app = deployment(true, { limit: LIMIT })
+    passTurnstile()
+    const statuses: number[] = []
+    for (const [index, path] of paths.entries()) {
+      current = path as typeof current
+      statuses.push((await send(app, path, `same@${DOMAIN}`, `198.51.100.${index + 1}`)).status)
+    }
+    expect(app.counted.web).toEqual([])
+    expect(app.counted.authWorker.filter((key) => key.startsWith('auth:email:'))).toHaveLength(
+      paths.length,
+    )
+    expect(statuses.slice(0, LIMIT)).not.toContain(429)
+    expect(statuses[LIMIT]).toBe(429)
+  })
+})
+
 describe('伪造与越权', () => {
   const forged = (secret: string) =>
     `${JSON.stringify({
@@ -308,7 +381,7 @@ describe('伪造与越权', () => {
       body: forged(SECRETS.BETTER_AUTH_SECRET),
     })
     expect(response.status).toBe(400)
-    expect(app.limited).not.toContain('auth:ip:1.2.3.4')
+    expect(Object.values(app.counted).flat()).not.toContain('auth:ip:1.2.3.4')
   })
 
   it('登录 Worker 对普通访问一律 404；密钥不全时 500，不处理登录', async () => {
@@ -419,17 +492,71 @@ describe('登录之后发积分', () => {
     await otpSignIn(app, email)
     expect(await grants(id)).toEqual([])
     let read = false
-    const page = settleRecentSignIn({ db, cache: app.cache, fresh: await freshSession(id) }).then(
-      () => {
-        read = true
-      },
-    )
+    const page = settleRecentSignIn({
+      db,
+      cache: app.cache,
+      background: ctx,
+      fresh: await freshSession(id),
+    }).then(() => {
+      read = true
+    })
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(read).toBe(false)
     release()
     await Promise.all([blocker, page])
     expect(await grants(id)).toEqual(['daily', 'signup'])
     expect((await getCreditBalance(db, id)).available).toBe(20)
+  })
+
+  it('发放一直卡住时页面最多等几秒就打开，发放在后台做完', async () => {
+    const app = deployment(true)
+    const email = `stuck@${DOMAIN}`
+    mockProviders(email)
+    await otpSignIn(app, email)
+    await background()
+    const id = await account(email)
+    await unclaim(id)
+    const fresh = await freshSession(id)
+    let release = () => {}
+    let locked = () => {}
+    const ready = new Promise<void>((resolve) => {
+      locked = resolve
+    })
+    const blocker = sql.begin(async (tx) => {
+      await tx`select pg_advisory_xact_lock(hashtextextended(${`owner:${id}`}, 0))`
+      locked()
+      await new Promise<void>((resolve) => {
+        release = resolve
+      })
+    })
+    await ready
+    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const started = Date.now()
+    await settleRecentSignIn({ db, cache: app.cache, background: ctx, fresh })
+    expect(Date.now() - started).toBeLessThan(SETTLE_WAIT_MS + 2_000)
+    expect(warnings.mock.calls.flat().join('\n')).toContain('credits.signup.settle_slow')
+    expect(await grants(id)).toEqual([])
+    release()
+    await blocker
+    await background()
+    expect(await grants(id)).toEqual(['daily', 'signup'])
+  }, 15_000)
+
+  it('首日每日积分没发成、注册赠送已到账时，进应用或看解锁卡会补上当天的每日积分', async () => {
+    const app = deployment(true)
+    const email = `daily-missed@${DOMAIN}`
+    mockProviders(email)
+    await otpSignIn(app, email)
+    await background()
+    const id = await account(email)
+    await unclaim(id)
+    await grantSignupBonus({ db, userId: id, config: { signupBonusCredits: 15 } })
+    const { user, session } = await freshSession(id)
+    // 应用区与解锁卡都在核对注册赠送之后调用 checkDailyCredits
+    await settleRecentSignIn({ db, cache: app.cache, background: ctx, fresh: { user, session } })
+    expect(await grants(id)).toEqual(['signup'])
+    await checkDailyCredits({ db, cache: app.cache, user, session, enabled: true })
+    expect(await grants(id)).toEqual(['daily', 'signup'])
   })
 
   it('验证码、Google、密码登录都会补发，补过的不再发', async () => {
@@ -481,7 +608,12 @@ describe('登录之后发积分', () => {
     await sql`update "user" set created_at = '2026-11-01', updated_at = '2026-11-01' where id = ${id}`
     await otpSignIn(app, email)
     await background()
-    await settleRecentSignIn({ db, cache: app.cache, fresh: await freshSession(id) })
+    await settleRecentSignIn({
+      db,
+      cache: app.cache,
+      background: ctx,
+      fresh: await freshSession(id),
+    })
     expect(await grants(id)).toEqual([])
 
     // 两站账户独立，赠送按邮箱共用：东方站先领，西方站再登录不发
@@ -514,6 +646,7 @@ describe('登录之后发积分', () => {
         settleRecentSignIn({
           db: client,
           cache: app.cache,
+          background: ctx,
           fresh: { ...fresh, session: { ...fresh.session } },
         }),
         grantSignupBonus({ db: client, userId: id, config: { signupBonusCredits: 15 } }),

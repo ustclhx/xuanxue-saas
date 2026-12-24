@@ -5,6 +5,7 @@ import {
   APP_URL,
   cookieHeader,
   countingRateLimiter,
+  decodeBase32,
   mockTurnstile,
   nextIp,
   PASSWORD,
@@ -54,13 +55,6 @@ async function account(name: string) {
   const verified = await s.post('/two-factor/verify-totp', { code: await code() }, { cookie })
   expect(verified.status).toBe(200)
   return { s, email, code, backupCodes, cookie: cookieHeader(verified) }
-}
-
-function decodeBase32(value: string) {
-  const bits = [...value.replace(/=+$/, '')]
-    .map((c) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c).toString(2).padStart(5, '0'))
-    .join('')
-  return (bits.match(/.{8}/g) ?? []).map((b) => String.fromCharCode(Number.parseInt(b, 2))).join('')
 }
 
 const passwordStep = (s: ReturnType<typeof setup>, email: string) =>

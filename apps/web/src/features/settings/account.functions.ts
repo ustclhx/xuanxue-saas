@@ -19,10 +19,10 @@ import { loadAccount } from './account.ts'
  * 修改操作直接调用 Better Auth 的接口（/api/auth/*），其中修改密码、两步验证同样按数据库实时校验。
  */
 export const getAccount = createServerFn({ method: 'GET' }).handler(async () => {
-  const { db, auth, cache } = getWebRuntime()
+  const { db, auth, cache, background } = getWebRuntime()
   try {
     const fresh = await readRequestSession({ auth, db, headers: getRequest().headers })
-    await settleRecentSignIn({ db, cache, fresh })
+    await settleRecentSignIn({ db, cache, background, fresh })
     const { user } = fresh
     const reminders = templateConfig.billing.enabled
       ? await listDeletionRefundReminders(

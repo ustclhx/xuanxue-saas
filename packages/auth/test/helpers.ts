@@ -105,6 +105,7 @@ export function testUsers(prefix: string, tld = 'example') {
       if (ids.length) await sql`delete from verification where value in ${sql(ids)}`
       if (ids.length === 0) return
       await sql`delete from session where user_id in ${sql(ids)}`
+      await sql`delete from two_factor where user_id in ${sql(ids)}`
       // 个人空间的 id 即用户 id（personal-workspace.ts）
       const orgs = [...ids, ...createdOrgs]
       await createDb(env.HYPERDRIVE_MIGRATOR)
@@ -263,4 +264,12 @@ export function withoutCookieCache(cookie: string): string {
     .split('; ')
     .filter((c) => !c.includes('session_data'))
     .join('; ')
+}
+
+/** 验证器密钥（otpauth 地址里的 secret）转为 hotp 用的原文 */
+export function decodeBase32(value: string) {
+  const bits = [...value.replace(/=+$/, '')]
+    .map((c) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c).toString(2).padStart(5, '0'))
+    .join('')
+  return (bits.match(/.{8}/g) ?? []).map((b) => String.fromCharCode(Number.parseInt(b, 2))).join('')
 }

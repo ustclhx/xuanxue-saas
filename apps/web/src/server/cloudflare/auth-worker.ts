@@ -9,6 +9,8 @@
 //   没有密钥的调用方即使碰到登录 Worker，也做不成任何事。
 // 改格式时先发布同时接受新旧两版的登录 Worker：发布途中、只回滚 web 时，两边会是不同版本。
 
+import { RATE_LIMITED_AUTH_PATHS } from '@xuanxue/auth'
+
 const FORWARD_VERSION = 1
 /** 只用来满足「必须是完整地址」，不会被解析；真正的地址在 ForwardedMeta.url */
 const FORWARD_URL = 'https://auth-worker.internal/'
@@ -38,17 +40,21 @@ interface ForwardedMeta {
 }
 
 /**
- * 转到数据库旁边执行的接口：登录、注册、第三方登录回调、发登录验证码，以及只回答「可用」的 /ok（发布后核对这条链路）。
- * 其余认证接口（改资料、切换空间、验证邮箱等）会改写已有会话的 KV 副本：KV 只在写入的机房立即可见，
- * 在美国改写后，访客附近最多 60 秒内仍读到旧副本。登录写入的是新会话，没有这个问题。
+ * 转到数据库旁边执行的接口：
+ * - 会扣防刷额度的全部认证接口。限流绑定按执行机房各算各的，分在两处就有两份额度；清单直接取自
+ *   packages/auth 的防刷规则，加接口自动跟上；
+ * - 登录、注册、第三方登录回调里不扣额度的（发起第三方登录、回调）；
+ * - 只回答「可用」的 /ok（发布后核对这条链路）。
+ * 其余认证接口（改资料、切换空间、退出等）在访客附近执行。这边改写的会话副本在访客附近最多 60 秒后才更新，
+ * 读副本时以数据库为准（packages/auth/src/session.ts），不会读到旧状态。
  */
-export function signsInNearDatabase(request: Request): boolean {
+export function runsNearDatabase(request: Request): boolean {
   const { pathname } = new URL(request.url)
   if (!pathname.startsWith(`${AUTH_BASE}/`)) return false
   const path = pathname.slice(AUTH_BASE.length)
   return (
     /^\/(?:sign-in|sign-up|callback)\/./.test(path) ||
-    path === '/email-otp/send-verification-otp' ||
+    RATE_LIMITED_AUTH_PATHS.has(path) ||
     path === '/ok'
   )
 }
@@ -132,6 +138,6 @@ export async function openForwardedRequest(
     ...(hasBody && { body: bytes.subarray(end + 1) }),
     redirect: 'manual',
   })
-  if (!signsInNearDatabase(request)) return null
+  if (!runsNearDatabase(request)) return null
   return { request, env: { ...env, ...meta.secrets }, requestId: meta.requestId }
 }

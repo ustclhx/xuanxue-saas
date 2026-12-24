@@ -119,10 +119,10 @@ export const withWorkspace = createMiddleware({ type: 'function' })
   .validator(workspaceInput)
   .server(async ({ next, data, context }) => {
     const { db, user, session } = context
-    const { site, cache } = getWebRuntime()
+    const { site, cache, background } = getWebRuntime()
     // 刚登录时先等注册赠送到账，后面读到的余额才对，其余会话直接返回。放在这里而不是 withSession：
     // 旧页面换号要先由 withAccountUser 拒绝，不替新账号做任何事
-    await settleRecentSignIn({ db, cache, fresh: { user, session } })
+    await settleRecentSignIn({ db, cache, background, fresh: { user, session } })
     const resolved =
       data.slug === undefined
         ? await resolveDefaultWorkspace(db, user, session.activeOrganizationId, site)

@@ -121,17 +121,17 @@ export function createAuth(env: AuthEnv, db: Database, deps: CreateAuthDeps) {
   // 始终包装：没有不按站点隔离的认证实例（未知的 adapter 成员在这里直接报错）
   const adapter = siteScopedAdapter(drizzleAdapter(db, { provider: 'pg', schema }), site)
   const storage = sessionStorageOptions(deps.cache, site, config.auth.sessionDays, {
-    // KV 命中会话副本时按数据库确认会话还在，且属于本站用户（两站账户独立）。
+    // KV 命中会话副本时按数据库取当前值：会话还在、属于本站用户（两站账户独立）才返回。
     // 用查询构造器：后台封号等入口在事务里创建认证实例，传入的是事务对象（没有原始 SQL 客户端）
-    exists: async (token) =>
-      (
-        await db
-          .select({ id: schema.session.id })
-          .from(schema.session)
-          .innerJoin(schema.user, eq(schema.user.id, schema.session.userId))
-          .where(and(eq(schema.session.token, token), eq(schema.user.site, site)))
-          .limit(1)
-      ).length > 0,
+    current: async (token) => {
+      const [row] = await db
+        .select({ session: schema.session, user: schema.user })
+        .from(schema.session)
+        .innerJoin(schema.user, eq(schema.user.id, schema.session.userId))
+        .where(and(eq(schema.session.token, token), eq(schema.user.site, site)))
+        .limit(1)
+      return row ?? null
+    },
   })
   const verifiedAccountRequests = new WeakSet<Request>()
   const auth = betterAuth({

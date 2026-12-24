@@ -58,10 +58,10 @@ async function viewerFromSession(
   credits: number,
   wantReason: boolean,
 ): Promise<ReadingOffer['viewer']> {
-  const { db, site, cache } = getWebRuntime()
+  const { db, site, cache, background } = getWebRuntime()
   const { user } = session
   // 登录后回到结果页：注册赠送在登录响应之后发，先等到账再读余额，解锁卡不会误报积分不够
-  await settleRecentSignIn({ db, cache, fresh: session })
+  await settleRecentSignIn({ db, cache, background, fresh: session })
   const resolved = await resolveDefaultWorkspace(db, user, null, site)
   if (!resolved) return null
   // 「版本 B」登录后多回到公开结果页而不进 App 区：已登录访客在解锁卡也检查当天每日积分，

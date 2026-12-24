@@ -24,7 +24,7 @@ v1 产品需求见 `doc/design.md`，任务拆分、波次与补充共享文件�
 - `apps/web`：TanStack Start 路由、页面、Server Functions 和 HTTP 接口。
 - `apps/jobs`：Cloudflare Workflows、Queue 消费者和 Cron；web 经绑定调用 jobs。
 - `apps/share-renderer`：分享卡渲染 Worker，不对外公开，web 经 `SHARE_RENDERER` 绑定调用；上线与回滚顺序见 [生产手册](docs/runbooks/production-xuanxue.md)。
-- 登录 Worker：web 的同一份构建产物再部署一份，放在数据库旁边处理登录与注册，不对外公开，web 经 `AUTH_NEAR_DB` 绑定转发
+- 登录 Worker：web 的同一份构建产物再部署一份，放在数据库旁边处理登录、注册与其他扣防刷额度的认证接口，不对外公开，web 经 `AUTH_NEAR_DB` 绑定转发
   （`apps/web/src/server/cloudflare/auth-worker.ts`、[部署文档 §8](docs/07-infrastructure.md#登录放在数据库旁边)）。
 - `plugins/<id>` 承载可选功能。新增、启停或调整插件入口时，见 [插件开发与部署](docs/plugins.md)。
 - `packages/shared`：类型、错误、ID、结构化日志；`config`：模板类型、默认值和环境校验；

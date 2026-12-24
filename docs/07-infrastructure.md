@@ -448,8 +448,10 @@ events 消费失败达到 6 次或出现不可重试错误时进入 `xuanxue-eve
 
 2026-12-24 本机逐次计数：Google 首次注册在响应前要串行查库 46 次，发积分另要 57 次；老用户 Google 登录 25 次，验证码登录 23 次。web 在访客附近执行，每次都跨洋。
 
-- **做法**：web 的同一份构建产物再部署一份（登录 Worker，`xuanxue-web-auth-<env>`），`placement.region = aws:us-east-1`；web 经服务绑定 `AUTH_NEAR_DB` 把登录、注册、第三方回调和发登录验证码转过去，跨洋只走一趟。公开页面和其他接口仍在访客附近执行。放置只对默认导出的 `fetch` 生效，所以走 HTTP 而不是 RPC（[placement 文档](https://developers.cloudflare.com/workers/configuration/placement/)，2026-12-24 核对）。
-- **只转登录**：改资料、切换空间、验证邮箱会改写已有会话的 KV 副本，KV 在别的机房最多 60 秒后才可见，所以留在访客附近执行；登录写的是新会话，不受影响。清单在 `signsInNearDatabase`。
+- **做法**：web 的同一份构建产物再部署一份（登录 Worker，`xuanxue-web-auth-<env>`），`placement.region = aws:us-east-1`；web 经服务绑定 `AUTH_NEAR_DB` 把登录、注册、第三方回调和其他扣防刷额度的认证接口（发验证码、验证邮箱、找回与重置密码、两步验证的第二步）转过去，跨洋只走一趟。公开页面和其他接口仍在访客附近执行。放置只对默认导出的 `fetch` 生效，所以走 HTTP 而不是 RPC（[placement 文档](https://developers.cloudflare.com/workers/configuration/placement/)，2026-12-24 核对）。
+- **转发清单**：`runsNearDatabase`。扣 `RL_AUTH` 额度的接口直接取自 `packages/auth/src/protection.ts` 的两份清单：限流按执行机房计数，分在两处就有两份额度。改资料、切换空间、退出等不扣额度的接口仍在访客附近执行。
+- **会话副本**：验证邮箱、开启两步验证、重置密码在登录 Worker 改写会话的 KV 副本，访客附近最多 60 秒仍是旧副本。认证库读到副本时本来就要查一次库，现在直接用查到的当前值，旧副本不起作用（`packages/auth/test/session-copy-regions.test.ts`）。应用页面一直以数据库为准，不读副本。
+- **等积分**：登录后第一次读余额最多等 3 秒，超过就先打开页面，发放转到后台，记 `credits.signup.settle_slow`。
 - **配置**：`scripts/deploy/auth-worker-config.mjs` 从 `apps/web/dist/server/wrangler.json` 推出 `wrangler.auth.json`（去掉域名与静态资源，加放置和 `AUTH_WORKER=true`）。没有路由和 workers.dev，外部访问不到；除 web 约定的内部格式外一律 404。
 - **密钥**：登录 Worker 不存任何密钥。登录要用的几项由 web 随每次请求带过去，密钥仍只有 web 一份，轮换照旧。
 - **访客信息**：IP、Host、国家、Cookie 等请求头整份放在内部请求的正文里，登录 Worker 按原请求处理，限流、人机验证、归因与日志不变，两边日志用同一个请求 ID。
