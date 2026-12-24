@@ -128,9 +128,10 @@ export const INTERNAL_REQUESTS = [
   // OPTIONS 不在这里查：vite preview 的 CORS 中间件在 Worker 之前把所有 OPTIONS 答成 204
 ]
 
-/** 静态目录里不存在的文件：发版时短暂取不到的脚本也是这种 404，被浏览器记住就一直坏着（wrangler.jsonc 的 run_worker_first） */
+/** 静态目录里不存在的文件，抽查实际响应（规则写法由 check-headers-output.mjs 的准许清单守住）：发版时短暂取不到的脚本也是这种 404，被浏览器记住就一直坏着（wrangler.jsonc 的 run_worker_first） */
 export const MISSING_FILES = [
   '/assets/missing-00000000.js',
+  '/assets/missing-00000000.css',
   '/fonts/share-card/missing.otf',
   '/geo/places/v0/missing.json',
   '/images/missing.webp',
@@ -159,7 +160,7 @@ export async function missingFileProblems(baseUrl, port) {
       if (status !== 404 || cacheControl !== 'no-store')
         problems.push(
           `${site} ${path}：预期 404 + no-store，实际 ${status} ${cacheControl ?? '无缓存头'}；` +
-            '看 wrangler.jsonc 的 run_worker_first 是否又排除了这个目录',
+            '看 wrangler.jsonc 的 run_worker_first 是否又排除了这类文件',
         )
     }
   }

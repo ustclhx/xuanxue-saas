@@ -5,8 +5,9 @@
 // 3. `/assets/` 下一年不重新验证，只许放文件名带内容指纹的构建资源；固定文件名的文件放其他目录。
 //    来源先看静态目录：public/assets/ 下的文件会被原样复制进去，不论文件名像不像指纹都报出
 //    （如 notice-20261213.txt 恰好符合指纹格式）；其余文件再按 Vite 的指纹文件名判断。
-// 4. 不存在的静态文件不能带长期缓存：`_headers` 只按路径生效、不分状态码，所以有缓存规则的路径在 wrangler.jsonc 的
-//    run_worker_first 里既不能排除（`!`）也不能整站先到 Worker，文件不存在时才会交给 Worker 返回 no-store（2026-12-24）。
+// 4. 不存在的静态文件不能带长期缓存：`_headers` 只按路径生效、不分状态码，被 `!` 排除的路径不论文件在不在都归静态层，
+//    404 也会带上缓存头。所以 wrangler.jsonc 的 run_worker_first 只许用准许清单（ALLOWED_RULES）里的写法，
+//    清单里的规则也不许碰到直出目录，不靠举几个地址试（2026-12-24）。
 //    反过来，构建产物里不在直出目录（DIRECT_FILES）的文件都要先到 Worker，免得绕过站点守卫。
 // 用法：node scripts/check-headers-output.mjs [构建目录，默认 dist] [静态目录，默认 public]
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
@@ -34,6 +35,23 @@ export const DIRECT_FILES = [
   '/og/*',
   '/tarot/*.webp',
 ]
+/** run_worker_first 准许的写法：先到 Worker 的只有内容正文、预渲染 HTML 与转义地址，`!` 只给本地开发的模块目录用 */
+export const ALLOWED_RULES = [
+  '/_data/*',
+  '/*.html',
+  '/*%2*',
+  '/*%3*',
+  '/*%4*',
+  '/*%5*',
+  '/*%6*',
+  '/*%7*',
+  '!/src/*',
+  '!/@*',
+  '!/node_modules/*',
+  '!/e2e/*',
+]
+/** 整站都要先到 Worker 的写法，直出目录里只会碰到 HTML 与转义地址，不会碰到普通文件 */
+const SITE_WIDE = /^\/\*(?:\.html|%[2-7]\*)$/
 /** 不公开或内容无所谓的文件 */
 const IGNORED_FILES = ['/_headers', '/.assetsignore', '/tarot/SOURCES.md']
 
@@ -46,24 +64,32 @@ export const matchesRule = (rule, path) =>
       .join('.*')}$`,
   ).test(path)
 
-/** run_worker_first 与缓存规则、构建产物是否相容；files 为构建产物的地址（已编码） */
-export function findRoutingProblems(rules, files = []) {
+/** 两条规则有没有可能匹配到同一个地址 */
+export function rulesOverlap(a, b) {
+  if (!a || !b) return /^\**$/.test(a + b)
+  if (a[0] === '*') return rulesOverlap(a.slice(1), b) || rulesOverlap(a, b.slice(1))
+  if (b[0] === '*') return rulesOverlap(b, a)
+  return a[0] === b[0] && rulesOverlap(a.slice(1), b.slice(1))
+}
+
+/** run_worker_first 的写法是否都在准许清单里、与构建产物是否相容；files 为构建产物的地址（已编码） */
+export function findRoutingProblems(rules, files = [], allowed = ALLOWED_RULES) {
   if (!Array.isArray(rules)) return ['wrangler.jsonc 的 assets.run_worker_first 应为路径列表。']
   const problems = []
   const first = rules.filter((rule) => !rule.startsWith('!'))
   const excluded = rules.filter((rule) => rule.startsWith('!')).map((rule) => rule.slice(1))
-  for (const path of Object.keys(REQUIRED_RULES)) {
-    const missing = path.replace('*', 'missing-00000000.js')
-    const hit = [...excluded.filter((rule) => matchesRule(rule, missing)).map((rule) => `!${rule}`)]
-    if (hit.length)
-      problems.push(
-        `run_worker_first 里的 ${hit.join('、')} 会让 ${path} 下不存在的文件由静态层返回 404，并带上 _headers 的长期缓存，` +
-          '浏览器会一直记住；删掉这条，存在的文件本来就由静态层直接返回。',
-      )
-    if (first.some((rule) => matchesRule(rule, missing)))
-      problems.push(
-        `run_worker_first 里有规则让 ${path} 全部先到 Worker，每个静态文件都会计费并变慢；只列必须先到 Worker 的路径，不要写 "/*"。`,
-      )
+  for (const rule of rules) {
+    const path = rule.replace(/^!/, '')
+    const direct = SITE_WIDE.test(rule) ? [] : DIRECT_FILES.filter((dir) => rulesOverlap(path, dir))
+    if (allowed.includes(rule) && !direct.length) continue
+    const where = direct.length ? `会碰到直出目录 ${direct.join('、')}` : '不在准许清单里'
+    problems.push(
+      rule.startsWith('!')
+        ? `run_worker_first 里的 ${rule} ${where}：被排除的路径下，不存在的文件也由静态层返回 404，并带上 _headers 的长期缓存，浏览器会一直记住。` +
+            '删掉这条，存在的文件本来就由静态层直接返回；只有本地开发要排除的模块目录才加进 check-headers-output.mjs 的 ALLOWED_RULES。'
+        : `run_worker_first 里的 ${rule} ${where}：先到 Worker 的静态文件每次请求都会计费并变慢。` +
+            '只列必须先到 Worker 的路径，不要写 "/*" 或静态目录；确实需要的新路径加进 check-headers-output.mjs 的 ALLOWED_RULES。',
+    )
   }
   // 按实际生效结果判断：`!` 规则优先于正向规则，两边都匹配的文件仍由静态层直接返回
   const matches = (list, file) => list.some((rule) => matchesRule(rule, file))
@@ -78,6 +104,14 @@ export function findRoutingProblems(rules, files = []) {
         '要过站点守卫的，把路径加进 wrangler.jsonc 的 run_worker_first，并删掉盖住它的 `!` 规则；可以直出的，加进本文件的 DIRECT_FILES 与 staticDirectoryResponse。',
     )
   return problems
+}
+
+/** 顶层与各环境的配置都查：环境里另写 assets 会整个替换顶层的 */
+export function findConfigProblems(config, files = []) {
+  const own = Object.entries(config.env ?? {}).filter(([, env]) => env.assets)
+  return [['顶层', config], ...own].flatMap(([name, { assets }]) =>
+    findRoutingProblems(assets?.run_worker_first, files).map((text) => `[${name}] ${text}`),
+  )
 }
 
 /** Vite / Rollup 的默认文件名 `[name]-[hash].[ext]`，指纹为 8 位 base64url */
@@ -147,7 +181,7 @@ export function findHeadersProblems(distDir, publicDir) {
 if (isMain(import.meta.url)) {
   const dist = resolve(process.argv[2] ?? fileURLToPath(new URL('../dist', import.meta.url)))
   const publicDir = resolve(process.argv[3] ?? fileURLToPath(new URL('../public', import.meta.url)))
-  const { assets } = parseJsonc(
+  const config = parseJsonc(
     readFileSync(fileURLToPath(new URL('../wrangler.jsonc', import.meta.url)), 'utf8'),
   )
   const files = []
@@ -156,10 +190,7 @@ if (isMain(import.meta.url)) {
     walk(client, (path) =>
       files.push(encodeURI(`/${relative(client, path).replaceAll('\\', '/')}`)),
     )
-  const problems = [
-    ...findHeadersProblems(dist, publicDir),
-    ...findRoutingProblems(assets.run_worker_first, files),
-  ]
+  const problems = [...findHeadersProblems(dist, publicDir), ...findConfigProblems(config, files)]
   if (problems.length) {
     for (const problem of problems) console.error(`✗ ${problem}`)
     process.exit(1)

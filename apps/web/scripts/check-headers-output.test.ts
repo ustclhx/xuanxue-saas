@@ -3,7 +3,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { parseJsonc } from '../../../scripts/production/check-wrangler-envs.mjs'
-import { findHeadersProblems, findRoutingProblems } from './check-headers-output.mjs'
+import {
+  ALLOWED_RULES,
+  DIRECT_FILES,
+  findConfigProblems,
+  findHeadersProblems,
+  findRoutingProblems,
+  rulesOverlap,
+} from './check-headers-output.mjs'
 
 const PUBLIC_HEADERS = new URL('../public/_headers', import.meta.url)
 
@@ -92,6 +99,55 @@ describe('不存在的静态文件不带长期缓存', () => {
     expect(findRoutingProblems(assets.run_worker_first, ['/private.json']).join('\n')).toMatch(
       /private\.json/,
     )
+  })
+
+  it.each([
+    '!/assets/*.css',
+    '!/assets/index-*',
+    '!/fonts/*.woff2',
+    '!/fonts/share-card/*',
+    '!/geo/places/v2/*',
+    '!/images/favicon-*',
+    '!/og/east/*',
+    '!/tarot/cups-*',
+    '!/*.css',
+    '!/pricing',
+    '/assets/*.js',
+    '/fonts/*.woff2',
+    '/geo/*',
+    '/images/*.png',
+    '/og/west/*',
+    '/tarot/*',
+    '/*.webp',
+  ])('只覆盖一部分文件的规则也报错：%s', (rule) => {
+    const problems = findRoutingProblems([...assets.run_worker_first, rule])
+    expect(problems).toHaveLength(1)
+    expect(problems[0]).toContain(`${rule} `)
+    expect(problems[0]).toContain('ALLOWED_RULES')
+  })
+
+  it('准许清单与仓库现有规则一致；清单里混进能碰到直出目录的规则也报错', () => {
+    expect([...assets.run_worker_first].sort()).toEqual([...ALLOWED_RULES].sort())
+    for (const dir of DIRECT_FILES)
+      for (const rule of [`!${dir}`, dir])
+        expect(findRoutingProblems([rule], [], [rule]).join('\n'), rule).toContain('会碰到直出目录')
+    expect(findRoutingProblems(['!/a*'], [], ['!/a*']).join('\n')).toContain('/assets/*')
+  })
+
+  it('规则重叠按两边的通配符判断', () => {
+    expect(rulesOverlap('/*.css', '/assets/*')).toBe(true)
+    expect(rulesOverlap('/tarot/cups-*', '/tarot/*.webp')).toBe(true)
+    expect(rulesOverlap('/tarot/SOURCES.md', '/tarot/*.webp')).toBe(false)
+    expect(rulesOverlap('/@*', '/assets/*')).toBe(false)
+  })
+
+  it('某个环境另写了 assets：一样检查', () => {
+    expect(findConfigProblems({ assets, env: { staging: {} } })).toEqual([])
+    const production = { assets: { run_worker_first: ['!/assets/*.css'] } }
+    expect(findConfigProblems({ assets, env: { production } }).join('\n')).toMatch(
+      /\[production\].*!\/assets\/\*\.css/,
+    )
+    expect(findConfigProblems({ assets, env: { production: { assets: {} } } })).toHaveLength(1)
   })
 
   it('`!` 规则盖住正向规则的文件仍会直出：报错', () => {
