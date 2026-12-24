@@ -1,6 +1,5 @@
 import { randomBytes } from 'node:crypto'
 import { expect, type Page, type Request, test } from '@playwright/test'
-import { isSharePath } from '@xuanxue/shared/route-path'
 import { expectOpenedTab } from './opened-tab.ts'
 import { closeStatsOutlet, type StatsReport, settleStatsReports } from './stats-outlet.ts'
 
@@ -381,7 +380,6 @@ async function expectedLoginUrl(page: Page) {
  * 否则直接 pushState（f.js 包住了 pushState，同样把上一个地址记为 referrer；`toLogin` 时走路由器，守卫才会执行）。
  * 触发前先算好终点：本站的完整目标地址；`toLogin`（未登录进入应用区）时是按来源页面语言算出的本站登录页
  * ——地址栏会先切到应用区地址，守卫随后整页转去登录页，所以不能把应用区地址当作到达。
- * 跳进分享页时，输出过 Cloudflare 脚本的文档会整页重载一次（track.ts 的 reloadSharePage）：等到没有该脚本的新文档水合完成才返回。
  */
 export async function clientNavigateTo(
   page: Page,
@@ -417,9 +415,6 @@ export async function clientNavigateTo(
       )
     : undefined
   if (options.toLogin) page.on('request', onRequest)
-  // 守门代码定义的变量在，说明这份文档输出过 Cloudflare 脚本；没有该脚本时不会重载
-  const reloads =
-    isSharePath(target.pathname) && (await page.evaluate(() => '__cfBeacon' in window))
   await page.evaluate(
     ({ href, viaRouter }) => {
       const existing = [...document.querySelectorAll<HTMLAnchorElement>('a[href]')].find(
@@ -436,12 +431,6 @@ export async function clientNavigateTo(
     { href: `${target.pathname}${target.search}`, viaRouter: options.toLogin === true },
   )
   await reached
-  if (reloads)
-    await page.waitForFunction(
-      () => !('__cfBeacon' in window) && document.documentElement.dataset.hydrated !== undefined,
-      undefined,
-      { timeout: 60_000 },
-    )
   if (!options.toLogin) return
   page.off('request', onRequest)
   // 守卫转去登录页是整页加载：等新文档的路由完成，再核对完整地址（不带查询串与片段）

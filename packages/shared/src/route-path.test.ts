@@ -6,12 +6,14 @@ it.each([
   ['/s/sample/T', ''],
   ['/zh-hant/share-card/sample/T.png', ''],
   ['/x%2F..%2Fs/sample/T', ''],
+  ['/x/%252e%252e/s/sample/T', ''],
   // 查询参数带令牌
   ['/reset-password', '?token=T'],
   ['/zh-hant/reset-password', '?lang=zh&%74oken=T'],
   ['/app/acme/chat/context', '?token=T'],
   ['/app/acme/billing-return', '?provider=paypal&token=T'],
   ['/zh-hant/accept-invitation', '?from=mail&id=1'],
+  ['/app/acme/billing-return', '?provider=stripe&providerRef=cs_test_1'],
   // 解锁、结账回跳
   ['/numerology-calculator', '?unlock=T'],
   ['/ko/%EB%A7%8C%EC%84%B8%EB%A0%A5', '?checkout=success&unlock=T'],

@@ -3,22 +3,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../paraglide/runtime.js', () => ({ getLocale: () => 'zh' }))
 
+vi.mock('./clarity-gate.ts', () => ({ installClarityGate: vi.fn() }))
+
 import { templateConfig } from '../../server/template-config.ts'
-import { TOKEN_ADDRESS_EVENT } from './referrer-policy.ts'
-import {
-  ensureFirstTouch,
-  reloadSharePage,
-  startClarity,
-  trackEvent,
-  trackProductEvent,
-} from './track.ts'
+import { ensureFirstTouch, startClarity, trackEvent, trackProductEvent } from './track.ts'
 
 type Queued = ((...args: unknown[]) => void) & { q?: unknown[][] }
 let browser: { location: URL; plausible?: Queued }
 let nav: { userAgent: string; doNotTrack: string | null }
 let scripts: { id?: string; src?: string; textContent?: string; 'data-domain'?: string }[]
 let cookie: string
-let windowEvents: EventTarget
 
 const go = (path: string) => {
   browser.location = new URL(path, 'https://acme.example')
@@ -28,11 +22,7 @@ const queue = () => browser.plausible?.q ?? []
 beforeEach(() => {
   cookie = ''
   scripts = []
-  windowEvents = new EventTarget()
-  browser = Object.assign(
-    { location: new URL('https://acme.example/guides/x?utm_source=chatgpt&token=secret') },
-    { addEventListener: windowEvents.addEventListener.bind(windowEvents) },
-  )
+  browser = { location: new URL('https://acme.example/guides/x?utm_source=chatgpt&token=secret') }
   nav = { userAgent: 'Mozilla/5.0 (Macintosh)', doNotTrack: null }
   vi.stubGlobal('window', browser)
   vi.stubGlobal('navigator', nav)
@@ -96,13 +86,13 @@ describe('trackEvent', () => {
   })
 
   it('从分享页进站：页面浏览、字典事件与工具事件都不带分享令牌，旧 Cookie 里的原始路径同样遮掉', () => {
-    go('/zh-hant/s/bazi/RAW-TOKEN')
+    go('/zh-hant/s/sample/RAW-TOKEN')
     ensureFirstTouch()
     expect(cookie).not.toContain('RAW-TOKEN')
     trackEvent('page_view')
     const touch = parseFirstTouch(readCookie(cookie, FIRST_TOUCH_COOKIE))
     cookie = `${FIRST_TOUCH_COOKIE}=${encodeURIComponent(
-      JSON.stringify({ ...touch, landingPath: '/zh-hant/s/bazi/RAW-TOKEN' }),
+      JSON.stringify({ ...touch, landingPath: '/zh-hant/s/sample/RAW-TOKEN' }),
     )}`
     go('/pricing')
     trackEvent('paywall_view')
@@ -251,114 +241,41 @@ describe('trackEvent 多站', () => {
   })
 })
 
-describe('reloadSharePage', () => {
-  it('输出过 Cloudflare 脚本的文档进入分享页时整页重载，直接打开的分享页与其他页面不动', () => {
-    const reload = vi.fn()
-    const at = (path: string) => {
-      browser.location = Object.assign(new URL(path, 'https://acme.example'), { reload })
-      reloadSharePage()
-    }
-    at('/zh-hant/s/bazi/T')
-    // 守门代码在脚本前定义，脚本没下载完时值是 undefined
-    Object.defineProperty(browser, '__cfBeacon', { get: () => undefined, configurable: true })
-    at('/pricing')
-    expect(reload).not.toHaveBeenCalled()
-    at('/zh-hant/s/bazi/T')
-    expect(reload).toHaveBeenCalledTimes(1)
-  })
-})
-
 describe('startClarity', () => {
   it('默认关闭：未配置项目 ID 时任何页面都不加载', () => {
-    startClarity('/', false)
+    startClarity('/')
     expect(scripts).toEqual([])
   })
 
   it('配置后只在公开页加载一次，应用区与 DNT 不加载', () => {
     const { analytics } = templateConfig
     Object.assign(templateConfig, { analytics: { ...analytics, clarityProjectId: 'abc123' } })
+    go('/')
     try {
-      startClarity('/app/personal/chat', false)
-      startClarity('/pricing', true)
+      startClarity('/app/personal/chat')
       expect(scripts).toEqual([])
       nav.doNotTrack = '1'
-      startClarity('/', false)
+      startClarity('/')
       expect(scripts).toEqual([])
       nav.doNotTrack = null
-      startClarity('/', false)
-      startClarity('/pricing', false)
+      startClarity('/')
+      startClarity('/pricing')
       expect(scripts.map((script) => script.src)).toEqual(['https://www.clarity.ms/tag/abc123'])
+      // 已插入：进入应用区整页刷新卸载，进入带令牌的地址不刷新
       const reload = vi.fn()
-      browser.location = Object.assign(new URL('https://acme.example/app/x'), { reload })
-      startClarity('/app/x', false)
-      expect(reload).toHaveBeenCalledTimes(1)
-      startClarity('/pricing', true)
-      expect(reload).toHaveBeenCalledTimes(2)
-      // 同一路径只多了带令牌的查询参数：按地址变化的通知先停、再重载，不等路径变化
-      const calls: string[] = []
-      Object.assign(browser, { clarity: (command: string) => calls.push(command) })
-      reload.mockImplementation(() => calls.push('reload'))
-      windowEvents.dispatchEvent(new Event(TOKEN_ADDRESS_EVENT))
-      expect(calls).toEqual(['stop', 'reload'])
+      for (const path of ['/app/x', '/s/sample/T']) {
+        browser.location = Object.assign(new URL(path, 'https://acme.example'), { reload })
+        startClarity(path)
+        expect(reload).toHaveBeenCalledTimes(1)
+      }
+      // 到过带令牌的地址后，这份文档不再启动
+      scripts = []
+      startClarity('/s/sample/T')
+      go('/pricing')
+      startClarity('/pricing')
+      expect(scripts).toEqual([])
     } finally {
       Object.assign(templateConfig, { analytics })
-    }
-  })
-
-  // 替身照 clarity-js 的 core/history.ts：地址变了就停止并在 250 毫秒后重启，重启时记下当时的地址；停止不撤掉已排队的重启
-  it('普通地址变化已排队重启，随后进入带令牌地址而新文档迟迟未到：期间不以该地址重启', async () => {
-    vi.useFakeTimers()
-    vi.resetModules()
-    const { templateConfig: config } = await import('../../server/template-config.ts')
-    const { analytics } = config
-    try {
-      const policy = await import('./referrer-policy.ts')
-      const track = await import('./track.ts')
-      Object.assign(config, { analytics: { ...analytics, clarityProjectId: 'abc123' } })
-      const [assign, reload] = [vi.fn(), vi.fn()]
-      const go = (_state: unknown, _title: string, url: string) => {
-        browser.location = Object.assign(new URL(url, browser.location), { assign, reload })
-      }
-      go(null, '', '/tarot')
-      const history = { pushState: go, replaceState: go }
-      Object.assign(browser, {
-        history,
-        dispatchEvent: windowEvents.dispatchEvent.bind(windowEvents),
-      })
-      policy.installReferrerPolicy()
-      track.startClarity('/tarot', false)
-
-      const recorded: string[] = []
-      let url: string | null = null
-      const stop = () => {
-        url = null
-      }
-      const start = () => {
-        url = browser.location.href
-        recorded.push(url)
-      }
-      start()
-      const change = history.pushState
-      history.pushState = (...args) => {
-        change(...args)
-        if (url === null || url === browser.location.href) return
-        stop()
-        setTimeout(start, 250)
-      }
-      Object.assign(browser, { clarity: (command: string) => command === 'stop' && stop() })
-
-      history.pushState({}, '', '/pricing')
-      vi.advanceTimersByTime(100)
-      history.pushState({}, '', '/app/acme/billing-return?token=T')
-      // 路由已按新地址渲染，应用区判断随之执行：不能用重载取消正在进行的前往
-      track.startClarity('/app/acme/billing-return', policy.documentSawTokenAddress())
-      vi.advanceTimersByTime(5000)
-      expect(recorded).toEqual(['https://acme.example/tarot', 'https://acme.example/pricing'])
-      expect(assign.mock.calls).toEqual([['https://acme.example/app/acme/billing-return?token=T']])
-      expect(reload).not.toHaveBeenCalled()
-    } finally {
-      Object.assign(config, { analytics })
-      vi.useRealTimers()
     }
   })
 })

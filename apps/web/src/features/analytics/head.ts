@@ -1,5 +1,10 @@
 import type { TemplateConfig } from '@xuanxue/config'
-import { isSharePath, PVUV_SHARE_PATHS } from '@xuanxue/shared/route-path'
+import {
+  isTokenAddress,
+  MAX_DECODE_ROUNDS,
+  PVUV_SHARE_PATHS,
+  TOKEN_QUERY_PATTERN,
+} from '@xuanxue/shared/route-path'
 import { isAppAreaPath } from '../i18n/app-area.ts'
 import type { ResolvedSite } from '../site/site.ts'
 import { pvuvHeadScript } from './pvuv.ts'
@@ -38,22 +43,35 @@ function plausibleScript(plausible: {
 }
 
 /**
- * Cloudflare 脚本的守门代码，紧跟在它前面同步执行。脚本（2026-12-23 核对 beacon.min.js 2026.10.1）启动时把标签里的配置写进
- * `window.__cfBeacon` 再读回，每次上报前也都读它，读不到就不启动、不上报；官方没有停用接口。这里接管这个变量：
- * 地址在分享页，或文档到过分享页，就读不到。因此脚本不论还在下载、已启动，还是页面尚未水合就后退，都同时停住，
- * 等分享页整页重载（track.ts 的 reloadSharePage）。水合前没有应用代码可用，所以分享前缀在这里按归一化后的路径再比一次，
- * 与 isSharePath 的一致性由 head.test.ts 逐个写法核对。再次执行（路由重插）时保留第一次的状态。
+ * Cloudflare 脚本的守门代码，紧跟在它前面同步执行。脚本启动时把标签里的配置写进 `window.__cfBeacon` 再读回，每次上报前也都读它，
+ * 读不到就不启动、不上报（xuanxue-saas #469 于 2026-12-23 核对 beacon.min.js 2026.10.1；官方没有停用接口）。这里接管这个变量：
+ * 地址带令牌，或文档到过带令牌的地址，就读不到。因此脚本不论还在下载、已启动，还是页面尚未水合就后退，都同时停住，
+ * 直到下一次整页打开；没有别的兜底。水合前没有应用代码可用，所以把 shared 的 isTokenAddress 在这里再写一遍：
+ * 函数逐个对应（z 反复解码、t 分享路径、h 段比较），正则、前缀与轮数直接取自 shared，一致性由 head.test.ts 用大量组合逐条比对，
+ * 改 route-path.ts 的判定时两处一起改。再次执行（路由重插）时保留第一次的状态。
  */
 export function cloudflareGuardScript(): string {
-  const names = PVUV_SHARE_PATHS.map((path) => path.slice(1)).join('|')
-  return `(function(w,k,v,b){if(k in w)return;function c(){for(var p=location.pathname,i=0;i<9;i++)p=p.replace(/%([2-7][0-9a-f])/gi,function(m,h){return String.fromCharCode(parseInt(h,16))});return b=b||w.__sawSharePage||/^[/\\\\]*([a-z]{2,3}(-[a-z0-9]{2,8})?[/\\\\]+)?(${names})([/\\\\]|$)/i.test(p)}addEventListener('popstate',c);Object.defineProperty(w,k,{get:function(){return c()?void 0:v},set:function(x){v=x}})})(window,'__cfBeacon')`
+  const prefixes = PVUV_SHARE_PATHS.map((path) => path.split('/').filter(Boolean))
+  const code = `(function(w,k,P,Q,R,v,b){
+if(k in w)return;
+var L=/^[a-z]{2,3}(?:-[a-z0-9]{2,8})?$/i;
+function d(x){try{return decodeURIComponent(x)}catch(e){return x}}
+function z(x){for(var i=0;;i++){var n=x.replace(/(?:%[0-9A-Fa-f]{2})+/g,d);if(n===x)return x;if(i===R)return null;x=n}}
+function q(a,c){return a.toLowerCase()===c.toLowerCase()||a.toUpperCase()===c.toUpperCase()}
+function h(s){return P.some(function(p){return[0,1].some(function(o){return(!o||L.test(s[0]||''))&&p.every(function(n,i){return s[o+i]!==undefined&&q(n,s[o+i])})})})}
+function t(p){var x=z(p),s=[];if(x===null||h(p.split('/').filter(Boolean).map(function(e){return d(e).toLowerCase()})))return true;x.split(/[/\\\\]/).forEach(function(e){if(e==='..')s.pop();else if(e&&e!=='.')s.push(e)});return h(s)}
+function c(){if(!b){var l=location,x=l.search&&z(l.pathname+l.search);b=w.__sawTokenAddress||t(l.pathname)||x===null||!!x&&Q.test(x)}return b}
+addEventListener('popstate',c);
+Object.defineProperty(w,k,{get:function(){return c()?void 0:v},set:function(x){v=x}})
+})(window,'__cfBeacon',${JSON.stringify(prefixes)},new RegExp(${JSON.stringify(TOKEN_QUERY_PATTERN)},'i'),${MAX_DECODE_ROUNDS})`
+  return code.replaceAll('\n', '')
 }
 
 /**
  * Cloudflare Web Analytics 只放在公开页面；按站点使用各自的公开 token，未配置时不输出脚本。
  * 未登记的 Host（workers.dev 预览）不统计，避免预览流量混入正式站点。
- * 它自己读取地址、没有脱敏钩子，而分享页的令牌在路径里：到过分享页的文档此后全程不输出，站内跳到别的页面也不补上。
- * 输出过脚本的文档后来回到分享页的，由 {@link cloudflareGuardScript} 当场停住，再整页重载。
+ * 它自己读取地址、没有脱敏钩子：到过带令牌地址（分享页、重置密码、邀请等）的文档全程不输出，站内跳到别的页面也不补上。
+ * 输出过脚本的文档后来到了这种地址的，由 {@link cloudflareGuardScript} 当场停住，离开后也不恢复，直到下一次整页打开。
  * Plausible 负责产品漏斗，应用区也要加载，但不进入后台与接口路径；多站时由映射按访问域名选择 site。
  * pvuv 只在公开、非敏感页面输出配置（pvuv.ts），由浏览器按访问域名选 site 后插入 f.js；未配置时不输出任何内容。
  */
@@ -69,13 +87,13 @@ export function analyticsHeadScripts(
   pvuv?: { fallback: string; sites: Readonly<Record<string, string>> } | null,
   /** pvuv 按访客实际地址判断（page-path.isomorphic.ts），不给时同 pathname */
   pvuvPathname = pathname,
-  /** 这份文档到过分享页（page-path.isomorphic.ts），不给时按 pathname 判断 */
-  sawSharePage = isSharePath(pathname),
+  /** 这份文档能否带 Cloudflare 脚本（page-path.isomorphic.ts 的 cloudflareAllowed），不给时按 pathname 判断 */
+  beaconAllowed = !isTokenAddress(pathname),
 ) {
   const token = (config.sites[site.id].analyticsToken ?? config.analytics.cloudflareToken).trim()
   return [
     ...(plausible && !NOT_TRACKED.test(pathname) ? [plausibleScript(plausible)] : []),
-    ...(!site.known || isAppAreaPath(pathname) || sawSharePage || !token
+    ...(!site.known || isAppAreaPath(pathname) || !beaconAllowed || !token
       ? []
       : [
           { children: cloudflareGuardScript() },

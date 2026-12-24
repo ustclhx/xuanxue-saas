@@ -2,7 +2,7 @@ import type { TextModelEnv } from '@xuanxue/ai'
 import type { SiteId } from '@xuanxue/config'
 import type { Database, SettingKey, SettingsContext } from '@xuanxue/db'
 import { READING_KINDS } from '@xuanxue/db'
-import type { ReactNode } from 'react'
+import type { ComponentType, ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { m } from '../../paraglide/messages.js'
@@ -36,6 +36,22 @@ vi.mock('@tanstack/react-router', () => ({
       {children}
     </a>
   ),
+  // 进应用区的链接（i18n/app-area-link.tsx）：地址由真实组件补上页面语言
+  createLink:
+    (Anchor: ComponentType<Record<string, unknown>>) =>
+    ({
+      children,
+      to,
+      search,
+    }: {
+      children: ReactNode
+      to: string
+      search?: { buy?: string; returnTo?: string }
+    }) => (
+      <Anchor href={to} data-buy={search?.buy} data-return-to={search?.returnTo}>
+        {children}
+      </Anchor>
+    ),
 }))
 vi.mock('./marketing-shell.tsx', () => ({
   MarketingShell: ({ children }: { children: ReactNode }) => <main>{children}</main>,
@@ -219,7 +235,7 @@ describe('定价页与详批可用性一致', () => {
       language.locale = locale
       const html = render({ catalog: catalog(true), readings: [] })
       expect(html).toContain('data-testid="pricing-not-purchasable"')
-      expect(html).not.toContain('href="/app"')
+      expect(html).not.toContain('href="/app?lang=')
       expect(html).toContain('$1.99')
     },
   )
@@ -230,7 +246,7 @@ describe('定价页与详批可用性一致', () => {
       catalog: catalog(true),
       readings: [{ kind: 'bazi-full', credits: 100 }],
     })
-    expect(html).toContain('href="/app"')
+    expect(html).toContain('href="/app?lang=zh-Hant"')
     expect(html).not.toContain('pricing-not-purchasable')
     expect(html).toContain('aria-labelledby="pricing-readings"')
   })
@@ -241,7 +257,7 @@ describe('定价页与详批可用性一致', () => {
       catalog: catalog(false),
       readings: [{ kind: 'bazi-full', credits: 100 }],
     })
-    expect(html).not.toContain('href="/app"')
+    expect(html).not.toContain('href="/app?lang=')
     expect(html).toContain('線上付款即將開放')
   })
 
@@ -430,7 +446,7 @@ describe('定价页订阅档位（enable-subscriptions-daily-credits 4.1）', ()
     expect(page).toContain('New accounts get 20 free credits on first sign-in')
     expect(page).toContain('daily free credits → subscription credits → purchased credits')
     // 订阅入口与积分包入口都在：2 档订阅 + 2 个积分包
-    expect(count(page, 'href="/app"')).toBe(4)
+    expect(count(page, 'href="/app?lang=')).toBe(4)
     // 订阅与积分包的购买入口都带回本站本语言定价页的 returnTo：付款或取消后回到这里，不停在付款确认页
     expect(count(page, 'data-return-to="/pricing"')).toBe(4)
     expect(page).not.toContain('pricing-sub-soon')
@@ -444,7 +460,7 @@ describe('定价页订阅档位（enable-subscriptions-daily-credits 4.1）', ()
     const page = html({ catalog: catalog(false), readings })
     expect(count(page, 'data-testid="pricing-sub-soon"')).toBe(2)
     expect(page).toContain('即將開放')
-    expect(count(page, 'href="/app"')).toBe(2)
+    expect(count(page, 'href="/app?lang=')).toBe(2)
     expect(count(page, 'data-return-to="/zh-hant/pricing"')).toBe(2)
     expect(page).not.toContain('pricing-not-purchasable')
     // 未同步时仍按繁中结算币种展示金额
@@ -488,7 +504,7 @@ describe('定价页订阅档位（enable-subscriptions-daily-credits 4.1）', ()
   it('详批未开放时订阅与积分包都不提供入口', () => {
     language.locale = 'en'
     const page = html({ catalog: catalog(true), readings: [] })
-    expect(page).not.toContain('href="/app"')
+    expect(page).not.toContain('href="/app?lang=')
     expect(page).toContain('data-testid="pricing-not-purchasable"')
   })
 

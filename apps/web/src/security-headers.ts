@@ -3,8 +3,6 @@ import { PVUV_API_ORIGIN, PVUV_SCRIPT_ORIGIN } from '@xuanxue/config'
 export interface SecurityHeaderOptions {
   readonly https: boolean
   readonly nonce?: string | undefined
-  /** 按访客请求的地址得出的来源策略（features/analytics/referrer-policy.ts）；带令牌的地址只留域名 */
-  readonly referrerPolicy: string
   readonly scriptHashes?: readonly string[]
   readonly r2AccountId?: string | undefined
   readonly sentryDsn?: string | undefined
@@ -73,7 +71,9 @@ export function withSecurityHeaders(headers: HeadersInit, options: SecurityHeade
   const defaults: Record<string, string> = {
     'X-Frame-Options': 'DENY',
     'X-Content-Type-Options': 'nosniff',
-    'Referrer-Policy': options.referrerPolicy,
+    // 站内跳转也只带域名：地址里可能有令牌（分享页、重置密码、邀请等），下一页的统计脚本会读 document.referrer。
+    // 需要完整来源的只有服务端函数（start.ts）与认证接口（features/auth/auth-client.ts），在各自的请求上单独指定。
+    'Referrer-Policy': 'strict-origin',
     'Content-Security-Policy-Report-Only': contentSecurityPolicy(options),
   }
   if (options.https) defaults['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains'

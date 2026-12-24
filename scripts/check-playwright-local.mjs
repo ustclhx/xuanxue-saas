@@ -36,7 +36,6 @@ export const SMOKE_REQUIRED = [
   'i18n-preference.spec.ts',
   'split-site-accounts.spec.ts',
   'stats-outlet.spec.ts',
-  'token-referrer.spec.ts',
 ]
 
 const HOW =
@@ -44,7 +43,7 @@ const HOW =
 
 /**
  * `--list --reporter=json` 的输出 → [{ file, project }]。file 是用例文件（相对 e2e/），
- * 不是用例定义所在的文件：用例可以定义在共用的 .ts 里（如 share-page-beacon.ts）。
+ * 不是用例定义所在的文件：用例可以定义在共用的 .ts 里。
  */
 export function listedFiles(json, e2e = E2E) {
   const { config, suites } = JSON.parse(json)

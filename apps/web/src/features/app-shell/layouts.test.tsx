@@ -24,6 +24,7 @@ vi.mock('@tanstack/react-router', () => ({
       {children as React.ReactNode}
     </a>
   ),
+  createLink: () => () => null,
   Outlet: () => null,
   useHydrated: () => true,
   useLocation: ({ select }: { select: (location: unknown) => unknown }) =>

@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test'
 import { newId } from '@xuanxue/shared'
+import { withEntryLocale } from '../src/features/i18n/entry-locale.ts'
 import { fixtureDb, message, PASSWORD, simulateClientIp } from './fixtures.ts'
 import { DUMMY_TURNSTILE_TOKEN, stubTurnstile } from './turnstile.ts'
 
@@ -79,18 +80,17 @@ for (const item of ENTRIES)
     // 之后整页打开应用区仍是同一语言
     await page.goto(`${origin}/app`)
     await expect(page.locator('html')).toHaveAttribute('lang', item.locale)
-    // 从别的入口整页进入：按来源页的语言
+    // 从别的语言的公开页整页进入：链接自带那一页的语言（app-area-link.tsx）
     const other =
       item.site === 'east'
         ? item.locale === 'ko'
-          ? '/ja'
-          : '/ko'
+          ? 'ja'
+          : 'ko'
         : item.locale === 'es'
-          ? '/en/pricing'
-          : '/es'
-    const otherLocale = { '/ja': 'ja', '/ko': 'ko', '/en/pricing': 'en', '/es': 'es' }[other]
-    await page.goto(`${origin}/app`, { referer: `${origin}${other}` })
-    await expect(page.locator('html')).toHaveAttribute('lang', otherLocale ?? '')
+          ? 'en'
+          : 'es'
+    await page.goto(`${origin}${withEntryLocale('/app', other)}`)
+    await expect(page.locator('html')).toHaveAttribute('lang', other)
   })
 
 test('账号设了语言：从别的语言入口进应用区仍按账号语言', async ({ page, baseURL }) => {
@@ -108,46 +108,39 @@ test('账号设了语言：从别的语言入口进应用区仍按账号语言',
   await clientNavigate(page, '/app')
   await page.waitForURL(/\/app\/u-[a-z0-9]+\/?$/, { timeout: 30_000 })
   await expect(page.locator('html')).toHaveAttribute('lang', 'ko')
-  await page.goto(`${origin}/app`, { referer: `${origin}/zh-hans` })
+  await page.goto(`${origin}${withEntryLocale('/app', 'zh-Hans')}`)
   await expect(page.locator('html')).toHaveAttribute('lang', 'ko')
 })
 
-// 第 1 轮审查：来源页的语言前缀本站不支持时跳过，继续用有效的语言 Cookie
-test('西方站账号没设语言：来源页没有本站语言前缀时仍按西语 Cookie 显示', async ({
+test('西方站账号没设语言：链接带的语言本站没有时，仍按西语 Cookie 显示', async ({
   page,
   baseURL,
 }) => {
   test.setTimeout(120_000)
   await simulateClientIp(page)
-  const origin = siteOrigin(baseURL, 'west')
+  // 登记的西方站域名才会忽略另一站的语言，裸 localhost 不限制
+  const origin = siteOrigin(baseURL, 'west').replace('localhost', 'west.localhost')
   await page.goto(`${origin}/es`, { waitUntil: 'networkidle' })
   await signUp(page)
-  await page.goto(`${origin}/app`, { referer: `${origin}/es` })
+  await page.goto(`${origin}${withEntryLocale('/app', 'es')}`)
   await expect(page.locator('html')).toHaveAttribute('lang', 'es')
-  // 来源页没有本站语言前缀（不认识的前缀、无前缀英文页）时跳过，按西语 Cookie
-  for (const path of [
-    '/fr/pricing',
-    '/fil/pricing',
-    '/zh-hant-hk/pricing',
-    '/f%72/pricing',
-    '/pricing',
-  ]) {
-    await page.goto(`${origin}/account`, { referer: `${origin}${path}` })
-    await expect(page.locator('html'), path).toHaveAttribute('lang', 'es')
+  for (const locale of ['fr', 'ES', 'ja', '']) {
+    await page.goto(`${origin}${withEntryLocale('/account', locale)}`)
+    await expect(page.locator('html'), locale).toHaveAttribute('lang', 'es')
   }
   const cookies = await page.context().cookies(origin)
   expect(cookies.find((cookie) => cookie.name === 'PARAGLIDE_LOCALE')?.value).toBe('es')
 })
 
-// 未登录时照旧：外站语言 Cookie 更正为本站默认语言，入口语言不参与
-test('未登录进应用区：外站语言 Cookie 仍更正为本站默认语言', async ({ page, baseURL }) => {
+// 链接没带语言（直接输入地址）时，外站语言 Cookie 更正为本站默认语言
+test('未登录直接打开应用区：外站语言 Cookie 更正为本站默认语言', async ({ page, baseURL }) => {
   // 用登记的西方站本地主机（未登记的 localhost 不限制站点语言；接口请求上下文不解析 *.localhost，用页面打开）
   const url = new URL(baseURL ?? 'http://localhost:3000')
   url.hostname = 'west.localhost'
   const origin = url.origin
   await page.context().addCookies([{ name: 'PARAGLIDE_LOCALE', value: 'ja', url: origin }])
-  await page.goto(`${origin}/app`, { referer: `${origin}/es` })
-  await expect(page).toHaveURL(/\/es\/login/)
+  await page.goto(`${origin}/app`)
+  await expect(page).toHaveURL((url) => url.pathname === '/login')
   const cookies = await page.context().cookies(origin)
   expect(cookies.find((cookie) => cookie.name === 'PARAGLIDE_LOCALE')?.value).toBe('en')
 })
