@@ -1,4 +1,3 @@
-import { Link } from '@tanstack/react-router'
 import type { BirthProfileBirth, BirthProfileRelation } from '@xuanxue/db'
 import {
   Button,
@@ -13,6 +12,7 @@ import {
 import { type FormEvent, useEffect, useState } from 'react'
 import { m } from '../../paraglide/messages.js'
 import { sessionEndMessage } from '../auth/session-end.ts'
+import { AppAreaLink } from '../i18n/app-area-link.tsx'
 import { usePageLocale } from '../i18n/page-locale.ts'
 import { readBirthForm, toBirthInput } from '../tools/bazi/birth-form-state.ts'
 import { CheckboxField, TextField } from '../tools/form.tsx'
@@ -171,7 +171,7 @@ export default function ProfilePickerPanel({
 
 function ManageLink({ slug, className }: { slug: string; className?: string }) {
   return (
-    <Link
+    <AppAreaLink
       to="/app/$slug/profiles"
       params={{ slug }}
       className={cn(
@@ -180,7 +180,7 @@ function ManageLink({ slug, className }: { slug: string; className?: string }) {
       )}
     >
       {m.profiles_manage()}
-    </Link>
+    </AppAreaLink>
   )
 }
 

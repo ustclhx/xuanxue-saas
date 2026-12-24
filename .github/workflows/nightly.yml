@@ -90,6 +90,11 @@ jobs:
             timeout: 20
             step_timeout: 13
             command: pnpm --filter @xuanxue/web exec playwright test -c playwright.db-hang.config.ts --reporter=github,html --global-timeout=720000
+          # 带令牌的地址不进第三方统计、不作为来源（docs/analytics.md「带令牌的地址」）：独立 Vite 配置打开 Clarity，上报只记录不发出
+          - suite: token-address
+            timeout: 30
+            step_timeout: 22
+            command: pnpm --filter @xuanxue/web exec playwright test -c playwright.token-address.config.ts --reporter=github,html --global-timeout=1200000
           # 点解锁去登录 / 付款再回来的完整用例（事项 391）：合并前冒烟只跑其中最关键的四条
           - suite: unlock-return
             timeout: 20

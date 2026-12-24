@@ -4,13 +4,14 @@ import { sentryBeforeSend, setLogContext, withLogContext } from './log.ts'
 it('分享页、分享卡片与令牌在路径里的接口出错时，上报的请求地址不含令牌，普通地址照旧', () => {
   const reported = (url: string) =>
     (sentryBeforeSend({ request: { url } }).request as { url?: string }).url
-  expect(reported('https://app.test/zh-hant/s/bazi/SECRET?a=1')).toBe(
+  expect(reported('https://app.test/zh-hant/s/sample/SECRET?a=1')).toBe(
     'https://app.test/zh-hant/s/:token',
   )
-  expect(reported('https://app.test/share-card/bazi/SECRET.png?v=1')).toBe(
+  expect(reported('https://app.test/share-card/sample/SECRET.png?v=1')).toBe(
     'https://app.test/share-card/:token',
   )
-  expect(reported('https://app.test/S%2Fbazi%2FSECRET')).toBe('https://app.test/:token')
+  expect(reported('https://app.test/S%2Fsample%2FSECRET')).toBe('https://app.test/:token')
+  // 令牌在路径里的接口：文件分享、Better Auth 重置密码邮件链接
   expect(reported('https://app.test/api/files/shared/SECRET?download=1')).toBe(
     'https://app.test/api/files/shared/:token',
   )

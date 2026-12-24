@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { m } from '../../paraglide/messages.js'
 import { getLocale, localizeHref } from '../../paraglide/runtime.js'
+import { withEntryLocale } from '../i18n/entry-locale.ts'
 import { usePageLocale } from '../i18n/page-locale.ts'
 import { createReadingUnlock } from '../readings/readings.functions.ts'
 import { UNLOCK_PARAM, unlockReturnPath } from '../readings/unlock.ts'
@@ -70,7 +71,7 @@ export function AskAiEntry({
         if (share && userId)
           leaveForUnlock({ target: 'chat', kind, token: null, userId, share, input })
         else guardFilledPage()
-        return window.location.assign(link.href)
+        return window.location.assign(withEntryLocale(link.href, pageLocale))
       }
       if (link.status === 'account_switched')
         return setState({

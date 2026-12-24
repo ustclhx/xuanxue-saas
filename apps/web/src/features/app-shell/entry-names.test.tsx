@@ -23,6 +23,10 @@ vi.mock('@tanstack/react-router', () => ({
       {children as React.ReactNode}
     </a>
   ),
+  // 页头菜单的链接（i18n/app-area-link.tsx）：这里只看去哪一页，不带页面语言
+  createLink:
+    () =>
+    ({ children, to }: { children: React.ReactNode; to: string }) => <a href={to}>{children}</a>,
   Outlet: () => null,
   useHydrated: () => true,
   useLocation: ({ select }: { select: (location: unknown) => unknown }) =>

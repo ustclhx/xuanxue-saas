@@ -5,6 +5,8 @@ import { test as base, type Page, type Route } from '@playwright/test'
  * 用于只在正式域名上出现的行为（pvuv、Plausible 多站映射、Cloudflare beacon），见 pvuv-privacy.spec.ts、hydration.spec.ts。
  */
 const PROXIED = 'x-e2e-proxied'
+/** 用例自己应答正式域名的请求时带上，表示没有直连 */
+export const LOCAL_ANSWER = { [PROXIED]: '1' }
 
 export const LOCAL_SITE: Record<string, string> = {
   'arcanumber.com': 'west',

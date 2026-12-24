@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
-import type { ReactNode } from 'react'
+import type { ComponentProps, ComponentType, ReactNode } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -12,7 +12,11 @@ vi.mock('../../paraglide/runtime.js', async (original) => {
   return { ...actual, getLocale: () => state.locale }
 })
 vi.mock('@tanstack/react-router', () => ({
-  Link: ({ children }: { children: ReactNode }) => <a href="/app">{children}</a>,
+  createLink:
+    (Anchor: ComponentType<ComponentProps<'a'>>) =>
+    ({ children, to }: { children: ReactNode; to: string }) => (
+      <Anchor href={to}>{children}</Anchor>
+    ),
 }))
 const viewer = vi.hoisted(() => ({ getViewerSpaces: vi.fn() }))
 vi.mock('../workspace/viewer.functions.ts', () => viewer)
@@ -62,6 +66,9 @@ describe('应用区页头的账户菜单', () => {
     expect(html).toContain('<details')
     expect(html).toContain('East')
     expect(html).not.toContain('login')
+    // 新标签、禁用脚本打开时服务端只能从地址知道页面语言（i18n/app-area-link.tsx）
+    expect(html).toContain('href="/app/$slug?lang=ja"')
+    expect(html).toContain('href="/account?lang=ja"')
     expect(viewer.getViewerSpaces).not.toHaveBeenCalled()
   })
 

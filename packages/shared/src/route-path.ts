@@ -1,6 +1,6 @@
 /**
- * pvuv 的路由段视图（无任何导入，轻量到可以静态加载）：web 的浏览器门禁 pvuv-url.ts、路径改写 pvuv-rewrite.ts，
- * 与发给 Plausible、写进首触归因的路径脱敏（analytics.ts 的 analyticsPath）共用，两个统计通道认同一份分享路由。
+ * 路由段视图（无任何导入，轻量到可以静态加载）：web 的 pvuv 门禁 pvuv-url.ts、路径改写 pvuv-rewrite.ts，
+ * 与发给 Plausible、写进首触归因、上报 Sentry 的路径脱敏（analytics.ts、log.ts）共用，各通道认同一份带令牌的路由。
  * 同一次拆分、解码、去空段的结果同时供「是否上报」和「怎么改写」使用，两边不会对同一路径得出不同结论。
  */
 
@@ -126,7 +126,7 @@ export function routeStartsWith(route: PvuvRoute, skip: number, parts: readonly 
 }
 
 /** 判定用归一化最多解码几轮：`%252F` 这类多重编码解到稳定为止，超过仍在变化按畸形处理 */
-const MAX_DECODE_ROUNDS = 10
+export const MAX_DECODE_ROUNDS = 10
 
 /**
  * 判定用的归一化路由段（只用来判断是否上报、是否整条折叠，不改写上报值，所以博客标签 `AI%2FML` 这类合法的编码斜杠
@@ -255,7 +255,7 @@ export function isPvuvBlockedPath(
 }
 
 /**
- * 前缀之后整段换成一个 `:token`（`/zh/s/bazi/令牌` → `/zh/s/:token`）；段对不齐的写法（编码斜杠、多重编码、点段、连续斜杠）
+ * 前缀之后整段换成一个 `:token`（`/zh/s/sample/令牌` → `/zh/s/:token`）；段对不齐的写法（编码斜杠、多重编码、点段、连续斜杠）
  * 与解不到底的多重编码整条换成 `/:token`。不在任何前缀之下返回 null。
  */
 function foldTokenPath(pathname: string, prefixes: readonly string[]): string | null {
@@ -308,23 +308,22 @@ export function reportedUrl(url: string): string {
   return `${origin}${reportedPath(bare.slice(origin.length))}`
 }
 
-/** 分享页、分享卡片的路径（含语言前缀、大小写与编码变体，以及无法判断的多重编码）：与 {@link sharePath} 同一判定。 */
+/** 分享页、分享卡片的路径（含语言前缀、大小写与编码变体，以及解不到底的多重编码）：与 {@link sharePath} 同一判定。 */
 export function isSharePath(pathname: string): boolean {
   return sharePath(pathname) !== null
 }
 
 /**
- * 查询参数里带令牌的地址，在「路径 + 查询」反复解码后的文本上匹配，所以回跳参数（`redirect=`、`returnTo=`）里套着的同样命中：
- * - 任何页面的 `token=`（重置密码、临时对话 `/app/…/chat/context`、PayPal 回跳）与 `unlock=`（解锁、结账回跳）；
- * - 空间邀请 `/accept-invitation?id=…`；
- * - 参数值是分享地址。
+ * 查询参数里带令牌的地址，在「路径 + 查询」反复解码后的文本上匹配（不区分大小写）：
+ * - 任何页面的 `token=` 与 `providerRef=`：重置密码、临时对话 `/app/…/chat/context`、PayPal 与 Stripe 支付回跳；
+ * - 本站的 `unlock=`：解锁登录回跳、结账回跳（features/readings/unlock-param.ts，模板没有这个参数）；
+ * - 空间邀请 `/accept-invitation?id=…`，以及登录、注册页 `redirect=` 与账单页 `returnTo=` 里套着的邀请、令牌或分享地址。
+ * 写成正则源文本：Cloudflare 的守门代码（web 的 analytics/head.ts）在浏览器里用同一份。
  */
-const TOKEN_QUERY = new RegExp(
-  `[?&](?:token|unlock)=|/accept-invitation/?\\?(?:[^#]*&)?id=|=(?:https?://[^/?&#]*)?(?:/[a-z]{2,3}(?:-[a-z0-9]{2,8})?)?(?:${PVUV_SHARE_PATHS.join('|')})/`,
-  'i',
-)
+export const TOKEN_QUERY_PATTERN = `[?&](?:token|unlock|providerRef)=|/accept-invitation/?\\?(?:[^#]*&)?id=|=(?:https?://[^/?&#]*)?(?:/[a-z]{2,3}(?:-[a-z0-9]{2,8})?)?(?:${PVUV_SHARE_PATHS.join('|')})/`
+const TOKEN_QUERY = new RegExp(TOKEN_QUERY_PATTERN, 'i')
 
-/** 当前地址带令牌（分享路径，或 {@link TOKEN_QUERY} 的查询参数）：不能作为来源交给别的页面（web 的 analytics/referrer-policy.ts）。 */
+/** 当前地址带令牌（分享路径，或 {@link TOKEN_QUERY_PATTERN} 的查询参数）：自己读取地址的第三方脚本不能在这里运行。 */
 export function isTokenAddress(pathname: string, search = ''): boolean {
   if (isSharePath(pathname)) return true
   if (!search) return false

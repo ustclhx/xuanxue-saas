@@ -41,7 +41,6 @@ import { createCloudflareStorage } from '@xuanxue/storage/cloudflare'
 import { APIError } from 'better-auth/api'
 import { gateAdminRequest } from './features/admin/gate.ts'
 import { handleAuthRequest } from './features/admin/impersonation-http.ts'
-import { referrerPolicy } from './features/analytics/referrer-policy.ts'
 import { createSignUpRecorder } from './features/analytics/server.ts'
 import {
   gatePublicApiRequest,
@@ -325,7 +324,6 @@ function staticSecurity(request: Request, env: Cloudflare.Env) {
   const url = new URL(request.url)
   return {
     https: url.protocol === 'https:',
-    referrerPolicy: referrerPolicy(url),
     r2AccountId: env.R2_ACCOUNT_ID,
     sentryDsn: env.SENTRY_DSN,
     analyticsOrigin: plausibleSite(templateConfig.features.analytics, env)?.origin,

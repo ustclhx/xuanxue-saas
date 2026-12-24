@@ -10,6 +10,7 @@ import { trackEvent } from '../analytics/track.ts'
 import { siteAccountNames } from '../auth/site-account-names.ts'
 import { planDisplayName } from '../billing/plan-name.ts'
 import { GrowthForm } from '../growth/forms.tsx'
+import { AppAreaLink } from '../i18n/app-area-link.tsx'
 import { primaryButton, secondaryButton, textLink } from '../readings/buttons.ts'
 import { displayPrice, type PriceDisplay } from '../readings/price.ts'
 import type { ReadingPricing } from '../readings/readings.functions.ts'
@@ -288,13 +289,13 @@ export function PricingPage({
                         </p>
                       )}
                       {packPurchasable(pack, readingsOpen) && (
-                        <Link
+                        <AppAreaLink
                           to="/app"
                           search={buySearch(pack.key)}
                           className={cn(best ? primaryButton : secondaryButton, 'mt-auto w-full')}
                         >
                           {m.pricing_pack_buy()}
-                        </Link>
+                        </AppAreaLink>
                       )}
                     </article>
                   )
@@ -369,13 +370,13 @@ export function PricingPage({
                           <li>{m.pricing_sub_cancel()}</li>
                         </ul>
                         {packPurchasable(sub, readingsOpen) ? (
-                          <Link
+                          <AppAreaLink
                             to="/app"
                             search={buySearch(sub.key)}
                             className={cn(secondaryButton, 'mt-auto w-full')}
                           >
                             {m.pricing_sub_cta()}
-                          </Link>
+                          </AppAreaLink>
                         ) : (
                           <span
                             data-testid="pricing-sub-soon"

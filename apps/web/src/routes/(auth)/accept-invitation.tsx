@@ -9,6 +9,7 @@ import {
   StatusAlert,
 } from '../../features/auth/auth-layout.tsx'
 import { authErrorMessage } from '../../features/auth/errors.ts'
+import { withEntryLocale } from '../../features/i18n/entry-locale.ts'
 import { authPageHead } from '../../features/seo/metadata.ts'
 import { rootSite } from '../../features/seo/site-title.ts'
 import {
@@ -42,7 +43,7 @@ function InvitationPage() {
     <AuthLayout
       title={m.auth_accept_invitation()}
       footer={
-        <a href="/app" className={authLinkClassName}>
+        <a href={withEntryLocale('/app', getLocale())} className={authLinkClassName}>
           {m.auth_go_to_my_workspace()}
         </a>
       }
@@ -118,7 +119,7 @@ function InvitationPage() {
                     { invitationId: page.invitation.id },
                     actionResult,
                   )
-                  await activateWorkspace(page.workspace)
+                  await activateWorkspace(page.workspace, getLocale())
                 } catch (e) {
                   setError(e instanceof Error ? e.message : m.auth_could_not_accept_invitation())
                   setPending(false)

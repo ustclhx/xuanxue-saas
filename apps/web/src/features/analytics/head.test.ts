@@ -1,5 +1,5 @@
 import { runInNewContext } from 'node:vm'
-import { isSharePath } from '@xuanxue/shared/route-path'
+import { isTokenAddress } from '@xuanxue/shared/route-path'
 import { themeInitScript } from '@xuanxue/ui/project'
 import { describe, expect, it, vi } from 'vitest'
 import { testLocale } from '../i18n/test-locales.ts'
@@ -23,7 +23,6 @@ import { templateConfig } from '../../server/template-config.ts'
 import { headerMenuDismissScript } from '../site/header-menu-script.ts'
 import { siteFontScript, siteThemeScript } from '../site/theme.ts'
 import { analyticsHeadScripts, cloudflareGuardScript } from './head.ts'
-import { referrerPolicyHeadScript } from './referrer-policy.ts'
 
 const site = { domain: 'acme-staging', scriptUrl: 'https://plausible.example/js/script.manual.js' }
 
@@ -70,8 +69,6 @@ describe('分析脚本页面 head', () => {
       { children: themeInitScript() },
       // 页头菜单水合前也能 Esc / 点外部关闭（features/site/header-menu.tsx）
       { children: headerMenuDismissScript() },
-      // 水合前后退到带令牌的地址时先收紧来源（features/analytics/referrer-policy.ts）
-      { children: referrerPolicyHeadScript() },
       { children: siteFontScript('west', getLocale()) },
       // 语言切换提示只在客户端出现，head 中没有语言建议脚本（使用者 2026-11-20）
     ]
@@ -110,7 +107,7 @@ describe('分析脚本页面 head', () => {
 
   it('分享页不输出 Cloudflare 脚本（语言前缀、大小写与编码写法都算），普通公开页面照旧一个', () => {
     const site = { id: 'east', known: true } as const
-    const beacons = (pathname: string, sawSharePage?: boolean) =>
+    const beacons = (pathname: string, beaconAllowed?: boolean) =>
       analyticsHeadScripts(
         pathname,
         site,
@@ -118,7 +115,7 @@ describe('分析脚本页面 head', () => {
         null,
         null,
         pathname,
-        sawSharePage,
+        beaconAllowed,
       ).filter((script) => 'data-cf-beacon' in script).length
     const prefixes = ['', ...templateConfig.i18n.locales.map((locale) => `/${locale}`)]
     for (const prefix of prefixes)
@@ -142,75 +139,9 @@ describe('分析脚本页面 head', () => {
       '/samples/s',
     ])
       expect(beacons(path), path).toBe(1)
-    // 文档到过分享页：站内跳到别的页面、再回来都不补上
+    // 文档到过带令牌的地址：站内跳到别的页面、再回来都不补上
     for (const path of ['/', '/zh-hant/pricing', '/s/bazi/T'])
-      expect(beacons(path, true), path).toBe(0)
-  })
-
-  /** 在独立环境里执行守门代码，返回可换地址的 window */
-  const guarded = (pathname: string) => {
-    const listeners: (() => void)[] = []
-    const window: Record<string, unknown> & { location: { pathname: string } } = {
-      location: { pathname },
-      addEventListener: (_name: string, listener: () => void) => listeners.push(listener),
-    }
-    window.window = window
-    const run = () => runInNewContext(cloudflareGuardScript(), window)
-    run()
-    return {
-      window,
-      run,
-      go: (path: string) => {
-        window.location.pathname = path
-        for (const listener of listeners) listener()
-      },
-    }
-  }
-  const active = (window: Record<string, unknown>) => {
-    window.__cfBeacon = { token: 'x' }
-    return window.__cfBeacon !== undefined
-  }
-
-  it('Cloudflare 守门代码认的分享路径与 isSharePath 一致', () => {
-    const prefixes = ['', '/', ...templateConfig.i18n.locales.map((locale) => `/${locale}`)]
-    for (const prefix of prefixes)
-      for (const path of [
-        '/s/bazi/T',
-        '/S/bazi/T',
-        '/%73/bazi/T',
-        '/s%2Fbazi%2FT',
-        '/s%252Fbazi/T',
-        '/s%5Cbazi/T',
-        '/%2573/bazi/T',
-        '//s/bazi/T',
-        '/s',
-        '/share-card/bazi/T.png',
-        '/Share%2Dcard/bazi/T.png',
-        '/',
-        '/pricing',
-        '/samples/s',
-        '/s1/x',
-        '/2027流年',
-        '/%EB%A7%8C%EC%84%B8%EB%A0%A5',
-      ]) {
-        const full = `${prefix}${path}`
-        expect(!active(guarded(full).window), full).toBe(isSharePath(full))
-      }
-  })
-
-  it('Cloudflare 守门代码：到过分享页就一直读不到配置，再执行一次也不恢复', () => {
-    const { window, run, go } = guarded('/pricing')
-    expect(active(window)).toBe(true)
-    run()
-    expect(window.__cfBeacon).toEqual({ token: 'x' })
-    go('/zh-hant/s/bazi/T')
-    expect(active(window)).toBe(false)
-    // 快速后退又前进：没人读取也要记住到过分享页
-    const quick = guarded('/pricing')
-    quick.go('/s/bazi/T')
-    quick.go('/pricing')
-    quick.run()
-    expect(active(quick.window)).toBe(false)
+      expect(beacons(path, false), path).toBe(0)
   })
 
   it('根 head 把 loader 的 pvuv 映射输出到公开页，敏感页与应用区不输出', async () => {
@@ -273,5 +204,117 @@ describe('分析脚本页面 head', () => {
     } finally {
       overwriteGetLocale(() => baseLocale)
     }
+  })
+})
+
+describe('Cloudflare 守门代码', () => {
+  /** 在独立环境里执行守门代码，返回可换地址的 window */
+  const guarded = (pathname: string, search = '') => {
+    const listeners: (() => void)[] = []
+    const window: Record<string, unknown> & { location: { pathname: string; search: string } } = {
+      location: { pathname, search },
+      addEventListener: (_name: string, listener: () => void) => listeners.push(listener),
+    }
+    window.window = window
+    const run = () => runInNewContext(cloudflareGuardScript(), window)
+    run()
+    return {
+      window,
+      run,
+      go: (path: string) => {
+        window.location = { pathname: path, search: '' }
+        for (const listener of listeners) listener()
+      },
+    }
+  }
+  const active = (window: Record<string, unknown>) => {
+    window.__cfBeacon = { token: 'x' }
+    return window.__cfBeacon !== undefined
+  }
+
+  it('可以安全放进内联 script：一行、不含尖括号', () => {
+    expect(cloudflareGuardScript()).not.toMatch(/[<\n]/)
+  })
+
+  it('路径判断与 isTokenAddress 完全一致：语言前缀、编码、点段、反斜杠、空段的全部组合', () => {
+    const parts = [
+      's',
+      'S',
+      '\u017f',
+      '%73',
+      '%2573',
+      'share-card',
+      'Share%2Dcard',
+      'zh',
+      'zh-Hant',
+      'pricing',
+      'x%2F..%2Fs',
+      'x%2F..',
+      's%2F..',
+      '%252e%252e',
+      '..%5Cs',
+      '.',
+      '..',
+      '',
+      '%ZZ',
+      '%C0',
+      '2027流年',
+    ]
+    // 一个守门环境反复换地址太慢也会记住结果，每条地址单独执行
+    const paths = [
+      ...parts.flatMap((a) => parts.flatMap((b) => [`/${a}`, `/${a}/${b}`, `/${a}/${b}/T`])),
+      ...parts.flatMap((a) => parts.map((b) => `/x/${a}/${b}/T`)),
+      // 审查点名的两种写法，与解不到底的多重编码
+      '/x%2F..%2Fs/sample/T',
+      '/x/%252e%252e/s/sample/T',
+      `/%${'25'.repeat(9)}73/T`,
+      `/%${'25'.repeat(12)}73/T`,
+    ]
+    const wrong = [...new Set(paths)].filter(
+      (path) => active(guarded(path).window) === isTokenAddress(path),
+    )
+    expect(wrong).toEqual([])
+    expect(isTokenAddress('/x%2F..%2Fs/sample/T')).toBe(true)
+    expect(isTokenAddress('/x/%252e%252e/s/sample/T')).toBe(true)
+  }, 60_000)
+
+  it('查询参数判断与 isTokenAddress 一致', () => {
+    for (const [address, expected] of [
+      ['/reset-password?token=T', true],
+      ['/reset-password?error=INVALID_TOKEN', false],
+      ['/zh/accept-invitation?id=1', true],
+      ['/login?redirect=%2Faccept-invitation%3Fid%3D1', true],
+      ['/login?redirect=%252Faccept-invitation%253Fid%253D1', true],
+      ['/login?redirect=%2Fzh%2Fs%2Fsample%2FT', true],
+      ['/login?redirect=%2Fapp', false],
+      ['/app/demo/chat/context?token=T', true],
+      ['/app/demo/billing-return?provider=stripe&providerRef=cs_1', true],
+      // 本站的解锁参数，与账单页回跳地址里套着的
+      ['/numerology-calculator?unlock=T', true],
+      ['/ko/%EB%A7%8C%EC%84%B8%EB%A0%A5?checkout=success&unlock=T', true],
+      ['/login?redirect=%2Fapp%3FreturnTo%3D%252Ftarot%253Funlock%253DT', true],
+      ['/login?redirect=https%3A%2F%2Farcanumber.com%2Fs%2Fsample%2FT', true],
+      ['/pricing?utm_source=x&id=1', false],
+      ['/pricing?q=100%', false],
+    ] as const) {
+      const { pathname, search } = new URL(address, 'https://acme.example')
+      expect(isTokenAddress(pathname, search), address).toBe(expected)
+      expect(!active(guarded(pathname, search).window), address).toBe(expected)
+    }
+  })
+
+  it('到过带令牌的地址就一直读不到配置，再执行一次也不恢复', () => {
+    const { window, run, go } = guarded('/pricing')
+    expect(active(window)).toBe(true)
+    run()
+    expect(window.__cfBeacon).toEqual({ token: 'x' })
+    go('/zh/s/sample/T')
+    expect(active(window)).toBe(false)
+    // 快速后退又前进：没人读取也要记住
+    const quick = guarded('/pricing')
+    quick.go('/s/sample/T')
+    quick.go('/pricing')
+    quick.run()
+    expect(active(quick.window)).toBe(false)
   })
 })

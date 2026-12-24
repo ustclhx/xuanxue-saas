@@ -2,6 +2,7 @@
 // CSS columns 瀑布流、可抓取的分页链接；空态与数据库不可达错误态。
 
 import { Link } from '@tanstack/react-router'
+import { AppAreaLink } from '@web/features/i18n/app-area-link.tsx'
 import { MarketingShell } from '@web/features/marketing/marketing-shell.tsx'
 import { m } from '@web/paraglide/messages.js'
 import { Button, cn, Pagination } from '@xuanxue/ui'
@@ -142,7 +143,7 @@ export function GalleryEmpty({ filtered }: { filtered: boolean }) {
         </Button>
       ) : (
         <Button asChild className="mt-2">
-          <Link to="/app">{m.studio_gallery_start_creating()}</Link>
+          <AppAreaLink to="/app">{m.studio_gallery_start_creating()}</AppAreaLink>
         </Button>
       )}
     </StateBox>

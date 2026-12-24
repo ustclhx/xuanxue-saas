@@ -1,5 +1,5 @@
 import type { TemplateConfig } from '@xuanxue/config'
-import { documentSawTokenAddress, TOKEN_ADDRESS_EVENT } from './referrer-policy.ts'
+import { sawTokenAddress, watchTokenAddress } from './token-address.ts'
 
 export const ANALYTICS_CONSENT_KEY = 'saas.analytics.consent'
 export const ANALYTICS_CONSENT_EVENT = 'saas:analytics-consent'
@@ -35,8 +35,6 @@ export function mayCapture(config: TemplateConfig): boolean {
     return false
   if (['/admin', '/api'].some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)))
     return false
-  // SDK 自己附带当前地址：到过带令牌地址的文档不启动，已启动的不再发送
-  if (documentSawTokenAddress()) return false
   const dnt = navigator.doNotTrack ?? (window as Window & { doNotTrack?: string }).doNotTrack
   if (dnt === '1' || dnt === 'yes') return false
   try {
@@ -47,13 +45,18 @@ export function mayCapture(config: TemplateConfig): boolean {
   }
 }
 
-/** 路由切换时重新挂载；关闭自动采集，避免从应用区跳到后台后继续发送事件。 */
+/**
+ * 路由切换时重新挂载；关闭自动采集，避免从应用区跳到后台后继续发送事件。
+ * SDK 自己附带当前地址：水合后到过带令牌地址的文档（token-address.ts）不再启动，已启动的停止采集。地址先于页面渲染改变，
+ * 所以加载回调、同意状态事件与发送前都即时检查，不只在挂载时判断。
+ */
 export function startPostHog(config: TemplateConfig): () => void {
+  const allowed = () => mayCapture(config) && !sawTokenAddress()
   let active = true
   let script: HTMLScriptElement | undefined
   const sdk = () => (window as PostHogWindow).posthog
   const capture = () => {
-    if (!active || !mayCapture(config)) {
+    if (!active || !allowed()) {
       sdk()?.opt_out_capturing()
       return
     }
@@ -71,8 +74,8 @@ export function startPostHog(config: TemplateConfig): () => void {
         disable_surveys: true,
         advanced_disable_feature_flags: true,
         person_profiles: 'identified_only',
-        // 异步加载、发送队列与 SPA 导航之间仍需重新检查同意状态和当前路径。
-        before_send: (event: unknown) => (mayCapture(config) ? event : null),
+        // 异步加载、发送队列与 SPA 导航之间仍需重新检查同意状态和当前地址。
+        before_send: (event: unknown) => (allowed() ? event : null),
       })
     }
     posthog.opt_in_capturing({ captureEventName: false })
@@ -81,7 +84,7 @@ export function startPostHog(config: TemplateConfig): () => void {
     })
   }
   const update = () => {
-    if (!mayCapture(config) || sdk()) return capture()
+    if (!allowed() || sdk()) return capture()
     if (script) return
     let host: URL
     try {
@@ -90,6 +93,7 @@ export function startPostHog(config: TemplateConfig): () => void {
       return
     }
     if (host.protocol !== 'https:' && host.protocol !== 'http:') return
+    watchTokenAddress()
     script = document.createElement('script')
     script.async = true
     // PostHog Cloud 的 SDK 使用独立 assets 域名，自托管仍使用配置的 host。
@@ -106,13 +110,11 @@ export function startPostHog(config: TemplateConfig): () => void {
   }
   window.addEventListener(ANALYTICS_CONSENT_EVENT, update)
   window.addEventListener('storage', onStorage)
-  window.addEventListener(TOKEN_ADDRESS_EVENT, update)
   update()
   return () => {
     active = false
     window.removeEventListener(ANALYTICS_CONSENT_EVENT, update)
     window.removeEventListener('storage', onStorage)
-    window.removeEventListener(TOKEN_ADDRESS_EVENT, update)
     if (script) {
       script.onload = null
       script.remove()
@@ -131,7 +133,9 @@ export function captureProductEvent(
   properties: Record<string, string | number | boolean>,
 ): boolean {
   const posthog = (window as PostHogWindow).posthog
-  if (!posthog || posthog !== initializedSdk || !mayCapture(config)) return false
+  // SDK 自带当前地址：到过带令牌地址的文档不再发送（token-address.ts）
+  if (!posthog || posthog !== initializedSdk || !mayCapture(config) || sawTokenAddress())
+    return false
   posthog.capture(event, properties)
   return true
 }

@@ -9,6 +9,7 @@ import { trackEvent } from '../analytics/track.ts'
 import { sessionEndMessage } from '../auth/session-end.ts'
 import { checkoutCustomer } from '../billing/customer.functions.ts'
 import { planDisplayName } from '../billing/plan-name.ts'
+import { withEntryLocale } from '../i18n/entry-locale.ts'
 import { currentAppLocale, usePageLocale } from '../i18n/page-locale.ts'
 import { useSiteId } from '../site/context.tsx'
 import { AiDisclaimer, Disclaimer } from '../tools/disclaimer.tsx'
@@ -474,7 +475,9 @@ function ReadingUnlockCard({
         reading?: { id: string }
       } | null
       if (existing?.reading)
-        return window.location.assign(`/app/${slug}/readings/${existing.reading.id}`)
+        return window.location.assign(
+          withEntryLocale(`/app/${slug}/readings/${existing.reading.id}`, pageLocale),
+        )
       return setPhase({ name: 'error' })
     }
     const emailed = response.headers.get(EMAIL_DELIVERY_HEADER) === 'queued'
@@ -722,7 +725,8 @@ function ReadingUnlockCard({
 
   if (generating) {
     const slug = offer.viewer?.slug
-    const href = phase.id && slug ? `/app/${slug}/readings/${phase.id}` : null
+    const href =
+      phase.id && slug ? withEntryLocale(`/app/${slug}/readings/${phase.id}`, pageLocale) : null
     return (
       <section
         aria-labelledby="reading-full-title"

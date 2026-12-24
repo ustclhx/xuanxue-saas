@@ -2,6 +2,7 @@ import { defineTemplateConfig } from '@xuanxue/config'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   ANALYTICS_CONSENT_KEY,
+  captureProductEvent,
   grantAnalyticsConsent,
   revokeAnalyticsConsent,
   startPostHog,
@@ -19,7 +20,8 @@ let posthog: {
   opt_out_capturing: ReturnType<typeof vi.fn>
 }
 let browser: EventTarget & {
-  location: { pathname: string; origin: string }
+  location: { pathname: string; search: string; origin: string }
+  history: Pick<History, 'pushState' | 'replaceState'>
   posthog?: typeof posthog
 }
 let scripts: HTMLScriptElement[]
@@ -34,7 +36,8 @@ beforeEach(() => {
   }
   scripts = []
   browser = Object.assign(new EventTarget(), {
-    location: { pathname: '/', origin: 'https://arcanumber.com' },
+    location: { pathname: '/', search: '', origin: 'https://arcanumber.com' },
+    history: { pushState: vi.fn(), replaceState: vi.fn() },
   })
   const values = new Map<string, string>()
   vi.stubGlobal('window', browser)
@@ -101,6 +104,38 @@ describe('PostHog 同意与路由边界', () => {
     expect(posthog.capture).toHaveBeenCalledTimes(1)
   })
 
+  it('文档到过带令牌的地址：不加载；已启动的停止采集，之后也不恢复', () => {
+    grantAnalyticsConsent()
+    stop = startPostHog(config)
+    finishLoading()
+    expect(posthog.capture).toHaveBeenCalledTimes(1)
+    const beforeSend = posthog.init.mock.calls[0]?.[1].before_send
+    // 地址已变（这里只变查询参数）、页面还没重新渲染：发送与同意状态事件都即时拦住
+    browser.location.search = '?token=RAW-TOKEN'
+    expect(beforeSend({ event: 'chat_first' })).toBeNull()
+    grantAnalyticsConsent()
+    expect(posthog.opt_out_capturing).toHaveBeenCalled()
+    stop()
+    browser.location.search = ''
+    stop = startPostHog(config)
+    expect(beforeSend({ event: '$pageview' })).toBeNull()
+    expect(posthog.capture).toHaveBeenCalledTimes(1)
+    expect(posthog.opt_in_capturing).toHaveBeenCalledTimes(1)
+  })
+
+  it('脚本加载期间进入带令牌的地址：加载完也不初始化；直接打开的不加载', () => {
+    grantAnalyticsConsent()
+    stop = startPostHog(config)
+    browser.location.pathname = '/s/sample/RAW-TOKEN'
+    finishLoading()
+    expect(posthog.init).not.toHaveBeenCalled()
+    expect(posthog.capture).not.toHaveBeenCalled()
+    stop()
+    Reflect.deleteProperty(browser, 'posthog')
+    stop = startPostHog(config)
+    expect(scripts).toHaveLength(1)
+  })
+
   it('设置 Do Not Track 时，已有同意也不加载', () => {
     grantAnalyticsConsent()
     vi.stubGlobal('navigator', { doNotTrack: '1' })
@@ -159,33 +194,16 @@ describe('PostHog 同意与路由边界', () => {
     expect(scripts[0]?.src).toBe('https://analytics.example.com/proxy/static/array.js')
   })
 
-  it('已启动后同一路径只多了带令牌的查询参数：当场退出采集，之后的事件与新挂载都拒绝', async () => {
-    vi.resetModules()
-    const { installReferrerPolicy } = await import('./referrer-policy.ts')
-    const client = await import('./client.ts')
-    const page = browser as unknown as { location: URL; history: History }
-    page.location = new URL('https://arcanumber.com/tarot')
-    const go = (_state: unknown, _title: string, url?: string | URL | null) => {
-      page.location = new URL(url ?? '', page.location)
-    }
-    page.history = { pushState: go, replaceState: go } as History
-    Object.assign(document, { getElementById: () => null })
-    installReferrerPolicy()
-    client.grantAnalyticsConsent()
-    stop = client.startPostHog(config)
+  it('解锁地址同样算带令牌：工具页的产品事件不再发送，参数清掉后也不恢复', () => {
+    grantAnalyticsConsent()
+    stop = startPostHog(config)
     finishLoading()
-    const beforeSend = posthog.init.mock.calls[0]?.[1].before_send
-    page.history.pushState({}, '', '/tarot?card=1')
-    expect(posthog.opt_out_capturing).not.toHaveBeenCalled()
-    expect(beforeSend({ event: 'x' })).toEqual({ event: 'x' })
-
-    page.history.pushState({}, '', '/tarot?unlock=T')
-    expect(posthog.opt_out_capturing).toHaveBeenCalled()
-    expect(beforeSend({ event: 'x' })).toBeNull()
-    // 参数清掉后，这份文档仍不恢复
-    page.history.replaceState({}, '', '/tarot')
-    expect(beforeSend({ event: 'x' })).toBeNull()
-    expect(client.captureProductEvent(config, 'x', {})).toBe(false)
-    expect(posthog.capture).toHaveBeenCalledTimes(1)
+    browser.location.pathname = '/tarot'
+    expect(captureProductEvent(config, 'tool_submit', {})).toBe(true)
+    browser.location.search = '?unlock=RAW-TOKEN'
+    expect(captureProductEvent(config, 'tool_submit', {})).toBe(false)
+    browser.location.search = ''
+    expect(captureProductEvent(config, 'tool_submit', {})).toBe(false)
+    expect(posthog.capture).toHaveBeenCalledTimes(2)
   })
 })

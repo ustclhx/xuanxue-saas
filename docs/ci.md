@@ -171,6 +171,7 @@
 | `playwright.agents.config.ts` | 否 | 本项目未启用 agents 插件，不跑；启用时在 `e2e` 矩阵加一个套件 | 改 agents 插件或升级其 SDK 时本地先跑 |
 | `playwright.two-factor.config.ts` | 否 | `e2e (two-factor)` | 改登录页、两步验证或升级 Better Auth 时本地先跑 |
 | `playwright.unlock-return.config.ts` | 否（最关键的四条在 `e2e-smoke`） | `e2e (unlock-return)` | 改解锁卡、登录 / 付款回跳、返回恢复、排盘表单的资料记忆或工具页按返回键的核对时本地先跑 |
+| `playwright.token-address.config.ts` | 否（最关键的两条在 `e2e-smoke`） | `e2e (token-address)` | 改 `features/analytics/` 的统计脚本、守门代码、来源策略或 `route-path.ts` 时本地先跑 |
 | `playwright.db-hang.config.ts` | 否 | `e2e (db-hang)` | 数据库挂起时首页与 `/pricing` 整页快速返回；改根布局加载器、公开页取数或会话读取时本地先跑 |
 | `playwright.selfhost.config.ts` | `Selfhost disabled features`（按路径触发） | 否 | main push 全量 |
 | `playwright.pvuv.config.ts` | 否 | `e2e (pvuv)`（另有 `pvuv-fjs-check` 哈希巡检） | 按需，时机见下 |
@@ -178,9 +179,8 @@
 | `playwright.stripe.config.ts`（`e2e-live/`） | 否 | 否 | 需要真实 Stripe 测试凭据与 `stripe listen`，时机见下 |
 
 - nightly 的本地端到端每个套件一个 job（`e2e` 矩阵），各自的上限、报告与失败处理见 §8。
-- 「普通页刷新后后退到分享页，统计脚本不带令牌」拆成两处：水合前后退在合并前冒烟（`share-page-beacon.spec.ts`），脚本晚插入、脚本已启动两条在夜间全量（`share-page-beacon-nightly.spec.ts`）。改 `features/analytics/head.ts` 的守门代码时，本地把两份都跑一遍。
+- 「带令牌的地址不进第三方统计，也不作为来源」拆成两处：重置密码页水合前离开、普通页刷新后水合前后退到分享页两条在合并前冒烟（`token-address-smoke.spec.ts`），其余在夜间的 `e2e (token-address)`（`token-address.spec.ts`，公共步骤在 `e2e/token-address/page.ts`）。改守门代码或 `route-path.ts` 的 `isTokenAddress` 时，本地把两份都跑一遍。
 - 线上只读用例（`e2e/production/`）的统计上报没有出口：脚本照常加载，上报只记录不发出，统计主机另解析到本机无效端口（`e2e/stats-outlet.ts`，生产项目统一配置）。Cloudflare 往站点自己的 `/cdn-cgi/rum`、`/cdn-cgi/rum/` 上报也一样。离页上报不发出、读不到正文的上报判失败，由合并前冒烟的 `stats-outlet.spec.ts` 守着。
-- 「带令牌的地址不能作为来源」同样拆开：重置密码页水合前离开在合并前冒烟（`token-referrer.spec.ts`），邀请、登录嵌套回跳、解锁、分享页与站内跳转在每周全量（`token-referrer-nightly.spec.ts`）。改 `features/analytics/referrer-policy.ts` 或 `route-path.ts` 的 `isTokenAddress` 时，本地把两份都跑一遍。
 
 按需配置不进 CI，下列改动在本地运行并在 PR 描述写明结果：
 
@@ -216,6 +216,7 @@ job（`e2e` 矩阵），不在一个 job 里串跑多个套件；跑 Playwright 
 | `e2e (subject-chat)` | 嵌入式对话配置 | 20 / 13 / 12 | 2026-12-03 实测用例约 3 分钟，不含安装与准备 |
 | `e2e (chat-disconnect)` | 对话断连与 hold 回收配置 | 20 / 13 / 12 | 模板 0.14 新增，本地实测约 2 分钟；首次 CI 实测后收紧 |
 | `e2e (pvuv)` | pvuv 配置（下载真实 f.js） | 30 / 22 / 20 | 还没有 CI 完整实测（拆分前一开始就撞上旧的 45 分钟上限）；首次拆分后按实测收紧 |
+| `e2e (token-address)` | 带令牌的地址不进第三方统计、不作为来源，离开后的页面照常统计 | 30 / 22 / 20 | 2026-12-24 新增，按本地实测暂定；首次 CI 实测后收紧 |
 | `e2e (unlock-return)` | 点解锁去登录 / 付款再回来的完整用例；排盘表单按账号记住资料；工具页退出后按返回键 | 20 / 13 / 12 | 2026-12-23 新增，按本地实测暂定；首次 CI 实测后收紧 |
 | `e2e-multi-tenant` | 多空间配置（衍生项目未开启时跳过） | 30 / 22 / 20 | 沿用 |
 | `create-project-verify` | 生成器验证（衍生项目跳过） | 60 | 沿用 |
