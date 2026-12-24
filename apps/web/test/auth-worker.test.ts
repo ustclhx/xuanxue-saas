@@ -32,7 +32,13 @@ const SECRETS = {
   GOOGLE_CLIENT_SECRET: 'google-secret',
   TURNSTILE_SECRET_KEY: 'turnstile-secret',
 }
-const db = createDb(bindings.HYPERDRIVE)
+/** 每个请求各开连接且不关闭（线上由 Hyperdrive 复用）；这里直连测试库，空闲 1 秒就断开，免得用满连接数 */
+const HYPERDRIVE = (() => {
+  const url = new URL(bindings.HYPERDRIVE.connectionString)
+  url.searchParams.set('idle_timeout', '1')
+  return { connectionString: url.href }
+})()
+const db = createDb(HYPERDRIVE)
 const sql = db.$client
 /** 两边各自登记到 waitUntil 的任务：访客断开后平台只保证这些做完 */
 const pending = { web: [] as Promise<unknown>[], authWorker: [] as Promise<unknown>[] }
@@ -63,8 +69,8 @@ function deployment(forwarded: boolean, { limit = Number.POSITIVE_INFINITY } = {
   const shared = {
     APP_URL: 'https://arcanumber.com',
     TURNSTILE_SITE_KEY: 'site-key',
-    HYPERDRIVE: bindings.HYPERDRIVE,
-    HYPERDRIVE_CACHED: bindings.HYPERDRIVE,
+    HYPERDRIVE,
+    HYPERDRIVE_CACHED: HYPERDRIVE,
     FILES: bindings.FILES,
     CACHE: {
       get: async (key: string) => kv.get(key) ?? null,
@@ -587,7 +593,7 @@ describe('登录返回前发完积分', () => {
     await otpSignIn(app, email)
     const id = await accountId(email)
     await unclaim(id)
-    const clients = Array.from({ length: 4 }, () => createDb(bindings.HYPERDRIVE))
+    const clients = Array.from({ length: 4 }, () => createDb(HYPERDRIVE))
     await Promise.all([
       otpSignIn(app, email),
       ...clients.map((client) =>
@@ -619,7 +625,7 @@ describe('登录返回前发完积分', () => {
 
   /** 占住账户锁：发每日积分与注册赠送都要先拿它 */
   const holdAccount = async (id: string) => {
-    const holder = createDb(bindings.HYPERDRIVE).$client
+    const holder = createDb(HYPERDRIVE).$client
     let release = () => {}
     const released = new Promise<void>((resolve) => {
       release = resolve
