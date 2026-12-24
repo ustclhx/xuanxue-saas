@@ -75,8 +75,29 @@ function disarmRouterReload(target: ReloadTarget, error: Error) {
   }
 }
 
+// Safari 的消息不带地址，由恢复脚本从本页请求过的文件里找
+const missingUrls = (error: Error) => error.message.match(/(?:https?:\/)?\/\S+/g) ?? []
+
+/** 开始水合之前：启动分块与语言字典的失败由 client.tsx 分别交给下面两个函数，事件监听不处理 */
+let started = false
+export const markStarted = () => {
+  started = true
+}
+
+/** 启动分块取不到、页面不能点：重取到之后刷新一次；原错误照常抛出 */
+export function recoverStartChunk(error: unknown): never {
+  if (isChunkLoadError(error)) window.__assetRecovery?.(missingUrls(error), true)
+  throw error
+}
+
+/** 语言字典取不到：能刷新就当场刷新、不再往下启动页面；不能刷新时返回，页面照常启动 */
+export function recoverDictionary(error: unknown): Promise<never> | undefined {
+  if (isChunkLoadError(error) && window.__assetRecovery?.(missingUrls(error)))
+    return new Promise(() => {})
+}
+
 /**
- * Vite 在动态分块（含其预加载依赖、启动分块）加载失败时派发 vite:preloadError，原错误在 event.payload。
+ * Vite 在动态分块（含其预加载依赖）加载失败时派发 vite:preloadError，原错误在 event.payload。
  * 已经在刷新时阻止报错继续抛出：此时那次导入以 undefined 完成，调用方需要容忍（见 client.tsx）。
  */
 export function installChunkReload(target: ReloadTarget = window) {
@@ -84,10 +105,8 @@ export function installChunkReload(target: ReloadTarget = window) {
   if (recover) recover.held = reloadHeld
   target.addEventListener('vite:preloadError', (event) => {
     const error = (event as Event & { payload?: unknown }).payload
-    if (!isChunkLoadError(error)) return
-    // Safari 的消息不带地址，由恢复脚本从本页请求过的文件里找
-    const urls = error.message.match(/(?:https?:\/)?\/\S+/g) ?? []
+    if (!started || !isChunkLoadError(error)) return
     disarmRouterReload(target, error)
-    if (recover?.(urls)) event.preventDefault()
+    if (recover?.(missingUrls(error))) event.preventDefault()
   })
 }

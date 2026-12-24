@@ -6,6 +6,7 @@ import {
   holdReloadDuring,
   installChunkReload,
   isChunkLoadError,
+  markStarted,
 } from './chunk-reload.ts'
 
 const missing = (chunk: string) =>
@@ -60,7 +61,7 @@ function page(options: { fail?: 'get' | 'set'; onLine?: boolean; pathname?: stri
     Date,
   })
   installChunkReload(target as never)
-  Object.assign((target as { __assetRecovery?: object }).__assetRecovery ?? {}, { started: true })
+  markStarted()
   return {
     store,
     location,

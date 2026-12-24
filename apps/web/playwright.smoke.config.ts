@@ -49,6 +49,8 @@ const PARTS = [
       'token-referrer.spec.ts',
       // 脚本首次 404、之后恢复，以及浏览器已缓存旧 404 时，页面能自己好起来（只用本机服务端，约 40 秒）
       'asset-recovery.spec.ts',
+      // 西语字典取不到时刷新一次、不带着缺口启动（自己打一个小包，约 6 秒）
+      'dictionary-recovery.spec.ts',
       // 线上只读用例的统计出口：离页上报只记录、不发出（只用本机服务端，约 2 秒）
       'stats-outlet.spec.ts',
     ],

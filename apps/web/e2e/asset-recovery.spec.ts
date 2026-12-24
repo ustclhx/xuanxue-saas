@@ -16,13 +16,13 @@ const chunkReload = stripTypeScriptTypes(
 const ASSETS: Record<string, string> = {
   '/assets/app.css': 'body{color:rgb(1, 2, 3)}',
   // 与 client.tsx 一样：静态依赖之外还动态加载启动分块，它也到了才算水合
-  '/assets/entry.js': `import"./dep.js";import{installChunkReload}from"./chunk-reload.js";installChunkReload();
+  '/assets/entry.js': `import"./dep.js";import{installChunkReload,recoverStartChunk}from"./chunk-reload.js";installChunkReload();
     document.querySelector('button').onclick=()=>import('./next.js').catch((payload)=>{
       const event=Object.assign(new Event('vite:preloadError',{cancelable:true}),{payload});
       dispatchEvent(event);if(!event.defaultPrevented)document.title='original-error'});
-    Promise.resolve(window.__assetRecovery?.ready).then(()=>import('./start.js')).catch((payload)=>dispatchEvent(Object.assign(new Event('vite:preloadError',{cancelable:true}),{payload})))`,
+    Promise.resolve(window.__assetRecovery?.ready).then(()=>import('./start.js').catch(recoverStartChunk))`,
   // 页面分块取不到时，路由显示错误页，页面照样算水合完成
-  '/assets/start.js': `if(window.__assetRecovery)__assetRecovery.started=true;
+  '/assets/start.js': `import{markStarted}from'./chunk-reload.js';markStarted();
     const done=()=>{document.documentElement.dataset.hydrated=''};
     if(location.pathname==='/page-route')import('./route.js').catch((payload)=>{
       document.title='error-page';
