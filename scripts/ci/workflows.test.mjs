@@ -206,8 +206,18 @@ test('ci.yml 总检查：整套检查里任一 job 失败、取消或被跳过�
       assert.match(result.stdout, new RegExp(`::error::.*${id}=${outcome}`))
     }
   const skipped = (ids) => Object.fromEntries(ids.map((id) => [id, 'skipped']))
-  passes('fast', skipped(['e2e-smoke', 'tested']))
-  passes('docs', skipped(['build', 'test-packages', 'test-web', 'e2e-smoke', 'tested']))
+  passes('fast', skipped(['test-web-without-plugins', 'e2e-smoke', 'tested']))
+  passes(
+    'docs',
+    skipped([
+      'build',
+      'test-packages',
+      'test-web',
+      'test-web-without-plugins',
+      'e2e-smoke',
+      'tested',
+    ]),
+  )
   passes('reuse', skipped(others.filter((id) => id !== 'changes')))
   // Node 目标：plan 说要跑（node=true）却被跳过，任何模式都判失败；没要求跑时跳过不算
   for (const mode of ['full', 'docs', 'reuse']) {
