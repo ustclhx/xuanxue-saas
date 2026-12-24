@@ -327,7 +327,7 @@ describe('只放宽会话副本与设备列表两类键', () => {
   it('其他键删除或写入失败仍抛错；没有数据库确认时也不放宽', async () => {
     logged()
     const failing = broken({ del: () => true, put: () => true })
-    const guarded = kvSecondaryStorage(failing, 'west', { exists: async () => true })
+    const guarded = kvSecondaryStorage(failing, 'west', { current: async () => null })
     await expect(guarded.delete('api-key:abc')).rejects.toThrow('kv down')
     await expect(guarded.set('api-key:abc', 'v', 60)).rejects.toThrow('kv down')
     // 项目：验证值不读写 KV（只以数据库为准），故障时也不会碰到 KV
