@@ -307,7 +307,7 @@ function BillingPage() {
         <>
           <p>
             {creditsWaiting
-              ? m.billing_signup_wait()
+              ? m.billing_credits_arriving()
               : m.billing_credit_balance({
                   available: page.credits.available,
                   held: page.credits.held,

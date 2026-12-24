@@ -62,7 +62,7 @@ export function SignupBonusSection({
     return (
       <section className="rounded-xl border p-6">
         <h2 className="font-semibold">{m.billing_signup_title()}</h2>
-        <p role="status">{m.billing_signup_wait()}</p>
+        <p role="status">{m.billing_credits_arriving()}</p>
       </section>
     )
   async function claim() {

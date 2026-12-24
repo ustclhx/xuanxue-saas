@@ -12,5 +12,6 @@
   "billing_signup_unverified": "請驗證電子郵件以領取註冊積分。",
   "billing_signup_unavailable": "目前無法領取註冊積分。",
   "billing_signup_error": "無法領取註冊積分，請重試。",
-  "billing_signup_received": "註冊積分已入帳。"
+  "billing_signup_received": "註冊積分已入帳。",
+  "billing_credits_arriving": "積分正在入帳，稍後會自動更新。"
 }

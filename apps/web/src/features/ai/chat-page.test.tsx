@@ -378,11 +378,11 @@ describe('只读空间与错误', () => {
     try {
       await send('Hello')
       await act(() => vi.advanceTimersByTimeAsync(4_000))
-      expect(screen.getByText(m.billing_signup_wait())).toBeTruthy()
+      expect(screen.getByText(m.chat_cost_arriving())).toBeTruthy()
       expect(screen.queryByRole('dialog')).toBeNull()
       cost(20, false)
       await act(() => vi.advanceTimersByTimeAsync(2_000))
-      expect(screen.queryByText(m.billing_signup_wait())).toBeNull()
+      expect(screen.queryByText(m.chat_cost_arriving())).toBeNull()
       expect(screen.queryByRole('alert')).toBeNull()
       expect(document.querySelector('textarea')?.value).toBe('Hello')
 

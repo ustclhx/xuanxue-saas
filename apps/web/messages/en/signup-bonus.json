@@ -12,5 +12,6 @@
   "billing_signup_unverified": "Verify your email to receive signup credits.",
   "billing_signup_unavailable": "Signup credits are unavailable.",
   "billing_signup_error": "Unable to claim signup credits. Please try again.",
-  "billing_signup_received": "You’ve received your signup credits."
+  "billing_signup_received": "You’ve received your signup credits.",
+  "billing_credits_arriving": "Your credits are on the way. This will update automatically."
 }

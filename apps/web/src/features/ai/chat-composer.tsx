@@ -92,7 +92,7 @@ export function ChatErrorAlert({
   if (waiting)
     return (
       <p role="status" className="text-caption text-muted-foreground">
-        {m.billing_signup_wait({}, { locale: pageLocale })}
+        {m.chat_cost_arriving({}, { locale: pageLocale })}
       </p>
     )
   return (

@@ -1,5 +1,6 @@
 {
   "chat_cost_balance": "餘額 {credits}",
   "chat_cost_balance_low": "餘額 {credits}（不足）",
-  "chat_cost_pending": "正在估算消耗"
+  "chat_cost_pending": "正在估算消耗",
+  "chat_cost_arriving": "積分正在入帳，問題還沒送出。等這則提示消失後，請重新送出。"
 }

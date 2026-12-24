@@ -12,5 +12,6 @@
   "billing_signup_unverified": "新規登録クレジットを受け取るには、メールアドレスの認証が必要です。",
   "billing_signup_unavailable": "新規登録クレジットは、現在ご利用いただけません。",
   "billing_signup_error": "新規登録クレジットを受け取れませんでした。もう一度お試しください。",
-  "billing_signup_received": "新規登録クレジットは受け取り済みです。"
+  "billing_signup_received": "新規登録クレジットは受け取り済みです。",
+  "billing_credits_arriving": "クレジットを付与しています。まもなく自動で更新されます。"
 }

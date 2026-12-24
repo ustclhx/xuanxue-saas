@@ -33,7 +33,7 @@ describe('SignupBonusSection 赠送还在发', () => {
       render(
         <SignupBonusSection userId="user-a" email="a@example.com" verified credits={15} pending />,
       )
-      expect(screen.getByRole('status').textContent).toBe(m.billing_signup_wait())
+      expect(screen.getByRole('status').textContent).toBe(m.billing_credits_arriving())
       expect(screen.queryByRole('button')).toBeNull()
       await act(() => vi.advanceTimersByTimeAsync(30_000))
       expect(router.invalidate).toHaveBeenCalledTimes(15)

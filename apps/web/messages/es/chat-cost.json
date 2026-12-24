@@ -1,5 +1,6 @@
 {
   "chat_cost_balance": "Saldo {credits}",
   "chat_cost_balance_low": "Saldo {credits} (insuficiente)",
-  "chat_cost_pending": "Estimando el costo"
+  "chat_cost_pending": "Estimando el costo",
+  "chat_cost_arriving": "Tus créditos están en camino, así que tu pregunta no se envió. Vuelve a enviarla cuando desaparezca este aviso."
 }

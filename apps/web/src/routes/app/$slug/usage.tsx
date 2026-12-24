@@ -91,7 +91,7 @@ function UsagePage() {
         !page.balance
           ? m.billing_usage_own_activity()
           : creditsWaiting
-            ? m.billing_signup_wait()
+            ? m.billing_credits_arriving()
             : m.billing_usage_balance({
                 available: page.balance.available,
                 held: page.balance.held,

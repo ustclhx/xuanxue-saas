@@ -1,5 +1,6 @@
 {
   "chat_cost_balance": "Balance {credits}",
   "chat_cost_balance_low": "Balance {credits} (not enough)",
-  "chat_cost_pending": "Estimating cost"
+  "chat_cost_pending": "Estimating cost",
+  "chat_cost_arriving": "Your credits are on the way, so your question wasn’t sent. Send it again once this message disappears."
 }

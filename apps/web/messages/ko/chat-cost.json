@@ -1,5 +1,6 @@
 {
   "chat_cost_balance": "잔액 {credits}",
   "chat_cost_balance_low": "잔액 {credits}(부족)",
-  "chat_cost_pending": "사용량 계산 중"
+  "chat_cost_pending": "사용량 계산 중",
+  "chat_cost_arriving": "크레딧을 지급하는 중이라 질문이 전송되지 않았습니다. 이 안내가 사라지면 다시 보내 주세요."
 }
