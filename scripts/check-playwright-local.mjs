@@ -34,6 +34,7 @@ export const SMOKE_REQUIRED = [
   'hydration-clock.spec.ts',
   'hydration-query.spec.ts',
   'i18n-preference.spec.ts',
+  'reading-optin.spec.ts',
   'split-site-accounts.spec.ts',
   'stats-outlet.spec.ts',
 ]

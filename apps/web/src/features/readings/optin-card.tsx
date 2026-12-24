@@ -95,7 +95,12 @@ function EnabledOptinCard({ tool, data }: { tool: string; data: ReadingOptinData
               }),
             })
             setMessage(response.ok ? m.optin_success() : m.optin_error())
-            if (response.ok) track('optin_submit', { topic })
+            if (response.ok) {
+              track('optin_submit', { topic })
+              // 提交成功后收起人机验证：换新令牌期间的「验证完成后即可继续」像是还没提交成功。
+              // 再次聚焦或修改表单时重新挂载。
+              setInteracted(false)
+            }
           } catch {
             setMessage(m.optin_error())
           } finally {
