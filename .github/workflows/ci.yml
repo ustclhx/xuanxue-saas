@@ -355,7 +355,16 @@ jobs:
   tested:
     name: tested-tree ${{ needs.changes.outputs.tree }}
     needs: [changes, lint, build, test-packages, test-web, test-web-without-plugins, e2e-smoke]
-    if: ${{ !failure() && !cancelled() && needs.changes.outputs.mode == 'full' }}
+    # 写了状态函数就不再默认要求依赖成功：逐个写明该跑的 job，被跳过时不记录（Node 目标按计划可跳过，不列）
+    if: >-
+      !failure() && !cancelled() && needs.changes.outputs.mode == 'full' &&
+      needs.changes.result == 'success' &&
+      needs.lint.result == 'success' &&
+      needs.build.result == 'success' &&
+      needs.test-packages.result == 'success' &&
+      needs.test-web.result == 'success' &&
+      needs.test-web-without-plugins.result == 'success' &&
+      needs.e2e-smoke.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
