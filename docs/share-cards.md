@@ -427,7 +427,7 @@ export const projectShareCardFonts: readonly ProjectShareCardFont[] = [
   并检查 web 上传包不含 resvg、yoga、satori 与分享卡字体；新增大字体或换渲染器后先跑一次。
 - **`RL_SHARE_CARD` 限流绑定**：在 `apps/web/wrangler.jsonc` 顶层、`env.staging` 与 `env.production` 各声明一次，
   `namespace_id` 在同一账号内不得与其他限流绑定重复；`pnpm check`（`check-wrangler-envs`）会检查。
-- **静态资源直出**：`assets.run_worker_first` 排除 `/fonts/share-card/*`，[`apps/web/public/_headers`](../apps/web/public/_headers) 为该路径配置一年缓存与 `noindex`。
+- **静态资源直出**：`/fonts/share-card/*` 不列入 `assets.run_worker_first`，[`apps/web/public/_headers`](../apps/web/public/_headers) 为该路径配置一年缓存与 `noindex`。
 - **R2**：使用现有 `FILES` 桶的 `share-cards/` 前缀，不设生命周期自动过期。
 - 运行时没有数据库迁移；回滚只需回退代码，`share-cards/` 下的对象可保留或手动删除。
 

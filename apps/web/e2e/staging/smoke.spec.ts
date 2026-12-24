@@ -135,8 +135,11 @@ test('分享卡经渲染 Worker 现渲染出 1200×630 PNG', async ({ request })
 // 登录由部署在数据库旁边的登录 Worker 处理，web 经 AUTH_NEAR_DB 绑定转过去（move-sign-in-near-database）。
 // Server-Timing 的 auth 一项只在转过去时才有：漏绑时登录仍能用、只是变回跨洋慢速，靠这里发现。
 test('登录接口由登录 Worker 处理', async ({ request }) => {
-  const response = await request.get('/api/auth/ok')
-  expect(response.status()).toBe(200)
-  expect(await response.json()).toEqual({ ok: true })
-  expect(response.headers()['server-timing']).toMatch(/\bauth;dur=\d+/)
+  // 发版后约 1 分钟边缘可能还由上一版应答，等到这一版
+  await expect(async () => {
+    const response = await request.get('/api/auth/ok')
+    expect(response.status()).toBe(200)
+    expect(await response.json()).toEqual({ ok: true })
+    expect(response.headers()['server-timing']).toMatch(/\bauth;dur=\d+/)
+  }).toPass({ timeout: 90_000, intervals: [5_000] })
 })

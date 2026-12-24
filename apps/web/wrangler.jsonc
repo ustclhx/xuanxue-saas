@@ -5,23 +5,27 @@
   "main": "./src/server.ts",
   "compatibility_date": "2026-10-01",
   "compatibility_flags": ["nodejs_compat"],
-  // HTML / 动态路由走安全头入口（src/server.ts）；构建静态资源、OG 图片与分享卡片字体直接由 Asset Worker 返回。
+  // 静态文件与 Worker 的分工（scripts/check-headers-output.mjs 在构建后核对）：
+  // - 列在 run_worker_first 里的先到 Worker：预渲染 HTML 与内容正文要先过站点守卫；路径里用 %2x–%7x 转义 ASCII 字符的写法
+  //   （如 /%5Fdata/）也算，否则静态层会先 307 到真实地址；
+  // - 没列的（/assets/、/fonts/、/geo/、/images/、/og/、牌图与全部页面地址）：文件存在就由静态层直接返回，不经 Worker、不计费；
+  //   不存在才到 Worker，由 server.ts 返回不缓存的 404。
+  // 不要写回 "/*" 加 "!/assets/*"：排除规则命中的路径不论文件在不在都归静态层，_headers 又只按路径生效，404 会带上一年 immutable，
+  // 发版瞬间取不到的脚本被浏览器记住一年（2026-12-24）。本地开发仍用整站先到 Worker，见 scripts/dev-module-routing.ts。
+  // https://developers.cloudflare.com/workers/static-assets/routing/worker-script/ 与
+  // https://developers.cloudflare.com/workers/versions-and-deployments/version-skew/#requests-for-missing-assets（2026-12-24 核对）
   "assets": {
     "binding": "ASSETS",
     "html_handling": "none",
     "run_worker_first": [
-      "/*",
-      "!/assets/*",
-      // 牌图直通；同目录下的工具 HTML 仍须经过站点守卫。
-      "!/tarot/*.webp",
-      "!/tarot/SOURCES.md",
-      // 含模板 0.4.0 的分享卡片字体 /fonts/share-card/*（wrangler 拒绝被覆盖的冗余规则，不再单列）
-      "!/fonts/*",
-      "!/images/*",
-      // 出生地自动补全的 GeoNames 静态切片（/geo/places/v<版本>/<首字母>.json），不查数据库，直通 Asset Worker；缓存头见 apps/web/public/_headers（构建产物里只有这一份）。
-      "!/geo/*",
-      // 站点图标在 /images/favicon-<site>.*；/favicon.ico 经 Worker 按 Host 重定向到本站图标
-      "!/og/*",
+      "/_data/*",
+      "/*.html",
+      "/*%2*",
+      "/*%3*",
+      "/*%4*",
+      "/*%5*",
+      "/*%6*",
+      "/*%7*",
       "!/src/*",
       "!/@*",
       "!/node_modules/*",

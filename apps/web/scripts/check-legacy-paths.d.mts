@@ -12,3 +12,6 @@ export declare const INTERNAL_REQUESTS: readonly (readonly [
   Readonly<Record<string, string | null>>,
   boolean,
 ])[]
+export declare const MISSING_FILES: readonly string[]
+export declare const ESCAPED_FILES: readonly (readonly [string, string])[]
+export declare function missingFileProblems(baseUrl: string, port: string): Promise<string[]>
