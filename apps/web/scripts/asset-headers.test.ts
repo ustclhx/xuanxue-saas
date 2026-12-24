@@ -24,13 +24,17 @@ it('wrangler.jsonc 里每个不经 Worker 的路径，静态资源层直接返�
   const { assets } = unstable_readConfig({ config: path('../wrangler.jsonc') })
   const rules = assets?.run_worker_first
   if (!Array.isArray(rules)) throw new Error('wrangler.jsonc 没有 assets.run_worker_first 列表')
-  const files = rules.filter((rule) => rule.startsWith('!')).map((rule) => rule.slice(1, -1))
-  expect(files).toContain('/assets/')
+  // 每条规则取一个会命中它的文件：`/assets/*`、`/tarot/*.webp`、`/tarot/SOURCES.md` 三种写法都有。
+  // `/@*` 只给本地 Vite 用，构建产物里没有，`@` 会先转码重定向，不核对
+  const files = rules
+    .filter((rule) => rule.startsWith('!') && rule !== '!/@*')
+    .map((rule) => rule.slice(1).replace('*', 'probe'))
+  expect(files).toContain('/assets/probe')
   const root = mkdtempSync(join(tmpdir(), 'asset-headers-'))
   try {
     // 用真实规则和占位文件启动 workerd；Worker 只回 worker，读到文件内容就说明没有经过它
-    for (const dir of files) {
-      const file = join(root, 'public', dir, 'probe.txt')
+    for (const name of files) {
+      const file = join(root, 'public', name)
       mkdirSync(dirname(file), { recursive: true })
       writeFileSync(file, 'asset')
     }
@@ -52,12 +56,12 @@ it('wrangler.jsonc 里每个不经 Worker 的路径，静态资源层直接返�
     try {
       const get = (url: string) => worker.fetch(`http://localhost${url}`)
       expect(await (await get('/probe.txt')).text()).toBe('worker')
-      for (const dir of files) {
-        const response = await get(`${dir}probe.txt`)
-        expect(await response.text(), dir).toBe('asset')
-        expect(response.headers.get('Referrer-Policy'), dir).toBe(policy)
-        if (dir !== '/e2e/')
-          expect(response.headers.get('Cache-Control'), dir).toMatch(/^public, max-age=\d+/)
+      for (const name of files) {
+        const response = await get(name)
+        expect(await response.text(), name).toBe('asset')
+        expect(response.headers.get('Referrer-Policy'), name).toBe(policy)
+        if (name !== '/e2e/probe')
+          expect(response.headers.get('Cache-Control'), name).toMatch(/^public, max-age=\d+/)
       }
     } finally {
       await worker.dispose()
