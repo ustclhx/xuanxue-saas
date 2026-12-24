@@ -69,6 +69,8 @@ describe('构建产物的 _headers 与 /assets/', () => {
     expect(findHeadersProblems(dir)).toEqual([])
     file('client/assets/data-AbCd_123.xyz')
     expect(findHeadersProblems(dir).join('\n')).toMatch(/data-AbCd_123\.xyz 的类型没有登记/)
+    file('client/assets/big-AbCd_123.js', 'x'.repeat(1024 * 1024 + 1))
+    expect(findHeadersProblems(dir).join('\n')).toMatch(/big-AbCd_123\.js 超过/)
   })
 
   it('静态目录 public/assets/ 下的文件即使名字像指纹也构建失败', async () => {

@@ -1,7 +1,11 @@
 import { env } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { staticDirectoryResponse } from '../src/server/cloudflare/assets.ts'
-import { releaseAsset } from '../src/server/cloudflare/release-assets.ts'
+import {
+  MAX_IN_FLIGHT,
+  MAX_RELEASE_ASSET_BYTES,
+  releaseAsset,
+} from '../src/server/cloudflare/release-assets.ts'
 
 const bucket = env.RELEASE_ASSETS as R2Bucket
 const SCRIPT = 'assets/index-AbCd_123.js'
@@ -57,19 +61,89 @@ describe('本版缺的构建文件从发版时另存的桶里取', () => {
     await expectMissing(await staticDirectoryResponse(request, oldVersion, undefined))
   })
 
-  it('桶报错或迟迟不回应：不缓存的 404，不抛错', async () => {
+  /** 桶已经给出对象，正文由 arrayBuffer 决定 */
+  const withBody = (arrayBuffer: () => Promise<ArrayBuffer>, size = 11) =>
+    ({
+      get: async () => ({
+        size,
+        body: {},
+        httpEtag: '"x"',
+        httpMetadata: js.httpMetadata,
+        arrayBuffer,
+      }),
+    }) as never
+  const script = (init?: RequestInit) => new Request(`https://a.example/${SCRIPT}`, init)
+
+  it('桶报错、正文报错、正文残缺或文件过大：不缓存的 404，不抛错', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const read = vi.fn(async () => new ArrayBuffer(0))
+    for (const [label, from] of Object.entries({
+      拒绝: { get: async () => Promise.reject(new Error('R2 down')) } as never,
+      直接抛错: {
+        get: () => {
+          throw new Error('R2 down')
+        },
+      } as never,
+      正文报错: withBody(async () => Promise.reject(new Error('stream broke'))),
+      正文残缺: withBody(async () => new ArrayBuffer(5)),
+      过大: withBody(read, MAX_RELEASE_ASSET_BYTES + 1),
+    }))
+      await expectMissing(await at(`/${SCRIPT}`, from), label)
+    expect(read).not.toHaveBeenCalled()
+  })
+
+  it('找对象卡住、正文卡住：到时限就放弃，之后还能正常读', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const never = () => new Promise<never>(() => undefined)
+    for (const from of [{ get: never } as never, withBody(never)])
+      expect(await releaseAsset(script(), from, undefined, 20)).toBeNull()
+    expect(await (await at(`/${SCRIPT}`))?.text()).toBe('new version')
+  })
+
+  it('HEAD 不读正文', async () => {
+    const get = vi.spyOn(bucket, 'get')
+    expect((await at(`/${SCRIPT}`, bucket, { method: 'HEAD' }))?.status).toBe(200)
+    expect(get).not.toHaveBeenCalled()
+  })
+
+  it('同名并发请求共用一次读取，每个都拿到完整内容；发起者断开也继续读完', async () => {
+    const get = vi.spyOn(bucket, 'get')
+    const waitUntil = vi.fn()
+    const all = await Promise.all(
+      Array.from({ length: 64 }, () => releaseAsset(script(), bucket, { waitUntil })),
+    )
+    for (const response of all) expect(await response?.text()).toBe('new version')
+    expect(get).toHaveBeenCalledTimes(1)
+    expect(waitUntil).toHaveBeenCalledTimes(1)
+    await at(`/${SCRIPT}`)
+    expect(get).toHaveBeenCalledTimes(2)
+  })
+
+  it('不同文件同时在途的读取有上限：超过的直接 404，卡住的过了时限就让出名额', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const get = vi.fn(() => new Promise<never>(() => undefined))
+    const hanging = { get } as never
+    const request = (index: number) => new Request(`https://a.example/assets/x${index}-AbCd_123.js`)
+    const pending = Array.from({ length: MAX_IN_FLIGHT }, (_, index) =>
+      releaseAsset(request(index), hanging, undefined, 100),
+    )
+    expect(await releaseAsset(request(999), hanging, undefined, 100)).toBeNull()
+    expect(get).toHaveBeenCalledTimes(MAX_IN_FLIGHT)
+    await Promise.all(pending)
+    expect(await (await at(`/${SCRIPT}`))?.text()).toBe('new version')
+  })
+
+  it('失败日志每个实例每分钟最多一条，带上没记的条数', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const clock = vi.spyOn(Date, 'now')
     const broken = { get: async () => Promise.reject(new Error('R2 down')) } as never
-    await expectMissing(await at(`/${SCRIPT}`, broken))
-    const throwing = {
-      get: () => {
-        throw new Error('R2 down')
-      },
-    } as never
-    await expectMissing(await at(`/${SCRIPT}`, throwing))
-    const hanging = { get: () => new Promise(() => undefined) } as never
-    const request = new Request(`https://a.example/${SCRIPT}`)
-    expect(await releaseAsset(request, hanging, 20)).toBeNull()
+    clock.mockReturnValue(9e12)
+    for (let count = 0; count < 5; count += 1) await releaseAsset(script(), broken)
+    expect(warn).toHaveBeenCalledTimes(1)
+    clock.mockReturnValue(9e12 + 60_000)
+    await releaseAsset(script(), broken)
+    expect(warn).toHaveBeenCalledTimes(2)
+    expect(String(warn.mock.calls[1])).toContain('"unlogged":4')
   })
 
   it('路径穿越、非指纹文件名、source map 与其他目录都读不到桶里的东西', async () => {

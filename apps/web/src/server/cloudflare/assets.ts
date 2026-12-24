@@ -64,11 +64,12 @@ export async function staticDirectoryResponse(
   request: Request,
   assets: Cloudflare.Env['ASSETS'] | undefined,
   releaseAssets?: Cloudflare.Env['RELEASE_ASSETS'],
+  ctx?: Pick<ExecutionContext, 'waitUntil'>,
 ): Promise<Response | null> {
   if (!STATIC_FILE.test(new URL(request.url).pathname)) return null
   return (
     (await staticAsset(request, assets)) ??
-    (await releaseAsset(request, releaseAssets)) ??
+    (await releaseAsset(request, releaseAssets, ctx)) ??
     new Response('Not Found', { status: 404, headers: { 'cache-control': 'no-store' } })
   )
 }

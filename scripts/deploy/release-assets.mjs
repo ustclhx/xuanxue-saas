@@ -8,9 +8,11 @@
  *   node scripts/deploy/release-assets.mjs --env production --root .        # 只核对，缺失即失败
  *
  * - 目标构建产物没有 RELEASE_ASSETS 绑定（回滚到旧 tag）时跳过。
- * - 逐个文件 HEAD：缺失、内容不同（同名不同 MD5）或上次上传超过 REFRESH_DAYS 天的才上传，其余不动。
+ * - 逐个文件 HEAD：缺失或上次上传超过 REFRESH_DAYS 天的才上传，其余不动。
+ * - 同一地址浏览器会缓存一年，所以桶里已有的内容绝不替换：同名但 MD5 不同就报出文件名并停止；
+ *   写入都带条件（If-None-Match / If-Match），并发补传也覆盖不了。
  * - 清理由桶自带的生命周期规则完成：上传满 RETENTION_DAYS 天删除。规则只看上传时间，不看是否在用；
- *   内容长期不变的文件（字体）靠上面的重新上传续期，所以每一版的文件从发布那天起至少保留
+ *   内容长期不变的文件（字体）靠上面的重新上传续期，所以每一版的文件从最近一次发布起至少保留
  *   RETENTION_DAYS - REFRESH_DAYS 天。
  * - 任何失败都以非零退出，后面的部署步骤不会执行。
  *
@@ -20,9 +22,10 @@
  * - https://developers.cloudflare.com/r2/platform/limits/#rate-limiting-on-cloudflare-rest-api
  * - https://developers.cloudflare.com/r2/api/tokens/#get-s3-api-credentials-from-an-api-token
  * - https://developers.cloudflare.com/r2/buckets/object-lifecycles/
+ * - https://developers.cloudflare.com/r2/reference/consistency/ （条件写入与写入同时判定）
  */
 import { createHash } from 'node:crypto'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -44,6 +47,9 @@ const ATTEMPTS = 4
 
 /** 带内容指纹、可以另存的文件名；Worker 里的同名常量要一致（release-assets.test.mjs 核对） */
 export const RELEASE_ASSET_NAME = /^[^/\\%\p{Cc}]+-[A-Za-z0-9_-]{8}\.(?!map$)[A-Za-z0-9]+$/u
+
+/** 单个文件上限：Worker 要整份读进内存才返回，那里的同名常量要一致；现在最大的约 0.5 MB */
+export const MAX_RELEASE_ASSET_BYTES = 1024 * 1024
 
 const CONTENT_TYPES = {
   avif: 'image/avif',
@@ -78,6 +84,8 @@ export function releaseAssetNames(dir) {
   const names = readdirSync(dir).filter((name) => !name.endsWith('.map'))
   const bad = names.filter((name) => !RELEASE_ASSET_NAME.test(name) || !contentTypeOf(name))
   if (bad.length) throw new Error(`有 ${bad.length} 个文件没有内容指纹或类型未登记（如 ${bad[0]}）`)
+  const large = names.find((name) => statSync(join(dir, name)).size > MAX_RELEASE_ASSET_BYTES)
+  if (large) throw new Error(`${large} 超过单个文件上限 ${MAX_RELEASE_ASSET_BYTES} 字节`)
   if (!names.length) throw new Error(`${dir} 里没有带指纹的文件`)
   return names
 }
@@ -87,10 +95,9 @@ export function releaseBucket(config, env) {
   const buckets = config.r2_buckets ?? []
   const name = buckets.find((item) => item.binding === RELEASE_ASSETS_BINDING)?.bucket_name
   if (!name) return null
-  if (!name.endsWith(`-${env}`)) throw new Error(`桶 ${name} 不属于 ${env} 环境`)
-  // 这个桶会按期清空，绝不能和用户文件用同一个
-  if (buckets.some((item) => item.binding !== RELEASE_ASSETS_BINDING && item.bucket_name === name))
-    throw new Error(`桶 ${name} 还绑定了别的用途，发版文件要单独一个桶`)
+  // 这个桶会按期清空：只认专用名字，误填成用户文件桶或备份桶在这里就停下
+  if (!new RegExp(`^(?:[a-z0-9-]+-)?release-assets-${env}$`).test(name))
+    throw new Error(`桶 ${name} 不是 ${env} 的发版文件专用桶，名称应为 <前缀>release-assets-${env}`)
   return name
 }
 
@@ -192,45 +199,62 @@ export function createObjectStore({
   }
 
   return {
-    /** 已有对象的 MD5 与上传时间；不存在返回 null */
+    /** 已有对象的 ETag、MD5 与上传时间；不存在返回 null */
     async head(name) {
       const response = await request('HEAD', name)
       if (response.status === 404) return null
       if (!response.ok) refuse('HEAD', name, response.status)
+      const etag = response.headers.get('etag')
       return {
-        md5: response.headers.get('etag')?.replaceAll('"', ''),
+        etag,
+        md5: etag?.replaceAll('"', ''),
         uploadedAt: Date.parse(response.headers.get('last-modified') ?? ''),
       }
     },
-    async put(name, body) {
+    /** 只在对象不存在（没给 etag）或仍是 etag 那一份时写入；条件不符返回 false */
+    async put(name, body, etag) {
       const response = await request('PUT', name, {
         body,
         headers: {
           'content-type': contentTypeOf(name),
           'x-amz-content-sha256': createHash('sha256').update(body).digest('hex'),
+          ...(etag ? { 'if-match': etag } : { 'if-none-match': '*' }),
         },
       })
+      if (response.status === 412) return false
       if (!response.ok) refuse('PUT', name, response.status)
+      return true
     },
   }
 }
 
-/** 上传缺失、内容不同或该续期的文件；返回各类数量。任一文件失败即抛出。 */
+/** 上传缺失或该续期的文件；返回各类数量。任一文件失败或与桶里同名文件内容不同即抛出。 */
 export async function uploadReleaseAssets({ dir, names, store, now = Date.now() }) {
   const result = { added: 0, refreshed: 0, kept: 0, bytes: 0 }
   const queue = [...names]
+  const existingOf = async (name, md5) => {
+    const existing = await store.head(name)
+    if (existing && existing.md5 !== md5)
+      throw new Error(
+        `${name} 与桶里的同名文件内容不同（桶里 ${existing.md5}，这一版 ${md5}），原文件没有改动。` +
+          '同一地址不能换内容：让这个文件的内容变化体现在文件名里再发布',
+      )
+    return existing
+  }
   const worker = async () => {
     for (let name = queue.shift(); name; name = queue.shift()) {
       const body = readFileSync(join(dir, name))
-      const existing = await store.head(name)
-      const same = existing?.md5 === createHash('md5').update(body).digest('hex')
+      const md5 = createHash('md5').update(body).digest('hex')
+      const existing = await existingOf(name, md5)
       // 上传时间读不出来时按该续期处理
-      if (same && now - existing.uploadedAt < REFRESH_DAYS * DAY_MS) {
+      if (existing && now - existing.uploadedAt < REFRESH_DAYS * DAY_MS) {
         result.kept += 1
         continue
       }
-      await store.put(name, body)
-      result[same ? 'refreshed' : 'added'] += 1
+      // 条件不符：别处刚写过，或上一次尝试其实已写成功。内容相同就算好了，不同则在核对时报出
+      if (!(await store.put(name, body, existing?.etag)) && !(await existingOf(name, md5)))
+        throw new Error(`${name} 写入时桶里的文件刚好变化，重跑一次`)
+      result[existing ? 'refreshed' : 'added'] += 1
       result.bytes += body.length
     }
   }

@@ -6,9 +6,9 @@
 
 ## What Changes
 
-- 发布流程在构建之后、部署任何 Worker 之前，把 `/assets/` 下带指纹的文件（不含 source map）存进本环境的私有桶；已有的不重复传，上传失败就停止发布。
+- 发布流程在构建之后、部署任何 Worker 之前，把 `/assets/` 下带指纹的文件（不含 source map）存进本环境的私有桶；已有的不重复传，同名但内容不同时停止、不覆盖，上传失败就停止发布。存储故障时可在手动发布里选择跳过这一步。
 - web Worker 在本版没有某个带指纹的 `/assets/` 文件时去桶里取；取不到、桶报错或超时仍是不缓存的 404。
-- 桶用自带的生命周期规则清理：每版文件从发布起至少保留 90 天，最长 120 天。
+- 桶用自带的生命周期规则清理：每版文件从最近一次发布起至少保留 90 天。
 - 预发的桶由发布流程创建，生产的桶由维护者创建、发布流程只核对。
 
 浏览器端代码不变，首页不变重。
@@ -28,5 +28,5 @@
 
 - 代码：`scripts/deploy/release-assets.mjs`（新）、`scripts/deploy/cloudflare-api.mjs`、两个部署工作流、`apps/web/src/server/cloudflare/release-assets.ts`（新）、`assets.ts`、`server.ts`、`apps/web/wrangler.jsonc`、`check-wrangler-envs.mjs`、`check-headers-output.mjs`。
 - 新资源：私有桶 `xuanxue-release-assets-staging`、`xuanxue-release-assets-production`。无迁移、无新密钥。
-- 令牌：预发、生产的部署令牌都要有 Workers R2 Storage Write。
+- 令牌：预发、生产的部署令牌都要有 Workers R2 Storage Write；生产已有，预发目前没有，上线前补。
 - 费用：见 design「费用」。

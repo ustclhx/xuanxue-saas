@@ -356,12 +356,13 @@ Cloudflare 直接返回以下静态资源，响应头由 [`apps/web/public/_head
   静态目录里不存在的文件由 Worker 返回 `no-store` 的 404（`src/server/cloudflare/assets.ts` 的 `staticDirectoryResponse`）。不要在 `run_worker_first` 里用 `!` 排除这些目录：那样 404 由静态层返回并带上一年缓存，发版时短暂取不到的脚本会被浏览器记住一年。`run_worker_first` 只许用 `check-headers-output.mjs` 的准许清单（`ALLOWED_RULES`）里的写法，构建时检查；`check:legacy-paths` 与上线后的只读用例抽查实际响应。
   这项改动上线前的版本返回的 404 带一年缓存；已经记住它的浏览器不会再请求那个地址，要等文件内容变化、换了文件名才好（或由访客清除缓存）。
 - **发版期间缺的构建文件**：发版后约一分钟新旧版本混用，每版只带自己的文件。部署流程在构建之后、部署任何 Worker 之前，
-  用 `scripts/deploy/release-assets.mjs` 把 `/assets/` 下带指纹的文件（不含 source map）存进私有桶 `RELEASE_ASSETS`，失败就停止发布；
-  Worker 在本版没有该文件时从桶里取（`src/server/cloudflare/release-assets.ts`），桶里没有、报错或 2 秒没回应仍是 `no-store` 的 404。
+  用 `scripts/deploy/release-assets.mjs` 把 `/assets/` 下带指纹的文件（不含 source map）存进私有桶 `RELEASE_ASSETS`，失败或同名文件内容不同就停止发布，已存的文件不替换；
+  Worker 在本版没有该文件时从桶里取（`src/server/cloudflare/release-assets.ts`），2 秒内完整读完才返回，否则仍是 `no-store` 的 404；
+  每个实例同时最多 64 次桶读取，超过的直接 404。R2 故障时可手动发布并跳过这一步，见 [发版文件桶](runbooks/production-xuanxue.md#发版文件桶)。
   存文件与取文件从首个带该绑定的版本开始，它发布时线上旧版本还不会取，**从它的下一次发版起才完整有效**。
   桶用生命周期规则在上传满 120 天后删除（[官方文档](https://developers.cloudflare.com/r2/buckets/object-lifecycles/)，2026-12-24 核对）。
-  规则只看上传时间、不看是否在用，所以发版时把上次上传超过 30 天的文件重新上传，每版文件从发布起至少保留 90 天。
-  连续 90 天不发版时桶里可能缺当前版本的文件，但当前版本自带全部文件，访客不受影响，只是下一次发版那一分钟旧页面可能缺脚本。
+  规则只看上传时间、不看是否在用，所以发版时把上次上传超过 30 天的文件重新上传，每版文件从最近一次发布起至少保留 90 天。
+  当前版本自带全部文件，不依赖桶；连续 90 天不发版，或回滚后长期停发时，只影响下一次发版那一分钟的旧页面。
   这个桶会按期清空，不能放别的东西；规则由桶自己执行，不是代码里的批量删除，不在 [批量任务登记表](bulk-jobs.md) 登记。
 - `/og/*` 的分享图缓存一天。`/fonts/share-card/*` 的字体内容稳定，沿用一年缓存。分享图和分享卡片字体均带 `noindex` 与 `nosniff`。
 - `/geo/*` 的出生地切片（`/geo/places/v<版本>/<首字母>.json`，GeoNames CC BY 4.0）路径带数据版本，设一年 immutable 缓存、`noindex` 与 `nosniff`。

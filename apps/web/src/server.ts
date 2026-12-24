@@ -183,7 +183,7 @@ export default {
           // 公开页面优先（public-site-availability）：项目闸门与命中的预渲染静态资源先于环境校验结果返回，
           // 静态 HTML 不使用运行时绑定；只有动态请求因校验失败返回 500。项目可用 staticFirst 关闭。
           const asset =
-            (await staticDirectoryResponse(request, env.ASSETS, env.RELEASE_ASSETS)) ??
+            (await staticDirectoryResponse(request, env.ASSETS, env.RELEASE_ASSETS, ctx)) ??
             (await responseBeforeRuntime(request, { env, envValid: !invalid }))
           if (asset) {
             const response = await withStaticSecurityHeaders(asset, security)

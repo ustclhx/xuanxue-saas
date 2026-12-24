@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import {
   LIFECYCLE_RULE_ID,
   lifecycleState,
+  MAX_RELEASE_ASSET_BYTES,
   main,
   RELEASE_ASSET_NAME,
   RETENTION_DAYS,
@@ -90,6 +91,15 @@ function cloud({ exists = true, rules = [expireRule(RETENTION_DAYS)], accountTok
     if (replaced) return replaced
     if (request.method === 'PUT') {
       const body = Buffer.from(await request.arrayBuffer())
+      const current = state.objects.get(key)
+      const match = request.headers.get('if-match')
+      // 每次写入都必须带条件，不符就是 412
+      if (
+        match
+          ? match !== `"${current?.md5}"`
+          : request.headers.get('if-none-match') !== '*' || current
+      )
+        return new Response(null, { status: 412 })
       assert.equal(
         request.headers.get('x-amz-content-sha256'),
         createHash('sha256').update(body).digest('hex'),
@@ -145,20 +155,50 @@ test('首次全部上传，source map 不传，类型正确；再传一次一个
   assert.deepEqual(fake.puts, [])
 })
 
-test('一直在用的旧文件重新上传续期，同名不同内容的换成这一版的', async () => {
+test('一直在用的旧文件重新上传续期，内容不变', async () => {
   const root = project()
   const fake = cloud()
   await run(root, fake)
   fake.puts.length = 0
   fake.objects.get('assets/inter-latin-Zz9-_abc.woff2').at -= 31 * DAY
   fake.objects.get('assets/main-0a1B2c3D.css').at -= 29 * DAY
-  fake.objects.get('assets/index-AbCd_123.js').md5 = 'other'
   const result = await run(root, fake)
-  assert.deepEqual([result.added, result.refreshed, result.kept], [1, 1, 2])
-  assert.deepEqual(fake.puts.sort(), [
-    'assets/index-AbCd_123.js',
-    'assets/inter-latin-Zz9-_abc.woff2',
-  ])
+  assert.deepEqual([result.added, result.refreshed, result.kept], [0, 1, 3])
+  assert.deepEqual(fake.puts, ['assets/inter-latin-Zz9-_abc.woff2'])
+})
+
+test('同名不同内容：报出文件名并停止，桶里原文件不动，到了续期时间也一样', async () => {
+  for (const age of [0, 31 * DAY]) {
+    const root = project({ files: { 'index-AbCd_123.js': 'new' } })
+    const fake = cloud()
+    const original = { md5: 'original', type: 'text/javascript', at: Date.now() - age }
+    fake.objects.set('assets/index-AbCd_123.js', original)
+    await assert.rejects(run(root, fake), /index-AbCd_123\.js 与桶里的同名文件内容不同/)
+    assert.deepEqual(fake.puts, [])
+    assert.equal(fake.objects.get('assets/index-AbCd_123.js'), original)
+  }
+})
+
+test('并发补传不会覆盖：核对之后别处写入了同名文件，内容相同算完成，不同则停止', async () => {
+  const key = 'assets/index-AbCd_123.js'
+  const md5 = createHash('md5').update('mine').digest('hex')
+  for (const [other, expected] of [
+    [md5, null],
+    ['other', /内容不同/],
+  ]) {
+    const root = project({ files: { 'index-AbCd_123.js': 'mine' } })
+    const fake = cloud({
+      s3: (method) => {
+        // 在本次 HEAD 之后、PUT 之前写入
+        if (method === 'PUT' && !fake.objects.has(key))
+          fake.objects.set(key, { md5: other, type: 'text/javascript', at: Date.now() })
+      },
+    })
+    if (expected) await assert.rejects(run(root, fake), expected)
+    else assert.equal((await run(root, fake)).added, 1)
+    assert.deepEqual(fake.puts, [])
+    assert.equal(fake.objects.get(key).md5, other)
+  }
 })
 
 test('旧版本没有绑定时跳过，不发任何请求', async () => {
@@ -210,15 +250,19 @@ test('会提前删文件的规则直接停下，不自动改', async () => {
   assert.equal(lifecycleState(others), 'missing')
 })
 
-test('桶名必须属于目标环境，且不与别的绑定共用', () => {
-  const config = (name, extra = []) => ({
-    r2_buckets: [{ binding: 'RELEASE_ASSETS', bucket_name: name }, ...extra],
-  })
-  assert.throws(() => releaseBucket(config(BUCKET), 'production'), /不属于 production/)
-  assert.throws(
-    () => releaseBucket(config(BUCKET, [{ binding: 'FILES', bucket_name: BUCKET }]), 'staging'),
-    /单独一个桶/,
-  )
+test('只认专用桶：别的环境、用户文件桶与备份桶都报错', () => {
+  const read = (name) =>
+    releaseBucket({ r2_buckets: [{ binding: 'RELEASE_ASSETS', bucket_name: name }] }, 'staging')
+  assert.equal(read(BUCKET), BUCKET)
+  assert.equal(read('release-assets-staging'), 'release-assets-staging')
+  for (const name of [
+    'acme-release-assets-production',
+    'acme-files-staging',
+    'acme-backups-staging',
+    'acme-release-assets-backup-staging',
+    'acmerelease-assets-staging',
+  ])
+    assert.throws(() => read(name), /不是 staging 的发版文件专用桶/, name)
 })
 
 test('桶短暂出错会重试；一直失败或没有权限就停止发布，报错不带令牌', async () => {
@@ -252,9 +296,11 @@ test('没有指纹或类型未登记的文件不上传，直接报出', async ()
     assert.deepEqual(fake.calls, [])
   }
   await assert.rejects(run(project({ files: {} }), cloud()), /没有带指纹的文件/)
+  const large = { 'index-AbCd_123.js': 'x'.repeat(MAX_RELEASE_ASSET_BYTES + 1) }
+  await assert.rejects(run(project({ files: large }), cloud()), /超过单个文件上限/)
 })
 
-test('Worker 会去桶里取的文件名范围与这里另存的范围一致', () => {
+test('Worker 会去桶里取的文件名范围、大小上限与这里一致', () => {
   const worker = readFileSync(
     new URL('../../apps/web/src/server/cloudflare/release-assets.ts', import.meta.url),
     'utf8',
@@ -263,4 +309,7 @@ test('Worker 会去桶里取的文件名范围与这里另存的范围一致', (
     worker.includes(`export const RELEASE_ASSET_NAME = ${RELEASE_ASSET_NAME}\n`),
     '两处 RELEASE_ASSET_NAME 要一起改',
   )
+  const limit = worker.match(/MAX_RELEASE_ASSET_BYTES = ([\d* ]+)\n/)[1]
+  const bytes = limit.split('*').reduce((total, part) => total * Number(part), 1)
+  assert.equal(bytes, MAX_RELEASE_ASSET_BYTES, '两处 MAX_RELEASE_ASSET_BYTES 要一起改')
 })

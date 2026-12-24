@@ -463,7 +463,8 @@ test('构建文件在 source map 删除之后、迁移生产库和部署任何 W
     ],
   ]) {
     if (!existsSync(join(WORKFLOWS, file))) continue
-    const steps = parse(workflow(file)).jobs.deploy.steps
+    const doc = parse(workflow(file))
+    const steps = doc.jobs.deploy.steps
     const at = (title) => steps.findIndex((step) => step.name === title)
     const store = at('Store release assets')
     assert.ok(store >= 0, `${file} 要有 Store release assets 步骤`)
@@ -474,8 +475,12 @@ test('构建文件在 source map 删除之后、迁移生产库和部署任何 W
       steps[store].run,
       `node "$RELEASE_TOOLS/../deploy/release-assets.mjs" ${args} --root "$GITHUB_WORKSPACE"`,
     )
-    assert.equal(steps[store].if, undefined)
     assert.equal(steps[store]['continue-on-error'], undefined)
+    // 紧急发布的跳过选项：只在手动触发时有，默认关，整个工作流只有这一步读它
+    assert.equal(steps[store].if, '${{ !inputs.skip_release_assets }}')
+    const option = doc.on.workflow_dispatch.inputs.skip_release_assets
+    assert.deepEqual([option.type, option.default], ['boolean', false])
+    assert.equal(JSON.stringify(doc.jobs).split('skip_release_assets').length - 1, 1)
   }
 })
 
