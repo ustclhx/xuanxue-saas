@@ -30,12 +30,11 @@ export async function handleRemix(request: Request, slug: string): Promise<Respo
     })
   } catch (error) {
     if (error instanceof AppError && (error.status === 401 || error.status === 403))
-      // 登录页保留访客所在页面的语言与站点（整页请求按 Referer）
+      // 整页请求：登录页的语言按语言 Cookie，没有就按本站规则
       return redirect(
         loginLocation({
           requestUrl: request.url,
           pageLocale: null,
-          referer: request.headers.get('referer'),
           currentLocale: getLocale(),
           returnTo: remixPath(slug),
           config: templateConfig,

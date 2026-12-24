@@ -16,9 +16,7 @@ describe('统一安全响应头', () => {
     const result = withSecurityHeaders(upstream, { https: true })
     expect([...result]).toEqual([...upstream])
     expect(result.getSetCookie()).toEqual(upstream.getSetCookie())
-    expect(
-      withSecurityHeaders(new Headers(), { https: false }).get('X-Frame-Options'),
-    ).toBe('DENY')
+    expect(withSecurityHeaders(new Headers(), { https: false }).get('X-Frame-Options')).toBe('DENY')
     expect(upstream.get('x-request-id')).toBeNull()
   })
 

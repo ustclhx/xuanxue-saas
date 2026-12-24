@@ -2,7 +2,7 @@ import { redirect } from '@tanstack/react-router'
 import { getRequest } from '@tanstack/react-start/server'
 import { BANNED_ERROR } from '../features/auth/session-end.ts'
 import { planKey } from '../features/billing/plan-key.ts'
-import { loginLocation, PAGE_LOCALE_HEADER } from '../features/i18n/auth-locale.ts'
+import { loginLocation, requestPageLocale } from '../features/i18n/auth-locale.ts'
 import { readCookie } from '../features/i18n/preference.ts'
 import { optionalString } from '../features/routing/search.ts'
 import { safeReturnPath } from '../features/site/return-path.ts'
@@ -21,8 +21,7 @@ export function loginRedirect(returnTo?: string, { banned = false } = {}) {
   const request = getRequest()
   const href = loginLocation({
     requestUrl: request.url,
-    pageLocale: request.headers.get(PAGE_LOCALE_HEADER),
-    referer: request.headers.get('referer'),
+    pageLocale: requestPageLocale(request.headers),
     cookieLocale: languageCookie(request.headers),
     currentLocale: getLocale(),
     returnTo,
@@ -47,7 +46,6 @@ export function authErrorUrl(request: Request): string {
   const path = loginLocation({
     requestUrl: url.href,
     pageLocale: null,
-    referer: null,
     cookieLocale: languageCookie(request.headers),
     currentLocale: templateConfig.i18n.defaultLocale,
     config: templateConfig,

@@ -1,209 +1,32 @@
-import { readFileSync } from 'node:fs'
-import { expect, type Page, type Route, test } from '@playwright/test'
-import { hydrated, message } from './fixtures.ts'
+import type { Page } from '@playwright/test'
+import { message } from './fixtures.ts'
+import {
+  EAST,
+  expect,
+  expectClean,
+  gate,
+  hide,
+  holdHydration,
+  hydrated,
+  INVITE,
+  leave,
+  markDocument,
+  NESTED,
+  navigate,
+  navigateToPricing,
+  RESET,
+  SHARE,
+  sameDocument,
+  servePrerendered,
+  setup,
+  TOKEN,
+  test,
+  UNLOCK,
+  WEST,
+} from './token-address/page.ts'
 import { stubTurnstile } from './turnstile.ts'
 
-/**
- * 带令牌的地址（分享页、重置密码等）不进第三方统计（docs/analytics.md「带令牌的地址」）。
- * Cloudflare、Clarity 与 Plausible 的脚本都换成替身，上报全部拦下，统计主机另外解析到本机的无效端口，漏拦时也到不了真实服务。
- * E2E_CF_BEACON 指向真实 beacon.min.js 的本地副本时用它代替替身（不入库，改守门代码后手工核对用）。
- */
-
-const TOKEN = 'FAKESHARETOKEN0000000000AA'
-const SHARE = `/s/sample/${TOKEN}`
-const RESET = `/reset-password?token=${TOKEN}`
-const NESTED = `/login?redirect=${encodeURIComponent(`/accept-invitation?id=${TOKEN}`)}`
-const SENT = 'e2e-beacon-sent'
-
-// 与 beacon.min.js 2026.10.1 的入口相同：配置从自己的标签读回、写进全局变量，启动与每次上报前都再读全局变量
-const BEACON = `(() => {
-  const s = document.currentScript
-  if (window.__cfBeacon && window.__cfBeacon.load === 'single') return
-  window.__cfBeacon = Object.assign({ load: 'single' }, JSON.parse(s.getAttribute('data-cf-beacon')), window.__cfBeacon)
-  if (!window.__cfBeacon || !window.__cfBeacon.token) return
-  const body = () => JSON.stringify({ location: location.href, referrer: document.referrer })
-  const load = () => { if (window.__cfBeacon) fetch('https://cloudflareinsights.com/cdn-cgi/rum', { method: 'POST', body: body() }) }
-  document.readyState === 'complete' ? load() : addEventListener('load', load)
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden' && window.__cfBeacon) navigator.sendBeacon('https://cloudflareinsights.com/cdn-cgi/rum', body())
-  })
-})()`
-// 与 clarity-js 0.8.78 相同（2026-12-24 核对源码 core/history.ts、data/upload.ts、clarity.ts、queue.ts）：自己监听 popstate、
-// 包住 history，地址一变先停止并用 sendBeacon 发完上一页，250 毫秒后自己按新地址重新开始；运行中持续用 XHR 上报，带当时的地址与来源，
-// 没有回音的记录留在 pending。window.clarity 停止时换成排队函数，重启时先开始采集、再换回来
-const CLARITY = `(() => {
-  const url = 'https://e.clarity.ms/collect'
-  const body = (kind) => JSON.stringify({ clarity: kind, at: location.href, ref: document.referrer })
-  const state = window.__clarityState = { active: false, pending: 0 }
-  let current, timer
-  const upload = (kind) => {
-    state.pending += 1
-    const xhr = new XMLHttpRequest()
-    xhr.open('POST', url, true)
-    xhr.onreadystatechange = () => { if (xhr.readyState === 4 && state.pending) state.pending -= 1 }
-    xhr.send(body(kind))
-  }
-  const run = () => {
-    const q = (window.clarity && window.clarity.q) || []
-    window.clarity = (method) => ({ start, stop })[method]()
-    window.clarity.v = '0.8.78'
-    while (q.length) window.clarity(...q.shift())
-  }
-  const start = () => {
-    if (state.active) return
-    state.active = true
-    current = location.href
-    upload('start')
-    timer = setInterval(upload, 200, 'more')
-  }
-  const stop = () => {
-    if (!state.active) return
-    clearInterval(timer)
-    navigator.sendBeacon(url, body('stop'))
-    state.pending = 0
-    state.active = false
-    window.clarity = function () { (window.clarity.q = window.clarity.q || []).push(arguments) }
-  }
-  const compute = () => {
-    if (!state.active || current === location.href) return
-    stop()
-    setTimeout(() => { start(); run() }, 250)
-  }
-  addEventListener('popstate', compute)
-  for (const method of ['pushState', 'replaceState']) {
-    const original = history[method]
-    history[method] = function () { original.apply(this, arguments); compute() }
-  }
-  window.clarity = window.clarity || function () { (window.clarity.q = window.clarity.q || []).push(arguments) }
-  window.clarity('start')
-  run()
-})()`
-// 与 script.manual.js 相同的字段：n 事件名、u 我们传入的地址、r 脚本自己读的来源、p 属性
-const PLAUSIBLE = `(() => {
-  const send = (n, o) => fetch('https://plausible.example/api/event', { method: 'POST', body: JSON.stringify({ n, u: o.u, r: document.referrer, p: o.props }) })
-  const q = (window.plausible && window.plausible.q) || []
-  window.plausible = send
-  for (const args of q) send(...args)
-})()`
-
-test.use({
-  launchOptions: {
-    args: [
-      `--host-resolver-rules=${[
-        'cloudflareinsights.com',
-        '*.cloudflareinsights.com',
-        '*.clarity.ms',
-        'plausible.example',
-      ]
-        .map((host) => `MAP ${host} 127.0.0.1:9`)
-        .join(',')}`,
-    ],
-  },
-})
-
-function gate() {
-  let open = () => {}
-  const opened = new Promise<void>((resolve) => {
-    open = resolve
-  })
-  return { open, opened }
-}
-
-async function setup(page: Page) {
-  const reports: string[] = []
-  const script = { requests: 0, hold: undefined as Promise<void> | undefined }
-  const clarity = { requests: 0, hold: undefined as Promise<void> | undefined }
-  const context = page.context()
-  await context.addInitScript((key) => {
-    const save = (text: string) =>
-      sessionStorage.setItem(key, `${sessionStorage.getItem(key) ?? ''}${text}\n`)
-    Navigator.prototype.sendBeacon = (_url, data) => {
-      if (data instanceof Blob) {
-        const url = URL.createObjectURL(data)
-        const request = new XMLHttpRequest()
-        request.open('GET', url, false)
-        request.send()
-        save(request.responseText)
-      } else save(String(data))
-      return true
-    }
-    addEventListener('popstate', () => console.log('e2e-popstate'))
-  }, SENT)
-  const collect = (route: Route) => {
-    reports.push(route.request().postData() ?? '')
-    return route.fulfill({ status: 202, headers: { 'access-control-allow-origin': '*' } })
-  }
-  await context.route('https://cloudflareinsights.com/**', collect)
-  await context.route('https://plausible.example/api/**', collect)
-  await context.route('https://*.clarity.ms/collect', collect)
-  await context.route('https://www.clarity.ms/tag/**', async (route) => {
-    clarity.requests += 1
-    await clarity.hold
-    await route.fulfill({ contentType: 'text/javascript', body: CLARITY }).catch(() => {})
-  })
-  await context.route('https://plausible.example/js/**', (route) =>
-    route.fulfill({ contentType: 'text/javascript', body: PLAUSIBLE }),
-  )
-  const copy = process.env.E2E_CF_BEACON
-  await context.route('https://static.cloudflareinsights.com/**', async (route) => {
-    script.requests += 1
-    await script.hold
-    // 文档已经换掉时请求被浏览器取消，忽略
-    await route
-      .fulfill({ contentType: 'text/javascript', body: copy ? readFileSync(copy, 'utf8') : BEACON })
-      .catch(() => {})
-  })
-  /** 全部上报：页面隐藏时的那部分写在本标签的 sessionStorage */
-  const all = async () => {
-    const kept = await page.evaluate((key) => sessionStorage.getItem(key) ?? '', SENT)
-    return `${reports.join('\n')}\n${kept}`
-  }
-  return { script, clarity, all }
-}
-
-/** 拦住本站脚本直到 opened：应用代码没有机会运行，页面停在水合前（统计脚本都带 defer 或 async，拦它们挡不住水合） */
-const holdHydration = (page: Page, opened: Promise<void>) =>
-  page.route(
-    (url) => url.hostname === 'localhost',
-    async (route) => {
-      if (route.request().resourceType() === 'script') await opened
-      // 文档已经换掉时请求被浏览器取消，忽略
-      await route.fallback().catch(() => {})
-    },
-  )
-
-/** 触发一次「页面隐藏」上报 */
-const hide = (page: Page) =>
-  page.evaluate(() => {
-    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true })
-    document.dispatchEvent(new Event('visibilitychange'))
-    Reflect.deleteProperty(document, 'visibilityState')
-  })
-
-/** 走真实路由的站内跳转 */
-const navigate = (page: Page, href: string) =>
-  page.evaluate(
-    (to) =>
-      (
-        window as unknown as { __TSR_ROUTER__: { navigate(o: { href: string }): Promise<void> } }
-      ).__TSR_ROUTER__.navigate({ href: to }),
-    href,
-  )
-
-/** 站内跳到定价页，等内容出现 */
-async function navigateToPricing(page: Page) {
-  await navigate(page, '/pricing')
-  await page.waitForURL('**/pricing', { waitUntil: 'commit' })
-  await expect(page.locator('[data-share-page]')).toHaveCount(0, { timeout: 30_000 })
-}
-
-/** 给当前这份文档做记号：之后 sameDocument 仍为 true，就说明没有整页重载过 */
-const markDocument = (page: Page) =>
-  page.evaluate(() => {
-    ;(window as Window & { e2eDocument?: boolean }).e2eDocument = true
-  })
-const sameDocument = (page: Page) =>
-  page.evaluate(() => Boolean((window as Window & { e2eDocument?: boolean }).e2eDocument))
+// 由 playwright.token-address.config.ts 运行（开发服务器里打开了 Clarity）；公共步骤与说明见 token-address/page.ts
 
 /** Cloudflare 与 Clarity 已收到的上报条数 */
 const counts = async (all: () => Promise<string>) => {
@@ -231,12 +54,12 @@ async function expectStoppedUntilFullLoad(page: Page, all: () => Promise<string>
   expect(await counts(all)).toEqual(before)
   expect(await sameDocument(page)).toBe(true)
 
-  await page.goto('/pricing')
+  await page.goto(`${WEST}/pricing`)
   await hydrated(page)
   expect(await sameDocument(page)).toBe(false)
   await expect.poll(async () => (await counts(all)).cloudflare).toBeGreaterThan(before.cloudflare)
   await expect.poll(async () => (await counts(all)).clarity).toBeGreaterThan(before.clarity)
-  expect(await all()).not.toContain(TOKEN)
+  expectClean(await all())
 }
 
 // 刚启动的开发服务器要现场编译第一页的几百个模块，机器忙时超过 30 秒，不是页面水合慢。编译放在用例计时之外，用例里的水合时限不变
@@ -257,7 +80,7 @@ for (const [name, address] of [
     context,
   }) => {
     const { script, clarity, all } = await setup(page)
-    const response = await page.goto(address)
+    const response = await page.goto(`${WEST}${address}`)
     expect(response?.headers()['referrer-policy']).toBe('strict-origin')
     const html = await response?.text()
     expect(html).not.toContain('data-cf-beacon')
@@ -280,17 +103,17 @@ for (const [name, address] of [
     expect(clarity.requests).toBe(0)
 
     // 回到带令牌的页面，从那里整页打开普通页面：脚本照常一个、照常上报，来源只有域名
-    await page.goto(address)
+    await page.goto(`${WEST}${address}`)
     await hydrated(page)
-    await page.evaluate(() => window.location.assign('/legal/privacy'))
-    await page.waitForURL('**/legal/privacy')
+    await page.evaluate(() => window.location.assign('/privacy'))
+    await page.waitForURL('**/privacy')
     await hydrated(page)
     expect(script.requests).toBe(1)
-    await expect.poll(all).toMatch(/"location":"[^"]*\/legal\/privacy"/)
-    await expect.poll(all).toMatch(/"clarity":"start","at":"[^"]*\/legal\/privacy"/)
-    await expect.poll(all).toMatch(/"u":"[^"]*\/legal\/privacy"/)
-    expect(await page.evaluate(() => document.referrer)).toBe(`${new URL(page.url()).origin}/`)
-    expect(await all()).not.toContain(TOKEN)
+    await expect.poll(all).toMatch(/"location":"[^"]*\/privacy"/)
+    await expect.poll(all).toMatch(/"clarity":"start","at":"[^"]*\/privacy"/)
+    await expect.poll(all).toMatch(/"u":"[^"]*\/privacy"/)
+    expect(await page.evaluate(() => document.referrer)).toBe(`${WEST}/`)
+    expectClean(await all())
   })
 
 /** 站内后退都要求同一份历史：先从带令牌的页面站内跳到定价页，刷新它（新文档），再后退 */
@@ -303,14 +126,14 @@ for (const [name, address] of [
     page,
   }) => {
     const { all } = await setup(page)
-    await page.goto(address)
+    await page.goto(`${WEST}${address}`)
     await hydrated(page)
     await navigateToPricing(page)
 
     const download = gate()
     await holdHydration(page, download.opened)
     await page.reload({ waitUntil: 'commit' })
-    const link = page.locator('footer a[href$="/legal/privacy"]')
+    const link = page.locator('footer a[href$="/privacy"]')
     await expect(link).toBeAttached({ timeout: 30_000 })
     const popped = page.waitForEvent('console', (message) => message.text() === 'e2e-popstate')
     await page.evaluate(() => history.back())
@@ -318,17 +141,17 @@ for (const [name, address] of [
     expect(page.url()).toContain(TOKEN)
     await expect(page.locator('html[data-hydrated]')).toHaveCount(0)
     await link.evaluate((element: HTMLAnchorElement) => element.click())
-    await page.waitForURL('**/legal/privacy', { waitUntil: 'commit' })
+    await page.waitForURL('**/privacy', { waitUntil: 'commit' })
     download.open()
     await hydrated(page)
-    expect(await page.evaluate(() => document.referrer)).toBe(`${new URL(page.url()).origin}/`)
+    expect(await page.evaluate(() => document.referrer)).toBe(`${WEST}/`)
     for (const report of [
-      /"u":"[^"]*\/legal\/privacy"/,
-      /"location":"[^"]*\/legal\/privacy"/,
-      /"clarity":"start","at":"[^"]*\/legal\/privacy"/,
+      /"u":"[^"]*\/privacy"/,
+      /"location":"[^"]*\/privacy"/,
+      /"clarity":"start","at":"[^"]*\/privacy"/,
     ])
       await expect.poll(all).toMatch(report)
-    expect(await all()).not.toContain(TOKEN)
+    expectClean(await all())
   })
 
 for (const [name, stage] of [
@@ -340,7 +163,7 @@ for (const [name, stage] of [
     page,
   }) => {
     const { script, clarity, all } = await setup(page)
-    await page.goto(SHARE)
+    await page.goto(`${WEST}${SHARE}`)
     await hydrated(page)
     await navigateToPricing(page)
     expect(script.requests).toBe(0)
@@ -377,7 +200,7 @@ test('脚本已启动的普通页，站内只把查询参数换成带令牌的�
   page,
 }) => {
   const { all } = await setup(page)
-  await page.goto('/pricing')
+  await page.goto(`${WEST}/pricing`)
   await hydrated(page)
   await expect.poll(all).toMatch(/"location":"[^"]*\/pricing"/)
   await expect.poll(all).toMatch(/"clarity":"start","at":"[^"]*\/pricing"/)
@@ -396,20 +219,14 @@ test('普通页带着 ?token= 打开（预渲染页的 HTML 里有脚本）：�
     if (request.isNavigationRequest()) documents += 1
   })
   // 开发服务器不出预渲染页：用不带参数的首页 HTML 应答，与线上静态资源不看查询参数一致
-  await page.route(
-    (url) => url.pathname === '/' && url.search !== '',
-    async (route) => {
-      const url = new URL(route.request().url())
-      await route.fulfill({ response: await route.fetch({ url: `${url.origin}/` }) })
-    },
-  )
-  await page.goto(`/?token=${TOKEN}`)
+  await servePrerendered(page, `${WEST}/?token=${TOKEN}`)
+  await page.goto(`${WEST}/?token=${TOKEN}`)
   await hydrated(page)
   expect(script.requests).toBe(1)
   await expect.poll(all).toContain('"n":"pageview"')
   await hide(page)
   expect(await all()).not.toContain('"location"')
-  expect(await all()).not.toContain(TOKEN)
+  expectClean(await all())
   expect(documents).toBe(1)
 })
 
@@ -417,7 +234,7 @@ test('普通页快速后退到分享页又前进、停在原页：Clarity 停掉
   page,
 }) => {
   const { all } = await setup(page)
-  await page.goto(SHARE)
+  await page.goto(`${WEST}${SHARE}`)
   await hydrated(page)
   await navigateToPricing(page)
   await page.reload()
@@ -451,7 +268,7 @@ test('普通页快速后退到分享页又前进、停在原页：Clarity 停掉
   await page.waitForTimeout(1500)
   expect(await state()).toEqual({ active: false, pending: 0 })
   expect(await count()).toBe(before)
-  expect(await all()).not.toContain(TOKEN)
+  expectClean(await all())
 })
 
 for (const [name, address, api, account] of [
@@ -479,7 +296,7 @@ for (const [name, address, api, account] of [
           : { status: 400, json: { code: 'E2E_REJECTED', message: 'rejected' } },
       )
     })
-    await page.goto(address)
+    await page.goto(`${WEST}${address}`)
     await hydrated(page)
     await navigateToPricing(page)
     await page.reload()
@@ -512,3 +329,44 @@ for (const [name, address, api, account] of [
       ).toBeVisible()
     await expectStoppedUntilFullLoad(page, all)
   })
+
+/** 来源里不能有的几种地址，两站各语言；西方站重置密码页在合并前冒烟（token-address-smoke.spec.ts）另测一遍真实点击 */
+for (const [name, origin, address] of [
+  ['西方站重置密码', WEST, RESET],
+  ['东方站重置密码', EAST, RESET],
+  ['东方站繁中重置密码', EAST, `/zh-hant${RESET}`],
+  ['邀请页', WEST, INVITE],
+  ['登录页套着邀请', WEST, NESTED],
+  ['解锁回跳', WEST, UNLOCK],
+  ['分享页', WEST, SHARE],
+] as const)
+  test(`${name}：水合前后整页离开，下一页的来源都只有域名`, async ({ page }) => {
+    const { all } = await setup(page)
+    const next = `${address.startsWith('/zh-hant') ? '/zh-hant' : ''}/faq`
+    const restore = await servePrerendered(page, `${origin}${address}`, { unhydrated: true })
+    await page.goto(`${origin}${address}`)
+    expect(await leave(page, next)).toBe(`${origin}/`)
+    await restore()
+
+    await page.goto(`${origin}${address}`)
+    // 解锁卡水合后会自己清掉 ?unlock=，清掉之前离开也要干净
+    await page.waitForFunction(() => '__TSR_ROUTER__' in window, undefined, { timeout: 60_000 })
+    expect(await leave(page, next)).toBe(`${origin}/`)
+    await hydrated(page)
+    await expect.poll(all).toContain('"n":"pageview"')
+    expectClean(await all())
+  })
+
+test('工具页带着 ?unlock= 打开：Cloudflare 与 Clarity 都不上报，参数清掉后也不恢复', async ({
+  page,
+}) => {
+  const { all } = await setup(page)
+  await page.goto(`${WEST}${UNLOCK}`)
+  await hydrated(page)
+  await expect.poll(all).toContain('"n":"pageview"')
+  await expect.poll(() => page.url()).not.toContain(TOKEN)
+  await hide(page)
+  await page.waitForTimeout(1500)
+  expect(await counts(all)).toEqual({ cloudflare: 0, clarity: 0 })
+  expectClean(await all())
+})

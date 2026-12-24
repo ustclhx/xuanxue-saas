@@ -1,6 +1,7 @@
 import { type Browser, expect as baseExpect, type Page, test } from '@playwright/test'
 import { newId } from '@xuanxue/shared'
 import templateConfig from '../../../template.config.ts'
+import { withEntryLocale } from '../src/features/i18n/entry-locale.ts'
 import { emailLink, message, PASSWORD, simulateClientIp } from './fixtures.ts'
 import { DUMMY_TURNSTILE_TOKEN, stubTurnstile } from './turnstile.ts'
 
@@ -71,7 +72,8 @@ for (const [name, entry, login, destination] of [
     const email = await signUp(page)
     await context.clearCookies()
 
-    await page.goto(entry, { referer: `${origin}/pricing` })
+    // 购买入口是英文定价页上的链接，自带页面语言；登录页地址本身不带语言，英文页无前缀
+    await page.goto(entry.startsWith('/app') ? withEntryLocale(entry, 'en') : entry)
     await expect(page).toHaveURL(login)
     await expectEastEnglish(page)
     const form = page.getByRole('form', { name: message('auth_sign_in_with_password') })

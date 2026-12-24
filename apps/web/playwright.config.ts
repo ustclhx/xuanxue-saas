@@ -39,10 +39,6 @@ export default defineConfig({
     ...(!stagingURL ? ['**/staging/**', '**/ai-chat-disconnect.spec.ts'] : []),
     // 需要按生产值配置的 Plausible 与 pvuv，只随冒烟配置运行
     '**/annual-entry-events.spec.ts',
-    // 合并前冒烟已跑这一条；其余情形在 share-page-beacon-nightly.spec.ts，由本配置运行
-    '**/share-page-beacon.spec.ts',
-    // 需要按生产值配置的 Plausible，只随冒烟配置运行；其余情形在 token-referrer-nightly.spec.ts，由本配置运行
-    '**/token-referrer.spec.ts',
     // 合并前冒烟已跑
     '**/stats-outlet.spec.ts',
     // 需要 e2e/subject-chat/vite.ts 的 dev 服务器，由 playwright.subject-chat.config.ts 运行
@@ -52,8 +48,9 @@ export default defineConfig({
     // 测试模型由 playwright.agents.config.ts 的独立 Vite 配置注入。
     '**/agents.spec.ts',
     '**/agents-lifecycle.spec.ts',
-    // 需要填了 Cloudflare 统计令牌的 dev 服务器，由 playwright.token-address.config.ts 运行
+    // 需要打开 Clarity 的 dev 服务器，由 playwright.token-address.config.ts 运行；另两条只随冒烟配置运行（要按生产值配置的 Plausible）
     '**/token-address.spec.ts',
+    '**/token-address-smoke.spec.ts',
     // 触屏验收截图只按需运行，由 playwright.touch-targets.config.ts 运行。
     '**/touch-targets.spec.ts',
     // 需要启用 pvuv 的开发服务器，由 playwright.pvuv.config.ts 运行（生产只读的 production/pvuv-privacy.spec.ts 不受影响）

@@ -30,15 +30,14 @@ export function isAuthPagePath(pathname: string, locales: readonly string[]): bo
  */
 export const PAGE_LOCALE_HEADER = 'x-page-lang'
 
-/** 同源来源页是后台页面：此时页面语言是后台界面语言（固定中英文），不能当成访客的前台语言 */
-export function fromAdminPage(referer: string | null): boolean {
-  if (!referer) return false
-  try {
-    const { pathname } = new URL(referer)
-    return pathname === '/admin' || pathname.startsWith('/admin/')
-  } catch {
-    return false
-  }
+/**
+ * 服务端函数请求带来的页面语言（{@link PAGE_LOCALE_HEADER}）；整页请求没有。从后台页面发出的不算：
+ * 那是后台界面语言（固定中英文），不能当成访客的前台语言。服务端函数请求单独要求了完整的同源来源（start.ts），看得到后台路径。
+ */
+export function requestPageLocale(headers: Headers): string | null {
+  const referer = headers.get('referer')
+  const from = referer && URL.canParse(referer) ? new URL(referer).pathname : ''
+  return from === '/admin' || from.startsWith('/admin/') ? null : headers.get(PAGE_LOCALE_HEADER)
 }
 
 /** 认证页地址：本站提供该语言时带其前缀，其余（没有语言、另一站的语言、英文）为无前缀的英文页面 */
@@ -56,35 +55,22 @@ export function authPagePath(
 }
 
 /**
- * 只有域名的 Referer（带查询串的首页不算，那是完整来源）：可能是首页，也可能是把来源收紧到域名的带令牌页面（重置密码、邀请、解锁回跳等，
- * features/analytics/referrer-policy.ts），看不出页面语言。访客有语言记录（登录、注册或手动切换时写入）时以记录为准。
- */
-export function isBareReferer(referer: string | null): boolean {
-  if (referer === null || !URL.canParse(referer)) return false
-  const { pathname, search } = new URL(referer)
-  return pathname === '/' && !search
-}
-
-/**
  * 服务端（会话中间件等）把未登录访客转到登录页的地址：保留访客当前所在页面的语言与站点。
  * 语言依次取（只认本站登记的语言）：
- * - 邮件进入个人空间、账户页时带的语言参数（entryLinkLocale，只认 /app、/account）；
- * - 客户端跳转时，访客所在页面的语言（PAGE_LOCALE_HEADER；后台页面的不算，那是后台界面语言）；
- * - 整页请求时没有该请求头，按 Referer 的语言前缀（无前缀为英文：两站无前缀地址都是英文页面）；
- *   只有域名的 Referer 排在语言 Cookie 之后（{@link isBareReferer}）；
+ * - 邮件与公开页面上进入个人空间、账户页的链接带的语言参数（entryLinkLocale，只认 /app、/account）；
+ * - 客户端跳转时，访客所在页面的语言（{@link requestPageLocale}）；
  * - 本次请求本身是公开页面（服务端渲染公开页时调用）时，用本次请求解析出的语言 `currentLocale`；
  * - 语言 Cookie：登录、注册或手动切换语言时写入，应用区响应也会同步；
  * - 以上都没有时，按本站规则回退 `currentLocale`：东方站回退到英文时
  *   改用东方站默认语言（繁体中文），与应用区语言无从判断时的回退一致（request.server.ts siteLocale）。
+ * 不看来源页：全站来源策略只带域名（security-headers.ts），整页请求看不出访客从哪一页来。
  * 东方站英文认证页在无前缀地址（`/login`），与西方站同形，按请求 Host 渲染东方站品牌。
  * 返回带语言前缀的完整路径，供 `redirect({ href })` 使用：客户端导航中 href 原样使用，不再经过语言改写。
  */
 export function loginLocation(input: {
   requestUrl: string
-  /** PAGE_LOCALE_HEADER 的值 */
+  /** 访客所在页面的语言（requestPageLocale） */
   pageLocale: string | null
-  /** 整页请求的 Referer */
-  referer: string | null
   /** 语言 Cookie（Paraglide）的值 */
   cookieLocale: string | undefined
   currentLocale: string
@@ -105,25 +91,12 @@ export function loginLocation(input: {
     isAppAreaPath(request.pathname) || request.pathname.startsWith('/_serverFn')
       ? undefined
       : input.currentLocale
-  const fromReferer = () => {
-    if (!input.referer) return undefined
-    try {
-      const referer = new URL(input.referer)
-      if (referer.origin !== request.origin || isAppAreaPath(referer.pathname)) return undefined
-      return prefixLocale(referer.pathname, config.i18n.locales) ?? config.i18n.defaultLocale
-    } catch {
-      return undefined
-    }
-  }
-  const bareReferer = isBareReferer(input.referer)
   if (config.i18n.enabled) {
     const page = [
       entryLinkLocale(request),
-      fromAdminPage(input.referer) ? undefined : (input.pageLocale ?? undefined),
-      bareReferer ? undefined : fromReferer(),
+      input.pageLocale ?? undefined,
       fromRequest,
       input.cookieLocale,
-      fromReferer(),
     ].find(serves)
     if (page) locale = page
     else if (site.known) {

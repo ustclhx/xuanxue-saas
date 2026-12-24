@@ -25,8 +25,6 @@ const PARTS = [
       'hydration-clock.spec.ts',
       // 预渲染页带统计、广告、未知参数与分享参数打开时水合无报错（事项 277，page-search.ts）
       'hydration-query.spec.ts',
-      // 普通页刷新后水合前后退到分享页，统计脚本不带令牌；另两种情形在夜间全量（share-page-beacon-nightly.spec.ts）
-      'share-page-beacon.spec.ts',
     ],
   },
   {
@@ -45,8 +43,8 @@ const PARTS = [
       'split-site-accounts.spec.ts',
       // 主题刷新保留与手机导航面板关闭（就绪前后各一遍）
       'smoke-theme-nav.spec.ts',
-      // 重置密码页水合前离开，令牌不作为来源进统计；其余情形在每周全量（token-referrer-nightly.spec.ts）
-      'token-referrer.spec.ts',
+      // 带令牌的地址不进第三方统计、不作为来源的两条；其余由 playwright.token-address.config.ts 在夜间运行
+      'token-address-smoke.spec.ts',
       // 线上只读用例的统计出口：离页上报只记录、不发出（只用本机服务端，约 2 秒）
       'stats-outlet.spec.ts',
     ],
