@@ -3,7 +3,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { parseJsonc } from '../../../scripts/production/check-wrangler-envs.mjs'
-import { addDevModuleRouting, DEV_MODULE_DIRS } from './dev-module-routing.ts'
+import { addDevModuleRouting, DEV_MODULE_DIRS, DEV_WORKER_FIRST } from './dev-module-routing.ts'
 
 /**
  * 本地 dev 下，客户端模块按「相对 apps/web 的根路径」请求（如 `/content/tojeong/ko/gwae/1.json?import`）。
@@ -62,13 +62,15 @@ type Wrangler = {
 }
 const published = () =>
   parseJsonc(readFileSync(join(webRoot, 'wrangler.jsonc'), 'utf8')) as Wrangler
-const DEV_RULES = DEV_MODULE_DIRS.map((dir) => `!/${dir}/*`)
+const DEV_RULES: string[] = [...DEV_WORKER_FIRST, ...DEV_MODULE_DIRS.map((dir) => `!/${dir}/*`)]
 
 describe('本地 dev 的模块请求不被 Worker 拦下', () => {
   it('src 引用的 apps/web 顶层目录都在开发服务器的 run_worker_first 里排除', () => {
     const dev = published()
     addDevModuleRouting(dev, { command: 'serve', isPreview: false })
     const rules = new Set(dev.assets.run_worker_first)
+    // `/*` 之外再写先到 Worker 的路径，开发服务器会报「redundant」并拒绝启动
+    expect([...rules].filter((rule) => !rule.startsWith('!'))).toEqual(['/*'])
     const dirs = referencedTopDirs()
     // 守卫本身要能找到已知的三处引用，否则说明扫描失效
     expect([...dirs.keys()]).toEqual(

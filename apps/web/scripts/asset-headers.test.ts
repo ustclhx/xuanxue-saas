@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { expect, it } from 'vitest'
 import { unstable_readConfig, unstable_startWorker } from 'wrangler'
 import { withSecurityHeaders } from '../src/security-headers.ts'
+import { DIRECT_FILES } from './check-headers-output.mjs'
 
 const path = (file: string) => fileURLToPath(new URL(file, import.meta.url))
 const policy = withSecurityHeaders({}, { https: true }).get('Referrer-Policy')
@@ -20,16 +21,12 @@ it('来源策略只在 /* 规则里写一次：命中多条规则时同名头会
   expect(found, 'public/_headers 只在 /* 下写 Referrer-Policy').toEqual([['/*', policy]])
 })
 
-it('wrangler.jsonc 里每个不经 Worker 的路径，静态资源层直接返回时都带来源策略与原有缓存头', async () => {
+it('直出目录的文件由静态层直接返回时都带来源策略与原有缓存头，不存在的才到 Worker', async () => {
   const { assets } = unstable_readConfig({ config: path('../wrangler.jsonc') })
   const rules = assets?.run_worker_first
   if (!Array.isArray(rules)) throw new Error('wrangler.jsonc 没有 assets.run_worker_first 列表')
-  // 每条规则取一个会命中它的文件：`/assets/*`、`/tarot/*.webp`、`/tarot/SOURCES.md` 三种写法都有。
-  // `/@*` 只给本地 Vite 用，构建产物里没有，`@` 会先转码重定向，不核对
-  const files = rules
-    .filter((rule) => rule.startsWith('!') && rule !== '!/@*')
-    .map((rule) => rule.slice(1).replace('*', 'probe'))
-  expect(files).toContain('/assets/probe')
+  // 每个直出目录取一个会命中它的文件；目录清单与 wrangler.jsonc 是否相容由 check-headers-output.mjs 核对
+  const files = DIRECT_FILES.map((rule) => rule.replace('*', 'probe'))
   const root = mkdtempSync(join(tmpdir(), 'asset-headers-'))
   try {
     // 用真实规则和占位文件启动 workerd；Worker 只回 worker，读到文件内容就说明没有经过它
@@ -46,7 +43,12 @@ it('wrangler.jsonc 里每个不经 Worker 的路径，静态资源层直接返�
         name: 'asset-headers-test',
         main: 'worker.js',
         compatibility_date: '2026-10-01',
-        assets: { directory: 'public', binding: 'ASSETS', run_worker_first: rules },
+        assets: {
+          directory: 'public',
+          binding: 'ASSETS',
+          html_handling: 'none',
+          run_worker_first: rules,
+        },
       }),
     )
     const worker = await unstable_startWorker({
@@ -60,8 +62,8 @@ it('wrangler.jsonc 里每个不经 Worker 的路径，静态资源层直接返�
         const response = await get(name)
         expect(await response.text(), name).toBe('asset')
         expect(response.headers.get('Referrer-Policy'), name).toBe(policy)
-        if (name !== '/e2e/probe')
-          expect(response.headers.get('Cache-Control'), name).toMatch(/^public, max-age=\d+/)
+        expect(response.headers.get('Cache-Control'), name).toMatch(/^public, max-age=\d+/)
+        expect(await (await get(name.replace('probe', 'missing'))).text(), name).toBe('worker')
       }
     } finally {
       await worker.dispose()
