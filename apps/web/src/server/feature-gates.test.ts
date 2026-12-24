@@ -68,13 +68,14 @@ it('resolves workspace membership seats without billing plans or seed when billi
   expect(sql.unsafe).not.toHaveBeenCalled()
 })
 
+const waitUntil = vi.fn((_task: Promise<unknown>) => {})
 /** 装配认证并处理一次请求：`during` 模拟认证库在处理中触发的回调 */
 async function authRequest(during: (deps: CreateAuthDeps) => void = () => {}) {
   mocks.during = during
   const auth = createWebAuth(
     { APP_URL: 'https://example.test', BETTER_AUTH_SECRET: 'fixture' },
     {} as Database,
-    { site: 'west', sendEmail: vi.fn() },
+    { site: 'west', background: { waitUntil }, sendEmail: vi.fn() },
   )
   const response = await auth.handler(new Request('https://example.test/api/auth/ok'))
   return { auth: auth as unknown as { deps: CreateAuthDeps }, response }
@@ -136,6 +137,45 @@ it('登录补发：老账户不查库，已领到的只查一次，补发失败�
   expect(response.status).toBe(200)
   expect(errors.mock.calls.flat().join('\n')).toContain('credits.signup.grant_failed')
   expect(mocks.daily).not.toHaveBeenCalled()
+})
+
+it('发放总时限 3 秒，多笔合计；到点先返回，剩下的由登记的任务做完；按时发完时不留计时器', async () => {
+  mocks.template.credits.enabled = true
+  mocks.template.credits.dailyEnabled = true
+  vi.useFakeTimers()
+  try {
+    const later = (ms: number) => () => new Promise<void>((resolve) => setTimeout(resolve, ms))
+    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    // 每笔各 2 秒：单笔都没超，合计超了
+    mocks.daily.mockImplementationOnce(later(2000))
+    let granted = false
+    mocks.grant.mockImplementationOnce(async () => {
+      await later(2000)()
+      granted = true
+    })
+    let returned = false
+    const request = authRequest((deps) => deps.onEmailVerified?.(verified)).then((result) => {
+      returned = true
+      return result
+    })
+    await vi.advanceTimersByTimeAsync(2999)
+    expect(returned).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    expect((await request).response.status).toBe(200)
+    expect(granted).toBe(false)
+    expect(warnings.mock.calls.flat().join('\n')).toContain('credits.sign_in.deferred')
+    expect(waitUntil).toHaveBeenCalledOnce()
+    await vi.advanceTimersByTimeAsync(1000)
+    await waitUntil.mock.calls[0]?.[0]
+    expect(granted).toBe(true)
+
+    warnings.mockClear()
+    await authRequest((deps) => deps.onEmailVerified?.(verified))
+    expect(vi.getTimerCount()).toBe(0)
+    expect(warnings).not.toHaveBeenCalled()
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 it('denies disabled billing and credits entrypoints with 404', () => {

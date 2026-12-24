@@ -50,6 +50,7 @@ function createRuntime(site: SiteId = 'west') {
   const createAuth = (database: typeof db, cache: KeyValueStore = adminCache) =>
     createWebAuth(runtimeConfig, database, {
       site,
+      background: { waitUntil: () => {} },
       cache,
       rateLimiter,
       clientIp: requestMeta.clientIp,

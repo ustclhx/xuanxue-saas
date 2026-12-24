@@ -501,7 +501,7 @@ describe('登录返回前发完积分', () => {
       pending.authWorker.length = 0
       // 不等响应：断开后平台只等登记到 waitUntil 的任务
       void post(app, '/sign-in/email-otp', { email, otp })
-      await vi.waitFor(() => expect(pending[side]).toHaveLength(1))
+      await vi.waitFor(() => expect(pending[side]).not.toHaveLength(0))
       await background(pending[side])
       const id = await accountId(email)
       expect(await grants(id)).toEqual(BOTH)
@@ -615,5 +615,119 @@ describe('登录返回前发完积分', () => {
     await otpSignIn(app, email)
     await otpSignIn(app, email)
     expect(await grants(id)).toEqual(['signup:15'])
+  })
+
+  /** 占住账户锁：发每日积分与注册赠送都要先拿它 */
+  const holdAccount = async (id: string) => {
+    const holder = createDb(bindings.HYPERDRIVE).$client
+    let release = () => {}
+    const released = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let locked = (_pid: number) => {}
+    const ready = new Promise<number>((resolve) => {
+      locked = resolve
+    })
+    const held = holder.begin(async (tx) => {
+      await tx`select pg_advisory_xact_lock(hashtextextended(${`owner:${id}`}, 0))`
+      const [row] = await tx<{ pid: number }[]>`select pg_backend_pid() as pid`
+      locked(row?.pid ?? 0)
+      await released
+    })
+    const pid = await ready
+    return {
+      /** 掐断正在等锁的连接，相当于平台中止了后台任务 */
+      abortWaiting: () =>
+        sql`select pg_terminate_backend(pid) from pg_stat_activity where ${pid} = any(pg_blocking_pids(pid))`,
+      release: async () => {
+        release()
+        await held
+        await holder.end()
+      },
+    }
+  }
+  /** 一直等不到响应时按失败处理，不拖到用例超时 */
+  const timed = async (request: Promise<Response>) => {
+    const started = Date.now()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const response = await Promise.race([
+      request,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('10 秒内没有拿到登录响应')), 10_000)
+      }),
+    ]).finally(() => clearTimeout(timer))
+    return { response, ms: Date.now() - started }
+  }
+  const sessionEmail = async (app: ReturnType<typeof deployment>, response: Response) => {
+    const session = await app.web('/api/auth/get-session', {
+      headers: { cookie: cookies(response) },
+    })
+    return ((await session.json()) as { user?: { email: string } } | null)?.user?.email
+  }
+
+  describe.each([
+    ['转到登录 Worker', true, 'authWorker'],
+    ['就地执行', false, 'web'],
+  ] as const)('账户锁被占住：%s', (_name, forwarded, side) => {
+    it('约 3 秒返回登录结果且会话有效；放锁后只靠后台登记，两笔各到账一次', async () => {
+      const app = deployment(forwarded)
+      const email = `held-${forwarded}@${DOMAIN}`
+      mockProviders(email)
+      await signUp(app, email)
+      const id = await accountId(email)
+      const otp = await sendOtp(app, email, 'email-verification')
+      await background()
+      pending.web.length = 0
+      pending.authWorker.length = 0
+      const warnings = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const lock = await holdAccount(id)
+      try {
+        const { response, ms } = await timed(post(app, '/email-otp/verify-email', { email, otp }))
+        expect(response.status).toBe(200)
+        expect(ms).toBeGreaterThan(2900)
+        expect(await sessionEmail(app, response)).toBe(email)
+        expect(await grants(id)).toEqual([])
+        const logged = warnings.mock.calls.flat().map(String)
+        const timeouts = logged.filter((line) => line.includes('credits.sign_in.deferred'))
+        expect(timeouts).toHaveLength(1)
+        expect(timeouts[0]).not.toContain(email)
+        expect(timeouts[0]).not.toContain(id)
+      } finally {
+        await lock.release()
+      }
+      await background(pending[side])
+      expect(await grants(id)).toEqual(BOTH)
+      await otpSignIn(app, email)
+      expect(await grants(id)).toEqual(BOTH)
+    }, 30_000)
+
+    it('锁一直不放、后台也没办成：登录成功，下次登录补上且只发一次', async () => {
+      const app = deployment(forwarded)
+      const email = `stuck-${forwarded}@${DOMAIN}`
+      mockProviders(email)
+      await otpSignIn(app, email)
+      const id = await accountId(email)
+      await unclaim(id)
+      const otp = await sendOtp(app, email)
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const lock = await holdAccount(id)
+      try {
+        const { response } = await timed(post(app, '/sign-in/email-otp', { email, otp }))
+        expect(response.status).toBe(200)
+        expect(await sessionEmail(app, response)).toBe(email)
+        await lock.abortWaiting()
+        // 后台那份出错已处理：登记的任务正常结束，只留日志
+        await background()
+        expect(errors.mock.calls.flat().join('\n')).toContain('credits.signup.grant_failed')
+        expect(await grants(id)).toEqual([])
+      } finally {
+        await lock.release()
+      }
+      await otpSignIn(app, email)
+      expect(await grants(id)).toEqual(['signup:15'])
+      await otpSignIn(app, email)
+      expect(await grants(id)).toEqual(['signup:15'])
+    }, 30_000)
   })
 })

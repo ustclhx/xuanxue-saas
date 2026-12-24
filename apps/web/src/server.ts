@@ -415,6 +415,7 @@ function createCloudflareWebRuntime(
   const rateLimiter = createCloudflareRateLimiter(env)
   const queue = createCloudflareQueue(env.EMAIL_QUEUE)
   const workersAi = env.AI
+  const background = createCloudflareBackgroundTasks(ctx)
   const createAuth = (db: Database, authCache: KeyValueStore = cache) => {
     const queued = createQueueAuthEmailSender({
       queue,
@@ -433,6 +434,7 @@ function createCloudflareWebRuntime(
       : queued
     return createWebAuth(config, db, {
       site,
+      background,
       cache: authCache,
       rateLimiter,
       clientIp: requestMeta.clientIp,
@@ -474,7 +476,6 @@ function createCloudflareWebRuntime(
   }
   let auth: ReturnType<typeof createAuth> | undefined
   const textConfig = loadEnv(env, webEnvSchema)
-  const background = createCloudflareBackgroundTasks(ctx)
   const shareRenderer = shareRendererBinding(env)
   const authWorker = authWorkerBinding(env)
   const runtime: WebRuntime = {
