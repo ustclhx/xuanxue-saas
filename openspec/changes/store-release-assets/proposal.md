@@ -28,5 +28,5 @@
 
 - 代码：`scripts/deploy/release-assets.mjs`（新）、`scripts/deploy/cloudflare-api.mjs`、两个部署工作流、`apps/web/src/server/cloudflare/release-assets.ts`（新）、`assets.ts`、`server.ts`、`apps/web/wrangler.jsonc`、`check-wrangler-envs.mjs`、`check-headers-output.mjs`。
 - 新资源：私有桶 `xuanxue-release-assets-staging`、`xuanxue-release-assets-production`。无迁移、无新密钥。
-- 令牌：预发、生产的部署令牌都要有 Workers R2 Storage Write；生产已有，预发目前没有，上线前补。
+- 令牌：预发、生产的部署令牌都要有 Workers R2 Storage Write；生产已有，预发 2026-12-24 已补上写权限。
 - 费用：见 design「费用」。

@@ -265,6 +265,18 @@ test('只认专用桶：别的环境、用户文件桶与备份桶都报错', ()
     assert.throws(() => read(name), /不是 staging 的发版文件专用桶/, name)
 })
 
+test('专用桶还绑了别的用途时，在建桶、设清理规则之前就停下', async () => {
+  const root = project({
+    buckets: [
+      { binding: 'FILES', bucket_name: BUCKET },
+      { binding: 'RELEASE_ASSETS', bucket_name: BUCKET },
+    ],
+  })
+  const fake = cloud({ exists: false, rules: [] })
+  await assert.rejects(run(root, fake, { setup: true }), /还绑定给 FILES/)
+  assert.deepEqual(fake.calls, [])
+})
+
 test('桶短暂出错会重试；一直失败或没有权限就停止发布，报错不带令牌', async () => {
   const root = project()
   let failures = 2

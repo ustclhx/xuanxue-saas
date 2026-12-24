@@ -98,6 +98,10 @@ export function releaseBucket(config, env) {
   // 这个桶会按期清空：只认专用名字，误填成用户文件桶或备份桶在这里就停下
   if (!new RegExp(`^(?:[a-z0-9-]+-)?release-assets-${env}$`).test(name))
     throw new Error(`桶 ${name} 不是 ${env} 的发版文件专用桶，名称应为 <前缀>release-assets-${env}`)
+  const shared = buckets.find(
+    (item) => item.binding !== RELEASE_ASSETS_BINDING && item.bucket_name === name,
+  )
+  if (shared) throw new Error(`桶 ${name} 还绑定给 ${shared.binding}，发版文件要单独一个桶`)
   return name
 }
 

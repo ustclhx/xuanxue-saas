@@ -97,7 +97,7 @@ pnpm staging:check-secrets
 
 按所选功能创建私有 R2 文件桶 `xuanxue-files-staging`，CORS 仅允许本项目 staging URL；S3 token 限该桶对象读写。启用 Gateway 时创建本项目 Gateway、配置账号/Gateway vars，并经 stdin 写入 `AI_GATEWAY_TOKEN`。web/jobs 的绑定、桶名与 `R2_FILES_BUCKET` 保持一致；密钥仅进入受保护本地文件或目标 Worker。
 
-GitHub environment `staging` 需要 CLOUDFLARE_API_TOKEN、CLOUDFLARE_ACCOUNT_ID、STAGING_MIGRATION_DATABASE_URL。先只读验证 token 归属与资源权限，再配置并核对名称。CI token 权限按当前 workflow 使用的资源确定；参考权限为 Workers Scripts 与 Workers R2 Storage 编辑（部署时建发版文件桶并上传，见 `docs/07-infrastructure.md` §6；2026-12-24 查实预发令牌还没有 R2 写权限，合并前补），Workers KV / Queues / Hyperdrive / Account Settings 读取；Workflows API 使用 Workers Scripts 权限；以当前平台控制台与部署操作所需权限为准。token 从控制台 Copy 后经剪贴板 stdin 写 `gh secret set`，立即清空；迁移 URL 只从忽略文件 stdin 传入。用 `gh secret list --env staging` 仅核对名称。
+GitHub environment `staging` 需要 CLOUDFLARE_API_TOKEN、CLOUDFLARE_ACCOUNT_ID、STAGING_MIGRATION_DATABASE_URL。先只读验证 token 归属与资源权限，再配置并核对名称。CI token 权限按当前 workflow 使用的资源确定；参考权限为 Workers Scripts 与 Workers R2 Storage 编辑（部署时建发版文件桶并上传，见 `docs/07-infrastructure.md` §6；预发令牌 2026-12-24 已补上写权限），Workers KV / Queues / Hyperdrive / Account Settings 读取；Workflows API 使用 Workers Scripts 权限；以当前平台控制台与部署操作所需权限为准。token 从控制台 Copy 后经剪贴板 stdin 写 `gh secret set`，立即清空；迁移 URL 只从忽略文件 stdin 传入。用 `gh secret list --env staging` 仅核对名称。
 
 `deploy-staging.yml` 跟随 main 成功 CI，检出该次 head_sha；手动运行也限 main。environment 限制 secrets，PR CI 不引用它们。`staging-deploy` 串行且不取消：解析部署资源（`--apply`，见 `docs/07-infrastructure.md` §0）→ 分享卡请求协议核对（同生产，与线上预发渲染 Worker 不同或无法确认即停）→ 迁移 → 构建并另存构建文件 → jobs → 分享卡渲染 Worker（首次发布时创建）→ web（完整 SHA）→ 3 分钟版本探活 → 线上版本核对（同生产）→ staging Chromium 冒烟（含一张现渲染的分享卡）。先把 workflow 的 `STAGING_URL` 与两个 Worker 的 `APP_URL` 改为本项目可访问 URL，核对所选功能的 secrets 与绑定。获准手动重发：
 

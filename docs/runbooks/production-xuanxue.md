@@ -56,7 +56,7 @@ pnpm --dir apps/web exec wrangler r2 bucket lifecycle list xuanxue-release-asset
 ```
 
 - 不开公开访问，不配 CORS，不加别的清理规则：会提前删文件的规则会让发布停下。
-- 部署令牌要有 Workers R2 Storage Write：生产已有；预发 2026-12-24 查实没有，合并前补上，否则预发部署会停在这一步。
+- 部署令牌要有 Workers R2 Storage Write：生产已有，预发 2026-12-24 已补上写权限。
 - 设置或改清理规则前确认没有别的发布在跑、也没有别人在改：规则是整表替换。已有同名但停用的规则先删掉再加。
 
 发布停在「Store release assets」时，线上 Worker 与生产数据库都没有变化。按报错处理：
