@@ -25,6 +25,8 @@ const PARTS = [
       'hydration-clock.spec.ts',
       // 预渲染页带统计、广告、未知参数与分享参数打开时水合无报错（事项 277，page-search.ts）
       'hydration-query.spec.ts',
+      // 结果页订阅卡三语提交与成功态：改共享的人机验证组件会影响它（约 15 秒）
+      'reading-optin.spec.ts',
     ],
   },
   {

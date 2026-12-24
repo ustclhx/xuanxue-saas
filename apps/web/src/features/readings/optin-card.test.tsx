@@ -91,6 +91,13 @@ describe('结果后订阅卡', () => {
           headers: { 'content-type': 'application/json', 'x-turnstile-token': 'test-token' },
         }),
       )
+      // 成功后收起人机验证，只剩订阅结果；再次聚焦表单时重新挂载
+      expect(container.querySelector('[data-testid="turnstile"]')).toBeNull()
+      expect(
+        [...container.querySelectorAll('[role="status"]')].map((status) => status.textContent),
+      ).toEqual([m.optin_success()])
+      await act(async () => email.focus())
+      expect(container.querySelector('[data-testid="turnstile"]')).not.toBeNull()
     } finally {
       await act(async () => root.unmount())
       container.remove()

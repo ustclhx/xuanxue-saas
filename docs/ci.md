@@ -61,7 +61,7 @@
 
 ## 3. 任务拆分与缓存
 
-- `ci.yml` 拆为 `lint`、`build`、`test-packages`、`test-web`、`node-web`、`node-jobs`、`node-build`、`e2e-smoke` 并行，
+- `ci.yml` 拆为 `lint`、`build`、`test-packages`、`test-web`、`test-web-without-plugins`、`node-web`、`node-jobs`、`node-build`、`e2e-smoke` 并行，
   共用 `.github/actions/setup-workspace`（安装约 20–30 秒），最后由 `result` 汇总成 `CI result`。新增检查放进已有 job，确有并行收益再拆新 job；
   增删 job 时同步 `tested` 与 `result` 的 `needs`，并决定它属于快检查还是只在 `full` 跑。
 - 依赖缓存：`setup-workspace` 与 `prepare-local-tests` 经 `actions/setup-node` 的 `cache: pnpm` 缓存 pnpm store，键含 `pnpm-lock.yaml` 的哈希；
@@ -98,9 +98,10 @@
   - 超限时输出最大的上传模块、按 source map 汇总的来源包（读构建目录里的 `.map`）与启动时自身耗时最多的脚本，
     并上传 `worker-startup-profiles` 剖析文件（拖进 Chrome DevTools 或 VS Code 看火焰图）。
     查谁变大了：在本分支与 main 上分别 `pnpm build && pnpm check:worker-budget --report`（通过预算也列出这些清单，不判失败），对比两份列表。
-- `test-web` 最后一步 `pnpm check:without-plugins`（只在 `full` 跑，单测要该 job 装的 Chromium）：临时改写 `template.config.ts` 去掉全部可选插件，跑 web 类型检查与单元测试，拦住依赖某个插件存在的核心测试。
+- `test-web-without-plugins` 跑 `pnpm check:without-plugins`（只在 `full` 跑，单测要装 Chromium，不要数据库）：临时改写 `template.config.ts` 去掉全部可选插件，跑 web 类型检查与单元测试，拦住依赖某个插件存在的核心测试。
   多语言打开时，再只编译默认语言，重跑覆盖 web 源码与测试的 `tsc -p tsconfig.json`，提前发现测试假设存在第二种语言的问题。
-  这一步复用已安装的依赖和生成的路由、内容，必须放在该 job 最后，结束后恢复配置并重新生成插件注册文件和文案。
+  结束后恢复配置并重新生成插件注册文件和文案。它原是 `test-web` 的最后一步，两步串行在慢机器上接近该 job 的 20 分钟上限
+  （2026-12-24 CI 实测：web 测试 436–625 秒，这一步 193–370 秒，整个 job 最长约 17.5 分钟），互不依赖所以拆开并行。
 - `build` 与 `test-packages` 用 Turbo 本地缓存（actions/cache，键含 OS、job、lockfile 与 sha）。
   缓存只在任务输入声明完整时安全：
   - 包内源码按字面相对路径引用包外文件时，必须进入该任务的 `inputs` 或根 `globalDependencies`；
@@ -216,7 +217,7 @@ job（`e2e` 矩阵），不在一个 job 里串跑多个套件；跑 Playwright 
 | `e2e (subject-chat)` | 嵌入式对话配置 | 20 / 13 / 12 | 2026-12-03 实测用例约 3 分钟，不含安装与准备 |
 | `e2e (chat-disconnect)` | 对话断连与 hold 回收配置 | 20 / 13 / 12 | 模板 0.14 新增，本地实测约 2 分钟；首次 CI 实测后收紧 |
 | `e2e (pvuv)` | pvuv 配置（下载真实 f.js） | 30 / 22 / 20 | 还没有 CI 完整实测（拆分前一开始就撞上旧的 45 分钟上限）；首次拆分后按实测收紧 |
-| `e2e (token-address)` | 带令牌的地址不进第三方统计、不作为来源，离开后的页面照常统计 | 30 / 22 / 20 | 2026-12-24 新增，按本地实测暂定；首次 CI 实测后收紧 |
+| `e2e (token-address)` | 带令牌的地址不进第三方统计、不作为来源，离开后的页面照常统计 | 15 / 11 / 10 | 2026-12-24 首次 CI 实测：整个 job 6 分 51 秒，其中 22 条用例 6.0 分钟 |
 | `e2e (unlock-return)` | 点解锁去登录 / 付款再回来的完整用例；排盘表单按账号记住资料；工具页退出后按返回键 | 20 / 13 / 12 | 2026-12-23 新增，按本地实测暂定；首次 CI 实测后收紧 |
 | `e2e-multi-tenant` | 多空间配置（衍生项目未开启时跳过） | 30 / 22 / 20 | 沿用 |
 | `create-project-verify` | 生成器验证（衍生项目跳过） | 60 | 沿用 |
