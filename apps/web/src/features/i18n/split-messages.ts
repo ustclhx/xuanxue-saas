@@ -69,21 +69,14 @@ export function installTextPack(locale: string, pack: TextPack): void {
   for (const [id, value] of textObjects) applyPatch(value, locale, pack[id])
 }
 
-/**
- * 水合前加载当前语言的字典；不是拆分语言时立即完成。加载失败时先交给 onError（客户端入口：能刷新就刷新，
- * 刷新期间不返回），它返回后回退到基础语言文案，不阻断水合。
- */
-export async function loadSplitMessages(
-  locale: string,
-  onError?: (error: unknown) => unknown,
-): Promise<void> {
+/** 水合前加载当前语言的字典；不是拆分语言时立即完成。加载失败时回退到基础语言文案，不阻断水合。 */
+export async function loadSplitMessages(locale: string): Promise<void> {
   const load = loaders[locale]
   if (!load || loaded?.locale === locale) return
   try {
     // 字典分包求值时已调用 installTextPack 写入该语言的文案表补丁
     loaded = { locale, dictionary: (await load()).default }
-  } catch (error) {
-    await onError?.(error)
+  } catch {
     // 网络失败时界面以基础语言显示，与服务端输出不同处由 React 在水合时修正
   }
 }

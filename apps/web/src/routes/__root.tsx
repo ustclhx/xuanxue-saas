@@ -12,10 +12,10 @@ import { RootError, RootNotFound } from '../features/app-shell/root-fallbacks.pr
 import { getDocumentLang } from '../features/i18n/document-lang.isomorphic.ts'
 import { LocalePromptLoader } from '../features/i18n/locale-prompt-loader.tsx'
 import { getBlogLocales } from '../features/marketing/content.functions.ts'
-import { serverOnlyHeadScriptTag } from '../features/routing/server-head-script.ts'
 import { privateMeta, titleWithSite } from '../features/seo/metadata.ts'
 import { getAnalyticsSites, getSeoOrigin } from '../features/seo/origin.functions.ts'
 import { SiteContext } from '../features/site/context.tsx'
+import { headerMenuDismissHeadScript } from '../features/site/header-menu-script.ts'
 import { getCurrentSite } from '../features/site/site.functions.ts'
 import { siteServesLocale } from '../features/site/site.ts'
 import { siteFontHeadScripts, siteIconLinks, siteThemeScript } from '../features/site/theme.ts'
@@ -74,9 +74,8 @@ export const Route = createRootRoute({
     scripts: [
       { children: siteThemeScript() },
       { children: themeInitScript() },
-      // 只在服务端输出：脚本、样式表取不到时的恢复（features/routing/asset-recovery.ts），
-      // 以及页头与设置行的 <details> 菜单点外部与 Esc 关闭（features/site/header-menu-script.ts），水合前同样生效
-      { children: serverOnlyHeadScriptTag() },
+      // 页头与设置行的 <details> 菜单：点击外部与 Esc 关闭，水合前同样生效（features/site/header-menu-script.ts，只在服务端输出）
+      { children: headerMenuDismissHeadScript() },
       { children: referrerPolicyHeadScript() },
       // 没有站点字体的语言不输出条目（空脚本会与客户端的页头菜单空脚本被路由去重，水合错位）
       ...siteFontHeadScripts(loaderData?.site.id ?? 'west', getLocale()),

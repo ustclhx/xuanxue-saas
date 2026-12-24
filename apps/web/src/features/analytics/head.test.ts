@@ -20,7 +20,7 @@ vi.mock('../i18n/language-select.tsx', () => ({ LanguageSelect: () => null }))
 import { baseLocale, getLocale, overwriteGetLocale } from '../../paraglide/runtime.js'
 import { Route } from '../../routes/__root.tsx'
 import { templateConfig } from '../../server/template-config.ts'
-import { serverOnlyHeadScript } from '../routing/server-head-script.ts'
+import { headerMenuDismissScript } from '../site/header-menu-script.ts'
 import { siteFontScript, siteThemeScript } from '../site/theme.ts'
 import { analyticsHeadScripts, cloudflareGuardScript } from './head.ts'
 import { referrerPolicyHeadScript } from './referrer-policy.ts'
@@ -69,7 +69,7 @@ describe('分析脚本页面 head', () => {
       { children: siteThemeScript() },
       { children: themeInitScript() },
       // 页头菜单水合前也能 Esc / 点外部关闭（features/site/header-menu.tsx）
-      { children: serverOnlyHeadScript() },
+      { children: headerMenuDismissScript() },
       // 水合前后退到带令牌的地址时先收紧来源（features/analytics/referrer-policy.ts）
       { children: referrerPolicyHeadScript() },
       { children: siteFontScript('west', getLocale()) },
@@ -244,7 +244,7 @@ describe('分析脚本页面 head', () => {
       },
       pvuv: { fallback: '', sites: { 'arcanumber.com': '9WXDSwET', 'ganjiday.com': 'jphDLWjj' } },
     }
-    const menu = serverOnlyHeadScript()
+    const menu = headerMenuDismissScript()
     try {
       for (const id of ['east', 'west'] as const)
         for (const locale of templateConfig.i18n.locales) {

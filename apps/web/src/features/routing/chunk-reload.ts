@@ -1,23 +1,25 @@
-// 路由分块、启动分块取不到时（发布后短时间内新旧版本混用，或旧标签页要的分块已不在新版里）的处理：
-// 交给 <head> 内联的 asset-recovery.ts。额度、离线、填过表单等条件都在那里判断，
-// 这里只负责认出这类错误、登记进行中的写请求（结账、退款等用 holdReloadDuring 包住）。
-// 不刷新时把原错误交回页面原有的处理（路由错误页等），保留当前页面。
+// 发布后的短时间内，新版页面向另一个 Cloudflare 节点取脚本分块可能还是 404（新版资源尚未传到该节点），
+// 页面停在不能交互的状态（xuanxue v0.1.62 发版实测约 40 秒）。脚本分块取不到时自动刷新一次。
+//
+// 只在下面全部成立时刷新，否则把原错误交回页面原有的处理（路由错误页等），保留当前页面：
+// - 是「取不到脚本文件」（浏览器的动态导入失败消息），不是模块执行时抛的普通错误；
+// - 浏览器没报告离线（离线时刷新只会换成浏览器错误页）；
+// - 当前页面没有填了一半的表单、没有进行中的写请求（结账、退款等用 holdReloadDuring 包住）；
+// - 全站共用的刷新记录（会话存储 RELOAD_KEY）在 RELOAD_WINDOW_MS 内没有刷过——启动入口和路由分块走同一份额度。
 //
 // TanStack Router 的懒加载组件遇到同类错误会按 `tanstack_router_reload:<错误消息>` 自己再刷一次。
 // 这里每次处理都先写下它的记录，让刷新只由这里决定；会话存储写不进去时改掉错误消息开头，
 // 让路由不再识别成缺块（错误对象不变，交回原有处理）。
-import type { AssetRecovery } from './asset-recovery.ts'
-
+export const RELOAD_KEY = 'chunk-reload:at'
+export const RELOAD_WINDOW_MS = 5 * 60_000
 const ROUTER_RELOAD_PREFIX = 'tanstack_router_reload:'
 
 type ReloadTarget = Pick<Window, 'addEventListener' | 'sessionStorage'> & {
-  __assetRecovery?: AssetRecovery
+  location: Pick<Location, 'reload' | 'pathname'>
+  navigator: Pick<Navigator, 'onLine'>
 }
 
-/**
- * 浏览器「取不到动态导入的脚本」的错误（与 @tanstack/router-core 的 isModuleNotFoundError 同一组消息）。
- * 分块样式表取不到（Unable to preload CSS）不算：恢复脚本会换上样式，不刷新页面
- */
+/** 浏览器「取不到动态导入的脚本」的错误（与 @tanstack/router-core 的 isModuleNotFoundError 同一组消息） */
 export function isChunkLoadError(error: unknown): error is Error {
   const message = (error as { message?: unknown } | null)?.message
   return (
@@ -31,6 +33,7 @@ export function isChunkLoadError(error: unknown): error is Error {
 // ── 不能刷新的页面状态 ──────────────────────────────────────────
 
 let holds = 0
+let editedPath: string | null = null
 
 /** 登记一段不能被自动刷新打断的写操作；返回解除函数。业务代码用 holdReloadDuring 包住写请求 */
 export function holdReload(): () => void {
@@ -56,8 +59,19 @@ export async function holdReloadDuring<T>(request: () => Promise<T>): Promise<T>
   }
 }
 
-/** 有登记的写操作时不自动刷新 */
-export const reloadHeld = () => holds > 0
+/** 用户在当前页面改过表单字段（或有登记的写操作）时不自动刷新 */
+export function reloadBlocked(target: Pick<ReloadTarget, 'location'>): boolean {
+  return holds > 0 || editedPath === target.location.pathname
+}
+
+function trackFormEdits(target: Pick<Window, 'addEventListener'> & Pick<ReloadTarget, 'location'>) {
+  const mark = (event: Event) => {
+    const field = event.target as Element | null
+    if (field?.closest?.('form')) editedPath = target.location.pathname
+  }
+  target.addEventListener('input', mark, true)
+  target.addEventListener('change', mark, true)
+}
 
 // ── 决定与执行 ──────────────────────────────────────────────────
 
@@ -75,38 +89,34 @@ function disarmRouterReload(target: ReloadTarget, error: Error) {
   }
 }
 
-// Safari 的消息不带地址，由恢复脚本从本页请求过的文件里找
-const missingUrls = (error: Error) => error.message.match(/(?:https?:\/)?\/\S+/g) ?? []
-
-/** 开始水合之前：启动分块与语言字典的失败由 client.tsx 分别交给下面两个函数，事件监听不处理 */
-let started = false
-export const markStarted = () => {
-  started = true
-}
-
-/** 启动分块取不到、页面不能点：重取到之后刷新一次；原错误照常抛出 */
-export function recoverStartChunk(error: unknown): never {
-  if (isChunkLoadError(error)) window.__assetRecovery?.(missingUrls(error), true)
-  throw error
-}
-
-/** 语言字典取不到：能刷新就当场刷新、不再往下启动页面；不能刷新时返回，页面照常启动 */
-export function recoverDictionary(error: unknown): Promise<never> | undefined {
-  if (isChunkLoadError(error) && window.__assetRecovery?.(missingUrls(error)))
-    return new Promise(() => {})
+/** 按上面的条件刷新一次；刷新了返回 true，否则返回 false（调用方把原错误交回原有处理） */
+export function reloadForChunkError(
+  target: ReloadTarget,
+  error: unknown,
+  now = Date.now(),
+): boolean {
+  if (!isChunkLoadError(error)) return false
+  disarmRouterReload(target, error)
+  if (target.navigator.onLine === false || reloadBlocked(target)) return false
+  try {
+    const last = Number(target.sessionStorage.getItem(RELOAD_KEY))
+    if (last && now - last < RELOAD_WINDOW_MS) return false
+    target.sessionStorage.setItem(RELOAD_KEY, String(now))
+  } catch {
+    return false
+  }
+  target.location.reload()
+  return true
 }
 
 /**
- * Vite 在动态分块（含其预加载依赖）加载失败时派发 vite:preloadError，原错误在 event.payload。
- * 已经在刷新时阻止报错继续抛出：此时那次导入以 undefined 完成，调用方需要容忍（见 client.tsx）。
+ * Vite 在动态分块（含其预加载依赖、启动分块）加载失败时派发 vite:preloadError，原错误在 event.payload。
+ * 决定刷新时阻止报错继续抛出：此时那次导入以 undefined 完成，调用方需要容忍（见 client.tsx）。
  */
 export function installChunkReload(target: ReloadTarget = window) {
-  const recover = target.__assetRecovery
-  if (recover) recover.held = reloadHeld
+  trackFormEdits(target)
   target.addEventListener('vite:preloadError', (event) => {
-    const error = (event as Event & { payload?: unknown }).payload
-    if (!started || !isChunkLoadError(error)) return
-    disarmRouterReload(target, error)
-    if (recover?.(missingUrls(error))) event.preventDefault()
+    if (reloadForChunkError(target, (event as Event & { payload?: unknown }).payload))
+      event.preventDefault()
   })
 }

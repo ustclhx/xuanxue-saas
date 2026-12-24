@@ -351,7 +351,7 @@ Cloudflare 直接返回以下静态资源，响应头由 [`apps/web/public/_head
 
 - `/assets/*` 仅放文件名含内容哈希的构建资源，返回 `Cache-Control: public, max-age=31536000, immutable`，一年内回访无需重新验证。固定文件名的资源不放进 `/assets/`。
   静态目录里不存在的文件由 Worker 返回 `no-store` 的 404（`src/server/cloudflare/assets.ts` 的 `staticDirectoryResponse`）。不要在 `run_worker_first` 里用 `!` 排除这些目录：那样 404 由静态层返回并带上一年缓存，发版时短暂取不到的脚本会被浏览器记住一年；由 `check-headers-output.mjs` 与 `check:legacy-paths` 检查。
-  已经记住旧 404 的浏览器，由页面 `<head>` 内联的恢复脚本绕过缓存重取后刷新（`src/features/routing/asset-recovery.ts`）。
+  这项改动上线前的版本返回的 404 带一年缓存；已经记住它的浏览器不会再请求那个地址，要等文件内容变化、换了文件名才好（或由访客清除缓存）。
 - `/og/*` 的分享图缓存一天。`/fonts/share-card/*` 的字体内容稳定，沿用一年缓存。分享图和分享卡片字体均带 `noindex` 与 `nosniff`。
 - `/geo/*` 的出生地切片（`/geo/places/v<版本>/<首字母>.json`，GeoNames CC BY 4.0）路径带数据版本，设一年 immutable 缓存、`noindex` 与 `nosniff`。
 

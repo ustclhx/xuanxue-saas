@@ -60,7 +60,7 @@ vi.mock('../i18n/language-controls.tsx', () => ({ LanguageControls: () => null }
 
 import { baseLocale, locales, overwriteGetLocale } from '../../paraglide/runtime.js'
 import { Route } from '../../routes/__root.tsx'
-import { serverOnlyHeadScript } from './server-head-script.ts'
+import { headerMenuDismissScript } from '../site/header-menu-script.ts'
 
 const scriptUrl = 'https://plausible.example/js/script.manual.js'
 // 根路由加载数据的几种统计配置（单站 / 多站 Plausible、pvuv），两端拿到的是同一份；两站各跑一遍（东方站有站点字体脚本）
@@ -86,10 +86,10 @@ const loaderVariants: Record<string, Record<string, unknown> | undefined> = {
     ),
   ),
 }
-// 资源恢复与页头菜单脚本只由服务端输出（客户端给空串，脚本文字不进首页脚本包，见 asset-recovery.ts）：
+// 页头菜单脚本只由服务端输出（客户端给空串，脚本文字不进首页脚本包，见 site/header-menu-script.ts）：
 // 两端同一位置、各只一条，不会和别的空脚本被路由合并（#381 的错位来自两条空脚本）。只放行这一条。
 const serverOnly = {
-  server: JSON.stringify({ children: serverOnlyHeadScript() }),
+  server: JSON.stringify({ children: headerMenuDismissScript() }),
   client: JSON.stringify({ children: '' }),
 }
 const pathnames = [

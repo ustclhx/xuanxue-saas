@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, assert, beforeAll, describe, expect, it, vi } from 'vitest'
 import { inputs } from '../../../../test/fixtures/yearly-inputs.ts'
-import { reloadHeld } from '../../routing/chunk-reload.ts'
+import { reloadBlocked } from '../../routing/chunk-reload.ts'
 import { computeYearly } from './compute.ts'
 import { computeInWorker, prepareYearlyWorker, warmYearlyWorker } from './compute-in-worker.ts'
 import { YEARLY_TOOL_YEAR } from './year.ts'
@@ -97,14 +97,14 @@ it('线程入口下载失败时回退到页面计算，下载期间不触发分�
   vi.stubGlobal('Worker', created)
   let blockedDuringLoad: boolean | undefined
   vi.doMock('./yearly.worker.ts', () => {
-    blockedDuringLoad = reloadHeld()
+    blockedDuringLoad = reloadBlocked({ location: { pathname: '/zh-hans/2027流年' } as Location })
     throw new TypeError('Failed to fetch dynamically imported module: /assets/yearly.worker.js')
   })
   const result = await computeInWorker(input)
   expect(JSON.parse(JSON.stringify(result))).toEqual(expected[3])
   expect(created).not.toHaveBeenCalled()
   expect(blockedDuringLoad).toBe(true)
-  expect(reloadHeld()).toBe(false)
+  expect(reloadBlocked({ location: { pathname: '/zh-hans/2027流年' } as Location })).toBe(false)
 })
 
 it('页面取消挂起的请求时立即终止线程，不在页面补算', async () => {

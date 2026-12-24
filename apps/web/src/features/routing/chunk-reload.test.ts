@@ -1,12 +1,18 @@
 import { runInNewContext } from 'node:vm'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { assetRecoveryScript, MISSING_KEY, RELOAD_KEY, RELOAD_WINDOW_MS } from './asset-recovery.ts'
+import {
+  afterPaintLoader,
+  RELOAD_KEY as LOADER_RELOAD_KEY,
+  RELOAD_WINDOW_MS as LOADER_RELOAD_WINDOW_MS,
+} from '../../../scripts/marketing-html.mjs'
 import {
   holdReload,
   holdReloadDuring,
   installChunkReload,
   isChunkLoadError,
-  markStarted,
+  RELOAD_KEY,
+  RELOAD_WINDOW_MS,
+  reloadForChunkError,
 } from './chunk-reload.ts'
 
 const missing = (chunk: string) =>
@@ -30,42 +36,21 @@ function storage(fail?: 'get' | 'set') {
   }
 }
 
-/** 已水合的页面：先执行 <head> 内联的恢复脚本，再接上 chunk-reload；重取立即完成 */
 function page(options: { fail?: 'get' | 'set'; onLine?: boolean; pathname?: string } = {}) {
   const events = new EventTarget()
   const { store, api } = storage(options.fail)
-  const location = {
-    reload: vi.fn(),
-    pathname: options.pathname ?? '/pricing',
-    origin: 'https://app.test',
-    href: 'https://app.test/pricing',
-  }
-  const fetched: string[] = []
+  const location = { reload: vi.fn(), pathname: options.pathname ?? '/pricing' }
   const target = {
     addEventListener: events.addEventListener.bind(events),
     sessionStorage: api,
-  }
-  runInNewContext(assetRecoveryScript(), {
-    window: target,
-    document: { documentElement: { dataset: { hydrated: '' }, innerHTML: '' } },
     location,
     navigator: { onLine: options.onLine ?? true },
-    sessionStorage: api,
-    performance: { getEntriesByType: () => [] },
-    fetch: async (url: string) => {
-      fetched.push(url)
-      return { ok: true, text: async () => '' }
-    },
-    setTimeout: (run: () => void, ms: number) => ms === 0 && run(),
-    URL,
-    Date,
-  })
+  }
   installChunkReload(target as never)
-  markStarted()
   return {
+    target,
     store,
     location,
-    fetched,
     /** Vite 预加载包装派发的事件：原错误放在 payload */
     preloadError(error: unknown) {
       const event = Object.assign(new Event('vite:preloadError', { cancelable: true }), {
@@ -93,110 +78,69 @@ function page(options: { fail?: 'get' | 'set'; onLine?: boolean; pathname?: stri
   }
 }
 
-afterEach(() => {
-  vi.restoreAllMocks()
-  vi.useRealTimers()
-})
-
-/** 等重取结束、该刷新的已经刷新 */
-const settled = () => new Promise((resolve) => setImmediate(resolve))
+afterEach(() => vi.restoreAllMocks())
 
 describe('脚本分块取不到时全站只刷新一次', () => {
-  it('两个不同分块先后缺失：只刷一次，之后交回原错误，路由也不会再自刷', async () => {
+  it('两个不同分块先后缺失：只刷一次，之后交回原错误，路由也不会再自刷', () => {
     const tab = page()
     const pricing = missing('pricing-1')
     expect(tab.preloadError(pricing)).toBe(true)
-    await settled()
     expect(tab.location.reload).toHaveBeenCalledOnce()
     // 刷新后的页面里，同一个分块和另一个分块仍缺失
     for (const error of [missing('pricing-1'), missing('start-1')]) {
-      await settled()
       expect(tab.preloadError(error)).toBe(false)
       expect(tab.routerWouldReload(error)).toBe(false)
     }
-    await settled()
     expect(tab.location.reload).toHaveBeenCalledOnce()
   })
 
-  it('隔了一个时间窗（下一次发布）可以再刷一次', async () => {
+  it('隔了一个时间窗（下一次发布）可以再刷一次；首帧加载器与这里共用同一份额度', () => {
     const tab = page()
     const start = 1_000_000
-    const now = vi.spyOn(Date, 'now').mockReturnValue(start)
-    expect(tab.preloadError(missing('a'))).toBe(true)
-    await settled()
-    now.mockReturnValue(start + RELOAD_WINDOW_MS - 1)
-    expect(tab.preloadError(missing('b'))).toBe(false)
-    await settled()
-    now.mockReturnValue(start + RELOAD_WINDOW_MS)
-    expect(tab.preloadError(missing('c'))).toBe(true)
-    await settled()
-    expect(tab.location.reload).toHaveBeenCalledTimes(2)
+    expect(reloadForChunkError(tab.target as never, missing('a'), start)).toBe(true)
+    expect(
+      reloadForChunkError(tab.target as never, missing('b'), start + RELOAD_WINDOW_MS - 1),
+    ).toBe(false)
+    expect(reloadForChunkError(tab.target as never, missing('c'), start + RELOAD_WINDOW_MS)).toBe(
+      true,
+    )
+    expect(LOADER_RELOAD_KEY).toBe(RELOAD_KEY)
+    expect(LOADER_RELOAD_WINDOW_MS).toBe(RELOAD_WINDOW_MS)
   })
 
-  it('当场刷新、不先等重取：缺块报告的那一刻就刷新，缺的地址留给刷新后的页面', () => {
-    const tab = page()
-    expect(tab.preloadError(missing('pricing-1'))).toBe(true)
-    expect(tab.location.reload).toHaveBeenCalledOnce()
-    expect(tab.fetched).toEqual([])
-    expect(tab.store.get(MISSING_KEY)).toBe('["https://app.test/assets/pricing-1.js"]')
-  })
-
-  it('当时不能刷新的，之后也不会补刷；只重取一次换掉坏缓存', async () => {
-    const tab = page()
-    const release = holdReload()
-    expect(tab.preloadError(missing('billing-1'))).toBe(false)
-    release()
-    await settled()
-    expect(tab.fetched).toEqual(['https://app.test/assets/billing-1.js'])
-    expect(tab.location.reload).not.toHaveBeenCalled()
-    expect(tab.store.has(RELOAD_KEY)).toBe(false)
-  })
-
-  it('分块样式表取不到：不刷新，不占额度', async () => {
-    const tab = page()
-    expect(tab.preloadError(new Error('Unable to preload CSS for /assets/admin-1.css'))).toBe(false)
-    await settled()
-    expect(tab.location.reload).not.toHaveBeenCalled()
-    expect(tab.store.has(RELOAD_KEY)).toBe(false)
-  })
-
-  it('模块执行时抛的普通错误不刷新，也不占额度', async () => {
+  it('模块执行时抛的普通错误不刷新，也不占额度', () => {
     const tab = page()
     expect(tab.preloadError(new Error('boom in module body'))).toBe(false)
-    await settled()
     expect(tab.location.reload).not.toHaveBeenCalled()
     expect(tab.store.has(RELOAD_KEY)).toBe(false)
   })
 
-  it('浏览器报告离线时保留当前页面，不占额度，路由也不自刷', async () => {
+  it('浏览器报告离线时保留当前页面，不占额度，路由也不自刷', () => {
     const tab = page({ onLine: false })
     const error = missing('pricing-1')
     expect(tab.preloadError(error)).toBe(false)
-    await settled()
     expect(tab.location.reload).not.toHaveBeenCalled()
     expect(tab.store.has(RELOAD_KEY)).toBe(false)
     expect(tab.routerWouldReload(error)).toBe(false)
   })
 
-  it('当前页面填了表单：不刷新（注册时填好的姓名不会被清空）；换到别的页面后恢复', async () => {
+  it('当前页面填了表单：不刷新（注册时填好的姓名不会被清空）；换到别的页面后恢复', () => {
     const tab = page({ pathname: '/register' })
     tab.typeInForm()
     const error = missing('register-1')
     expect(tab.preloadError(error)).toBe(false)
-    await settled()
     expect(tab.location.reload).not.toHaveBeenCalled()
     expect(tab.routerWouldReload(error)).toBe(false)
     tab.location.pathname = '/pricing'
     expect(tab.preloadError(missing('pricing-1'))).toBe(true)
   })
 
-  it('结账、退款等写操作进行中：不刷新，写请求不会被刷新打断后重发；结束后恢复', async () => {
+  it('结账、退款等写操作进行中：不刷新，写请求不会被刷新打断后重发；结束后恢复', () => {
     const tab = page()
     const checkout = vi.fn()
     const release = holdReload()
     checkout()
     expect(tab.preloadError(missing('billing-1'))).toBe(false)
-    await settled()
     expect(tab.location.reload).not.toHaveBeenCalled()
     release()
     release()
@@ -213,7 +157,6 @@ describe('脚本分块取不到时全站只刷新一次', () => {
     // 用户点「返回账单」：组件卸载、换了页面，但请求还挂着
     tab.location.pathname = '/app/w/billing'
     expect(tab.preloadError(missing('billing-1'))).toBe(false)
-    await settled()
     expect(tab.location.reload).not.toHaveBeenCalled()
     finish('ok')
     await expect(pending).resolves.toBe('ok')
@@ -224,20 +167,61 @@ describe('脚本分块取不到时全站只刷新一次', () => {
     fail(new Error('network'))
     await expect(refund).rejects.toThrow('network')
     expect(tab.preloadError(missing('billing-3'))).toBe(true)
-    await settled()
     expect(tab.location.reload).toHaveBeenCalledOnce()
   })
 
   it.each(['get', 'set'] as const)(
     '会话存储%s失败：不刷新、不另抛存储异常，原错误交回原有处理且路由不再识别成缺块',
-    async (fail) => {
+    (fail) => {
       const tab = page({ fail })
       const error = missing('pricing-1')
       expect(() => tab.preloadError(error)).not.toThrow()
-      await settled()
       expect(tab.location.reload).not.toHaveBeenCalled()
       expect(tab.routerWouldReload(error)).toBe(false)
       expect(error.message).toContain('pricing-1')
     },
   )
+})
+
+describe('首帧后加载器：入口脚本取不到时按同一份额度刷新', () => {
+  function runLoader(options: { onLine?: boolean } = {}) {
+    const scripts: { onerror?: () => void }[] = []
+    const { store, api } = storage()
+    const reload = vi.fn()
+    const document = {
+      readyState: 'complete',
+      head: { appendChild: (node: { onerror?: () => void }) => scripts.push(node) },
+      createElement: () => ({}),
+    }
+    const source = afterPaintLoader({ scripts: ['/assets/index-1.js'] }).replace(
+      /^<script>|<\/script>$/g,
+      '',
+    )
+    runInNewContext(source, {
+      document,
+      navigator: { onLine: options.onLine ?? true },
+      sessionStorage: api,
+      location: { reload },
+      setTimeout: (fn: () => void) => fn(),
+      addEventListener: () => {},
+      window: {},
+      Date,
+    })
+    return { scripts, store, reload }
+  }
+
+  it('入口脚本 404：刷新一次；刷新后仍 404 不再刷', () => {
+    const first = runLoader()
+    first.scripts[0]?.onerror?.()
+    expect(first.reload).toHaveBeenCalledOnce()
+    expect(first.store.has(RELOAD_KEY)).toBe(true)
+    first.scripts[0]?.onerror?.()
+    expect(first.reload).toHaveBeenCalledOnce()
+  })
+
+  it('离线时不刷新', () => {
+    const offline = runLoader({ onLine: false })
+    offline.scripts[0]?.onerror?.()
+    expect(offline.reload).not.toHaveBeenCalled()
+  })
 })

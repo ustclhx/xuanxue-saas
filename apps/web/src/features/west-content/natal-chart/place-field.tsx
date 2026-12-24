@@ -21,10 +21,7 @@ import { type BirthPlace, formatCoordinates } from './model.ts'
 let searchInstance: PlaceSearch | null = null
 function placeSearch(): PlaceSearch {
   searchInstance ??= createPlaceSearch(async (key) => {
-    const url = `/geo/places/v${PLACE_DATA_VERSION}/${key}.json`
-    let response = await fetch(url)
-    // 2026-12-24 之前的 404 带一年缓存：绕过缓存再取一次，否则这个字母的地名一直搜不到
-    if (!response.ok) response = await fetch(url, { cache: 'reload' })
+    const response = await fetch(`/geo/places/v${PLACE_DATA_VERSION}/${key}.json`)
     if (!response.ok) throw new Error(`Place slice ${key}: ${response.status}`)
     return (await response.json()) as PlaceSlice
   })

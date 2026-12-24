@@ -133,6 +133,7 @@ export const MISSING_FILES = [
   '/assets/missing-00000000.js',
   '/fonts/share-card/missing.otf',
   '/geo/places/v0/missing.json',
+  '/images/missing.webp',
   '/og/missing.png',
 ]
 
