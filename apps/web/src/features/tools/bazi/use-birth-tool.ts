@@ -9,12 +9,8 @@ import {
   trackForm,
   writeFormMemory,
 } from '../form-memory.ts'
-import {
-  keepControlsOutOfHistory,
-  pageGuarded,
-  scrollToResult,
-  unlockReturnTarget,
-} from '../unlock-return.ts'
+import { pageFilled } from '../return-check.ts'
+import { scrollToResult, unlockReturnTarget } from '../unlock-return.ts'
 import { useShareFragment } from '../use-share-fragment.ts'
 import {
   type BirthFormValues,
@@ -34,9 +30,6 @@ export type ToolState<R> =
   | { readonly status: 'invalid'; readonly issues: readonly InputIssue[] }
   | { readonly status: 'error' }
   | { readonly status: 'done'; readonly result: R }
-
-/** 从浏览器缓存回来核对账号的最长等待：正文这时遮着，等不到就重新加载成空白表单 */
-const RECHECK_LIMIT_MS = 3_000
 
 /**
  * 一个人的表单值：挂载后从 form-memory.ts 恢复（切页保留），变化时写回；
@@ -69,6 +62,7 @@ export function useBirthValues(
       // 接着改仍算开始填的那个人的，也仍用当时的退出编号
       kept.current ??= { owner: peekViewerState(), mark: signOutMark() }
       writeFormMemory(next, kept.current)
+      pageFilled({ ...kept.current, stored: true })
     },
     [remember],
   )
@@ -99,6 +93,7 @@ export function useBirthValues(
       if (!mounted.current || touched.current) return
     }
     kept.current = { owner: memory.owner, mark: memory.mark }
+    pageFilled({ ...kept.current, stored: true })
     restore(stored)
   }, [remember, defaults, restore])
   // 从出生档案填入（add-birth-profiles-daily-horoscope 6.2）：只覆盖档案里有的字段，
@@ -114,46 +109,6 @@ export function useBirthValues(
     [restore, save],
   )
 
-  // 浏览器自己也会带回填写内容：整页从缓存原样恢复，或把控件的值随浏览记录存下。
-  // 离开时遮住正文、不让它存；从缓存回来时资料还在、账号没变才显示，否则重新加载成空白表单
-  useEffect(() => {
-    if (!remember) return
-    const { dataset } = document.documentElement
-    const leave = () => {
-      if (!kept.current || pageGuarded()) return
-      keepControlsOutOfHistory()
-      dataset.checkingReturn = ''
-    }
-    const back = (event: PageTransitionEvent) => {
-      if (!event.persisted || !kept.current || pageGuarded()) return
-      const mine = kept.current
-      const memory = readFormMemory()
-      const show = () => {
-        delete dataset.checkingReturn
-      }
-      // 之后退出过、离开时还不知道是谁填的，都不再显示
-      if (memory?.mark !== mine.mark || mine.owner.status === 'unknown')
-        return window.location.reload()
-      // 访客填的，离开期间可能已归入登录的账号
-      if (mine.owner.status === 'guest') mine.owner = memory.owner
-      const { owner } = mine
-      if (owner.status !== 'signed_in') return show()
-      if (memory.owner.status !== 'signed_in' || memory.owner.userId !== owner.userId)
-        return window.location.reload()
-      const late = new Promise<boolean>((resolve) =>
-        setTimeout(() => resolve(false), RECHECK_LIMIT_MS),
-      )
-      void Promise.race([isCurrentAccount(owner.userId), late]).then((same) =>
-        same ? show() : window.location.reload(),
-      )
-    }
-    window.addEventListener('pagehide', leave)
-    window.addEventListener('pageshow', back)
-    return () => {
-      window.removeEventListener('pagehide', leave)
-      window.removeEventListener('pageshow', back)
-    }
-  }, [remember])
   return { values, formKey, defaults, restore, update, restoreStored, fill }
 }
 

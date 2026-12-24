@@ -55,6 +55,7 @@ describe('项目根文档属性', () => {
       'data-restoring': '',
       'data-visitor-moved': '',
       'data-checking-return': '',
+      'data-checking-account': '',
     }
     vi.mocked(getProjectHtmlAttributes).mockReturnValue({
       ...rejected,

@@ -16,13 +16,13 @@ import { smokeDatabaseUrl } from './smoke-setup.ts'
 export async function signedInVisitor(
   context: BrowserContext,
   origin: string,
-  { credits = 0, site = 'west' as 'east' | 'west' } = {},
+  { credits = 0, site = 'west' as 'east' | 'west', name = 'Fixture Visitor' } = {},
 ) {
   const db = createDb({ connectionString: smokeDatabaseUrl() })
   try {
     const id = newId()
     const email = `fixture-${id}@example.com`
-    await db.insert(user).values({ id, name: 'Fixture Visitor', email, emailVerified: true, site })
+    await db.insert(user).values({ id, name, email, emailVerified: true, site })
     const workspace = await ensurePersonalWorkspace(db, { id })
     if (credits > 0)
       await grant(db, {

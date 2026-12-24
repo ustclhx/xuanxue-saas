@@ -17,6 +17,7 @@ import { usePageLocale } from '../i18n/page-locale.ts'
 import { readBirthForm, toBirthInput } from '../tools/bazi/birth-form-state.ts'
 import { CheckboxField, TextField } from '../tools/form.tsx'
 import { setControl } from '../tools/form-control.ts'
+import { pageFilled } from '../tools/return-check.ts'
 import {
   birthDateText,
   profileFailureMessage,
@@ -297,6 +298,7 @@ export function SaveProfileDialog({
         <form
           aria-label={m.profiles_save_title()}
           onSubmit={(event) => void submit(event)}
+          onInput={() => pageFilled()}
           className="grid gap-4"
         >
           {message ? <FormAlert title={m.profiles_failed_title()}>{message}</FormAlert> : null}

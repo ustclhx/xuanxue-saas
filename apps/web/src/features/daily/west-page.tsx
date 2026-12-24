@@ -6,6 +6,7 @@ import { dateValueComplete } from '../tools/date-parts.ts'
 import { Disclaimer } from '../tools/disclaimer.tsx'
 import { parseBirthDate } from '../tools/numerology/calc.ts'
 import { LIFE_PATH_TOOL_PATH, NUMEROLOGY_TOOLS } from '../tools/numerology/routes.ts'
+import { pageFilled } from '../tools/return-check.ts'
 import { tarotPath } from '../tools/tarot/routes.ts'
 import { toolHref } from '../tools/tool-href.ts'
 import { personalTip, reductionLines, universalLine } from './copy.ts'
@@ -196,6 +197,7 @@ function PersonalDayCalculator({ rules, date }: { rules: WestRules; date: string
         aria-label={m.daily_west_pd_title()}
         method="post"
         onSubmit={(event) => event.preventDefault()}
+        onInput={() => pageFilled()}
       >
         <DateField
           label={m.daily_west_pd_label()}

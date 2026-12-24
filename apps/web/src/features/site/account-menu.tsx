@@ -74,7 +74,13 @@ export function AccountMenu({ viewer: seed }: { viewer?: Viewer | undefined }) {
     )
 
   return (
-    <HeaderMenu label={m.site_account_menu()} icon={<UserIcon />} text={m.site_account_menu()}>
+    <HeaderMenu
+      label={m.site_account_menu()}
+      icon={<UserIcon />}
+      text={m.site_account_menu()}
+      // 从浏览器缓存回来、账号还没确认（viewer-store.ts）：占着位置，不显示
+      className="in-data-checking-account:invisible"
+    >
       {/* 长姓名或账户名不把面板撑出手机屏幕（退出按钮会被挤出可视区）：名称限宽截断 */}
       <p className="max-w-64 truncate px-3 pt-1 pb-0.5 text-body text-ink-muted">{viewer.name}</p>
       <p className="px-3 pb-1 text-caption text-ink-subtle">{m.site_account_spaces()}</p>

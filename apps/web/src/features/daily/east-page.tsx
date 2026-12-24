@@ -11,6 +11,7 @@ import { TEN_GOD_LABEL } from '../tools/bazi/labels.ts'
 import { DateField, TimeField } from '../tools/date-field.tsx'
 import { Disclaimer } from '../tools/disclaimer.tsx'
 import { TOOL_ROUTES } from '../tools/registry.ts'
+import { pageFilled } from '../tools/return-check.ts'
 import { tarotPath } from '../tools/tarot/routes.ts'
 import { mainToolHref, toolHref } from '../tools/tool-href.ts'
 import {
@@ -498,6 +499,7 @@ function PersonalForm({
       aria-label={m.daily_form_label()}
       method="post"
       onSubmit={(event) => void submit(event)}
+      onInput={() => pageFilled()}
       className="grid gap-4 rounded-field bg-surface-2 p-4 sm:grid-cols-3 sm:items-end"
     >
       <DateField
