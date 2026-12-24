@@ -35,6 +35,10 @@ declare namespace Cloudflare {
     RL_API: RateLimit
     /** 分享卡渲染 Worker（apps/share-renderer）的服务绑定；缺失时只有分享卡地址返回 503（server/cloudflare/env.ts） */
     SHARE_RENDERER?: Service<import('@xuanxue/share-renderer').default>
+    /** 登录 Worker 的服务绑定（staging / production）；缺失时登录在 web 里执行（server/cloudflare/auth-worker.ts） */
+    AUTH_NEAR_DB?: Fetcher
+    /** 只有登录 Worker 的部署为 `true`（scripts/deploy/auth-worker-config.mjs 写入），web 不许设置 */
+    AUTH_WORKER?: string
     /** 分享卡片缓存未命中与分享页按 IP 限流（features/share-cards） */
     RL_SHARE_CARD: RateLimit
     /** 管理员 MCP 按令牌限流；插件清单负责校验启用时的绑定。 */

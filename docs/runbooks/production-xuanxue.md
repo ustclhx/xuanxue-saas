@@ -38,6 +38,7 @@
 | Turnstile | `xuanxue-production` | site key `0x4AAAAAAFdAs5UkBviOud_w`，managed，hostnames 为两个裸域 |
 | Web Worker | `xuanxue-web-production` | secret put 自动创建的空壳，尚未部署业务产物、routes 或绑定 |
 | 分享卡渲染 Worker | `xuanxue-share-renderer-production` | 由首个包含 `apps/share-renderer` 的生产发布创建；无路由、无 workers.dev，只经 web 的 `SHARE_RENDERER` 服务绑定调用 |
+| 登录 Worker | `xuanxue-web-auth-production` | 由首个包含它的生产发布创建；与 web 同一份代码，放置在 `aws:us-east-1`，无路由、无 workers.dev、无密钥，只经 web 的 `AUTH_NEAR_DB` 服务绑定调用 |
 | 收件路由 | `support@arcanumber.com` / `support@ganjiday.com` | Send to an email；同一个已验证 Gmail（地址不入文档）；精确规则 Active，catch-all Disabled |
 | Email Routing DNS | 两个裸域 | 各 3 条 Cloudflare MX、裸域 SPF、`cf2024-1._domainkey` DKIM；未添加 Routing 子域 |
 | Google Cloud 项目 | `xuanxue-production` | project ID 同名，project number `872796655195`，无组织；OAuth External / Testing |
@@ -70,6 +71,16 @@
   协议不同、线上版本来历不明（分流、手工部署没有提交 SHA）都会停在这一步，生产什么都还没变；这时不要绕过，改用上面的常规回滚。
   目标 tag 还没有渲染 Worker（拆分前）时流水线跳过核对与它的部署，它保留不删。
 - **协议升级**：改请求格式时先发布同时接受新旧两版的渲染 Worker，再发布改用新版本的 web；同一次发布里两者一起换会被上面的核对在迁移前拦下。
+
+## 登录 Worker 的上线与回滚顺序
+
+登录与注册由放在数据库旁边的登录 Worker 执行（[部署文档 §8](../07-infrastructure.md#登录放在数据库旁边)）：
+
+- **首次上线**：先登录 Worker、后 web，流水线已按此顺序，首个包含它的发布会创建 `xuanxue-web-auth-staging` / `xuanxue-web-auth-production`。不需要给它配置密钥，也不需要新权限。
+- **常规回滚：只回滚 web**，登录 Worker 不动。目标 web 版本没有 `AUTH_NEAR_DB` 绑定时自动回到就地执行；有绑定时按同一内部格式调用现有的登录 Worker。登录 Worker 直接写库，回滚前的数据库兼容检查同样要看它的提交。
+- **问题出在登录 Worker 上时**：`pnpm --dir apps/web exec wrangler rollback <版本 ID> --name xuanxue-web-auth-production --message "<原因>"`，之后用测试账号核对两站登录。首次上线后没有旧版本可退，改为把 web 回滚到没有绑定的版本。
+- **改内部格式**（`auth-worker.ts` 的 `FORWARD_VERSION`）：先发布同时接受新旧两版的登录 Worker，再发布改用新版的 web。
+- **不要删除登录 Worker**：web 绑定着它，删掉后登录会失败。
 
 ## 执行记录
 

@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   createPaymentRuntime: vi.fn(),
   customerCatalog: vi.fn(),
   readRequestSession: vi.fn(),
+  settleRecentSignIn: vi.fn(async () => {}),
   checkDailyCredits: vi.fn(),
   getRequest: vi.fn(),
 }))
@@ -29,6 +30,10 @@ vi.mock('../../server/runtime.ts', () => ({
 
 vi.mock('../billing/customer-data.ts', () => ({
   customerCatalog: mocks.customerCatalog,
+}))
+
+vi.mock('../billing/signup-settle.server.ts', () => ({
+  settleRecentSignIn: mocks.settleRecentSignIn,
 }))
 
 vi.mock('../credits/daily.server.ts', () => ({

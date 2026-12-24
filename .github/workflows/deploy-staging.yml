@@ -163,6 +163,22 @@ jobs:
           --config wrangler.deploy.json --env staging --no-bundle --no-x-provision
           --message "$DEPLOY_SHA"
 
+      # 登录 Worker（openspec move-sign-in-near-database）：与 web 同一份构建产物，固定在数据库所在地，web 经 AUTH_NEAR_DB 绑定
+      # 调用它，必须先于 web 部署；不需要单独配置密钥。生成脚本取自 main 的发布工具，目标提交没有该绑定（回滚到旧 tag）时
+      # 不写出配置，部署步骤随之跳过。
+      - name: Prepare auth worker config
+        run: node "$RELEASE_TOOLS/../deploy/auth-worker-config.mjs" --root "$GITHUB_WORKSPACE"
+
+      - name: Deploy built auth worker
+        if: hashFiles('apps/web/dist/server/wrangler.auth.json') != ''
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/wrangler-auth.ndjson
+        run: >-
+          pnpm --filter @xuanxue/web exec wrangler deploy --config dist/server/wrangler.auth.json
+          --no-bundle --no-x-provision --message "$DEPLOY_SHA"
+
       - name: Deploy built web
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -180,7 +196,7 @@ jobs:
           [ -f "$script" ] || script=scripts/staging/wait-healthy.mjs
           node "$script" "$STAGING_URL/api/health" "$DEPLOY_SHA"
 
-      # 与生产相同的线上版本核对：web、jobs 与（web 绑定了的）分享卡渲染 Worker 都只有本次上传的版本、占 100%，
+      # 与生产相同的线上版本核对：web、jobs 与（web 绑定了的）分享卡渲染 Worker、登录 Worker 都只有本次上传的版本、占 100%，
       # web 健康接口回报的版本 ID 与控制面一致。脚本取自 main 的发布工具；不加 if / continue-on-error。
       # 命令是固定写法，scripts/ci/workflows.test.mjs 逐字比对，改动时两边一起改。
       - name: Verify active Worker versions
@@ -191,6 +207,7 @@ jobs:
           node "$RELEASE_TOOLS/../deploy/verify-activation.mjs"
           --jobs "$RUNNER_TEMP/wrangler-jobs.ndjson" --web "$RUNNER_TEMP/wrangler-web.ndjson"
           --share-renderer "$RUNNER_TEMP/wrangler-share-renderer.ndjson"
+          --auth "$RUNNER_TEMP/wrangler-auth.ndjson"
           --health "$STAGING_URL/api/health" --web-config apps/web/dist/server/wrangler.json
 
       # 模板 0.2.1 的 Check site isolation 不在 staging 运行（2026-11-06 用户决定）：两站 SEO 源在构建期固定为

@@ -93,6 +93,21 @@ describe('哪些登录方式要求第二步', () => {
     expect(await sessionOf(a.s, cookieHeader(ok))).toMatchObject({ user: { email: a.email } })
   })
 
+  it('登录成功的通知只在第二步通过后发一次，密码通过、等第二步时不发', async () => {
+    const a = await account('signed-in')
+    const onSignedIn = vi.fn()
+    const s = start({ onSignedIn })
+    const pending = cookieHeader(await passwordStep(s, a.email))
+    expect(onSignedIn).not.toHaveBeenCalled()
+    await s.post('/two-factor/verify-totp', { code: 'abcdef' }, { cookie: pending })
+    expect(onSignedIn).not.toHaveBeenCalled()
+    await s.post('/two-factor/verify-totp', { code: await a.code() }, { cookie: pending })
+    expect(onSignedIn).toHaveBeenCalledExactlyOnceWith({
+      id: userIds.at(-1),
+      createdAt: expect.any(Date),
+    })
+  })
+
   it('备用码可以完成第二步，用过的不能再用', async () => {
     const a = await account('backup')
     const submit = async () =>

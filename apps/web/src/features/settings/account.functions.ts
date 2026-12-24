@@ -10,6 +10,7 @@ import { getWebRuntime } from '../../server/runtime.ts'
 import { templateConfig } from '../../server/template-config.ts'
 import { viewerForUser } from '../../server/workspace-data.ts'
 import { signupBonusConfig, signupBonusState } from '../billing/signup-eligibility.ts'
+import { settleRecentSignIn } from '../billing/signup-settle.server.ts'
 import { readRequestSession } from '../i18n/session.server.ts'
 import { loadAccount } from './account.ts'
 
@@ -18,9 +19,11 @@ import { loadAccount } from './account.ts'
  * 修改操作直接调用 Better Auth 的接口（/api/auth/*），其中修改密码、两步验证同样按数据库实时校验。
  */
 export const getAccount = createServerFn({ method: 'GET' }).handler(async () => {
-  const { db, auth } = getWebRuntime()
+  const { db, auth, cache } = getWebRuntime()
   try {
-    const { user } = await readRequestSession({ auth, db, headers: getRequest().headers })
+    const fresh = await readRequestSession({ auth, db, headers: getRequest().headers })
+    await settleRecentSignIn({ db, cache, fresh })
+    const { user } = fresh
     const reminders = templateConfig.billing.enabled
       ? await listDeletionRefundReminders(
           { db, actorUserId: user.id, workspaceIds: [user.id] },

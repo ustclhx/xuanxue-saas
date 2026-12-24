@@ -12,6 +12,7 @@ import { AppError } from '@xuanxue/shared'
 import { z } from 'zod'
 import { assertRealSession } from '../features/admin/impersonation.ts'
 import { isLoginRedirect } from '../features/auth/session-end.ts'
+import { settleRecentSignIn } from '../features/billing/signup-settle.server.ts'
 import { readRequestSession } from '../features/i18n/session.server.ts'
 import { accountSwitched } from './account-user.ts'
 import { requireFeature } from './feature-gates.ts'
@@ -118,7 +119,10 @@ export const withWorkspace = createMiddleware({ type: 'function' })
   .validator(workspaceInput)
   .server(async ({ next, data, context }) => {
     const { db, user, session } = context
-    const { site } = getWebRuntime()
+    const { site, cache } = getWebRuntime()
+    // 刚登录时先等注册赠送到账，后面读到的余额才对，其余会话直接返回。放在这里而不是 withSession：
+    // 旧页面换号要先由 withAccountUser 拒绝，不替新账号做任何事
+    await settleRecentSignIn({ db, cache, fresh: { user, session } })
     const resolved =
       data.slug === undefined
         ? await resolveDefaultWorkspace(db, user, session.activeOrganizationId, site)

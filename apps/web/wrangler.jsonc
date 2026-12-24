@@ -36,6 +36,8 @@
   "version_metadata": { "binding": "CF_VERSION_METADATA" },
   // 分享卡渲染 Worker（apps/share-renderer，docs/share-cards.md）：服务绑定不从顶层继承，各环境指向同环境的渲染 Worker；
   // 本地开发由 vite.config.ts 的 auxiliaryWorkers 在同一进程运行。check-wrangler-envs 核对三处。
+  // 登录 Worker（AUTH_NEAR_DB，docs/07-infrastructure.md §8）：同一份构建产物部署在数据库旁边，只在 staging / production 声明；
+  // 本地没有它，登录就在 web 里执行。它的配置由 scripts/deploy/auth-worker-config.mjs 从 web 的构建产物生成。
   "services": [{ "binding": "SHARE_RENDERER", "service": "xuanxue-share-renderer" }],
   // FILES 专用私有桶；顶层由 Miniflare 模拟，预签名配置必须与绑定一致。
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "xuanxue-files" }],
@@ -97,7 +99,10 @@
       "name": "xuanxue-web-staging",
 
       "version_metadata": { "binding": "CF_VERSION_METADATA" },
-      "services": [{ "binding": "SHARE_RENDERER", "service": "xuanxue-share-renderer-staging" }],
+      "services": [
+        { "binding": "SHARE_RENDERER", "service": "xuanxue-share-renderer-staging" },
+        { "binding": "AUTH_NEAR_DB", "service": "xuanxue-web-auth-staging" }
+      ],
       "r2_buckets": [{ "binding": "FILES", "bucket_name": "xuanxue-files-staging" }],
       "vars": {
         "SENTRY_ENVIRONMENT": "staging",
@@ -157,7 +162,10 @@
       ],
 
       "version_metadata": { "binding": "CF_VERSION_METADATA" },
-      "services": [{ "binding": "SHARE_RENDERER", "service": "xuanxue-share-renderer-production" }],
+      "services": [
+        { "binding": "SHARE_RENDERER", "service": "xuanxue-share-renderer-production" },
+        { "binding": "AUTH_NEAR_DB", "service": "xuanxue-web-auth-production" }
+      ],
       "r2_buckets": [{ "binding": "FILES", "bucket_name": "xuanxue-files-production" }],
       "vars": {
         "SENTRY_ENVIRONMENT": "production",

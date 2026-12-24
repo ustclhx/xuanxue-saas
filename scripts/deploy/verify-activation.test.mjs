@@ -2,11 +2,11 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createCloudflareApi } from './cloudflare-api.mjs'
 import {
-  boundShareRenderer,
+  boundWorker,
+  boundWorkerUpload,
   declaresVersionMetadata,
   parseCliArgs,
   parseUpload,
-  shareRendererUpload,
   verifyActivation,
 } from './verify-activation.mjs'
 
@@ -442,18 +442,28 @@ test('the share renderer is checked exactly when the deployed web binds it', asy
     worker_name: RENDERER.workerName,
     version_id: RENDERER.versionId,
   })
-  assert.equal(boundShareRenderer(config), RENDERER.workerName)
-  assert.equal(boundShareRenderer('{"services":[]}'), null)
-  assert.deepEqual(shareRendererUpload(RENDERER.workerName, upload), RENDERER)
+  assert.equal(boundWorker(config, 'SHARE_RENDERER'), RENDERER.workerName)
+  assert.equal(boundWorker('{"services":[]}', 'SHARE_RENDERER'), null)
+  assert.deepEqual(boundWorkerUpload('share-renderer', RENDERER.workerName, upload), RENDERER)
   // 回滚到拆分前的旧 tag：web 没有绑定，渲染 Worker 那一步被跳过、没有输出文件
-  assert.equal(shareRendererUpload(null, null), null)
+  assert.equal(boundWorkerUpload('share-renderer', null, null), null)
   assert.throws(
-    () => shareRendererUpload(RENDERER.workerName, null),
+    () => boundWorkerUpload('share-renderer', RENDERER.workerName, null),
     /没有分享卡渲染 Worker 的上传输出/,
   )
   assert.throws(
-    () => shareRendererUpload('share-renderer-staging', upload),
+    () => boundWorkerUpload('share-renderer', 'share-renderer-staging', upload),
     /绑定指向 share-renderer-staging/,
+  )
+
+  // 登录 Worker 同一规则：漏部署、部署到别的环境名都停下
+  assert.throws(
+    () => boundWorkerUpload('auth', 'web-auth-production', null),
+    /绑定了 AUTH_NEAR_DB（web-auth-production），但没有登录 Worker 的上传输出（--auth）/,
+  )
+  assert.throws(
+    () => boundWorkerUpload('auth', 'web-auth-production', upload),
+    /AUTH_NEAR_DB 绑定指向/,
   )
 
   const uploads = { jobs: JOBS, 'share-renderer': RENDERER, web: WEB }

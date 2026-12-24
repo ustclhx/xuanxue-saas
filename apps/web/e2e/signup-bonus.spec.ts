@@ -1,7 +1,16 @@
 import { randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import templateConfig from '../../../template.config.ts'
-import { APP_URL, emailLink, fixtureDb, register, simulateClientIp } from './fixtures.ts'
+import {
+  APP_URL,
+  emailLink,
+  fixtureDb,
+  login,
+  message,
+  register,
+  simulateClientIp,
+  verifiedWithoutBonus,
+} from './fixtures.ts'
 import { stubTurnstile } from './turnstile.ts'
 
 test('signup credits require email verification and repeat claims grant only once', async ({
@@ -86,7 +95,7 @@ test('manual claim switches the account page to received without a reload', asyn
     await stubTurnstile(page)
     await register(page, email)
     // 邮箱已验证但验证时没有发放（如当时发放失败）：账户页给出手动领取按钮
-    await sql`update "user" set email_verified = true where email = ${email}`
+    await verifiedWithoutBonus(sql, email)
     await page.goto('/account')
     const claim = page.getByRole('button', { name: 'Claim signup credits', exact: true })
     await expect(claim).toBeEnabled()
@@ -104,6 +113,31 @@ test('manual claim switches the account page to received without a reload', asyn
     await page.reload()
     await expect(page.getByText('You’ve received your signup credits.')).toBeVisible()
     await expect(claim).toHaveCount(0)
+  } finally {
+    await sql.end()
+  }
+})
+
+test('没领到赠送的新用户重新登录后自动到账，进应用区第一眼就有', async ({ page, context }) => {
+  test.skip(
+    templateConfig.auth.requireEmailVerification || templateConfig.billing.signupBonusCredits === 0,
+    '需要能用未验证邮箱注册，且注册赠送大于 0',
+  )
+  const email = `signup-backfill-${randomUUID()}@example.com`
+  const sql = fixtureDb()
+  try {
+    await simulateClientIp(page)
+    await stubTurnstile(page)
+    await register(page, email)
+    const account = await verifiedWithoutBonus(sql, email)
+    await context.clearCookies()
+    await login(page, email)
+    await page.goto('/account')
+    await expect(page.getByText(message('billing_signup_received'))).toBeVisible()
+    await expect(page.getByTestId('signup-credits')).toHaveCount(0)
+    expect(
+      await sql`select amount from credit_grant where workspace_id=${account.id} and source='signup'`,
+    ).toEqual([{ amount: templateConfig.billing.signupBonusCredits }])
   } finally {
     await sql.end()
   }

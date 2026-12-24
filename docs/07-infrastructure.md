@@ -282,7 +282,7 @@ tag:   发布门禁 → production 审批 → 核对生产域名 → 解析部�
 
 **staging 自动发布**（只在模板与保留预发的项目中存在）：`.github/workflows/deploy-staging.yml` 跟随 main 上成功的 `CI`，检出该次 CI 的提交；也可在 main 上手动触发 `workflow_dispatch`。手动发布复用生产 CI 门禁：目标 SHA 必须有本仓库 main 上成功的 `CI` push 运行。仓库变量 `RELEASE_PHASE` 仅接受 `testing|live`，未设置按 `live`；`testing` 可绕过 CI，上线后仅手动选择 `bypass=hotfix` 并填写非空 `reason` 才能绕过。每次绕过都会输出 warning 与 Job Summary，记录类型、原因和触发人。发布使用 GitHub `staging` environment，`staging-deploy` concurrency 串行执行且不取消进行中的运行。PR 的 `ci.yml` 不引用 staging secrets，只操作临时 CI 数据库。
 
-发布顺序为 install → 解析部署资源（`--apply`）→ 分享卡请求协议核对（同生产，不同或无法确认即停）→ Neon 迁移 → 构建 jobs、分享卡渲染 Worker 与 web → Sentry release / source map 上传 → 部署 jobs → 部署分享卡渲染 Worker → 部署 web → 健康检查 → 线上版本核对（同生产）→ Playwright `staging` 项目 → finalize release。release 与两个 Worker 的 `APP_VERSION` 均为所检出提交的完整 SHA（`workflow_run.head_sha`，手动运行时为 `github.sha`），与 `/api/health.version` 一致。迁移通过 environment 的 `STAGING_MIGRATION_DATABASE_URL` 直连 Neon，以 `migrator` 执行；Cloudflare 认证使用 `CLOUDFLARE_API_TOKEN` 与 `CLOUDFLARE_ACCOUNT_ID`。健康检查每 5 秒轮询、最多 3 分钟，要求 200、`db.status=up`、`version` 等于目标 SHA；之后用 Chromium 检查首页、定价与一次随机邮箱注册。任一步失败即停止发布；资源解析失败时不迁移、不部署。解析脚本取自 main 的发布工具（与迁移脚本相同），以 `--root` 指向所检出的提交，只注入 Cloudflare 凭据。
+发布顺序为 install → 解析部署资源（`--apply`）→ 分享卡请求协议核对（同生产，不同或无法确认即停）→ Neon 迁移 → 构建 jobs、分享卡渲染 Worker 与 web → Sentry release / source map 上传 → 部署 jobs → 部署分享卡渲染 Worker → 部署登录 Worker → 部署 web → 健康检查 → 线上版本核对（同生产）→ Playwright `staging` 项目 → finalize release。release 与两个 Worker 的 `APP_VERSION` 均为所检出提交的完整 SHA（`workflow_run.head_sha`，手动运行时为 `github.sha`），与 `/api/health.version` 一致。迁移通过 environment 的 `STAGING_MIGRATION_DATABASE_URL` 直连 Neon，以 `migrator` 执行；Cloudflare 认证使用 `CLOUDFLARE_API_TOKEN` 与 `CLOUDFLARE_ACCOUNT_ID`。健康检查每 5 秒轮询、最多 3 分钟，要求 200、`db.status=up`、`version` 等于目标 SHA；之后用 Chromium 检查首页、定价与一次随机邮箱注册。任一步失败即停止发布；资源解析失败时不迁移、不部署。解析脚本取自 main 的发布工具（与迁移脚本相同），以 `--root` 指向所检出的提交，只注入 Cloudflare 凭据。
 production 在 deploy job 的构建前运行同一脚本的只读 plan，缺资源即失败；回滚到本功能之前的 tag 时脚本仍来自 main，旧 tag 的 web 按其 `wrangler.jsonc` 构建。
 
 jobs 用 `wrangler deploy --config wrangler.deploy.json --env staging --dry-run --no-x-provision --outdir dist --var APP_VERSION:<SHA>` 构建；web 用 `CLOUDFLARE_ENV=staging WRANGLER_DEPLOY_CONFIG=wrangler.deploy.json APP_VERSION=<SHA> vite build`，两个不可达的 Hyperdrive 占位连接保留。构建后 `sentry-cli releases new` 创建 release，分别对 `apps/web/dist/server` 与 `apps/jobs/dist` 执行 `sourcemaps inject`，再以 `--release <SHA> --dist web|jobs --validate --strict --wait` 上传。web/jobs 的独立 dist 避免同名文件冲突，并与各自 SDK 配置一致。上传经 `scripts/deploy/sentry-release.sh`：三项 Sentry secret 都没配时跳过并告警，只配一部分时报错；上传失败阻止部署；浏览器尚未接入 SDK，CI 在部署前删除 `dist/client` 下的全部 `.map`。SSR 与 jobs map 不在静态 assets 目录内。
@@ -325,7 +325,7 @@ pnpm --filter @xuanxue/web test:e2e:smoke
 
 Cloudflare 回滚先读取生产 `/api/health.version`，逐条检查当前版本相对目标 tag 新增的迁移。只有每条都声明 `-- rollback-safe: <旧代码仍兼容的具体原因>` 才允许回滚，否则向前修复。这项检查只在重发旧 tag 时自动运行；常规回滚只回滚 web，由维护者按同一规则核对，步骤见 [生产运行手册](runbooks/production-xuanxue.md#分享卡渲染-worker-的上线与回滚顺序)。该声明只说明 Worker 回退兼容性，不表示 SQL 可以反向执行。新迁移由协调者合并后统一生成并判断；worker 不生成迁移。
 
-**生产部署顺序**：门禁 → production environment 审批 → 核对生产域名（不合格在迁移前停下）→ 分享卡请求协议核对（与线上渲染 Worker 不同或无法确认即停，生产未变）→ 构建 `apps/jobs`、`apps/share-renderer` 与 `apps/web` → source map 上传 → 迁移 → jobs → 分享卡渲染 Worker → web → 健康完整 SHA → 线上版本核对 → 只读冒烟。构建失败不执行迁移。线上版本核对（`scripts/deploy/verify-activation.mjs`，只读 Cloudflare API）要求 web 与 jobs（web 绑定了分享卡渲染 Worker 时连同它）的当前部署都只有这次上传的一个版本且占 100%，web `/api/health.workerVersionId`（`version_metadata` 绑定 `CF_VERSION_METADATA`，只回报版本 ID）与控制面一致；边缘传播有限次重试且有总时限，令牌被拒直接失败；回滚到还没有该绑定的旧 tag 时不探测健康接口的版本字段，只核对控制面（完整提交仍由健康检查核对）。生产仍要求 main 历史与审批（仓库带预发时另要求 staging 发布成功），CI 绕过不影响这些要求。`RELEASE_PHASE=live` 必须配置 Sentry DSN 与上传配置，`testing` 缺失仅在 warning 与摘要中提示。详见 [生产发布 runbook](./runbooks/production-neon.md#7-发布与回滚)。
+**生产部署顺序**：门禁 → production environment 审批 → 核对生产域名（不合格在迁移前停下）→ 分享卡请求协议核对（与线上渲染 Worker 不同或无法确认即停，生产未变）→ 构建 `apps/jobs`、`apps/share-renderer` 与 `apps/web` → source map 上传 → 迁移 → jobs → 分享卡渲染 Worker → 登录 Worker → web → 健康完整 SHA → 线上版本核对 → 只读冒烟。构建失败不执行迁移。线上版本核对（`scripts/deploy/verify-activation.mjs`，只读 Cloudflare API）要求 web 与 jobs（web 绑定了分享卡渲染 Worker、登录 Worker 时连同它们）的当前部署都只有这次上传的一个版本且占 100%，web `/api/health.workerVersionId`（`version_metadata` 绑定 `CF_VERSION_METADATA`，只回报版本 ID）与控制面一致；边缘传播有限次重试且有总时限，令牌被拒直接失败；回滚到还没有该绑定的旧 tag 时不探测健康接口的版本字段，只核对控制面（完整提交仍由健康检查核对）。生产仍要求 main 历史与审批（仓库带预发时另要求 staging 发布成功），CI 绕过不影响这些要求。`RELEASE_PHASE=live` 必须配置 Sentry DSN 与上传配置，`testing` 缺失仅在 warning 与摘要中提示。详见 [生产发布 runbook](./runbooks/production-neon.md#7-发布与回滚)。
 
 ## 6. 安全清单
 
@@ -442,3 +442,27 @@ events 消费失败达到 6 次或出现不可重试错误时进入 `xuanxue-eve
 - 保持 `createDb` 的 `prepare: true`（§2）：同一请求内的重复查询只需 1 次往返；改为 `false` 会让每次查询多一次往返。
 - 请求内顺序执行的查询次数直接放大延迟（阶段一每次约 160–310 ms）。后续 change 应尽量合并查询（CTE、`returning`、一个事务内少次往返），避免在一个请求中串行多次读库；这一点在阶段二数据库离用户较远时同样适用。
 - 不依赖 Smart Placement 把访问数据库的 Worker 移到数据库附近。阶段二若用户与数据库不在同一地区，建议对以数据库为主的 Worker 评估显式放置（`placement.mode = "targeted"`，`region` 或 `host` 指向数据库所在地区），并在阶段二重新测量本基线后再决定。
+
+### 登录放在数据库旁边
+
+2026-12-24 本机逐次计数：Google 首次注册在响应前要串行查库 46 次，发积分另要 57 次；老用户 Google 登录 25 次，验证码登录 23 次。web 在访客附近执行，每次都跨洋。
+
+- **做法**：web 的同一份构建产物再部署一份（登录 Worker，`xuanxue-web-auth-<env>`），`placement.region = aws:us-east-1`；web 经服务绑定 `AUTH_NEAR_DB` 把登录、注册、第三方回调和发登录验证码转过去，跨洋只走一趟。公开页面和其他接口仍在访客附近执行。放置只对默认导出的 `fetch` 生效，所以走 HTTP 而不是 RPC（[placement 文档](https://developers.cloudflare.com/workers/configuration/placement/)，2026-12-24 核对）。
+- **只转登录**：改资料、切换空间、验证邮箱会改写已有会话的 KV 副本，KV 在别的机房最多 60 秒后才可见，所以留在访客附近执行；登录写的是新会话，不受影响。清单在 `signsInNearDatabase`。
+- **配置**：`scripts/deploy/auth-worker-config.mjs` 从 `apps/web/dist/server/wrangler.json` 推出 `wrangler.auth.json`（去掉域名与静态资源，加放置和 `AUTH_WORKER=true`）。没有路由和 workers.dev，外部访问不到；除 web 约定的内部格式外一律 404。
+- **密钥**：登录 Worker 不存任何密钥。登录要用的几项由 web 随每次请求带过去，密钥仍只有 web 一份，轮换照旧。
+- **访客信息**：IP、Host、国家、Cookie 等请求头整份放在内部请求的正文里，登录 Worker 按原请求处理，限流、人机验证、归因与日志不变，两边日志用同一个请求 ID。
+- **故障**：没有绑定时（本地开发、旧版本）在 web 里就地执行。有绑定但调用失败时登录返回 500，不就地重做：授权码与验证码只能用一次。公开页面不受影响。
+- **中途断开**：web 与登录 Worker 都把登录处理交给 `ctx.waitUntil`，访客断开后仍会做完，平台最多再等 30 秒（[Context 文档](https://developers.cloudflare.com/workers/runtime-apis/context/#waituntil)，2026-12-24 核对）。同一天在 Cloudflare 上实测：都不登记时，断开后约 0.5 秒两边一起中止；登记后两边都做完，响应之后的发放也做完。本机 `wrangler dev` 不模拟断开取消，测不出来。
+- **放置地区**：选到数据库往返最短的，不是与 Neon 同名的。2026-12-24 用临时探针（已删除）在预发 Hyperdrive 上实测 `select 1` 的中位往返：
+
+  | 放置 | 实际机房 | 每次查库 |
+  |---|---|---|
+  | `aws:us-east-1`（采用） | IAD | 13–18 ms |
+  | `gcp:us-east5` | CMH | 25–46 ms |
+  | `aws:ca-central-1` | YUL | 33–34 ms |
+  | `aws:us-east-2` | ORD | 36–42 ms |
+  | 不放置（入口 LAX） | LAX | 95 ms |
+
+  换数据库地区时重测，再改 `scripts/deploy/auth-worker-config.mjs` 的 `AUTH_WORKER_REGION`。
+- **核对**：发布冒烟请求 `/api/auth/ok`，响应头 `Server-Timing` 的 `auth` 项是转发耗时，`desc` 是执行机房（如 `remote-IAD`）。

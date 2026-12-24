@@ -13,6 +13,7 @@ import { getSecretRequirements } from '../staging/check-secrets.mjs'
 import { checkRelease } from './check-release.mjs'
 import { checkProductionSecrets } from './check-secrets.mjs'
 import {
+  checkAuthWorker,
   checkEnvs,
   checkProjectProduction,
   checkShareRenderer,
@@ -307,6 +308,26 @@ test('web 三段都经 SHARE_RENDERER 绑定到同环境的渲染 Worker，渲�
     const r = structuredClone(renderer)
     change(w, r)
     assert.match(checkShareRenderer(w, r).join('\n'), expected)
+  }
+})
+
+test('预发与生产的 web 都绑定同环境的登录 Worker，公开的 web 不许冒充登录 Worker', () => {
+  const web = wrangler('web')
+  assert.deepEqual(checkAuthWorker(web), [])
+  const cases = [
+    [(w) => (w.env.production.services = []), /env\.production AUTH_NEAR_DB must point to/],
+    [
+      (w) => (w.env.staging.services = w.env.production.services),
+      /env\.staging AUTH_NEAR_DB must point to xuanxue-web-auth-staging/,
+    ],
+    [(w) => (w.services = w.env.staging.services), /top-level must not bind AUTH_NEAR_DB/],
+    [(w) => (w.env.production.vars.AUTH_WORKER = 'true'), /production must not set AUTH_WORKER/],
+    [(w) => (w.vars.AUTH_WORKER = 'false'), /top-level must not set AUTH_WORKER/],
+  ]
+  for (const [change, expected] of cases) {
+    const w = structuredClone(web)
+    change(w)
+    assert.match(checkAuthWorker(w).join('\n'), expected)
   }
 })
 
@@ -981,6 +1002,7 @@ test('发布命令入口按真实文件布局决定是否查预发：有预发�
   })
   const scripts = [
     'scripts/lib/is-main.mjs',
+    'scripts/deploy/auth-worker-config.mjs',
     'scripts/deploy/resources-lib.mjs',
     'scripts/production/check-wrangler-envs.mjs',
     'scripts/production/staging-presence.mjs',

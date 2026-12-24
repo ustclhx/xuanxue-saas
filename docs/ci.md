@@ -82,7 +82,7 @@
   Turbo 缓存命中时恢复的 `dist` 不含 `.dev.vars`（刻意不缓存），检查脚本会按 `.dev.vars.example` 临时补一份。
   `vite preview` 还读取 Cloudflare 插件写出的 `.wrangler/deploy/config.json`，因此它在 web 的 build `outputs` 中，缓存命中时一并恢复。
 - `build` 随后跑 Worker 服务端预算 `pnpm check:worker-budget`（`scripts/check-worker-budget.mjs`，只在 `full` 跑，三个 Worker 合计约 30 秒）：
-  用 `pnpm build` 的产物生成与上传相同的包（web 用 `dist/server/wrangler.json`，jobs 用 `dist/index.js`、分享卡渲染 Worker 用 `dist/worker/index.js`，后两者加 `--no-bundle`，
+  用 `pnpm build` 的产物生成与上传相同的包（web 用 `dist/server/wrangler.json`，登录 Worker 与它是同一份代码，不另测，jobs 用 `dist/index.js`、分享卡渲染 Worker 用 `dist/worker/index.js`，后两者加 `--no-bundle`，
   都不从源码重新打包，构建缓存命中、没有插件生成文件的干净工作区也能跑），再用官方的 `wrangler check startup --worker`
   在执行机上的 workerd 里执行入口模块顶层代码并录 CPU 剖析（[命令说明](https://developers.cloudflare.com/workers/wrangler/commands/workers/#startup)，
   2026-12-18 按锁定的 wrangler 4.146 的 `--help` 与官方文档核对）。这个测量命令单独运行时，某个 Worker 在 `scripts/worker-budget.json` 写 `null` 表示只报告；本仓库不能这样提交，预算守卫 `scripts/check-worker-budget-debt.mjs` 拒绝 `null`。
@@ -197,7 +197,7 @@
 - 设置了正确的 `concurrency`（PR 取消、main 不取消）。
 - 是否引入新的串行长步骤？超过 2 分钟的步骤先考虑并行或缓存。
 - 不在公开仓库使用 `self-hosted` 或 `pull_request_target`（`scripts/ci/workflows.test.mjs` 检查；本项目不注册自建执行机，模板的 Mac 端到端只用于模板发版）；部署与发布类固定分组加 `queue: max`（§4）。
-- 生产与预发发布（`deploy-production.yml`、`deploy-staging.yml`）的线上版本核对：jobs、分享卡渲染 Worker、web 三步部署的 `WRANGLER_OUTPUT_FILE_PATH` 与 `Verify active Worker versions` 的命令都是固定写法（预发只把健康地址换成 `$STAGING_URL`），与 `scripts/ci/workflows.test.mjs` 里的约定常量逐字一致；核对步骤在健康检查之后、冒烟之前无条件运行（不带 `if`、不 `continue-on-error`）。改写法时同时改这两处。核对脚本自己拒绝重复参数和多个 Worker 指向同一文件。两者都在数据库迁移和任何部署之前（生产还在构建之前）运行 `Check share renderer protocol`（`scripts/deploy/check-share-render-protocol.mjs`），目标提交与线上渲染 Worker 的请求协议版本不同或无法确认即停；首次上线放行，目标没有渲染应用时跳过。
+- 生产与预发发布（`deploy-production.yml`、`deploy-staging.yml`）的线上版本核对：jobs、分享卡渲染 Worker、登录 Worker、web 四步部署的 `WRANGLER_OUTPUT_FILE_PATH` 与 `Verify active Worker versions` 的命令都是固定写法（预发只把健康地址换成 `$STAGING_URL`），与 `scripts/ci/workflows.test.mjs` 里的约定常量逐字一致；核对步骤在健康检查之后、冒烟之前无条件运行（不带 `if`、不 `continue-on-error`）。改写法时同时改这两处。核对脚本自己拒绝重复参数和多个 Worker 指向同一文件。两者都在数据库迁移和任何部署之前（生产还在构建之前）运行 `Check share renderer protocol`（`scripts/deploy/check-share-render-protocol.mjs`），目标提交与线上渲染 Worker 的请求协议版本不同或无法确认即停；首次上线放行，目标没有渲染应用时跳过。
 - 合并后核对 main 的 CI、staging 部署与发布流水线结论。
 
 ## 8. Nightly

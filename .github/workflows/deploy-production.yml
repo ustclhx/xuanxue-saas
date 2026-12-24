@@ -222,6 +222,22 @@ jobs:
           --config wrangler.deploy.json --env production --no-bundle --no-x-provision
           --message "$DEPLOY_SHA"
 
+      # 登录 Worker（openspec move-sign-in-near-database）：与 web 同一份构建产物，固定在数据库所在地，web 经 AUTH_NEAR_DB 绑定
+      # 调用它，必须先于 web 部署；不需要单独配置密钥。生成脚本取自 main 的发布工具，目标提交没有该绑定（回滚到旧 tag）时
+      # 不写出配置，部署步骤随之跳过。
+      - name: Prepare auth worker config
+        run: node "$RELEASE_TOOLS/../deploy/auth-worker-config.mjs" --root "$GITHUB_WORKSPACE"
+
+      - name: Deploy built auth worker
+        if: hashFiles('apps/web/dist/server/wrangler.auth.json') != ''
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/wrangler-auth.ndjson
+        run: >-
+          pnpm --filter @xuanxue/web exec wrangler deploy --config dist/server/wrangler.auth.json
+          --no-bundle --no-x-provision --message "$DEPLOY_SHA"
+
       - name: Deploy built web
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -240,7 +256,7 @@ jobs:
           node "$script" "$EAST_URL/api/health" "$DEPLOY_SHA"
           node "$script" "$WEST_URL/api/health" "$DEPLOY_SHA"
 
-      # 线上跑的就是这次构建：web、jobs（以及 web 绑定了的分享卡渲染 Worker）的当前部署都只有这次上传的一个版本、占 100%，
+      # 线上跑的就是这次构建：web、jobs（以及 web 绑定了的分享卡渲染 Worker 与登录 Worker）的当前部署都只有这次上传的一个版本、占 100%，
       # web 健康接口（PRODUCTION_URL，西方站）回报的 Worker 版本 ID 与控制面一致（只读 Cloudflare API，有限次重试等边缘传播）。
       # 脚本取自 main 的发布工具；回滚到还没有 version_metadata 绑定的旧 tag 时不探测健康接口的版本字段，只核对控制面。
       # 不加 if / continue-on-error：失败必须阻止发布。各输出路径与本命令是固定写法，
@@ -253,6 +269,7 @@ jobs:
           node "$RELEASE_TOOLS/../deploy/verify-activation.mjs"
           --jobs "$RUNNER_TEMP/wrangler-jobs.ndjson" --web "$RUNNER_TEMP/wrangler-web.ndjson"
           --share-renderer "$RUNNER_TEMP/wrangler-share-renderer.ndjson"
+          --auth "$RUNNER_TEMP/wrangler-auth.ndjson"
           --health "$PRODUCTION_URL/api/health" --web-config apps/web/dist/server/wrangler.json
 
       # 项目改动：两站同一 web Worker，东方站域名同样要回报这次上传的版本（同一提交重发时完整 SHA 相同，
@@ -267,6 +284,7 @@ jobs:
           node "$RELEASE_TOOLS/../deploy/verify-activation.mjs"
           --jobs "$RUNNER_TEMP/wrangler-jobs.ndjson" --web "$RUNNER_TEMP/wrangler-web.ndjson"
           --share-renderer "$RUNNER_TEMP/wrangler-share-renderer.ndjson"
+          --auth "$RUNNER_TEMP/wrangler-auth.ndjson"
           --health "$PRODUCTION_URL/api/health" --web-config apps/web/dist/server/wrangler.json
 
       # P0 门禁：sitemap / canonical / 分析脚本不得指向他站（docs/analytics.md），两站各自检查

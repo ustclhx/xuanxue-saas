@@ -34,6 +34,7 @@ import { personalWorkspaceHooks } from './personal-workspace.ts'
 import { authProtection, TWO_FACTOR_SIGN_IN_PATHS } from './protection.ts'
 import { sessionStorageOptions } from './session.ts'
 import { signOutGuard } from './sign-out-guard.ts'
+import { signedInNotice } from './signed-in-notice.ts'
 import { siteFields, siteScopedAdapter } from './site-adapter.ts'
 import { type ResolveMaxSeats, teamWorkspaces } from './team-workspaces.ts'
 import { dropTrustDeviceCookie, twoFactorGuard } from './two-factor-guard.ts'
@@ -72,12 +73,16 @@ export interface CreateAuthDeps {
   /** 仅测试注入 Turnstile siteverify 超时（默认 TURNSTILE_SITEVERIFY_TIMEOUT_MS）；业务调用方不传 */
   readonly turnstileTimeoutMs?: number | undefined
   /** Runs after verification is persisted, or after an already-verified registration's personal workspace.
-   * Errors propagate; the caller must provide an idempotent callback and a claim endpoint for retries.
+   * 在响应返回之前调用，抛错会让注册或验证失败：实现方只登记要做的事，发放放到响应之后（web 的 server/after-response.ts）。
    */
-  readonly onEmailVerified?: (user: {
-    readonly id: string
-    readonly email: string
-  }) => Promise<unknown>
+  readonly onEmailVerified?: (user: { readonly id: string; readonly email: string }) => unknown
+  /**
+   * 登录成功后调用（注册自动登录、密码、验证码、第三方、两步验证第二步）；两步验证第一步还没有登录，不调用。
+   * 在响应返回之前同步调用，实现方只登记要做的事，不要在里面等待。
+   */
+  readonly onSignedIn?:
+    | ((user: { readonly id: string; readonly createdAt: Date }) => void)
+    | undefined
   /**
    * 同一部署服务的其他 Host（多站点，可带端口）。非空时 baseURL 按请求 Host 取值：
    * OAuth 回调、邮件链接与可信来源都落在发起请求的站点；其他 Host 回退到 `APP_URL`。
@@ -370,6 +375,8 @@ export function createAuth(env: AuthEnv, db: Database, deps: CreateAuthDeps) {
           TWO_FACTOR_SIGN_IN_PATH_SET.has(ctx.path) && !ctx.context.session ? 'email' : null,
         beforeStoreCookie: (ctx) => ctx.context.newSession !== null,
       }),
+      // 与上面同理注册在 twoFactor 之后：第一步的临时会话已撤回，不算登录成功
+      ...(deps.onSignedIn ? [signedInNotice(deps.onSignedIn)] : []),
       // 公开 API 的密钥按用户归属，workspace 记在 metadata 中（docs/03-data-model.md §1）
       ...(config.features.publicApi
         ? [
