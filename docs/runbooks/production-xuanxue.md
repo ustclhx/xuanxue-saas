@@ -29,6 +29,7 @@
 | Neon 数据库 | `xuanxue_production` | database/public owner=`migrator` |
 | PITR | 新项目默认历史保留 | `86400` 秒（24 小时），未延长、未增购备份服务 |
 | R2 FILES | `xuanxue-files-production` | Standard，私有；CORS 为两个 HTTPS 裸域 |
+| R2 RELEASE_ASSETS | `xuanxue-release-assets-production` | 私有，近几版构建文件，上传满 120 天自动删除；**待创建**，命令见「发版文件桶」 |
 | KV CACHE | `production-xuanxue-production-cache` | `b78752af8dc14c749396378288c3e52f` |
 | Email Queue | `xuanxue-email-production` | `b02549a1c32343d1969fccab7015a00c` |
 | Events Queue | `xuanxue-events-production` | `1a4837a223ce40ccaef0ed405bb3614c` |
@@ -42,6 +43,21 @@
 | Email Routing DNS | 两个裸域 | 各 3 条 Cloudflare MX、裸域 SPF、`cf2024-1._domainkey` DKIM；未添加 Routing 子域 |
 | Google Cloud 项目 | `xuanxue-production` | project ID 同名，project number `872796655195`，无组织；OAuth External / Testing |
 | Google OAuth Web 客户端 | `xuanxue-production-web` | 已创建、启用；两项凭据仅存 Wrangler secrets 与受保护本地 JSON，不记录真值 |
+
+## 发版文件桶
+
+每次发布在迁移之前把构建文件另存到 `xuanxue-release-assets-production`，用途与保留规则见 [基础设施 §6](../07-infrastructure.md#6-安全清单)。
+发布流程只核对、不创建；首个带 `RELEASE_ASSETS` 绑定的版本发布之前，由维护者在仓库根目录执行一次：
+
+```bash
+pnpm --dir apps/web exec wrangler r2 bucket create xuanxue-release-assets-production
+pnpm --dir apps/web exec wrangler r2 bucket lifecycle add xuanxue-release-assets-production expire-release-assets assets/ --expire-days 120
+pnpm --dir apps/web exec wrangler r2 bucket lifecycle list xuanxue-release-assets-production
+```
+
+- 不开公开访问，不配 CORS，不加别的清理规则：会提前删文件的规则会让发布停下。
+- 发布停在「Store release assets」时线上没有任何变化，按报错处理后重跑：缺桶或缺规则执行上面的命令；403 是部署令牌缺少 Workers R2 Storage Write；
+  R2 故障等恢复。这一步也会挡住重发旧 tag，急着回退用下文的常规回滚（`wrangler rollback`），它不经过这一步，切回的版本自带全部文件。
 
 ## 分享卡渲染 Worker 的上线与回滚顺序
 

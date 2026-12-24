@@ -491,6 +491,32 @@ test('PayPal-only production does not require Stripe credentials', async () => {
   assert.deepEqual(lines, [])
 })
 
+test('发版文件桶按绑定核对：生产、预发都要绑定，且不能和用户文件用同一个桶', () => {
+  const bucketOf = (config, env) =>
+    config.env[env].r2_buckets.find((item) => item.binding === 'RELEASE_ASSETS')
+  const problemsAfter = (change) => {
+    const config = wrangler('web')
+    change(config)
+    return [...checkEnvs('web', config), ...checkProjectProduction('web', config)].join('\n')
+  }
+  assert.equal(
+    problemsAfter(() => {}),
+    '',
+  )
+  assert.match(
+    problemsAfter((config) => {
+      bucketOf(config, 'production').bucket_name = 'xuanxue-files-production'
+    }),
+    /unexpected production R2 bucket xuanxue-files-production/,
+  )
+  assert.match(
+    problemsAfter((config) => {
+      config.env.production.r2_buckets.pop()
+    }),
+    /production is missing binding r2:RELEASE_ASSETS/,
+  )
+})
+
 test('production rejects template resources and wrong domain bindings', () => {
   const config = wrangler('web')
   const production = config.env.production

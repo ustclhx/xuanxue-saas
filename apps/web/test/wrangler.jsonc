@@ -7,6 +7,9 @@
   "name": "xuanxue-web-test",
   "compatibility_date": "2026-08-01",
   "compatibility_flags": ["nodejs_compat"],
-  "r2_buckets": [{ "binding": "FILES", "bucket_name": "files" }],
+  "r2_buckets": [
+    { "binding": "FILES", "bucket_name": "files" },
+    { "binding": "RELEASE_ASSETS", "bucket_name": "release-assets" }
+  ],
   "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "00000000000000000000000000000000" }]
 }

@@ -232,8 +232,13 @@ export function checkProjectProduction(app, config) {
     problems.push(`${app}: unexpected production Worker name`)
   if (production.workers_dev !== false || production.preview_urls !== false)
     problems.push(`${app}: production workers.dev and preview URLs must be disabled`)
+  const bucketNames = {
+    FILES: 'xuanxue-files-production',
+    // 近几版构建文件，满期自动清理：绝不能指向用户文件的桶
+    RELEASE_ASSETS: 'xuanxue-release-assets-production',
+  }
   for (const bucket of production.r2_buckets ?? [])
-    if (bucket.bucket_name !== 'xuanxue-files-production')
+    if (bucket.bucket_name !== bucketNames[bucket.binding])
       problems.push(`${app}: unexpected production R2 bucket ${bucket.bucket_name}`)
   const queueNames = {
     EMAIL_QUEUE: 'xuanxue-email-production',

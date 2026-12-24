@@ -163,7 +163,7 @@ Cloudflare token 按实际部署资源配置账号权限和目标 Zone 的 Worke
 
 仓库变量 `RELEASE_PHASE` 仅取 `testing` 或 `live`，未设置按 `live`。测试阶段可以绕过 CI；正式上线后只有紧急修复可绕过。CI 必须是本仓库 `main` 分支上同一完整 SHA 的成功 `CI` push 运行，PR 检查不算。生产始终要求目标 tag 的提交在 main 历史上并经 `production` environment 审批；仓库带预发（`deploy-staging.yml` 与 web / jobs 两份 `env.staging` 齐全；只有一部分时门禁报错）时还要求该提交已成功发布 staging。这些条件不能绕过。新项目不带预发，首次正式发布在 `testing` 阶段进行，按 [上线卡点](launch-gate.md#正式环境首次上线核对) 逐条核对后再切 `live`。
 
-正常发布：对已验证的提交推送 `v*` tag。批准后先核对生产域名（自定义域名、`APP_URL` 与 `PRODUCTION_URL` 一致且不是占位值），再只读解析部署资源（缺资源即失败、不创建，见 `docs/07-infrastructure.md` §0），再核对分享卡请求协议（项目改动，见 [生产运行手册](production-xuanxue.md#分享卡渲染-worker-的上线与回滚顺序)），再依次构建 jobs/分享卡渲染 Worker/web、上传 source map、迁移、部署 jobs、部署渲染 Worker、部署 web、校验 `/api/health` 完整 SHA，再核对线上版本（`scripts/deploy/verify-activation.mjs`：web、jobs 与分享卡渲染 Worker 当前部署都只有这次上传的版本、占 100%，`/api/health.workerVersionId` 与控制面一致，最多 6 次、总时限 2 分钟，令牌被拒直接失败），最后执行只读 Playwright 冒烟。核对失败时按日志的「排查」提示处理：多个版本分流说明有人做过灰度没收尾，版本不符说明部署后又被别的部署覆盖，健康接口不一致先看自定义域名是否绑到了别的 Worker；查清后重跑本次发布或按下文回滚。回滚到还没有 `version_metadata` 绑定的旧 tag 时，核对不探测健康接口的 Worker 版本字段（边缘上可能还是上一版回报的 ID，会误报），只核对控制面，并在日志留一条 warning；旧 tag 的完整提交照常由健康检查核对。两个构建产物保留在同一 job，构建失败不会触及数据库。live 阶段缺少 `SENTRY_DSN` 或 source map 上传配置会在迁移前失败；testing 只发 warning 并写摘要。GitHub production DSN 用于发布门禁，web/jobs 的运行时 `SENTRY_DSN` secrets 也必须分别配置，发布门禁不代替实际事件验收。
+正常发布：对已验证的提交推送 `v*` tag。批准后先核对生产域名（自定义域名、`APP_URL` 与 `PRODUCTION_URL` 一致且不是占位值），再只读解析部署资源（缺资源即失败、不创建，见 `docs/07-infrastructure.md` §0），再核对分享卡请求协议（项目改动，见 [生产运行手册](production-xuanxue.md#分享卡渲染-worker-的上线与回滚顺序)），再依次构建 jobs/分享卡渲染 Worker/web、上传 source map、另存构建文件、迁移、部署 jobs、部署渲染 Worker、部署 web、校验 `/api/health` 完整 SHA，再核对线上版本（`scripts/deploy/verify-activation.mjs`：web、jobs 与分享卡渲染 Worker 当前部署都只有这次上传的版本、占 100%，`/api/health.workerVersionId` 与控制面一致，最多 6 次、总时限 2 分钟，令牌被拒直接失败），最后执行只读 Playwright 冒烟。核对失败时按日志的「排查」提示处理：多个版本分流说明有人做过灰度没收尾，版本不符说明部署后又被别的部署覆盖，健康接口不一致先看自定义域名是否绑到了别的 Worker；查清后重跑本次发布或按下文回滚。回滚到还没有 `version_metadata` 绑定的旧 tag 时，核对不探测健康接口的 Worker 版本字段（边缘上可能还是上一版回报的 ID，会误报），只核对控制面，并在日志留一条 warning；旧 tag 的完整提交照常由健康检查核对。两个构建产物保留在同一 job，构建失败不会触及数据库。live 阶段缺少 `SENTRY_DSN` 或 source map 上传配置会在迁移前失败；testing 只发 warning 并写摘要。GitHub production DSN 用于发布门禁，web/jobs 的运行时 `SENTRY_DSN` secrets 也必须分别配置，发布门禁不代替实际事件验收。
 
 常规回滚先只回滚 web，不重发整条 tag，步骤见 [生产运行手册](production-xuanxue.md#分享卡渲染-worker-的上线与回滚顺序)。重发旧 tag 会连同 jobs 与分享卡渲染 Worker 一起重新部署，只适用于协议相容的 tag。
 
@@ -239,6 +239,7 @@ GRANT pg_read_all_data TO readonly;
 | Hyperdrive | `xuanxue-hyperdrive-production` / `xuanxue-hyperdrive-cached-production`（以 `deploy:resources` 计划输出为准） | 指向 `xuanxue_production` 的 app 非 pooled 直连，`sslmode=require`；缓存版沿用默认 max_age |
 | KV `CACHE` | 新 KV namespace `xuanxue-cache-production`（同上，由 `deploy:resources --apply --allow-production` 创建） | web 与 jobs 共用 |
 | R2 `FILES` | `xuanxue-files-production` + CORS（origin 为本项目生产 `APP_URL`，PUT/GET/HEAD，同 `scripts/deploy/files-cors.json`） | 用户文件；与备份桶 `xuanxue-production-backups` 分开 |
+| R2 `RELEASE_ASSETS` | `xuanxue-release-assets-production` + 120 天清理规则 | 近几版构建文件，单独一个桶；命令见 [发版文件桶](production-xuanxue.md#发版文件桶) |
 | Queues | `xuanxue-email-production` / `xuanxue-events-production` | 消费者参数同 `wrangler.jsonc` 顶层 |
 | Workflow | `xuanxue-ai-media-production`（随 jobs 部署创建） | web 经 `script_name: xuanxue-jobs-production` 调用 |
 | 限流 namespace | 为本项目环境分配三个独立整数 | 与其他环境、本地不共享计数 |

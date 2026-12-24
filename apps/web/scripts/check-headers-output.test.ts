@@ -62,6 +62,15 @@ describe('构建产物的 _headers 与 /assets/', () => {
     expect(findHeadersProblems(dir).join('\n')).toMatch(/assets\/logo\.svg/)
   })
 
+  it('/assets/ 下类型没有登记的文件构建失败，不等到发版才停；source map 不算', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'headers-'))
+    file('client/_headers', await publicHeaders())
+    file('client/assets/index-AbCd_123.js.map')
+    expect(findHeadersProblems(dir)).toEqual([])
+    file('client/assets/data-AbCd_123.xyz')
+    expect(findHeadersProblems(dir).join('\n')).toMatch(/data-AbCd_123\.xyz 的类型没有登记/)
+  })
+
   it('静态目录 public/assets/ 下的文件即使名字像指纹也构建失败', async () => {
     dir = mkdtempSync(join(tmpdir(), 'headers-'))
     file('dist/client/_headers', await publicHeaders())

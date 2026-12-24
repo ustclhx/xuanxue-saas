@@ -13,6 +13,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { contentTypeOf } from '../../../scripts/deploy/release-assets.mjs'
 import { isMain } from '../../../scripts/lib/is-main.mjs'
 import { parseJsonc } from '../../../scripts/production/check-wrangler-envs.mjs'
 
@@ -173,6 +174,11 @@ export function findHeadersProblems(distDir, publicDir) {
         problems.push(
           `client/${relative(join(root, 'client'), path)} 文件名不带内容指纹，却放在一年不重新验证的 /assets/ 下；` +
             '固定文件名的资源放到其他目录（如 public/fonts、public/images）。',
+        )
+      else if (!name.endsWith('.map') && !contentTypeOf(name))
+        problems.push(
+          `client/${relative(join(root, 'client'), path)} 的类型没有登记，发版时存不进备用桶、发布会停下；` +
+            '在 scripts/deploy/release-assets.mjs 的 CONTENT_TYPES 补上。',
         )
     })
   return problems
