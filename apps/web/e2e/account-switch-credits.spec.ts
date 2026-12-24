@@ -13,6 +13,7 @@ import {
   message,
   PASSWORD,
   simulateClientIp,
+  verifiedWithoutBonus,
 } from './fixtures.ts'
 import { chooseOption } from './select.ts'
 import { DUMMY_TURNSTILE_TOKEN, stubTurnstile } from './turnstile.ts'
@@ -307,7 +308,7 @@ for (const item of TOOL_CASES)
           await tab.close()
 
           // 将 B 标为已验证邮箱：若点击旧访客页或支付回跳走公开报价，服务端会替 B 领取 5 每日积分并令余额变 505
-          await sql`update "user" set email_verified = true where email = ${otherEmail}`
+          await verifiedWithoutBonus(sql, otherEmail)
 
           const guestConflict = visitor.waitForResponse(
             (res) => res.status() === 409 && serverFnId(res.url()).includes('checkGuestUnlock'),

@@ -21,8 +21,12 @@ export async function signedInVisitor(
   const db = createDb({ connectionString: smokeDatabaseUrl() })
   try {
     const id = newId()
+    // 登录与资料更新都放在昨天：刚登录的已验证账户一读余额就会自动补发注册积分（signup-settle.server.ts），积分数就不是这里给的了
+    const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000)
     const email = `fixture-${id}@example.com`
-    await db.insert(user).values({ id, name, email, emailVerified: true, site })
+    await db
+      .insert(user)
+      .values({ id, name, email, emailVerified: true, site, updatedAt: yesterday })
     const workspace = await ensurePersonalWorkspace(db, { id })
     if (credits > 0)
       await grant(db, {
@@ -37,6 +41,7 @@ export async function signedInVisitor(
       token,
       userId: id,
       activeOrganizationId: workspace.id,
+      createdAt: yesterday,
       expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
     })
     await context.addCookies([
