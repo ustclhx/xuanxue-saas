@@ -63,8 +63,18 @@ function project({
   return root
 }
 
-/** 假 Cloudflare：REST 的桶、生命周期与令牌校验，加 S3 的 HEAD / PUT。`s3` 可按请求改写回应。 */
-function cloud({ exists = true, rules = [expireRule(RETENTION_DAYS)], accountToken, s3 } = {}) {
+/**
+ * 假 Cloudflare：REST 的桶、生命周期与令牌校验，加 S3 的 HEAD / PUT。`s3` 可按请求改写回应。
+ * 与真实 R2 一致的两点：没要求 identity 时，可压缩类型的 HEAD 返回弱 ETag（`alwaysWeak` 时要求了也返回）；
+ * If-Match 按强比较判定，弱 ETag 必然 412。
+ */
+function cloud({
+  exists = true,
+  rules = [expireRule(RETENTION_DAYS)],
+  accountToken,
+  alwaysWeak = false,
+  s3,
+} = {}) {
   const state = { exists, rules, objects: new Map(), puts: [], calls: [], auth: new Set() }
   const json = (status, result) =>
     Response.json({ success: status < 400, result, errors: [] }, { status })
@@ -114,8 +124,14 @@ function cloud({ exists = true, rules = [expireRule(RETENTION_DAYS)], accountTok
     }
     const object = state.objects.get(key)
     if (!object) return new Response(null, { status: 404 })
+    const weak =
+      alwaysWeak ||
+      (/javascript|css/.test(object.type) && request.headers.get('accept-encoding') !== 'identity')
     return new Response(null, {
-      headers: { etag: `"${object.md5}"`, 'last-modified': new Date(object.at).toUTCString() },
+      headers: {
+        etag: `${weak ? 'W/' : ''}"${object.md5}"`,
+        'last-modified': new Date(object.at).toUTCString(),
+      },
     })
   }
   return state
@@ -165,6 +181,43 @@ test('一直在用的旧文件重新上传续期，内容不变', async () => {
   const result = await run(root, fake)
   assert.deepEqual([result.added, result.refreshed, result.kept], [0, 1, 3])
   assert.deepEqual(fake.puts, ['assets/inter-latin-Zz9-_abc.woff2'])
+})
+
+test('HEAD 返回弱 ETag：未到期不上传，到期能续期，内容不同仍停止', async () => {
+  const key = 'assets/index-AbCd_123.js'
+  const root = project()
+  const fake = cloud({ alwaysWeak: true })
+  await run(root, fake)
+  fake.puts.length = 0
+  assert.equal((await run(root, fake)).kept, 4)
+  assert.deepEqual(fake.puts, [])
+
+  fake.objects.get(key).at -= 31 * DAY
+  const result = await run(root, fake)
+  assert.deepEqual([result.added, result.refreshed, result.kept], [0, 1, 3])
+  assert.deepEqual(fake.puts, [key])
+  assert.ok(Date.now() - fake.objects.get(key).at < DAY)
+
+  fake.puts.length = 0
+  fake.objects.get(key).md5 = 'other'
+  await assert.rejects(run(root, fake), /index-AbCd_123\.js 与桶里的同名文件内容不同（桶里 other，/)
+  assert.deepEqual(fake.puts, [])
+})
+
+test('每个对象请求都要求不压缩，且这个头不参与签名（途中被改写也不会验签失败）', async () => {
+  const fake = cloud()
+  const seen = []
+  await run(project(), {
+    fetch: (input, init) => {
+      if (input instanceof Request && input.url.includes('.r2.')) seen.push(input.headers)
+      return fake.fetch(input, init)
+    },
+  })
+  assert.equal(seen.length, 8)
+  for (const headers of seen) {
+    assert.equal(headers.get('accept-encoding'), 'identity')
+    assert.doesNotMatch(headers.get('authorization'), /accept-encoding/)
+  }
 })
 
 test('同名不同内容：报出文件名并停止，桶里原文件不动，到了续期时间也一样', async () => {

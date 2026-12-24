@@ -23,6 +23,8 @@
  * - https://developers.cloudflare.com/r2/api/tokens/#get-s3-api-credentials-from-an-api-token
  * - https://developers.cloudflare.com/r2/buckets/object-lifecycles/
  * - https://developers.cloudflare.com/r2/reference/consistency/ （条件写入与写入同时判定）
+ * - https://developers.cloudflare.com/r2/api/s3/conditional-operations/ （If-Match 强比较，弱 ETag 永远不符）
+ * - https://developers.cloudflare.com/cache/reference/etag-headers/ （途中压缩会把强 ETag 变弱）
  */
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
@@ -187,6 +189,9 @@ export function createObjectStore({
       if (attempt) await wait(500 * 2 ** attempt)
       try {
         const signed = await client.sign(base + encodeURIComponent(name), { method, ...init })
+        // Node 默认带 Accept-Encoding: gzip，R2 会边压缩边回应可压缩的类型，ETag 随之变弱；要求原样返回。
+        // 签名之后才加：途中可能改写这个头，不能让它参与签名
+        signed.headers.set('accept-encoding', 'identity')
         const response = await fetch(signed, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) })
         await response.body?.cancel()
         if (response.status < 500 && response.status !== 429) return response
@@ -203,26 +208,27 @@ export function createObjectStore({
   }
 
   return {
-    /** 已有对象的 ETag、MD5 与上传时间；不存在返回 null */
+    /** 已有对象的 MD5 与上传时间；不存在返回 null。ETag 就是内容的 MD5，弱标记 `W/` 只说明这次回应被压缩过 */
     async head(name) {
       const response = await request('HEAD', name)
       if (response.status === 404) return null
       if (!response.ok) refuse('HEAD', name, response.status)
-      const etag = response.headers.get('etag')
       return {
-        etag,
-        md5: etag?.replaceAll('"', ''),
+        md5: response.headers.get('etag')?.replace(/^W\//, '').replaceAll('"', ''),
         uploadedAt: Date.parse(response.headers.get('last-modified') ?? ''),
       }
     },
-    /** 只在对象不存在（没给 etag）或仍是 etag 那一份时写入；条件不符返回 false */
-    async put(name, body, etag) {
+    /**
+     * 只在对象不存在（没给 md5）或内容仍是 md5 那一份时写入；条件不符返回 false。
+     * If-Match 按强比较判定，弱 ETag 永远不符，所以由 MD5 拼成带引号的强 ETag
+     */
+    async put(name, body, md5) {
       const response = await request('PUT', name, {
         body,
         headers: {
           'content-type': contentTypeOf(name),
           'x-amz-content-sha256': createHash('sha256').update(body).digest('hex'),
-          ...(etag ? { 'if-match': etag } : { 'if-none-match': '*' }),
+          ...(md5 ? { 'if-match': `"${md5}"` } : { 'if-none-match': '*' }),
         },
       })
       if (response.status === 412) return false
@@ -256,7 +262,7 @@ export async function uploadReleaseAssets({ dir, names, store, now = Date.now() 
         continue
       }
       // 条件不符：别处刚写过，或上一次尝试其实已写成功。内容相同就算好了，不同则在核对时报出
-      if (!(await store.put(name, body, existing?.etag)) && !(await existingOf(name, md5)))
+      if (!(await store.put(name, body, existing?.md5)) && !(await existingOf(name, md5)))
         throw new Error(`${name} 写入时桶里的文件刚好变化，重跑一次`)
       result[existing ? 'refreshed' : 'added'] += 1
       result.bytes += body.length
