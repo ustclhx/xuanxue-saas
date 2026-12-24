@@ -50,6 +50,7 @@
     "apps/web/test/ai-chat.test.ts": ["cloudflare:workers"],
     "apps/web/test/ai-media-tasks.test.ts": ["cloudflare:workers"],
     "apps/web/test/auth-email.test.ts": ["cloudflare:workers"],
+    "apps/web/test/auth-worker.test.ts": ["cloudflare:workers"],
     "apps/web/test/growth.test.ts": ["cloudflare:workers"],
     "apps/web/test/health.test.ts": ["cloudflare:workers"],
     "apps/web/test/marketing-pricing.test.ts": ["cloudflare:workers"],
