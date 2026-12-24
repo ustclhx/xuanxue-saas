@@ -27,7 +27,9 @@ vi.mock('./profiles.functions.ts', () => ({
 }))
 vi.mock('@tanstack/react-router', async (original) => ({
   ...(await original<typeof import('@tanstack/react-router')>()),
-  Link: ({ children }: { children: ReactNode }) => <a href="/app">{children}</a>,
+  createLink:
+    () =>
+    ({ children }: { children: ReactNode }) => <a href="/app">{children}</a>,
   useRouter: () => undefined,
 }))
 

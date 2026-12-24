@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { m } from '../../paraglide/messages.js'
+import { withEntryLocale } from '../i18n/entry-locale.ts'
 
 const errors: Record<string, () => string> = {
   WORKSPACE_READ_ONLY: () => m.workspace_error_workspace_read_only(),
@@ -46,7 +47,12 @@ export async function workspaceAction<T>(
   return schema.parse(value)
 }
 export const actionResult = z.unknown()
-export async function activateWorkspace(workspace: { id: string; slug: string }) {
+/** `pageLocale`：从公开页面（接受邀请）进入时传当前页面的语言，整页打开个人空间后沿用；应用区内切换不传 */
+export async function activateWorkspace(
+  workspace: { id: string; slug: string },
+  pageLocale?: string,
+) {
   await workspaceAction('set-active', { organizationId: workspace.id }, actionResult)
-  window.location.assign(`/app/${encodeURIComponent(workspace.slug)}`)
+  const path = `/app/${encodeURIComponent(workspace.slug)}`
+  window.location.assign(pageLocale ? withEntryLocale(path, pageLocale) : path)
 }

@@ -1,7 +1,7 @@
-import { Link } from '@tanstack/react-router'
 import { type MouseEvent, useState } from 'react'
 import { m } from '../../paraglide/messages.js'
 import { getLocale, localizeHref } from '../../paraglide/runtime.js'
+import { AppAreaLink } from '../i18n/app-area-link.tsx'
 import { hasDefaultPersonalName } from '../workspace/personal-name.ts'
 import { useViewer, type Viewer } from '../workspace/viewer-store.ts'
 import { closeHeaderMenu, HeaderMenu, headerMenuItem, UserIcon } from './header-menu.tsx'
@@ -85,7 +85,7 @@ export function AccountMenu({ viewer: seed }: { viewer?: Viewer | undefined }) {
       <p className="max-w-64 truncate px-3 pt-1 pb-0.5 text-body text-ink-muted">{viewer.name}</p>
       <p className="px-3 pb-1 text-caption text-ink-subtle">{m.site_account_spaces()}</p>
       {viewer.spaces.map((space) => (
-        <Link
+        <AppAreaLink
           key={space.id}
           to="/app/$slug"
           params={{ slug: space.slug }}
@@ -103,17 +103,17 @@ export function AccountMenu({ viewer: seed }: { viewer?: Viewer | undefined }) {
               ) : null}
             </>
           )}
-        </Link>
+        </AppAreaLink>
       ))}
       <hr className="mx-3 my-1 border-line" />
       {/* 登录者本人的资料、密码与登录方式；手机与电脑共用这一个菜单 */}
-      <Link
+      <AppAreaLink
         to="/account"
         onClick={(event) => closeHeaderMenu(event.currentTarget)}
         className={headerMenuItem}
       >
         {m.app_shell_account_settings()}
-      </Link>
+      </AppAreaLink>
       <button
         type="button"
         onClick={() => void signOut()}

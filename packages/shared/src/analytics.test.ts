@@ -108,17 +108,17 @@ describe('事件属性与路径', () => {
   })
 
   it.each([
-    ['/s/bazi/RAW-TOKEN', '/s/:token'],
-    ['/s/bazi/RAW-TOKEN/', '/s/:token'],
-    ['/zh-hant/s/bazi/RAW-TOKEN', '/zh-hant/s/:token'],
-    ['/share-card/bazi/RAW-TOKEN.png', '/share-card/:token'],
-    ['/ko/Share-Card/bazi/RAW-TOKEN.png', '/ko/Share-Card/:token'],
-    ['/S/bazi/RAW-TOKEN', '/S/:token'],
-    ['/%73/bazi/RAW-TOKEN', '/%73/:token'],
-    ['/s%2Fbazi%2FRAW-TOKEN', '/:token'],
-    ['/%2573/bazi/RAW-TOKEN', '/:token'],
-    ['/s//bazi/RAW-TOKEN', '/:token'],
-    ['/blog/..%2Fs/bazi/RAW-TOKEN', '/:token'],
+    ['/s/sample/RAW-TOKEN', '/s/:token'],
+    ['/s/sample/RAW-TOKEN/', '/s/:token'],
+    ['/zh-hant/s/sample/RAW-TOKEN', '/zh-hant/s/:token'],
+    ['/share-card/sample/RAW-TOKEN.png', '/share-card/:token'],
+    ['/ko/Share-Card/sample/RAW-TOKEN.png', '/ko/Share-Card/:token'],
+    ['/S/sample/RAW-TOKEN', '/S/:token'],
+    ['/%73/sample/RAW-TOKEN', '/%73/:token'],
+    ['/s%2Fsample%2FRAW-TOKEN', '/:token'],
+    ['/%2573/sample/RAW-TOKEN', '/:token'],
+    ['/s//sample/RAW-TOKEN', '/:token'],
+    ['/blog/..%2Fs/sample/RAW-TOKEN', '/:token'],
   ])('分享路径 %s 的令牌不进入页面地址、首触路径与事件属性', (path, expected) => {
     const url = new URL('https://acme.example/')
     // 直接写 pathname 会被 URL 规范化点段，这里只取规范化后仍可能出现的形态

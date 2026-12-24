@@ -124,7 +124,7 @@ describe('deliverServerAnalytics', () => {
   it('已入库的旧首触路径是分享路径时，注册与付款事件都遮掉令牌', async () => {
     const fetchMock = vi.fn(async () => new Response('ok', { status: 202 }))
     vi.stubGlobal('fetch', fetchMock)
-    const old = { ...attribution, landingPath: '/zh-hant/s/bazi/RAW-TOKEN' }
+    const old = { ...attribution, landingPath: '/zh-hant/s/sample/RAW-TOKEN' }
     await deliverServerAnalytics(fakeDb([[old]]).db, target, { event: 'sign_up', userId: 'u1' })
     await deliverServerAnalytics(fakeDb([[paid], [old]]).db, target, event)
     const calls = fetchMock.mock.calls as unknown as [string, RequestInit][]

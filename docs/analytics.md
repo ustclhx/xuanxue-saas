@@ -66,32 +66,36 @@ xuanxue 详批解锁卡（`features/readings/unlock-card.tsx`）也上报字典�
 
 路径中的空间 slug 与 UUID 替换为 `:slug` / `:id`，URL 查询参数只保留 UTM。
 
-分享页 `/s/…` 与分享卡片 `/share-card/…` 的路径里带令牌，前缀之后整段换成 `:token`（`/zh-hant/s/bazi/令牌` → `/zh-hant/s/:token`），带语言前缀、大小写与编码写法都认；编码斜杠、连续斜杠等对不齐段的写法整条换成 `/:token`。只有 `packages/shared/src/analytics.ts` 的 `analyticsPath` 一处规则，页面地址、写首触 Cookie、注册时读 Cookie 入库、浏览器与 jobs 发送 `landing_path` 前都经过它，旧 Cookie 和已入库的原始路径因此也不会发出去。分享前缀清单与路由判断在 `packages/shared/src/route-path.ts`，与 pvuv 共用；新增路径里带令牌的公开页面时，把前缀加进那里的 `PVUV_SHARE_PATHS`。
+### 带令牌的地址
 
-带令牌的地址统一由 `route-path.ts` 的 `isTokenAddress` 判定（语言前缀、编码写法都认）：
+分享页 `/s/…` 与分享卡片 `/share-card/…` 的令牌在路径里，前缀之后整段换成 `:token`（`/zh-hant/s/bazi/令牌` → `/zh-hant/s/:token`），带语言前缀、大小写与编码写法都认；编码斜杠、连续斜杠等对不齐段的写法整条换成 `/:token`。页面地址、首触 Cookie、注册归因、浏览器与 jobs 发送的 `landing_path` 都经过 `packages/shared/src/analytics.ts` 的 `analyticsPath`；读取旧 Cookie 与发送前再过一遍，规则生效前写下的原始路径也不会发出去，不需要迁移数据。
 
-- 路径里：分享页、分享卡片；
-- 查询参数：重置密码等的 `token=`、邀请的 `id=`、解锁回跳的 `unlock=`；
-- 套在参数里：登录、注册的 `redirect=` 与账单页的 `returnTo=` 里带着以上任一种。
+另一些页面的令牌在查询参数里：重置密码 `?token=`、空间邀请 `/accept-invitation?id=`、登录与注册 `redirect=` 里套着的这些地址、本站的解锁回跳 `?unlock=`（工具页、结账回跳）、账单页 `returnTo=` 里套着的这些地址、临时对话 `/app/…/chat/context?token=`、PayPal 回跳 `?token=`、Stripe 回跳 `?providerRef=`。Plausible 的地址本来就只留 UTM，pvuv 不进认证页与分享页，工具页的 `unlock=` 上报前去掉（§8）；会自己读完整地址的脚本用同一判定（`route-path.ts` 的 `isTokenAddress`，包含上面的分享路径）处理：
 
-新增查询参数带令牌的公开页面时，把参数加进那里的 `TOKEN_QUERY`。会自己带地址的脚本与请求这样处理：
-
-| 来源 | 会带什么 | 带令牌的地址上的处理 |
+| 来源 | 会带什么 | 在带令牌的地址上 |
 |---|---|---|
-| Plausible | 我们传入的页面地址；脚本自带 `document.referrer` | 页面地址已遮；来源只剩域名（见下） |
-| pvuv | 当前地址、上一页、首触来源 | 分享页与认证页不加载，脚本已在运行时整条丢弃，作来源时折叠；工具页的 `unlock=` 上报前去掉（只留路径与 `utm_*`） |
-| Cloudflare Web Analytics | 当前地址、`document.referrer`，没有脱敏设置（[字段说明](https://developers.cloudflare.com/speed/observatory/rum-beacon/)，2026-12-23 核对） | 脚本上报前自己去掉查询参数与片段，只需处理路径里的令牌：分享页不输出脚本。在分享页打开的文档，之后站内跳到哪里都不再加载；已输出过脚本的文档站内后退到分享页时，整页重新加载分享页。脚本标签前有一段守门代码（`features/analytics/head.ts` 的 `cloudflareGuardScript`），地址在分享页或到过分享页就让脚本读不到配置，重载生效前、脚本还在下载或页面尚未水合时也不启动、不上报 |
-| Clarity、PostHog（默认关闭） | SDK 自带当前地址 | 文档到过带令牌的地址就不再启动；已启动的在地址变化时当场停下（只变查询参数也算）：PostHog 退出采集；Clarity 所在页面站内跳进这类地址时改为整页前往，前进、后退进入的停止后整页刷新卸载 |
-| Sentry（只在服务端） | 出错请求的地址 | 去掉查询参数并遮掉路径里的令牌与 IndexNow 密钥文件名（见 §6），含文件分享 `/api/files/shared/…` 与重置密码邮件链接 `/api/auth/reset-password/…` 两个接口（`packages/shared/src/log.ts`）；不采集请求头，来源不会上报 |
-| 应用日志 | 请求日志 `http.request`、认证报错 `auth.api_error` 等记的请求路径 | 不记查询参数；路径与 Sentry 用同一个 `reportedPath`（`packages/shared/src/route-path.ts`）遮掉令牌，新写记录请求路径的日志也要经过它。同一条分享的请求因此不能按路径区分，排查用请求 ID。Cloudflare 平台自带的调用日志仍有原始地址，代码管不到 |
-| Turnstile | 跨域请求的来源 | 两种策略下跨域都只带域名，不受影响 |
+| Plausible | 我们传入的页面地址；脚本自带 `document.referrer` | 页面地址已脱敏；来源只有域名（见下） |
+| pvuv | 当前地址、上一页、首触来源 | 分享页与认证页不加载，脚本已在运行时整条丢弃，作来源时折叠；工具页的 `unlock=` 上报前去掉，只留路径与 `utm_*`（§8） |
+| Cloudflare Web Analytics | 当前地址、`document.referrer`，没有脱敏设置（[字段说明](https://developers.cloudflare.com/speed/observatory/rum-beacon/)，2026-12-23 核对） | 不输出脚本，在这种地址打开的文档之后站内跳到哪里都不再加载。已输出过脚本的文档不刷新，由脚本标签前的守门代码（`features/analytics/head.ts` 的 `cloudflareGuardScript`）让脚本读不到配置，不启动、不上报，离开这种地址后也不恢复。预渲染页带着 `?token=` 打开时 HTML 里已有脚本，也由守门代码停住 |
+| Clarity（默认关闭） | 当前地址、`document.referrer`；自己监听地址变化，一变就重新采集 | 文档水合后到过这种地址就不再启动（水合前的例外见下）；已启动的当场停掉，不再采集、不积压待发记录，它自己安排的重启与晚到的脚本也不再运行；插入脚本前装好的出站闸把发往 `clarity.ms` 的上报全部丢弃（都在 `clarity-gate.ts`） |
+| PostHog（默认关闭） | SDK 自带当前地址 | 文档水合后到过这种地址就不再启动或停止采集（水合前的例外见下）；加载回调、同意状态事件与发送前都即时检查地址 |
+| Sentry（只在服务端） | 出错请求的地址 | web 与 jobs 共用 `packages/shared/src/log.ts` 的 `sentryBeforeSend`：去掉查询参数，遮掉分享路径，以及文件分享 `/api/files/shared/…`、重置密码邮件链接 `/api/auth/reset-password/…` 里的令牌与 IndexNow 密钥文件名（§6）。不采集请求头，来源不会上报；自托管的 Node 事件不含请求地址 |
+| 应用日志 | 请求日志 `http.request`、认证报错 `auth.api_error` 等记的请求路径 | 不记查询参数；路径与 Sentry 用同一个 `reportedPath`（`route-path.ts`）遮掉令牌，新写记录请求路径的日志也要经过它。同一条分享的请求因此不能按路径区分，排查用请求 ID。Cloudflare 平台自带的调用日志仍有原始地址，代码管不到 |
+| Turnstile | 跨域请求的来源 | 只有域名 |
 
-带令牌的地址上来源策略收紧为 `strict-origin`：整页离开、重新加载或新标签打开站内链接时，下一页读到的来源只有域名。实现在 `apps/web/src/features/analytics/referrer-policy.ts`：
+普通页装了这些脚本后，站内进入公开页面里带令牌的地址（含只变查询参数、水合前后退）时只就地停止，不刷新页面，重置密码、登录、注册表单照常填写和提交。停下后站内再跳到哪里都不恢复，直到下一次整页打开（打开新地址或刷新）。已插入 Clarity 的页面站内进入应用区（`/app`、`/account`、`/admin`）时仍整页刷新，目标地址带令牌参数（如临时对话）也一样。
 
-- 打开页面时由响应头 `Referrer-Policy` 决定，按访客请求的地址计算，预渲染页与水合前的点击也覆盖；
-- 站内跳转时跟着地址栏改 `<meta name="referrer">`，跳走后写回全站默认值；水合前的后退由一小段内联脚本先收紧。
+一种例外：页面水合前后退到这种地址、又在水合前前进回普通页的，Cloudflare 一直停着，Clarity 与 PostHog 水合后会在普通页正常启动。它们只看到普通页的地址，来源只有域名，不含令牌。
 
-要靠来源页判断的同源请求单独要求完整来源：服务端函数（`apps/web/src/start.ts`，页面语言）、认证接口（`features/auth/auth-client.ts`，注册的解锁入口）。整页打开应用区时来源只有域名（没有路径也没有查询串），分不清是首页还是带令牌的页面，语言先看语言 Cookie，没有才当作首页。
+全站的来源策略是 `strict-origin`（`apps/web/src/security-headers.ts`，预渲染页同样带这个响应头；不经过 Worker 的静态资源由 `apps/web/public/_headers` 的 `/*` 规则补上）：不论从哪一页离开，下一页读到的来源只有域名，站外来源的归因不变。只有两类同源请求单独要求完整来源：服务端函数（`apps/web/src/start.ts`）与认证接口（`features/auth/auth-client.ts`，注册的解锁入口按来源页判断）；新增代码要读来源页地址的，也要在请求里单独指定。
+
+整页打开的页面读不到上一页是哪种语言，所以公开页面上进应用区的链接自己带语言（`?lang=`，`features/i18n/app-area-link.tsx`）：普通点击在站内跳转、地址不带参数，新标签打开、禁用脚本或水合前点击时由服务端按参数选语言。
+
+以上只管代码里接入的脚本。Cloudflare 后台添加代理的域名后，默认自动注入 Web Analytics（[说明](https://developers.cloudflare.com/web-analytics/get-started/)，2026-12-23 核对），不经过这里的控制；两站的自动注入都已关闭（2026-12-24 核对），新增域名时要同样关掉。
+
+邮件验证、魔法链接、订阅确认与退订、候补名单的链接都是 `/api/…` 接口，不是页面，不加载任何统计脚本；出错上报时查询参数已去掉。
+
+新增路径里带令牌的公开页面时，把前缀加进 `route-path.ts` 的 `PVUV_SHARE_PATHS`；新增查询参数带令牌的页面时，参数用 `token` 这个名字就已覆盖，用别的名字要改 `TOKEN_QUERY_PATTERN`。守门代码把 `isTokenAddress` 在页面里重写了一遍（水合前没有应用代码可用），两边由 `features/analytics/head.test.ts` 逐条比对。端到端见 `e2e/token-address.spec.ts`（夜间）与 `e2e/token-address-smoke.spec.ts`（合并前）。
 
 ## 3. 首触归因
 
@@ -216,7 +220,7 @@ pvuv 同样由 `check-wrangler-envs` 校验映射格式和环境间 site ID 隔�
 
 ## 7. Clarity（默认关闭）
 
-在 `template.config.ts` 设置 `analytics.clarityProjectId` 后才加载，只在公开页面运行（到过带令牌地址的文档除外），遵守 DNT / GPC；站内导航进入应用区时整页刷新以卸载脚本，跳进带令牌的地址时不改地址栏、直接整页前往（Clarity 排队的自行重启撤不掉，会记下当时的地址）。Clarity 会录制会话，启用前须更新隐私政策；它不产生漏斗事件，不作为转化真相源。
+在 `template.config.ts` 设置 `analytics.clarityProjectId` 后才加载，只在公开页面运行（水合后到过带令牌地址的文档除外），遵守 DNT / GPC；站内导航进入应用区时整页刷新以卸载脚本（目标地址带令牌参数也一样），进入公开页面里带令牌的地址时就地停掉、不刷新。Clarity 会录制会话，启用前须更新隐私政策；它不产生漏斗事件，不作为转化真相源。
 
 ## 8. pvuv 页面统计
 
