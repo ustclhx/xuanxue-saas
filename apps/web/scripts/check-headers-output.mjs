@@ -10,9 +10,10 @@
 //    清单里的规则也不许碰到直出目录，不靠举几个地址试（2026-12-24）。
 //    反过来，构建产物里不在直出目录（DIRECT_FILES）的文件都要先到 Worker，免得绕过站点守卫。
 // 用法：node scripts/check-headers-output.mjs [构建目录，默认 dist] [静态目录，默认 public]
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { contentTypeOf, MAX_RELEASE_ASSET_BYTES } from '../../../scripts/deploy/release-assets.mjs'
 import { isMain } from '../../../scripts/lib/is-main.mjs'
 import { parseJsonc } from '../../../scripts/production/check-wrangler-envs.mjs'
 
@@ -173,6 +174,15 @@ export function findHeadersProblems(distDir, publicDir) {
         problems.push(
           `client/${relative(join(root, 'client'), path)} 文件名不带内容指纹，却放在一年不重新验证的 /assets/ 下；` +
             '固定文件名的资源放到其他目录（如 public/fonts、public/images）。',
+        )
+      else if (!name.endsWith('.map') && !contentTypeOf(name))
+        problems.push(
+          `client/${relative(join(root, 'client'), path)} 的类型没有登记，发版时存不进备用桶、发布会停下；` +
+            '在 scripts/deploy/release-assets.mjs 的 CONTENT_TYPES 补上。',
+        )
+      else if (!name.endsWith('.map') && statSync(path).size > MAX_RELEASE_ASSET_BYTES)
+        problems.push(
+          `client/${relative(join(root, 'client'), path)} 超过 ${MAX_RELEASE_ASSET_BYTES} 字节，发版时存不进备用桶、发布会停下；拆小它。`,
         )
     })
   return problems

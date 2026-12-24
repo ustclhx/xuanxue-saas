@@ -58,6 +58,7 @@
     "apps/web/test/operations-notifications.test.ts": ["cloudflare:test", "cloudflare:workers"],
     "apps/web/test/public-api.test.ts": ["cloudflare:workers"],
     "apps/web/test/public-media.test.ts": ["cloudflare:workers"],
+    "apps/web/test/release-assets.test.ts": ["cloudflare:workers"],
     "apps/web/test/workspace-context.test.ts": ["cloudflare:workers"],
     "packages/auth/probe/auth-cpu.probe.ts": ["cloudflare:workers"],
     "packages/auth/test/account-settings.test.ts": ["cloudflare:workers"],

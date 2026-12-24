@@ -11,6 +11,7 @@
 - [ ] Resend：验证发件域名；本地 EMAIL_TRANSPORT=log 不需要凭据
 - [ ] 域名 / DNS 与 Cloudflare 部署账号；CI 的 CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID
 - [ ] R2：FILES 私有桶 xuanxue-files（staging 使用 -staging 后缀）；文本模式也保留文件清理 Cron 所需绑定
+- [ ] R2：RELEASE_ASSETS 私有桶 xuanxue-release-assets-production（staging 的由部署流程创建），命令见 docs/runbooks/production-xuanxue.md「发版文件桶」
 - [ ] Sentry：为 web / jobs 配置 DSN；CI 上传 source map 并使用部署提交 SHA 作为 release
 - [ ] google OAuth 应用：登记新域名的回调 URL
 - [ ] Turnstile 站点

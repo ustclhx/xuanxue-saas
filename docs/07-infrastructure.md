@@ -72,6 +72,8 @@ pnpm deploy:resources --env staging --apply       # 带预发的项目：创建�
   | 维护者本地令牌 | 按需加 Write 与 Hyperdrive Write | `--allow-production`、`--create-hyperdrive` 只在本地运行 |
 
   所有资源都已固定 ID 的环境不调用这些 API，无需新增权限。
+  例外是发版文件桶：两个环境的部署都要往 `RELEASE_ASSETS` 写文件（§6），production 的 R2 权限也要是 Workers R2 Storage Write
+  （[权限说明](https://developers.cloudflare.com/r2/api/tokens/#permission-groups)，2026-12-24 核对）。
 - **流水线接入**（§5）：production 在构建前只做 plan，带预发的项目 staging 在迁移前运行 `--apply`；jobs 构建与部署加 `--config wrangler.deploy.json`，
   web 构建设 `WRANGLER_DEPLOY_CONFIG=wrangler.deploy.json`（`vite.config.ts` 把它作为 Cloudflare 插件的 `configPath`，仍需 `CLOUDFLARE_ENV` 选择环境）。
   部署命令加 `--no-x-provision` 关闭 Wrangler 自身的自动创建（wrangler 4.146.0 实测，见 design 决策 1），并以 `--message <完整 SHA>` 在控制台的部署记录中标出提交。
@@ -261,6 +263,7 @@ KV、R2、队列与 Hyperdrive 的 ID 由部署资源解析填入部署配置（
 ```
 HYPERDRIVE, HYPERDRIVE_CACHED     (Hyperdrive)
 FILES                             (R2)
+RELEASE_ASSETS                    (R2，仅 web：近几版构建文件，发版流程写入，见 §6)
 CACHE                             (KV)
 EMAIL                             (Send Email，仅 jobs；EMAIL_TRANSPORT=cloudflare 时使用)
 RL_AUTH, RL_AI                    (Rate Limiting)
@@ -277,12 +280,12 @@ PR:    install → biome check → typecheck → unit test (vitest-plugin) → b
        并行 e2e-smoke（两份）：临时 PG → migrate → 本地 vite dev → Chromium 冒烟
        → （可选，且 PR 不含新迁移时）部署预览版本
 main:  以上；带预发的仓库另有 数据库迁移(staging) → 部署 staging → e2e (Playwright)
-tag:   发布门禁 → production 审批 → 核对生产域名 → 解析部署资源（只查找） → 构建 jobs/web → 数据库迁移 → 部署 jobs/web → 冒烟测试
+tag:   发布门禁 → production 审批 → 核对生产域名 → 解析部署资源（只查找） → 构建 jobs/web → 另存构建文件 → 数据库迁移 → 部署 jobs/web → 冒烟测试
 ```
 
 **staging 自动发布**（只在模板与保留预发的项目中存在）：`.github/workflows/deploy-staging.yml` 跟随 main 上成功的 `CI`，检出该次 CI 的提交；也可在 main 上手动触发 `workflow_dispatch`。手动发布复用生产 CI 门禁：目标 SHA 必须有本仓库 main 上成功的 `CI` push 运行。仓库变量 `RELEASE_PHASE` 仅接受 `testing|live`，未设置按 `live`；`testing` 可绕过 CI，上线后仅手动选择 `bypass=hotfix` 并填写非空 `reason` 才能绕过。每次绕过都会输出 warning 与 Job Summary，记录类型、原因和触发人。发布使用 GitHub `staging` environment，`staging-deploy` concurrency 串行执行且不取消进行中的运行。PR 的 `ci.yml` 不引用 staging secrets，只操作临时 CI 数据库。
 
-发布顺序为 install → 解析部署资源（`--apply`）→ 分享卡请求协议核对（同生产，不同或无法确认即停）→ Neon 迁移 → 构建 jobs、分享卡渲染 Worker 与 web → Sentry release / source map 上传 → 部署 jobs → 部署分享卡渲染 Worker → 部署登录 Worker → 部署 web → 健康检查 → 线上版本核对（同生产）→ Playwright `staging` 项目 → finalize release。release 与两个 Worker 的 `APP_VERSION` 均为所检出提交的完整 SHA（`workflow_run.head_sha`，手动运行时为 `github.sha`），与 `/api/health.version` 一致。迁移通过 environment 的 `STAGING_MIGRATION_DATABASE_URL` 直连 Neon，以 `migrator` 执行；Cloudflare 认证使用 `CLOUDFLARE_API_TOKEN` 与 `CLOUDFLARE_ACCOUNT_ID`。健康检查每 5 秒轮询、最多 3 分钟，要求 200、`db.status=up`、`version` 等于目标 SHA；之后用 Chromium 检查首页、定价与一次随机邮箱注册。任一步失败即停止发布；资源解析失败时不迁移、不部署。解析脚本取自 main 的发布工具（与迁移脚本相同），以 `--root` 指向所检出的提交，只注入 Cloudflare 凭据。
+发布顺序为 install → 解析部署资源（`--apply`）→ 分享卡请求协议核对（同生产，不同或无法确认即停）→ Neon 迁移 → 构建 jobs、分享卡渲染 Worker 与 web → Sentry release / source map 上传 → 另存构建文件（§6）→ 部署 jobs → 部署分享卡渲染 Worker → 部署登录 Worker → 部署 web → 健康检查 → 线上版本核对（同生产）→ Playwright `staging` 项目 → finalize release。release 与两个 Worker 的 `APP_VERSION` 均为所检出提交的完整 SHA（`workflow_run.head_sha`，手动运行时为 `github.sha`），与 `/api/health.version` 一致。迁移通过 environment 的 `STAGING_MIGRATION_DATABASE_URL` 直连 Neon，以 `migrator` 执行；Cloudflare 认证使用 `CLOUDFLARE_API_TOKEN` 与 `CLOUDFLARE_ACCOUNT_ID`。健康检查每 5 秒轮询、最多 3 分钟，要求 200、`db.status=up`、`version` 等于目标 SHA；之后用 Chromium 检查首页、定价与一次随机邮箱注册。任一步失败即停止发布；资源解析失败时不迁移、不部署。解析脚本取自 main 的发布工具（与迁移脚本相同），以 `--root` 指向所检出的提交，只注入 Cloudflare 凭据。
 production 在 deploy job 的构建前运行同一脚本的只读 plan，缺资源即失败；回滚到本功能之前的 tag 时脚本仍来自 main，旧 tag 的 web 按其 `wrangler.jsonc` 构建。
 
 jobs 用 `wrangler deploy --config wrangler.deploy.json --env staging --dry-run --no-x-provision --outdir dist --var APP_VERSION:<SHA>` 构建；web 用 `CLOUDFLARE_ENV=staging WRANGLER_DEPLOY_CONFIG=wrangler.deploy.json APP_VERSION=<SHA> vite build`，两个不可达的 Hyperdrive 占位连接保留。构建后 `sentry-cli releases new` 创建 release，分别对 `apps/web/dist/server` 与 `apps/jobs/dist` 执行 `sourcemaps inject`，再以 `--release <SHA> --dist web|jobs --validate --strict --wait` 上传。web/jobs 的独立 dist 避免同名文件冲突，并与各自 SDK 配置一致。上传经 `scripts/deploy/sentry-release.sh`：三项 Sentry secret 都没配时跳过并告警，只配一部分时报错；上传失败阻止部署；浏览器尚未接入 SDK，CI 在部署前删除 `dist/client` 下的全部 `.map`。SSR 与 jobs map 不在静态 assets 目录内。
@@ -352,6 +355,15 @@ Cloudflare 直接返回以下静态资源，响应头由 [`apps/web/public/_head
 - `/assets/*` 仅放文件名含内容哈希的构建资源，返回 `Cache-Control: public, max-age=31536000, immutable`，一年内回访无需重新验证。固定文件名的资源不放进 `/assets/`。
   静态目录里不存在的文件由 Worker 返回 `no-store` 的 404（`src/server/cloudflare/assets.ts` 的 `staticDirectoryResponse`）。不要在 `run_worker_first` 里用 `!` 排除这些目录：那样 404 由静态层返回并带上一年缓存，发版时短暂取不到的脚本会被浏览器记住一年。`run_worker_first` 只许用 `check-headers-output.mjs` 的准许清单（`ALLOWED_RULES`）里的写法，构建时检查；`check:legacy-paths` 与上线后的只读用例抽查实际响应。
   这项改动上线前的版本返回的 404 带一年缓存；已经记住它的浏览器不会再请求那个地址，要等文件内容变化、换了文件名才好（或由访客清除缓存）。
+- **发版期间缺的构建文件**：发版后约一分钟新旧版本混用，每版只带自己的文件。部署流程在构建之后、部署任何 Worker 之前，
+  用 `scripts/deploy/release-assets.mjs` 把 `/assets/` 下带指纹的文件（不含 source map）存进私有桶 `RELEASE_ASSETS`，失败或同名文件内容不同就停止发布，已存的文件不替换；
+  Worker 在本版没有该文件时从桶里取（`src/server/cloudflare/release-assets.ts`），2 秒内完整读完才返回，否则仍是 `no-store` 的 404；
+  每个实例同时最多 64 次桶读取，超过的直接 404。R2 故障时可手动发布并跳过这一步，见 [发版文件桶](runbooks/production-xuanxue.md#发版文件桶)。
+  存文件与取文件从首个带该绑定的版本开始，它发布时线上旧版本还不会取，**从它的下一次发版起才完整有效**。
+  桶用生命周期规则在上传满 120 天后删除（[官方文档](https://developers.cloudflare.com/r2/buckets/object-lifecycles/)，2026-12-24 核对）。
+  规则只看上传时间、不看是否在用，所以发版时把上次上传超过 30 天的文件重新上传，每版文件从最近一次发布起至少保留 90 天。
+  当前版本自带全部文件，不依赖桶；连续 90 天不发版，或回滚后长期停发时，只影响下一次发版那一分钟的旧页面。
+  这个桶会按期清空，不能放别的东西；规则由桶自己执行，不是代码里的批量删除，不在 [批量任务登记表](bulk-jobs.md) 登记。
 - `/og/*` 的分享图缓存一天。`/fonts/share-card/*` 的字体内容稳定，沿用一年缓存。分享图和分享卡片字体均带 `noindex` 与 `nosniff`。
 - `/geo/*` 的出生地切片（`/geo/places/v<版本>/<首字母>.json`，GeoNames CC BY 4.0）路径带数据版本，设一年 immutable 缓存、`noindex` 与 `nosniff`。
 

@@ -461,6 +461,43 @@ test('预发在资源解析之后、迁移数据库和部署任何 Worker 之前
   assert.equal(step['continue-on-error'], undefined)
 })
 
+test('构建文件在 source map 删除之后、迁移生产库和部署任何 Worker 之前存进桶，失败即停止发布', () => {
+  for (const [file, args, after, before] of [
+    [
+      'deploy-production.yml',
+      '--env production',
+      'Upload server source maps to Sentry',
+      ['Migrate production database', 'Deploy built jobs', 'Deploy built web'],
+    ],
+    [
+      'deploy-staging.yml',
+      '--env staging --setup',
+      'Create Sentry release and upload server source maps',
+      ['Deploy built jobs', 'Deploy built web'],
+    ],
+  ]) {
+    if (!existsSync(join(WORKFLOWS, file))) continue
+    const doc = parse(workflow(file))
+    const steps = doc.jobs.deploy.steps
+    const at = (title) => steps.findIndex((step) => step.name === title)
+    const store = at('Store release assets')
+    assert.ok(store >= 0, `${file} 要有 Store release assets 步骤`)
+    assert.ok(at(after) >= 0 && at(after) < store, `${file}：要排在「${after}」之后`)
+    for (const title of before)
+      assert.ok(at(title) > store, `${file}：Store release assets 要排在「${title}」之前`)
+    assert.equal(
+      steps[store].run,
+      `node "$RELEASE_TOOLS/../deploy/release-assets.mjs" ${args} --root "$GITHUB_WORKSPACE"`,
+    )
+    assert.equal(steps[store]['continue-on-error'], undefined)
+    // 紧急发布的跳过选项：只在手动触发时有，默认关，整个工作流只有这一步读它
+    assert.equal(steps[store].if, '${{ !inputs.skip_release_assets }}')
+    const option = doc.on.workflow_dispatch.inputs.skip_release_assets
+    assert.deepEqual([option.type, option.default], ['boolean', false])
+    assert.equal(JSON.stringify(doc.jobs).split('skip_release_assets').length - 1, 1)
+  }
+})
+
 test('生产版本核对守卫：删健康步骤、禁用或吞掉核对、两个 Worker 读同一份输出都会报出', () => {
   if (!existsSync(join(WORKFLOWS, 'deploy-production.yml'))) return
   const mutate = (change) => {

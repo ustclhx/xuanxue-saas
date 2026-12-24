@@ -17,6 +17,8 @@
         "$TURBO_ROOT$/scripts/check-content-angel-numbers.*",
         "$TURBO_ROOT$/scripts/check-content-western-zodiac.*",
         "$TURBO_ROOT$/scripts/production/check-wrangler-envs.*",
+        "$TURBO_ROOT$/scripts/deploy/release-assets.mjs",
+        "$TURBO_ROOT$/scripts/deploy/cloudflare-api.mjs",
         "$TURBO_ROOT$/scripts/sentry-node-maps.mjs",
         // 品牌 token 测试对照项目视觉规范
         "$TURBO_ROOT$/docs/design/visual-system.md",
@@ -39,6 +41,8 @@
         "$TURBO_DEFAULT$",
         // check-headers-output.mjs 用它的 JSONC 解析读 wrangler.jsonc
         "$TURBO_ROOT$/scripts/production/check-wrangler-envs.*",
+        "$TURBO_ROOT$/scripts/deploy/release-assets.mjs",
+        "$TURBO_ROOT$/scripts/deploy/cloudflare-api.mjs",
         // 启用插件的源码只经生成的注册文件（scripts/plugins）进入构建与类型检查
         "$TURBO_ROOT$/plugins/**",
         "!$TURBO_ROOT$/plugins/*/node_modules/**",

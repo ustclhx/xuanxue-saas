@@ -236,8 +236,13 @@ export function checkProjectProduction(app, config) {
     problems.push(`${app}: unexpected production Worker name`)
   if (production.workers_dev !== false || production.preview_urls !== false)
     problems.push(`${app}: production workers.dev and preview URLs must be disabled`)
+  const bucketNames = {
+    FILES: 'xuanxue-files-production',
+    // 近几版构建文件，满期自动清理：绝不能指向用户文件的桶
+    RELEASE_ASSETS: 'xuanxue-release-assets-production',
+  }
   for (const bucket of production.r2_buckets ?? [])
-    if (bucket.bucket_name !== 'xuanxue-files-production')
+    if (bucket.bucket_name !== bucketNames[bucket.binding])
       problems.push(`${app}: unexpected production R2 bucket ${bucket.bucket_name}`)
   const queueNames = {
     EMAIL_QUEUE: 'xuanxue-email-production',
@@ -421,6 +426,29 @@ export function checkAuthWorker(web) {
   return problems
 }
 
+/**
+ * 发版文件桶（项目改动）会按期清空，还能经公开地址读取：web 与 jobs 的任何其他绑定都不能指向它。
+ * 各环境的桶名放在一起比，预发的文件绑定误填成生产的发版文件桶也会报出。
+ */
+export function checkReleaseAssetsBucket(web, jobs) {
+  const bindings = Object.entries({ web, jobs }).flatMap(([app, config]) =>
+    [
+      ['top-level', config],
+      ...Object.entries(config.env ?? {}).map(([k, v]) => [`env.${k}`, v]),
+    ].flatMap(([where, section]) =>
+      (section.r2_buckets ?? []).map((item) => ({ app, where, ...item })),
+    ),
+  )
+  const isRelease = (item) => item.binding === 'RELEASE_ASSETS'
+  const release = new Set(bindings.filter(isRelease).map((item) => item.bucket_name))
+  return bindings
+    .filter((item) => !isRelease(item) && release.has(item.bucket_name))
+    .map(
+      ({ app, where, binding, bucket_name }) =>
+        `${app}: ${where} ${binding} must not use the release assets bucket ${bucket_name} (its files expire)`,
+    )
+}
+
 /** 读取 `root` 下 web 与 jobs 的配置并核对；读不出或不是合法 JSONC 时直接报错，不把它当成「没有问题」。 */
 export function wranglerEnvProblems(root = repoRoot) {
   const configs = {}
@@ -449,6 +477,7 @@ export function wranglerEnvProblems(root = repoRoot) {
     ...checkSiteVars(configs.web, configs.jobs),
     ...checkShareRenderer(configs.web, configs.renderer),
     ...checkAuthWorker(configs.web),
+    ...checkReleaseAssetsBucket(configs.web, configs.jobs),
   ]
 }
 

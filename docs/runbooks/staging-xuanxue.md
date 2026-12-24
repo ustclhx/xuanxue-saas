@@ -15,6 +15,7 @@ Cloudflare account：`170a06d37ad50396b19943eb6b77a21d`。目标地址：`https:
 | Neon 分支 | 既有 `production` | `br-lively-truth-b5nnv5nh`；仅是 staging 项目默认分支名 |
 | Neon 数据库 | 新建 `xuanxue_staging` | database id `1868407`；owner `migrator` |
 | R2 | `xuanxue-files-staging` | 私有；Standard |
+| R2 | `xuanxue-release-assets-staging` | 私有；近几版构建文件，上传满 120 天自动删除；由首个带 `RELEASE_ASSETS` 绑定的预发部署创建 |
 | KV CACHE | `staging-xuanxue-staging-cache` | `99fee60cbaca4d71ab280da1056b291e` |
 | Email Queue | `xuanxue-email-staging` | `9566459de4c54a808ac0cba8e691ddd3` |
 | Events Queue | `xuanxue-events-staging` | `733d2af3bcd54aae923858e253997028` |

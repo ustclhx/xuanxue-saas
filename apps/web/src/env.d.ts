@@ -6,6 +6,8 @@ declare namespace Cloudflare {
   type TextEnv = import('@xuanxue/ai').TextModelEnv
   interface Env extends PaymentEnv, StorageEnv, MediaEnv, TextEnv {
     ASSETS: Fetcher
+    /** 近几版构建文件的私有桶，发版时写入、只在本版缺文件时读（server/cloudflare/release-assets.ts）；旧版本没有 */
+    RELEASE_ASSETS?: R2Bucket
     /** 仅构建 preview 的本地变量，不部署 */
     SITE_PRERENDER_TOKEN?: string
     /** 当前 Worker 版本（version_metadata）；健康接口只回报其 id，供发布后核对 */
