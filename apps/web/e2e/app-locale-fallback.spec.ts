@@ -118,7 +118,8 @@ test('西方站账号没设语言：链接带的语言本站没有时，仍按�
 }) => {
   test.setTimeout(120_000)
   await simulateClientIp(page)
-  const origin = siteOrigin(baseURL, 'west')
+  // 登记的西方站域名才会忽略另一站的语言，裸 localhost 不限制
+  const origin = siteOrigin(baseURL, 'west').replace('localhost', 'west.localhost')
   await page.goto(`${origin}/es`, { waitUntil: 'networkidle' })
   await signUp(page)
   await page.goto(`${origin}${withEntryLocale('/app', 'es')}`)
