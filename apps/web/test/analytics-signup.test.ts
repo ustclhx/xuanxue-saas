@@ -56,7 +56,7 @@ it('没有首触 Cookie 时不写归因行，sign_up 仍带 host', async () => {
 it('旧首触 Cookie 里的分享路径遮掉令牌后才入库', async () => {
   const id = await newUser()
   const touch = captureFirstTouch({ url: new URL('https://ganjiday.com/') })
-  const cookie = encodeFirstTouch({ ...touch, landingPath: '/zh-hant/s/bazi/RAW-TOKEN' })
+  const cookie = encodeFirstTouch({ ...touch, landingPath: '/zh-hant/s/sample/RAW-TOKEN' })
   await createSignUpRecorder({ db, queue: { send: vi.fn(async () => {}) } })(
     { id },
     new Headers({ host: 'ganjiday.com', cookie: `xuanxue_ft=${cookie}` }),

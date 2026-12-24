@@ -1,6 +1,7 @@
 import { createIsomorphicFn } from '@tanstack/react-start'
-import { isSharePath } from '@xuanxue/shared/route-path'
-import { requestedPath } from '../../server/request-path.server.ts'
+import { isTokenAddress } from '@xuanxue/shared/route-path'
+import { requestedPath, requestedSearch } from '../../server/request-path.server.ts'
+import { sawTokenAddress } from './token-address.ts'
 
 /**
  * pvuv 头部配置按哪个路径判断：服务端用访客实际请求的路径（守卫改写成 404 的应用区地址、没有对应页面的 `/s/…`
@@ -12,14 +13,9 @@ export const pvuvPagePath = createIsomorphicFn()
   .client((_routePath: string) => window.location.pathname)
 
 /**
- * 这份文档（一次整页加载）到过分享页：在分享页打开，或站内后退回到分享页。服务端只看本次请求的路径。
- * 浏览器记在 window 上，整页加载才清掉：Cloudflare 脚本自己读地址，到过分享页后不再启动，
- * 它先前记下的分享地址会随之后的上报发出。守门代码（head.ts）也读这个标记。
+ * head 是否输出 Cloudflare 脚本：到过带令牌地址的文档不输出（token-address.ts），服务端看本次请求的完整地址。
+ * 文档里已有守门代码时照旧输出（脚本由它停住）：预渲染页带着 `?token=` 打开时，浏览器端的脚本列表才与服务端 HTML 一致，不会水合错位。
  */
-export const documentSawSharePage = createIsomorphicFn()
-  .server((routePath: string) => isSharePath(requestedPath() ?? routePath))
-  .client((_routePath: string) => {
-    const page = window as Window & { __sawSharePage?: boolean }
-    page.__sawSharePage ||= isSharePath(window.location.pathname)
-    return page.__sawSharePage
-  })
+export const cloudflareAllowed = createIsomorphicFn()
+  .server((routePath: string) => !isTokenAddress(requestedPath() ?? routePath, requestedSearch()))
+  .client((_routePath: string) => !sawTokenAddress() || '__cfBeacon' in window)

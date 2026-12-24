@@ -1,7 +1,6 @@
 import './security-client.ts'
 import { StrictMode, startTransition } from 'react'
 import { hydrateRoot } from 'react-dom/client'
-import { installReferrerPolicy } from './features/analytics/referrer-policy.ts'
 import { siteLocale } from './features/i18n/site-locale.ts'
 import { loadSplitMessages } from './features/i18n/split-messages.ts'
 import { installChunkReload } from './features/routing/chunk-reload.ts'
@@ -10,9 +9,6 @@ import { templateConfig } from './server/template-config.ts'
 
 // 发布后短时间内脚本分块可能 404：在加载任何动态分块之前装好「失败时刷新一次」
 installChunkReload()
-
-// 地址带令牌时来源只留域名：先于路由与统计脚本接管地址变化
-installReferrerPolicy()
 
 // 水合与之后的链接生成都不使用外站语言（features/i18n/site-locale.ts）；须在渲染前替换。
 const resolveLocale = getLocale
