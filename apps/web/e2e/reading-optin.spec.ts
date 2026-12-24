@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { encodeReading } from '@xuanxue/tarot'
 import { encodeShareInput } from '../src/features/tools/share.ts'
+import { message } from './fixtures.ts'
 import { chooseOption } from './select.ts'
 import { stubTurnstile } from './turnstile.ts'
 
@@ -69,7 +70,9 @@ for (const scenario of scenarios)
       await route.fulfill({ json: { ok: true } })
     })
     await card.getByRole('button').click()
-    await expect(card.getByRole('status')).not.toBeEmpty()
+    // 成功后卡片里只剩订阅结果这一条状态：人机验证组件与它的「验证完成后即可继续」一起收起
+    await expect(card.getByRole('status')).toHaveText(message('optin_success', scenario.locale))
+    await expect(card.getByTestId('turnstile')).toHaveCount(0)
     expect(submission).toMatchObject({
       email: 'reader@example.test',
       reading: {

@@ -113,7 +113,7 @@ Cloudflare account：`170a06d37ad50396b19943eb6b77a21d`。目标地址：`https:
 
 ## CI 与部署用时（template-v0.6.0 起）
 
-- PR 全量 CI 约 6 min（lint / build / test-packages / test-web / e2e-smoke 并行）；只改文档的 PR 只跑 lint。
+- PR 全量 CI 约 6 min（lint / build / test-packages / test-web / test-web-without-plugins / e2e-smoke 并行）；只改文档的 PR 只跑 lint。
 - 合并到 main 后 CI 复用 PR 已测过的同一棵树（只跑 changes），staging 部署约 4 min；部署冒烟经 `.github/actions/install-chromium` 复用浏览器缓存。
 - 规则与模式判定见 [docs/ci.md](../ci.md)。
 

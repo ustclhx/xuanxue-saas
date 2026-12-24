@@ -146,7 +146,7 @@ function assertNodeJobRules(text) {
     assert.match(tested, new RegExp(`needs: \\[.*\\b${id}\\b`), `tested：要等 ${id}`)
   assert.match(
     tested,
-    /if: \$\{\{ !failure\(\) && !cancelled\(\) && needs\.changes\.outputs\.mode == 'full' \}\}/,
+    /!failure\(\) && !cancelled\(\) && needs\.changes\.outputs\.mode == 'full'/,
     'tested：Node 目标按规则跳过时仍要记录被测树，不能用默认的 success()',
   )
   return actual
@@ -206,8 +206,18 @@ test('ci.yml 总检查：整套检查里任一 job 失败、取消或被跳过�
       assert.match(result.stdout, new RegExp(`::error::.*${id}=${outcome}`))
     }
   const skipped = (ids) => Object.fromEntries(ids.map((id) => [id, 'skipped']))
-  passes('fast', skipped(['e2e-smoke', 'tested']))
-  passes('docs', skipped(['build', 'test-packages', 'test-web', 'e2e-smoke', 'tested']))
+  passes('fast', skipped(['test-web-without-plugins', 'e2e-smoke', 'tested']))
+  passes(
+    'docs',
+    skipped([
+      'build',
+      'test-packages',
+      'test-web',
+      'test-web-without-plugins',
+      'e2e-smoke',
+      'tested',
+    ]),
+  )
   passes('reuse', skipped(others.filter((id) => id !== 'changes')))
   // Node 目标：plan 说要跑（node=true）却被跳过，任何模式都判失败；没要求跑时跳过不算
   for (const mode of ['full', 'docs', 'reuse']) {
@@ -217,6 +227,34 @@ test('ci.yml 总检查：整套检查里任一 job 失败、取消或被跳过�
   assert.equal(run('fast', { lint: 'failure' }).status, 1)
   assert.equal(run('', skipped(others)).status, 1, '没算出模式要判失败')
   passes('', skipped(others), '其他标签')
+})
+
+test('ci.yml 被测树标记：整套检查里任一该跑的依赖被跳过都不记录，Node 目标按计划跳过不算', () => {
+  const { jobs } = parse(workflow('ci.yml'), { merge: true })
+  const { needs } = jobs.tested
+  const required = needs.filter((id) => !NODE_JOBS.includes(id))
+  const all = Object.keys(jobs).filter((id) => !['tested', 'result', ...NODE_JOBS].includes(id))
+  assert.deepEqual([...required].sort(), all.sort(), 'tested 要等全部 job')
+  // 把 GitHub 表达式当 JS 求值：这里只用到状态函数、==、&&、! 和 needs.<job>.…
+  const expression = jobs.tested.if
+    .replace(/^\$\{\{|\}\}$/g, '')
+    .replace(/needs\.([\w-]+)/g, "needs['$1']")
+  const evaluate = new Function('needs', 'failure', 'cancelled', `return ${expression}`)
+  const records = (overrides = {}) => {
+    const results = Object.fromEntries(
+      needs.map((id) => [id, { result: overrides[id] ?? 'success', outputs: { mode: 'full' } }]),
+    )
+    return evaluate(
+      results,
+      () => Object.values(results).some(({ result }) => result === 'failure'),
+      () => false,
+    )
+  }
+  assert.equal(records(), true)
+  for (const id of required)
+    assert.equal(records({ [id]: 'skipped' }), false, `${id} 被跳过时 tested 的 if 要写明它`)
+  for (const id of needs.filter((name) => NODE_JOBS.includes(name)))
+    assert.equal(records({ [id]: 'skipped' }), true, `${id} 按计划可跳过`)
 })
 
 // 本项目删除了 Node 目标作业（docs/ci.md 开头）：本仓库 ci.yml 已是删掉后的形态，夹具无从删起，跳过；

@@ -278,11 +278,27 @@ jobs:
       - uses: ./.github/actions/install-chromium
       # --only：依赖包的 typecheck / test 由 build 与 test-packages 覆盖；web 测试自行迁移本 job 的数据库
       - run: pnpm exec turbo run test --filter=@xuanxue/web --only
-      # 去掉全部可选插件再跑 web 类型检查与单元测试（本地约 30 秒）：核心测试写死插件的路由、文案键或栏目时，
-      # 生成项目按需去掉插件后会失败。单测要本 job 装的 Chromium；只在整套检查跑；
-      # 临时改写 template.config.ts，放在本 job 最后，结束后恢复
+
+  # 去掉全部可选插件再跑 web 类型检查与单元测试：核心测试写死插件的路由、文案键或栏目时，
+  # 生成项目按需去掉插件后会失败。它与 test-web 互不依赖，单独一个 job 并行（合在一起时接近 test-web 的时限）；
+  # 只跑单元测试，不需要数据库；只在整套检查跑。
+  test-web-without-plugins:
+    needs: changes
+    if: needs.changes.outputs.mode == 'full'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-workspace
+      - name: Generate web route tree, messages and content
+        working-directory: apps/web
+        run: |
+          node scripts/generate-route-tree.mjs
+          node scripts/compile-messages.mjs
+          node scripts/build-content.mjs
+      # 单测里有要 Chromium 的组件回归
+      - uses: ./.github/actions/install-chromium
       - name: Web typecheck and unit tests without optional plugins
-        if: needs.changes.outputs.mode == 'full'
         run: pnpm check:without-plugins
 
   # 合并前整套检查里的端到端冒烟（GitHub 机器）。公开仓库不注册自建执行机（docs/ci.md §8）。
@@ -338,8 +354,17 @@ jobs:
   # （scripts/ci/plan.mjs 的 findReuse）；增删上面的 job 时同步 needs。
   tested:
     name: tested-tree ${{ needs.changes.outputs.tree }}
-    needs: [changes, lint, build, test-packages, test-web, e2e-smoke]
-    if: ${{ !failure() && !cancelled() && needs.changes.outputs.mode == 'full' }}
+    needs: [changes, lint, build, test-packages, test-web, test-web-without-plugins, e2e-smoke]
+    # 写了状态函数就不再默认要求依赖成功：逐个写明该跑的 job，被跳过时不记录（Node 目标按计划可跳过，不列）
+    if: >-
+      !failure() && !cancelled() && needs.changes.outputs.mode == 'full' &&
+      needs.changes.result == 'success' &&
+      needs.lint.result == 'success' &&
+      needs.build.result == 'success' &&
+      needs.test-packages.result == 'success' &&
+      needs.test-web.result == 'success' &&
+      needs.test-web-without-plugins.result == 'success' &&
+      needs.e2e-smoke.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -355,7 +380,7 @@ jobs:
   # 出现在检查列表，若沿用「CI result」这个名字会被分支保护当成通过。
   result:
     name: ${{ (github.event.action == 'labeled' && github.event.label.name != '可以合并') && 'CI ignored label' || (needs.changes.outputs.mode == 'fast' && 'CI quick checks' || 'CI result') }}
-    needs: [changes, lint, build, test-packages, test-web, e2e-smoke, tested]
+    needs: [changes, lint, build, test-packages, test-web, test-web-without-plugins, e2e-smoke, tested]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
