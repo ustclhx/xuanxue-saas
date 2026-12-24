@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { expect, type Page, type Route } from '@playwright/test'
 import { hydrated } from '../fixtures.ts'
-import { LOCAL_SITE, test as proxied } from '../proxy-site.ts'
+import { LOCAL_ANSWER, LOCAL_SITE, test as proxied } from '../proxy-site.ts'
 import { closeStatsOutlet, STATS_BROWSER_ARGS, settleStatsReports } from '../stats-outlet.ts'
 
 /**
@@ -241,7 +241,7 @@ export async function servePrerendered(page: Page, address: string, { unhydrated
     if (search) expect(html).not.toContain(TOKEN)
     await route.fulfill({
       status: 200,
-      headers: { ...asked.headers(), 'x-e2e-proxied': '1' },
+      headers: { ...asked.headers(), ...LOCAL_ANSWER },
       body: unhydrated ? html.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, '') : html,
     })
   }
@@ -261,4 +261,4 @@ export async function leave(page: Page, href: string) {
   return page.evaluate(() => document.referrer)
 }
 
-export { expect, hydrated }
+export { expect, hydrated, LOCAL_ANSWER }

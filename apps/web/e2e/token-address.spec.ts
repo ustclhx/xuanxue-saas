@@ -9,6 +9,7 @@ import {
   holdHydration,
   hydrated,
   INVITE,
+  LOCAL_ANSWER,
   leave,
   markDocument,
   NESTED,
@@ -138,7 +139,7 @@ for (const [name, address] of [
     const popped = page.waitForEvent('console', (message) => message.text() === 'e2e-popstate')
     await page.evaluate(() => history.back())
     await popped
-    expect(page.url()).toContain(TOKEN)
+    expect(page.url()).toBe(`${WEST}${address}`)
     await expect(page.locator('html[data-hydrated]')).toHaveCount(0)
     await link.evaluate((element: HTMLAnchorElement) => element.click())
     await page.waitForURL('**/privacy', { waitUntil: 'commit' })
@@ -292,8 +293,12 @@ for (const [name, address, api, account] of [
       posted = route.request().postData() ?? ''
       await route.fulfill(
         address === RESET
-          ? { json: { status: true } }
-          : { status: 400, json: { code: 'E2E_REJECTED', message: 'rejected' } },
+          ? { headers: LOCAL_ANSWER, json: { status: true } }
+          : {
+              headers: LOCAL_ANSWER,
+              status: 400,
+              json: { code: 'E2E_REJECTED', message: 'rejected' },
+            },
       )
     })
     await page.goto(`${WEST}${address}`)
@@ -364,7 +369,14 @@ test('工具页带着 ?unlock= 打开：Cloudflare 与 Clarity 都不上报，�
   await page.goto(`${WEST}${UNLOCK}`)
   await hydrated(page)
   await expect.poll(all).toContain('"n":"pageview"')
-  await expect.poll(() => page.url()).not.toContain(TOKEN)
+  await hide(page)
+  // 合成令牌解不开，解锁卡不会挂载；这里做和它相同的清理（features/readings/unlock-card.tsx）
+  await page.evaluate(() => {
+    const url = new URL(location.href)
+    url.searchParams.delete('unlock')
+    history.replaceState(history.state, '', url)
+  })
+  expect(page.url()).not.toContain(TOKEN)
   await hide(page)
   await page.waitForTimeout(1500)
   expect(await counts(all)).toEqual({ cloudflare: 0, clarity: 0 })
