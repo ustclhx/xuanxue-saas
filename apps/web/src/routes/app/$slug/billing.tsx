@@ -41,7 +41,7 @@ import { usePageLocale } from '../../../features/i18n/page-locale.ts'
 import { displayPrices } from '../../../features/marketing/pricing-data.ts'
 import { paypalUsdNotice } from '../../../features/readings/price.ts'
 import { getReadingPricing } from '../../../features/readings/readings.functions.ts'
-import { holdReloadDuring, leaveTo } from '../../../features/routing/chunk-reload.ts'
+import { holdReloadDuring } from '../../../features/routing/chunk-reload.ts'
 import { compactSearch, optionalEnum, optionalString } from '../../../features/routing/search.ts'
 import { m } from '../../../paraglide/messages.js'
 import { getLocale } from '../../../paraglide/runtime.js'
@@ -214,7 +214,7 @@ function BillingPage() {
         return
       }
       if ('url' in result.result && result.result.url) {
-        leaveTo(result.result.url)
+        window.location.assign(result.result.url)
         return
       }
       setMessage(
@@ -265,7 +265,7 @@ function BillingPage() {
       )
       if (result.ok) {
         setMessage(m.billing_checkout_redirecting())
-        leaveTo(result.result.url)
+        window.location.assign(result.result.url)
       } else setMessage(errorMessage(result.error))
     } catch (error) {
       if (!mounted.current) return

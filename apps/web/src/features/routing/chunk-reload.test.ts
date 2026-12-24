@@ -1,13 +1,11 @@
 import { runInNewContext } from 'node:vm'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { assetRecoveryScript, RELOAD_KEY, RELOAD_WINDOW_MS } from './asset-recovery.ts'
+import { assetRecoveryScript, MISSING_KEY, RELOAD_KEY, RELOAD_WINDOW_MS } from './asset-recovery.ts'
 import {
   holdReload,
   holdReloadDuring,
   installChunkReload,
   isChunkLoadError,
-  leaveTo,
-  reloadHeld,
 } from './chunk-reload.ts'
 
 const missing = (chunk: string) =>
@@ -31,7 +29,7 @@ function storage(fail?: 'get' | 'set') {
   }
 }
 
-/** 已水合的页面：先执行 <head> 内联的恢复脚本，再接上 chunk-reload；脚本重取立即完成 */
+/** 已水合的页面：先执行 <head> 内联的恢复脚本，再接上 chunk-reload；重取立即完成 */
 function page(options: { fail?: 'get' | 'set'; onLine?: boolean; pathname?: string } = {}) {
   const events = new EventTarget()
   const { store, api } = storage(options.fail)
@@ -62,6 +60,7 @@ function page(options: { fail?: 'get' | 'set'; onLine?: boolean; pathname?: stri
     Date,
   })
   installChunkReload(target as never)
+  Object.assign((target as { __assetRecovery?: object }).__assetRecovery ?? {}, { started: true })
   return {
     store,
     location,
@@ -96,7 +95,6 @@ function page(options: { fail?: 'get' | 'set'; onLine?: boolean; pathname?: stri
 afterEach(() => {
   vi.restoreAllMocks()
   vi.useRealTimers()
-  vi.unstubAllGlobals()
 })
 
 /** 等重取结束、该刷新的已经刷新 */
@@ -134,26 +132,31 @@ describe('脚本分块取不到时全站只刷新一次', () => {
     expect(tab.location.reload).toHaveBeenCalledTimes(2)
   })
 
-  it('刷新前先重取缺失的分块；分块样式表取不到时同样处理', async () => {
+  it('当场刷新、不先等重取：缺块报告的那一刻就刷新，缺的地址留给刷新后的页面', () => {
     const tab = page()
-    expect(tab.preloadError(new Error('Unable to preload CSS for /assets/admin-1.css'))).toBe(true)
-    expect(tab.location.reload).not.toHaveBeenCalled()
-    await settled()
-    expect(tab.fetched).toEqual(['https://app.test/assets/admin-1.css'])
-    await settled()
+    expect(tab.preloadError(missing('pricing-1'))).toBe(true)
     expect(tab.location.reload).toHaveBeenCalledOnce()
+    expect(tab.fetched).toEqual([])
+    expect(tab.store.get(MISSING_KEY)).toBe('["https://app.test/assets/pricing-1.js"]')
   })
 
-  it('重取期间开始了写请求：不刷新，也不占额度', async () => {
+  it('当时不能刷新的，之后也不会补刷；只重取一次换掉坏缓存', async () => {
     const tab = page()
-    expect(tab.preloadError(missing('billing-1'))).toBe(true)
     const release = holdReload()
+    expect(tab.preloadError(missing('billing-1'))).toBe(false)
+    release()
+    await settled()
+    expect(tab.fetched).toEqual(['https://app.test/assets/billing-1.js'])
+    expect(tab.location.reload).not.toHaveBeenCalled()
+    expect(tab.store.has(RELOAD_KEY)).toBe(false)
+  })
+
+  it('分块样式表取不到：不刷新，不占额度', async () => {
+    const tab = page()
+    expect(tab.preloadError(new Error('Unable to preload CSS for /assets/admin-1.css'))).toBe(false)
     await settled()
     expect(tab.location.reload).not.toHaveBeenCalled()
-    release()
-    expect(tab.preloadError(missing('billing-1'))).toBe(true)
-    await settled()
-    expect(tab.location.reload).toHaveBeenCalledOnce()
+    expect(tab.store.has(RELOAD_KEY)).toBe(false)
   })
 
   it('模块执行时抛的普通错误不刷新，也不占额度', async () => {
@@ -222,30 +225,6 @@ describe('脚本分块取不到时全站只刷新一次', () => {
     expect(tab.preloadError(missing('billing-3'))).toBe(true)
     await settled()
     expect(tab.location.reload).toHaveBeenCalledOnce()
-  })
-
-  it('写完整页跳转后一直不刷新；从浏览器的后退缓存回来才恢复', async () => {
-    const tab = page()
-    const events = new EventTarget()
-    const location = { assign: vi.fn(), replace: vi.fn() }
-    vi.stubGlobal('window', {
-      location,
-      addEventListener: events.addEventListener.bind(events),
-    })
-    const shown = (persisted: boolean) =>
-      events.dispatchEvent(Object.assign(new Event('pageshow'), { persisted }))
-    await holdReloadDuring(async () => leaveTo('https://pay.example/1'))
-    expect(location.assign).toHaveBeenCalledWith('https://pay.example/1')
-    // 首次显示页面的 pageshow 不解除
-    shown(false)
-    expect(tab.preloadError(missing('billing-1'))).toBe(false)
-    shown(true)
-    shown(true)
-    expect(reloadHeld()).toBe(false)
-    expect(tab.preloadError(missing('billing-1'))).toBe(true)
-    leaveTo('/app/w/billing', 'replace')
-    expect(location.replace).toHaveBeenCalledWith('/app/w/billing')
-    shown(true)
   })
 
   it.each(['get', 'set'] as const)(

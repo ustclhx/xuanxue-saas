@@ -13,7 +13,7 @@ import { confirmCustomerCheckout } from '../../../features/billing/customer.func
 import { PaymentStatus } from '../../../features/billing/payment-status.tsx'
 import { checkoutKey, receiptQuery } from '../../../features/billing/return-status.ts'
 import { prefixLocale } from '../../../features/i18n/url-prefix.ts'
-import { holdReloadDuring, leaveTo } from '../../../features/routing/chunk-reload.ts'
+import { holdReloadDuring } from '../../../features/routing/chunk-reload.ts'
 import { compactSearch, optionalEnum, optionalString } from '../../../features/routing/search.ts'
 import { useSiteId } from '../../../features/site/context.tsx'
 import { safeReturnPath } from '../../../features/site/return-path.ts'
@@ -148,14 +148,14 @@ function BillingReturn() {
       if (result.ok) {
         setPhase('redirecting')
         // replace：返回键不会回到本页再次 capture；解锁卡按 checkout=success 轮询余额并自动生成
-        leaveTo(returnTo ? returnHref(returnTo, false) : `/app/${slug}/billing`, 'replace')
+        window.location.replace(returnTo ? returnHref(returnTo, false) : `/app/${slug}/billing`)
         return
       }
       const retryUrl =
         result.error === 'BILLING_PAYMENT_DECLINED' ? paypalRetryUrl(result) : undefined
       if (retryUrl) {
         setPhase('declined')
-        leaveTo(retryUrl)
+        window.location.assign(retryUrl)
         return
       }
       setPhase('error')

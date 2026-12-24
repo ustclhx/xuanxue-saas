@@ -1,5 +1,4 @@
 import { createCsrfMiddleware, createMiddleware, createStart } from '@tanstack/react-start'
-import { holdReloadDuring } from './features/routing/chunk-reload.ts'
 
 const sentryErrors = createMiddleware({ type: 'function' }).server(async ({ next }) => {
   try {
@@ -48,10 +47,7 @@ export const startInstance = createStart(() => ({
       if (dataset.adminLang === undefined)
         ((init as RequestInit).headers as Headers).set('x-page-lang', lang)
       // 带令牌的页面把来源收紧到只剩域名（features/analytics/referrer-policy.ts）；同源的服务端函数仍要完整来源来判断页面语言
-      const send = () =>
-        fetch(input, { ...init, referrerPolicy: 'strict-origin-when-cross-origin' })
-      // 写请求（保存、付款、扣积分等，都用 POST）等结果时不让自动刷新打断；接着整页跳转的用 leaveTo
-      return init?.method === 'POST' ? holdReloadDuring(send) : send()
+      return fetch(input, { ...init, referrerPolicy: 'strict-origin-when-cross-origin' })
     },
   },
 }))

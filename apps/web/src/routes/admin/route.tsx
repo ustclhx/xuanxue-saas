@@ -45,7 +45,6 @@ import { applyAdminReferenceTime } from '../../features/admin/time.ts'
 import { ADMIN_UNAVAILABLE } from '../../features/admin/unavailable.ts'
 import { signOut as signOutClient } from '../../features/auth/auth-client.ts'
 import { useSignedInHint } from '../../features/i18n/signed-in.ts'
-import { leaveTo } from '../../features/routing/chunk-reload.ts'
 import { m } from '../../paraglide-admin/messages.js'
 import { templateConfig } from '../../server/template-config.ts'
 
@@ -374,7 +373,7 @@ function SignOutButton() {
     try {
       const result = await signOutClient()
       if (result.error) throw new Error(result.error.message)
-      leaveTo(admin.signInHref)
+      window.location.assign(admin.signInHref)
     } catch {
       setError(ADMIN_COPY.signOutFailed)
       setBusy(false)

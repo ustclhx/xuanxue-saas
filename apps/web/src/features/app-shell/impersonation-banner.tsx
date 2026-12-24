@@ -6,7 +6,6 @@ import {
   type ImpersonationViewer,
   stopAdminImpersonation,
 } from '../admin/impersonation.functions.ts'
-import { leaveTo } from '../routing/chunk-reload.ts'
 import { timedRead } from './timed-read.ts'
 
 /** 未确认时的重试间隔：逐次加长，之后按最后一项（上限）继续，直到读到结果 */
@@ -109,7 +108,7 @@ export function ImpersonationBanner() {
     setBusy(true)
     try {
       await stopAdminImpersonation()
-      leaveTo('/admin/users?offset=0')
+      window.location.assign('/admin/users?offset=0')
     } catch {
       setError(m.impersonation_stop_failed())
       setBusy(false)

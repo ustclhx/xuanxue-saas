@@ -114,10 +114,7 @@ describe('finishSignIn', () => {
   const signInOn = (href: string, data: object) => {
     const assign = vi.fn()
     const { search, hash, pathname, origin } = new URL(href)
-    vi.stubGlobal('window', {
-      addEventListener: vi.fn(),
-      location: { href, search, hash, pathname, origin, assign },
-    })
+    vi.stubGlobal('window', { location: { href, search, hash, pathname, origin, assign } })
     const onPending = vi.fn()
     finishSignIn(data, onPending)
     return { visited: assign.mock.calls.flat(), pending: onPending.mock.calls.flat() }

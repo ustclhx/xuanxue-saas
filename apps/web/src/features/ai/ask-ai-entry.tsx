@@ -6,7 +6,6 @@ import { createReadingUnlock } from '../readings/readings.functions.ts'
 import { UNLOCK_PARAM, unlockReturnPath } from '../readings/unlock.ts'
 import type { UnlockRequest } from '../readings/unlock-card.tsx'
 import { useUnlockReveal } from '../readings/use-unlock-reveal.ts'
-import { holdReloadDuring, leaveTo } from '../routing/chunk-reload.ts'
 import type { ShareInput } from '../tools/share.ts'
 import { guardFilledPage, leaveForUnlock, takeUnlockRecord } from '../tools/unlock-return.ts'
 import { loadViewer } from '../workspace/viewer-store.ts'
@@ -71,7 +70,7 @@ export function AskAiEntry({
         if (share && userId)
           leaveForUnlock({ target: 'chat', kind, token: null, userId, share, input })
         else guardFilledPage()
-        return leaveTo(link.href)
+        return window.location.assign(link.href)
       }
       if (link.status === 'account_switched')
         return setState({
@@ -96,7 +95,7 @@ export function AskAiEntry({
         })
         const redirect = unlockReturnPath(returnTo, token)
         leaveForUnlock({ target: 'chat', kind, token, userId: null, share, input })
-        return leaveTo(
+        return window.location.assign(
           localizeHref(`/login?redirect=${encodeURIComponent(redirect)}`, { locale: pageLocale }),
         )
       }
@@ -118,7 +117,7 @@ export function AskAiEntry({
     const token = resumeToken.current
     if (!token) return
     const pending = takeUnlockRecord(token, 'chat', kind)
-    if (pending) void holdReloadDuring(() => open(pending.input, null))
+    if (pending) void open(pending.input, null)
   }, [])
 
   // 结果出现前不显示；登录回跳自动继续时结果可能尚未恢复，仍显示进行中的状态
@@ -128,7 +127,7 @@ export function AskAiEntry({
     <div ref={root} className="flex flex-col gap-1.5" data-testid="ask-ai-entry">
       <button
         type="button"
-        onClick={() => request && void holdReloadDuring(() => open(request.input, request.share))}
+        onClick={() => request && void open(request.input, request.share)}
         disabled={state.status === 'busy' || !request}
         data-testid="ask-ai-button"
         data-unlock-next="center"

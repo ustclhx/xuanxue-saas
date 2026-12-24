@@ -4,7 +4,6 @@ import { getLocale } from '../../paraglide/runtime.js'
 import { templateConfig } from '../../server/template-config.ts'
 import { useTurnstile } from '../auth/turnstile.tsx'
 import { getGrowthFormOptions } from '../growth/growth.functions.ts'
-import { holdReloadDuring } from '../routing/chunk-reload.ts'
 import { useSiteId } from '../site/context.tsx'
 import { useTool } from '../tools/context.tsx'
 import { SelectField, TextField } from '../tools/form.tsx'
@@ -75,24 +74,22 @@ function EnabledOptinCard({ tool, data }: { tool: string; data: ReadingOptinData
           setBusy(true)
           setMessage('')
           try {
-            const response = await holdReloadDuring(() =>
-              fetch('/api/newsletter', {
-                method: 'POST',
-                headers: { 'content-type': 'application/json', ...turnstile.headers() },
-                body: JSON.stringify({
-                  email: values.get('email'),
-                  reading: {
-                    name: values.get('name'),
-                    sourceTool: tool,
-                    topic,
-                    site,
-                    locale: getLocale(),
-                    result: data.result,
-                    share: shareableInput(data.share),
-                  },
-                }),
+            const response = await fetch('/api/newsletter', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json', ...turnstile.headers() },
+              body: JSON.stringify({
+                email: values.get('email'),
+                reading: {
+                  name: values.get('name'),
+                  sourceTool: tool,
+                  topic,
+                  site,
+                  locale: getLocale(),
+                  result: data.result,
+                  share: shareableInput(data.share),
+                },
               }),
-            )
+            })
             setMessage(response.ok ? m.optin_success() : m.optin_error())
             if (response.ok) track('optin_submit', { topic })
           } catch {

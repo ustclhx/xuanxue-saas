@@ -7,7 +7,6 @@ import { sessionEndMessage } from '../auth/session-end.ts'
 import { useMountedRef } from '../auth/use-mounted.ts'
 import { forgetSignedIn } from '../i18n/home-locale.ts'
 import { usePageLocale } from '../i18n/page-locale.ts'
-import { leaveTo } from '../routing/chunk-reload.ts'
 import { knownErrorMessage } from '../settings/copy.ts'
 import { forgetFilledContent } from '../tools/form-memory.ts'
 import { removeAccount, removeWorkspace } from './deletion.functions.ts'
@@ -63,7 +62,7 @@ export function DeletionSection({
       if (result.ok) {
         // 账号已删除：清除客户端登录信号与首页语言标记
         if (!workspace) forgetSignedIn()
-        leaveTo(workspace ? '/app' : localizeHref('/login', { locale: pageLocale }))
+        window.location.assign(workspace ? '/app' : localizeHref('/login', { locale: pageLocale }))
         return
       }
       setCompleted(result.deletionCompleted)
@@ -90,7 +89,7 @@ export function DeletionSection({
       const result = await signOutClient()
       if (!mounted.current) return
       if (result.error) throw new Error(result.error.message)
-      leaveTo(localizeHref('/login?redirect=%2Faccount', { locale: pageLocale }))
+      window.location.assign(localizeHref('/login?redirect=%2Faccount', { locale: pageLocale }))
     } catch {
       setError(m.account_deletion_sign_out_failed({}, { locale: pageLocale }))
       setBusy(false)

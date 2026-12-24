@@ -8,7 +8,6 @@ import {
   twoFactorClient,
 } from 'better-auth/client/plugins'
 import { forgetSignedIn } from '../i18n/home-locale.ts'
-import { holdReloadDuring } from '../routing/chunk-reload.ts'
 import { forgetFilledContent } from '../tools/form-memory.ts'
 
 /**
@@ -25,8 +24,6 @@ function create(headers?: Record<string, string>) {
       // 登录、注册页的地址带解锁或邀请回跳时来源收紧到只剩域名（features/analytics/referrer-policy.ts）；
       // 同源的认证接口仍要完整来源，注册归因才读得到解锁入口（features/readings/unlock-entry.server.ts）
       referrerPolicy: 'strict-origin-when-cross-origin',
-      // 登录、注册、验证码、改密码、退出等都从这里发出：等结果时不让自动刷新打断
-      customFetchImpl: (input, init) => holdReloadDuring(() => fetch(input, init)),
     },
     plugins: [
       organizationClient(),

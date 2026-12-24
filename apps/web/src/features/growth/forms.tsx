@@ -5,7 +5,6 @@ import { getLocale } from '../../paraglide/runtime.js'
 import { useTurnstile } from '../auth/turnstile.tsx'
 import { contentLinks } from '../marketing/content-links.ts'
 import { inlineLinks } from '../marketing/content-page.tsx'
-import { holdReloadDuring } from '../routing/chunk-reload.ts'
 import { getGrowthFormOptions } from './growth.functions.ts'
 
 type Feature = 'waitlist' | 'newsletter'
@@ -124,13 +123,11 @@ function EmailForm({
           event.preventDefault()
           setBusy(true)
           try {
-            const response = await holdReloadDuring(() =>
-              fetch(`/api/${feature}`, {
-                method: 'POST',
-                headers: { 'content-type': 'application/json', ...turnstile.headers() },
-                body: JSON.stringify({ email }),
-              }),
-            )
+            const response = await fetch(`/api/${feature}`, {
+              method: 'POST',
+              headers: { 'content-type': 'application/json', ...turnstile.headers() },
+              body: JSON.stringify({ email }),
+            })
             const data = (await response.json()) as { error?: { message: string } }
             setOutcome(
               response.ok

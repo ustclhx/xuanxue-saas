@@ -20,8 +20,15 @@ const ASSETS: Record<string, string> = {
     document.querySelector('button').onclick=()=>import('./next.js').catch((payload)=>{
       const event=Object.assign(new Event('vite:preloadError',{cancelable:true}),{payload});
       dispatchEvent(event);if(!event.defaultPrevented)document.title='original-error'});
-    import('./start.js')`,
-  '/assets/start.js': "document.documentElement.dataset.hydrated=''",
+    Promise.resolve(window.__assetRecovery?.ready).then(()=>import('./start.js')).catch((payload)=>dispatchEvent(Object.assign(new Event('vite:preloadError',{cancelable:true}),{payload})))`,
+  // 页面分块取不到时，路由显示错误页，页面照样算水合完成
+  '/assets/start.js': `if(window.__assetRecovery)__assetRecovery.started=true;
+    const done=()=>{document.documentElement.dataset.hydrated=''};
+    if(location.pathname==='/page-route')import('./route.js').catch((payload)=>{
+      document.title='error-page';
+      dispatchEvent(Object.assign(new Event('vite:preloadError',{cancelable:true}),{payload}))}).then(done);
+    else done()`,
+  '/assets/route.js': "document.title='route-loaded'",
   '/assets/dep.js': 'export{}',
   '/assets/chunk-reload.js': chunkReload,
   '/assets/next.js': "document.title='next-loaded'",
@@ -178,6 +185,64 @@ test('点链接时分块被缓存成 404：刷新一次后可用', async ({ page
     await ready(page)
     await page.locator('button').click()
     await expect(page).toHaveTitle('next-loaded')
+  }))
+
+test('点链接缺分块时当场刷新：不等重取，之后开始的操作不会被打断', async ({ page }) =>
+  // 重取迟迟没有回应：若先等重取，点按钮的那一刻页面不会刷新，访客接着操作时才被打断
+  site(page, { '/assets/next.js': 1 }, 'no-store', async (origin, visits) => {
+    await page.goto(`${origin}/page`)
+    await ready(page)
+    let requests = 0
+    await page.route('**/assets/next.js', async (route) => {
+      if (requests++) await new Promise((resolve) => setTimeout(resolve, 3_000))
+      await route.continue().catch(() => {})
+    })
+    await page.locator('button').click()
+    await expect.poll(visits, { timeout: 1_000 }).toBe(2)
+    await ready(page)
+    await page.evaluate(() => {
+      document.title = 'unregistered-write'
+    })
+    await page.waitForTimeout(4_000)
+    await expect(page).toHaveTitle('unregistered-write')
+    expect(visits()).toBe(2)
+  }))
+
+test('有登记的写请求时缺分块：不刷新，写完之后也不补刷', async ({ page }) =>
+  site(page, { '/assets/next.js': 1 }, YEAR, async (origin, visits) => {
+    await page.goto(`${origin}/page`)
+    await ready(page)
+    await page.evaluate(async () => {
+      const path = '/assets/chunk-reload.js'
+      const { holdReload } = await import(path)
+      Object.assign(window, { release: holdReload() })
+    })
+    await page.locator('button').click()
+    await expect(page).toHaveTitle('original-error')
+    await page.evaluate(() => (window as unknown as { release: () => void }).release())
+    await page.waitForTimeout(1_000)
+    expect(visits()).toBe(1)
+    // 再点一次：Chromium 对同一页里失败过的模块不再请求，按原来的规矩刷新一次，之后就好
+    await page.locator('button').click()
+    await expect.poll(visits).toBe(2)
+    await ready(page)
+    await page.locator('button').click()
+    await expect(page).toHaveTitle('next-loaded')
+  }))
+
+test('启动分块晚几秒才取到：页面不能点，取到后刷新一次', async ({ page }) =>
+  site(page, { '/assets/start.js': 3 }, 'no-store', async (origin, visits) => {
+    await page.goto(`${origin}/page`)
+    await expect(page.locator('html[data-hydrated]')).toBeAttached({ timeout: 15_000 })
+    expect(visits()).toBe(2)
+  }))
+
+test('启动时页面分块的 404 已在缓存里：当场刷新一次，不停在错误页', async ({ page }) =>
+  site(page, { '/assets/route.js': 1 }, YEAR, async (origin, visits) => {
+    await page.goto(`${origin}/page-route`)
+    await expect(page).toHaveTitle('route-loaded')
+    await ready(page)
+    expect(visits()).toBe(2)
   }))
 
 test('分块一直取不到：五分钟内只刷一次，之后交回原错误', async ({ page }) =>

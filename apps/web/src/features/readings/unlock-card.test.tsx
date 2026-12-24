@@ -11,7 +11,6 @@ import { createChatContextLink } from '../ai/chat-context.functions.ts'
 import { trackEvent, trackProductEvent } from '../analytics/track.ts'
 import { checkoutCustomer } from '../billing/customer.functions.ts'
 import { testLocale } from '../i18n/test-locales.ts'
-import { reloadHeld } from '../routing/chunk-reload.ts'
 import { defaultBirthValues, toShareInput } from '../tools/bazi/birth-form-state.ts'
 import { useBirthTool } from '../tools/bazi/use-birth-tool.ts'
 import { saveRecord } from '../tools/unlock-records.ts'
@@ -582,32 +581,6 @@ describe('解锁卡付款方式', () => {
       provider: 'paypal',
       planPriceId: 'price',
     })
-  })
-
-  it('从签发凭据、创建结账到跳转离开，全程不让自动刷新打断；从付款页返回后恢复', async () => {
-    const reload = vi.spyOn(window.location, 'reload').mockImplementation(() => {})
-    const back = () =>
-      window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }))
-    back()
-    await mount()
-    await act(async () => button().click())
-    expect(reloadHeld()).toBe(false)
-    let issue!: (value: never) => void
-    let created!: (value: never) => void
-    vi.mocked(createReadingUnlock).mockReturnValue(new Promise((resolve) => (issue = resolve)))
-    vi.mocked(checkoutCustomer).mockReturnValue(new Promise((resolve) => (created = resolve)))
-    const pack = container.querySelector('[data-testid="reading-pack"]') as HTMLButtonElement
-    await act(async () => pack.click())
-    expect(reloadHeld()).toBe(true)
-    await act(async () => issue({ token: 'tok' } as never))
-    expect(checkoutCustomer).toHaveBeenCalledOnce()
-    expect(reloadHeld()).toBe(true)
-    await act(async () => created({ ok: true, result: { url: '#paying' } } as never))
-    expect(window.location.hash).toBe('#paying')
-    expect(reloadHeld()).toBe(true)
-    back()
-    expect(reloadHeld()).toBe(false)
-    reload.mockRestore()
   })
 
   it('Stripe 与 PayPal 都可用时默认按配置顺序选卡，切到 PayPal 后结账使用 PayPal 价格', async () => {
