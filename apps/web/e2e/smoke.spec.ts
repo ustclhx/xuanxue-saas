@@ -96,6 +96,12 @@ test('register, sign out/in, and buy a credit pack through the local provider', 
   expect(externalRequests).toEqual([])
 })
 
+test('dev server serves the scripts pages are built from', async ({ request }) => {
+  const response = await request.get('/@vite/client')
+  expect(response.status()).toBe(200)
+  expect(response.headers()['content-type']).toMatch(/javascript/)
+})
+
 // openspec add-dual-site-foundation 3.2：东方站登录与支付都回到发起页面，界面仍为韩语。
 // 购买从만세력主工具页发起（separate-landing-homepage D1）：语言首页是落地页，旧首页带 checkout 的回跳
 // 由 legacyHomeRedirect 301 到主工具页（D4，gate 单测覆盖），这里直接以工具页为发起页面。

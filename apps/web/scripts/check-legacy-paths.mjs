@@ -128,7 +128,7 @@ export const INTERNAL_REQUESTS = [
   // OPTIONS 不在这里查：vite preview 的 CORS 中间件在 Worker 之前把所有 OPTIONS 答成 204
 ]
 
-/** 静态目录里不存在的文件，抽查实际响应（规则写法由 check-headers-output.mjs 的准许清单守住）：发版时短暂取不到的脚本也是这种 404，被浏览器记住就一直坏着（wrangler.jsonc 的 run_worker_first） */
+/** 静态目录里不存在的文件，抽查实际响应（规则写法由 check-static-routing.ts 守住）：发版时短暂取不到的脚本也是这种 404，被浏览器记住就一直坏着（wrangler.jsonc 的 run_worker_first） */
 export const MISSING_FILES = [
   '/assets/missing-00000000.js',
   '/assets/missing-00000000.css',
@@ -138,7 +138,7 @@ export const MISSING_FILES = [
   '/og/missing.png',
 ]
 
-/** 地址带转义、文件存在：跳到规范地址，不能当成不存在的文件（src/server/cloudflare/assets.ts 的 staticDirectoryResponse） */
+/** 地址带转义、文件存在：跳到规范地址，不能当成不存在的文件（src/server/cloudflare/assets.ts 的 staticFileResponse） */
 export const ESCAPED_FILES = [
   ['/images/favicon%2Deast.svg', '/images/favicon-east.svg'],
   ['/tarot/cups%2D01-240.webp', '/tarot/cups-01-240.webp'],
@@ -152,7 +152,7 @@ export async function missingFileProblems(baseUrl, port) {
       if (status !== 307 || location !== target)
         problems.push(
           `${site} ${path}：文件存在，预期 307 → ${target}，实际 ${status} ${location ?? ''}；` +
-            '看 staticDirectoryResponse 是否先查了静态资源',
+            '看 staticFileResponse 是否先查了静态资源',
         )
     }
     for (const path of MISSING_FILES) {
@@ -160,7 +160,7 @@ export async function missingFileProblems(baseUrl, port) {
       if (status !== 404 || cacheControl !== 'no-store')
         problems.push(
           `${site} ${path}：预期 404 + no-store，实际 ${status} ${cacheControl ?? '无缓存头'}；` +
-            '看 wrangler.jsonc 的 run_worker_first 是否又排除了这类文件',
+            '看 wrangler.jsonc 的 run_worker_first 与 static-files.ts 的 STATIC_FILES',
         )
     }
   }

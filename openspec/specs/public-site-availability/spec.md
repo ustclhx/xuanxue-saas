@@ -103,7 +103,7 @@ Worker 入口 SHALL 在查找预渲染静态资源之前调用项目自有的闸
 - **THEN** 显示项目的品牌错误界面，根路由出错时该界面仍带 HTML 外壳
 
 ### Requirement: 构建资源与分享卡片字体缓存
-Cloudflare 和 Node SHALL 对 `/assets/*` 下文件名含内容哈希的构建资源和 `/fonts/share-card/*` 下的分享卡片字体返回 `Cache-Control: public, max-age=31536000, immutable`。Cloudflare SHALL 对 `/og/*` 的分享图缓存一天，对路径带数据版本的 `/geo/*` 出生地切片缓存一年，MUST NOT 将一年缓存用于其他路径，包括预渲染页面、站点图标、robots.txt 和站点地图。两个目标 MUST NOT 将 `_headers` 作为静态文件提供。这些目录下带转义、文件存在的地址 SHALL 跳转到规范地址；不存在的文件 SHALL 返回 `Cache-Control: no-store` 的 404，MUST NOT 带上述长期缓存。
+Cloudflare 和 Node SHALL 对 `/assets/*` 下文件名含内容哈希的构建资源和 `/fonts/share-card/*` 下的分享卡片字体返回 `Cache-Control: public, max-age=31536000, immutable`。Cloudflare SHALL 对 `/og/*` 的分享图缓存一天，对路径带数据版本的 `/geo/*` 出生地切片缓存一年，MUST NOT 将一年缓存用于其他路径，包括预渲染页面、站点图标、robots.txt 和站点地图。两个目标 MUST NOT 将 `_headers` 作为静态文件提供。登记为静态文件的路径下，带转义而文件存在的地址 SHALL 跳转到规范地址；不存在的文件 SHALL 返回 `Cache-Control: no-store` 的 404 且不渲染页面，MUST NOT 带上述长期缓存；构建产物中没有登记归属的文件 SHALL 使构建失败。
 
 #### Scenario: 回访时加载新版页面
 - **WHEN** 新版本更新了样式表，访客再次打开首页
@@ -112,3 +112,26 @@ Cloudflare 和 Node SHALL 对 `/assets/*` 下文件名含内容哈希的构建�
 #### Scenario: 发版瞬间取不到脚本
 - **WHEN** 发版后新旧版本混用，页面引用的脚本短暂返回 404，之后恢复
 - **THEN** 该 404 不被浏览器缓存，再次请求能取到脚本
+
+### Requirement: 发版期间本版缺少的构建文件从私有桶取
+`/assets/` 下文件名带内容指纹、当前版本没有的文件，web Worker SHALL 从本环境的发版文件桶读取，取到时返回原内容、正确的 `Content-Type` 与 `Cache-Control: public, max-age=31536000, immutable`。MUST 在 2 秒内完整读入且长度与对象一致后才返回 200。没有绑定、桶里没有、桶或正文出错、超时、文件超过上限，或本实例在途读取已到上限时 MUST 返回 `Cache-Control: no-store` 的 404，MUST NOT 返回 5xx。当前版本已有的文件 MUST NOT 读桶。桶 MUST NOT 公开，读取范围 MUST 限于该前缀下带指纹的文件，source map 与其他对象 MUST NOT 可读。每个 Worker 实例 SHALL 限制同时在途的桶读取，同名并发请求 SHALL 共用一次读取，失败日志 MUST NOT 随请求数增长。
+
+#### Scenario: 新页面的脚本请求落到旧版本
+- **WHEN** 发版后新旧版本混用，新页面引用的脚本请求由旧版本处理
+- **THEN** 旧版本从桶里取到该脚本并返回 200，页面正常可用
+
+#### Scenario: 桶不可用
+- **WHEN** 当前版本没有请求的脚本，且读桶报错或超时
+- **THEN** 返回不缓存的 404，其他页面与静态文件不受影响
+
+#### Scenario: 正文读到一半出错
+- **WHEN** 桶已给出对象，但正文中断、卡住或长度不符
+- **THEN** 返回不缓存的 404，浏览器不会缓存残缺的脚本
+
+#### Scenario: 大量请求不同的缺失文件
+- **WHEN** 同一实例在途的桶读取已到上限
+- **THEN** 超出的请求不读桶，直接返回不缓存的 404
+
+#### Scenario: 试图读取其他对象
+- **WHEN** 请求地址含编码后的路径分隔符、`..`，或文件名不带指纹、以 `.map` 结尾
+- **THEN** 不读桶，返回不缓存的 404
