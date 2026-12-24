@@ -254,6 +254,58 @@ test('没填写过的页面，回来前换了账号但没点退出：确认前�
   await expect(same(page)).toHaveCount(1)
 })
 
+test('第一次核对的正文还没到就又离开，换了账号再回来、这次查询失败：旧答复晚到也不露出旧名字', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await signedInVisitor(context, origin(baseURL))
+  await page.goto('/tarot/cards')
+  await hydrated(page)
+  const menu = accountMenu(page)
+  await expect(menu).toBeVisible()
+  // 接在页面自己的 fetch 上（见 holdAnswer）：第一次查到的是原账号，正文压到放行才交出；第二次等放行后失败
+  await page.evaluate(() => {
+    const { fetch } = window
+    const { dataset } = document.documentElement
+    const event = (name: string) =>
+      new Promise((resolve) => window.addEventListener(name, resolve, { once: true }))
+    let asked = 0
+    window.fetch = async (input, init) => {
+      const url = input instanceof Request ? input.url : String(input)
+      const id = url.split('/_serverFn/')[1]?.split('?')[0]
+      if (!id || !atob(id.replaceAll('-', '+').replaceAll('_', '/')).includes('getViewerSpaces'))
+        return fetch(input, init)
+      if (++asked > 1) {
+        const failing = event('e2e-fail')
+        dataset.e2eAsked = String(asked)
+        await failing
+        throw new TypeError('Failed to fetch')
+      }
+      const release = event('e2e-release')
+      const response = await fetch(input, init)
+      const body = await response.text()
+      dataset.e2eAsked = body.includes('Fixture Visitor') ? '1' : 'wrong account'
+      await release
+      return new Response(body, response)
+    }
+  })
+  const asked = page.locator('html')
+  await awayAndBack(page)
+  await expect(asked).toHaveAttribute('data-e2e-asked', '1')
+  await expect(menu).toBeHidden()
+  await awayAndBack(page, async () => void (await signedInVisitor(context, origin(baseURL), other)))
+  await expect(asked).toHaveAttribute('data-e2e-asked', '2')
+  await release(page)
+  await page.waitForTimeout(300)
+  await expect(menu).toBeHidden()
+  await page.evaluate(() => window.dispatchEvent(new Event('e2e-fail')))
+  await expect(page.locator('html[data-checking-account]')).toHaveCount(0, SETTLE)
+  await expect(siteHeader(page)).not.toContainText(NAME)
+  await expect(siteHeader(page).locator('a[href*="login"]:visible').first()).toBeVisible()
+  await expect(same(page)).toHaveCount(1)
+})
+
 for (const [how, leave] of [
   [
     '浏览器后退到前一个工具页',

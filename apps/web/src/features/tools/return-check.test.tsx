@@ -205,6 +205,75 @@ describe('工具页填写后离开，再按返回键从浏览器缓存回来', (
       expect(accountHidden()).toBe(false)
     })
 
+    describe('核对还没有答复就又离开，再回来一次', () => {
+      /** 第一次核对的答复一直压着，到第二次回来之后才放行 */
+      async function returnTwice(second: () => unknown) {
+        await leaveSignedIn()
+        const late = holdAnswer()
+        await back()
+        away()
+        const answer = second()
+        await back()
+        return { late, answer }
+      }
+
+      it('旧答复晚到，这一次查询失败：不露出旧名字，也不一直遮着', async () => {
+        let fail: (error: Error) => void = () => {}
+        const { late } = await returnTwice(() =>
+          vi
+            .mocked(getViewerSpaces)
+            .mockReturnValue(new Promise((_, reject) => (fail = reject)) as never),
+        )
+        await late('user-a')
+        expect(accountHidden()).toBe(true)
+        await act(async () => fail(new Error('500')))
+        expect(accountHidden()).toBe(false)
+        expect(name()).toBe('')
+      })
+
+      it('旧答复晚到，这一次超过 3 秒没有答复：同上', async () => {
+        const { late } = await returnTwice(holdAnswer)
+        await late('user-a')
+        await wait(2_000)
+        expect(accountHidden()).toBe(true)
+        await wait(1_000)
+        expect(accountHidden()).toBe(false)
+        expect(name()).toBe('')
+      })
+
+      it('旧答复在这一次按没登录显示之后才到：旧名字不再出现', async () => {
+        const { late } = await returnTwice(() =>
+          vi.mocked(getViewerSpaces).mockRejectedValue(new Error('500')),
+        )
+        expect(accountHidden()).toBe(false)
+        await late('user-a')
+        expect(name()).toBe('')
+      })
+
+      for (const order of ['先到', '后到'])
+        it(`旧答复${order}，这一次是乙：显示乙`, async () => {
+          const { late, answer } = await returnTwice(holdAnswer)
+          const current = answer as ReturnType<typeof holdAnswer>
+          if (order === '先到') await late('user-a')
+          expect(accountHidden()).toBe(true)
+          await current('user-b')
+          if (order === '后到') await late('user-a')
+          expect(accountHidden()).toBe(false)
+          expect(name()).toBe('Name user-b')
+        })
+    })
+
+    it('第一次打开还没确认就离开，回来后旧答复才到：重新问，显示现在的账号', async () => {
+      const late = holdAnswer()
+      await act(async () => root.render(<Page />))
+      away()
+      await back()
+      server('user-b')
+      await late('user-a')
+      expect(name()).toBe('Name user-b')
+      expect(accountHidden()).toBe(false)
+    })
+
     it('没登录的：不遮也不问', async () => {
       await open(null)
       vi.mocked(getViewerSpaces).mockClear()

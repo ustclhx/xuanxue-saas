@@ -34,9 +34,31 @@ const listeners = new Set<() => void>()
 /** 本页已确认的登录状态（router.tsx 只在已登录时为进应用区的跳转写语言 Cookie） */
 export let viewerSignedIn = false
 
-function publish(viewer: Viewer, mark: string | null): void {
+/** 每次从浏览器缓存回来是新的一轮：之前发出的查询可能问的是离开前的账号，答复作废 */
+let round = 0
+/** 各次读取按发出先后编号；`published` 是 store 里那份的编号，`confirmed` 是最近一次采用答复的轮次 */
+let issued = 0
+let published = 0
+let confirmed = 0
+/** 一次查询发出时的情况 */
+interface Read {
+  readonly order: number
+  readonly round: number
+  readonly mark: string
+}
+
+/**
+ * 写 store 的唯一入口。服务端的答复必须带上它的查询，还算不算数在这里判断，调用处不用自己查：
+ * 之后退出过、又从缓存回来过、或已有更新的答复，都不写。`null` 是本页自己定的（seed、按没登录显示）。
+ */
+function publish(viewer: Viewer, read: Read | null): void {
+  if (read) {
+    if (read.mark !== signOutMark() || read.round !== round || read.order < published) return
+    published = read.order
+    confirmed = read.round
+  }
   current = viewer
-  currentMark = mark
+  currentMark = read?.mark ?? null
   currentState = viewerStateOf(viewer)
   viewerSignedIn = viewer.signedIn
   settleFormMemory(peekViewerState())
@@ -53,20 +75,15 @@ export function loadViewer(): Promise<Viewer | undefined> {
   return pending && pendingMark === signOutMark() ? pending : reloadViewer()
 }
 
-/** 各次读取按发出先后编号；`published` 是 store 里那份的编号 */
-let issued = 0
-let published = 0
-
 /**
  * 不用已有或进行中的读取，重新问一次服务端（回到工具页恢复填写内容前核对账号）。期间 store 保持原样；
- * 更早发出、更晚到的答复不覆盖新的，它的调用方得到 store 里较新的那份。
+ * 更早发出、更晚到的答复不覆盖新的，它的调用方得到 store 里较新的那份；从缓存回来之前发出的，改等这一轮的答复。
  */
 export function reloadViewer(): Promise<Viewer | undefined> {
-  const order = ++issued
-  const mark = signOutMark()
-  pendingMark = mark
+  const read: Read = { order: ++issued, round, mark: signOutMark() }
+  pendingMark = read.mark
   const failed = () => {
-    if (order === issued) pending = undefined
+    if (read.order === issued) pending = undefined
     return undefined
   }
   pending = getViewerSpaces().then((viewer: Viewer | undefined) => {
@@ -74,11 +91,10 @@ export function reloadViewer(): Promise<Viewer | undefined> {
     // 同样按读取失败处理，不能在页面上留下未捕获异常
     if (typeof viewer?.signedIn !== 'boolean') return failed()
     // 等答复期间在任一标签页退出过：答复说的是退出前，不算数
-    if (mark !== signOutMark()) return failed()
-    if (order < published) return current ?? undefined
-    published = order
-    publish(viewer, mark)
-    return viewer
+    if (read.mark !== signOutMark()) return failed()
+    if (read.round !== round) return read.order === issued ? reloadViewer() : pending
+    publish(viewer, read)
+    return current ?? undefined
   }, failed)
   return pending
 }
@@ -104,38 +120,43 @@ export async function isCurrentAccount(userId: string): Promise<boolean> {
 
 /** 从浏览器缓存回来时核对账号的最长等待 */
 export const RECHECK_LIMIT_MS = 3_000
-/** 离开与回来各换一次号：上一次没做完的核对作废 */
-let returns = 0
+/** 已离开、还没回来：这期间核对有了结果也不解除遮挡 */
+let away = false
 
 /** 登录着的离开时收起页头菜单、遮住账号入口（site/account-menu.tsx），原样回来时不露出旧名字 */
 function hideOnLeave(): void {
-  returns++
+  away = true
   if (!viewerSignedIn) return
   document.documentElement.dataset.checkingAccount = ''
   for (const menu of document.querySelectorAll('details[data-dismiss][open]'))
     menu.removeAttribute('open')
 }
 
-/** 页面从浏览器缓存原样回来：重新问一次，确认了才显示；问不到按没登录显示。没登录的不问 */
+/** 页面从浏览器缓存原样回来：重新问一次，这一轮确认了才显示；问不到按没登录显示。没登录的不问 */
 async function recheckOnReturn(event: PageTransitionEvent): Promise<void> {
-  if (!event.persisted || !viewerSignedIn) return
+  if (!event.persisted) return
+  away = false
+  const run = ++round
   const show = () => delete document.documentElement.dataset.checkingAccount
   const forget = () => publish(SIGNED_OUT, null)
+  if (!viewerSignedIn) return void show()
+  // 离开后、页面停住前才确认登录的，离开时没有遮
+  document.documentElement.dataset.checkingAccount = ''
   if (currentMark !== signOutMark()) {
     forget()
     show()
   }
-  const run = ++returns
   const asked = issued
-  const shown = published
+  const over = () => away || run !== round
   // 填写内容的核对（tools/return-check.ts）也会问；它没问才由这里问，不重复请求
   await new Promise((resolve) => setTimeout(resolve))
-  const viewer = await Promise.race([
+  if (over()) return
+  await Promise.race([
     asked === issued ? reloadViewer() : pending,
     new Promise<undefined>((resolve) => setTimeout(resolve, RECHECK_LIMIT_MS)),
   ])
-  if (run !== returns) return
-  if (!viewer && shown === published) forget()
+  if (over()) return
+  if (confirmed !== run) forget()
   show()
 }
 if (typeof window !== 'undefined') {
