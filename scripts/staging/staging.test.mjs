@@ -156,6 +156,7 @@ test('显式 --env 生效；不指定时带预发默认 staging、不带预发�
 test('密钥检查命令入口把实际环境传给 Wrangler：显式 --env 优先，默认按有没有预发，半残不查', () => {
   const scripts = [
     'scripts/lib/is-main.mjs',
+    'scripts/deploy/auth-worker-config.mjs',
     'scripts/deploy/resources-lib.mjs',
     'scripts/production/check-wrangler-envs.mjs',
     'scripts/production/staging-presence.mjs',

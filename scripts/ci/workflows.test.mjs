@@ -367,8 +367,9 @@ test('预发配置完整或完全没有；模板仓库必须带预发', () => {
 const JOBS_UPLOAD_OUTPUT = '${{ runner.temp }}/wrangler-jobs.ndjson'
 const WEB_UPLOAD_OUTPUT = '${{ runner.temp }}/wrangler-web.ndjson'
 const SHARE_RENDERER_UPLOAD_OUTPUT = '${{ runner.temp }}/wrangler-share-renderer.ndjson'
+const AUTH_UPLOAD_OUTPUT = '${{ runner.temp }}/wrangler-auth.ndjson'
 const VERIFY_ACTIVATION_RUN =
-  'node "$RELEASE_TOOLS/../deploy/verify-activation.mjs" --jobs "$RUNNER_TEMP/wrangler-jobs.ndjson" --web "$RUNNER_TEMP/wrangler-web.ndjson" --share-renderer "$RUNNER_TEMP/wrangler-share-renderer.ndjson" --health "$PRODUCTION_URL/api/health" --web-config apps/web/dist/server/wrangler.json'
+  'node "$RELEASE_TOOLS/../deploy/verify-activation.mjs" --jobs "$RUNNER_TEMP/wrangler-jobs.ndjson" --web "$RUNNER_TEMP/wrangler-web.ndjson" --share-renderer "$RUNNER_TEMP/wrangler-share-renderer.ndjson" --auth "$RUNNER_TEMP/wrangler-auth.ndjson" --health "$PRODUCTION_URL/api/health" --web-config apps/web/dist/server/wrangler.json'
 
 /** 预发用同一核对脚本，只把健康地址换成 STAGING_URL（预发没有 PRODUCTION_URL）。 */
 const STAGING_VERIFY_ACTIVATION_RUN = VERIFY_ACTIVATION_RUN.replace(
@@ -387,16 +388,27 @@ function productionVerifyProblems(
   for (const [title, expected] of [
     ['Deploy built jobs', JOBS_UPLOAD_OUTPUT],
     ['Deploy built share renderer', SHARE_RENDERER_UPLOAD_OUTPUT],
+    ['Deploy built auth worker', AUTH_UPLOAD_OUTPUT],
     ['Deploy built web', WEB_UPLOAD_OUTPUT],
   ]) {
     const output = steps[find(title)]?.env?.WRANGLER_OUTPUT_FILE_PATH
     if (output !== expected)
       problems.push(`${title} 的 WRANGLER_OUTPUT_FILE_PATH 要写成 ${expected}（现为 ${output}）`)
   }
-  // web 经 SHARE_RENDERER 绑定调用渲染 Worker：渲染 Worker 必须在 jobs 之后、web 之前部署
-  const order = ['Deploy built jobs', 'Deploy built share renderer', 'Deploy built web'].map(find)
-  if (order.every((index) => index >= 0) && !(order[0] < order[1] && order[1] < order[2]))
-    problems.push('部署顺序要是 jobs → share renderer → web（web 绑定渲染 Worker，必须后部署）')
+  // web 经服务绑定调用渲染 Worker 与登录 Worker：两者必须在 jobs 之后、web 之前部署
+  const order = [
+    'Deploy built jobs',
+    'Deploy built share renderer',
+    'Prepare auth worker config',
+    'Deploy built auth worker',
+    'Deploy built web',
+  ].map(find)
+  if (order.includes(-1))
+    problems.push('缺少部署步骤：jobs、share renderer、auth worker、web 各一步')
+  else if (order.some((index, i) => i > 0 && index < order[i - 1]))
+    problems.push(
+      '部署顺序要是 jobs → share renderer → auth worker → web（web 绑定这两个 Worker，必须后部署）',
+    )
   const health = find('Confirm deployment health and version')
   const verifyIndex = find('Verify active Worker versions')
   const smoke = find(smokeStep)
@@ -425,7 +437,7 @@ test('生产发布在健康检查后核对线上 Worker 版本，两次部署各
   assert.deepEqual(productionVerifyProblems(productionWorkflow()), [], verifyHint)
 })
 
-test('预发与生产一样记录三个 Worker 的上传版本，健康检查后、冒烟前核对', () => {
+test('预发与生产一样记录各 Worker 的上传版本，健康检查后、冒烟前核对', () => {
   if (!existsSync(join(WORKFLOWS, 'deploy-staging.yml'))) return
   const staging = () => parse(workflow('deploy-staging.yml'))
   const options = { run: STAGING_VERIFY_ACTIVATION_RUN, smokeStep: 'Smoke test staging' }
@@ -445,11 +457,12 @@ test('生产在迁移数据库、部署任何 Worker 之前核对渲染请求协
   const at = (title) => steps.findIndex((step) => step.name === title)
   const check = at('Check share renderer protocol')
   assert.ok(check >= 0, '生产工作流要有 Check share renderer protocol 步骤')
-  // 门禁停下时生产必须还没有任何变化：迁移与三个 Worker 的部署都排在它之后
+  // 门禁停下时生产必须还没有任何变化：迁移与四个 Worker 的部署都排在它之后
   for (const title of [
     'Migrate production database',
     'Deploy built jobs',
     'Deploy built share renderer',
+    'Deploy built auth worker',
     'Deploy built web',
   ]) {
     const index = at(title)
@@ -473,6 +486,7 @@ test('预发在资源解析之后、迁移数据库和部署任何 Worker 之前
     'Migrate staging database',
     'Deploy built jobs',
     'Deploy built share renderer',
+    'Deploy built auth worker',
     'Deploy built web',
   ])
     assert.ok(at(title) > check, `Check share renderer protocol 要排在「${title}」之前`)
@@ -603,7 +617,15 @@ test('生产版本核对守卫：删健康步骤、禁用或吞掉核对、两�
         const [renderer] = steps.splice(index, 1)
         steps.splice(steps.findIndex((step) => step.name === 'Deploy built web') + 1, 0, renderer)
       },
-      /部署顺序要是 jobs → share renderer → web/,
+      /部署顺序要是 jobs → share renderer → auth worker → web/,
+    ],
+    [
+      (steps) => {
+        const index = steps.findIndex((step) => step.name === 'Deploy built auth worker')
+        const [auth] = steps.splice(index, 1)
+        steps.splice(steps.findIndex((step) => step.name === 'Deploy built web') + 1, 0, auth)
+      },
+      /部署顺序要是 jobs → share renderer → auth worker → web/,
     ],
     [
       (steps) => {

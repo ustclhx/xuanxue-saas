@@ -34,6 +34,7 @@ xuanxue/
 │  └─ share-renderer/             # 项目自有：分享卡渲染 Worker，只经 web 的 SHARE_RENDERER 服务绑定调用（docs/share-cards.md §11.1）
 │     ├─ src/                     # index.ts（WorkerEntrypoint）、core.ts（渲染核心）、protocol.ts（请求格式）、node.ts（Node 渲染）
 │     └─ wrangler.jsonc           # 无路由、无 workers.dev；构建时复制 web 的分享卡字体为静态资源
+│  （登录 Worker 没有自己的目录：scripts/deploy/auth-worker-config.mjs 从 web 的构建产物推出它的配置）
 ├─ packages/
 │  ├─ config/                     # template.config.ts 类型与默认值、env schema
 │  ├─ db/                         # Drizzle schema、迁移、createDb()、scoped 查询

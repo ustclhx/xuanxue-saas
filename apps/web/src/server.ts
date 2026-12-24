@@ -10,6 +10,8 @@
 // 账户站点同样只取自 Host（accountSiteOf），传给认证实例与空间解析，客户端无法指定（openspec split-site-accounts 决策 1）。
 // 每个请求先建立日志上下文（新生成的 UUIDv7 请求 ID，附 Cloudflare 的 cf-ray 便于对照平台日志），
 // 结束时输出一行 `http.request`（@xuanxue/shared/log）。
+// 登录、注册与其他扣防刷额度的认证接口经服务绑定 AUTH_NEAR_DB 转给部署在数据库旁边的登录 Worker：同一份代码，由变量 AUTH_WORKER 区分
+// （server/cloudflare/auth-worker.ts）；没有绑定时在当前 Worker 里执行。
 // 启用插件（plugins.worker.gen.ts）的 fetch 前置处理在网关与 Start 之前依次调用，返回 Response 即结束；
 // 插件入口的具名导出（Durable Object 类等）由本入口原样导出，wrangler 绑定按类名引用。
 
@@ -72,6 +74,13 @@ import { withSecurityHeaders, withStaticSecurityHeaders } from './security-heade
 import { createWebAuth } from './server/auth.ts'
 import { createQueueAuthEmailSender, userLocaleByEmail } from './server/auth-email.ts'
 import { responseBeforeRuntime, staticDirectoryResponse } from './server/cloudflare/assets.ts'
+import {
+  authWorkerBinding,
+  forwardToAuthWorker,
+  isAuthWorker,
+  openForwardedRequest,
+  runsNearDatabase,
+} from './server/cloudflare/auth-worker.ts'
 import {
   checkEnv,
   pluginBindingStatus,
@@ -167,6 +176,7 @@ const cacheMonitor = createCacheFailureMonitor()
 
 export default {
   fetch(request, env, ctx) {
+    if (isAuthWorker(env)) return serveForwardedAuth(request, env, ctx)
     // 不信任入站的 x-request-id：可被客户端伪造，且会混入他人的检索结果
     // 内容正文按需读取经同一版本的静态资源（server/content-store.ts、server/content-assets.ts）
     bindContentAssets(env.ASSETS)
@@ -174,7 +184,7 @@ export default {
     const context = { requestId: requestMeta.requestId, cfRay: requestMeta.cfRay }
     const nonce = crypto.randomUUID()
     const security = { ...staticSecurity(request, env), nonce }
-    return withSecurityNonce(nonce, () =>
+    const handled = withSecurityNonce(nonce, () =>
       withLogContext(context, async () => {
         try {
           // run_worker_first 覆盖的预渲染 HTML（含 /tarot 工具页）不按原始地址直接读取 ASSETS：
@@ -238,8 +248,65 @@ export default {
         }
       }),
     )
+    if (isAuthPath(request)) finishAfterDisconnect(handled, ctx)
+    return handled
   },
 } satisfies ExportedHandler<Cloudflare.Env>
+
+function isAuthPath(request: Request): boolean {
+  return new URL(request.url).pathname.startsWith('/api/auth/')
+}
+
+/**
+ * 访客中途断开时平台会取消还没做完的请求；登录、建号做到一半停下，授权码与验证码已经用掉，访客只能重来。
+ * 交给 waitUntil 后断开也会做完，平台最多再等 30 秒
+ * （https://developers.cloudflare.com/workers/runtime-apis/context/#waituntil ，2026-12-24 核对）。
+ * web 与登录 Worker 各自登记：web 被取消时，它发往登录 Worker 的调用也会跟着断开。
+ */
+function finishAfterDisconnect(handled: Promise<Response>, ctx: ExecutionContext): void {
+  ctx.waitUntil(handled.catch(() => {}))
+}
+
+/**
+ * 登录 Worker 的入口：只接受 web 经服务绑定转来的登录请求，其余一律 404。请求走与 web 相同的处理流程；
+ * 安全头与响应里的请求 ID 由 web 统一加，这里不加。日志沿用 web 生成的请求 ID，两边的日志可以对上。
+ */
+function serveForwardedAuth(
+  incoming: Request,
+  authEnv: Cloudflare.Env,
+  ctx: ExecutionContext,
+): Promise<Response> {
+  const handled = handleForwardedAuth(incoming, authEnv, ctx)
+  finishAfterDisconnect(handled, ctx)
+  return handled
+}
+
+async function handleForwardedAuth(
+  incoming: Request,
+  authEnv: Cloudflare.Env,
+  ctx: ExecutionContext,
+): Promise<Response> {
+  const forwarded = await openForwardedRequest(incoming, authEnv)
+  if (!forwarded)
+    return new Response(null, { status: 404, headers: { 'cache-control': 'no-store' } })
+  const { request, env, requestId } = forwarded
+  const requestMeta = { ...createCloudflareRequestMetadata(request), requestId }
+  return withLogContext(
+    { requestId, cfRay: requestMeta.cfRay },
+    async () =>
+      checkEnv(env) ??
+      (await withWebRuntime(
+        createCloudflareWebRuntime(
+          env,
+          requestMeta,
+          ctx,
+          accountSiteOf(request, templateConfig),
+          authErrorUrl(request),
+        ),
+        () => worker.fetch(request as Parameters<typeof worker.fetch>[0], env, ctx),
+      )),
+  )
+}
 
 // 构建生成的静态 HTML 不带本次请求的 nonce，由 withStaticSecurityHeaders 按内联脚本哈希授权。
 function staticSecurity(request: Request, env: Cloudflare.Env) {
@@ -348,6 +415,7 @@ function createCloudflareWebRuntime(
   const rateLimiter = createCloudflareRateLimiter(env)
   const queue = createCloudflareQueue(env.EMAIL_QUEUE)
   const workersAi = env.AI
+  const background = createCloudflareBackgroundTasks(ctx)
   const createAuth = (db: Database, authCache: KeyValueStore = cache) => {
     const queued = createQueueAuthEmailSender({
       queue,
@@ -366,6 +434,7 @@ function createCloudflareWebRuntime(
       : queued
     return createWebAuth(config, db, {
       site,
+      background,
       cache: authCache,
       rateLimiter,
       clientIp: requestMeta.clientIp,
@@ -407,8 +476,8 @@ function createCloudflareWebRuntime(
   }
   let auth: ReturnType<typeof createAuth> | undefined
   const textConfig = loadEnv(env, webEnvSchema)
-  const background = createCloudflareBackgroundTasks(ctx)
   const shareRenderer = shareRendererBinding(env)
+  const authWorker = authWorkerBinding(env)
   const runtime: WebRuntime = {
     background,
     config,
@@ -504,7 +573,10 @@ function createCloudflareWebRuntime(
       return auth
     },
     createAuth,
-    handleAuthRequest: (request) => handleAuthRequest(request, runtime),
+    handleAuthRequest: (request) =>
+      authWorker && runsNearDatabase(request)
+        ? forwardToAuthWorker(authWorker, request, env, requestMeta.requestId)
+        : handleAuthRequest(request, runtime),
   }
   return runtime
 }

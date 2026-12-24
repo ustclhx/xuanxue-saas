@@ -153,6 +153,19 @@ test('带回跳参数的登录页 noindex，canonical 为不带参数的登录�
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `${origin}${path}`)
 })
 
+// 只问「可用」，不登录、不写库。登录由数据库旁边的登录 Worker 处理（move-sign-in-near-database）；
+// Server-Timing 的 auth 一项只在转过去时才有，漏绑或那边起不来都会在这里拦住发布。
+test('登录接口由登录 Worker 处理', async ({ request }) => {
+  test.skip(!process.env.PRODUCTION_URL, '本地冒烟只起 web，没有登录 Worker')
+  // 发版后约 1 分钟边缘可能还由上一版应答，等到这一版
+  await expect(async () => {
+    const response = await request.get('/api/auth/ok')
+    expect(response.status()).toBe(200)
+    expect(await response.json()).toEqual({ ok: true })
+    expect(response.headers()['server-timing']).toMatch(/\bauth;dur=\d+/)
+  }).toPass({ timeout: 90_000, intervals: [5_000] })
+})
+
 test('静态文件：存在的缓存一年，不存在的 404 不缓存', async ({ page, request }) => {
   // 本地冒烟也会跑到本文件，开发服务器没有 /assets/ 构建产物；构建产物由 check:legacy-paths 检查
   test.skip(!process.env.PRODUCTION_URL, '只核对构建后的站点')

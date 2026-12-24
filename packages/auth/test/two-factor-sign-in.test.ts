@@ -5,6 +5,7 @@ import {
   APP_URL,
   cookieHeader,
   countingRateLimiter,
+  decodeBase32,
   mockTurnstile,
   nextIp,
   PASSWORD,
@@ -56,13 +57,6 @@ async function account(name: string) {
   return { s, email, code, backupCodes, cookie: cookieHeader(verified) }
 }
 
-function decodeBase32(value: string) {
-  const bits = [...value.replace(/=+$/, '')]
-    .map((c) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c).toString(2).padStart(5, '0'))
-    .join('')
-  return (bits.match(/.{8}/g) ?? []).map((b) => String.fromCharCode(Number.parseInt(b, 2))).join('')
-}
-
 const passwordStep = (s: ReturnType<typeof setup>, email: string) =>
   s.post('/sign-in/email', { email, password: PASSWORD })
 const sessionOf = async (s: ReturnType<typeof setup>, cookie: string) =>
@@ -91,6 +85,21 @@ describe('哪些登录方式要求第二步', () => {
     )
     expect(ok.status).toBe(200)
     expect(await sessionOf(a.s, cookieHeader(ok))).toMatchObject({ user: { email: a.email } })
+  })
+
+  it('登录成功的通知只在第二步通过后发一次，密码通过、等第二步时不发', async () => {
+    const a = await account('signed-in')
+    const onSignedIn = vi.fn()
+    const s = start({ onSignedIn })
+    const pending = cookieHeader(await passwordStep(s, a.email))
+    expect(onSignedIn).not.toHaveBeenCalled()
+    await s.post('/two-factor/verify-totp', { code: 'abcdef' }, { cookie: pending })
+    expect(onSignedIn).not.toHaveBeenCalled()
+    await s.post('/two-factor/verify-totp', { code: await a.code() }, { cookie: pending })
+    expect(onSignedIn).toHaveBeenCalledExactlyOnceWith({
+      id: userIds.at(-1),
+      createdAt: expect.any(Date),
+    })
   })
 
   it('备用码可以完成第二步，用过的不能再用', async () => {

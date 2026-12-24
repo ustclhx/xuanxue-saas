@@ -9,7 +9,7 @@ import {
 } from '@xuanxue/platform/cloudflare'
 import { newId } from '@xuanxue/shared'
 import { onTestFinished, vi } from 'vitest'
-import { type AuthEmail, type AuthEnv, createAuth } from '../src/index.ts'
+import { type AuthEmail, type AuthEnv, type CreateAuthDeps, createAuth } from '../src/index.ts'
 import { TURNSTILE_SITEVERIFY_URL, TURNSTILE_TOKEN_HEADER } from '../src/protection.ts'
 
 // 集成测试共用：在 workerd 中经 Hyperdrive 连接本地 PG；OAuth 凭据为假值，邮件发送为记录调用的假实现，
@@ -105,6 +105,7 @@ export function testUsers(prefix: string, tld = 'example') {
       if (ids.length) await sql`delete from verification where value in ${sql(ids)}`
       if (ids.length === 0) return
       await sql`delete from session where user_id in ${sql(ids)}`
+      await sql`delete from two_factor where user_id in ${sql(ids)}`
       // 个人空间的 id 即用户 id（personal-workspace.ts）
       const orgs = [...ids, ...createdOrgs]
       await createDb(env.HYPERDRIVE_MIGRATOR)
@@ -155,6 +156,7 @@ export interface SetupOptions {
   readonly turnstileTimeoutMs?: number
   /** 请求走 createAuth 返回的哪个入口（两者应等价），默认 handler */
   readonly entry?: 'handler' | 'fetch'
+  readonly onSignedIn?: CreateAuthDeps['onSignedIn']
 }
 
 /**
@@ -197,6 +199,7 @@ export function setup(options: SetupOptions = {}) {
       config: defineTemplateConfig({ app, ...options.config }),
       resolveMaxSeats: async () => options.maxSeats ?? null,
       turnstileTimeoutMs: options.turnstileTimeoutMs,
+      onSignedIn: options.onSignedIn,
       sendEmail: async (message) => {
         sent.push(message)
       },
@@ -261,4 +264,12 @@ export function withoutCookieCache(cookie: string): string {
     .split('; ')
     .filter((c) => !c.includes('session_data'))
     .join('; ')
+}
+
+/** 验证器密钥（otpauth 地址里的 secret）转为 hotp 用的原文 */
+export function decodeBase32(value: string) {
+  const bits = [...value.replace(/=+$/, '')]
+    .map((c) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c).toString(2).padStart(5, '0'))
+    .join('')
+  return (bits.match(/.{8}/g) ?? []).map((b) => String.fromCharCode(Number.parseInt(b, 2))).join('')
 }

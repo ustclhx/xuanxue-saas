@@ -32,8 +32,9 @@ import { EMAIL_OTP_EXPIRES_IN_SECONDS } from './otp-expiry.ts'
 import { passwordHasher } from './password.ts'
 import { personalWorkspaceHooks } from './personal-workspace.ts'
 import { authProtection, TWO_FACTOR_SIGN_IN_PATHS } from './protection.ts'
-import { sessionStorageOptions } from './session.ts'
+import { registeredFields, sessionStorageOptions } from './session.ts'
 import { signOutGuard } from './sign-out-guard.ts'
+import { signedInNotice } from './signed-in-notice.ts'
 import { siteFields, siteScopedAdapter } from './site-adapter.ts'
 import { type ResolveMaxSeats, teamWorkspaces } from './team-workspaces.ts'
 import { dropTrustDeviceCookie, twoFactorGuard } from './two-factor-guard.ts'
@@ -72,12 +73,20 @@ export interface CreateAuthDeps {
   /** 仅测试注入 Turnstile siteverify 超时（默认 TURNSTILE_SITEVERIFY_TIMEOUT_MS）；业务调用方不传 */
   readonly turnstileTimeoutMs?: number | undefined
   /** Runs after verification is persisted, or after an already-verified registration's personal workspace.
-   * Errors propagate; the caller must provide an idempotent callback and a claim endpoint for retries.
+   * 会话可能还没写入，抛错会让注册或验证失败：实现方只记下账户，等请求处理完再发积分（web 的 server/auth.ts）。
    */
   readonly onEmailVerified?: (user: {
     readonly id: string
     readonly email: string
-  }) => Promise<unknown>
+    readonly createdAt: Date
+  }) => unknown
+  /**
+   * 登录成功后调用（注册自动登录、密码、验证码、第三方、两步验证第二步）；两步验证第一步还没有登录，不调用。
+   * 同步调用，实现方只记下账户，不要在里面等待。
+   */
+  readonly onSignedIn?:
+    | ((user: { readonly id: string; readonly createdAt: Date }) => void)
+    | undefined
   /**
    * 同一部署服务的其他 Host（多站点，可带端口）。非空时 baseURL 按请求 Host 取值：
    * OAuth 回调、邮件链接与可信来源都落在发起请求的站点；其他 Host 回退到 `APP_URL`。
@@ -116,17 +125,23 @@ export function createAuth(env: AuthEnv, db: Database, deps: CreateAuthDeps) {
   // 始终包装：没有不按站点隔离的认证实例（未知的 adapter 成员在这里直接报错）
   const adapter = siteScopedAdapter(drizzleAdapter(db, { provider: 'pg', schema }), site)
   const storage = sessionStorageOptions(deps.cache, site, config.auth.sessionDays, {
-    // KV 命中会话副本时按数据库确认会话还在，且属于本站用户（两站账户独立）。
+    // KV 命中会话副本时按数据库取当前值：会话还在、属于本站用户（两站账户独立）才返回。
     // 用查询构造器：后台封号等入口在事务里创建认证实例，传入的是事务对象（没有原始 SQL 客户端）
-    exists: async (token) =>
-      (
-        await db
-          .select({ id: schema.session.id })
-          .from(schema.session)
-          .innerJoin(schema.user, eq(schema.user.id, schema.session.userId))
-          .where(and(eq(schema.session.token, token), eq(schema.user.site, site)))
-          .limit(1)
-      ).length > 0,
+    current: async (token) => {
+      const [row] = await db
+        .select({ session: schema.session, user: schema.user })
+        .from(schema.session)
+        .innerJoin(schema.user, eq(schema.user.id, schema.session.userId))
+        .where(and(eq(schema.session.token, token), eq(schema.user.site, site)))
+        .limit(1)
+      if (!row) return null
+      // 只带 Better Auth 登记过的字段，与它自己写的副本一致：没启用的插件的列（如 twoFactorEnabled）不进会话返回与 Cookie
+      const { tables } = await auth.$context
+      return {
+        session: registeredFields(row.session, tables.session),
+        user: registeredFields(row.user, tables.user),
+      }
+    },
   })
   const verifiedAccountRequests = new WeakSet<Request>()
   const auth = betterAuth({
@@ -200,7 +215,12 @@ export function createAuth(env: AuthEnv, db: Database, deps: CreateAuthDeps) {
                 where: (o, { and, eq, isNull }) =>
                   and(eq(o.id, user.id), eq(o.isPersonal, true), isNull(o.deletedAt)),
               })
-              if (personal) await deps.onEmailVerified({ id: user.id, email: user.email })
+              if (personal)
+                await deps.onEmailVerified({
+                  id: user.id,
+                  email: user.email,
+                  createdAt: user.createdAt,
+                })
             }
           },
         },
@@ -262,7 +282,11 @@ export function createAuth(env: AuthEnv, db: Database, deps: CreateAuthDeps) {
       // authenticated claim entry, since replaying a verified link skips this hook.
       afterEmailVerification: async (user) => {
         await bootstrapAdmin(user.id, 'email.verify')
-        await deps.onEmailVerified?.({ id: user.id, email: user.email })
+        await deps.onEmailVerified?.({
+          id: user.id,
+          email: user.email,
+          createdAt: user.createdAt,
+        })
       },
     },
     socialProviders: socialProviders(config, vars),
@@ -370,6 +394,8 @@ export function createAuth(env: AuthEnv, db: Database, deps: CreateAuthDeps) {
           TWO_FACTOR_SIGN_IN_PATH_SET.has(ctx.path) && !ctx.context.session ? 'email' : null,
         beforeStoreCookie: (ctx) => ctx.context.newSession !== null,
       }),
+      // 与上面同理注册在 twoFactor 之后：第一步的临时会话已撤回，不算登录成功
+      ...(deps.onSignedIn ? [signedInNotice(deps.onSignedIn)] : []),
       // 公开 API 的密钥按用户归属，workspace 记在 metadata 中（docs/03-data-model.md §1）
       ...(config.features.publicApi
         ? [

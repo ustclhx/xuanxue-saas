@@ -8,17 +8,30 @@ const mocks = vi.hoisted(() => ({
     credits: { enabled: false, dailyEnabled: false },
     ai: { text: { enabled: false } },
   },
-  auth: vi.fn((_env: unknown, _db: unknown, deps: CreateAuthDeps) => deps),
+  /** 认证库处理请求时触发的回调，由各用例指定 */
+  during: (_deps: CreateAuthDeps): void => {},
+  auth: vi.fn((_env: unknown, _db: unknown, deps: CreateAuthDeps) => ({
+    deps,
+    handler: async () => {
+      mocks.during(deps)
+      return new Response('ok')
+    },
+  })),
   grant: vi.fn(),
+  has: vi.fn(async () => false),
   daily: vi.fn(),
 }))
 vi.mock('./template-config.ts', () => ({ templateConfig: mocks.template }))
 vi.mock('@xuanxue/auth', () => ({ createAuth: mocks.auth }))
-vi.mock('@xuanxue/billing', () => ({ grantSignupBonus: mocks.grant }))
+vi.mock('@xuanxue/billing', () => ({
+  grantSignupBonus: mocks.grant,
+  hasSignupBonus: mocks.has,
+}))
 vi.mock('@xuanxue/credits', () => ({ grantDailyCredits: mocks.daily }))
 // 注册赠送资格按数据库中的注册时间判断（signup-eligibility.ts），这里只验证开关
 vi.mock('../features/billing/signup-eligibility.ts', () => ({
-  signupBonusConfig: vi.fn(async () => ({ signupBonusCredits: 15 })),
+  signupBonusCreditsFor: (at: Date) =>
+    mocks.template.credits.enabled && at >= new Date('2026-11-18') ? 15 : 0,
 }))
 vi.mock('@tanstack/react-start', () => ({
   createMiddleware: () => ({ server: (handler: unknown) => handler }),
@@ -55,40 +68,114 @@ it('resolves workspace membership seats without billing plans or seed when billi
   expect(sql.unsafe).not.toHaveBeenCalled()
 })
 
-it('keeps authentication configured and skips default credit grants after email verification', async () => {
-  const deps = createWebAuth(
+const waitUntil = vi.fn((_task: Promise<unknown>) => {})
+/** 装配认证并处理一次请求：`during` 模拟认证库在处理中触发的回调 */
+async function authRequest(during: (deps: CreateAuthDeps) => void = () => {}) {
+  mocks.during = during
+  const auth = createWebAuth(
     { APP_URL: 'https://example.test', BETTER_AUTH_SECRET: 'fixture' },
     {} as Database,
-    { site: 'west', sendEmail: vi.fn() },
-  ) as unknown as CreateAuthDeps
-  expect(deps.config).toBe(mocks.template)
-  await deps.onEmailVerified?.({ id: 'user', email: 'user@example.test' })
+    { site: 'west', background: { waitUntil }, sendEmail: vi.fn() },
+  )
+  const response = await auth.handler(new Request('https://example.test/api/auth/ok'))
+  return { auth: auth as unknown as { deps: CreateAuthDeps }, response }
+}
+const user = { id: 'user', createdAt: new Date('2026-12-01T00:00:00Z') }
+const verified = { ...user, email: 'user@example.test' }
+
+it('keeps authentication configured and skips default credit grants after email verification', async () => {
+  const off = await authRequest((deps) => {
+    deps.onEmailVerified?.(verified)
+    deps.onSignedIn?.(user)
+  })
+  expect(off.auth.deps.config).toBe(mocks.template)
   expect(mocks.grant).not.toHaveBeenCalled()
   mocks.template.credits.enabled = true
-  await deps.onEmailVerified?.({ id: 'user', email: 'user@example.test' })
+  await authRequest((deps) => deps.onEmailVerified?.(verified))
   expect(mocks.grant).toHaveBeenCalledOnce()
   expect(mocks.daily).not.toHaveBeenCalled()
 })
 
-it('「版本 B」开启每日积分时，邮箱验证同时领取当天每日积分，领取失败不影响验证', async () => {
-  const deps = createWebAuth(
-    { APP_URL: 'https://example.test', BETTER_AUTH_SECRET: 'fixture' },
-    {} as Database,
-    { site: 'west', sendEmail: vi.fn() },
-  ) as unknown as CreateAuthDeps
+it('「版本 B」首日积分在认证处理完、返回之前发：先每日再注册赠送，每日失败不影响注册赠送', async () => {
   mocks.template.credits.enabled = true
   mocks.template.credits.dailyEnabled = true
-  mocks.grant.mockResolvedValue({ status: 'granted', credits: 15 })
   mocks.daily.mockRejectedValueOnce(new Error('db down'))
-  await expect(deps.onEmailVerified?.({ id: 'user', email: 'user@example.test' })).resolves.toEqual(
-    {
-      status: 'granted',
-      credits: 15,
-    },
-  )
-  expect(mocks.daily).toHaveBeenCalledWith(
+  await authRequest((deps) => {
+    deps.onEmailVerified?.(verified)
+    // 注册与登录在同一请求里完成，只发一次；会话还没写完，这时不发
+    deps.onSignedIn?.(user)
+    expect(mocks.daily).not.toHaveBeenCalled()
+  })
+  expect(mocks.daily).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({ userId: 'user', enabled: true }),
   )
+  expect(mocks.grant).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ userId: 'user', config: { signupBonusCredits: 15 } }),
+  )
+  expect(mocks.has).not.toHaveBeenCalled()
+  expect(mocks.daily.mock.invocationCallOrder[0]).toBeLessThan(
+    mocks.grant.mock.invocationCallOrder[0] ?? 0,
+  )
+})
+
+it('登录补发：老账户不查库，已领到的只查一次，补发失败照常返回', async () => {
+  mocks.template.credits.enabled = true
+  mocks.template.credits.dailyEnabled = true
+  await authRequest((deps) =>
+    deps.onSignedIn?.({ id: 'user', createdAt: new Date('2026-11-01T00:00:00Z') }),
+  )
+  expect(mocks.has).not.toHaveBeenCalled()
+
+  mocks.has.mockResolvedValueOnce(true)
+  await authRequest((deps) => deps.onSignedIn?.(user))
+  expect(mocks.has).toHaveBeenCalledOnce()
+  expect(mocks.grant).not.toHaveBeenCalled()
+
+  mocks.grant.mockRejectedValueOnce(new Error('db down'))
+  const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const { response } = await authRequest((deps) => deps.onSignedIn?.(user))
+  expect(response.status).toBe(200)
+  expect(errors.mock.calls.flat().join('\n')).toContain('credits.signup.grant_failed')
+  expect(mocks.daily).not.toHaveBeenCalled()
+})
+
+it('发放总时限 3 秒，多笔合计；到点先返回，剩下的由登记的任务做完；按时发完时不留计时器', async () => {
+  mocks.template.credits.enabled = true
+  mocks.template.credits.dailyEnabled = true
+  vi.useFakeTimers()
+  try {
+    const later = (ms: number) => () => new Promise<void>((resolve) => setTimeout(resolve, ms))
+    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    // 每笔各 2 秒：单笔都没超，合计超了
+    mocks.daily.mockImplementationOnce(later(2000))
+    let granted = false
+    mocks.grant.mockImplementationOnce(async () => {
+      await later(2000)()
+      granted = true
+    })
+    let returned = false
+    const request = authRequest((deps) => deps.onEmailVerified?.(verified)).then((result) => {
+      returned = true
+      return result
+    })
+    await vi.advanceTimersByTimeAsync(2999)
+    expect(returned).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    expect((await request).response.status).toBe(200)
+    expect(granted).toBe(false)
+    expect(warnings.mock.calls.flat().join('\n')).toContain('credits.sign_in.deferred')
+    expect(waitUntil).toHaveBeenCalledOnce()
+    await vi.advanceTimersByTimeAsync(1000)
+    await waitUntil.mock.calls[0]?.[0]
+    expect(granted).toBe(true)
+
+    warnings.mockClear()
+    await authRequest((deps) => deps.onEmailVerified?.(verified))
+    expect(vi.getTimerCount()).toBe(0)
+    expect(warnings).not.toHaveBeenCalled()
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 it('denies disabled billing and credits entrypoints with 404', () => {

@@ -99,7 +99,7 @@ pnpm staging:check-secrets
 
 GitHub environment `staging` 需要 CLOUDFLARE_API_TOKEN、CLOUDFLARE_ACCOUNT_ID、STAGING_MIGRATION_DATABASE_URL。先只读验证 token 归属与资源权限，再配置并核对名称。CI token 权限按当前 workflow 使用的资源确定；参考权限为 Workers Scripts 与 Workers R2 Storage 编辑（部署时建发版文件桶并上传，见 `docs/07-infrastructure.md` §6；预发令牌 2026-12-24 已补上写权限），Workers KV / Queues / Hyperdrive / Account Settings 读取；Workflows API 使用 Workers Scripts 权限；以当前平台控制台与部署操作所需权限为准。token 从控制台 Copy 后经剪贴板 stdin 写 `gh secret set`，立即清空；迁移 URL 只从忽略文件 stdin 传入。用 `gh secret list --env staging` 仅核对名称。
 
-`deploy-staging.yml` 跟随 main 成功 CI，检出该次 head_sha；手动运行也限 main。environment 限制 secrets，PR CI 不引用它们。`staging-deploy` 串行且不取消：解析部署资源（`--apply`，见 `docs/07-infrastructure.md` §0）→ 分享卡请求协议核对（同生产，与线上预发渲染 Worker 不同或无法确认即停）→ 迁移 → 构建并另存构建文件 → jobs → 分享卡渲染 Worker（首次发布时创建）→ web（完整 SHA）→ 3 分钟版本探活 → 线上版本核对（同生产）→ staging Chromium 冒烟（含一张现渲染的分享卡）。先把 workflow 的 `STAGING_URL` 与两个 Worker 的 `APP_URL` 改为本项目可访问 URL，核对所选功能的 secrets 与绑定。获准手动重发：
+`deploy-staging.yml` 跟随 main 成功 CI，检出该次 head_sha；手动运行也限 main。environment 限制 secrets，PR CI 不引用它们。`staging-deploy` 串行且不取消：解析部署资源（`--apply`，见 `docs/07-infrastructure.md` §0）→ 分享卡请求协议核对（同生产，与线上预发渲染 Worker 不同或无法确认即停）→ 迁移 → 构建并另存构建文件 → jobs → 分享卡渲染 Worker（首次发布时创建）→ 登录 Worker（同上）→ web（完整 SHA）→ 3 分钟版本探活 → 线上版本核对（同生产）→ staging Chromium 冒烟（含一张现渲染的分享卡）。先把 workflow 的 `STAGING_URL` 与两个 Worker 的 `APP_URL` 改为本项目可访问 URL，核对所选功能的 secrets 与绑定。获准手动重发：
 
 ```sh
 gh workflow run deploy-staging.yml --ref main
@@ -111,7 +111,7 @@ gh workflow run deploy-staging.yml --ref main
 重建只用新的 Neon 分支/空数据库，先核对它仍叫 `xuanxue_staging`；删除/覆盖继承副本需用户明确授权。新分支通常继承角色与数据，必须核对三角色已受限且目标库确实为空；已存在角色时跳过 §1 的 CREATE ROLE，不盲目删角色或已有表。按 §1–2 完成 owner、权限、迁移与 seed 校验，验证迁移数及 seed 幂等一致；将新分支直连信息写受保护本地文件。验证完成后才决定是否切换 Hyperdrive，不自动删除分支。
 
 
-常规回滚只把 web 切回本项目已验证的上一版本，jobs 与分享卡渲染 Worker 保持现状，步骤与协议要求同 [生产运行手册](production-xuanxue.md#分享卡渲染-worker-的上线与回滚顺序)（Worker 名换成 staging 的），之后重新检查健康和心跳；必要时暂停自动发布，防止覆盖回滚。保留新库与资源，schema 迁移保持向前兼容；数据恢复见 [restore](restore.md)。不同数据库之间的数据迁移需要单独方案，不随应用回滚自动执行。
+常规回滚只把 web 切回本项目已验证的上一版本，jobs、分享卡渲染 Worker 与登录 Worker 保持现状，步骤与协议要求同 [生产运行手册](production-xuanxue.md#分享卡渲染-worker-的上线与回滚顺序)（Worker 名换成 staging 的），之后重新检查健康和心跳；必要时暂停自动发布，防止覆盖回滚。保留新库与资源，schema 迁移保持向前兼容；数据恢复见 [restore](restore.md)。不同数据库之间的数据迁移需要单独方案，不随应用回滚自动执行。
 
 ## 6. 运行观察与调度
 

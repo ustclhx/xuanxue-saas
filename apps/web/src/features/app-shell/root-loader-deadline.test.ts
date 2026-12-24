@@ -104,7 +104,11 @@ beforeEach(() => {
     publicDb: db,
     cache: emptyCache(),
     background: { waitUntil: (task: Promise<unknown>) => background.push(task) },
-    auth: createWebAuth(config, db, { site: 'west', sendEmail: async () => {} }),
+    auth: createWebAuth(config, db, {
+      site: 'west',
+      background: { waitUntil: () => {} },
+      sendEmail: async () => {},
+    }),
   }
 })
 

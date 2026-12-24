@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { AUTH_WORKER_BINDING } from '../deploy/auth-worker-config.mjs'
 import { isPlaceholderId } from '../deploy/resources-lib.mjs'
 import { isMain } from '../lib/is-main.mjs'
 
@@ -162,7 +163,10 @@ export function checkEnvs(app, config) {
   // 绑定不从顶层继承：有预发时与 staging 比对；不带预发的项目与顶层（本地开发）比对（drop-derived-staging D4）。
   const against = staging ? '' : ' (compared with top-level; this project has no staging)'
   const a = bindingNames(staging ?? config)
-  const b = bindingNames(production)
+  // 登录 Worker 只在线上有、顶层不声明（checkAuthWorker 单独核对），与顶层比对时不算多出来的
+  const b = bindingNames(production).filter(
+    (item) => staging || item !== `service:${AUTH_WORKER_BINDING}`,
+  )
   for (const name of a.filter((item) => !b.includes(item)))
     problems.push(`${app}: production is missing binding ${name}${against}`)
   for (const name of b.filter((item) => !a.includes(item)))
@@ -398,6 +402,31 @@ export function checkShareRenderer(web, renderer) {
 }
 
 /**
+ * 登录 Worker（项目改动，openspec move-sign-in-near-database）：staging 与 production 都要绑定，且指向同环境的 Worker；
+ * 本地没有它，顶层不声明。AUTH_WORKER 变量会让 Worker 接受内部转发的请求头与访客 IP，公开的 web 任何环境都不许设置。
+ */
+export function checkAuthWorker(web) {
+  const problems = []
+  const bound = (section) =>
+    (section?.services ?? []).find((item) => item.binding === AUTH_WORKER_BINDING)
+  if (bound(web))
+    problems.push(
+      `web: top-level must not bind ${AUTH_WORKER_BINDING} (local dev has no such Worker)`,
+    )
+  for (const name of ['staging', 'production']) {
+    const section = web.env?.[name]
+    if (!section) continue
+    const expected = `xuanxue-web-auth-${name}`
+    if (bound(section)?.service !== expected)
+      problems.push(`web: env.${name} ${AUTH_WORKER_BINDING} must point to ${expected}`)
+  }
+  for (const [where, section] of [['top-level', web], ...Object.entries(web.env ?? {})])
+    if (section?.vars && 'AUTH_WORKER' in section.vars)
+      problems.push(`web: ${where} must not set AUTH_WORKER (forged client IPs would be trusted)`)
+  return problems
+}
+
+/**
  * 发版文件桶（项目改动）会按期清空，还能经公开地址读取：web 与 jobs 的任何其他绑定都不能指向它。
  * 各环境的桶名放在一起比，预发的文件绑定误填成生产的发版文件桶也会报出。
  */
@@ -447,6 +476,7 @@ export function wranglerEnvProblems(root = repoRoot) {
     ...['web', 'jobs'].flatMap((app) => checkProjectProduction(app, configs[app])),
     ...checkSiteVars(configs.web, configs.jobs),
     ...checkShareRenderer(configs.web, configs.renderer),
+    ...checkAuthWorker(configs.web),
     ...checkReleaseAssetsBucket(configs.web, configs.jobs),
   ]
 }

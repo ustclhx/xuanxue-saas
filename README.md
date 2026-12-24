@@ -31,7 +31,7 @@
 
 | 服务 | 用途 | 必需性 |
 |---|---|---|
-| Cloudflare Workers | web、jobs 与分享卡渲染三个 Worker | 必需 |
+| Cloudflare Workers | web（另部署一份同样的产物处理登录）、jobs 与分享卡渲染 Worker | 必需 |
 | Hyperdrive + Postgres（如 Neon） | 业务数据库连接池 | 必需 |
 | Workers KV | 缓存（模型注册表、OAuth token 等） | 必需 |
 | Queues | 邮件与事件异步处理 | 必需 |
