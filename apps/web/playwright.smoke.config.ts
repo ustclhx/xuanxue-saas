@@ -38,7 +38,7 @@ const PARTS = [
       'smoke.spec.ts',
       // 外部 unlock 链接不自动扣费的关键断言拆成轻量用例（不经注册）
       'smoke-reading-unlock.spec.ts',
-      // 点解锁去登录 / 付款再回来最关键的五条：返回键重载、回来后解锁区进视口、积分还在到账时先等不推充值、键盘遮挡、换号不露出资料（事项 391）；
+      // 点解锁去登录 / 付款再回来最关键的四条：返回键重载、回来后解锁区进视口、键盘遮挡、换号不露出资料（事项 391）；
       // 其余由 playwright.unlock-return.config.ts 在夜间运行
       'unlock-return.spec.ts',
       // split-site-accounts 4.1：两站账户隔离的双 Host 流程

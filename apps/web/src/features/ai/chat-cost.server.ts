@@ -19,8 +19,6 @@ import { resolveConversationSubject } from './subjects.ts'
 export interface ChatCostContext {
   /** 可用积分（与 POST /api/ai/chat 预扣时读取的余额一致） */
   readonly availableCredits: number
-  /** 刚登录、积分还在到账：余额还会变，先不显示余额与「不足」 */
-  readonly creditsPending?: boolean
   /** 固定前缀的字符数（按码点计数，与 token 估算器一致）；无对象上下文或前缀为 0 */
   readonly prefixChars: number
   /** 服务端预算允许的最低输出 token 数 */

@@ -29,7 +29,7 @@
 | Neon 数据库 | `xuanxue_production` | database/public owner=`migrator` |
 | PITR | 新项目默认历史保留 | `86400` 秒（24 小时），未延长、未增购备份服务 |
 | R2 FILES | `xuanxue-files-production` | Standard，私有；CORS 为两个 HTTPS 裸域 |
-| R2 RELEASE_ASSETS | `xuanxue-release-assets-production` | 私有，近几版构建文件，上传满 120 天自动删除；**待创建**，命令见「发版文件桶」 |
+| R2 RELEASE_ASSETS | `xuanxue-release-assets-production` | 私有，近几版构建文件，上传满 120 天自动删除；2026-12-24 已建好，重建命令见「发版文件桶」 |
 | KV CACHE | `production-xuanxue-production-cache` | `b78752af8dc14c749396378288c3e52f` |
 | Email Queue | `xuanxue-email-production` | `b02549a1c32343d1969fccab7015a00c` |
 | Events Queue | `xuanxue-events-production` | `1a4837a223ce40ccaef0ed405bb3614c` |
@@ -48,7 +48,7 @@
 ## 发版文件桶
 
 每次发布在迁移之前把构建文件另存到 `xuanxue-release-assets-production`，用途与保留规则见 [基础设施 §6](../07-infrastructure.md#6-安全清单)。
-发布流程只核对、不创建；首个带 `RELEASE_ASSETS` 绑定的版本发布之前，由维护者在仓库根目录执行一次：
+发布流程只核对、不创建；首个带 `RELEASE_ASSETS` 绑定的版本发布之前，由维护者在仓库根目录执行一次（2026-12-24 已执行，桶丢失重建时再用）：
 
 ```bash
 pnpm --dir apps/web exec wrangler r2 bucket create xuanxue-release-assets-production

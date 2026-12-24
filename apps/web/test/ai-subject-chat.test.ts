@@ -184,14 +184,12 @@ async function chat(
   who: Member,
   body: Record<string, unknown>,
   mock: MockLanguageModelV4 = streamModel('ok'),
-  settleSignIn?: ChatDeps['settleSignIn'],
 ) {
   const promises: Promise<unknown>[] = []
   const deps: ChatDeps = {
     db,
     auth,
     env: {},
-    ...(settleSignIn && { settleSignIn }),
     rateLimiter: { limit: async () => ({ success: true }) },
     waitUntil: (promise) => {
       promises.push(promise)
@@ -213,7 +211,7 @@ async function chat(
     }),
     deps,
   )
-  await response.clone().text()
+  await response.text()
   await Promise.all(promises)
   return response
 }
@@ -341,24 +339,6 @@ describe('subject conversations', () => {
     const loaded = await loadSubjectChat(ctxOf(owner), subject, agentId)
     expect(loaded.conversations.map((conversation) => conversation.id)).toEqual([chat.id])
     expect(loaded.conversation?.id).toBe(chat.id)
-  })
-
-  it('marks an insufficient balance as pending only while sign-in credits are still arriving', async () => {
-    const owner = await member('arriving')
-    const model = await textModel({ mode: 'per_call', credits: 5 })
-    const body = {
-      modelId: model.id,
-      message: { role: 'user', parts: [{ type: 'text', text: 'hi' }] },
-    }
-    const details = async (arrival: 'pending' | 'failed' | 'settled') => {
-      const response = await chat(owner, body, undefined, async () => ({ arrival, deadline: null }))
-      expect(response.status).toBe(402)
-      return ((await response.json()) as { error: { details: unknown } }).error.details
-    }
-    const short = { estimatedCredits: 5, availableCredits: 0 }
-    expect(await details('pending')).toEqual({ ...short, creditsPending: true })
-    expect(await details('failed')).toEqual(short)
-    expect(await details('settled')).toEqual(short)
   })
 
   it('sends the stored context first on every turn and keeps it when history is truncated', async () => {

@@ -1,14 +1,11 @@
 import { env as bindings } from 'cloudflare:workers'
 import {
   AUTH_TURNSTILE_ACTIONS,
-  type FreshSession,
   PROTECTED_AUTH_PATHS,
   RATE_LIMIT_ONLY_AUTH_PATHS,
 } from '@xuanxue/auth'
 import { grantSignupBonus } from '@xuanxue/billing'
-import { getCreditBalance } from '@xuanxue/credits'
 import { createDb } from '@xuanxue/db'
-import { createCloudflareKv } from '@xuanxue/platform/cloudflare'
 import { newId } from '@xuanxue/shared'
 import { captureFirstTouch, encodeFirstTouch } from '@xuanxue/shared/analytics'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -23,12 +20,7 @@ vi.mock('@tanstack/react-start/server', () => ({
   defaultStreamHandler: () => {},
 }))
 
-import {
-  SETTLE_WAIT_MS,
-  settleNewAccountCredits,
-  settleRecentSignIn,
-} from '../src/features/billing/signup-settle.server.ts'
-import { checkDailyCredits } from '../src/features/credits/daily.server.ts'
+import { templateConfig } from '../src/server/template-config.ts'
 import worker from '../src/server.ts'
 
 const DOMAIN = `${newId()}.auth-worker.example.com`
@@ -42,15 +34,17 @@ const SECRETS = {
 }
 const db = createDb(bindings.HYPERDRIVE)
 const sql = db.$client
-const pending: Promise<unknown>[] = []
-const ctx = {
-  waitUntil: (task: Promise<unknown>) => void pending.push(task),
-  passThroughOnException() {},
-  props: {},
-} as unknown as ExecutionContext
-/** 等响应之后的事（发积分）做完；做的过程中可能又登记新的 */
-async function background() {
-  while (pending.length > 0) await pending.shift()
+/** 两边各自登记到 waitUntil 的任务：访客断开后平台只保证这些做完 */
+const pending = { web: [] as Promise<unknown>[], authWorker: [] as Promise<unknown>[] }
+const context = (tasks: Promise<unknown>[]) =>
+  ({
+    waitUntil: (task: Promise<unknown>) => void tasks.push(task),
+    passThroughOnException() {},
+    props: {},
+  }) as unknown as ExecutionContext
+/** 等登记的任务做完；做的过程中可能又登记新的 */
+async function background(tasks = [...pending.web, ...pending.authWorker]) {
+  await Promise.all(tasks)
 }
 
 /** 两份 env 共用的资源，记录限流键与统计消息 */
@@ -84,11 +78,11 @@ function deployment(forwarded: boolean, { limit = Number.POSITIVE_INFINITY } = {
     EVENTS_QUEUE: { send: async (message: (typeof events)[number]) => void events.push(message) },
   }
   let forwards = 0
-  const call = (request: Request, env: object) =>
+  const call = (request: Request, env: object, tasks = pending.web) =>
     worker.fetch(
       request as unknown as Parameters<typeof worker.fetch>[0],
       env as Cloudflare.Env,
-      ctx,
+      context(tasks),
     )
   // 登录 Worker 的部署里没有任何密钥
   const authWorkerEnv = { ...shared, RL_AUTH: rate(counted.authWorker), AUTH_WORKER: 'true' }
@@ -100,7 +94,7 @@ function deployment(forwarded: boolean, { limit = Number.POSITIVE_INFINITY } = {
       AUTH_NEAR_DB: {
         fetch: (input: RequestInfo, init?: RequestInit) => {
           forwards += 1
-          return call(new Request(input, init), authWorkerEnv)
+          return call(new Request(input, init), authWorkerEnv, pending.authWorker)
         },
       },
     }),
@@ -109,7 +103,6 @@ function deployment(forwarded: boolean, { limit = Number.POSITIVE_INFINITY } = {
     counted,
     events,
     mails,
-    cache: createCloudflareKv(shared.CACHE as unknown as KVNamespace),
     forwards: () => forwards,
     authWorkerEnv,
     call,
@@ -196,6 +189,8 @@ beforeEach(() => {
 })
 afterEach(async () => {
   await background()
+  pending.web.length = 0
+  pending.authWorker.length = 0
   vi.restoreAllMocks()
 })
 afterAll(async () => {
@@ -210,6 +205,7 @@ afterAll(async () => {
   await sql`delete from credit_grant where workspace_id in ${sql(ids)}`
   await sql`delete from member where user_id in ${sql(ids)}`
   await sql`delete from organization where id in ${sql(ids)}`
+  await sql`delete from two_factor where user_id in ${sql(ids)}`
   await sql`delete from account where user_id in ${sql(ids)}`
   await sql`delete from "user" where id in ${sql(ids)}`
 })
@@ -237,7 +233,6 @@ describe.each([
     expect(callback.headers.has('server-timing')).toBe(forwarded)
     expect(app.forwards()).toBe(forwarded ? 2 : 0)
 
-    await background()
     const [row] = await sql`
       select u.site, u.id, s.ip_address, s.user_agent, a.signup_host, a.source,
         (select count(*)::int from credit_grant g where g.workspace_id = u.id) as grants
@@ -402,199 +397,167 @@ describe('伪造与越权', () => {
   })
 })
 
-/** 登录后发积分（同一 change）：补发、并发不重复、登录后第一眼的余额。入口两种部署共用，这里用登录 Worker 那种。 */
-describe('登录之后发积分', () => {
+/** 发积分（同一 change）：账号和会话写好之后、响应返回之前发完。两种部署共用一段处理，这里用登录 Worker 那种。 */
+describe('登录返回前发完积分', () => {
   const password = 'correct-horse-battery-staple'
-  const account = async (email: string) => {
+  const accountId = async (email: string) => {
     const [row] = await sql<{ id: string }[]>`select id from "user" where email = ${email}`
     if (!row) throw new Error(`没有账号 ${email}`)
     return row.id
   }
   const grants = async (id: string) =>
-    (await sql`select source from credit_grant where workspace_id = ${id} order by source`).map(
-      (row) => row.source,
-    )
+    (
+      await sql`select source, amount from credit_grant where workspace_id = ${id} order by source`
+    ).map((row) => `${row.source}:${row.amount}`)
+  const BOTH = ['daily:5', 'signup:15']
+  const sessions = async (id: string) =>
+    (await sql`select count(*)::int as n from session where user_id = ${id}`)[0]?.n
   /** 回到「符合资格但没领到」：删掉已发的 */
   const unclaim = async (id: string) => {
     await sql`delete from credit_daily_claim where user_id = ${id}`
     await sql`delete from credit_ledger where workspace_id = ${id}`
     await sql`delete from credit_grant where workspace_id = ${id}`
   }
-  /** 把账户做成「很早以前注册、没有刚登录」，只剩登录补发这一条路 */
-  const age = (id: string) =>
-    sql`update "user" set updated_at = now() - interval '1 day' where id = ${id}`
+  const post = (
+    app: ReturnType<typeof deployment>,
+    path: string,
+    body: object,
+    { cookie = '', origin = ORIGIN } = {},
+  ) => {
+    action = AUTH_TURNSTILE_ACTIONS[path as keyof typeof AUTH_TURNSTILE_ACTIONS] ?? ''
+    return app.web(
+      `/api/auth${path}`,
+      { method: 'POST', body: JSON.stringify(body), headers: { cookie } },
+      origin,
+    )
+  }
+  const sendOtp = async (
+    app: ReturnType<typeof deployment>,
+    email: string,
+    type = 'sign-in',
+    origin = ORIGIN,
+  ) => {
+    const path = '/email-otp/send-verification-otp'
+    expect((await post(app, path, { email, type }, { origin })).status).toBe(200)
+    return app.mails.at(-1)?.props?.otp
+  }
   const otpSignIn = async (app: ReturnType<typeof deployment>, email: string, origin = ORIGIN) => {
-    action = 'send-otp'
-    const send = await app.web(
-      '/api/auth/email-otp/send-verification-otp',
-      {
-        method: 'POST',
-        body: JSON.stringify({ email, type: 'sign-in' }),
-      },
-      origin,
-    )
-    expect(send.status).toBe(200)
-    action = 'sign-in-otp'
-    const response = await app.web(
-      '/api/auth/sign-in/email-otp',
-      {
-        method: 'POST',
-        body: JSON.stringify({ email, otp: app.mails.at(-1)?.props?.otp }),
-      },
-      origin,
-    )
+    const otp = await sendOtp(app, email, 'sign-in', origin)
+    const response = await post(app, '/sign-in/email-otp', { email, otp }, { origin })
     expect(response.status).toBe(200)
     return response
   }
   const passwordSignIn = async (app: ReturnType<typeof deployment>, email: string) => {
-    action = 'sign-in'
-    const response = await app.web('/api/auth/sign-in/email', {
-      method: 'POST',
-      body: JSON.stringify({ email, password }),
-    })
+    const response = await post(app, '/sign-in/email', { email, password })
     expect(response.status).toBe(200)
     return response
   }
-  const freshSession = async (id: string): Promise<FreshSession> => {
-    const row = await db.query.session.findFirst({
-      where: (s, { eq }) => eq(s.userId, id),
-      orderBy: (s, { desc }) => desc(s.createdAt),
-      with: { user: true },
-    })
-    if (!row) throw new Error('没有会话')
-    const { user, ...session } = row
-    return { user, session }
+  const signUp = async (app: ReturnType<typeof deployment>, email: string) => {
+    const response = await post(app, '/sign-up/email', { email, password, name: '王' })
+    expect(response.status).toBe(200)
+    return response
   }
 
-  it('发放卡住时登录照常返回，读余额的页面等到账后才读', async () => {
+  it('验证码、Google 首次登录，密码注册后验证邮箱：响应返回时会话与 15+5 积分都在', async () => {
     const app = deployment(true)
-    const email = `blocked@${DOMAIN}`
-    mockProviders(email)
-    await otpSignIn(app, email)
-    await background()
-    const id = await account(email)
-    await unclaim(id)
-    let release = () => {}
-    const held = new Promise<void>((resolve) => {
-      release = resolve
-    })
-    let locked = () => {}
-    const ready = new Promise<void>((resolve) => {
-      locked = resolve
-    })
-    // 占住发放要拿的 owner 锁：发放一定没做完
-    const blocker = sql.begin(async (tx) => {
-      await tx`select pg_advisory_xact_lock(hashtextextended(${`owner:${id}`}, 0))`
-      locked()
-      await held
-    })
-    await ready
-    await otpSignIn(app, email)
+    const otp = `first-otp@${DOMAIN}`
+    mockProviders(otp)
+    await otpSignIn(app, otp)
+    expect(await grants(await accountId(otp))).toEqual(BOTH)
+    expect(await sessions(await accountId(otp))).toBe(1)
+
+    vi.restoreAllMocks()
+    const viaGoogle = `first-google@${DOMAIN}`
+    mockProviders(viaGoogle)
+    expect((await google(app)).callback.status).toBe(302)
+    expect(await grants(await accountId(viaGoogle))).toEqual(BOTH)
+    expect(await sessions(await accountId(viaGoogle))).toBe(1)
+
+    const viaPassword = `first-password@${DOMAIN}`
+    const cookie = cookies(await signUp(app, viaPassword))
+    const id = await accountId(viaPassword)
     expect(await grants(id)).toEqual([])
-    let read = false
-    const page = settleRecentSignIn({
-      db,
-      cache: app.cache,
-      background: ctx,
-      fresh: await freshSession(id),
-    }).then(() => {
-      read = true
-    })
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    expect(read).toBe(false)
-    release()
-    await Promise.all([blocker, page])
-    expect(await grants(id)).toEqual(['daily', 'signup'])
-    expect((await getCreditBalance(db, id)).available).toBe(20)
+    const code = await sendOtp(app, viaPassword, 'email-verification')
+    const verified = await post(
+      app,
+      '/email-otp/verify-email',
+      { email: viaPassword, otp: code },
+      { cookie },
+    )
+    expect(verified.status).toBe(200)
+    expect(await grants(id)).toEqual(BOTH)
+    expect(await sessions(id)).toBeGreaterThan(0)
   })
 
-  it('发放一直卡住时页面最多等几秒就打开，发放在后台做完', async () => {
-    const app = deployment(true)
-    const email = `stuck@${DOMAIN}`
-    mockProviders(email)
-    await otpSignIn(app, email)
-    await background()
-    const id = await account(email)
-    await unclaim(id)
-    const fresh = await freshSession(id)
-    let release = () => {}
-    let locked = () => {}
-    const ready = new Promise<void>((resolve) => {
-      locked = resolve
-    })
-    const blocker = sql.begin(async (tx) => {
-      await tx`select pg_advisory_xact_lock(hashtextextended(${`owner:${id}`}, 0))`
-      locked()
-      await new Promise<void>((resolve) => {
-        release = resolve
-      })
-    })
-    await ready
-    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const started = Date.now()
-    await settleRecentSignIn({ db, cache: app.cache, background: ctx, fresh })
-    expect(Date.now() - started).toBeLessThan(SETTLE_WAIT_MS + 2_000)
-    expect(warnings.mock.calls.flat().join('\n')).toContain('credits.signup.settle_slow')
-    expect(await grants(id)).toEqual([])
-    release()
-    await blocker
-    await background()
-    expect(await grants(id)).toEqual(['daily', 'signup'])
-  }, 15_000)
+  it.each(['web', 'authWorker'] as const)(
+    '返回前断开：只靠 %s 一侧登记的任务，账号、会话与积分也都做完',
+    async (side) => {
+      const app = deployment(true)
+      const email = `gone-${side.toLowerCase()}@${DOMAIN}`
+      mockProviders(email)
+      const otp = await sendOtp(app, email)
+      await background()
+      pending.web.length = 0
+      pending.authWorker.length = 0
+      // 不等响应：断开后平台只等登记到 waitUntil 的任务
+      void post(app, '/sign-in/email-otp', { email, otp })
+      await vi.waitFor(() => expect(pending[side]).toHaveLength(1))
+      await background(pending[side])
+      const id = await accountId(email)
+      expect(await grants(id)).toEqual(BOTH)
+      expect(await sessions(id)).toBe(1)
+    },
+  )
 
-  it('首日每日积分没发成、注册赠送已到账时，进应用或看解锁卡会补上当天的每日积分', async () => {
-    const app = deployment(true)
-    const email = `daily-missed@${DOMAIN}`
-    mockProviders(email)
-    await otpSignIn(app, email)
-    await background()
-    const id = await account(email)
-    await unclaim(id)
-    await grantSignupBonus({ db, userId: id, config: { signupBonusCredits: 15 } })
-    const { user, session } = await freshSession(id)
-    // 应用区与解锁卡都在核对注册赠送之后调用 checkDailyCredits
-    await settleRecentSignIn({ db, cache: app.cache, background: ctx, fresh: { user, session } })
-    expect(await grants(id)).toEqual(['signup'])
-    await checkDailyCredits({ db, cache: app.cache, user, session, enabled: true })
-    expect(await grants(id)).toEqual(['daily', 'signup'])
-  })
-
-  it('验证码、Google、密码登录都会补发，补过的不再发', async () => {
+  it('验证码、Google、密码、两步验证第二步登录都会补发漏掉的注册赠送，补过的不再发', async () => {
     const app = deployment(true)
     const email = `backfill@${DOMAIN}`
     mockProviders(email)
     await google(app)
-    await background()
-    const id = await account(email)
-    const signIns = {
-      otp: () => otpSignIn(app, email),
-      google: () => google(app),
-    }
-    for (const signIn of Object.values(signIns)) {
+    const id = await accountId(email)
+    for (const signIn of [() => otpSignIn(app, email), () => google(app)]) {
       await unclaim(id)
-      await age(id)
       await signIn()
-      await background()
-      expect(await grants(id)).toEqual(['signup'])
+      expect(await grants(id)).toEqual(['signup:15'])
       await signIn()
-      await background()
-      expect(await grants(id)).toEqual(['signup'])
+      expect(await grants(id)).toEqual(['signup:15'])
     }
-    // 密码账号：注册时邮箱未验证，不发；验证后下次登录补发
+
     const other = `backfill-password@${DOMAIN}`
-    action = 'sign-up'
-    await app.web('/api/auth/sign-up/email', {
-      method: 'POST',
-      body: JSON.stringify({ email: other, password, name: '王' }),
-    })
-    const otherId = await account(other)
+    const cookie = cookies(await signUp(app, other))
+    const otherId = await accountId(other)
+    // 邮箱还没验证，不发
     await passwordSignIn(app, other)
-    await background()
     expect(await grants(otherId)).toEqual([])
     await sql`update "user" set email_verified = true where id = ${otherId}`
     await passwordSignIn(app, other)
-    await background()
-    expect(await grants(otherId)).toEqual(['signup'])
+    expect(await grants(otherId)).toEqual(['signup:15'])
+
+    // 本站关闭两步验证，这里临时打开：第一步不发，第二步通过后才发
+    const auth = templateConfig.auth as { twoFactor: boolean }
+    const original = auth.twoFactor
+    auth.twoFactor = true
+    try {
+      const enabled = await post(app, '/two-factor/enable', { password }, { cookie })
+      expect(enabled.status).toBe(200)
+      const { backupCodes } = (await enabled.json()) as { backupCodes: string[] }
+      await sql`update "user" set two_factor_enabled = true where id = ${otherId}`
+      await sql`update two_factor set verified = true where user_id = ${otherId}`
+      await unclaim(otherId)
+      const first = await passwordSignIn(app, other)
+      expect(await first.json()).toMatchObject({ twoFactorRedirect: true })
+      expect(await grants(otherId)).toEqual([])
+      const second = await post(
+        app,
+        '/two-factor/verify-backup-code',
+        { code: backupCodes[0] },
+        { cookie: cookies(first) },
+      )
+      expect(second.status).toBe(200)
+      expect(await grants(otherId)).toEqual(['signup:15'])
+    } finally {
+      auth.twoFactor = original
+    }
   })
 
   it('老用户、同一邮箱已领过的登录后不发', async () => {
@@ -602,75 +565,55 @@ describe('登录之后发积分', () => {
     const email = `old@${DOMAIN}`
     mockProviders(email)
     await otpSignIn(app, email)
-    await background()
-    const id = await account(email)
+    const id = await accountId(email)
     await unclaim(id)
-    await sql`update "user" set created_at = '2026-11-01', updated_at = '2026-11-01' where id = ${id}`
+    await sql`update "user" set created_at = '2026-11-01' where id = ${id}`
     await otpSignIn(app, email)
-    await background()
-    await settleRecentSignIn({
-      db,
-      cache: app.cache,
-      background: ctx,
-      fresh: await freshSession(id),
-    })
     expect(await grants(id)).toEqual([])
 
     // 两站账户独立，赠送按邮箱共用：东方站先领，西方站再登录不发
     const shared = `shared@${DOMAIN}`
     await otpSignIn(app, shared)
-    await background()
     await otpSignIn(app, shared, 'https://arcanumber.com')
-    await background()
     const ids = await sql<{ id: string }[]>`select id from "user" where email = ${shared}`
     expect(ids).toHaveLength(2)
-    const both = (await Promise.all(ids.map((row) => grants(row.id)))).flat().sort()
-    expect(both).toEqual(['daily', 'signup'])
+    expect((await Promise.all(ids.map((row) => grants(row.id)))).flat().sort()).toEqual(BOTH)
   })
 
-  it('响应后的发放、登录补发、读余额前的核对与手动领取同时进行，只发一次', async () => {
+  it('登录补发与手动领取同时进行，只到账一次', async () => {
     const app = deployment(true)
     const email = `race@${DOMAIN}`
     mockProviders(email)
     await otpSignIn(app, email)
-    await background()
-    const id = await account(email)
+    const id = await accountId(email)
     await unclaim(id)
-    const fresh = await freshSession(id)
     const clients = Array.from({ length: 4 }, () => createDb(bindings.HYPERDRIVE))
     await Promise.all([
-      // 登录并补发
-      otpSignIn(app, email).then(background),
-      ...clients.flatMap((client) => [
-        settleNewAccountCredits(client, id),
-        settleRecentSignIn({
-          db: client,
-          cache: app.cache,
-          background: ctx,
-          fresh: { ...fresh, session: { ...fresh.session } },
-        }),
+      otpSignIn(app, email),
+      ...clients.map((client) =>
         grantSignupBonus({ db: client, userId: id, config: { signupBonusCredits: 15 } }),
-      ]),
+      ),
     ])
-    expect(await grants(id)).toEqual(['daily', 'signup'])
-    expect((await getCreditBalance(db, id)).available).toBe(20)
+    expect(await grants(id)).toEqual(['signup:15'])
   })
 
-  it('发放失败只记日志，登录成功，下次登录补上', async () => {
+  it('发放出错只记日志，登录成功；下次登录补上且只发一次', async () => {
     const app = deployment(true)
     const email = `failed@${DOMAIN}`
     mockProviders(email)
     await otpSignIn(app, email)
-    await background()
-    const id = await account(email)
+    const id = await accountId(email)
     await unclaim(id)
-    await sql`update "user" set banned = true, ban_expires = now() + interval '1 hour' where id = ${id}`
+    // 没有个人空间成员关系时发放会抛错
+    await sql`update member set role = 'member' where user_id = ${id}`
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
-    expect(await settleNewAccountCredits(db, id)).toBe(false)
+    const response = await otpSignIn(app, email)
+    expect(cookies(response)).toContain('session_token=')
     expect(errors.mock.calls.flat().join('\n')).toContain('credits.signup.grant_failed')
-    await sql`update "user" set banned = false, ban_expires = null where id = ${id}`
+    expect(await grants(id)).toEqual([])
+    await sql`update member set role = 'owner' where user_id = ${id}`
     await otpSignIn(app, email)
-    await background()
-    expect(await grants(id)).toEqual(['signup'])
+    await otpSignIn(app, email)
+    expect(await grants(id)).toEqual(['signup:15'])
   })
 })

@@ -178,19 +178,6 @@ export function fixtureDb() {
   ) => Database['$client']
   return postgres(env.DATABASE_URL, { max: 1 })
 }
-/**
- * 把账户做成「邮箱早已验证、注册赠送当时没发出去」：登录时间与资料更新时间一并改到昨天，
- * 否则刚登录、刚验证的账户一打开页面就会自动补发（features/billing/signup-settle.server.ts）。登录之后再调用。
- */
-export async function verifiedWithoutBonus(sql: Database['$client'], email: string) {
-  const [account] = await sql<{ id: string }[]>`
-    update "user" set email_verified = true, updated_at = now() - interval '1 day'
-    where email = ${email} returning id`
-  if (!account) throw new Error('Registered user missing from isolated database')
-  await sql`update session set created_at = now() - interval '1 day' where user_id = ${account.id}`
-  return account
-}
-
 /** 写入模板示例套餐与积分包（与 `pnpm billing:seed` 相同，可重复执行）；定价页只展示积分包 */
 export async function seedBillingCatalog() {
   // fixtureDb 校验这是隔离的 worktree 库，不写共享库

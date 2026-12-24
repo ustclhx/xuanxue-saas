@@ -12,6 +12,5 @@
   "billing_signup_unverified": "请验证电子邮件以领取注册积分。",
   "billing_signup_unavailable": "当前无法领取注册积分。",
   "billing_signup_error": "无法领取注册积分，请重试。",
-  "billing_signup_received": "注册积分已到账。",
-  "billing_credits_arriving": "积分正在到账，稍后会自动更新。"
+  "billing_signup_received": "注册积分已到账。"
 }

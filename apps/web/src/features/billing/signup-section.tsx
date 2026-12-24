@@ -5,7 +5,6 @@ import { m } from '../../paraglide/messages.js'
 import { accountAuthClient } from '../auth/auth-client.ts'
 import { sessionEndMessage } from '../auth/session-end.ts'
 import { useMountedRef } from '../auth/use-mounted.ts'
-import { useCreditsArrival } from '../credits/arrival.ts'
 import { withEntryLocale } from '../i18n/entry-locale.ts'
 import { usePageLocale } from '../i18n/page-locale.ts'
 import { knownErrorMessage } from '../settings/copy.ts'
@@ -19,7 +18,6 @@ export function SignupBonusSection({
   credits,
   granted = false,
   reason = null,
-  pending = false,
 }: {
   /** 页面加载时的用户：另一标签页换了账号时服务端拒绝（@xuanxue/auth/account-user） */
   userId: string
@@ -30,8 +28,6 @@ export function SignupBonusSection({
   granted?: boolean
   /** 新账户拿不到注册赠送的原因：直接说明，不显示领取按钮 */
   reason?: SignupBonusReason | null
-  /** 刚登录、赠送还在发：显示等待并重新读取，不显示领取按钮 */
-  pending?: boolean
 }) {
   const router = useRouter()
   const [ready, setReady] = useState(false)
@@ -42,7 +38,6 @@ export function SignupBonusSection({
   const [settled, setSettled] = useState<'granted' | SignupBonusReason | null>(null)
   const pageLocale = usePageLocale()
   const mounted = useMountedRef()
-  const waiting = useCreditsArrival(pending, () => router.invalidate())
   if (credits <= 0) return null
   const outcome = settled ?? (granted ? 'granted' : reason)
   if (outcome)
@@ -56,13 +51,6 @@ export function SignupBonusSection({
               ? m.billing_signup_blacklisted()
               : m.billing_signup_already_claimed()}
         </p>
-      </section>
-    )
-  if (waiting)
-    return (
-      <section className="rounded-xl border p-6">
-        <h2 className="font-semibold">{m.billing_signup_title()}</h2>
-        <p role="status">{m.billing_credits_arriving()}</p>
       </section>
     )
   async function claim() {

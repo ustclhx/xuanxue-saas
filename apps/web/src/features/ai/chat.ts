@@ -27,7 +27,7 @@ import {
   writeTextFaultProof,
   writeUsageCheckpoint,
 } from '@xuanxue/ai'
-import { type FreshSession, requireFreshSession } from '@xuanxue/auth'
+import { requireFreshSession } from '@xuanxue/auth'
 import type { AiFaultInjectionEnv, TemplateConfig } from '@xuanxue/config'
 import type { OveragePolicy } from '@xuanxue/credits'
 import { getCreditBalance, hold } from '@xuanxue/credits'
@@ -41,13 +41,7 @@ import {
 } from '@xuanxue/db'
 import { type Entitlements, getEntitlements } from '@xuanxue/entitlements'
 import type { BackgroundTasks, RateLimiter } from '@xuanxue/platform'
-import {
-  AppError,
-  insufficientCreditsError,
-  newId,
-  parseInsufficientCredits,
-  toErrorResponse,
-} from '@xuanxue/shared'
+import { AppError, newId, toErrorResponse } from '@xuanxue/shared'
 import { log, setLogContext } from '@xuanxue/shared/log'
 import type { ModelMessage } from 'ai'
 import { and, eq, inArray, type SQL, sql } from 'drizzle-orm'
@@ -55,7 +49,6 @@ import { z } from 'zod'
 import { assertRequestAccountUser } from '../../server/account-user-header.ts'
 import { templateConfig } from '../../server/template-config.ts'
 import { resolveWorkspaceBySlug } from '../../server/workspace-context.ts'
-import type { RecentSignIn } from '../billing/signup-settle.server.ts'
 import { sessionFaultAccess } from './fault-access.ts'
 import { chatRetryDelay, createChatStream } from './text-stream.ts'
 
@@ -79,8 +72,6 @@ export interface ChatDeps {
   readonly rateLimiter: RateLimiter
   /** 请求上下文的 `waitUntil`：客户端断开后继续读完模型流并结算 */
   readonly waitUntil: BackgroundTasks['waitUntil']
-  /** 刚登录时先核对赠送是否到账（billing/signup-settle.server.ts）；不提供时按当时余额判断 */
-  readonly settleSignIn?: (fresh: FreshSession) => Promise<RecentSignIn>
   /** 默认 `defaultLanguageModelFactory`；测试注入模拟模型 */
   readonly languageModelFactory?: LanguageModelFactory
   /** 默认按订阅读取（`getEntitlements`） */
@@ -192,7 +183,6 @@ async function startChat(request: Request, deps: ChatDeps): Promise<Response> {
   setLogContext({ workspaceId, userId: user.id })
   if (!templateConfig.tenancy.multiTenant && !resolved.workspace.isPersonal)
     throw new AppError('WORKSPACE_READ_ONLY', 'Team account is read-only', { status: 403 })
-  const signIn = await deps.settleSignIn?.(fresh)
   const started = await startWorkspaceChat(
     input,
     { workspaceId, userId: user.id },
@@ -200,13 +190,7 @@ async function startChat(request: Request, deps: ChatDeps): Promise<Response> {
       ...deps,
       faultAccess: sessionFaultAccess(fresh, deps.env),
     },
-  ).catch((error: unknown) => {
-    // 积分还在到账时的「不够」要让页面分得出来：先等到账，不弹购买
-    const short = signIn?.arrival === 'pending' ? parseInsufficientCredits(error) : undefined
-    throw short
-      ? insufficientCreditsError(short.estimatedCredits, short.availableCredits, true)
-      : error
-  })
+  )
   return started.result.toUIMessageStreamResponse({
     metadata: started.metadata,
     headers: { 'x-conversation-id': started.metadata.conversationId },

@@ -71,7 +71,6 @@ import {
 import workerPlugins from './plugins.worker.gen.ts'
 import { withSecurityNonce } from './security-context.server.ts'
 import { withSecurityHeaders, withStaticSecurityHeaders } from './security-headers.ts'
-import { type AfterResponse, createAfterResponse } from './server/after-response.ts'
 import { createWebAuth } from './server/auth.ts'
 import { createQueueAuthEmailSender, userLocaleByEmail } from './server/auth-email.ts'
 import { responseBeforeRuntime, staticDirectoryResponse } from './server/cloudflare/assets.ts'
@@ -185,7 +184,6 @@ export default {
     const context = { requestId: requestMeta.requestId, cfRay: requestMeta.cfRay }
     const nonce = crypto.randomUUID()
     const security = { ...staticSecurity(request, env), nonce }
-    const afterResponse = createAfterResponse(ctx)
     const handled = withSecurityNonce(nonce, () =>
       withLogContext(context, async () => {
         try {
@@ -214,7 +212,6 @@ export default {
                 ctx,
                 accountSiteOf(request, templateConfig),
                 authErrorUrl(request),
-                afterResponse,
               ),
               () => worker.fetch(request, env, ctx),
             ))
@@ -248,8 +245,6 @@ export default {
           const headers = withSecurityHeaders({ 'x-request-id': context.requestId }, security)
           headers.set('cache-control', 'no-store')
           return new Response('Internal Server Error', { status: 500, headers })
-        } finally {
-          afterResponse.start()
         }
       }),
     )
@@ -296,27 +291,21 @@ async function handleForwardedAuth(
     return new Response(null, { status: 404, headers: { 'cache-control': 'no-store' } })
   const { request, env, requestId } = forwarded
   const requestMeta = { ...createCloudflareRequestMetadata(request), requestId }
-  const afterResponse = createAfterResponse(ctx)
-  return withLogContext({ requestId, cfRay: requestMeta.cfRay }, async () => {
-    try {
-      return (
-        checkEnv(env) ??
-        (await withWebRuntime(
-          createCloudflareWebRuntime(
-            env,
-            requestMeta,
-            ctx,
-            accountSiteOf(request, templateConfig),
-            authErrorUrl(request),
-            afterResponse,
-          ),
-          () => worker.fetch(request as Parameters<typeof worker.fetch>[0], env, ctx),
-        ))
-      )
-    } finally {
-      afterResponse.start()
-    }
-  })
+  return withLogContext(
+    { requestId, cfRay: requestMeta.cfRay },
+    async () =>
+      checkEnv(env) ??
+      (await withWebRuntime(
+        createCloudflareWebRuntime(
+          env,
+          requestMeta,
+          ctx,
+          accountSiteOf(request, templateConfig),
+          authErrorUrl(request),
+        ),
+        () => worker.fetch(request as Parameters<typeof worker.fetch>[0], env, ctx),
+      )),
+  )
 }
 
 // 构建生成的静态 HTML 不带本次请求的 nonce，由 withStaticSecurityHeaders 按内联脚本哈希授权。
@@ -385,7 +374,6 @@ function createCloudflareWebRuntime(
   ctx: ExecutionContext,
   site: SiteId,
   errorUrl: string,
-  afterResponse: AfterResponse,
 ): WebRuntime {
   const config = {
     ...parseAuthEnv(env, templateConfig),
@@ -427,11 +415,7 @@ function createCloudflareWebRuntime(
   const rateLimiter = createCloudflareRateLimiter(env)
   const queue = createCloudflareQueue(env.EMAIL_QUEUE)
   const workersAi = env.AI
-  const createAuth = (
-    db: Database,
-    authCache: KeyValueStore = cache,
-    signInTasks?: AfterResponse,
-  ) => {
+  const createAuth = (db: Database, authCache: KeyValueStore = cache) => {
     const queued = createQueueAuthEmailSender({
       queue,
       site,
@@ -455,7 +439,6 @@ function createCloudflareWebRuntime(
       hosts: siteHosts(templateConfig, config.APP_URL),
       errorUrl,
       sendEmail,
-      ...(signInTasks && { afterResponse: signInTasks }),
       ...(files.shareCards && {
         cleanupShareCards: createShareCardInvalidator(files.shareCards, cache)
           .cleanupWorkspaceShareCards,
@@ -585,10 +568,10 @@ function createCloudflareWebRuntime(
       return databases.public()
     },
     get auth() {
-      auth ??= createAuth(databases.business(), cache, afterResponse)
+      auth ??= createAuth(databases.business())
       return auth
     },
-    createAuth: (db, authCache) => createAuth(db, authCache),
+    createAuth,
     handleAuthRequest: (request) =>
       authWorker && runsNearDatabase(request)
         ? forwardToAuthWorker(authWorker, request, env, requestMeta.requestId)

@@ -32,7 +32,7 @@ export const getChatCostContext = createServerFn({ method: 'GET' })
   .handler(async ({ context, data }) => {
     const { chatCostContext } = await import('./chat-cost.server.ts')
     const runtime = data.token && !data.conversationId ? getWebRuntime() : undefined
-    const cost = await chatCostContext(
+    return chatCostContext(
       context.db,
       {
         workspaceId: context.workspace.id,
@@ -44,5 +44,4 @@ export const getChatCostContext = createServerFn({ method: 'GET' })
       },
       runtime ? { secret: runtime.config.BETTER_AUTH_SECRET, cache: runtime.cache } : undefined,
     )
-    return { ...cost, creditsPending: context.signIn.arrival === 'pending' }
   })

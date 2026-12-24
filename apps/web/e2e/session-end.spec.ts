@@ -1,14 +1,7 @@
 import { type BrowserContext, expect as baseExpect, type Page, test } from '@playwright/test'
 import { newId } from '@xuanxue/shared'
 import templateConfig from '../../../template.config.ts'
-import {
-  fixtureDb,
-  hydrated,
-  message,
-  PASSWORD,
-  simulateClientIp,
-  verifiedWithoutBonus,
-} from './fixtures.ts'
+import { fixtureDb, hydrated, message, PASSWORD, simulateClientIp } from './fixtures.ts'
 import { DUMMY_TURNSTILE_TOKEN, stubTurnstile } from './turnstile.ts'
 
 // 帐户页开着时会话失效或账号被封禁，再点写入按钮：
@@ -115,7 +108,7 @@ for (const item of CASES)
       await expectLogin()
       await expect(page.locator('html')).toHaveAttribute('lang', item.page)
 
-      // 登录后回到帐户页；邮箱已验证、赠送没发出去时区块里是领取按钮
+      // 登录后回到帐户页
       await hydrated(page)
       const form = page.getByRole('form', { name: text('auth_sign_in_with_password') })
       await form.getByLabel(text('auth_email'), { exact: true }).fill(email)
@@ -123,7 +116,8 @@ for (const item of CASES)
       await form.getByRole('button', { name: text('auth_sign_in'), exact: true }).click()
       await page.waitForURL((url) => url.pathname === '/account', { timeout: 60_000 })
 
-      await verifiedWithoutBonus(sql, email)
+      // 邮箱已验证后区块里是领取按钮；登录会补发，所以登录之后再标记
+      await sql`update "user" set email_verified = true where email = ${email}`
 
       if (bonus) {
         await openAccount()

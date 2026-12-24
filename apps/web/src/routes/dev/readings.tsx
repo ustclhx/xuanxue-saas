@@ -103,14 +103,7 @@ function ReadingsDemoPage() {
       },
     ],
     viewer: signed
-      ? {
-          userId: 'demo',
-          slug: 'demo',
-          balance,
-          creditsPending: false,
-          subscribed: false,
-          signupBonusReason: null,
-        }
+      ? { userId: 'demo', slug: 'demo', balance, subscribed: false, signupBonusReason: null }
       : null,
   }))
   return (

@@ -64,11 +64,5 @@ export async function resolveDefaultWorkspace(
     const resolved = await membership(db, active, user.id, site)
     if (resolved) return resolved
   }
-  // 个人空间平时都在：先直接读。补建要拿账户锁，刚登录时会排在还没办完的积分发放后面
-  const personal = await db.query.organization.findFirst({
-    where: (o, { and, eq }) => and(eq(o.id, user.id), eq(o.isPersonal, true)),
-  })
-  const resolved = await membership(db, personal, user.id, site)
-  if (resolved) return resolved
   return membership(db, await ensurePersonalWorkspace(db, user), user.id, site)
 }

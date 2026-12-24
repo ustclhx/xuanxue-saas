@@ -8,7 +8,6 @@ const mocks = vi.hoisted(() => ({
   loadAccount: vi.fn(),
   signupBonusState: vi.fn(),
   signupBonusConfig: vi.fn(),
-  settleRecentSignIn: vi.fn(async () => ({ arrival: 'settled', deadline: null })),
   logWarn: vi.fn(),
 }))
 
@@ -49,9 +48,6 @@ vi.mock('../../server/workspace-data.ts', () => ({
 vi.mock('../billing/signup-eligibility.ts', () => ({
   signupBonusState: mocks.signupBonusState,
   signupBonusConfig: mocks.signupBonusConfig,
-}))
-vi.mock('../billing/signup-settle.server.ts', () => ({
-  settleRecentSignIn: mocks.settleRecentSignIn,
 }))
 vi.mock('../i18n/session.server.ts', () => ({
   readRequestSession: mocks.readRequestSession,

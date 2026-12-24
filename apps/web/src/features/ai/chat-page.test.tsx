@@ -61,7 +61,6 @@ vi.mock('@tanstack/react-router', async (original) => ({
 }))
 
 import { AppShellBarContext } from '../app-shell/bar.tsx'
-import { getChatCostContext } from './chat-cost.functions.ts'
 import { ChatPage } from './chat-page.tsx'
 
 const model: PickerModel = {
@@ -350,49 +349,6 @@ describe('只读空间与错误', () => {
     await screen.findByRole('dialog')
     // 被拒的消息放回草稿（弹窗为模态，页面其余部分对读屏隐藏，直接取元素）
     expect(document.querySelector('textarea')?.value).toBe('Too expensive')
-  })
-
-  it('刚登录、积分还在到账时被拒：先等，不弹购买；到账后撤掉提示，仍不够才弹', async () => {
-    const server = fakeChatServer({
-      reject: {
-        status: 402,
-        json: {
-          error: {
-            code: 'INSUFFICIENT_CREDITS',
-            details: { estimatedCredits: 8, availableCredits: 0, creditsPending: true },
-          },
-        },
-      },
-    })
-    vi.stubGlobal('fetch', server.fetch)
-    const cost = (availableCredits: number, creditsPending: boolean) =>
-      vi.mocked(getChatCostContext).mockResolvedValue({
-        availableCredits,
-        creditsPending,
-        prefixChars: 0,
-        minOutputTokens: 256,
-      })
-    cost(0, true)
-    renderPage()
-    vi.useFakeTimers()
-    try {
-      await send('Hello')
-      await act(() => vi.advanceTimersByTimeAsync(4_000))
-      expect(screen.getByText(m.chat_cost_arriving())).toBeTruthy()
-      expect(screen.queryByRole('dialog')).toBeNull()
-      cost(20, false)
-      await act(() => vi.advanceTimersByTimeAsync(2_000))
-      expect(screen.queryByText(m.chat_cost_arriving())).toBeNull()
-      expect(screen.queryByRole('alert')).toBeNull()
-      expect(document.querySelector('textarea')?.value).toBe('Hello')
-
-      cost(3, false)
-      await send('Hello again')
-      await act(() => vi.advanceTimersByTimeAsync(2_000))
-      expect(screen.getByRole('dialog')).toBeTruthy()
-    } finally {
-      vi.useRealTimers()
-    }
   })
 
   it('欠费保留账单入口，不显示余额数值', async () => {

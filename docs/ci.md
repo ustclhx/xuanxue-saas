@@ -171,7 +171,7 @@
 | `playwright.disconnect.config.ts` | 否 | `e2e (chat-disconnect)` | 改对话流式输出、断连或 hold 回收时本地先跑 |
 | `playwright.agents.config.ts` | 否 | 本项目未启用 agents 插件，不跑；启用时在 `e2e` 矩阵加一个套件 | 改 agents 插件或升级其 SDK 时本地先跑 |
 | `playwright.two-factor.config.ts` | 否 | `e2e (two-factor)` | 改登录页、两步验证或升级 Better Auth 时本地先跑 |
-| `playwright.unlock-return.config.ts` | 否（最关键的五条在 `e2e-smoke`） | `e2e (unlock-return)` | 改解锁卡、登录 / 付款回跳、返回恢复、排盘表单的资料记忆或工具页按返回键的核对时本地先跑 |
+| `playwright.unlock-return.config.ts` | 否（最关键的四条在 `e2e-smoke`） | `e2e (unlock-return)` | 改解锁卡、登录 / 付款回跳、返回恢复、排盘表单的资料记忆或工具页按返回键的核对时本地先跑 |
 | `playwright.token-address.config.ts` | 否（最关键的两条在 `e2e-smoke`） | `e2e (token-address)` | 改 `features/analytics/` 的统计脚本、守门代码、来源策略或 `route-path.ts` 时本地先跑 |
 | `playwright.db-hang.config.ts` | 否 | `e2e (db-hang)` | 数据库挂起时首页与 `/pricing` 整页快速返回；改根布局加载器、公开页取数或会话读取时本地先跑 |
 | `playwright.selfhost.config.ts` | `Selfhost disabled features`（按路径触发） | 否 | main push 全量 |

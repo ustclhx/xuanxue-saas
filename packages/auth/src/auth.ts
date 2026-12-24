@@ -73,12 +73,16 @@ export interface CreateAuthDeps {
   /** 仅测试注入 Turnstile siteverify 超时（默认 TURNSTILE_SITEVERIFY_TIMEOUT_MS）；业务调用方不传 */
   readonly turnstileTimeoutMs?: number | undefined
   /** Runs after verification is persisted, or after an already-verified registration's personal workspace.
-   * 在响应返回之前调用，抛错会让注册或验证失败：实现方只登记要做的事，发放放到响应之后（web 的 server/after-response.ts）。
+   * 会话可能还没写入，抛错会让注册或验证失败：实现方只记下账户，等请求处理完再发积分（web 的 server/auth.ts）。
    */
-  readonly onEmailVerified?: (user: { readonly id: string; readonly email: string }) => unknown
+  readonly onEmailVerified?: (user: {
+    readonly id: string
+    readonly email: string
+    readonly createdAt: Date
+  }) => unknown
   /**
    * 登录成功后调用（注册自动登录、密码、验证码、第三方、两步验证第二步）；两步验证第一步还没有登录，不调用。
-   * 在响应返回之前同步调用，实现方只登记要做的事，不要在里面等待。
+   * 同步调用，实现方只记下账户，不要在里面等待。
    */
   readonly onSignedIn?:
     | ((user: { readonly id: string; readonly createdAt: Date }) => void)
@@ -211,7 +215,12 @@ export function createAuth(env: AuthEnv, db: Database, deps: CreateAuthDeps) {
                 where: (o, { and, eq, isNull }) =>
                   and(eq(o.id, user.id), eq(o.isPersonal, true), isNull(o.deletedAt)),
               })
-              if (personal) await deps.onEmailVerified({ id: user.id, email: user.email })
+              if (personal)
+                await deps.onEmailVerified({
+                  id: user.id,
+                  email: user.email,
+                  createdAt: user.createdAt,
+                })
             }
           },
         },
@@ -273,7 +282,11 @@ export function createAuth(env: AuthEnv, db: Database, deps: CreateAuthDeps) {
       // authenticated claim entry, since replaying a verified link skips this hook.
       afterEmailVerification: async (user) => {
         await bootstrapAdmin(user.id, 'email.verify')
-        await deps.onEmailVerified?.({ id: user.id, email: user.email })
+        await deps.onEmailVerified?.({
+          id: user.id,
+          email: user.email,
+          createdAt: user.createdAt,
+        })
       },
     },
     socialProviders: socialProviders(config, vars),

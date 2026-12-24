@@ -112,14 +112,7 @@ const offer = (kind: string, balance: number): ReadingOffer =>
     sample: 'sample',
     packs: [{ planPriceId: 'p', provider: 'paypal', credits: 10, amount: 199, currency: 'USD' }],
     plans: [],
-    viewer: {
-      userId: 'user-a',
-      slug: 'me',
-      balance,
-      creditsPending: false,
-      subscribed: false,
-      signupBonusReason: null,
-    },
+    viewer: { userId: 'user-a', slug: 'me', balance, subscribed: false, signupBonusReason: null },
     kind,
   }) as ReadingOffer
 
@@ -247,7 +240,6 @@ describe('流年页回跳：解锁卡类型固定为令牌类型', () => {
         userId: 'user-b',
         slug: 'other',
         balance: 500,
-        creditsPending: false,
         subscribed: false,
         signupBonusReason: null,
       },

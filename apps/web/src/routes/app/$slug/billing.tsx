@@ -15,7 +15,7 @@ import {
   SelectItem,
   SelectTrigger,
 } from '@xuanxue/ui'
-import { useContext, useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { trackEvent } from '../../../features/analytics/track.ts'
 import { SpacePage } from '../../../features/app-shell/space-frame.tsx'
 import { pageAccountId } from '../../../features/auth/page-account.ts'
@@ -37,7 +37,6 @@ import { planKey } from '../../../features/billing/plan-key.ts'
 import { planDisplayName } from '../../../features/billing/plan-name.ts'
 import { getCustomerRefunds } from '../../../features/billing/refund.functions.ts'
 import { RefundSection } from '../../../features/billing/refund-section.tsx'
-import { CreditsWaitingContext } from '../../../features/credits/arrival.ts'
 import { usePageLocale } from '../../../features/i18n/page-locale.ts'
 import { displayPrices } from '../../../features/marketing/pricing-data.ts'
 import { paypalUsdNotice } from '../../../features/readings/price.ts'
@@ -83,7 +82,6 @@ const date = (value: Date | null) =>
   value ? new Date(value).toLocaleDateString('en-US', { timeZone: 'UTC' }) : m.billing_pending()
 function BillingPage() {
   const page = Route.useLoaderData()
-  const creditsWaiting = useContext(CreditsWaitingContext)
   const dailyClaim = billingDailyClaimState(page.dailyClaim)
   const { slug } = Route.useParams()
   const { returnTo, checkout: checkoutResult, buy } = Route.useSearch()
@@ -306,13 +304,11 @@ function BillingPage() {
       {page.credits && (
         <>
           <p>
-            {creditsWaiting
-              ? m.billing_credits_arriving()
-              : m.billing_credit_balance({
-                  available: page.credits.available,
-                  held: page.credits.held,
-                  debt: page.credits.debt,
-                })}
+            {m.billing_credit_balance({
+              available: page.credits.available,
+              held: page.credits.held,
+              debt: page.credits.debt,
+            })}
           </p>
           {dailyClaim && (
             <p role="status" data-status={dailyClaim.status} className="text-muted-foreground">

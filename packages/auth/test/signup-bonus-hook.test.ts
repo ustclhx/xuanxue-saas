@@ -98,6 +98,7 @@ describe('injected signup bonus hook', () => {
     expect(callback).toHaveBeenCalledExactlyOnceWith({
       id: registered.user.id,
       email: registered.user.email,
+      createdAt: registered.user.createdAt,
     })
     const session = await context.internalAdapter.createSession(registered.user.id)
     expect(

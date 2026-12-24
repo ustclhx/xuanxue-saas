@@ -25,25 +25,6 @@ async function clickClaim() {
   })
 }
 
-describe('SignupBonusSection 赠送还在发', () => {
-  it('显示等待、不显示领取按钮，重新读取；次数用完后恢复领取按钮', async () => {
-    vi.useFakeTimers()
-    try {
-      router.invalidate.mockResolvedValue(undefined)
-      render(
-        <SignupBonusSection userId="user-a" email="a@example.com" verified credits={15} pending />,
-      )
-      expect(screen.getByRole('status').textContent).toBe(m.billing_credits_arriving())
-      expect(screen.queryByRole('button')).toBeNull()
-      await act(() => vi.advanceTimersByTimeAsync(30_000))
-      expect(router.invalidate).toHaveBeenCalledTimes(15)
-      expect(screen.getByRole('button', { name: m.billing_signup_claim() })).toBeTruthy()
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-})
-
 describe('SignupBonusSection 手动领取', () => {
   it('领到后立即显示已到账、去掉领取按钮，并刷新账户数据', async () => {
     api.claimSignupBonus.mockResolvedValue({ status: 'granted', credits: 15 })

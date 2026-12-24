@@ -10,7 +10,6 @@ import { getWebRuntime } from '../../server/runtime.ts'
 import { templateConfig } from '../../server/template-config.ts'
 import { viewerForUser } from '../../server/workspace-data.ts'
 import { signupBonusConfig, signupBonusState } from '../billing/signup-eligibility.ts'
-import { settleRecentSignIn } from '../billing/signup-settle.server.ts'
 import { readRequestSession } from '../i18n/session.server.ts'
 import { loadAccount } from './account.ts'
 
@@ -19,11 +18,9 @@ import { loadAccount } from './account.ts'
  * 修改操作直接调用 Better Auth 的接口（/api/auth/*），其中修改密码、两步验证同样按数据库实时校验。
  */
 export const getAccount = createServerFn({ method: 'GET' }).handler(async () => {
-  const { db, auth, cache, background } = getWebRuntime()
+  const { db, auth } = getWebRuntime()
   try {
-    const fresh = await readRequestSession({ auth, db, headers: getRequest().headers })
-    const { arrival } = await settleRecentSignIn({ db, cache, background, fresh })
-    const { user } = fresh
+    const { user } = await readRequestSession({ auth, db, headers: getRequest().headers })
     const reminders = templateConfig.billing.enabled
       ? await listDeletionRefundReminders(
           { db, actorUserId: user.id, workspaceIds: [user.id] },
@@ -55,8 +52,6 @@ export const getAccount = createServerFn({ method: 'GET' }).handler(async () => 
           signupBonusCredits: credits,
           signupBonusGranted: granted,
           signupBonusReason: reason,
-          /** 刚登录、赠送还在发：页面显示等待，不显示领取按钮 */
-          signupBonusPending: arrival === 'pending' && !granted,
         }),
         async (error: unknown) => {
           // 原因读取失败按原样显示领取入口
@@ -65,7 +60,6 @@ export const getAccount = createServerFn({ method: 'GET' }).handler(async () => 
             signupBonusCredits: (await signupBonusConfig(db, user.id)).signupBonusCredits,
             signupBonusGranted: false,
             signupBonusReason: null,
-            signupBonusPending: arrival === 'pending',
           }
         },
       )),

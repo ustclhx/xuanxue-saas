@@ -53,7 +53,6 @@ function AccountPage() {
           credits={account.signupBonusCredits}
           granted={account.signupBonusGranted}
           reason={account.signupBonusReason}
-          pending={account.signupBonusPending}
         />
         <PasswordSection user={user} hasPassword={account.hasPassword} />
         {account.twoFactorAvailable && (

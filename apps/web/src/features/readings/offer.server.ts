@@ -11,7 +11,7 @@ import { templateConfig } from '../../server/template-config.ts'
 import { resolveDefaultWorkspace } from '../../server/workspace-context.ts'
 import { customerCatalog } from '../billing/customer-data.ts'
 import { type SignupBonusReason, signupBonusState } from '../billing/signup-eligibility.ts'
-import { checkDailyWithin, settleRecentSignIn } from '../billing/signup-settle.server.ts'
+import { checkDailyCredits } from '../credits/daily.server.ts'
 import { readRequestSession } from '../i18n/session.server.ts'
 import { displayPrices } from '../marketing/pricing-data.ts'
 import { loadReadingAvailability, textChatAvailable } from './availability.ts'
@@ -57,16 +57,14 @@ async function viewerFromSession(
   credits: number,
   wantReason: boolean,
 ): Promise<ReadingOffer['viewer']> {
-  const { db, site, cache, background } = getWebRuntime()
+  const { db, site, cache } = getWebRuntime()
   const { user } = session
-  // 登录后回到结果页：注册赠送在登录响应之后发，先等到账再读余额，解锁卡不会误报积分不够
-  const signIn = await settleRecentSignIn({ db, cache, background, fresh: session })
   const resolved = await resolveDefaultWorkspace(db, user, null, site)
   if (!resolved) return null
   // 「版本 B」登录后多回到公开结果页而不进 App 区：已登录访客在解锁卡也检查当天每日积分，
   // 与 App 区同一路径（KV 防重复检查、事务按「邮箱 + 日期」幂等、要求已验证邮箱）；匿名访客不触发。
   // 先领取再读余额，解锁卡显示的余额已包含当天积分。
-  const { arrival } = await checkDailyWithin(signIn, background, {
+  await checkDailyCredits({
     db,
     cache,
     user: session.user,
@@ -81,15 +79,13 @@ async function viewerFromSession(
         and ${subscription.cancelAtPeriodEnd} = false`,
     }),
   ])
-  const creditsPending = arrival === 'pending'
   return {
     userId: user.id,
     slug: resolved.workspace.slug,
     balance: balance.available,
-    creditsPending,
     subscribed: renewing.length > 0,
     signupBonusReason:
-      wantReason && !creditsPending && balance.available < credits && freeSignupBonus(credits) > 0
+      wantReason && balance.available < credits && freeSignupBonus(credits) > 0
         ? await missedSignupBonus(db, session.user.id)
         : null,
   }

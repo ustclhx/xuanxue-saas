@@ -21,7 +21,6 @@ import {
   message,
   PASSWORD,
   register,
-  verifiedWithoutBonus,
 } from './fixtures.ts'
 import { chooseOption } from './select.ts'
 import { signedInVisitor } from './session-fixture.ts'
@@ -503,8 +502,8 @@ test('已验证邮箱的用户只停留在公开结果页时，解锁卡报价�
   await register(page, email, 'Daily Offer')
   const sql = fixtureDb()
   try {
-    // 直接在库中标记已验证、不是刚登录：不经验证回调也不补发，因此只有解锁卡报价路径会发每日积分（无注册赠送）
-    await verifiedWithoutBonus(sql, email)
+    // 直接在库中标记已验证：不经验证回调，因此只有解锁卡报价路径会发每日积分（无注册赠送）
+    await sql`update "user" set email_verified = true where email = ${email}`
     await offlinePayPal(page, email, [])
     await page.goto(TOOL)
     await fillDate(page, 'Date of birth', '1987-11-29')

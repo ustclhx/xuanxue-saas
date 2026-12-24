@@ -9,7 +9,6 @@ import {
   message,
   register,
   simulateClientIp,
-  verifiedWithoutBonus,
 } from './fixtures.ts'
 import { stubTurnstile } from './turnstile.ts'
 
@@ -95,7 +94,7 @@ test('manual claim switches the account page to received without a reload', asyn
     await stubTurnstile(page)
     await register(page, email)
     // 邮箱已验证但验证时没有发放（如当时发放失败）：账户页给出手动领取按钮
-    await verifiedWithoutBonus(sql, email)
+    await sql`update "user" set email_verified = true where email = ${email}`
     await page.goto('/account')
     const claim = page.getByRole('button', { name: 'Claim signup credits', exact: true })
     await expect(claim).toBeEnabled()
@@ -118,7 +117,7 @@ test('manual claim switches the account page to received without a reload', asyn
   }
 })
 
-test('没领到赠送的新用户重新登录后自动到账，进应用区第一眼就有', async ({ page, context }) => {
+test('没领到赠送的新用户重新登录后自动到账，账户页显示已到账', async ({ page, context }) => {
   test.skip(
     templateConfig.auth.requireEmailVerification || templateConfig.billing.signupBonusCredits === 0,
     '需要能用未验证邮箱注册，且注册赠送大于 0',
@@ -129,7 +128,9 @@ test('没领到赠送的新用户重新登录后自动到账，进应用区第�
     await simulateClientIp(page)
     await stubTurnstile(page)
     await register(page, email)
-    const account = await verifiedWithoutBonus(sql, email)
+    const [account] = await sql<{ id: string }[]>`
+      update "user" set email_verified = true where email = ${email} returning id`
+    if (!account) throw new Error('Registered user missing from isolated database')
     await context.clearCookies()
     await login(page, email)
     await page.goto('/account')

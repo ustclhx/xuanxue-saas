@@ -11,8 +11,7 @@ const mocks = vi.hoisted(() => ({
   createPaymentRuntime: vi.fn(),
   customerCatalog: vi.fn(),
   readRequestSession: vi.fn(),
-  settleRecentSignIn: vi.fn(async () => ({ arrival: 'settled', deadline: null })),
-  checkDailyWithin: vi.fn(),
+  checkDailyCredits: vi.fn(),
   getRequest: vi.fn(),
 }))
 
@@ -32,9 +31,8 @@ vi.mock('../billing/customer-data.ts', () => ({
   customerCatalog: mocks.customerCatalog,
 }))
 
-vi.mock('../billing/signup-settle.server.ts', () => ({
-  settleRecentSignIn: mocks.settleRecentSignIn,
-  checkDailyWithin: mocks.checkDailyWithin,
+vi.mock('../credits/daily.server.ts', () => ({
+  checkDailyCredits: mocks.checkDailyCredits,
 }))
 
 vi.mock('../i18n/session.server.ts', () => ({
@@ -105,7 +103,7 @@ describe('loadReadingOffer 访客报价与管理员预览边界', () => {
     expect(mocks.viewerIsPlatformAdmin).not.toHaveBeenCalled()
     expect(mocks.loadReadingAvailability).not.toHaveBeenCalled()
     expect(mocks.readRequestSession).not.toHaveBeenCalled()
-    expect(mocks.checkDailyWithin).not.toHaveBeenCalled()
+    expect(mocks.checkDailyCredits).not.toHaveBeenCalled()
     expect(offer).toEqual(UNAVAILABLE_OFFER)
   })
 
@@ -120,7 +118,7 @@ describe('loadReadingOffer 访客报价与管理员预览边界', () => {
       adminPreview: false,
     })
     expect(mocks.readRequestSession).not.toHaveBeenCalled()
-    expect(mocks.checkDailyWithin).not.toHaveBeenCalled()
+    expect(mocks.checkDailyCredits).not.toHaveBeenCalled()
     expect(offer.available).toBe(true)
     expect(offer.viewer).toBeNull()
   })

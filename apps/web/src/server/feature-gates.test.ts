@@ -8,7 +8,15 @@ const mocks = vi.hoisted(() => ({
     credits: { enabled: false, dailyEnabled: false },
     ai: { text: { enabled: false } },
   },
-  auth: vi.fn((_env: unknown, _db: unknown, deps: CreateAuthDeps) => deps),
+  /** 认证库处理请求时触发的回调，由各用例指定 */
+  during: (_deps: CreateAuthDeps): void => {},
+  auth: vi.fn((_env: unknown, _db: unknown, deps: CreateAuthDeps) => ({
+    deps,
+    handler: async () => {
+      mocks.during(deps)
+      return new Response('ok')
+    },
+  })),
   grant: vi.fn(),
   has: vi.fn(async () => false),
   daily: vi.fn(),
@@ -22,7 +30,6 @@ vi.mock('@xuanxue/billing', () => ({
 vi.mock('@xuanxue/credits', () => ({ grantDailyCredits: mocks.daily }))
 // 注册赠送资格按数据库中的注册时间判断（signup-eligibility.ts），这里只验证开关
 vi.mock('../features/billing/signup-eligibility.ts', () => ({
-  signupBonusConfig: vi.fn(async () => ({ signupBonusCredits: 15 })),
   signupBonusCreditsFor: (at: Date) =>
     mocks.template.credits.enabled && at >= new Date('2026-11-18') ? 15 : 0,
 }))
@@ -32,7 +39,6 @@ vi.mock('@tanstack/react-start', () => ({
 const status = vi.hoisted(() => vi.fn())
 vi.mock('@tanstack/react-start/server', () => ({ setResponseStatus: status }))
 
-import { createAfterResponse } from './after-response.ts'
 import { createWebAuth } from './auth.ts'
 import {
   rejectWithoutAiText,
@@ -62,78 +68,72 @@ it('resolves workspace membership seats without billing plans or seed when billi
   expect(sql.unsafe).not.toHaveBeenCalled()
 })
 
-/** 装配认证并返回传给 createAuth 的回调；`finish` 模拟响应返回，等响应之后的发放做完 */
-function authWithCredits() {
-  const pending: Promise<unknown>[] = []
-  const afterResponse = createAfterResponse({ waitUntil: (task) => void pending.push(task) })
-  const deps = createWebAuth(
+/** 装配认证并处理一次请求：`during` 模拟认证库在处理中触发的回调 */
+async function authRequest(during: (deps: CreateAuthDeps) => void = () => {}) {
+  mocks.during = during
+  const auth = createWebAuth(
     { APP_URL: 'https://example.test', BETTER_AUTH_SECRET: 'fixture' },
     {} as Database,
-    { site: 'west', sendEmail: vi.fn(), afterResponse },
-  ) as unknown as CreateAuthDeps
-  const finish = () => {
-    afterResponse.start()
-    return Promise.all(pending)
-  }
-  return { deps, finish }
+    { site: 'west', sendEmail: vi.fn() },
+  )
+  const response = await auth.handler(new Request('https://example.test/api/auth/ok'))
+  return { auth: auth as unknown as { deps: CreateAuthDeps }, response }
 }
-const verified = { id: 'user', email: 'user@example.test' }
-const afterCutoff = new Date('2026-12-01T00:00:00Z')
+const user = { id: 'user', createdAt: new Date('2026-12-01T00:00:00Z') }
+const verified = { ...user, email: 'user@example.test' }
 
 it('keeps authentication configured and skips default credit grants after email verification', async () => {
-  const off = authWithCredits()
-  expect(off.deps.config).toBe(mocks.template)
-  off.deps.onEmailVerified?.(verified)
-  off.deps.onSignedIn?.({ id: 'user', createdAt: afterCutoff })
-  await off.finish()
+  const off = await authRequest((deps) => {
+    deps.onEmailVerified?.(verified)
+    deps.onSignedIn?.(user)
+  })
+  expect(off.auth.deps.config).toBe(mocks.template)
   expect(mocks.grant).not.toHaveBeenCalled()
   mocks.template.credits.enabled = true
-  const on = authWithCredits()
-  on.deps.onEmailVerified?.(verified)
-  await on.finish()
+  await authRequest((deps) => deps.onEmailVerified?.(verified))
   expect(mocks.grant).toHaveBeenCalledOnce()
   expect(mocks.daily).not.toHaveBeenCalled()
 })
 
-it('「版本 B」首日积分在响应返回之后才发：先每日再注册赠送，每日失败不影响注册赠送', async () => {
+it('「版本 B」首日积分在认证处理完、返回之前发：先每日再注册赠送，每日失败不影响注册赠送', async () => {
   mocks.template.credits.enabled = true
   mocks.template.credits.dailyEnabled = true
   mocks.daily.mockRejectedValueOnce(new Error('db down'))
-  const { deps, finish } = authWithCredits()
-  deps.onEmailVerified?.(verified)
-  // 注册与登录在同一请求里完成，只登记一次
-  deps.onSignedIn?.({ id: 'user', createdAt: afterCutoff })
-  expect(mocks.daily).not.toHaveBeenCalled()
-  expect(mocks.grant).not.toHaveBeenCalled()
-  await finish()
+  await authRequest((deps) => {
+    deps.onEmailVerified?.(verified)
+    // 注册与登录在同一请求里完成，只发一次；会话还没写完，这时不发
+    deps.onSignedIn?.(user)
+    expect(mocks.daily).not.toHaveBeenCalled()
+  })
   expect(mocks.daily).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({ userId: 'user', enabled: true }),
   )
-  expect(mocks.grant).toHaveBeenCalledOnce()
+  expect(mocks.grant).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ userId: 'user', config: { signupBonusCredits: 15 } }),
+  )
+  expect(mocks.has).not.toHaveBeenCalled()
   expect(mocks.daily.mock.invocationCallOrder[0]).toBeLessThan(
     mocks.grant.mock.invocationCallOrder[0] ?? 0,
   )
 })
 
-it('登录补发：老账户不查库，新账户只补注册赠送，补发失败不抛出', async () => {
+it('登录补发：老账户不查库，已领到的只查一次，补发失败照常返回', async () => {
   mocks.template.credits.enabled = true
   mocks.template.credits.dailyEnabled = true
-  const old = authWithCredits()
-  old.deps.onSignedIn?.({ id: 'user', createdAt: new Date('2026-11-01T00:00:00Z') })
-  await old.finish()
+  await authRequest((deps) =>
+    deps.onSignedIn?.({ id: 'user', createdAt: new Date('2026-11-01T00:00:00Z') }),
+  )
   expect(mocks.has).not.toHaveBeenCalled()
 
   mocks.has.mockResolvedValueOnce(true)
-  const claimed = authWithCredits()
-  claimed.deps.onSignedIn?.({ id: 'user', createdAt: afterCutoff })
-  await claimed.finish()
+  await authRequest((deps) => deps.onSignedIn?.(user))
+  expect(mocks.has).toHaveBeenCalledOnce()
   expect(mocks.grant).not.toHaveBeenCalled()
 
   mocks.grant.mockRejectedValueOnce(new Error('db down'))
   const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
-  const failing = authWithCredits()
-  failing.deps.onSignedIn?.({ id: 'user', createdAt: afterCutoff })
-  await expect(failing.finish()).resolves.toEqual([false])
+  const { response } = await authRequest((deps) => deps.onSignedIn?.(user))
+  expect(response.status).toBe(200)
   expect(errors.mock.calls.flat().join('\n')).toContain('credits.signup.grant_failed')
   expect(mocks.daily).not.toHaveBeenCalled()
 })
