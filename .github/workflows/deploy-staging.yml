@@ -16,6 +16,10 @@ on:
         description: 'Required reason for hotfix CI bypass'
         type: string
         required: false
+      skip_release_assets:
+        description: 'Emergency only: R2 is failing; release without storing /assets/ files (all other gates still apply)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -136,6 +140,18 @@ jobs:
           SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
           SENTRY_RELEASE: ${{ env.DEPLOY_SHA }}
         run: bash scripts/deploy/sentry-release.sh upload
+
+      # 发版后约一分钟新旧版本混用：先把这一版带指纹的构建文件存进私有桶，缺文件的那一版从桶里取
+      # （docs/07-infrastructure.md §6）。放在 source map 删除之后、任何部署之前：失败时线上还没有变化。
+      # 桶与清理规则缺失时在这里创建。脚本取自 main 的发布工具；目标版本没有这个绑定（旧 tag）时跳过。
+      # 只有手动运行时勾选 skip_release_assets 才跳过（R2 写不进又必须发布时用），标签与自动触发照常失败即停。
+      - name: Store release assets
+        if: ${{ !inputs.skip_release_assets }}
+        timeout-minutes: 10
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node "$RELEASE_TOOLS/../deploy/release-assets.mjs" --env staging --setup --root "$GITHUB_WORKSPACE"
 
       # 各次部署把上传的 Worker 名与版本 ID 写进输出文件，健康检查后与生产一样核对线上版本
       - name: Deploy built jobs

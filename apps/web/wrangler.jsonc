@@ -42,7 +42,11 @@
   // 本地开发由 vite.config.ts 的 auxiliaryWorkers 在同一进程运行。check-wrangler-envs 核对三处。
   "services": [{ "binding": "SHARE_RENDERER", "service": "xuanxue-share-renderer" }],
   // FILES 专用私有桶；顶层由 Miniflare 模拟，预签名配置必须与绑定一致。
-  "r2_buckets": [{ "binding": "FILES", "bucket_name": "xuanxue-files" }],
+  // RELEASE_ASSETS 存近几版构建文件，发版流程写入、满期自动清理（scripts/deploy/release-assets.mjs）；本地是空的。
+  "r2_buckets": [
+    { "binding": "FILES", "bucket_name": "xuanxue-files" },
+    { "binding": "RELEASE_ASSETS", "bucket_name": "xuanxue-release-assets" }
+  ],
   // 本地开发时 localConnectionString 指向主 checkout 的 xuanxue_dev；
   // Orca worktree 中由 vite.config.ts 从 .env.worktree 读取
   // CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE(_CACHED) 覆盖。
@@ -102,7 +106,10 @@
 
       "version_metadata": { "binding": "CF_VERSION_METADATA" },
       "services": [{ "binding": "SHARE_RENDERER", "service": "xuanxue-share-renderer-staging" }],
-      "r2_buckets": [{ "binding": "FILES", "bucket_name": "xuanxue-files-staging" }],
+      "r2_buckets": [
+        { "binding": "FILES", "bucket_name": "xuanxue-files-staging" },
+        { "binding": "RELEASE_ASSETS", "bucket_name": "xuanxue-release-assets-staging" }
+      ],
       "vars": {
         "SENTRY_ENVIRONMENT": "staging",
         // 2026-11-06 用户决定：staging 不接入 Plausible（两项为空即不注入脚本、不发服务端事件）
@@ -162,7 +169,10 @@
 
       "version_metadata": { "binding": "CF_VERSION_METADATA" },
       "services": [{ "binding": "SHARE_RENDERER", "service": "xuanxue-share-renderer-production" }],
-      "r2_buckets": [{ "binding": "FILES", "bucket_name": "xuanxue-files-production" }],
+      "r2_buckets": [
+        { "binding": "FILES", "bucket_name": "xuanxue-files-production" },
+        { "binding": "RELEASE_ASSETS", "bucket_name": "xuanxue-release-assets-production" }
+      ],
       "vars": {
         "SENTRY_ENVIRONMENT": "production",
         // 发信经 Resend（product-improve 1.4）：两站 key 为 jobs 的 RESEND_API_KEY_EAST/WEST secret，发件子域 mail.<域名>

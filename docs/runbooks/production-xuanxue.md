@@ -29,6 +29,7 @@
 | Neon 数据库 | `xuanxue_production` | database/public owner=`migrator` |
 | PITR | 新项目默认历史保留 | `86400` 秒（24 小时），未延长、未增购备份服务 |
 | R2 FILES | `xuanxue-files-production` | Standard，私有；CORS 为两个 HTTPS 裸域 |
+| R2 RELEASE_ASSETS | `xuanxue-release-assets-production` | 私有，近几版构建文件，上传满 120 天自动删除；**待创建**，命令见「发版文件桶」 |
 | KV CACHE | `production-xuanxue-production-cache` | `b78752af8dc14c749396378288c3e52f` |
 | Email Queue | `xuanxue-email-production` | `b02549a1c32343d1969fccab7015a00c` |
 | Events Queue | `xuanxue-events-production` | `1a4837a223ce40ccaef0ed405bb3614c` |
@@ -42,6 +43,35 @@
 | Email Routing DNS | 两个裸域 | 各 3 条 Cloudflare MX、裸域 SPF、`cf2024-1._domainkey` DKIM；未添加 Routing 子域 |
 | Google Cloud 项目 | `xuanxue-production` | project ID 同名，project number `872796655195`，无组织；OAuth External / Testing |
 | Google OAuth Web 客户端 | `xuanxue-production-web` | 已创建、启用；两项凭据仅存 Wrangler secrets 与受保护本地 JSON，不记录真值 |
+
+## 发版文件桶
+
+每次发布在迁移之前把构建文件另存到 `xuanxue-release-assets-production`，用途与保留规则见 [基础设施 §6](../07-infrastructure.md#6-安全清单)。
+发布流程只核对、不创建；首个带 `RELEASE_ASSETS` 绑定的版本发布之前，由维护者在仓库根目录执行一次：
+
+```bash
+pnpm --dir apps/web exec wrangler r2 bucket create xuanxue-release-assets-production
+pnpm --dir apps/web exec wrangler r2 bucket lifecycle add xuanxue-release-assets-production expire-release-assets assets/ --expire-days 120
+pnpm --dir apps/web exec wrangler r2 bucket lifecycle list xuanxue-release-assets-production
+```
+
+- 不开公开访问，不配 CORS，不加别的清理规则：会提前删文件的规则会让发布停下。
+- 部署令牌要有 Workers R2 Storage Write：生产已有，预发 2026-12-24 已补上写权限。
+- 设置或改清理规则前确认没有别的发布在跑、也没有别人在改：规则是整表替换。已有同名但停用的规则先删掉再加。
+
+发布停在「Store release assets」时，线上 Worker 与生产数据库都没有变化。按报错处理：
+
+- **缺桶或缺规则**：执行上面的命令后重跑。**403**：给部署令牌补 Workers R2 Storage Write。
+- **同名文件内容不同**：桶里原文件没有动。同一地址浏览器会缓存一年，不能换内容，也不要删桶里的文件；让改动体现在文件名里，再发新版本。
+- **存储故障又必须马上发布**，看桶和目标版本的情况：
+
+  | 情况 | 怎么走 |
+  | --- | --- |
+  | 桶还在，写不进或读不到 | 手动发布并跳过这一步：`gh workflow run deploy-production.yml --ref main -f tag=<tag> -f skip_release_assets=true`。只跳过另存文件，审批、预发已成功、迁移、健康核对都照常；预发也卡住时先用 `gh workflow run deploy-staging.yml --ref main -f skip_release_assets=true` 发预发（发的是 main 当前提交，要与 tag 是同一个提交）。跳过的那一版前后两次发版，混用的那一分钟可能缺脚本 |
+  | 桶没了 | 绑定指向不存在的桶，新版本部署不上去，跳过也没用。先按上面的命令重建空桶与规则，再正常发布 |
+  | 想回滚，但目标旧版本平台不许 | 目标版本绑定的桶、KV 或队列已不存在时，Cloudflare 拒绝回滚（[限制](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/#bindings)，2026-12-24 核对）。桶没了的先重建同名空桶；仍不许就不回滚，在 main 上向前修复，按正常流程发新版本 |
+
+  桶还在、目标版本允许时，急着回退仍用下文的常规回滚（`wrangler rollback`），它不经过这一步，切回的版本自带全部文件。
 
 ## 分享卡渲染 Worker 的上线与回滚顺序
 

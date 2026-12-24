@@ -8,6 +8,8 @@
  *   page / per_page ≤ 1000，result 为数组（id、title）；同名 title 创建返回 400。
  * - R2：https://developers.cloudflare.com/api/resources/r2/subresources/buckets/methods/list/ 、…/create/
  *   cursor 分页（result_info.cursor），result 为 { buckets: [{ name, … }] }，桶没有单独的 ID。
+ *   生命周期 GET / PUT /r2/buckets/{bucket}/lifecycle，PUT 整体替换全部规则（核对于 2026-12-24）：
+ *   https://developers.cloudflare.com/api/resources/r2/subresources/buckets/subresources/lifecycle/methods/update/
  * - Queues：https://developers.cloudflare.com/api/resources/queues/methods/list/ 、…/create/
  *   page / per_page ≤ 500，result 为数组（queue_id、queue_name）。
  * - Hyperdrive：https://developers.cloudflare.com/api/resources/hyperdrive/subresources/configs/methods/list/ 、…/create/
@@ -108,10 +110,10 @@ export function createCloudflareApi({
   if (!token || !accountId) throw new Error('需要 CLOUDFLARE_API_TOKEN 与 CLOUDFLARE_ACCOUNT_ID')
   const root = `${base}/accounts/${encodeURIComponent(accountId)}`
 
-  async function request(kind, action, path, { method = 'GET', body, signal } = {}) {
+  async function request(kind, action, path, { method = 'GET', body, signal, scope = root } = {}) {
     let response
     try {
-      response = await fetch(`${root}${path}`, {
+      response = await fetch(`${scope}${path}`, {
         method,
         headers: {
           authorization: `Bearer ${token}`,
@@ -241,6 +243,45 @@ export function createCloudflareApi({
           }))
         default:
           throw new Error(`不支持的资源种类 ${kind}`)
+      }
+    },
+
+    /** 桶的生命周期规则列表 */
+    async bucketLifecycle(name) {
+      const { result } = await request(
+        'r2',
+        'list',
+        `/r2/buckets/${encodeURIComponent(name)}/lifecycle`,
+      )
+      return result?.rules ?? []
+    },
+
+    /** 整体替换桶的生命周期规则 */
+    async putBucketLifecycle(name, rules) {
+      await request('r2', 'create', `/r2/buckets/${encodeURIComponent(name)}/lifecycle`, {
+        method: 'PUT',
+        body: { rules },
+      })
+    },
+
+    /**
+     * 当前令牌的 ID（推导 R2 的 S3 凭据用）。令牌分用户级与账号级，两种各有自己的校验接口
+     * （https://developers.cloudflare.com/api/resources/user/subresources/tokens/methods/verify/ 、
+     * https://developers.cloudflare.com/api/resources/accounts/subresources/tokens/methods/verify/ ，核对于 2026-12-24），
+     * 从令牌本身分不出是哪种，先按用户级问，被拒再按账号级问。
+     */
+    async tokenId() {
+      const read = async (options) => {
+        const { result } = await request('token', 'verify', '/tokens/verify', options)
+        if (!result?.id)
+          throw new CloudflareApiError({ kind: 'token', action: 'verify', reason: '没有返回 ID' })
+        return result.id
+      }
+      try {
+        return await read({ scope: `${base}/user` })
+      } catch (error) {
+        if (![400, 401, 403].includes(error.status)) throw error
+        return read()
       }
     },
 
