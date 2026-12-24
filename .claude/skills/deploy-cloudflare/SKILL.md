@@ -91,7 +91,7 @@ node scripts/deploy/check-share-render-protocol.mjs --root . --env <env>
 
 1. 从受保护环境读取新库 migrator URL（禁用 tracing，禁止输出连接串），核对库名/角色后以 `MIGRATION_DATABASE_URL` 进程环境运行 `node scripts/production/migrate.mjs`（与流水线相同，带锁等待与语句超时）。billing 开启才从受保护输入取得目标app URL，先核对 current_database/current_user，再显式设置 `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE` 进程环境运行 `pnpm billing:seed`；seed 不读取 DATABASE_URL/MIGRATION_DATABASE_URL，不让它回退到当前 `.env.worktree`。首次 free.models=[]，重跑保留既有模型授权。`billing:sync` 会调用支付平台，单独确认测试模式/目标账户后才运行。
 2. production 按 `docs/runbooks/production-neon.md` §7 的 `v*` tag 与 environment 审批发布及回滚（仓库带预发时还要求该提交 staging 发布成功）。新项目首次正式发布在 `RELEASE_PHASE=testing` 下进行，发布后按 `docs/runbooks/launch-gate.md`「正式环境首次上线核对」逐条核对，全部通过再切 `live`。其他环境由已审阅的发布方案承载。
-3. 明确允许手工部署的新环境，沿现有 workflow 的资源解析、构建与 Sentry 步骤制作同 SHA 产物（三个 Worker 的构建命令见 §1 第 4 步），顺序是协议核对 → 迁移 → jobs → 分享卡渲染 Worker → web；部署注入后的产物，不再重建。下面整段一起运行，任一步失败即停；`<域名…>` 列出该环境的全部域名（本项目生产为两站，各核对一次）：
+3. 明确允许手工部署的新环境，沿现有 workflow 的资源解析、构建与 Sentry 步骤制作同 SHA 产物（三个 Worker 的构建命令见 §1 第 4 步），顺序是协议核对 → 迁移 → jobs → 分享卡渲染 Worker → 登录 Worker → web；部署注入后的产物，不再重建。下面整段一起运行，任一步失败即停；`<域名…>` 列出该环境的全部域名（本项目生产为两站，各核对一次）：
 
 ```sh
 (
@@ -103,18 +103,21 @@ WRANGLER_OUTPUT_FILE_PATH="$out/jobs.ndjson" pnpm --filter @xuanxue/jobs exec wr
   --var "APP_VERSION:$sha" --message "$sha"
 WRANGLER_OUTPUT_FILE_PATH="$out/share-renderer.ndjson" pnpm --filter @xuanxue/share-renderer exec wrangler deploy dist/worker/index.js \
   --config wrangler.deploy.json --env <env> --no-bundle --no-x-provision --message "$sha"
+node scripts/deploy/auth-worker-config.mjs
+WRANGLER_OUTPUT_FILE_PATH="$out/auth.ndjson" pnpm --filter @xuanxue/web exec wrangler deploy \
+  --config dist/server/wrangler.auth.json --no-bundle --no-x-provision --message "$sha"
 WRANGLER_OUTPUT_FILE_PATH="$out/web.ndjson" pnpm --filter @xuanxue/web exec wrangler deploy \
   --config dist/server/wrangler.json --no-bundle --no-x-provision --message "$sha"
 for domain in <域名…>; do
   node scripts/deploy/wait-healthy.mjs "https://$domain/api/health" "$sha"
   node scripts/deploy/verify-activation.mjs --jobs "$out/jobs.ndjson" --web "$out/web.ndjson" \
-    --share-renderer "$out/share-renderer.ndjson" \
+    --share-renderer "$out/share-renderer.ndjson" --auth "$out/auth.ndjson" \
     --health "https://$domain/api/health" --web-config apps/web/dist/server/wrangler.json
 done
 )
 ```
 
-4. 版本门要求 HTTP200、db.up、完整 SHA 相等；`verify-activation.mjs`（只读，需 `CLOUDFLARE_API_TOKEN` 与 `CLOUDFLARE_ACCOUNT_ID`）再要求 web、jobs 与分享卡渲染 Worker 当前部署都只有这次上传的版本且占 100%，`/api/health.workerVersionId` 与控制面一致，失败按输出的「排查」提示处理，不自行改分流或回滚；每个参数只写一次，重复参数会被直接拒绝。本项目两站同一 web Worker：两个域名各自跑版本门与版本核对，用同样的三份部署输出，只换健康地址；同一提交重发时 SHA 相同，只有版本 ID 能分出旧上传。核对 jobs 心跳按调度推进（staging reduced 是半小时，不要求10分钟），注册/登录/个人空间与所启功能冒烟。staging 浏览器配置先核对 `apps/web/playwright.config.ts` 的 URL 来源，再运行 `pnpm --filter @xuanxue/web exec playwright test --project staging`；production 只读冒烟：`PRODUCTION_URL=<URL> pnpm --filter @xuanxue/web exec playwright test --project production`（两站各跑一次）。
+4. 版本门要求 HTTP200、db.up、完整 SHA 相等；`verify-activation.mjs`（只读，需 `CLOUDFLARE_API_TOKEN` 与 `CLOUDFLARE_ACCOUNT_ID`）再要求 web、jobs、分享卡渲染 Worker 与登录 Worker 当前部署都只有这次上传的版本且占 100%，`/api/health.workerVersionId` 与控制面一致，失败按输出的「排查」提示处理，不自行改分流或回滚；每个参数只写一次，重复参数会被直接拒绝。本项目两站同一 web Worker：两个域名各自跑版本门与版本核对，用同样的四份部署输出，只换健康地址；同一提交重发时 SHA 相同，只有版本 ID 能分出旧上传。核对 jobs 心跳按调度推进（staging reduced 是半小时，不要求10分钟），注册/登录/个人空间与所启功能冒烟。staging 浏览器配置先核对 `apps/web/playwright.config.ts` 的 URL 来源，再运行 `pnpm --filter @xuanxue/web exec playwright test --project staging`；production 只读冒烟：`PRODUCTION_URL=<URL> pnpm --filter @xuanxue/web exec playwright test --project production`（两站各跑一次）。
 5. BOOTSTRAP_ADMIN_EMAILS 仅 web secret；名单内账号已验证且未封禁才提升。注册→验证邮箱→重新登录→访问 `/admin`，核对 bootstrap 审计。移除名单不自动撤权。按 README「本地开发」第 4 步完成模型、套餐授权、余额与首个 AI 调用；缺凭据标记待验收。
 
 ## 故障与完成条件
@@ -122,7 +125,7 @@ done
 - 占位 ID、缺绑定或 wrong env：先看 `pnpm deploy:resources --env <env>` 的 plan；KV/R2/队列缺失经确认后 `--apply`，Hyperdrive 按上表处理，修正已授权配置后重做 dry-run；禁止指向模板现有资源“先跑通”。
 - 资源解析失败：名称冲突时列出的多个 ID 交用户决定保留哪个或在配置中固定，不自行挑选；缺权限时按提示调整令牌，不跳过绑定。
 - 迁移失败：停止发布，调查迁移/角色/目标库，不用 app 提权或忽略错误；数据库可能已有部分新 schema。
-- 旧 SHA/503：版本门有界失败，记录安全字段；按已审阅 schema 向后兼容条件只回滚 web 到上一版本（先确认迁移与分享卡协议都允许，步骤见 `docs/runbooks/production-xuanxue.md`），保留 jobs、渲染 Worker、新库与资源，不执行 down migration，不照抄 runbook 已删除的旧资源 ID。
+- 旧 SHA/503：版本门有界失败，记录安全字段；按已审阅 schema 向后兼容条件只回滚 web 到上一版本（先确认迁移与分享卡协议都允许，步骤见 `docs/runbooks/production-xuanxue.md`），保留 jobs、渲染 Worker、登录 Worker、新库与资源，不执行 down migration，不照抄 runbook 已删除的旧资源 ID。
 - secret 缺项、BYOK401、模型不可见：分别查名称/所属Worker、Gateway Run鉴权、套餐授权；不输出 key。
 
 交付环境/完整 SHA、实际资源清单、命令退出码、health/冒烟与未完成项；dry-run 仅证明构建可用。只有实际迁移、发布、SHA、管理员与所启功能验收完成才声明部署成功。

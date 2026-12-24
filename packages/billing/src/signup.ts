@@ -54,6 +54,16 @@ async function signupBonusClaimant(db: Reader, sourceRef: string): Promise<strin
   return claimed?.workspaceId ?? null
 }
 
+/** 只读：本账户个人空间（id 即用户 id）是否已有注册赠送 */
+export async function hasSignupBonus(db: Reader, userId: string): Promise<boolean> {
+  const [own] = await db
+    .select({ id: creditGrant.id })
+    .from(creditGrant)
+    .where(and(eq(creditGrant.workspaceId, userId), eq(creditGrant.source, 'signup')))
+    .limit(1)
+  return own !== undefined
+}
+
 /**
  * 只读：这个账户的注册赠送现状，供页面说明为什么没有到账。不加锁、不写入，不改变发放结果。
  * `granted` 本账户个人空间（id 即用户 id）已有注册赠送——先查这一条，已领到的账户之后即使域名被排除
@@ -75,12 +85,7 @@ export async function signupBonusStanding(input: {
 }): Promise<SignupBonusStanding> {
   const { db, account, config } = input
   if (config.signupBonusCredits <= 0) return 'disabled'
-  const [own] = await db
-    .select({ id: creditGrant.id })
-    .from(creditGrant)
-    .where(and(eq(creditGrant.workspaceId, account.id), eq(creditGrant.source, 'signup')))
-    .limit(1)
-  if (own) return 'granted'
+  if (await hasSignupBonus(db, account.id)) return 'granted'
   const gate = await signupBonusGate(db, account)
   if (gate.status !== 'open') return gate.status
   const claimant = await signupBonusClaimant(db, gate.sourceRef)

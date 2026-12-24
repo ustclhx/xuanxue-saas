@@ -108,14 +108,16 @@ for (const item of CASES)
       await expectLogin()
       await expect(page.locator('html')).toHaveAttribute('lang', item.page)
 
-      // 登录后回到帐户页；邮箱已验证后区块里是领取按钮
-      await sql`update "user" set email_verified = true where email = ${email}`
+      // 登录后回到帐户页
       await hydrated(page)
       const form = page.getByRole('form', { name: text('auth_sign_in_with_password') })
       await form.getByLabel(text('auth_email'), { exact: true }).fill(email)
       await form.getByLabel(text('auth_password'), { exact: true }).fill(PASSWORD)
       await form.getByRole('button', { name: text('auth_sign_in'), exact: true }).click()
       await page.waitForURL((url) => url.pathname === '/account', { timeout: 60_000 })
+
+      // 邮箱已验证后区块里是领取按钮；登录会补发，所以登录之后再标记
+      await sql`update "user" set email_verified = true where email = ${email}`
 
       if (bonus) {
         await openAccount()

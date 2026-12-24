@@ -75,6 +75,15 @@ export const RATE_LIMIT_ONLY_AUTH_PATHS = [
   '/sign-in/email-otp',
 ] as const
 
+/**
+ * 会扣 RL_AUTH 额度的全部认证接口。限流绑定按执行机房各算各的，这组接口必须在同一处执行，额度才只有一份：
+ * web 据此决定转给登录 Worker 的接口（apps/web/src/server/cloudflare/auth-worker.ts），加接口只改上面两份清单。
+ */
+export const RATE_LIMITED_AUTH_PATHS: ReadonlySet<string> = new Set([
+  ...PROTECTED_AUTH_PATHS,
+  ...RATE_LIMIT_ONLY_AUTH_PATHS,
+])
+
 /** 已登录用户调用时免 Turnstile 的接口 */
 const TURNSTILE_OPTIONAL_WITH_SESSION = new Set<string>([
   '/send-verification-email',
@@ -284,7 +293,6 @@ export function turnstileFailed(): AppError {
 
 export function authProtection(options: AuthProtectionOptions) {
   const actionByPath = new Map<string, TurnstileAction>(Object.entries(AUTH_TURNSTILE_ACTIONS))
-  const paths = new Set<string>([...PROTECTED_AUTH_PATHS, ...RATE_LIMIT_ONLY_AUTH_PATHS])
   const { rateLimiter, turnstileSecret } = options
   const ip = options.clientIp ?? 'unknown'
   async function allow(key: string): Promise<boolean> {
@@ -301,7 +309,8 @@ export function authProtection(options: AuthProtectionOptions) {
     hooks: {
       before: [
         {
-          matcher: (ctx) => ctx.request !== undefined && paths.has(ctx.path ?? ''),
+          matcher: (ctx) =>
+            ctx.request !== undefined && RATE_LIMITED_AUTH_PATHS.has(ctx.path ?? ''),
           handler: createAuthMiddleware(async (ctx) => {
             const headers = ctx.request?.headers ?? new Headers()
 
