@@ -124,23 +124,29 @@ export function useTurnstile(
     loadTurnstile()
       .then((api) => {
         if (cancelled || !containerRef.current) return
+        // 小组件移除或重建后，迟到的回调一律不算数
+        const live =
+          <Args extends unknown[]>(handle: (...args: Args) => void) =>
+          (...args: Args) => {
+            if (!cancelled) handle(...args)
+          }
         widgetIdRef.current = api.render(containerRef.current, {
           sitekey: siteKey,
           action,
-          callback: (value) => {
+          callback: live((value: string) => {
             issuedAt.current = Date.now()
             setFailed(false)
             setInteractive(false)
             setToken(value)
-          },
-          'expired-callback': () => setToken(null),
-          'error-callback': () => {
+          }),
+          'expired-callback': live(() => setToken(null)),
+          'error-callback': live(() => {
             setToken(null)
             setInteractive(false)
             setFailed(true)
-          },
-          'before-interactive-callback': () => setInteractive(true),
-          'after-interactive-callback': () => setInteractive(false),
+          }),
+          'before-interactive-callback': live(() => setInteractive(true)),
+          'after-interactive-callback': live(() => setInteractive(false)),
         })
       })
       .catch(() => {

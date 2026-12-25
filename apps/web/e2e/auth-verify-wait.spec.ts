@@ -129,6 +129,38 @@ test('等待中改内容、换登录方式、返回上一步、离开再后退�
   expect(sent).toEqual([])
 })
 
+test('没有输入事件的填入：点击前发屏幕上的内容，等待中改掉就取消', async ({ page }) => {
+  await stubTurnstile(page, { manual: true })
+  const bodies: unknown[] = []
+  await captureAuth(page)
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && request.url().includes('/api/auth/'))
+      bodies.push(request.postDataJSON().email)
+  })
+  await fillSignIn(page)
+  const email = page.getByLabel(message('auth_email'), { exact: true })
+  // 与浏览器自己填入一样：值变了，React 不知道，也没有事件
+  const fillSilently = (value: string) =>
+    email.evaluate((input, next) => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, next)
+    }, value)
+  const click = () =>
+    page
+      .locator('form button[type="submit"]')
+      .evaluate((submit) => (submit as HTMLButtonElement).click())
+  await fillSilently('before@example.test')
+  await click()
+  await expect(verifying(page)).toBeVisible()
+  await fillSilently('during@example.test')
+  await turnstileEvent(page, 'callback', 'first')
+  await expect(signIn(page)).toBeEnabled()
+  await expect(email).toHaveValue('during@example.test')
+  expect(bodies).toEqual([])
+  await fillSilently('again@example.test')
+  await click()
+  await expect.poll(() => bodies).toEqual(['again@example.test'])
+})
+
 test('脚本被拦截：按钮恢复、内容还在；放行后再点就能提交，不用刷新', async ({ page }) => {
   await page.route(SCRIPT, (route) => route.abort())
   const sent = await captureAuth(page)

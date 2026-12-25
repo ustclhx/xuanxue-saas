@@ -5,6 +5,7 @@ import { useAppForm } from '@xuanxue/ui'
 import { useState } from 'react'
 import { renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
 import { m } from '../../paraglide/messages.js'
 import {
   preloadTurnstile,
@@ -26,8 +27,9 @@ function Form() {
   const { run, verifying, widget } = useAuthRequest(turnstile)
   const form = useAppForm({
     defaultValues: { email: 'reader@example.test' },
-    onSubmit: async () => {
-      await run((headers) => send(headers))
+    validators: { onSubmit: z.object({ email: z.email() }) },
+    onSubmit: async ({ value }) => {
+      await run((headers) => send(headers, value.email))
     },
   })
   return (
@@ -68,6 +70,7 @@ const submit = async () => {
 }
 const button = (name: string) => screen.getByRole('button', { name })
 const email = () => screen.getByLabelText('email') as HTMLInputElement
+const sentEmails = () => send.mock.calls.map(([, value]) => value)
 const sentTokens = () => send.mock.calls.map(([headers]) => headers[TURNSTILE_TOKEN_HEADER])
 
 beforeEach(async () => {
@@ -157,6 +160,107 @@ describe('取消自动提交', () => {
     fireEvent.click(button('theme'))
     await issue('first')
     expect(sentTokens()).toEqual(['first'])
+  })
+})
+
+// 密码管理器直接改输入框、不发输入事件：一种绕过 React 对 value 的跟踪（浏览器自己填），一种是脚本赋值
+const silentFills: [string, (value: string) => void][] = [
+  [
+    '浏览器填入',
+    (value) =>
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(
+        email(),
+        value,
+      ),
+  ],
+  [
+    '脚本赋值',
+    (value) => {
+      email().value = value
+    },
+  ],
+]
+describe.each(silentFills)('没有输入事件的填入（%s）', (_name, fill) => {
+  it('点击前填入：校验和发送的都是屏幕上的内容', async () => {
+    await issue('first')
+    fill('not-an-email')
+    await submit()
+    expect(send).not.toHaveBeenCalled()
+    fill('filled@example.test')
+    await submit()
+    expect(email().value).toBe('filled@example.test')
+    expect(sentEmails()).toEqual(['filled@example.test'])
+  })
+
+  it('等待中改掉：令牌到了也不发，按钮恢复，再点发的是新内容', async () => {
+    await submit()
+    fill('changed@example.test')
+    await issue('first')
+    expect(send).not.toHaveBeenCalled()
+    expect(button('go')).toHaveProperty('disabled', false)
+    expect(email().value).toBe('changed@example.test')
+    await submit()
+    expect(sentEmails()).toEqual(['changed@example.test'])
+    expect(sentTokens()).toEqual(['first'])
+  })
+})
+
+it('等待中静默填入后失焦：同样取消，保留新内容', async () => {
+  await submit()
+  silentFills[0]?.[1]('changed@example.test')
+  fireEvent.blur(email())
+  await issue('first')
+  expect(send).not.toHaveBeenCalled()
+  expect(email().value).toBe('changed@example.test')
+})
+
+describe('只用当前且没过期的令牌', () => {
+  it('等到的令牌到手时已过期：换新的接着等，换几次都只有一个时限', async () => {
+    const issueExpired = async (token: string) => {
+      await act(async () => {
+        widget().callback(token)
+        vi.setSystemTime(Date.now() + 300_000)
+      })
+      await tick()
+    }
+    await submit()
+    await tick(TURNSTILE_WAIT_TIMEOUT_MS / 2)
+    await issueExpired('old-1')
+    await issueExpired('old-2')
+    expect(send).not.toHaveBeenCalled()
+    expect(window.turnstile?.reset).toHaveBeenCalledTimes(2)
+    await tick(TURNSTILE_WAIT_TIMEOUT_MS / 2 - 1)
+    expect(button('verifying')).toBeTruthy()
+    await tick(1)
+    expect(screen.getByRole('status').textContent).toBe(m.auth_error_turnstile_slow())
+    await submit()
+    await issue('new')
+    expect(sentTokens()).toEqual(['new'])
+  })
+
+  it('旧组件迟到的回调都不生效', async () => {
+    const old = widget()
+    await act(async () => old['error-callback']())
+    await submit()
+    expect(widgets).toHaveLength(2)
+    await act(async () => old.callback('old'))
+    await tick()
+    expect(send).not.toHaveBeenCalled()
+    await act(async () => old['before-interactive-callback']())
+    expect(screen.getByRole('status').textContent).toBe(m.auth_verifying())
+    await act(async () => widget()['before-interactive-callback']())
+    await act(async () => old['after-interactive-callback']())
+    expect(screen.getByRole('status').textContent).toBe(m.auth_human_verification_tick_box())
+    await act(async () => old['error-callback']())
+    await tick()
+    expect(button('verifying')).toBeTruthy()
+    await issue('new')
+    expect(sentTokens()).toEqual(['new'])
+    // 新令牌在手时，旧组件的过期回调也不能把它清掉
+    await issue('next')
+    await act(async () => old['expired-callback']())
+    await submit()
+    expect(sentTokens()).toEqual(['new', 'next'])
   })
 })
 

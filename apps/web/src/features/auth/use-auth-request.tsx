@@ -3,6 +3,7 @@ import { m } from '../../paraglide/messages.js'
 import { getLocale } from '../../paraglide/runtime.js'
 import { rememberLocale } from '../i18n/preference.ts'
 import { AUTH_ERROR_MESSAGES, type AuthErrorLike, authErrorMessage } from './errors.ts'
+import { type SubmittedContent, SubmittedValues } from './submitted-values.tsx'
 import { TURNSTILE_TOKEN_HEADER, type TurnstileState } from './turnstile.tsx'
 import { useIsomorphicLayoutEffect } from './use-mounted.ts'
 
@@ -15,26 +16,20 @@ type AuthResult<T> = { data: T | null; error: AuthErrorLike | null }
  */
 export const TURNSTILE_WAIT_TIMEOUT_MS = 20_000
 
-/** 等待的结果：拿到的令牌，或 `failed`（验证失败）、`timeout`、`cancelled`（访客改了内容、点了别处或离开） */
-type WaitResult = { token: string } | 'failed' | 'timeout' | 'cancelled'
+/** 没等到令牌的原因：验证失败、超时，或访客改了内容、点了别处、离开 */
+type WaitEnd = 'failed' | 'timeout' | 'cancelled'
 
 /** 等待时访客点了这些就不再自动提交：链接，以及卡片里的其他按钮（换登录方式、第三方登录、返回、重发） */
 const OTHER_ACTIONS = 'a, fieldset button'
 
-const visibleValues = (form: HTMLFormElement | null) =>
-  JSON.stringify(
-    [...(form?.querySelectorAll<HTMLInputElement>('input:not([type="hidden"])') ?? [])].map(
-      (input) => input.value,
-    ),
-  )
-
 /**
  * 调用受 Turnstile 保护的认证接口：请求带上 `x-turnstile-token`，结束后（无论成败）换新令牌；失败时按错误码给出提示文案。
  * 提交时还没有令牌就先等（`verifying`），拿到后只发一次；失败、超时或取消都不发请求。同一表单同时只处理一次提交。
+ * 发请求前核对屏幕上的内容仍是点提交时的、令牌仍是当前的且没过期。
  * 提交时记下当前页面的语言，登录后进应用区（地址不带语言）沿用。
  * 返回接口的 data，失败返回 `null`（错误文案在 `error` 中）；要按错误码另作处理时传 `onError`。
  * `initialError`：进入表单时就显示的提示，提交后清除。
- * `widget`：放进表单的小组件，状态行说明正在验证或需要勾选；提交按钮不用等令牌。
+ * `widget`：必须放进表单，其中也包含内容核对；小组件的状态行说明正在验证或需要勾选；提交按钮不用等令牌。
  */
 export function useAuthRequest(turnstile: TurnstileState, initialError: string | null = null) {
   const [error, setError] = useState<string | null>(initialError)
@@ -44,19 +39,22 @@ export function useAuthRequest(turnstile: TurnstileState, initialError: string |
   const [slow, setSlow] = useState(false)
   const latest = useRef(turnstile)
   const inFlight = useRef<Promise<void> | null>(null)
-  const settle = useRef<((result: WaitResult) => void) | null>(null)
+  const content = useRef<SubmittedContent>({ values: null, verify: () => true })
+  /** 正在等令牌时：叫醒等待去看一眼令牌；带原因时结束等待 */
+  const wake = useRef<((end?: WaitEnd) => void) | null>(null)
+  const cancel = useRef(() => wake.current?.('cancelled'))
   const anchor = useRef<HTMLDivElement>(null)
 
   useIsomorphicLayoutEffect(() => {
     latest.current = turnstile
   })
   // 离开这个表单（换登录方式、返回上一步、跳到别的页面）时取消
-  useIsomorphicLayoutEffect(() => () => settle.current?.('cancelled'), [])
+  useIsomorphicLayoutEffect(() => () => cancel.current(), [])
 
   const { token, failed, interactive } = turnstile
   useEffect(() => {
-    if (token) settle.current?.({ token })
-    else if (failed) settle.current?.('failed')
+    if (token) wake.current?.()
+    else if (failed) wake.current?.('failed')
   }, [token, failed])
 
   useEffect(() => {
@@ -65,45 +63,54 @@ export function useAuthRequest(turnstile: TurnstileState, initialError: string |
       anchor.current?.scrollIntoView({ block: 'nearest' })
       return
     }
-    const timer = setTimeout(() => settle.current?.('timeout'), TURNSTILE_WAIT_TIMEOUT_MS)
+    const timer = setTimeout(() => wake.current?.('timeout'), TURNSTILE_WAIT_TIMEOUT_MS)
     return () => clearTimeout(timer)
   }, [verifying, interactive])
 
   useEffect(() => {
     if (!verifying) return
-    const form = anchor.current?.closest('form') ?? null
-    const submitted = visibleValues(form)
-    const cancel = () => settle.current?.('cancelled')
-    // 密码管理器会对没变的内容重发输入事件，只在值真的变了时取消
-    const onInput = () => {
-      if (visibleValues(form) !== submitted) cancel()
-    }
+    const leave = () => cancel.current()
     const onClick = (event: MouseEvent) => {
-      if (event.target instanceof Element && event.target.closest(OTHER_ACTIONS)) cancel()
+      if (event.target instanceof Element && event.target.closest(OTHER_ACTIONS)) leave()
     }
-    form?.addEventListener('input', onInput)
     document.addEventListener('click', onClick, true)
-    window.addEventListener('pagehide', cancel)
+    window.addEventListener('pagehide', leave)
     return () => {
-      form?.removeEventListener('input', onInput)
       document.removeEventListener('click', onClick, true)
-      window.removeEventListener('pagehide', cancel)
+      window.removeEventListener('pagehide', leave)
     }
   }, [verifying])
 
-  const waitForToken = useCallback(async (): Promise<WaitResult> => {
-    const { token, failed, stale, reset, retry } = latest.current
-    if (token && !stale()) return { token }
-    const result = new Promise<WaitResult>((resolve) => {
-      settle.current = resolve
-    })
+  const waitForToken = useCallback(async (): Promise<{ token: string } | WaitEnd> => {
+    const usable = () => {
+      const { token, stale } = latest.current
+      return token && !stale() ? { token } : null
+    }
+    const ready = usable()
+    if (ready) return ready
+    let end: WaitEnd | undefined
+    let resume = () => {}
+    wake.current = (reason) => {
+      end ??= reason
+      resume()
+    }
+    // 整个等待期间一直是 true，换几次令牌都共用同一个时限
     setVerifying(true)
-    if (token) reset()
-    else if (failed) retry()
+    if (latest.current.token) latest.current.reset()
+    else if (latest.current.failed) latest.current.retry()
     try {
-      return await result
+      for (;;) {
+        await new Promise<void>((resolve) => {
+          resume = resolve
+        })
+        if (end) return end
+        const token = usable()
+        if (token) return token
+        // 等到的令牌已经过期：换新的接着等
+        if (latest.current.token) latest.current.reset()
+      }
     } finally {
-      settle.current = null
+      wake.current = null
       setVerifying(false)
     }
   }, [])
@@ -118,6 +125,7 @@ export function useAuthRequest(turnstile: TurnstileState, initialError: string |
         await inFlight.current
         return null
       }
+      const { values } = content.current
       let done = () => {}
       inFlight.current = new Promise((resolve) => {
         done = resolve
@@ -135,6 +143,9 @@ export function useAuthRequest(turnstile: TurnstileState, initialError: string |
           }
           headers[TURNSTILE_TOKEN_HEADER] = result.token
         }
+        // 内容在等待时变过（values 已清掉），或此刻变了
+        if (content.current.values !== values || !content.current.verify()) return null
+        content.current.values = null
         rememberLocale(getLocale())
         try {
           const result = await request(headers)
@@ -167,9 +178,12 @@ export function useAuthRequest(turnstile: TurnstileState, initialError: string |
   let problem: string | null = null
   if (failed) problem = AUTH_ERROR_MESSAGES.TURNSTILE_FAILED
   else if (slow && !interactive) problem = AUTH_ERROR_MESSAGES.TURNSTILE_SLOW
-  const widget = turnstile.enabled ? (
-    <div ref={anchor}>{turnstile.widgetWith(status, problem)}</div>
-  ) : null
+  const widget = (
+    <>
+      <SubmittedValues content={content} inFlight={inFlight} onChange={cancel} />
+      {turnstile.enabled ? <div ref={anchor}>{turnstile.widgetWith(status, problem)}</div> : null}
+    </>
+  )
 
   return { error, failure, setError, run, verifying, widget }
 }
