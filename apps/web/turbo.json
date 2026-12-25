@@ -39,7 +39,7 @@
     "build": {
       "inputs": [
         "$TURBO_DEFAULT$",
-        // check-headers-output.mjs 用它的 JSONC 解析读 wrangler.jsonc
+        // check-headers-output.mjs 与 check-static-routing.ts 用它们核对类型登记与 wrangler.jsonc
         "$TURBO_ROOT$/scripts/production/check-wrangler-envs.*",
         "$TURBO_ROOT$/scripts/deploy/release-assets.mjs",
         "$TURBO_ROOT$/scripts/deploy/cloudflare-api.mjs",

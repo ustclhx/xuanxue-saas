@@ -1,4 +1,5 @@
 import { expect } from '@playwright/test'
+import { expectStaticFileCaching } from '../static-cache.ts'
 import { test } from '../stats-outlet.ts'
 
 // 生产只读冒烟（production-deployment spec「生产冒烟只读」）：只访问页面与健康接口，
@@ -101,6 +102,16 @@ if (isEasternSite) {
   })
 }
 
+test('存在的脚本缓存一年，不存在的脚本 404 且不缓存', async ({ request }) => {
+  // 合并前的本地冒烟（playwright.smoke.config.ts）也会跑本文件
+  test.skip(
+    !process.env.PRODUCTION_URL,
+    '未设 PRODUCTION_URL：开发服务器的首页没有 /assets/ 下的脚本，只对构建后的站点检查',
+  )
+  test.setTimeout(120_000)
+  await expectStaticFileCaching(request)
+})
+
 test('健康接口返回本次版本且数据库可用', async ({ request }) => {
   const response = await request.get('/api/health')
   expect(response.status()).toBe(200)
@@ -163,32 +174,5 @@ test('登录接口由登录 Worker 处理', async ({ request }) => {
     expect(response.status()).toBe(200)
     expect(await response.json()).toEqual({ ok: true })
     expect(response.headers()['server-timing']).toMatch(/\bauth;dur=\d+/)
-  }).toPass({ timeout: 90_000, intervals: [5_000] })
-})
-
-test('静态文件：存在的缓存一年，不存在的 404 不缓存', async ({ page, request }) => {
-  // 本地冒烟也会跑到本文件，开发服务器没有 /assets/ 构建产物；构建产物由 check:legacy-paths 检查
-  test.skip(!process.env.PRODUCTION_URL, '只核对构建后的站点')
-  const html = await (await page.goto('/pricing'))?.text()
-  const files = ['js', 'css'].map((type) => {
-    const found = html?.match(new RegExp(`/assets/[\\w-]+\\.${type}`))?.[0]
-    expect(found, `定价页里没有找到 /assets/ 下的 ${type} 文件`).toBeTruthy()
-    return found ?? ''
-  })
-  // 边缘可能还有上一版在应答（发版后约 1 分钟），只为读到这一版的响应头而重试；文件取不取得到由其他用例核对
-  await expect(async () => {
-    for (const file of files) {
-      const found = await request.get(file)
-      expect(found.status(), file).toBe(200)
-      expect(found.headers()['cache-control'], file).toBe('public, max-age=31536000, immutable')
-    }
-    for (const missing of ['/assets/missing-00000000.js', '/assets/missing-00000000.css']) {
-      const response = await request.get(missing)
-      expect(response.status(), missing).toBe(404)
-      expect(
-        response.headers()['cache-control'],
-        `${missing} 被长期缓存：浏览器会一直记住发版瞬间的 404。检查 apps/web/wrangler.jsonc 的 run_worker_first 是否又排除了这类文件，以及 server.ts 的 staticDirectoryResponse`,
-      ).toBe('no-store')
-    }
   }).toPass({ timeout: 90_000, intervals: [5_000] })
 })

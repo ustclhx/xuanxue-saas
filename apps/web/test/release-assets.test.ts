@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { staticDirectoryResponse } from '../src/server/cloudflare/assets.ts'
+import { staticFileResponse } from '../src/server/cloudflare/assets.ts'
 import {
   MAX_IN_FLIGHT,
   MAX_RELEASE_ASSET_BYTES,
@@ -15,7 +15,7 @@ const js = { httpMetadata: { contentType: 'text/javascript; charset=utf-8' } }
 const oldVersion = { fetch: async () => new Response('missing', { status: 404 }) } as never
 
 const at = (path: string, from: R2Bucket | undefined = bucket, init?: RequestInit) =>
-  staticDirectoryResponse(new Request(`https://a.example${path}`, init), oldVersion, from)
+  staticFileResponse(new Request(`https://a.example${path}`, init), oldVersion, from)
 
 async function expectMissing(response: Response | null, label?: string) {
   expect(response?.status, label).toBe(404)
@@ -50,7 +50,7 @@ describe('本版缺的构建文件从发版时另存的桶里取', () => {
     const get = vi.spyOn(bucket, 'get')
     const current = { fetch: async () => new Response('current') } as never
     const request = new Request(`https://a.example/${SCRIPT}`)
-    const response = await staticDirectoryResponse(request, current, bucket)
+    const response = await staticFileResponse(request, current, bucket)
     expect(await response?.text()).toBe('current')
     expect(get).not.toHaveBeenCalled()
   })
@@ -58,7 +58,7 @@ describe('本版缺的构建文件从发版时另存的桶里取', () => {
   it('桶里没有、没有绑定：不缓存的 404', async () => {
     await expectMissing(await at('/assets/gone-AbCd_123.js'))
     const request = new Request(`https://a.example/${SCRIPT}`)
-    await expectMissing(await staticDirectoryResponse(request, oldVersion, undefined))
+    await expectMissing(await staticFileResponse(request, oldVersion, undefined))
   })
 
   /** 桶已经给出对象，正文由 arrayBuffer 决定 */

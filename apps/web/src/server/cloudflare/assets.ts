@@ -1,4 +1,5 @@
 import * as projectGate from '../project-gate.ts'
+import { decodePath, isStaticFile, missingStaticFile } from '../static-files.ts'
 import { releaseAsset } from './release-assets.ts'
 
 /** 项目闸门（server/project-gate.ts）收到的上下文；钩子运行在环境校验与运行时之前。 */
@@ -36,40 +37,104 @@ export async function responseBeforeRuntime(
 }
 
 /**
- * 命中的静态资源（预渲染页面、构建产物）；未命中返回 null。
- * WebSocket 升级（agents 插件的 /agents/*）不查静态资源：本地 dev 中 ASSETS 是 Vite 的 Node 服务，
- * 收到升级请求会让 miniflare 断言失败并退出 dev 进程。
+ * 送到 Worker 的静态文件请求（static-files.ts）：文件不存在，或地址带转义而文件存在（静态层答 307 到规范地址，原样返回）。
+ * 本版真的没有时，带指纹的构建文件先从发版时另存的桶里取（release-assets.ts），再没有才回不缓存的 404，不渲染页面；
+ * 其他路径返回 null。
  */
-export async function staticAsset(
-  request: Request,
-  assets: Cloudflare.Env['ASSETS'] | undefined,
-): Promise<Response | null> {
-  if (!assets || (request.method !== 'GET' && request.method !== 'HEAD')) return null
-  if (request.headers.get('upgrade')?.toLowerCase() === 'websocket') return null
-  const asset = await assets.fetch(request)
-  if (asset.status !== 404) return asset
-  await asset.body?.cancel()
-  return null
-}
-
-/** 只放静态文件的目录（wrangler.jsonc）；带 `%` 转义的页面地址不在其中 */
-const STATIC_FILE = /^\/(?:(?:assets|fonts|geo|images|og)\/|tarot\/.*\.webp$)/
-
-/**
- * 静态目录下送到 Worker 的请求：文件不存在，或地址带转义而文件存在（静态层会答 307 到规范地址，原样返回）。
- * 真的没有时直接回不缓存的 404，不渲染页面：发版时新旧版本混用约 1 分钟，新页面的脚本可能落到还没有它的旧版本，
- * 这个 404 不能让浏览器记住。带指纹的构建文件先从发版时另存的桶里取（release-assets.ts）。其他路径返回 null。
- */
-export async function staticDirectoryResponse(
+export async function staticFileResponse(
   request: Request,
   assets: Cloudflare.Env['ASSETS'] | undefined,
   releaseAssets?: Cloudflare.Env['RELEASE_ASSETS'],
   ctx?: Pick<ExecutionContext, 'waitUntil'>,
 ): Promise<Response | null> {
-  if (!STATIC_FILE.test(new URL(request.url).pathname)) return null
-  return (
-    (await staticAsset(request, assets)) ??
-    (await releaseAsset(request, releaseAssets, ctx)) ??
-    new Response('Not Found', { status: 404, headers: { 'cache-control': 'no-store' } })
+  if (!isStaticFile(request)) return null
+  if (!assets || !readable(request)) return missingStaticFile()
+  const asset = await assets.fetch(request)
+  if (asset.status !== 404) return asset
+  await asset.body?.cancel()
+  return (await releaseAsset(request, releaseAssets, ctx)) ?? missingStaticFile()
+}
+
+/**
+ * WebSocket 升级（agents 插件的 /agents/*）不查静态资源：本地 dev 中 ASSETS 是 Vite 的 Node 服务，
+ * 收到升级请求会让 miniflare 断言失败并退出 dev 进程。
+ */
+const readable = (request: Request) =>
+  (request.method === 'GET' || request.method === 'HEAD') &&
+  request.headers.get('upgrade')?.toLowerCase() !== 'websocket'
+
+/**
+ * 地址可能对应的文件与它的规范地址，靠前的优先。wrangler.jsonc 的 html_handling 为 none（否则静态层会不经 Worker 直接
+ * 返回预渲染页，缺安全头也不过项目闸门），这里沿用平台默认 auto-trailing-slash 的对应关系：
+ * https://developers.cloudflare.com/workers/static-assets/routing/advanced/html-handling/ （2026-12-24 核对）
+ */
+function pageFiles(path: string): [file: string, address: string][] {
+  const cut = (suffix: string) => path.slice(0, -suffix.length)
+  let files: [string, string][]
+  if (path.endsWith('/index.html'))
+    files = [
+      [path, cut('index.html')],
+      [`${cut('/index.html')}.html`, cut('/index.html')],
+    ]
+  else if (path.endsWith('.html'))
+    files = [
+      [path, cut('.html')],
+      [`${cut('.html')}/index.html`, `${cut('.html')}/`],
+    ]
+  else if (path.endsWith('/'))
+    files = [
+      [`${path}index.html`, path],
+      [`${cut('/')}.html`, cut('/')],
+    ]
+  else if (path.endsWith('/index'))
+    files = [
+      [path, path],
+      [`${path}.html`, cut('index')],
+      [`${cut('/index')}.html`, cut('/index')],
+    ]
+  else
+    files = [
+      [path, path],
+      [`${path}.html`, path],
+      [`${path}/index.html`, `${path}/`],
+    ]
+  return files.filter(([, address]) => address)
+}
+
+const encodePath = (path: string) => path.split('/').map(encodeURIComponent).join('/')
+
+/** 3xx（304 除外）是静态层对别的地址的跳转，不是找到了文件：转发会让访客跳到候选文件的地址，甚至来回循环 */
+const isFile = ({ status }: Response) =>
+  status !== 404 && (status < 300 || status === 304 || status >= 400)
+
+/** 命中的预渲染页面或其他静态文件；地址不是规范写法时 307 到规范地址；未命中返回 null。 */
+export async function staticAsset(
+  request: Request,
+  assets: Cloudflare.Env['ASSETS'] | undefined,
+): Promise<Response | null> {
+  if (!assets || !readable(request)) return null
+  // 本地开发由 Vite 按原地址提供文件：重新编码会把 /@vite/client 变成 /%40vite/client，页面脚本全部 404
+  if (import.meta.env.DEV) {
+    const asset = await assets.fetch(request)
+    if (asset.status !== 404) return asset
+    await asset.body?.cancel()
+    return null
+  }
+  const url = new URL(request.url)
+  const files = pageFiles(decodePath(url.pathname))
+  const responses = await Promise.all(
+    files.map(([file]) =>
+      assets.fetch(new Request(new URL(encodePath(file) + url.search, url), request)),
+    ),
   )
+  const found = responses.findIndex(isFile)
+  const address = encodePath(files[found]?.[1] ?? '')
+  const moved = found >= 0 && address !== url.pathname
+  await Promise.all(
+    responses.map((response, index) =>
+      index === found && !moved ? undefined : response.body?.cancel(),
+    ),
+  )
+  if (moved) return new Response(null, { status: 307, headers: { location: address + url.search } })
+  return responses[found] ?? null
 }

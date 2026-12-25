@@ -34,17 +34,14 @@ import { templateConfig } from './template-config.ts'
  */
 export const staticFirst: boolean = true
 
-/** 不对应任何构建产物的查找地址：让模板的静态资源查找必然未命中，请求交给动态流程。 */
-const NO_STATIC_ASSET_PATH = '/_project-gate/no-static-asset'
-
 /**
- * 不查静态资源。模板只对 GET/HEAD 且非 WebSocket 升级的请求查 ASSETS，其余请求返回 undefined 即可，
- * 也避免复制带请求体的请求；GET/HEAD 改写到不存在的地址。
+ * 不查静态资源，请求交给动态流程。模板只对 GET/HEAD 且非 WebSocket 升级的请求查 ASSETS，其余请求返回 undefined 即可，
+ * 也避免复制带请求体的请求；GET/HEAD 换成模板不会去查的方法（模板对每个地址要试三个候选文件，动态页面不必多等）。
  */
 function noStaticAsset(request: Request): Request | undefined {
   if (!['GET', 'HEAD'].includes(request.method)) return undefined
   if (request.headers.get('upgrade')?.toLowerCase() === 'websocket') return undefined
-  return new Request(new URL(NO_STATIC_ASSET_PATH, request.url), request)
+  return new Request(request.url, { method: 'OPTIONS' })
 }
 
 function withRobots(request: Request, response: Response): Response {

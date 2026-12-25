@@ -8,8 +8,8 @@ import { syncLocalPaymentEnv } from '../../scripts/local-payment-env.mjs'
 import templateConfig from '../../template.config.ts'
 import { resolveAnnualMonths, resolveAnnualYearMark } from './scripts/annual-months.ts'
 import { resolveBuildDate } from './scripts/build-date.ts'
+import { devWorkerFirst } from './scripts/check-static-routing.ts'
 import { marketingPerformanceOptions } from './scripts/client-template-config.ts'
-import { addDevModuleRouting } from './scripts/dev-module-routing.ts'
 import { ogImages } from './scripts/og-images.ts'
 import { prerenderEnvFallback } from './scripts/prerender-env.ts'
 import { pricingSnapshotPlugin } from './scripts/pricing-snapshot.ts'
@@ -112,6 +112,8 @@ export default defineConfig(({ command, isPreview }) => {
           },
         ],
         config: (config) => {
+          if (command === 'serve' && !isPreview && config.assets)
+            config.assets.run_worker_first = devWorkerFirst()
           // 本地开发时 Better Auth 的 baseURL 跟随实际端口（worktree 各不相同）；构建产物沿用 wrangler.jsonc
           if (command === 'serve' || process.env.APP_URL) {
             config.vars.APP_URL = process.env.APP_URL ?? `http://localhost:${port}`
@@ -137,8 +139,6 @@ export default defineConfig(({ command, isPreview }) => {
               'PLAUSIBLE_SITES',
             ] as const)
               if (process.env[name] !== undefined) config.vars[name] = process.env[name]
-          // 本地 dev：content/ 与 .content-collections/ 的模块由 Vite 提供，不进 Worker；发布配置不加（Nightly #448）
-          addDevModuleRouting(config, { command, isPreview })
           // 原地更新生效环境的绑定，避免 Vite 插件合并数组时追加重复绑定。
           const adminMcpBinding = config.ratelimits.find(({ name }) => name === 'RL_ADMIN_MCP')
           if (adminMcpBinding && typeof adminMcpLimit === 'number')

@@ -8,7 +8,12 @@ const web = {
   no_bundle: true,
   workers_dev: false,
   routes: [{ pattern: 'example.test', custom_domain: true }],
-  assets: { directory: '../client', binding: 'ASSETS' },
+  assets: {
+    directory: '../client',
+    binding: 'ASSETS',
+    html_handling: 'none',
+    run_worker_first: ['/*.html'],
+  },
   hyperdrive: [{ binding: 'HYPERDRIVE', id: 'db' }],
   ratelimits: [{ name: 'RL_AUTH', namespace_id: '1' }],
   services: [

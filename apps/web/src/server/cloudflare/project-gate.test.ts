@@ -118,7 +118,14 @@ describe('项目闸门：静态资源之前的站点规则', () => {
     const { run, fetched } = setup()
     for (const path of ['/_site/east', '/%5fsite/east', '/%5Fsite/east', '/%E0%A4%A'])
       expect(await run(`https://ganjiday.com${path}`), path).toBeNull()
-    expect(new Set(fetched())).toEqual(new Set(['/_project-gate/no-static-asset']))
+    expect(fetched()).toEqual([])
+  })
+
+  it('动态页面一次都不查静态文件（模板对每个地址要试三个候选文件）', async () => {
+    const { run, fetched } = setup()
+    for (const method of ['GET', 'HEAD'])
+      expect(await run('https://arcanumber.com/login', { method })).toBeNull()
+    expect(fetched()).toEqual([])
   })
 
   it('构建期预渲染请求不读静态文件', async () => {
