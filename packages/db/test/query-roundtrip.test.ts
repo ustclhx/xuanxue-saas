@@ -3,6 +3,7 @@
 import { env } from 'cloudflare:workers'
 import { connect } from 'node:net'
 import { sql } from 'drizzle-orm'
+import postgres from 'postgres'
 import { describe, expect, it } from 'vitest'
 import { createDb, type DatabasePoolOptions, setting } from '../src/index.ts'
 
@@ -89,5 +90,42 @@ describe('查询往返次数', () => {
     expect(rows.map(([row]) => row?.n)).toEqual([1, 2, 3])
     // 只问类型的那一趟没有 Execute，由上一个用例管
     expect(trips.map(executes).filter(Boolean), QUEUE_HINT).toEqual([1, 1, 1])
+  })
+
+  it('不带参数的描述请求后面紧跟一条查询，两边的结果都不丢', async () => {
+    const { db } = await open()
+    const [described, rows] = await Promise.all([
+      db.$client`select 11 as first`.describe(),
+      db.$client`select 22 as second`,
+    ])
+    expect(described.columns.map((column) => column.name)).toEqual(['first'])
+    expect([...rows]).toEqual([{ second: 22 }])
+  })
+
+  it('$client 模板同一条语句，第一次执行和缓存后再执行结果相同', async () => {
+    const { db, trips } = await open()
+    const flag = () => db.$client`select ${'true'}::boolean as value`
+    // 驱动按布尔类型编码字符串，两次都是 false；改用布尔值才是 true
+    expect([...(await flag()), ...(await flag())]).toEqual([{ value: false }, { value: false }])
+    // 第一次先问类型，之后复用：具名语句保持驱动原样
+    expect(trips.length).toBe(3)
+
+    const json = (client: postgres.Sql) =>
+      client`select jsonb_typeof(${'{"a":1}'}::jsonb) as type`.then(([row]) => row?.type)
+    expect([await json(db.$client), await json(db.$client)]).toEqual(['object', 'object'])
+    // 没经过 Drizzle 的连接会再编码一次，两次都存成字符串
+    const plain = postgres(env.HYPERDRIVE.connectionString, { max: 1, fetch_types: false })
+    expect([await json(plain), await json(plain)]).toEqual(['string', 'string'])
+  })
+
+  it('参数编码失败时只有这一条报错，同一连接前后的查询不受影响', async () => {
+    const { db } = await open()
+    const results = await Promise.allSettled([
+      db.$client`select 1 as n`,
+      // SQL 片段里直接放日期对象：Drizzle 适配器不转换，驱动编码时抛错
+      db.execute(sql`select ${new Date()}::timestamptz as n`),
+      db.$client`select 3 as n`,
+    ])
+    expect(results.map((result) => result.status)).toEqual(['fulfilled', 'rejected', 'fulfilled'])
   })
 })
