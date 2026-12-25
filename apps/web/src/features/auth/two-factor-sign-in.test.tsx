@@ -40,8 +40,8 @@ afterEach(() => {
 })
 
 it.each([
-  ['验证码', false, verifyTotp],
-  ['备用码', true, verifyBackupCode],
+  ['用验证器', false, verifyTotp],
+  ['用备用码登录', true, verifyBackupCode],
 ])('%s：不等人机验证就能点，通过后自动提交一次', async (_name, backup, verify) => {
   if (backup)
     fireEvent.click(screen.getByRole('button', { name: m.auth_two_factor_use_backup_code() }))
