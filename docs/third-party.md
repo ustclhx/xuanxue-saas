@@ -99,3 +99,13 @@
 
 任何 workspace 的 `package.json` 新增匹配 `watch` 的依赖而不在 `packages` 或 `ignore` 中时，`pnpm check` 失败；
 新增第三方时先在本表加行，再加映射。
+
+## 依赖补丁
+
+直接改动第三方依赖源码的补丁放在 `patches/`，在 `pnpm-workspace.yaml` 的 `patchedDependencies` 登记，每个补丁在这里占一行。
+
+| 依赖与版本 | 补丁 | 改了什么 | 谁守着 | 什么时候可以去掉 | 上次核对 |
+|---|---|---|---|---|---|
+| postgres 3.4.9 | `patches/postgres@3.4.9.patch` | 参数全是普通值时不再先问数据库参数类型，一条查询少跑一趟；带参数的查询仍等到结果再发下一条 | `packages/db/test/query-roundtrip.test.ts` | postgres.js 或 Drizzle 自己做到一趟：[postgres #1225](https://github.com/porsager/postgres/issues/1225)（作者决定保留先问类型）、[drizzle-orm #6096](https://github.com/drizzle-team/drizzle-orm/issues/6096) 与 [PR #6098](https://github.com/drizzle-team/drizzle-orm/pull/6098)（未合并）；去掉补丁后上面的测试仍通过 | 2026-12-25 |
+
+升级打过补丁的依赖时：先看上游是否已修好；没有修好就用 `pnpm patch <依赖>@<新版本>` 移植同样的改动，三份构建（`src/`、`cf/src/`、`cjs/src/`）都要改，再更新文件名、登记和本表。补丁对应的版本不在依赖里时，`pnpm install` 会直接报错。

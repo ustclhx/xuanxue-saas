@@ -25,7 +25,11 @@ export function createDb(input: HyperdriveBinding | string | Sql, options?: Data
     ? input
     : postgres(typeof input === 'string' ? input : input.connectionString, {
         max: cloudflare ? 5 : 10,
+        // 省掉每个新连接查数组类型的那一趟
         fetch_types: false,
+        // 只对直接用 $client 模板写的查询有效：同一连接上重复的语句复用解析结果。Drizzle 走 unsafe()，
+        // 驱动在那里固定为 false；Drizzle 查询只跑一趟靠 patches/postgres@3.4.9.patch
+        // （docs/07-infrastructure.md §2「查询往返次数」）
         prepare: true,
         ...options,
       })
