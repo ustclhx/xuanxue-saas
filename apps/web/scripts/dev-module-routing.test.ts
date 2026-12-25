@@ -3,7 +3,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { parseJsonc } from '../../../scripts/production/check-wrangler-envs.mjs'
-import { addDevModuleRouting, DEV_MODULE_DIRS, DEV_WORKER_FIRST } from './dev-module-routing.ts'
+import { devWorkerFirst } from './check-static-routing.ts'
 
 /**
  * 本地 dev 下，客户端模块按「相对 apps/web 的根路径」请求（如 `/content/tojeong/ko/gwae/1.json?import`）。
@@ -62,13 +62,10 @@ type Wrangler = {
 }
 const published = () =>
   parseJsonc(readFileSync(join(webRoot, 'wrangler.jsonc'), 'utf8')) as Wrangler
-const DEV_RULES: string[] = [...DEV_WORKER_FIRST, ...DEV_MODULE_DIRS.map((dir) => `!/${dir}/*`)]
 
 describe('本地 dev 的模块请求不被 Worker 拦下', () => {
   it('src 引用的 apps/web 顶层目录都在开发服务器的 run_worker_first 里排除', () => {
-    const dev = published()
-    addDevModuleRouting(dev, { command: 'serve', isPreview: false })
-    const rules = new Set(dev.assets.run_worker_first)
+    const rules = new Set(devWorkerFirst())
     // `/*` 之外再写先到 Worker 的路径，开发服务器会报「redundant」并拒绝启动
     expect([...rules].filter((rule) => !rule.startsWith('!'))).toEqual(['/*'])
     const dirs = referencedTopDirs()
@@ -85,30 +82,22 @@ describe('本地 dev 的模块请求不被 Worker 拦下', () => {
     ).toEqual([])
   })
 
-  it('发布配置（各环境）与构建、预览不含这些排除规则：线上这些前缀仍由应用返回 404 与安全头', () => {
+  it('发布配置（各环境）不含开发服务器的规则：线上这些前缀仍由应用返回 404 与安全头', () => {
     const config = published()
     const lists = [
       config.assets.run_worker_first,
       ...Object.values(config.env ?? {}).flatMap((env) => env.assets?.run_worker_first ?? []),
     ].flat()
     expect(
-      lists.filter((rule) => DEV_RULES.includes(rule)),
-      '不要把开发服务器专用的排除写进 wrangler.jsonc，放在 scripts/dev-module-routing.ts',
+      lists.filter((rule) => devWorkerFirst().includes(rule)),
+      '不要把开发服务器专用的规则写进 wrangler.jsonc，放在 scripts/dev-module-routing.ts',
     ).toEqual([])
-    for (const env of [
-      { command: 'build', isPreview: false },
-      { command: 'serve', isPreview: true },
-    ] as const) {
-      const copy = published()
-      addDevModuleRouting(copy, env)
-      expect(copy.assets.run_worker_first, JSON.stringify(env)).toEqual(
-        published().assets.run_worker_first,
-      )
-    }
   })
 
-  it('vite.config.ts 在 Cloudflare 插件的配置回调里调用 addDevModuleRouting', () => {
+  it('vite.config.ts 只在开发服务器换上 devWorkerFirst，构建与预览沿用发布配置', () => {
     const vite = readFileSync(join(webRoot, 'vite.config.ts'), 'utf8')
-    expect(vite).toMatch(/addDevModuleRouting\(config, \{ command, isPreview \}\)/)
+    expect(vite).toMatch(
+      /if \(command === 'serve' && !isPreview && config\.assets\)\s+config\.assets\.run_worker_first = devWorkerFirst\(\)/,
+    )
   })
 })

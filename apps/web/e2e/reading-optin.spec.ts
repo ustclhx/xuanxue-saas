@@ -70,9 +70,9 @@ for (const scenario of scenarios)
       await route.fulfill({ json: { ok: true } })
     })
     await card.getByRole('button').click()
-    // 成功后卡片里只剩订阅结果这一条状态：人机验证组件与它的「验证完成后即可继续」一起收起
-    await expect(card.getByRole('status')).toHaveText(message('optin_success', scenario.locale))
+    // 成功后卡片里只剩订阅结果这一条状态：先等人机验证组件与它的「验证完成后即可继续」一起收起，否则一瞬间有两个 status
     await expect(card.getByTestId('turnstile')).toHaveCount(0)
+    await expect(card.getByRole('status')).toHaveText(message('optin_success', scenario.locale))
     expect(submission).toMatchObject({
       email: 'reader@example.test',
       reading: {
