@@ -15,7 +15,9 @@ import type { TurnstileAction } from './turnstile-actions.ts'
  * 任一不通过即返回错误，接口本身不执行，因此不会创建用户或发送邮件。
  * 只拦截经 `auth.handler` 进入的 HTTP 请求；服务端直接调用 `auth.api.*` 视为可信调用。
  *
- * Rate Limiting 绑定按 Cloudflare 数据中心分别计数、最终一致，只用于防刷和削峰，不是精确配额。
+ * Rate Limiting 绑定不是精确配额，只用于防刷和削峰：每次检查只看当前运行实例手里的计数，同一机房的实例之间在后台慢慢同步，
+ * 不同机房互不相通（https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/#accuracy ，2026-12-25 核对）。
+ * 同一访客的请求散到很多实例时基本拦不住，所以检查必须在访客附近的 web 里做（见 EntryChecks）。
  */
 
 /**
@@ -76,8 +78,8 @@ export const RATE_LIMIT_ONLY_AUTH_PATHS = [
 ] as const
 
 /**
- * 会扣 RL_AUTH 额度的全部认证接口。限流绑定按执行机房各算各的，这组接口必须在同一处执行，额度才只有一份：
- * web 据此决定转给登录 Worker 的接口（apps/web/src/server/cloudflare/auth-worker.ts），加接口只改上面两份清单。
+ * 会扣 RL_AUTH 额度的全部认证接口。web 据此决定转给登录 Worker 的接口（apps/web/src/server/cloudflare/auth-worker.ts），
+ * 转发前先在 web 检查完；加接口只改上面两份清单。
  */
 export const RATE_LIMITED_AUTH_PATHS: ReadonlySet<string> = new Set([
   ...PROTECTED_AUTH_PATHS,
@@ -93,7 +95,15 @@ const TURNSTILE_OPTIONAL_WITH_SESSION = new Set<string>([
 export const TURNSTILE_TOKEN_HEADER = 'x-turnstile-token'
 export const TURNSTILE_SITEVERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
 
+/**
+ * 入口检查在哪里做（openspec move-sign-in-near-database）。不提供时在本实例里检查，通过后执行接口。
+ * - `{ passed }`：只检查，由 checkAuthEntry 使用。任何接口都不执行；检查通过时调用 `passed`。
+ * - `'done'`：web 转发前已经检查过，这里不再重复：额度不能扣两次，人机验证令牌也只能用一次。
+ */
+export type EntryChecks = 'done' | { readonly passed: () => void }
+
 export interface AuthProtectionOptions {
+  readonly entryChecks?: EntryChecks | undefined
   /** 认证限流；未提供时仅用于无能力的单元测试。 */
   readonly rateLimiter?: RateLimiter | undefined
   /** Turnstile secret；`null` 表示模板配置关闭了 Turnstile */
@@ -293,7 +303,7 @@ export function turnstileFailed(): AppError {
 
 export function authProtection(options: AuthProtectionOptions) {
   const actionByPath = new Map<string, TurnstileAction>(Object.entries(AUTH_TURNSTILE_ACTIONS))
-  const { rateLimiter, turnstileSecret } = options
+  const { rateLimiter, turnstileSecret, entryChecks } = options
   const ip = options.clientIp ?? 'unknown'
   async function allow(key: string): Promise<boolean> {
     if (!rateLimiter) return true
@@ -310,7 +320,9 @@ export function authProtection(options: AuthProtectionOptions) {
       before: [
         {
           matcher: (ctx) =>
-            ctx.request !== undefined && RATE_LIMITED_AUTH_PATHS.has(ctx.path ?? ''),
+            entryChecks !== 'done' &&
+            ctx.request !== undefined &&
+            RATE_LIMITED_AUTH_PATHS.has(ctx.path ?? ''),
           handler: createAuthMiddleware(async (ctx) => {
             const headers = ctx.request?.headers ?? new Headers()
 
@@ -360,6 +372,18 @@ export function authProtection(options: AuthProtectionOptions) {
             }
           }),
         },
+        // 只检查时在这里截住全部接口：钩子返回内容后，Better Auth 不再执行后面的钩子与接口本身
+        ...(typeof entryChecks === 'object'
+          ? [
+              {
+                matcher: () => true,
+                handler: createAuthMiddleware(async () => {
+                  entryChecks.passed()
+                  return { checked: true }
+                }),
+              },
+            ]
+          : []),
       ],
     },
   } satisfies BetterAuthPlugin

@@ -1,5 +1,6 @@
 import { env as bindings } from 'cloudflare:workers'
 import {
+  ACCOUNT_USER_HEADER,
   AUTH_TURNSTILE_ACTIONS,
   PROTECTED_AUTH_PATHS,
   RATE_LIMIT_ONLY_AUTH_PATHS,
@@ -56,7 +57,7 @@ async function background(tasks = [...pending.web, ...pending.authWorker]) {
 /** 两份 env 共用的资源，记录限流键与统计消息 */
 function deployment(forwarded: boolean, { limit = Number.POSITIVE_INFINITY } = {}) {
   const kv = new Map<string, string>()
-  // 限流绑定按执行机房各算各的：两边各用一份计数
+  // 限流绑定按运行实例计数，两边互不相通：各用一份计数
   const counted = { web: [] as string[], authWorker: [] as string[] }
   const mails: { props?: { otp?: string } }[] = []
   const events: { analytics?: Record<string, unknown> }[] = []
@@ -273,7 +274,7 @@ describe.each([
       body: JSON.stringify({ ...body, name: '王' }),
     })
     expect(signUp.status).toBe(200)
-    expect(app.counted[forwarded ? 'authWorker' : 'web'][0]).toBe(`auth:ip:${VISITOR_IP}`)
+    expect(app.counted.web[0]).toBe(`auth:ip:${VISITOR_IP}`)
     expect(siteverify[0]?.get('remoteip')).toBe(VISITOR_IP)
     action = 'sign-in'
     const signIn = await app.web('/api/auth/sign-in/email', {
@@ -298,7 +299,7 @@ describe.each([
   })
 })
 
-describe('防刷额度只有一份', () => {
+describe('防刷额度只在 web 扣一次', () => {
   // 关闭的登录方式没有接口（404），不会计数
   const closed = [
     '/sign-in/magic-link',
@@ -332,7 +333,7 @@ describe('防刷额度只有一份', () => {
     )
   let current: keyof typeof AUTH_TURNSTILE_ACTIONS = '/sign-in/email'
 
-  it('同一 IP 在这组接口间切换，合计到限额就拒绝，web 一侧不计数', async () => {
+  it('同一 IP 在这组接口间切换，合计到限额就拒绝，登录 Worker 不计数', async () => {
     const app = deployment(true, { limit: LIMIT })
     passTurnstile()
     const statuses: number[] = []
@@ -340,12 +341,12 @@ describe('防刷额度只有一份', () => {
       current = path as typeof current
       statuses.push((await send(app, path, `ip-${index}@${DOMAIN}`, VISITOR_IP)).status)
     }
-    expect(app.counted.web).toEqual([])
+    expect(app.counted.authWorker).toEqual([])
     expect(statuses.slice(0, LIMIT)).not.toContain(429)
     expect(statuses[LIMIT]).toBe(429)
   })
 
-  it('同一邮箱换着 IP 在这组接口间切换，合计到限额就拒绝，web 一侧不计数', async () => {
+  it('同一邮箱换着 IP 在这组接口间切换，合计到限额就拒绝，登录 Worker 不计数', async () => {
     const app = deployment(true, { limit: LIMIT })
     passTurnstile()
     const statuses: number[] = []
@@ -353,8 +354,8 @@ describe('防刷额度只有一份', () => {
       current = path as typeof current
       statuses.push((await send(app, path, `same@${DOMAIN}`, `198.51.100.${index + 1}`)).status)
     }
-    expect(app.counted.web).toEqual([])
-    expect(app.counted.authWorker.filter((key) => key.startsWith('auth:email:'))).toHaveLength(
+    expect(app.counted.authWorker).toEqual([])
+    expect(app.counted.web.filter((key) => key.startsWith('auth:email:'))).toHaveLength(
       paths.length,
     )
     expect(statuses.slice(0, LIMIT)).not.toContain(429)
@@ -362,7 +363,298 @@ describe('防刷额度只有一份', () => {
   })
 })
 
+describe('转发前的检查与就地执行一致', () => {
+  const body = { email: `Not-Registered@${DOMAIN}`, password: 'wrong-password-1' }
+  const otp = { ...body, otp: '000000' }
+  /** 按发生顺序记下扣额度与人机验证；siteverify 由 verify 决定 */
+  function traced(forwarded: boolean, verify: () => Promise<Response>, limit?: number) {
+    const app = deployment(forwarded, limit === undefined ? {} : { limit })
+    const steps: string[] = []
+    const track = (side: 'web' | 'authWorker') => {
+      const keys = app.counted[side]
+      const push = keys.push.bind(keys)
+      keys.push = (...items) => {
+        steps.push(...items.map((key) => `${side} ${key.split(':').slice(0, 2).join(':')}`))
+        return push(...items)
+      }
+    }
+    track('web')
+    track('authWorker')
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      steps.push('turnstile')
+      return verify()
+    })
+    return { app, steps }
+  }
+  const ok = (name: string) => async () => Response.json({ success: true, action: name })
+  const post = (
+    app: ReturnType<typeof deployment>,
+    path: string,
+    data: object | string,
+    headers: Record<string, string> = {},
+  ) =>
+    app.web(`/api/auth${path}`, {
+      method: 'POST',
+      body: typeof data === 'string' ? data : JSON.stringify(data),
+      headers,
+    })
+  /** 访客看到的结果；去掉每次都不同的请求 ID、nonce 与只有转发才有的耗时 */
+  const seen = async (response: Response) => {
+    const headers = Object.fromEntries(response.headers)
+    for (const name of ['x-request-id', 'server-timing', 'content-security-policy-report-only'])
+      delete headers[name]
+    return { status: response.status, headers, body: await response.text() }
+  }
+  const ALL = ['web auth:ip', 'turnstile', 'web auth:email']
+
+  it.each([
+    ['通过后执行接口', '/sign-in/email', ok('sign-in'), {}, undefined, 401, ALL],
+    [
+      '没有令牌',
+      '/sign-in/email',
+      ok('sign-in'),
+      { 'x-turnstile-token': '' },
+      undefined,
+      403,
+      [ALL[0]],
+    ],
+    ['令牌的动作名不符', '/sign-in/email', ok('sign-up'), {}, undefined, 403, ALL.slice(0, 2)],
+    [
+      '人机验证服务不可用',
+      '/sign-in/email',
+      async () => new Response(null, { status: 500 }),
+      {},
+      undefined,
+      503,
+      ALL.slice(0, 2),
+    ],
+    ['IP 额度用完', '/sign-in/email', ok('sign-in'), {}, 0, 429, [ALL[0]]],
+    ['只扣额度的消费接口', '/email-otp/verify-email', ok(''), {}, undefined, 400, [ALL[0], ALL[2]]],
+    [
+      '伪造的会话 Cookie 不能免人机验证',
+      '/send-verification-email',
+      ok('sign-in'),
+      { cookie: '__Secure-better-auth.session_token=forged.signature' },
+      undefined,
+      403,
+      ALL.slice(0, 2),
+    ],
+  ] as const)('%s', async (_name, path, verify, headers, limit, status, expected) => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const results = []
+    for (const forwarded of [true, false]) {
+      const { app, steps } = traced(forwarded, verify, limit)
+      const response = await post(app, path, otp, headers)
+      expect(steps).toEqual(expected)
+      // 没通过的请求不转发
+      const executed = status === 401 || status === 400
+      expect(app.forwards()).toBe(forwarded && executed ? 1 : 0)
+      results.push(await seen(response))
+    }
+    expect(results[0]?.status).toBe(status)
+    expect(results[0]).toEqual(results[1])
+  })
+
+  it('邮箱额度用完：在人机验证之后才拒绝，登录 Worker 收不到', async () => {
+    for (const forwarded of [true, false]) {
+      const { app, steps } = traced(forwarded, ok('sign-in'), 1)
+      expect((await post(app, '/sign-in/email', body)).status).toBe(401)
+      const second = await post(app, '/sign-in/email', body, { 'cf-connecting-ip': '198.51.100.9' })
+      expect(second.status).toBe(429)
+      expect(await second.json()).toMatchObject({ code: 'RATE_LIMITED' })
+      expect(steps).toEqual([...ALL, ...ALL])
+      expect(app.forwards()).toBe(forwarded ? 1 : 0)
+    }
+  })
+
+  it('路径写法：两种部署结果相同，凡是执行到的接口都先在 web 扣过额度', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const variants = ['/sign-in/email', '/email-otp/verify-email'].flatMap((path) => [
+      path,
+      `${path}/`,
+      `${path}//`,
+      `/${path}`,
+      path.replace(/\/(?=[^/]*$)/, '//'),
+      path.replace(/\/(?=[^/]*$)/, '%2F'),
+      path.replace('i', '%69'),
+      path.replace('-', '%2D'),
+      path.toUpperCase(),
+      `/x/..${path}`,
+      `/.${path}`,
+      `${path}?a=/get-session`,
+      `${path};x`,
+      `${path}%20`,
+    ])
+    for (const path of variants) {
+      const near = traced(true, ok('sign-in'))
+      const forwarded = await seen(await post(near.app, path, otp))
+      const local = traced(false, ok('sign-in'))
+      const inPlace = await seen(await post(local.app, path, otp))
+      expect(forwarded, path).toEqual(inPlace)
+      expect(near.steps, path).toEqual(local.steps)
+      expect(near.app.counted.authWorker, path).toHaveLength(0)
+      if (![404, 405].includes(forwarded.status))
+        expect(near.app.counted.web[0], path).toBe(`auth:ip:${VISITOR_IP}`)
+    }
+  })
+
+  it('正文不合法、类型不对、方法不对：两种部署结果相同', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const attempts: ((app: ReturnType<typeof deployment>) => Promise<Response>)[] = [
+      (app) => post(app, '/sign-in/email', '{'),
+      (app) => post(app, '/sign-in/email', '[]'),
+      (app) => post(app, '/sign-in/email', 'null'),
+      (app) => post(app, '/sign-in/email', { email: ['a@example.com'], password: 'x' }),
+      (app) => post(app, '/sign-in/email', 'email=a', { 'content-type': 'text/plain' }),
+      (app) => app.web('/api/auth/sign-in/email'),
+      (app) => app.web('/api/auth/sign-in/no-such', { method: 'POST', body: '{}' }),
+    ]
+    for (const [index, attempt] of attempts.entries()) {
+      const near = traced(true, ok('sign-in'))
+      const forwarded = await seen(await attempt(near.app))
+      const local = traced(false, ok('sign-in'))
+      expect(forwarded, `${index}`).toEqual(await seen(await attempt(local.app)))
+      expect(near.steps, `${index}`).toEqual(local.steps)
+    }
+  })
+
+  it('发验证邮件带账号标记而未登录：先扣 IP 再报 401，不做人机验证也不转发', async () => {
+    for (const forwarded of [true, false]) {
+      const { app, steps } = traced(forwarded, ok('verify-email'))
+      const response = await post(app, '/send-verification-email', body, {
+        [ACCOUNT_USER_HEADER]: newId(),
+      })
+      expect(response.status).toBe(401)
+      expect(steps).toEqual([ALL[0]])
+      expect(app.forwards()).toBe(0)
+    }
+  })
+
+  // 本站关闭两步验证，这里临时打开。带着会话提交第二步时先核对会话，被拒的不扣额度（review-485）
+  describe('两步验证第二步', () => {
+    const password = 'correct-horse-battery-staple'
+    const auth = templateConfig.auth as { twoFactor: boolean }
+    const original = auth.twoFactor
+    beforeEach(() => {
+      auth.twoFactor = true
+    })
+    afterEach(() => {
+      auth.twoFactor = original
+    })
+    /** 建一个开好两步验证的账号，返回会话 Cookie、第二步 Cookie 与备用码 */
+    const enroll = async (name: string) => {
+      const email = `${name}@${DOMAIN}`
+      const { app } = traced(false, ok('sign-up'))
+      const signUp = await post(app, '/sign-up/email', { email, password, name: 'n' })
+      const session = cookies(signUp)
+      const [row] = await sql<{ id: string }[]>`select id from "user" where email = ${email}`
+      const id = row?.id ?? ''
+      const enabled = await post(app, '/two-factor/enable', { password }, { cookie: session })
+      const { backupCodes } = (await enabled.json()) as { backupCodes: string[] }
+      await sql`update "user" set two_factor_enabled = true where id = ${id}`
+      await sql`update two_factor set verified = true where user_id = ${id}`
+      vi.restoreAllMocks()
+      const signIn = traced(false, ok('sign-in')).app
+      const pendingStep = cookies(await post(signIn, '/sign-in/email', { email, password }))
+      return { id, session, pendingStep, code: backupCodes[0] }
+    }
+    const IP = ['web auth:ip']
+
+    it.each([
+      ['封禁账号', '额度充足', undefined, 403, 'USER_BANNED', []],
+      ['封禁账号', '额度用完', 0, 403, 'USER_BANNED', []],
+      ['模拟登录的会话', '额度充足', undefined, 403, 'IMPERSONATION_FORBIDDEN', []],
+      ['模拟登录的会话', '额度用完', 0, 403, 'IMPERSONATION_FORBIDDEN', []],
+      ['正常第二步', '额度充足', undefined, 200, undefined, [...IP, 'turnstile']],
+      ['正常第二步', '额度用完', 0, 429, 'RATE_LIMITED', IP],
+    ] as const)('%s，%s：两种部署逐项一致', async (who, quota, limit, status, code, expected) => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const results = []
+      for (const forwarded of [true, false]) {
+        const user = await enroll(`${newId()}`)
+        if (who === '封禁账号') await sql`update "user" set banned = true where id = ${user.id}`
+        if (who === '模拟登录的会话')
+          await sql`update session set impersonated_by = ${user.id} where user_id = ${user.id}`
+        const { app, steps } = traced(forwarded, ok('two-factor'), limit)
+        const response = await post(
+          app,
+          '/two-factor/verify-backup-code',
+          { code: user.code },
+          { cookie: who === '正常第二步' ? user.pendingStep : user.session },
+        )
+        const label = `${who}，${quota}，${forwarded ? '有' : '没有'}登录 Worker`
+        const { headers, body: text } = await seen(response.clone())
+        expect(steps, label).toEqual(expected)
+        expect(response.status, label).toBe(status)
+        expect((JSON.parse(text) as { code?: string }).code, label).toBe(code)
+        expect(app.forwards(), label).toBe(0)
+        // 登录成功的正文与 Cookie 每次不同，只比 Cookie 名
+        const names = response.headers.getSetCookie().map((line) => line.split('=')[0])
+        if (status === 200) expect(names.join()).toContain('session_token')
+        delete headers['set-cookie']
+        results.push({ status, names, headers, body: status === 200 ? null : text })
+      }
+      expect(results[0]).toEqual(results[1])
+    })
+  })
+
+  it('限流服务出错时拒绝，不转发', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { app } = traced(true, ok('sign-in'))
+    app.counted.web.push = () => {
+      throw new Error('rate limit binding failed')
+    }
+    expect((await post(app, '/sign-in/email', body)).status).toBe(500)
+    expect(app.forwards()).toBe(0)
+  })
+})
+
 describe('伪造与越权', () => {
+  /** 直接按内部格式调用登录 Worker */
+  const internal = (app: ReturnType<typeof deployment>, change: object, headers = {}) =>
+    app.call(
+      new Request('https://auth-worker.internal/', {
+        method: 'POST',
+        body: `${JSON.stringify({
+          v: 1,
+          requestId: newId(),
+          url: `${ORIGIN}/api/auth/sign-in/email`,
+          method: 'POST',
+          headers: Object.entries({
+            origin: ORIGIN,
+            'content-type': 'application/json',
+            'cf-connecting-ip': VISITOR_IP,
+            'x-turnstile-token': 'token',
+            ...headers,
+          }),
+          secrets: SECRETS,
+          ...change,
+        })}\n${JSON.stringify({ email: `x@${DOMAIN}`, password: 'wrong-password-1' })}`,
+      }),
+      app.authWorkerEnv,
+    )
+
+  it('没有已检查标记（旧版 web），或标记写在访客的请求头里：登录 Worker 照旧自己检查', async () => {
+    mockProviders('x@example.com')
+    action = 'sign-in'
+    for (const [change, headers] of [
+      [{}, {}],
+      [{}, { checked: 'true', 'x-checked': 'true' }],
+      [{ checked: 'true' }, {}],
+    ]) {
+      const app = deployment(true)
+      siteverify = []
+      expect((await internal(app, change ?? {}, headers)).status).toBe(401)
+      expect(app.counted.authWorker).toHaveLength(2)
+      expect(siteverify).toHaveLength(1)
+    }
+    const app = deployment(true)
+    siteverify = []
+    expect((await internal(app, { checked: true })).status).toBe(401)
+    expect(app.counted.authWorker).toEqual([])
+    expect(siteverify).toHaveLength(0)
+  })
+
   const forged = (secret: string) =>
     `${JSON.stringify({
       v: 1,

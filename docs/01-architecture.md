@@ -67,7 +67,7 @@
 | Hyperdrive | `HYPERDRIVE`（关缓存）、`HYPERDRIVE_CACHED`（开缓存） | 连接自建 Postgres |
 | R2 | `FILES` | 用户上传、AI 产出、（另一个桶）数据库备份 |
 | KV | `CACHE` | Better Auth 会话二级存储、系统配置缓存、功能开关 |
-| Rate Limiting | `RL_AUTH`、`RL_AI` | 登录、AI 接口限流（按数据中心计数，只用于防刷，不用于配额） |
+| Rate Limiting | `RL_AUTH`、`RL_AI` | 登录、AI 接口限流（按运行实例计数、不精确，只用于防刷，不用于配额） |
 | Queues | `EMAIL_QUEUE`、`EVENTS_QUEUE` | 异步发邮件、内部事件（通知、审计、Webhook 后续动作） |
 | Workflows | `AI_MEDIA_WORKFLOW` | 图片/视频生成的多步骤持久任务 |
 | Cron Triggers | — | 积分过期、年付按月发放积分、hold 超时回收、订阅与积分对账、未确认上传/软删数据清理、卡住任务回收 |

@@ -322,7 +322,7 @@ export async function beginTurn(deps: TurnServiceDeps, input: BeginTurnInput): P
     }
   }
 
-  // 新的一轮：限流（按数据中心计数，只用于防刷）
+  // 新的一轮：限流（按运行实例计数，只用于防刷）
   if (
     deps.rateLimiter &&
     !(await deps.rateLimiter.limit('ai', `ai:${workspaceId}:${userId}`)).success
