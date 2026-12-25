@@ -2,7 +2,7 @@
   "auth_error_signup_disabled": "El registro está cerrado. Usa el enlace de invitación que llegó a tu correo.",
   "auth_error_rate_limited": "Demasiados intentos. Espera un minuto e inténtalo de nuevo.",
   "auth_error_turnstile_failed": "Falló la verificación humana. Complétala e inténtalo de nuevo.",
-  "auth_error_turnstile_pending": "Primero completa la verificación humana.",
+  "auth_error_turnstile_slow": "La verificación está tardando demasiado. Inténtalo de nuevo.",
   "auth_error_email_not_verified": "Primero verifica tu correo electrónico. Te enviamos un nuevo enlace de verificación.",
   "auth_error_invalid_email_or_password": "Correo o contraseña incorrectos.",
   "auth_error_invalid_email": "Escribe un correo electrónico válido.",

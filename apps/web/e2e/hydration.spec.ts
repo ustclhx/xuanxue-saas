@@ -54,11 +54,17 @@ for (const [host, locale, site] of PAGES)
     await page.route(THIRD_PARTY, (route) => route.abort())
     await proxySite(host, unproxied)
     const errors = collectHydrationErrors(page)
+    // 人机验证脚本只在登录、注册、找回密码页提前下载（auth-verify-wait.spec.ts）
+    const verification: string[] = []
+    page.on('request', (request) => {
+      if (request.url().includes('challenges.cloudflare.com')) verification.push(request.url())
+    })
     for (const path of new Set([toolHref('/', locale), mainToolHref(locale, site)])) {
       const url = `https://${host}${path}`
       await visit(page, url)
       expect(errors, decodeURI(url)).toEqual([])
     }
+    expect(verification, '首页与工具页不联系人机验证服务').toEqual([])
     expect(unproxied, '站点请求必须经本地代理，不能直连生产').toEqual([])
   })
 

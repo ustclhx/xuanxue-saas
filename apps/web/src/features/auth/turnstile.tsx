@@ -1,5 +1,6 @@
 import type { TurnstileAction } from '@xuanxue/auth/turnstile-actions'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import { preload } from 'react-dom'
 import { m } from '../../paraglide/messages.js'
 
 /**
@@ -20,6 +21,8 @@ interface TurnstileRenderOptions {
   callback: (token: string) => void
   'expired-callback': () => void
   'error-callback': () => void
+  'before-interactive-callback': () => void
+  'after-interactive-callback': () => void
 }
 
 interface TurnstileApi {
@@ -34,6 +37,20 @@ declare global {
   }
 }
 
+/**
+ * 登录、注册、找回密码页在渲染时调用（含服务端）：浏览器拿到 HTML 就下载脚本，不等页面脚本就绪。
+ * 只下载不执行，执行与失败处理仍在 {@link loadTurnstile}。其他页面不调用：订阅卡等要到访客使用表单才联系验证服务。
+ */
+export function preloadTurnstile(siteKey: string | null): void {
+  if (siteKey) preload(TURNSTILE_SCRIPT_URL, { as: 'script' })
+}
+
+/**
+ * 令牌自签发起 300 秒有效（https://developers.cloudflare.com/turnstile/get-started/server-side-validation/ ，2026-12-25 核对），
+ * 留 10 秒给提交路上的时间。平时到期由小组件自动换新；页面被浏览器挂起（后退缓存、休眠）时它来不及换，提交前按这个判断。
+ */
+const TOKEN_MAX_AGE_MS = 290_000
+
 let scriptPromise: Promise<TurnstileApi> | undefined
 
 function loadTurnstile(): Promise<TurnstileApi> {
@@ -42,12 +59,13 @@ function loadTurnstile(): Promise<TurnstileApi> {
     const script = document.createElement('script')
     script.src = TURNSTILE_SCRIPT_URL
     script.async = true
-    script.onload = () =>
-      window.turnstile ? resolve(window.turnstile) : reject(new Error('turnstile unavailable'))
-    script.onerror = () => {
+    // 失败后清掉，重试时重新下载；拦截工具可能返回一份空脚本，按失败处理
+    const fail = () => {
       scriptPromise = undefined
       reject(new Error('failed to load turnstile'))
     }
+    script.onload = () => (window.turnstile ? resolve(window.turnstile) : fail())
+    script.onerror = fail
     document.head.appendChild(script)
   })
   return scriptPromise
@@ -58,6 +76,10 @@ export interface TurnstileState {
   readonly enabled: boolean
   /** 当前可用的令牌；未启用时恒为 `null` */
   readonly token: string | null
+  /** 当前令牌是否已过期（见 TOKEN_MAX_AGE_MS） */
+  stale(): boolean
+  /** 小组件正要求访客勾选 */
+  readonly interactive: boolean
   /** 未启用，或已拿到令牌 */
   readonly ready: boolean
   /** 脚本加载、渲染或验证失败（小组件内已显示刷新提示）；换 `instance` 重新渲染后清除 */
@@ -66,8 +88,12 @@ export interface TurnstileState {
   headers(): Record<string, string>
   /** 用掉令牌后换新 */
   reset(): void
+  /** 失败后换一个新的小组件重试 */
+  retry(): void
   /** 放进表单里的小组件容器；未启用时为 `null` */
-  readonly widget: React.ReactNode
+  readonly widget: ReactNode
+  /** 同一个小组件，下方那一行的状态与失败提示由调用方给出 */
+  widgetWith(status: ReactNode, failure: string): ReactNode
 }
 
 /**
@@ -84,12 +110,16 @@ export function useTurnstile(
   const widgetIdRef = useRef<string | undefined>(undefined)
   const [token, setToken] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
+  const [interactive, setInteractive] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const issuedAt = useRef(0)
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: instance 只用来触发重新渲染小组件
+  // biome-ignore lint/correctness/useExhaustiveDependencies: instance、attempt 只用来触发重新渲染小组件
   useEffect(() => {
     if (!siteKey) return
     setToken(null)
     setFailed(false)
+    setInteractive(false)
     let cancelled = false
     loadTurnstile()
       .then((api) => {
@@ -98,14 +128,19 @@ export function useTurnstile(
           sitekey: siteKey,
           action,
           callback: (value) => {
+            issuedAt.current = Date.now()
             setFailed(false)
+            setInteractive(false)
             setToken(value)
           },
           'expired-callback': () => setToken(null),
           'error-callback': () => {
             setToken(null)
+            setInteractive(false)
             setFailed(true)
           },
+          'before-interactive-callback': () => setInteractive(true),
+          'after-interactive-callback': () => setInteractive(false),
         })
       })
       .catch(() => {
@@ -117,7 +152,7 @@ export function useTurnstile(
       widgetIdRef.current = undefined
       if (id !== undefined) window.turnstile?.remove(id)
     }
-  }, [siteKey, action, instance])
+  }, [siteKey, action, instance, attempt])
 
   const reset = useCallback(() => {
     setToken(null)
@@ -125,33 +160,49 @@ export function useTurnstile(
     if (id !== undefined) window.turnstile?.reset(id)
   }, [])
 
+  const retry = useCallback(() => {
+    setFailed(false)
+    setAttempt((value) => value + 1)
+  }, [])
+
+  const stale = useCallback(() => Date.now() - issuedAt.current > TOKEN_MAX_AGE_MS, [])
+
   const headers = useCallback(
     (): Record<string, string> => (token ? { [TURNSTILE_TOKEN_HEADER]: token } : {}),
     [token],
   )
 
   const enabled = siteKey !== null
+  const widgetWith = (status: ReactNode, failure: string) =>
+    enabled ? (
+      <div className="grid min-h-[65px] gap-1">
+        <div ref={containerRef} data-testid="turnstile" />
+        {/* 始终占一行，内容出现或消失时按钮不跳动 */}
+        <p
+          role="status"
+          className={
+            failed ? 'text-destructive text-body' : 'min-h-5 text-caption text-muted-foreground'
+          }
+        >
+          {failed ? failure : status}
+        </p>
+      </div>
+    ) : null
   return {
     enabled,
     token: enabled ? token : null,
+    stale,
+    interactive: enabled && interactive,
     ready: !enabled || token !== null,
     failed: enabled && failed,
     headers,
     reset,
-    widget: enabled ? (
-      <div className="grid min-h-[65px] gap-1">
-        <div ref={containerRef} data-testid="turnstile" />
-        {failed ? (
-          <p className="text-destructive text-body">
-            {m.auth_human_verification_could_not_load_refresh_the_page()}{' '}
-          </p>
-        ) : (
-          // 提交按钮在验证完成前不可点，这一行说明原因；始终占一行，验证完成后按钮不跳动
-          <p role="status" className="min-h-5 text-caption text-muted-foreground">
-            {token === null ? m.auth_human_verification_pending() : null}
-          </p>
-        )}
-      </div>
-    ) : null,
+    retry,
+    widgetWith,
+    // 提交按钮在验证完成前不可点的表单用这一个，状态行说明原因
+    widget: widgetWith(
+      token === null ? m.auth_human_verification_pending() : null,
+      m.auth_human_verification_could_not_load_refresh_the_page(),
+    ),
   }
 }

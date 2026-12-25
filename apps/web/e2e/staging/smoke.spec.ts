@@ -92,10 +92,12 @@ test('随机邮箱注册后进入个人空间', async ({ page }) => {
   await form.getByLabel('Name').fill('Staging Smoke User')
   await form.getByLabel('Email').fill(email)
   await form.getByLabel('Password').fill('staging-smoke-password')
-  // 提交按钮在 Turnstile 令牌就绪前保持 disabled；CI 中曾观察到该令牌超过 20 秒才到达，
-  // 因此等待按钮可点击（超时仍失败，并保留小组件的错误提示），而不是立即点击。
+  // 不等 Turnstile 令牌就能点，页面最多替访客等 20 秒（TURNSTILE_WAIT_TIMEOUT_MS）；CI 中曾观察到令牌超过 20 秒才到达，
+  // 因此先等令牌写进小组件的隐藏字段（超时仍失败），再点。
   const submit = form.getByRole('button', { name: 'Create account' })
-  await expect(submit).toBeEnabled({ timeout: 60_000 })
+  await expect(form.locator('input[name="cf-turnstile-response"]')).toHaveValue(/.+/, {
+    timeout: 60_000,
+  })
   await submit.click()
   // 发布后首个注册请求含冷启动与连接建立，注册→跳转首页可能超过默认 5 秒。
   // 注册后的去向是站点首页（不再直接进入空间），进入空间需要从页头账户入口或直接访问 /app。

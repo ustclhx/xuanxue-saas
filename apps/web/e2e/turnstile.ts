@@ -25,6 +25,7 @@ export type SiteverifyBranch = keyof typeof SITEVERIFY_BRANCH_TOKENS
 const stub = (
   tokens: readonly string[],
   failRenders: Readonly<Record<string, readonly number[]>>,
+  manual: boolean,
 ) => `
 (() => {
   const widgets = new Map()
@@ -33,11 +34,16 @@ const stub = (
   const renders = {}
   let next = 0
   const issue = (id) => {
+    if (${manual}) return
     setTimeout(() => {
       const w = widgets.get(id)
       if (w && w.fail) w['error-callback']()
       else if (w) w.callback(queue.length > 0 ? queue.shift() : ${JSON.stringify(DUMMY_TURNSTILE_TOKEN)})
     }, 50)
+  }
+  // manual 模式由用例决定何时回调（turnstileEvent）
+  window.__turnstileEvent = (name, value) => {
+    for (const w of widgets.values()) w[name](value)
   }
   window.turnstile = {
     render(container, options) {
@@ -59,17 +65,35 @@ const stub = (
  * `failRenders`：按动作名列出第几次渲染（从 1 数）的小组件改为回调 error-callback，模拟加载或验证失败。
  * `tokens`：先依次发出这些令牌（例如 SITEVERIFY_BRANCH_TOKENS 中的故障令牌），每次 `reset()` 换下一个，
  * 用完后恢复为假令牌，用来测「失败 → 换新令牌 → 成功」。同一页面再次调用时以后一次为准。
+ * `manual`：小组件自己不回调，由用例用 {@link turnstileEvent} 决定何时通过、要求勾选或失败，用来测等待中的界面。
  */
 export async function stubTurnstile(
   page: Page,
   options: {
     tokens?: readonly string[]
     failRenders?: Readonly<Record<string, readonly number[]>>
+    manual?: boolean
   } = {},
 ) {
   if (process.env.E2E_REAL_TURNSTILE === '1') return
-  const body = stub(options.tokens ?? [], options.failRenders ?? {})
+  const body = stub(options.tokens ?? [], options.failRenders ?? {}, options.manual ?? false)
   await page.route('https://challenges.cloudflare.com/turnstile/v0/api.js*', (route) =>
     route.fulfill({ contentType: 'text/javascript', body }),
+  )
+}
+
+/** `manual` 桩：等小组件渲染好，让页面上的小组件触发一次回调 */
+export async function turnstileEvent(
+  page: Page,
+  name: 'callback' | 'expired-callback' | 'error-callback' | 'before-interactive-callback',
+  token: string = DUMMY_TURNSTILE_TOKEN,
+) {
+  await page.locator('[data-turnstile-stub]').first().waitFor({ state: 'attached' })
+  await page.evaluate(
+    ([event, value]) =>
+      (
+        window as unknown as { __turnstileEvent: (name: string, value: string) => void }
+      ).__turnstileEvent(event, value),
+    [name, token] as const,
   )
 }

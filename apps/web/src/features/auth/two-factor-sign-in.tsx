@@ -7,7 +7,7 @@ import { FormAlert, StatusAlert } from './auth-layout.tsx'
 import { AUTH_ERROR_MESSAGES, secondStepOver } from './errors.ts'
 import { finishSignIn } from './sign-in-outcome.ts'
 import { useTurnstile } from './turnstile.tsx'
-import { useAuthRequest } from './use-auth-request.ts'
+import { useAuthRequest } from './use-auth-request.tsx'
 
 /**
  * 登录第二步：验证器的 6 位验证码，或备用码。此时还没有会话，凭密码步骤留下的第二步 Cookie
@@ -22,7 +22,7 @@ export function TwoFactorSignIn({
   onBack: (error: string | null) => void
 }) {
   const turnstile = useTurnstile(siteKey, 'two-factor')
-  const { error, setError, run } = useAuthRequest(turnstile)
+  const { error, setError, run, verifying, widget } = useAuthRequest(turnstile)
   const [backup, setBackup] = useState(false)
   const form = useAppForm({
     defaultValues: { code: '' },
@@ -76,8 +76,8 @@ export function TwoFactorSignIn({
             )
           }
         </form.AppField>
-        {turnstile.widget}
-        <form.SubmitButton pendingLabel={m.auth_signing_in()} disabled={!turnstile.ready}>
+        {widget}
+        <form.SubmitButton pendingLabel={verifying ? m.auth_verifying() : m.auth_signing_in()}>
           {m.auth_sign_in()}
         </form.SubmitButton>
         <Button
