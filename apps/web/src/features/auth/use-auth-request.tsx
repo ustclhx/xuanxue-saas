@@ -41,6 +41,7 @@ export function useAuthRequest(turnstile: TurnstileState, initialError: string |
   // 接口返回的原始错误（错误码 / 状态），供需要按错误类型调整展示的表单使用（如登录失败的两站账户提示）
   const [failure, setFailure] = useState<AuthErrorLike | null>(null)
   const [verifying, setVerifying] = useState(false)
+  const [slow, setSlow] = useState(false)
   const latest = useRef(turnstile)
   const inFlight = useRef<Promise<void> | null>(null)
   const settle = useRef<((result: WaitResult) => void) | null>(null)
@@ -124,12 +125,12 @@ export function useAuthRequest(turnstile: TurnstileState, initialError: string |
       try {
         setError(null)
         setFailure(null)
+        setSlow(false)
         const headers: Record<string, string> = {}
         if (latest.current.enabled) {
           const result = await waitForToken()
           if (typeof result === 'string') {
-            // 失败的提示在小组件下方
-            if (result === 'timeout') setError(AUTH_ERROR_MESSAGES.TURNSTILE_SLOW)
+            if (result === 'timeout') setSlow(true)
             return null
           }
           headers[TURNSTILE_TOKEN_HEADER] = result.token
@@ -162,9 +163,12 @@ export function useAuthRequest(turnstile: TurnstileState, initialError: string |
   if (interactive) status = m.auth_human_verification_tick_box()
   // 按钮上已经写着，这里只给读屏
   else if (verifying) status = <span className="sr-only">{m.auth_verifying()}</span>
-  // 失败后再点提交就会重试，不用刷新页面（刷新会丢掉填写的内容）
+  // 提示都在小组件下方、紧挨着按钮，手机上看得到，也不把按钮顶开。失败后再点提交就会重试，不用刷新页面（刷新会丢掉填写的内容）
+  let problem: string | null = null
+  if (failed) problem = AUTH_ERROR_MESSAGES.TURNSTILE_FAILED
+  else if (slow && !interactive) problem = AUTH_ERROR_MESSAGES.TURNSTILE_SLOW
   const widget = turnstile.enabled ? (
-    <div ref={anchor}>{turnstile.widgetWith(status, AUTH_ERROR_MESSAGES.TURNSTILE_FAILED)}</div>
+    <div ref={anchor}>{turnstile.widgetWith(status, problem)}</div>
   ) : null
 
   return { error, failure, setError, run, verifying, widget }

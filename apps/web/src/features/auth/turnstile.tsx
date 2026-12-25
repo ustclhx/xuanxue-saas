@@ -92,8 +92,8 @@ export interface TurnstileState {
   retry(): void
   /** 放进表单里的小组件容器；未启用时为 `null` */
   readonly widget: ReactNode
-  /** 同一个小组件，下方那一行的状态与失败提示由调用方给出 */
-  widgetWith(status: ReactNode, failure: string): ReactNode
+  /** 同一个小组件，下方那一行由调用方给出：有 `problem` 时显示它（红字），否则显示 `status` */
+  widgetWith(status: ReactNode, problem: string | null): ReactNode
 }
 
 /**
@@ -173,7 +173,7 @@ export function useTurnstile(
   )
 
   const enabled = siteKey !== null
-  const widgetWith = (status: ReactNode, failure: string) =>
+  const widgetWith = (status: ReactNode, problem: string | null) =>
     enabled ? (
       <div className="grid min-h-[65px] gap-1">
         <div ref={containerRef} data-testid="turnstile" />
@@ -181,10 +181,10 @@ export function useTurnstile(
         <p
           role="status"
           className={
-            failed ? 'text-destructive text-body' : 'min-h-5 text-caption text-muted-foreground'
+            problem ? 'text-destructive text-body' : 'min-h-5 text-caption text-muted-foreground'
           }
         >
-          {failed ? failure : status}
+          {problem ?? status}
         </p>
       </div>
     ) : null
@@ -202,7 +202,7 @@ export function useTurnstile(
     // 提交按钮在验证完成前不可点的表单用这一个，状态行说明原因
     widget: widgetWith(
       token === null ? m.auth_human_verification_pending() : null,
-      m.auth_human_verification_could_not_load_refresh_the_page(),
+      failed ? m.auth_human_verification_could_not_load_refresh_the_page() : null,
     ),
   }
 }

@@ -1,8 +1,8 @@
 {
   "auth_error_signup_disabled": "注册已关闭，请使用发送到电子邮件的邀请链接。",
   "auth_error_rate_limited": "尝试次数过多，请一分钟后重试。",
-  "auth_error_turnstile_failed": "人机验证失败，请完成验证后重试。",
-  "auth_error_turnstile_slow": "人机验证用时过长，请重试。",
+  "auth_error_turnstile_failed": "人机验证失败，请重试。",
+  "auth_error_turnstile_slow": "人机验证超时，请重试。",
   "auth_error_email_not_verified": "请先验证电子邮件，我们已向你发送新的验证链接。",
   "auth_error_invalid_email_or_password": "电子邮件或密码不正确。",
   "auth_error_invalid_email": "请输入有效的电子邮件地址。",

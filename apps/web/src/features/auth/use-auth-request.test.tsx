@@ -23,7 +23,7 @@ const send = vi.fn()
 
 function Form() {
   const turnstile = useTurnstile('site-key', 'sign-in')
-  const { error, run, verifying, widget } = useAuthRequest(turnstile)
+  const { run, verifying, widget } = useAuthRequest(turnstile)
   const form = useAppForm({
     defaultValues: { email: 'reader@example.test' },
     onSubmit: async () => {
@@ -33,7 +33,6 @@ function Form() {
   return (
     <form.AppForm>
       <form.Form aria-label="form">
-        <p data-testid="error">{error}</p>
         <form.AppField name="email">{(field) => <field.TextField label="email" />}</form.AppField>
         {widget}
         <form.SubmitButton pendingLabel={verifying ? 'verifying' : 'sending'}>go</form.SubmitButton>
@@ -168,7 +167,7 @@ describe('等不到令牌', () => {
     expect(button('verifying')).toBeTruthy()
     await tick(1)
     expect(button('go')).toHaveProperty('disabled', false)
-    expect(screen.getByTestId('error').textContent).toBe(m.auth_error_turnstile_slow())
+    expect(screen.getByRole('status').textContent).toBe(m.auth_error_turnstile_slow())
     expect(email().value).toBe('reader@example.test')
     await submit()
     expect(widgets).toHaveLength(1)
