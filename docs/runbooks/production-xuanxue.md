@@ -109,6 +109,7 @@ pnpm --dir apps/web exec wrangler r2 bucket lifecycle list xuanxue-release-asset
 - **首次上线**：先登录 Worker、后 web，流水线已按此顺序，首个包含它的发布会创建 `xuanxue-web-auth-staging` / `xuanxue-web-auth-production`。不需要给它配置密钥，也不需要新权限。
 - **常规回滚：只回滚 web**，登录 Worker 不动。目标 web 版本没有 `AUTH_NEAR_DB` 绑定时自动回到就地执行；有绑定时按同一内部格式调用现有的登录 Worker。登录 Worker 直接写库，回滚前的数据库兼容检查同样要看它的提交。
 - **问题出在登录 Worker 上时**：`pnpm --dir apps/web exec wrangler rollback <版本 ID> --name xuanxue-web-auth-production --message "<原因>"`，之后用测试账号核对两站登录。首次上线后没有旧版本可退，改为把 web 回滚到没有绑定的版本。
+- **不要把登录 Worker 单独退到不认识 `checked` 标记的版本**（首个版本，提交 `acff59358`）：它会把 web 已核对过的人机验证令牌再核对一次，令牌只能用一次，登录会失败。要退到那么早，把 web 一起退。
 - **改内部格式**（`auth-worker.ts` 的 `FORWARD_VERSION`）：先发布同时接受新旧两版的登录 Worker，再发布改用新版的 web。
 - **不要删除登录 Worker**：web 绑定着它，删掉后登录会失败。
 

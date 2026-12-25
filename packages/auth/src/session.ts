@@ -110,7 +110,7 @@ function isSessionCopy(key: string, value: string): boolean {
  * 传入 guard 时，KV 命中的会话副本要在数据库里仍有这条会话才交给 Better Auth。Better Auth 读会话时
  * KV 命中就直接采信，续期时也只看 KV 副本：删号、封号、撤销会话时删了数据库会话而清 KV 失败，
  * 留下的副本会被放行，并在每个续期点被续长到新的有效期。数据库里没有时删掉副本、按未命中处理。
- * 还在时交出数据库里的当前值，不用副本里的：KV 只在写入的机房立即可见，验证邮箱、开启两步验证等在登录 Worker
+ * 还在时交出数据库里的当前值，不用副本里的：KV 只在写入的机房立即可见，验证邮箱、重置密码等在登录 Worker
  * （数据库旁边）改写副本后，访客附近最多 60 秒仍是旧副本（openspec move-sign-in-near-database）。同一次查询取回，不多查。
  * 会话副本的数据库确认只在 KV 命中会话副本时发生：没带会话的请求不会读到会话键，不因此增加查库。
  * guard 由 createAuth 按本站的 site-adapter 之外直接查 session 表实现；站点约束仍由 read 的 user.site 核对维持。
