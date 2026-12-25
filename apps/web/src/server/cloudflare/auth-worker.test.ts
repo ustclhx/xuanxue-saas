@@ -1,4 +1,4 @@
-import { PROTECTED_AUTH_PATHS, RATE_LIMIT_ONLY_AUTH_PATHS } from '@xuanxue/auth'
+import { RATE_LIMITED_AUTH_PATHS, TWO_FACTOR_SIGN_IN_PATHS } from '@xuanxue/auth'
 import { describe, expect, it, vi } from 'vitest'
 import {
   authWorkerBinding,
@@ -50,15 +50,17 @@ async function forward(request: Request, reply: () => Response = () => new Respo
 describe('转到登录 Worker 的接口', () => {
   const at = (path: string) => runsNearDatabase(new Request(`https://arcanumber.com${path}?code=x`))
   it.each([
-    // 扣防刷额度的接口全部要串行查库，都转过去
-    ...PROTECTED_AUTH_PATHS.map((path) => `/api/auth${path}`),
-    ...RATE_LIMIT_ONLY_AUTH_PATHS.map((path) => `/api/auth${path}`),
+    // 扣防刷额度的接口要串行查库，除两步验证第二步外都转过去
+    ...[...RATE_LIMITED_AUTH_PATHS]
+      .filter((path) => !TWO_FACTOR_SIGN_IN_PATHS.some((item) => item === path))
+      .map((path) => `/api/auth${path}`),
     '/api/auth/sign-in/social',
     '/api/auth/callback/google',
     '/api/auth/ok',
   ])('转 %s', (path) => expect(at(path)).toBe(true))
-  // 不扣额度的接口与后台接口留在原地
+  // 两步验证第二步、不扣额度的接口与后台接口留在原地
   it.each([
+    ...TWO_FACTOR_SIGN_IN_PATHS.map((path) => `/api/auth${path}`),
     '/api/auth/get-session',
     '/api/auth/sign-out',
     '/api/auth/update-user',
@@ -190,6 +192,11 @@ describe('登录 Worker 只认 web 转来的请求', () => {
       () => post(`${JSON.stringify(meta({ url: 'https://arcanumber.com/api/auth/admin/x' }))}\n`),
     ],
   ])('%s 被拒绝', async (_name, open) => expect(await open()).toBeNull())
+
+  it.each(TWO_FACTOR_SIGN_IN_PATHS)('旧版 web 转来的 %s 仍然接受', async (path) => {
+    const url = `https://arcanumber.com/api/auth${path}`
+    expect((await post(`${JSON.stringify(meta({ url }))}\n`))?.request.url).toBe(url)
+  })
 
   it.each([
     ['没有标记（旧版 web）', {}, false],

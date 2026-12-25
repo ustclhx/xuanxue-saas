@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: 登录与注册在数据库旁边执行
-登录、注册、第三方登录回调与全部扣防刷额度的认证接口 SHALL 由放置在数据库附近的登录 Worker 执行；web 在转发前 MUST 先做完防刷检查（IP 额度、账号标记核对、人机验证、邮箱额度，顺序与就地执行相同），不通过不转发，登录 Worker 对已检查的请求 MUST NOT 重复检查。访客 IP、国家、Host、Cookie、限流、人机验证、请求 ID、日志、归因与报错 MUST 与就地执行一致。登录 Worker MUST NOT 能从外部访问，MUST NOT 接受 web 约定格式以外的请求，MUST NOT 保存密钥。web 没有绑定登录 Worker 时 SHALL 就地执行；调用失败时 MUST 返回错误且不重做。公开页面 MUST NOT 依赖登录 Worker。扣同一组 IP 与邮箱额度的认证接口 MUST 都在 web 计数。内部请求没有已检查标记时，登录 Worker MUST 自己检查；访客请求里的任何内容 MUST NOT 被当成这个标记。会话的 KV 副本与数据库不一致时 MUST 以数据库为准。
+登录、注册、第三方登录回调与扣防刷额度的认证接口 SHALL 由放置在数据库附近的登录 Worker 执行，两步验证的第二步除外：它 MUST 在 web 执行，带着会话提交时先核对会话再做防刷检查；web 在转发前 MUST 先做完防刷检查（IP 额度、账号标记核对、人机验证、邮箱额度，顺序与就地执行相同），不通过不转发，登录 Worker 对已检查的请求 MUST NOT 重复检查。访客 IP、国家、Host、Cookie、限流、人机验证、请求 ID、日志、归因与报错 MUST 与就地执行一致。登录 Worker MUST NOT 能从外部访问，MUST NOT 接受 web 约定格式以外的请求，MUST NOT 保存密钥。web 没有绑定登录 Worker 时 SHALL 就地执行；调用失败时 MUST 返回错误且不重做。公开页面 MUST NOT 依赖登录 Worker。扣同一组 IP 与邮箱额度的认证接口 MUST 都在 web 计数。内部请求没有已检查标记时，登录 Worker MUST 自己检查；访客请求里的任何内容 MUST NOT 被当成这个标记。会话的 KV 副本与数据库不一致时 MUST 以数据库为准。
 
 #### Scenario: 东方站访客用 Google 首次注册
 - **WHEN** 日本访客在东方站完成 Google 授权并回到回调地址
@@ -14,6 +14,10 @@
 #### Scenario: 同一访客逐个尝试登录
 - **WHEN** 同一 IP 在一分钟内逐个提交超过限额的登录请求
 - **THEN** 拦截效果与就地执行相同，被拦的请求不到登录 Worker，人机验证令牌只核对一次
+
+#### Scenario: 封禁或模拟登录的会话提交两步验证第二步
+- **WHEN** 被封禁的账号或模拟登录的会话提交第二步，不论额度是否用完
+- **THEN** 返回 403 和各自的错误码，不扣额度，与没有登录 Worker 时相同
 
 #### Scenario: 没有通过人机验证
 - **WHEN** 有人用别人的邮箱请求登录，但人机验证没有通过

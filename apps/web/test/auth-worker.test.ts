@@ -530,6 +530,74 @@ describe('转发前的检查与就地执行一致', () => {
     }
   })
 
+  // 本站关闭两步验证，这里临时打开。带着会话提交第二步时先核对会话，被拒的不扣额度（review-485）
+  describe('两步验证第二步', () => {
+    const password = 'correct-horse-battery-staple'
+    const auth = templateConfig.auth as { twoFactor: boolean }
+    const original = auth.twoFactor
+    beforeEach(() => {
+      auth.twoFactor = true
+    })
+    afterEach(() => {
+      auth.twoFactor = original
+    })
+    /** 建一个开好两步验证的账号，返回会话 Cookie、第二步 Cookie 与备用码 */
+    const enroll = async (name: string) => {
+      const email = `${name}@${DOMAIN}`
+      const { app } = traced(false, ok('sign-up'))
+      const signUp = await post(app, '/sign-up/email', { email, password, name: 'n' })
+      const session = cookies(signUp)
+      const [row] = await sql<{ id: string }[]>`select id from "user" where email = ${email}`
+      const id = row?.id ?? ''
+      const enabled = await post(app, '/two-factor/enable', { password }, { cookie: session })
+      const { backupCodes } = (await enabled.json()) as { backupCodes: string[] }
+      await sql`update "user" set two_factor_enabled = true where id = ${id}`
+      await sql`update two_factor set verified = true where user_id = ${id}`
+      vi.restoreAllMocks()
+      const signIn = traced(false, ok('sign-in')).app
+      const pendingStep = cookies(await post(signIn, '/sign-in/email', { email, password }))
+      return { id, session, pendingStep, code: backupCodes[0] }
+    }
+    const IP = ['web auth:ip']
+
+    it.each([
+      ['封禁账号', '额度充足', undefined, 403, 'USER_BANNED', []],
+      ['封禁账号', '额度用完', 0, 403, 'USER_BANNED', []],
+      ['模拟登录的会话', '额度充足', undefined, 403, 'IMPERSONATION_FORBIDDEN', []],
+      ['模拟登录的会话', '额度用完', 0, 403, 'IMPERSONATION_FORBIDDEN', []],
+      ['正常第二步', '额度充足', undefined, 200, undefined, [...IP, 'turnstile']],
+      ['正常第二步', '额度用完', 0, 429, 'RATE_LIMITED', IP],
+    ] as const)('%s，%s：两种部署逐项一致', async (who, quota, limit, status, code, expected) => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const results = []
+      for (const forwarded of [true, false]) {
+        const user = await enroll(`${newId()}`)
+        if (who === '封禁账号') await sql`update "user" set banned = true where id = ${user.id}`
+        if (who === '模拟登录的会话')
+          await sql`update session set impersonated_by = ${user.id} where user_id = ${user.id}`
+        const { app, steps } = traced(forwarded, ok('two-factor'), limit)
+        const response = await post(
+          app,
+          '/two-factor/verify-backup-code',
+          { code: user.code },
+          { cookie: who === '正常第二步' ? user.pendingStep : user.session },
+        )
+        const label = `${who}，${quota}，${forwarded ? '有' : '没有'}登录 Worker`
+        const { headers, body: text } = await seen(response.clone())
+        expect(steps, label).toEqual(expected)
+        expect(response.status, label).toBe(status)
+        expect((JSON.parse(text) as { code?: string }).code, label).toBe(code)
+        expect(app.forwards(), label).toBe(0)
+        // 登录成功的正文与 Cookie 每次不同，只比 Cookie 名
+        const names = response.headers.getSetCookie().map((line) => line.split('=')[0])
+        if (status === 200) expect(names.join()).toContain('session_token')
+        delete headers['set-cookie']
+        results.push({ status, names, headers, body: status === 200 ? null : text })
+      }
+      expect(results[0]).toEqual(results[1])
+    })
+  })
+
   it('限流服务出错时拒绝，不转发', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const { app } = traced(true, ok('sign-in'))

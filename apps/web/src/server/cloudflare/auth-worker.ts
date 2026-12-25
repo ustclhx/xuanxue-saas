@@ -11,7 +11,7 @@
 //   运行实例上，限流计数各算各的，在那里检查基本拦不住（packages/auth/src/protection.ts 开头）。
 // 改格式时先发布同时接受新旧两版的登录 Worker：发布途中、只回滚 web 时，两边会是不同版本。
 
-import { RATE_LIMITED_AUTH_PATHS } from '@xuanxue/auth'
+import { RATE_LIMITED_AUTH_PATHS, TWO_FACTOR_SIGN_IN_PATHS } from '@xuanxue/auth'
 
 const FORWARD_VERSION = 1
 /** 只用来满足「必须是完整地址」，不会被解析；真正的地址在 ForwardedMeta.url */
@@ -45,16 +45,27 @@ interface ForwardedMeta {
 
 /**
  * 转到数据库旁边执行的接口：
- * - 会扣防刷额度的全部认证接口，清单直接取自 packages/auth 的防刷规则，加接口自动跟上；
+ * - 会扣防刷额度的认证接口，清单直接取自 packages/auth 的防刷规则，加接口自动跟上；
+ *   两步验证的第二步除外：带着会话提交时要先核对会话（封禁、模拟登录直接拒绝，不扣额度）再做防刷检查，
+ *   而防刷检查在 web 做，所以整个接口留在 web，先后与错误码才和没有登录 Worker 时一样。
+ *   代价是开了两步验证的项目第二步仍要跨洋查库；
  * - 登录、注册、第三方登录回调里不扣额度的（发起第三方登录、回调）；
  * - 只回答「可用」的 /ok（发布后核对这条链路）。
  * 其余认证接口（改资料、切换空间、退出等）在访客附近执行。这边改写的会话副本在访客附近最多 60 秒后才更新，
  * 读副本时以数据库为准（packages/auth/src/session.ts），不会读到旧状态。
  */
 export function runsNearDatabase(request: Request): boolean {
+  const path = authPath(request)
+  return acceptedFromWeb(path) && !TWO_FACTOR_SIGN_IN_PATHS.some((item) => item === path)
+}
+
+function authPath(request: Request): string {
   const { pathname } = new URL(request.url)
-  if (!pathname.startsWith(`${AUTH_BASE}/`)) return false
-  const path = pathname.slice(AUTH_BASE.length)
+  return pathname.startsWith(`${AUTH_BASE}/`) ? pathname.slice(AUTH_BASE.length) : ''
+}
+
+/** 登录 Worker 接受的接口：比现在转发的多两步验证第二步，只回滚 web 时旧版仍会转来 */
+function acceptedFromWeb(path: string): boolean {
   return (
     /^\/(?:sign-in|sign-up|callback)\/./.test(path) ||
     RATE_LIMITED_AUTH_PATHS.has(path) ||
@@ -161,7 +172,7 @@ export async function openForwardedRequest(
     ...(hasBody && { body: bytes.subarray(end + 1) }),
     redirect: 'manual',
   })
-  if (!runsNearDatabase(request)) return null
+  if (!acceptedFromWeb(authPath(request))) return null
   return {
     request,
     env: { ...env, ...meta.secrets },

@@ -10,7 +10,7 @@
 // 账户站点同样只取自 Host（accountSiteOf），传给认证实例与空间解析，客户端无法指定（openspec split-site-accounts 决策 1）。
 // 每个请求先建立日志上下文（新生成的 UUIDv7 请求 ID，附 Cloudflare 的 cf-ray 便于对照平台日志），
 // 结束时输出一行 `http.request`（@xuanxue/shared/log）。
-// 登录、注册与其他扣防刷额度的认证接口经服务绑定 AUTH_NEAR_DB 转给部署在数据库旁边的登录 Worker：同一份代码，由变量 AUTH_WORKER 区分
+// 登录、注册与其他扣防刷额度的认证接口（两步验证第二步除外）经服务绑定 AUTH_NEAR_DB 转给部署在数据库旁边的登录 Worker：同一份代码，由变量 AUTH_WORKER 区分
 // （server/cloudflare/auth-worker.ts）；防刷检查在转发前就在这里做完。没有绑定时在当前 Worker 里执行。
 // 启用插件（plugins.worker.gen.ts）的 fetch 前置处理在网关与 Start 之前依次调用，返回 Response 即结束；
 // 插件入口的具名导出（Durable Object 类等）由本入口原样导出，wrangler 绑定按类名引用。
