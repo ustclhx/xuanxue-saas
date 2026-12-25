@@ -70,11 +70,15 @@ pvuv.ai 的统计脚本 `https://www.pvuv.ai/f.js` 是远程脚本，随时可�
      （如 `"<div data-pvuv-slot=\"x\">"`）；嵌套 JSX 正文带撇号时外层的标记；`setAttribute (` 括号前有空格或首参前有注释的无插值模板字面量；
      无插值模板字面量作对象键再展开到 JSX（如 ``{...{[`data-pvuv-slot`]: "x"}}``）。
      巡检脚本的 `KNOWN_EXTRA_SCRIPTS` 辅助检查只提示新的 `new URL()` 字面量首参，不能代替通读：复核时还要确认每个额外脚本的触发条件、地址来源和插入方式，触发条件变了要同步改标记检查。
-   - **事件字段**：事件构造函数（压缩名每版不同，12-20 版是美化件第 895 行的 `T()`）构造的顶层字段与 `pvuv-rewrite.ts` 的 `PVUV_KNOWN_FIELDS` 一致；新字段默认会被改写函数删除，需要保留时加进白名单，
+   - **事件字段**：事件构造函数（压缩名每版不同，12-25 版是美化件第 912 行的 `T()`）构造的顶层字段与 `pvuv-rewrite.ts` 的 `PVUV_KNOWN_FIELDS` 一致；新字段默认会被改写函数删除，需要保留时加进白名单，
      并确认它不含地址。
+   - **点击自动事件**：点到带 `data-<ns>-event` 的元素时，按元素属性发一条自定义事件；12-25 版起也认 class 里的 `plausible-event-name=…`
+     与 `plausible-event-<属性>=…`（`=` 也可写成 `--`）。事件名与属性值照常经改写函数，但人名、生日这类不像地址的值不会被拦，
+     所以这两种写法里不能放访客填写的内容。复核时用 `git grep -n 'plausible-event-' -- apps packages plugins` 确认没有这种类名（没有输出才算没有）。
    - **地址相关的读取**：`location.href`、`location.search`、`location.hash`、`document.referrer`、`a.href` 等的用处。
      新出现的地址字段要加进 `PVUV_URL_FIELDS`（或 `pvuv-loader.ts` 中 `pvuvRewrite` 绑定的 `urlFields`）；只含站内路径的字段加进 `PVUV_PATH_FIELDS`（按本站路径改写，不会被当成别的主机；只记路径，第一个 `?` 或 `#` 起的查询和片段整段丢弃、不去空白；路径部分原文只许英文字母、数字、`-._~/`，不含连续 `/` 与点段，否则整条折叠为 `/:token`；首次落在含中文或编码字符的页面时也记为 `/:token`），`form@路径` 这类带前缀的按 `p.form` 的方式处理。
    - **排除与 SPA 行为**：`data-exclude` 的匹配规则（`pvuv-url.ts` 照搬了它）、`pushState` / `replaceState` 的处理、referrer 的记法有没有变。
+     12-25 版起，打开地址 hash 恰为 `#pvuv-ignore` 的公开页后，这个浏览器不再统计（记在本机存储 `pvuv_ignore`），打开 `#pvuv-track` 恢复；排查「自己访问没有统计」时先看这一项。
    - **加载位置**：是否新增需要的 `data-*` 属性或改变 `currentScript` 的读取。
 3. 有行为变化时先改代码与测试，跑 `pnpm --filter @xuanxue/web exec playwright test -c playwright.pvuv.config.ts`
    （加载真实 f.js，断言上报正文不含假令牌、每页只有一份 f.js；nightly 的 `e2e` 矩阵 `pvuv` 套件也会跑这组）。
