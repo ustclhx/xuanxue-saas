@@ -1,5 +1,5 @@
 import { PROTECTED_AUTH_PATHS, RATE_LIMIT_ONLY_AUTH_PATHS } from '@xuanxue/auth'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   authWorkerBinding,
   forwardToAuthWorker,
@@ -22,7 +22,11 @@ const authEnv = { AUTH_WORKER: 'true', APP_URL: 'https://arcanumber.com' } as Cl
 
 /** 把一次转发接到 openForwardedRequest，返回登录 Worker 看到的请求 */
 async function forward(request: Request, reply: () => Response = () => new Response('ok')) {
-  const seen: { wire?: Request; opened?: Awaited<ReturnType<typeof openForwardedRequest>> } = {}
+  const seen: {
+    checked?: string
+    wire?: Request
+    opened?: Awaited<ReturnType<typeof openForwardedRequest>>
+  } = {}
   const response = await forwardToAuthWorker(
     {
       fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -34,15 +38,19 @@ async function forward(request: Request, reply: () => Response = () => new Respo
     request,
     env,
     'request-id-from-web',
+    async (copy) => {
+      seen.checked = await copy.text()
+      return null
+    },
   )
   if (!seen.wire || !seen.opened) throw new Error('登录 Worker 没有收到合规的内部请求')
-  return { response, wire: seen.wire, opened: seen.opened }
+  return { response, checked: seen.checked, wire: seen.wire, opened: seen.opened }
 }
 
 describe('转到登录 Worker 的接口', () => {
   const at = (path: string) => runsNearDatabase(new Request(`https://arcanumber.com${path}?code=x`))
   it.each([
-    // 扣防刷额度的接口一个都不能漏：漏掉的会在访客附近另算一份额度
+    // 扣防刷额度的接口全部要串行查库，都转过去
     ...PROTECTED_AUTH_PATHS.map((path) => `/api/auth${path}`),
     ...RATE_LIMIT_ONLY_AUTH_PATHS.map((path) => `/api/auth${path}`),
     '/api/auth/sign-in/social',
@@ -80,12 +88,15 @@ describe('转发保真', () => {
       'x-turnstile-token': 'token',
     }
     const url = 'https://ganjiday.com/api/auth/sign-in/email?x=%E4%B8%AD&y=1'
-    const { opened } = await forward(new Request(url, { method: 'POST', headers, body }))
+    const { checked, opened } = await forward(new Request(url, { method: 'POST', headers, body }))
     expect(opened.request.url).toBe(url)
     expect(opened.request.method).toBe('POST')
     for (const [name, value] of Object.entries(headers))
       expect(opened.request.headers.get(name), name).toBe(value)
     expect(await opened.request.text()).toBe(body)
+    // 正文只读一次，检查看到的与转发的相同
+    expect(checked).toBe(body)
+    expect(opened.checked).toBe(true)
     expect(opened.requestId).toBe('request-id-from-web')
   })
 
@@ -132,8 +143,26 @@ describe('转发保真', () => {
       },
     } as unknown as Fetcher
     const request = new Request('https://arcanumber.com/api/auth/callback/google?code=x')
-    await expect(forwardToAuthWorker(worker, request, env, 'id')).rejects.toThrow('unavailable')
+    const pass = async () => null
+    await expect(forwardToAuthWorker(worker, request, env, 'id', pass)).rejects.toThrow(
+      'unavailable',
+    )
     expect(calls).toBe(1)
+  })
+
+  it('检查没通过或出错时不调用登录 Worker', async () => {
+    const worker = { fetch: vi.fn() } as unknown as Fetcher
+    const request = () => new Request('https://arcanumber.com/api/auth/callback/google?code=x')
+    const blocked = new Response(null, { status: 429 })
+    expect(await forwardToAuthWorker(worker, request(), env, 'id', async () => blocked)).toBe(
+      blocked,
+    )
+    await expect(
+      forwardToAuthWorker(worker, request(), env, 'id', async () => {
+        throw new Error('check failed')
+      }),
+    ).rejects.toThrow('check failed')
+    expect(worker.fetch).not.toHaveBeenCalled()
   })
 })
 
@@ -161,6 +190,15 @@ describe('登录 Worker 只认 web 转来的请求', () => {
       () => post(`${JSON.stringify(meta({ url: 'https://arcanumber.com/api/auth/admin/x' }))}\n`),
     ],
   ])('%s 被拒绝', async (_name, open) => expect(await open()).toBeNull())
+
+  it.each([
+    ['没有标记（旧版 web）', {}, false],
+    ['标记不是 true', { checked: 'true' }, false],
+    ['只写在请求头里', { headers: [['checked', 'true']] }, false],
+    ['标记为 true', { checked: true }, true],
+  ])('已检查标记：%s', async (_name, change, checked) => {
+    expect((await post(`${JSON.stringify(meta(change))}\n`))?.checked).toBe(checked)
+  })
 })
 
 it('绑定缺失时不转发；公开的 web 不会把自己当成登录 Worker', () => {

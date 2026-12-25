@@ -31,7 +31,7 @@ import { googleEmailOwnershipProven } from './oauth-email.ts'
 import { EMAIL_OTP_EXPIRES_IN_SECONDS } from './otp-expiry.ts'
 import { passwordHasher } from './password.ts'
 import { personalWorkspaceHooks } from './personal-workspace.ts'
-import { authProtection, TWO_FACTOR_SIGN_IN_PATHS } from './protection.ts'
+import { authProtection, type EntryChecks, TWO_FACTOR_SIGN_IN_PATHS } from './protection.ts'
 import { registeredFields, sessionStorageOptions } from './session.ts'
 import { signOutGuard } from './sign-out-guard.ts'
 import { signedInNotice } from './signed-in-notice.ts'
@@ -70,6 +70,8 @@ export interface CreateAuthDeps {
   /** 认证邮件的发送点；由调用方注入（后续接 EMAIL_QUEUE），测试中用假实现 */
   readonly sendEmail: SendAuthEmail
   readonly resolveMaxSeats?: ResolveMaxSeats
+  /** 登录 Worker 收到 web 已检查过的请求时传 `'done'`；只检查请用 checkAuthEntry */
+  readonly entryChecks?: EntryChecks | undefined
   /** 仅测试注入 Turnstile siteverify 超时（默认 TURNSTILE_SITEVERIFY_TIMEOUT_MS）；业务调用方不传 */
   readonly turnstileTimeoutMs?: number | undefined
   /** Runs after verification is persisted, or after an already-verified registration's personal workspace.
@@ -297,6 +299,7 @@ export function createAuth(env: AuthEnv, db: Database, deps: CreateAuthDeps) {
         clientIp: deps.clientIp,
         turnstileSecret: config.auth.turnstile ? (vars.TURNSTILE_SECRET_KEY ?? null) : null,
         turnstileTimeoutMs: deps.turnstileTimeoutMs,
+        entryChecks: deps.entryChecks,
         checkAccountUser: accountUserCheck(db, site, verifiedAccountRequests),
       }),
       // 两步验证不接受「信任此设备」等参数（two-factor-guard.ts）
@@ -436,6 +439,30 @@ export function createAuth(env: AuthEnv, db: Database, deps: CreateAuthDeps) {
 }
 
 export type Auth = ReturnType<typeof createAuth>
+
+/**
+ * 只做入口检查、不执行接口：通过返回 null，否则返回要交给访客的响应。web 把请求转给登录 Worker 之前调用。
+ * 用同一个认证实例走同一条处理流程，在防刷检查之后截住：路径写法、正文解析、检查顺序、报错和响应头都由同一份代码决定，
+ * 不会出现「这里认为不用检查、登录 Worker 却照常执行」的写法。没有走到检查的请求（接口不存在、正文不合法等）同样返回响应。
+ * 除带账号标记的发验证邮件要核对会话外，不查库。
+ */
+export async function checkAuthEntry(
+  env: AuthEnv,
+  db: Database,
+  deps: Omit<CreateAuthDeps, 'entryChecks'>,
+  request: Request,
+): Promise<Response | null> {
+  let passed = false
+  const response = await createAuth(env, db, {
+    ...deps,
+    entryChecks: {
+      passed: () => {
+        passed = true
+      },
+    },
+  }).handler(request)
+  return passed ? null : response
+}
 
 /**
  * 多站点各自登录（openspec add-dual-site-foundation 决策 4）：Better Auth 的动态 baseURL

@@ -6,7 +6,9 @@
 // 第一行是 JSON（ForwardedMeta），换行之后是原请求正文的原始字节。
 // - 访客 IP、Host、Cookie、国家等请求头都在 JSON 里，不受中间一跳增删请求头的影响，也不进平台的请求日志；
 // - 登录要用的密钥由 web 随请求带去，登录 Worker 自己不保存：密钥只有 web 一份，轮换不会漏改；
-//   没有密钥的调用方即使碰到登录 Worker，也做不成任何事。
+//   没有密钥的调用方即使碰到登录 Worker，也做不成任何事；
+// - 防刷检查（限流与人机验证）由 web 转发前做完，用 JSON 里的 checked 告诉登录 Worker 不再重复。登录 Worker 的请求散在很多
+//   运行实例上，限流计数各算各的，在那里检查基本拦不住（packages/auth/src/protection.ts 开头）。
 // 改格式时先发布同时接受新旧两版的登录 Worker：发布途中、只回滚 web 时，两边会是不同版本。
 
 import { RATE_LIMITED_AUTH_PATHS } from '@xuanxue/auth'
@@ -37,12 +39,13 @@ interface ForwardedMeta {
   readonly method: string
   readonly headers: [string, string][]
   readonly secrets: ForwardedSecrets
+  /** web 已做完防刷检查。没有这个标记（旧版 web 转来的）时登录 Worker 自己检查 */
+  readonly checked?: boolean
 }
 
 /**
  * 转到数据库旁边执行的接口：
- * - 会扣防刷额度的全部认证接口。限流绑定按执行机房各算各的，分在两处就有两份额度；清单直接取自
- *   packages/auth 的防刷规则，加接口自动跟上；
+ * - 会扣防刷额度的全部认证接口，清单直接取自 packages/auth 的防刷规则，加接口自动跟上；
  * - 登录、注册、第三方登录回调里不扣额度的（发起第三方登录、回调）；
  * - 只回答「可用」的 /ok（发布后核对这条链路）。
  * 其余认证接口（改资料、切换空间、退出等）在访客附近执行。这边改写的会话副本在访客附近最多 60 秒后才更新，
@@ -70,7 +73,8 @@ export function isAuthWorker(env: Pick<Cloudflare.Env, 'AUTH_WORKER'>): boolean 
 }
 
 /**
- * 把原请求交给登录 Worker。调用失败时直接抛出（与今天查库中断一样返回 500），不在本地重做：
+ * 先做入口检查，通过才把原请求交给登录 Worker；不通过时直接返回检查给出的响应。检查是必填参数，没有不检查就转发的写法。
+ * 调用失败时直接抛出（与今天查库中断一样返回 500），不在本地重做：
  * 分不清对方有没有执行过，而授权码、验证码都只能用一次。
  */
 export async function forwardToAuthWorker(
@@ -78,7 +82,20 @@ export async function forwardToAuthWorker(
   request: Request,
   env: Cloudflare.Env,
   requestId: string,
+  check: (request: Request) => Promise<Response | null>,
 ): Promise<Response> {
+  // 正文只读一次：检查与转发用同一份字节
+  const bytes = await request.arrayBuffer()
+  const hasBody = request.method !== 'GET' && request.method !== 'HEAD'
+  const blocked = await check(
+    new Request(request.url, {
+      method: request.method,
+      headers: request.headers,
+      ...(hasBody && { body: bytes }),
+      redirect: 'manual',
+    }),
+  )
+  if (blocked) return blocked
   const secrets: ForwardedSecrets = {}
   for (const name of FORWARDED_SECRETS) {
     const value = env[name]
@@ -91,12 +108,13 @@ export async function forwardToAuthWorker(
     method: request.method,
     headers: [...request.headers],
     secrets,
+    checked: true,
   }
   const started = Date.now()
   const response = await worker.fetch(FORWARD_URL, {
     method: 'POST',
     // JSON.stringify 会转义换行，第一个换行符一定是分隔符
-    body: new Blob([`${JSON.stringify(meta)}\n`, await request.arrayBuffer()]),
+    body: new Blob([`${JSON.stringify(meta)}\n`, bytes]),
     // 回调用 302 带着登录 Cookie 跳回页面，必须原样交给浏览器，不能在这里跟随
     redirect: 'manual',
   })
@@ -119,7 +137,12 @@ export async function forwardToAuthWorker(
 export async function openForwardedRequest(
   incoming: Request,
   env: Cloudflare.Env,
-): Promise<{ request: Request; env: Cloudflare.Env; requestId: string } | null> {
+): Promise<{
+  request: Request
+  env: Cloudflare.Env
+  requestId: string
+  checked: boolean
+} | null> {
   if (incoming.method !== 'POST') return null
   const bytes = new Uint8Array(await incoming.arrayBuffer())
   const end = bytes.indexOf(10)
@@ -139,5 +162,10 @@ export async function openForwardedRequest(
     redirect: 'manual',
   })
   if (!runsNearDatabase(request)) return null
-  return { request, env: { ...env, ...meta.secrets }, requestId: meta.requestId }
+  return {
+    request,
+    env: { ...env, ...meta.secrets },
+    requestId: meta.requestId,
+    checked: meta.checked === true,
+  }
 }

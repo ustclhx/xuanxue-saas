@@ -112,11 +112,11 @@
      - 前端按 code 显示不同提示，并在任何失败后换新令牌，重试一定使用新令牌（超时时旧令牌可能已被核销）。等候名单/订阅（`apps/web/src/features/growth/http.ts`）与 studio 匿名举报（`plugins/studio/src/web/reports-http.ts`）使用同一判定。
      - 出处：[Turnstile 服务端校验](https://developers.cloudflare.com/turnstile/get-started/server-side-validation/)（错误码、令牌最长 2048 字符、「Set reasonable timeouts」），2026-12-03 核对。
   4. `RL_AUTH` 按邮箱（规范化后 SHA-256）限流。
-  验证码消费（`/email-otp/verify-email`、`/email-otp/reset-password`）与令牌重置密码（`/reset-password`）只检查 IP 与邮箱额度，不要求 Turnstile；`/sign-in/email-otp` 已属于登录入口，保留原 Turnstile 行为。所有入口共用 `auth:ip:<可信 IP>` 与 `auth:email:<规范化邮箱 SHA-256>`，切换端点不会获得新额度。限流绑定按执行机房计数，所以这组接口（`RATE_LIMITED_AUTH_PATHS`）全部转到登录 Worker 执行，由 `apps/web/src/server/cloudflare/auth-worker.test.ts` 与 `apps/web/test/auth-worker.test.ts` 守着；`RL_AUTH` 的其他使用者（后台重新验证 `stepup:`、等候名单与订阅、作品举报）各用自己的键，全部在 web 计数。令牌重置请求不含邮箱时仍检查 IP，验证码消费请求的邮箱由端点 schema 强制要求。
+  验证码消费（`/email-otp/verify-email`、`/email-otp/reset-password`）与令牌重置密码（`/reset-password`）只检查 IP 与邮箱额度，不要求 Turnstile；`/sign-in/email-otp` 已属于登录入口，保留原 Turnstile 行为。所有入口共用 `auth:ip:<可信 IP>` 与 `auth:email:<规范化邮箱 SHA-256>`，切换端点不会获得新额度。这组接口（`RATE_LIMITED_AUTH_PATHS`）转到登录 Worker 执行，但上面 1～4 步在 web 转发前就做完（`checkAuthEntry`），通过才转发，登录 Worker 不再重复，由 `apps/web/test/auth-worker.test.ts` 守着；`RL_AUTH` 的其他使用者（后台重新验证 `stepup:`、等候名单与订阅、作品举报）各用自己的键，全部在 web 计数。令牌重置请求不含邮箱时仍检查 IP，验证码消费请求的邮箱由端点 schema 强制要求。
   未使用的 `/email-otp/check-verification-otp` 已加入 `disabledPaths`，HTTP 请求直接返回 404，不读取或修改验证码。Better Auth 1.7.7 的三个 OTP 消费入口通过数据库原子消费并重建递增计数，默认每个验证码最多三次有效猜测；独立实例并发错误猜测的 Postgres 集成测试验证累计尝试预算不会被竞争重置，耗尽后正确验证码也失效。该原子预算与平台限流分别负责单个验证码与入口流量。
   超限返回 429 `RATE_LIMITED`。Turnstile 校验服务不可用时只扣 IP 额度（邮箱额度在其后检查）。关闭 Turnstile 时无需 secret/site key、不校验令牌，但保留 IP/邮箱限流。不通过时接口本身不执行，不会创建用户或发送邮件；服务端直接调用 `auth.api.*` 不经过这些检查。CF 限额在 `wrangler.jsonc` 的 `ratelimits` 中配置（当前每个 key 每 60 秒 10 次）。
 - 本地开发与测试：Turnstile 使用 Cloudflare 官方测试 secret（`1x0000000000000000000000000000000AA` 始终通过、`2x0000000000000000000000000000000AA` 始终失败，见 `apps/web/.dev.vars.example`）。动作名只在用 `1x…AA` 且成功响应不含 `action` 时免核对（见上方防刷第 3 条），官方测试 secret 的响应都不含 `action`，所以动作名写错在本地与 staging 看不出来，由上面的扫描测试守住；集成测试按官方文档的行为模拟 siteverify，不访问外部服务。`CACHE` 与 `RL_AUTH` 由 Miniflare 模拟。
-- 注意 Rate Limiting 绑定的计数是**按执行请求的 Cloudflare 数据中心分别统计、最终一致**的，不是全局精确计数，只用来防刷和削峰。
+- 注意 Rate Limiting 绑定不是精确计数，只用来防刷和削峰：每次检查只看**当前运行实例**手里的计数，同一机房的实例之间在后台慢慢同步，不同机房互不相通（[官方文档](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/#accuracy)，2026-12-25 核对）。访客附近的 web 上，同一访客逐个发请求通常落在少数实例，超过限额很快被拦；几路并发时可能分到多个实例而拦不住。
 
 ### 邮件
 验证邮件、OTP、重置密码、邀请邮件均只入队 `EMAIL_QUEUE`，由 jobs 按 `EMAIL_TRANSPORT`（log、resend、cloudflare，自托管另有 smtp）异步发送，没有同步直发入口；通道配置见 [基础设施 §4](07-infrastructure.md)。

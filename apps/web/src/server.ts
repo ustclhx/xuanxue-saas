@@ -11,7 +11,7 @@
 // 每个请求先建立日志上下文（新生成的 UUIDv7 请求 ID，附 Cloudflare 的 cf-ray 便于对照平台日志），
 // 结束时输出一行 `http.request`（@xuanxue/shared/log）。
 // 登录、注册与其他扣防刷额度的认证接口经服务绑定 AUTH_NEAR_DB 转给部署在数据库旁边的登录 Worker：同一份代码，由变量 AUTH_WORKER 区分
-// （server/cloudflare/auth-worker.ts）；没有绑定时在当前 Worker 里执行。
+// （server/cloudflare/auth-worker.ts）；防刷检查在转发前就在这里做完。没有绑定时在当前 Worker 里执行。
 // 启用插件（plugins.worker.gen.ts）的 fetch 前置处理在网关与 Start 之前依次调用，返回 Response 即结束；
 // 插件入口的具名导出（Durable Object 类等）由本入口原样导出，wrangler 绑定按类名引用。
 
@@ -71,7 +71,7 @@ import {
 import workerPlugins from './plugins.worker.gen.ts'
 import { withSecurityNonce } from './security-context.server.ts'
 import { withSecurityHeaders, withStaticSecurityHeaders } from './security-headers.ts'
-import { createWebAuth } from './server/auth.ts'
+import { checkWebAuthEntry, createWebAuth } from './server/auth.ts'
 import { createQueueAuthEmailSender, userLocaleByEmail } from './server/auth-email.ts'
 import { responseBeforeRuntime, staticDirectoryResponse } from './server/cloudflare/assets.ts'
 import {
@@ -289,7 +289,7 @@ async function handleForwardedAuth(
   const forwarded = await openForwardedRequest(incoming, authEnv)
   if (!forwarded)
     return new Response(null, { status: 404, headers: { 'cache-control': 'no-store' } })
-  const { request, env, requestId } = forwarded
+  const { request, env, requestId, checked } = forwarded
   const requestMeta = { ...createCloudflareRequestMetadata(request), requestId }
   return withLogContext(
     { requestId, cfRay: requestMeta.cfRay },
@@ -302,6 +302,7 @@ async function handleForwardedAuth(
           ctx,
           accountSiteOf(request, templateConfig),
           authErrorUrl(request),
+          checked,
         ),
         () => worker.fetch(request as Parameters<typeof worker.fetch>[0], env, ctx),
       )),
@@ -374,6 +375,8 @@ function createCloudflareWebRuntime(
   ctx: ExecutionContext,
   site: SiteId,
   errorUrl: string,
+  /** 登录 Worker 专用：web 转发前已做完防刷检查 */
+  entryChecked = false,
 ): WebRuntime {
   const config = {
     ...parseAuthEnv(env, templateConfig),
@@ -416,7 +419,7 @@ function createCloudflareWebRuntime(
   const queue = createCloudflareQueue(env.EMAIL_QUEUE)
   const workersAi = env.AI
   const background = createCloudflareBackgroundTasks(ctx)
-  const createAuth = (db: Database, authCache: KeyValueStore = cache) => {
+  const authDeps = (db: Database, authCache: KeyValueStore = cache) => {
     const queued = createQueueAuthEmailSender({
       queue,
       site,
@@ -432,7 +435,7 @@ function createCloudflareWebRuntime(
           await queued(email)
         }
       : queued
-    return createWebAuth(config, db, {
+    return {
       site,
       background,
       cache: authCache,
@@ -472,8 +475,13 @@ function createCloudflareWebRuntime(
           throw error
         }
       },
-    })
+    } satisfies Parameters<typeof createWebAuth>[2]
   }
+  const createAuth = (db: Database, authCache?: KeyValueStore) =>
+    createWebAuth(config, db, {
+      ...authDeps(db, authCache),
+      ...(entryChecked && { entryChecks: 'done' }),
+    })
   let auth: ReturnType<typeof createAuth> | undefined
   const textConfig = loadEnv(env, webEnvSchema)
   const shareRenderer = shareRendererBinding(env)
@@ -575,7 +583,10 @@ function createCloudflareWebRuntime(
     createAuth,
     handleAuthRequest: (request) =>
       authWorker && runsNearDatabase(request)
-        ? forwardToAuthWorker(authWorker, request, env, requestMeta.requestId)
+        ? forwardToAuthWorker(authWorker, request, env, requestMeta.requestId, (copy) => {
+            const db = databases.business()
+            return checkWebAuthEntry(config, db, authDeps(db), copy)
+          })
         : handleAuthRequest(request, runtime),
   }
   return runtime
