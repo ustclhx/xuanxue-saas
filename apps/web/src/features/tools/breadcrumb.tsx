@@ -2,9 +2,10 @@ import { cn } from '@xuanxue/ui'
 import { m } from '../../paraglide/messages.js'
 
 // 触屏上链接的可点高度扩到 44（20px 行高之外上 16、下 8），不占布局。上下不对称：下方离标题最近只有 8px，
-// 居中扩展会盖住标题；上方是页头下的留白。min-h-11 同时让 e2e/touch-hit.ts 认得出这块扩展区
+// 居中扩展会盖住标题；上方是页头下的留白。
+// 扩展区压在面包屑所有文字之下（after:-z-10，层叠环境由 ol 的 isolate 限定）：折行时它只接空白处的点按min-h-11 同时让 e2e/touch-hit.ts 认得出这块扩展区
 const linkHitClass =
-  'pointer-coarse:relative pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-top-4 pointer-coarse:after:-bottom-2 pointer-coarse:after:min-h-11'
+  'pointer-coarse:relative pointer-coarse:after:absolute pointer-coarse:after:-z-10 pointer-coarse:after:inset-x-0 pointer-coarse:after:-top-4 pointer-coarse:after:-bottom-2 pointer-coarse:after:min-h-11'
 
 export interface Crumb {
   readonly name: string
@@ -24,7 +25,7 @@ export function Breadcrumb({ items }: { items: readonly Crumb[] }) {
       data-link-zone="nav"
       className="text-caption text-ink-muted"
     >
-      <ol className="m-0 flex list-none flex-wrap items-center gap-1.5 p-0">
+      <ol className="isolate m-0 flex list-none flex-wrap items-center gap-1.5 p-0">
         {items.map((item, index) => (
           <li key={item.name} className="flex items-center gap-1.5">
             {index > 0 && <span aria-hidden="true">›</span>}

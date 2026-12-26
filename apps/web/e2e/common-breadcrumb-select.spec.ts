@@ -41,6 +41,43 @@ test.describe('面包屑触屏点击区域', () => {
     })
 })
 
+// 两个链接折成两行时，下一行向上的扩展区会伸到上一行：文字上的点按必须仍进自己的链接
+test.describe('面包屑折行', () => {
+  test.use({ ...phone, viewport: { width: 280, height: 844 } })
+
+  test('每个链接文字上的点都命中自己', async ({ page }) => {
+    await page.goto('/es/tarot/cartas/the-lovers')
+    const links = page.locator('nav[data-link-zone="nav"] ol a')
+    await expect(links).toHaveCount(2)
+    const [first, second] = await Promise.all([
+      links.first().boundingBox(),
+      links.last().boundingBox(),
+    ])
+    if (!first || !second) throw new Error('breadcrumb links have no box')
+    expect(second.y).toBeGreaterThanOrEqual(first.y + first.height)
+    for (const link of await links.all()) {
+      const misses = await link.evaluate((el) => {
+        const found: string[] = []
+        // 链接可能自身折成多行，逐行取文字框
+        for (const r of el.getClientRects())
+          for (let x = r.left + 1; x < r.right - 1; x += 4)
+            for (let y = r.top + 1; y < r.bottom - 1; y += 2)
+              if (document.elementFromPoint(x, y)?.closest('a') !== el) found.push(`${x},${y}`)
+        return found
+      })
+      expect(misses).toEqual([])
+    }
+    // 审查时点错去向的位置：首个链接文字靠下处
+    await expect
+      .poll(async () => {
+        if (!new URL(page.url()).pathname.endsWith('/es'))
+          await page.touchscreen.tap(first.x + 21, first.y + first.height - 4)
+        return new URL(page.url()).pathname
+      })
+      .toBe('/es')
+  })
+})
+
 /** 行与滚动视口的关系：离视口上下沿的距离，以及那一侧是否还能滚（能滚的一侧才有渐隐） */
 const clearance = (row: Locator) =>
   row.evaluate((el) => {
