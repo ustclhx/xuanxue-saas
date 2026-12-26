@@ -33,10 +33,13 @@ export const popupMotionClass =
  * inline-styled sizer is forced back to a plain block so rows can shrink and
  * truncate; the `[style]` qualifier keeps that off the rows' own wrapper on
  * touch devices, where ScrollArea renders no sizer.
+ *
+ * 模板改动：滚动内边距取渐隐高度。打开时与键盘移动时基元用 scrollIntoView / focus 把目标行滚进来，
+ * 不留这段就会贴着视口边缘、正好落在渐隐里（选中行发灰看不清）。
  */
 export const popupScrollAreaClass = 'min-h-0 flex-1 max-h-[inherit]'
 export const popupViewportClass =
-  '!h-auto max-h-[inherit] [&>div[style]]:!block [&>div[style]]:!min-w-0 [--scroll-fade-size:32px]'
+  '!h-auto max-h-[inherit] [&>div[style]]:!block [&>div[style]]:!min-w-0 [--scroll-fade-size:32px] scroll-py-[var(--scroll-fade-size)]'
 
 /** Keys that count as keyboard navigation inside a popup (earn the ring). */
 export const POPUP_NAV_KEYS = [
