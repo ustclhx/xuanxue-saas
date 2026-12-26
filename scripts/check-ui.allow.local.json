@@ -1681,26 +1681,8 @@
       },
       {
         "rule": "off-scale-spacing",
-        "value": "pt-5",
-        "count": 1,
-        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
-      },
-      {
-        "rule": "off-scale-spacing",
-        "value": "sm:pt-10",
-        "count": 1,
-        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
-      },
-      {
-        "rule": "off-scale-spacing",
         "value": "gap-5",
-        "count": 4,
-        "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
-      },
-      {
-        "rule": "off-scale-spacing",
-        "value": "gap-2.5",
-        "count": 1,
+        "count": 3,
         "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
       },
       {
@@ -1726,6 +1708,32 @@
         "value": "pl-5",
         "count": 1,
         "reason": "模板 0.11.1 之后新规则的存量，同步时登记。"
+      }
+    ],
+    "apps/web/src/features/west-content/personal-year/parts.tsx": [
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-2.5",
+        "count": 1,
+        "reason": "自 pages.tsx 随共用件原样移入，总数不变。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "gap-5",
+        "count": 1,
+        "reason": "自 pages.tsx 随共用件原样移入，总数不变。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "pt-5",
+        "count": 1,
+        "reason": "自 pages.tsx 随共用件原样移入，总数不变。"
+      },
+      {
+        "rule": "off-scale-spacing",
+        "value": "sm:pt-10",
+        "count": 1,
+        "reason": "自 pages.tsx 随共用件原样移入，总数不变。"
       }
     ],
     "apps/web/src/features/west-content/retrograde-calendar/pages.tsx": [

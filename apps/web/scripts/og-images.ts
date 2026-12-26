@@ -28,6 +28,7 @@ import {
 } from '../src/features/tools/tarot/meaning-routes.ts'
 import { angelSeoPages } from '../src/features/west-content/angel-numbers/seo-pages.ts'
 import { PERSONAL_YEAR_PATHS } from '../src/features/west-content/personal-year/paths.ts'
+import { TAROT_YEAR_PATHS } from '../src/features/west-content/tarot-year/paths.ts'
 import { westernZodiacSeoPages } from '../src/features/west-content/zodiac/seo-pages.ts'
 import { createNodeShareCardRenderer } from '../src/node/share-card-renderer.ts'
 import { templateConfig } from '../src/server/template-config.ts'
@@ -53,17 +54,27 @@ export function ogImagePages(buildDate: string) {
         .replace(/;$/, ''),
     ) as T
   type Content = Parameters<typeof publicPages>[0]
-  // personal year 计算器的 <title> 取内容集合（年份按构建期生成），注册表里只有主词；分享图与 <title> 用同一句
-  const personalYear = new Map(
-    read<{ locale: string; key: string; title: string; og_title?: string }[]>('allPersonalYears')
-      .filter((entry) => entry.key === 'index')
-      .map((entry) => [
-        `${entry.locale}:${PERSONAL_YEAR_PATHS[entry.locale as keyof typeof PERSONAL_YEAR_PATHS]}`,
-        {
-          title: withContentYear(entry.title, buildDate),
-          ogTitle: entry.og_title && withContentYear(entry.og_title, buildDate),
-        },
-      ]),
+  // personal year 与塔罗年度牌计算器的 <title> 取内容集合（年份按构建期生成），注册表里只有主词；分享图与 <title> 用同一句
+  const calculators = new Map<string, { title: string; ogTitle: string | undefined }>(
+    (
+      [
+        ['allPersonalYears', PERSONAL_YEAR_PATHS],
+        ['allTarotYears', TAROT_YEAR_PATHS],
+      ] as const
+    ).flatMap(([name, paths]) =>
+      read<{ locale: string; key: string; title: string; og_title?: string }[]>(name)
+        .filter((entry) => entry.key === 'index')
+        .map(
+          (entry) =>
+            [
+              `${entry.locale}:${paths[entry.locale as keyof typeof paths]}`,
+              {
+                title: withContentYear(entry.title, buildDate),
+                ogTitle: entry.og_title && withContentYear(entry.og_title, buildDate),
+              },
+            ] as const,
+        ),
+    ),
   )
   const list = publicPages({
     posts: read<Content['posts']>('allPosts'),
@@ -93,7 +104,7 @@ export function ogImagePages(buildDate: string) {
     guides: read<NonNullable<Content['guides']>>('allGuides'),
   })
   return list.map((page) => {
-    const titles = personalYear.get(`${page.locale}:${page.path}`)
+    const titles = calculators.get(`${page.locale}:${page.path}`)
     return titles ? { ...page, ...titles } : page
   })
 }
