@@ -333,6 +333,7 @@ describe('落地页数据', () => {
       'tarot-love',
       'tarot-career',
       'tarot-full-moon',
+      'tarot-year-card',
       'tarot-card-index',
     ])
     expect(en.numerology?.slice(0, 6)).toEqual([

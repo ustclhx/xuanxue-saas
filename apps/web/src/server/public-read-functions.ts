@@ -37,6 +37,7 @@ export const PUBLIC_READ_FUNCTIONS: Readonly<Record<string, readonly string[]>> 
   'src/features/west-content/personal-year/page.functions.ts': ['getPersonalYearPage'],
   'src/features/west-content/retrograde-calendar/retrograde.functions.ts': ['getRetrogradePage'],
   'src/features/west-content/tarot-spreads/page.functions.ts': ['getTarotSpreadPage'],
+  'src/features/west-content/tarot-year/page.functions.ts': ['getTarotYearPage'],
   'src/features/west-content/zodiac/page.functions.ts': ['getWesternZodiacPage'],
 }
 

@@ -1,22 +1,12 @@
-import { cn, LinkCard, SeriesNav } from '@xuanxue/ui'
+import { cn, SeriesNav } from '@xuanxue/ui'
 import { PageWidth } from '@xuanxue/ui/project'
 import { type ReactNode, useEffect, useId, useMemo, useState } from 'react'
 import { MarketingShell } from '../../marketing/marketing-shell.tsx'
-import { RichContent } from '../../marketing/rich-content.tsx'
-import type { PageLink } from '../../seo/page-links.ts'
-import { Breadcrumb } from '../../tools/breadcrumb.tsx'
 import { BUILD_DATE } from '../../tools/build-date.ts'
 import { ToolContext, useTool } from '../../tools/context.tsx'
 import { Disclaimer } from '../../tools/disclaimer.tsx'
 import { ToolFaq } from '../../tools/faq.tsx'
-import {
-  FieldError,
-  fieldLabel,
-  SelectField,
-  SubmitButton,
-  TextField,
-  ToolForm,
-} from '../../tools/form.tsx'
+import { SubmitButton, ToolForm } from '../../tools/form.tsx'
 import { useSharedInput } from '../../tools/numerology/use-shared-input.ts'
 import { encodeShareInput, SHARE_PARAM } from '../../tools/share.ts'
 import { toolHref } from '../../tools/tool-href.ts'
@@ -26,14 +16,24 @@ import {
   chainText,
   exampleFor,
   nineYearCycle,
-  PERSONAL_YEAR_MAX,
-  PERSONAL_YEAR_MIN,
   type PersonalYearResult,
   personalYearOf,
   stepView,
 } from './calc.ts'
 import { PERSONAL_YEAR_COPY, type PersonalYearCopy } from './copy.ts'
 import type { PersonalYearPayload } from './page.functions.ts'
+import {
+  BirthdayYearFields,
+  caption,
+  type FormValues,
+  Header,
+  h2,
+  h3,
+  inlineLink,
+  muted,
+  ProseSection,
+  Related,
+} from './parts.tsx'
 import {
   PERSONAL_YEAR_NUMBERS,
   PERSONAL_YEAR_PATHS,
@@ -51,17 +51,7 @@ import {
  * 组内相似度按 H2 段测量：1–9 网格与相关链接放在 nav 中，事实面板不含 H2。
  */
 
-const h2 = 'm-0 text-balance font-heading text-ink text-title'
-const h3 = 'm-0 font-heading text-ink text-subtitle'
-const muted = 'm-0 max-w-180 text-body text-ink-muted'
-const caption = 'm-0 text-caption text-ink-subtle'
-const inlineLink =
-  'inline-flex min-h-11 items-center text-body text-brand-ink underline underline-offset-4 hover:decoration-2'
-
 const BUILD_YEAR = Number(BUILD_DATE.slice(0, 4))
-const YEAR_OPTIONS = Array.from({ length: PERSONAL_YEAR_MAX - PERSONAL_YEAR_MIN + 1 }, (_, i) =>
-  String(PERSONAL_YEAR_MIN + i),
-)
 const LIFE_PATH_PATHS: Readonly<Record<PersonalYearLocale, string>> = {
   en: '/life-path-number',
   es: '/numero-de-vida',
@@ -78,46 +68,6 @@ function Shell({ children }: { children: ReactNode }) {
         <PageWidth className="flex flex-col gap-10 pb-16 sm:gap-12 sm:pb-28">{children}</PageWidth>
       </ToolContext>
     </MarketingShell>
-  )
-}
-
-function Header({
-  payload,
-  current,
-  children,
-}: {
-  payload: PersonalYearPayload
-  current: string
-  children?: ReactNode
-}) {
-  return (
-    <header className="flex max-w-180 flex-col gap-2 pt-5 sm:gap-3 sm:pt-10">
-      <Breadcrumb
-        items={[
-          ...payload.breadcrumb.map((item) => ({
-            name: item.label,
-            href: toolHref(item.href, payload.locale),
-          })),
-          { name: current },
-        ]}
-      />
-      <h1 className="m-0 text-balance font-heading text-ink text-title">{payload.heading}</h1>
-      <p className="m-0 text-body text-ink-muted">{payload.lede}</p>
-      {children}
-    </header>
-  )
-}
-
-function ProseSection({ title, html, after }: { title: string; html: string; after?: ReactNode }) {
-  const id = useId()
-  return (
-    <section aria-labelledby={id} className="flex max-w-180 flex-col gap-5">
-      <h2 id={id} className={h2}>
-        {title}
-      </h2>
-      <RichContent html={html} />
-      {after}
-    </section>
   )
 }
 
@@ -183,25 +133,6 @@ export function NumberGrid({
   )
 }
 
-function Related({ locale, items }: { locale: PersonalYearLocale; items: readonly PageLink[] }) {
-  const id = useId()
-  if (items.length === 0) return null
-  return (
-    <nav data-link-zone="related" aria-labelledby={id} className="flex flex-col gap-3">
-      <h2 id={id} className="m-0 font-heading text-body text-ink">
-        {PERSONAL_YEAR_COPY[locale].relatedTitle}
-      </h2>
-      <ul className="m-0 grid list-none grid-cols-1 gap-2.5 p-0 sm:grid-cols-2 lg:grid-cols-4">
-        {items.map((item) => (
-          <li key={item.href} className="flex min-w-0">
-            <LinkCard href={toolHref(item.href, locale)} title={item.label} className="w-full" />
-          </li>
-        ))}
-      </ul>
-    </nav>
-  )
-}
-
 function Footer({ payload }: { payload: PersonalYearPayload }) {
   const copy = PERSONAL_YEAR_COPY[payload.locale]
   return (
@@ -210,7 +141,7 @@ function Footer({ payload }: { payload: PersonalYearPayload }) {
         title={copy.faqTitle}
         items={payload.faq.map(({ q, a }) => ({ question: q, answer: a }))}
       />
-      <Related locale={payload.locale} items={payload.related} />
+      <Related locale={payload.locale} title={copy.relatedTitle} items={payload.related} />
       <Disclaimer />
     </>
   )
@@ -220,12 +151,6 @@ function Footer({ payload }: { payload: PersonalYearPayload }) {
 // 表单
 // ---------------------------------------------------------------------------
 
-interface FormValues {
-  readonly month: string
-  readonly day: string
-  readonly year: string
-}
-
 /** 读取表单：月、日、年都有效时返回结果，否则返回 null */
 function readForm(data: FormData): PersonalYearResult | null {
   const value = (key: string) => {
@@ -233,71 +158,6 @@ function readForm(data: FormData): PersonalYearResult | null {
     return typeof raw === 'string' && /^\d{1,4}$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN
   }
   return personalYearOf({ month: value('month'), day: value('day'), year: value('year') })
-}
-
-/** 出生月日（月份下拉 + 日）与目标年份（下拉，1900–2100）；无出生年 */
-function BirthdayYearFields({
-  copy,
-  values,
-  invalid,
-}: {
-  copy: PersonalYearCopy
-  values: FormValues
-  invalid: boolean
-}) {
-  const errorId = useId()
-  const legendId = useId()
-  return (
-    <>
-      <fieldset
-        aria-labelledby={legendId}
-        aria-describedby={invalid ? errorId : undefined}
-        className="m-0 flex min-w-0 flex-col gap-1.5 border-0 p-0"
-      >
-        <legend id={legendId} className={cn('mb-1.5 p-0', fieldLabel)}>
-          {copy.monthDayLegend}
-        </legend>
-        <div className="grid grid-cols-5 gap-2">
-          <SelectField
-            key={`month-${values.month}`}
-            className="col-span-3"
-            label={copy.monthLabel}
-            name="month"
-            defaultValue={values.month}
-            options={copy.months.map((label, i) => ({ value: String(i + 1), label }))}
-          />
-          <TextField
-            key={`day-${values.day}`}
-            className="col-span-2"
-            label={copy.dayLabel}
-            name="day"
-            inputMode="numeric"
-            autoComplete="off"
-            maxLength={2}
-            placeholder={copy.dayPlaceholder}
-            defaultValue={values.day}
-            aria-invalid={invalid || undefined}
-            aria-describedby={invalid ? errorId : undefined}
-          />
-        </div>
-        {invalid ? (
-          <FieldError id={errorId} error={copy.monthDayError} alert />
-        ) : (
-          <p className={caption}>{copy.monthDayHint}</p>
-        )}
-      </fieldset>
-      <div className="flex min-w-0 flex-col gap-1.5">
-        <SelectField
-          key={`year-${values.year}`}
-          label={copy.yearLabel}
-          name="year"
-          defaultValue={values.year}
-          options={YEAR_OPTIONS.map((year) => ({ value: year, label: year }))}
-        />
-        <p className={caption}>{copy.yearHint}</p>
-      </div>
-    </>
-  )
 }
 
 /** 访客本地的当年：预渲染与水合首帧为构建年 */

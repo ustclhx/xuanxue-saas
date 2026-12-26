@@ -15,6 +15,7 @@ import {
   allTarotFeelings,
   allTarotSpreads,
   allTarots,
+  allTarotYears,
   allTojeongs,
   allWesternZodiacs,
   allYearlies,
@@ -47,6 +48,7 @@ const WEST_REGISTRY_CONTENT: Readonly<Record<string, readonly DatedEntry[]>> = {
   moon: allMoons,
   'tarot-spreads': allTarotSpreads,
   'personal-year': allPersonalYears,
+  'tarot-year': allTarotYears,
   'natal-chart': allNatalCharts,
   'retrograde-calendar': allRetrogradeCalendars,
 }

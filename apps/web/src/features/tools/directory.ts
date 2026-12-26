@@ -48,6 +48,8 @@ const HUB_EXTRA_IDS: ReadonlySet<string> = new Set([
   'yearly-tool',
   // 西方站年度报告页（annual-report-2027 7.3）同理
   'yearly-forecast',
+  // 塔罗年度牌计算器：不进页头下拉，其他页面的页头保持不变
+  'tarot-year-card',
   // 月相分组：年度满月表按已确认的 HubWest 画板进枢纽页（月份页与满月页不进）
   'full-moon-calendar',
   // 东方站日干查询入口页（geo-chatgpt 补充 12-04）：只为不进页头下拉而设 `nav: false`，按语种列在排盘分组
@@ -68,6 +70,7 @@ const HUB_ORDER: Readonly<Partial<Record<SiteId, readonly string[]>>> = {
     'tarot-love',
     'tarot-career',
     'tarot-full-moon',
+    'tarot-year-card',
     'tarot-card-index',
     // Numerology：两个计算器、个人年、天使数字，之后是每日数字
     'life-path',

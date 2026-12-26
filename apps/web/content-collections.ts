@@ -1345,6 +1345,66 @@ const personalYear = defineCollection({
 })
 
 /**
+ * 西方站塔罗年度牌计算器：content/tarot-year/<locale>/index.mdx（en、es 各自撰写）。`cards` 为 22 张大牌的年度解读，
+ * 按年度牌的编号 1–22（22 为 The Fool）排列；正文按 `## ` 切段，第一段是第 6 号 The Lovers。
+ * 算式、篇幅与链接由 tarot-year.test.tsx 核对；构建期拦下 AI、娱乐与打包票的措辞。
+ */
+const TAROT_YEAR_BANNED =
+  /\bAI\b|\bIA\b|entertainment|for fun|\blucky?\b|guarantee|\bwill happen\b|entretenimiento|\bsuerte\b|garantiz/i
+const tarotYear = defineCollection({
+  name: 'tarotYear',
+  directory: 'content/tarot-year',
+  include: '*/index.mdx',
+  schema: z.object({
+    title: z.string().min(1),
+    og_title: z.string().min(1).optional(),
+    heading: z.string().min(1),
+    description: z.string().min(1).max(160),
+    lede: z.string().min(1),
+    cards: z
+      .array(
+        z.object({
+          n: z.number().int(),
+          theme: z.string().min(1),
+          summary: z.string().min(1),
+          reading: z.string().min(1),
+        }),
+      )
+      .length(22),
+    faq: z
+      .array(z.object({ q: z.string().min(1), a: z.string().min(1) }))
+      .min(3)
+      .max(5),
+    updated: isoDate,
+    content: z.string(),
+  }),
+  transform: async (document, context) => {
+    const { content, ...data } = document
+    const { locale, slug } = localeAndSlug(document._meta)
+    if (!['en', 'es'].includes(locale))
+      throw new Error(`Tarot year file is not a known page: ${document._meta.path}`)
+    if (data.cards.some((card, i) => card.n !== i + 1))
+      throw new Error(`Tarot year cards must be listed 1 to 22 in order: ${document._meta.path}`)
+    const { _meta, ...text } = data
+    const banned = TAROT_YEAR_BANNED.exec(`${JSON.stringify(text)}\n${content}`)
+    if (banned) throw new Error(`Tarot year copy contains "${banned[0]}": ${_meta.path}`)
+    const sections = await Promise.all(
+      content
+        .split(/^## /m)
+        .slice(1)
+        .map(async (chunk) => {
+          const newline = chunk.indexOf('\n')
+          return {
+            title: chunk.slice(0, newline).trim(),
+            html: await renderMdx(context, { ...document, content: chunk.slice(newline + 1) }),
+          }
+        }),
+    )
+    return { ...data, locale, key: slug || 'index', sections }
+  },
+})
+
+/**
  * 西方站三巨头计算器与出生星盘（openspec content-growth-v2-tools 决策 19，第 23 组）：
  * content/natal-chart/en/rising-sign-calculator.mdx 与 birth-chart.mdx 为两页工具下方的正文与 FAQ。
  * 行星位置、宫位与相位都在浏览器按 @xuanxue/astro/chart 计算，这里只保存逐页撰写的文字；正文按 `## ` 切段。
@@ -1503,6 +1563,7 @@ export default defineConfig({
     zodiacPair,
     angelNumbers,
     personalYear,
+    tarotYear,
     natalChart,
     retrogradeCalendar,
     retrogradeData,

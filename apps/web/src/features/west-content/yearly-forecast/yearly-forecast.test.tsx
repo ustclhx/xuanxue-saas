@@ -382,10 +382,12 @@ describe('导流到年度报告页的承接段（annual-report-2027 7.4）', () 
     'birth-chart',
     'retrograde-calendar',
     'zodiac-sign',
+    'tarot-year-card',
+    'tarot-year-lovers',
   ]
   const hrefs = (html: string) => [...html.matchAll(/href="([^"]+)"/g)].map((match) => match[1])
 
-  it('en 五类来源页各一段，只有一个正文链接，指向 /yearly-forecast，锚文本为年度报告页主词', () => {
+  it('en 每类来源各一段，只有一个正文链接，指向 /yearly-forecast，锚文本为年度报告页主词', () => {
     for (const from of sources) {
       const html = renderToStaticMarkup(<YearlyForecastLead from={from} locale="en" />)
       expect(hrefs(html), from).toEqual(['/yearly-forecast'])
@@ -397,10 +399,10 @@ describe('导流到年度报告页的承接段（annual-report-2027 7.4）', () 
     }
   })
 
-  it('es 只有 personal year 两类页（其余来源页没有西语版），链接本语言的 /es/pronostico-anual', () => {
+  it('es 只有 personal year 与塔罗年度牌（其余来源页没有西语版），链接本语言的 /es/pronostico-anual', () => {
     for (const from of sources) {
       const html = renderToStaticMarkup(<YearlyForecastLead from={from} locale="es" />)
-      if (from === 'personal-year' || from === 'personal-year-number') {
+      if (from.startsWith('personal-year') || from.startsWith('tarot-year')) {
         expect(hrefs(html), from).toEqual(['/es/pronostico-anual'])
         expect(text(html)).toContain(YEARLY_FORECAST_TITLES.es)
       } else expect(html, from).toBe('')
