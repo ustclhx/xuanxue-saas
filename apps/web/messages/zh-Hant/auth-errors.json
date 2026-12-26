@@ -1,8 +1,8 @@
 {
   "auth_error_signup_disabled": "註冊已關閉，請使用傳送到電子郵件的邀請連結。",
   "auth_error_rate_limited": "嘗試次數過多，請一分鐘後重試。",
-  "auth_error_turnstile_failed": "人機驗證失敗，請完成驗證後重試。",
-  "auth_error_turnstile_pending": "請先完成人機驗證。",
+  "auth_error_turnstile_failed": "人機驗證失敗，請重試。",
+  "auth_error_turnstile_slow": "人機驗證逾時，請重試。",
   "auth_error_email_not_verified": "請先驗證電子郵件，我們已向你傳送新的驗證連結。",
   "auth_error_invalid_email_or_password": "電子郵件或密碼不正確。",
   "auth_error_invalid_email": "請輸入有效的電子郵件地址。",
