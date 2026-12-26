@@ -16,3 +16,6 @@ minimumReleaseAgeExclude:
   - '@turbo/windows-64@2.11.7'
   - '@turbo/windows-arm64@2.11.7'
   - turbo@2.11.7
+patchedDependencies:
+  # 带参数的查询少跑一趟；何时可以去掉见 docs/third-party.md「依赖补丁」
+  postgres@3.4.9: patches/postgres@3.4.9.patch

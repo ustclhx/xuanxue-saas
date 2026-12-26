@@ -1,0 +1,93 @@
+diff --git a/cf/src/connection.js b/cf/src/connection.js
+index 8e79170..36237de 100644
+--- a/cf/src/connection.js
++++ b/cf/src/connection.js
+@@ -174,6 +174,7 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+       build(q)
+       return write(toBuffer(q))
+         && !q.describeFirst
++        && !(q.parameters.length && !q.prepared)
+         && !q.cursorFn
+         && sent.length < max_pipeline
+         && (!q.options.onexecute || q.options.onexecute(connection))
+@@ -237,7 +238,7 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+     q.onlyDescribe && (delete statements[q.signature])
+     q.parameters = q.parameters || parameters
+     q.prepared = q.prepare && q.signature in statements
+-    q.describeFirst = q.onlyDescribe || (parameters.length && !q.prepared)
++    q.describeFirst = q.onlyDescribe || (parameters.length && !q.prepared && (q.prepare || !parameters.every((x, i) => plainParameter(x, types[i]))))
+     q.statement = q.prepared
+       ? statements[q.signature]
+       : { string, types, name: q.prepare ? statementId + statementCount++ : '' }
+@@ -1062,3 +1063,9 @@ function timer(fn, seconds) {
+     timer = null
+   }
+ }
++
++// Only values whose encoding cannot throw; anything else still asks the server first
++function plainParameter(x, type) {
++  return x === null || (type === 0 && (typeof x === 'string' || typeof x === 'number')) ||
++    (type === 16 && typeof x === 'boolean') || (type === 20 && typeof x === 'bigint')
++}
+diff --git a/cjs/src/connection.js b/cjs/src/connection.js
+index 07f6716..414fe4f 100644
+--- a/cjs/src/connection.js
++++ b/cjs/src/connection.js
+@@ -172,6 +172,7 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+       build(q)
+       return write(toBuffer(q))
+         && !q.describeFirst
++        && !(q.parameters.length && !q.prepared)
+         && !q.cursorFn
+         && sent.length < max_pipeline
+         && (!q.options.onexecute || q.options.onexecute(connection))
+@@ -235,7 +236,7 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+     q.onlyDescribe && (delete statements[q.signature])
+     q.parameters = q.parameters || parameters
+     q.prepared = q.prepare && q.signature in statements
+-    q.describeFirst = q.onlyDescribe || (parameters.length && !q.prepared)
++    q.describeFirst = q.onlyDescribe || (parameters.length && !q.prepared && (q.prepare || !parameters.every((x, i) => plainParameter(x, types[i]))))
+     q.statement = q.prepared
+       ? statements[q.signature]
+       : { string, types, name: q.prepare ? statementId + statementCount++ : '' }
+@@ -1060,3 +1061,9 @@ function timer(fn, seconds) {
+     timer = null
+   }
+ }
++
++// Only values whose encoding cannot throw; anything else still asks the server first
++function plainParameter(x, type) {
++  return x === null || (type === 0 && (typeof x === 'string' || typeof x === 'number')) ||
++    (type === 16 && typeof x === 'boolean') || (type === 20 && typeof x === 'bigint')
++}
+diff --git a/src/connection.js b/src/connection.js
+index 1b1cccd..f0be427 100644
+--- a/src/connection.js
++++ b/src/connection.js
+@@ -172,6 +172,7 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+       build(q)
+       return write(toBuffer(q))
+         && !q.describeFirst
++        && !(q.parameters.length && !q.prepared)
+         && !q.cursorFn
+         && sent.length < max_pipeline
+         && (!q.options.onexecute || q.options.onexecute(connection))
+@@ -235,7 +236,7 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+     q.onlyDescribe && (delete statements[q.signature])
+     q.parameters = q.parameters || parameters
+     q.prepared = q.prepare && q.signature in statements
+-    q.describeFirst = q.onlyDescribe || (parameters.length && !q.prepared)
++    q.describeFirst = q.onlyDescribe || (parameters.length && !q.prepared && (q.prepare || !parameters.every((x, i) => plainParameter(x, types[i]))))
+     q.statement = q.prepared
+       ? statements[q.signature]
+       : { string, types, name: q.prepare ? statementId + statementCount++ : '' }
+@@ -1060,3 +1061,9 @@ function timer(fn, seconds) {
+     timer = null
+   }
+ }
++
++// Only values whose encoding cannot throw; anything else still asks the server first
++function plainParameter(x, type) {
++  return x === null || (type === 0 && (typeof x === 'string' || typeof x === 'number')) ||
++    (type === 16 && typeof x === 'boolean') || (type === 20 && typeof x === 'bigint')
++}
