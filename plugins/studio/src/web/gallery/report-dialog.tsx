@@ -2,9 +2,8 @@
 // 原因单选、可选说明、未登录时人机验证。提交到 POST /api/studio/reports（content-moderation「举报」）。
 
 import { useTurnstile } from '@web/features/auth/turnstile.tsx'
-import { localizedPath } from '@web/features/seo/metadata.ts'
 import { m } from '@web/paraglide/messages.js'
-import { getLocale } from '@web/paraglide/runtime.js'
+import { getLocale, localizeHref } from '@web/paraglide/runtime.js'
 import {
   Button,
   Dialog,
@@ -281,11 +280,11 @@ export function ReportDialog({
 
   const close = () => onOpenChange(false)
   const anonymousClosed = context && !context.signedIn && !context.turnstileSiteKey
-  // 登录页与本页同一语言；回跳地址取自地址栏，本来就带语言前缀
-  const loginHref = () => {
-    const back = typeof window === 'undefined' ? '/gallery' : window.location.pathname
-    return localizedPath(`/login?redirect=${encodeURIComponent(back)}`, getLocale())
-  }
+  const loginHref = () =>
+    localizeHref(
+      `/login?redirect=${encodeURIComponent(typeof window === 'undefined' ? '/gallery' : window.location.pathname)}`,
+      { locale: getLocale() },
+    )
 
   return (
     <Shell open={open} onOpenChange={onOpenChange}>
