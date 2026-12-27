@@ -1,0 +1,8 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    // 套件单测读取仓库根的 evals/ 与 apps/web 的排盘源码，不在本包默认输入内
+    "test": { "cache": false }
+  }
+}

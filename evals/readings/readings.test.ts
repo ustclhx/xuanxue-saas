@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, it } from 'node:test'
 import type {
   CheckContext,
   EvaluateRunContext,
@@ -10,6 +9,7 @@ import type {
   RunGate,
   Sample,
 } from '@xuanxue/evals'
+import { describe, it } from 'vitest'
 import {
   readingDefinition,
   recomputeReading,

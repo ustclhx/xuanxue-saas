@@ -2,8 +2,10 @@ import { defineConfig } from '@playwright/test'
 import { logTo, serverLogPath } from './e2e/server-log.ts'
 import base from './playwright.config.ts'
 
-if (process.env.STAGING_URL)
-  throw new Error('Disconnect e2e only supports the isolated local server')
+if (process.env.STAGING_URL || process.env.PRODUCTION_URL)
+  throw new Error(
+    'Disconnect e2e only supports the isolated local server: unset STAGING_URL and PRODUCTION_URL, then retry',
+  )
 
 export default defineConfig({
   ...base,

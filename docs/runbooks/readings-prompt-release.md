@@ -17,7 +17,7 @@
 
 ## 2. 离线评测
 
-评测套件在 `evals/readings/`，用模板命令 `pnpm eval:prompts`（`packages/evals`，契约见 [AI 文档](../06-ai.md)「提示词版本与评测」）运行，不进入 `pnpm test`；套件单测与类型检查为 `pnpm test:evals`。报告写入 `$EVIDENCE_DIR/prompt-evals/readings/<时间戳>-<版本>-<模式>/`（未设置时为已忽略的 `test-results/evidence/`），含 `report.json`、`report.md` 与 `outputs/`。证据只提交到项目私有验收记录，PR 只引用。
+评测套件在 `evals/readings/`，用模板命令 `pnpm eval:prompts`（`packages/evals`，契约见 [AI 文档](../06-ai.md)「提示词版本与评测」）运行；套件的离线单测随 `pnpm test` 在合并前运行，单独跑单测与类型检查用 `pnpm test:evals`。报告写入 `$EVIDENCE_DIR/prompt-evals/readings/<时间戳>-<版本>-<模式>/`（未设置时为已忽略的 `test-results/evidence/`），含 `report.json`、`report.md` 与 `outputs/`。证据只提交到项目私有验收记录，PR 只引用。
 
 ```sh
 # 回放（默认，零费用）：候选 readings@v4 对同次回放的基线 readings@pre-v4，输出逐项门槛

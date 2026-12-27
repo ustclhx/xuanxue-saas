@@ -2,7 +2,9 @@
 // 发布日期、提示词或未公开说明、做同款、复制链接、举报、相关作品；未找到与错误态。
 
 import { Link } from '@tanstack/react-router'
+import { localizedPath } from '@web/features/seo/metadata.ts'
 import { m } from '@web/paraglide/messages.js'
+import { getLocale } from '@web/paraglide/runtime.js'
 import { Alert, AlertDescription, Breadcrumb, Button, cn } from '@xuanxue/ui'
 import { Copy, Link2 } from '@xuanxue/ui/icons'
 import { useEffect, useState } from 'react'
@@ -73,7 +75,8 @@ export function WorkPage({ data }: { data: WorkPageData }) {
   const [copied, copy] = useCopied()
   const [reportOpen, setReportOpen] = useState(false)
   const size = sizeText(work)
-  const remix = remixPath(work.slug)
+  // 由服务端跳转的普通链接：带上本页语言，未登录时进入同一语言的登录页
+  const remix = localizedPath(remixPath(work.slug), getLocale())
   const copyLink = () => copy('link', window.location.href.split(/[?#]/)[0] ?? window.location.href)
   const reportButton = (
     <Button

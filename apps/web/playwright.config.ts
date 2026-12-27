@@ -49,6 +49,7 @@ export default defineConfig({
     '**/agents.spec.ts',
     '**/agents-lifecycle.spec.ts',
     '**/agents-balance.spec.ts',
+    '**/agents-access.spec.ts',
     // 需要打开 Clarity 的 dev 服务器，由 playwright.token-address.config.ts 运行；另两条只随冒烟配置运行（要按生产值配置的 Plausible）
     '**/token-address.spec.ts',
     '**/token-address-smoke.spec.ts',

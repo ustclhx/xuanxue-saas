@@ -5,10 +5,13 @@
 // 在不设远程地址时执行 `playwright test --list`，列出的用例不得位于这两个目录。
 // 同一份清单另查：e2e/ 下每个用例文件至少有一个配置在跑（默认配置排除、又没归进别的配置的文件会悄悄漏跑）；
 // 冒烟两份不含同一个文件；必须合并前跑、别的配置也在跑的文件（SMOKE_REQUIRED）没有从冒烟里漏掉；继承冒烟配置的配置没有把它的两个项目一起带过去。
+// 再分别带上 STAGING_URL、PRODUCTION_URL（本机无效端口，只列清单不发请求）各加载一遍：本地配置必须在加载时就拒绝，
+// 否则本地签发的会话、夹具和付款流程会发往线上；本来就面向预发或生产的登记在 REMOTE_CONFIGS，只许列出自己的线上用例。
 // 已有的例外记为欠账，只许减少：欠账不再出现时也报错，提示删掉该条。
-import { execFileSync } from 'node:child_process'
+import { execFile } from 'node:child_process'
 import { readdirSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
+import { promisify } from 'node:util'
 import { isMain } from './lib/is-main.mjs'
 
 const WEB = join(import.meta.dirname, '..', 'apps', 'web')
@@ -24,6 +27,19 @@ export const DEBT = {
   // 冒烟配置的 testMatch 'smoke.spec.ts' 同时匹配到生产只读冒烟；它只用相对地址访问本地服务器，不碰线上
   [SMOKE_CONFIG]: ['production/smoke.spec.ts'],
 }
+
+/** 线上地址的环境变量 */
+export const REMOTE_VARS = ['STAGING_URL', 'PRODUCTION_URL']
+
+/** 可以对着线上地址运行的配置 → 允许的环境变量，与此时能列出的用例文件（相对 e2e/）。新增本地配置不登记，在配置里拒绝 */
+export const REMOTE_CONFIGS = {
+  'playwright.config.ts': { STAGING_URL: /^staging\//, PRODUCTION_URL: /^production\// },
+  // 真实 Stripe 测试模式的验收，本地或预发（docs/runbooks/p2-payment-integration.md）
+  'playwright.stripe.config.ts': { STAGING_URL: /^\.\.\/e2e-live\// },
+}
+
+/** 本地配置拒绝线上地址时的报错写法；别的加载失败（语法错误、没有用例）不算拒绝 */
+const REFUSED = /only supports? the (?:isolated )?local/
 
 /**
  * 必须在合并前跑的用例文件。又被别的配置（夜间全量等）覆盖的一定要登记：从冒烟分组里漏掉时别的配置仍会跑到它，
@@ -82,6 +98,27 @@ export function remoteListProblems(listed, debt = DEBT) {
   return problems
 }
 
+/**
+ * attempts：带线上地址加载配置的结果 [{ config, name, error, files }]，name 是所设的环境变量，
+ * 加载失败时 error 是报错，成功时 files 是列出的用例文件；返回违规说明
+ */
+export function remoteUrlProblems(attempts, remote = REMOTE_CONFIGS) {
+  return attempts.flatMap(({ config, name, error, files = [] }) => {
+    const allowed = remote[config]?.[name]
+    if (!allowed)
+      return REFUSED.test(error ?? '')
+        ? []
+        : [
+            `${config}: 设了 ${name} 时没有在加载时拒绝，本地签发的会话、夹具或付款流程可能发往线上站点。在 export default 之前加：if (process.env.STAGING_URL || process.env.PRODUCTION_URL) throw new Error('<名字> e2e only supports the isolated local server')。确实面向线上的配置登记到 scripts/check-playwright-local.mjs 的 REMOTE_CONFIGS${error ? `。加载结果：${error}` : ''}`,
+          ]
+    if (error || files.length === 0)
+      return [`${config}: 设了 ${name} 时应能列出线上用例，却没有列出：${error ?? '清单为空'}`]
+    return files
+      .filter((file) => !allowed.test(file))
+      .map((file) => `${config}: 设了 ${name} 时列出了不面向线上的用例 e2e/${file}（${HOW}）`)
+  })
+}
+
 /** specs：e2e/ 下的全部用例文件；每个都要有配置在跑；required 里的都在冒烟里恰好出现一次，登记不缺项 */
 export function coverageProblems(listed, specs, required = SMOKE_REQUIRED) {
   const problems = []
@@ -117,32 +154,59 @@ export function coverageProblems(listed, specs, required = SMOKE_REQUIRED) {
   return problems
 }
 
-if (isMain(import.meta.url)) {
+const run = promisify(execFile)
+
+/** 列出一个配置的用例；extra 是另加的环境变量 */
+async function list(config, extra = {}) {
   const env = { ...process.env }
-  for (const name of ['STAGING_URL', 'PRODUCTION_URL']) delete env[name]
-  const configs = readdirSync(WEB).filter((name) => /^playwright.*\.config\.ts$/.test(name))
-  const listed = Object.fromEntries(
-    configs.map((config) => [
-      config,
-      listedFiles(
-        execFileSync(
-          'pnpm',
-          ['exec', 'playwright', 'test', '-c', config, '--list', '--reporter=json'],
-          {
-            cwd: WEB,
-            env,
-            encoding: 'utf8',
-            maxBuffer: 64 * 1024 * 1024,
-            stdio: ['ignore', 'pipe', 'pipe'],
-          },
-        ),
-      ),
-    ]),
+  // 后两个也会让冒烟配置拒绝加载，留着就看不出它是否拒绝了线上地址
+  for (const name of [...REMOTE_VARS, 'E2E_REAL_TURNSTILE', 'CLOUDFLARE_ENV']) delete env[name]
+  const { stdout } = await run(
+    'pnpm',
+    ['exec', 'playwright', 'test', '-c', config, '--list', '--reporter=json'],
+    { cwd: WEB, env: { ...env, ...extra }, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
   )
+  return listedFiles(stdout)
+}
+
+/** 带线上地址加载；地址是本机无效端口，不会连到任何站点 */
+async function attempt(config, name) {
+  try {
+    const entries = await list(config, { [name]: 'http://127.0.0.1:9' })
+    return { config, name, files: [...new Set(entries.map(({ file }) => file))] }
+  } catch (error) {
+    const output = `${error.stderr ?? ''}${error.stdout ?? ''}`
+    return { config, name, error: /Error: [^\n"]+/.exec(output)?.[0] ?? error.message }
+  }
+}
+
+/** 同时最多跑 4 个，按原顺序返回 */
+async function pooled(tasks) {
+  const results = []
+  const queue = tasks.entries()
+  const worker = async () => {
+    for (const [index, task] of queue) results[index] = await task()
+  }
+  await Promise.all(Array.from({ length: 4 }, worker))
+  return results
+}
+
+if (isMain(import.meta.url)) {
+  const configs = readdirSync(WEB).filter((name) => /^playwright.*\.config\.ts$/.test(name))
+  const results = await pooled([
+    ...configs.map((config) => () => list(config)),
+    ...configs.flatMap((config) => REMOTE_VARS.map((name) => () => attempt(config, name))),
+  ])
+  const listed = Object.fromEntries(configs.map((config, index) => [config, results[index]]))
+  const attempts = results.slice(configs.length)
   const specs = readdirSync(E2E, { recursive: true }).filter((file) =>
     /\.(?:spec|test)\.[cm]?[jt]sx?$/.test(file),
   )
-  const problems = [...remoteListProblems(listed), ...coverageProblems(listed, specs)]
+  const problems = [
+    ...remoteListProblems(listed),
+    ...remoteUrlProblems(attempts),
+    ...coverageProblems(listed, specs),
+  ]
   if (problems.length > 0) {
     console.error(`本地 Playwright 配置检查失败：\n${problems.join('\n')}`)
     process.exit(1)

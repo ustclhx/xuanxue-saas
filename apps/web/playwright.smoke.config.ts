@@ -2,8 +2,16 @@ import { defineConfig, devices } from '@playwright/test'
 import { logTo, serverLogPath } from './e2e/server-log.ts'
 import base from './playwright.config.ts'
 
-if (process.env.STAGING_URL || process.env.E2E_REAL_TURNSTILE === '1' || process.env.CLOUDFLARE_ENV)
-  throw new Error('Smoke e2e only supports the isolated local server and Turnstile stub')
+// 用例会写夹具、在本地签发会话并走登录与付款，不能对着线上站点跑；playwright.unlock-return.config.ts 继承本配置，同样受这里保护
+if (
+  process.env.STAGING_URL ||
+  process.env.PRODUCTION_URL ||
+  process.env.E2E_REAL_TURNSTILE === '1' ||
+  process.env.CLOUDFLARE_ENV
+)
+  throw new Error(
+    'Smoke e2e only supports the isolated local server and Turnstile stub: unset STAGING_URL, PRODUCTION_URL, E2E_REAL_TURNSTILE and CLOUDFLARE_ENV, then retry. To check a deployed site, run playwright.config.ts with --project staging or --project production',
+  )
 
 // 首页年度色带只在季节窗口内出现（annual-entry-events.spec.ts 要点它）：固定构建日期，用例不随运行日期变化
 process.env.BUILD_DATE = '2026-12-15'
@@ -12,6 +20,7 @@ process.env.BUILD_DATE = '2026-12-15'
  * 合并前冒烟分两份，在 CI 上两台机器并行（ci.yml 的 e2e-smoke 矩阵，各有自己的数据库）；本地不带 --project 时依次全跑。
  * 新增文件只写进其中一份，放较短的那份（各份耗时见 docs/ci.md §3）。不用 --shard：它按条数切，慢机器上第一份 6.2–6.5 分钟、
  * 第二份约 5 分钟，用例增减时文件还会换边。两份与矩阵一致、文件不重复由 scripts/check-nightly.mjs 核对。
+ * 直接写成数组，不用函数拼：scripts/check-test-files.mjs 只读得懂字面写法。
  */
 const PARTS = [
   {
@@ -55,7 +64,7 @@ const PARTS = [
 
 export default defineConfig({
   ...base,
-  projects: PARTS.map((part) => ({ use: { ...devices['Desktop Chrome'] }, ...part })),
+  projects: PARTS,
   testIgnore: '**/staging/**',
   // 先写夹具，再预热开发服务器：否则两份各自的第一条用例要承担冷启动
   globalSetup: ['./e2e/smoke-setup.ts', './e2e/smoke-warmup.ts'],
@@ -66,7 +75,14 @@ export default defineConfig({
   globalTimeout: 900_000,
   reporter: [['list'], ['html', { open: 'never' }]],
   // trace 默认关；smoke-theme-nav.spec 失败时保留（只含公开页）
-  use: { ...base.use, trace: 'off', video: 'off', screenshot: 'off', serviceWorkers: 'block' },
+  use: {
+    ...devices['Desktop Chrome'],
+    ...base.use,
+    trace: 'off',
+    video: 'off',
+    screenshot: 'off',
+    serviceWorkers: 'block',
+  },
   webServer: {
     ...(Array.isArray(base.webServer) ? base.webServer[0] : base.webServer),
     command: logTo('pnpm exec vite dev --config e2e/smoke.vite.ts', serverLogPath('e2e-smoke')),
