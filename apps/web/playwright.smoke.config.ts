@@ -2,8 +2,16 @@ import { defineConfig, devices } from '@playwright/test'
 import { logTo, serverLogPath } from './e2e/server-log.ts'
 import base from './playwright.config.ts'
 
-if (process.env.STAGING_URL || process.env.E2E_REAL_TURNSTILE === '1' || process.env.CLOUDFLARE_ENV)
-  throw new Error('Smoke e2e only supports the isolated local server and Turnstile stub')
+// 用例会写夹具、在本地签发会话并走登录与付款，不能对着线上站点跑；playwright.unlock-return.config.ts 继承本配置，同样受这里保护
+if (
+  process.env.STAGING_URL ||
+  process.env.PRODUCTION_URL ||
+  process.env.E2E_REAL_TURNSTILE === '1' ||
+  process.env.CLOUDFLARE_ENV
+)
+  throw new Error(
+    'Smoke e2e only supports the isolated local server and Turnstile stub: unset STAGING_URL, PRODUCTION_URL, E2E_REAL_TURNSTILE and CLOUDFLARE_ENV, then retry. To check a deployed site, run playwright.config.ts with --project staging or --project production',
+  )
 
 // 首页年度色带只在季节窗口内出现（annual-entry-events.spec.ts 要点它）：固定构建日期，用例不随运行日期变化
 process.env.BUILD_DATE = '2026-12-15'

@@ -4,6 +4,7 @@ import {
   coverageProblems,
   listedFiles,
   remoteListProblems,
+  remoteUrlProblems,
   SMOKE_REQUIRED,
 } from './check-playwright-local.mjs'
 
@@ -93,4 +94,28 @@ test('冒烟里跑、别的配置也在跑的文件没登记时报错；只在�
   const problems = coverageProblems(listed, ['a.spec.ts', 'only.spec.ts'], [])
   assert.equal(problems.length, 1)
   assert.match(problems[0] ?? '', /e2e\/a\.spec\.ts .*没有登记.*加一行 'a\.spec\.ts'/)
+})
+
+test('本地配置带线上地址时必须在加载时拒绝；列出用例、清单为空或别的报错都不算', () => {
+  const config = 'playwright.new.config.ts'
+  const check = (result) => remoteUrlProblems([{ config, name: 'PRODUCTION_URL', ...result }])
+  assert.deepEqual(check({ error: 'Error: New e2e only supports the isolated local server' }), [])
+  for (const result of [
+    { files: ['unlock-return-full.spec.ts'] },
+    { files: [] },
+    { error: 'Error: No tests found' },
+  ])
+    assert.match(check(result).join(), /new\.config\.ts: 设了 PRODUCTION_URL .*throw new Error/)
+})
+
+test('面向线上的配置保持能用，且只列自己的线上用例', () => {
+  const check = (config, name, result) => remoteUrlProblems([{ config, name, ...result }])
+  const main = 'playwright.config.ts'
+  assert.deepEqual(check(main, 'STAGING_URL', { files: ['staging/smoke.spec.ts'] }), [])
+  assert.deepEqual(check(main, 'PRODUCTION_URL', { files: ['production/smoke.spec.ts'] }), [])
+  assert.match(check(main, 'PRODUCTION_URL', { files: ['auth.spec.ts'] }).join(), /e2e\/auth\.spec/)
+  assert.match(check(main, 'STAGING_URL', { files: [] }).join(), /清单为空/)
+  const stripe = 'playwright.stripe.config.ts'
+  assert.deepEqual(check(stripe, 'STAGING_URL', { files: ['../e2e-live/a.spec.ts'] }), [])
+  assert.equal(check(stripe, 'PRODUCTION_URL', { files: ['../e2e-live/a.spec.ts'] }).length, 1)
 })

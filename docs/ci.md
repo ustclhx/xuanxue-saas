@@ -162,6 +162,7 @@
 
 配置文件都在 `apps/web/`。默认配置 `playwright.config.ts` 的 `testIgnore` 排除下表其他配置负责的用例；
 新增独立配置时同步本表，并写明它在 PR CI、nightly 还是按需运行。没有任何配置会跑的用例文件由 `scripts/check-playwright-local.mjs`（`pnpm check`）报出。
+除默认配置（预发、生产）和 `playwright.stripe.config.ts`（预发）外，设了 `STAGING_URL` 或 `PRODUCTION_URL` 时配置必须在加载时报错，由同一个检查守着。
 
 | 配置 | PR CI | nightly | 其他 |
 | --- | --- | --- | --- |
