@@ -28,6 +28,7 @@ import { type LabeledPlace, placeFromShare, usePlaceField } from '../natal-chart
 import { PERSONAL_YEAR_COPY } from '../personal-year/copy.ts'
 import { PERSONAL_YEAR_PATHS, personalYearNumberPath } from '../personal-year/paths.ts'
 import { RETROGRADE_PATH } from '../retrograde-calendar/paths.ts'
+import { TAROT_YEAR_PATHS } from '../tarot-year/paths.ts'
 import type { YearlyForecastCopy } from './copy/types.ts'
 import {
   type BirthData,
@@ -57,7 +58,7 @@ function todayKey(): string {
 }
 
 /**
- * 延伸阅读（2–5 条，锚文本为各页主词）：personal year 计算器、Life Path；en 另有逆行日历与出生星盘（es 尚无这两页）。
+ * 延伸阅读（2–5 条，锚文本为各页主词）：personal year 计算器、塔罗年度牌计算器、Life Path；en 另有逆行日历与出生星盘（es 尚无这两页）。
  */
 function relatedLinks(locale: YearlyForecastLocale): ToolLink[] {
   const href = (path: string) => toolHref(path, locale)
@@ -66,6 +67,11 @@ function relatedLinks(locale: YearlyForecastLocale): ToolLink[] {
       href: href(PERSONAL_YEAR_PATHS[locale]),
       title: locale === 'en' ? 'Personal Year Calculator' : 'Calculadora del año personal',
       target: 'personal-year',
+    },
+    {
+      href: href(TAROT_YEAR_PATHS[locale]),
+      title: locale === 'en' ? 'Tarot Year Card Calculator' : 'Calculadora del arcano del año',
+      target: 'tarot-year-card',
     },
     {
       href: href(LIFE_PATH_PATHS[locale]),

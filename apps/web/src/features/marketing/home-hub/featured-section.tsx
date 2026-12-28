@@ -17,7 +17,7 @@ const textLink = 'inline-flex min-h-11 items-center text-body text-brand-ink hov
 
 /**
  * 精选区（openspec content-growth-v2-tools 决策 5；设计稿 content-growth-v2-tools/Main.dc.html、HomeWest.dc.html、
- * HomeEastKo.dc.html）：主卡 + 季节位 + 副卡，下方一行「全部工具」链接（西方站同一行前面全年固定一条 personal year 链接）。每张卡是一个真实链接（链接只包住工具名，
+ * HomeEastKo.dc.html）：主卡 + 季节位 + 副卡，下方一行「全部工具」链接（西方站同一行前面全年固定 personal year、塔罗年度牌两条链接）。每张卡是一个真实链接（链接只包住工具名，
  * 锚文本 = 目标页主词，openspec seo-fix-tdk-links 决策 5）；入口卡只标动作式免费标签与「新」「2027」小标，不写 AI、不标付费。
  * 季节位在 12-01 至次年 2 月末放当季年份内容，其余日期（或当季内容尚未上线时）放每日运势入口并带当日一行。
  */

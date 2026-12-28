@@ -163,8 +163,8 @@ export const FEATURED: Readonly<Record<SiteId, FeaturedConfig>> = {
       links: ['moon-phase-today', 'full-moon-calendar'],
     })),
     offSeason: ['daily-numerology'],
-    // personal year 计算器全年在首页有一个固定入口（英、西语都有该页）
-    pinned: ['personal-year'],
+    // personal year 与塔罗年度牌计算器全年在首页各有一个固定入口（英、西语都有这两页）
+    pinned: ['personal-year', 'tarot-year-card'],
     annual: {
       // 年度报告页（west-content/yearly-forecast/paths.ts）；色带没有文字链接，季节位仍是月相（SPEC §1、§5）
       reports: { 2027: 'yearly-forecast' },

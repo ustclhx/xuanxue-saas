@@ -17,6 +17,7 @@ import { directoryGroups, siteTools } from '../../tools/directory.ts'
 import { badgeText } from '../../tools/hub/badge.ts'
 import { TOOL_ROUTES } from '../../tools/registry.ts'
 import { toolHref } from '../../tools/tool-href.ts'
+import { TAROT_YEAR_PATHS } from '../../west-content/tarot-year/paths.ts'
 import { AnnualBand } from './annual-band.tsx'
 import { dailyEntryHref, FEATURED_SECONDARY_LIMIT, hubFeatured } from './data.ts'
 import {
@@ -418,12 +419,12 @@ describe('落地页数据', () => {
   })
 })
 
-describe('西方站 personal year 入口', () => {
+describe('西方站 personal year 与塔罗年度牌入口', () => {
   // 入口全年固定在「全部工具」一行，不随季节窗口切换；英、西语首页在窗口前后都恰好出现一次
   it.each([
-    ['en', '/personal-year-number'],
-    ['es', '/es/ano-personal'],
-  ] as const)('%s 首页在季节边界前后都恰好有一个 %s 链接', (locale, href) => {
+    ['en', '/personal-year-number', TAROT_YEAR_PATHS.en],
+    ['es', '/es/ano-personal', `/es${TAROT_YEAR_PATHS.es}`],
+  ] as const)('%s 首页在季节边界前后都恰好各有一个 %s 与 %s 链接', (locale, href, yearCard) => {
     for (const today of ['2026-11-30', '2026-12-01', '2027-02-28', '2027-03-01']) {
       const html = render('west', locale, {
         featured: hubFeatured('west', locale, TOOL_ROUTES, today),
@@ -431,6 +432,8 @@ describe('西方站 personal year 入口', () => {
       const links = html.match(new RegExp(`href="${href}"`, 'g')) ?? []
       expect(links, `${locale} ${today}`).toHaveLength(1)
       expect(block(html, 'tools')).toContain(`data-tool="personal-year" class=`)
+      expect(html.split(`href="${yearCard}"`), `${locale} ${today}`).toHaveLength(2)
+      expect(block(html, 'tools')).toContain(`data-tool="tarot-year-card" class=`)
     }
   })
 
@@ -463,6 +466,14 @@ describe('西方站 personal year 入口', () => {
       ['west', 'es'],
     ] as const) {
       expect(render(site, locale)).not.toContain('data-tool="day-master"')
+    }
+  })
+
+  it('东方站首页没有塔罗年度牌链接', () => {
+    for (const locale of ['ko', 'zh-Hant', 'zh-Hans', 'ja'] as const) {
+      language.locale = locale
+      const html = render('east', locale)
+      for (const path of Object.values(TAROT_YEAR_PATHS)) expect(html).not.toContain(path)
     }
   })
 
