@@ -6,12 +6,17 @@ import { prerenderEntryPages } from '../../marketing/prerender.ts'
 import { alternateLinks } from '../../seo/metadata.ts'
 import { publicPages } from '../../seo/pages.ts'
 import { SiteContext } from '../../site/context.tsx'
+import { TAROT_YEAR_PATHS, TAROT_YEAR_TOOL_ROUTES } from '../../west-content/tarot-year/paths.ts'
 import { toolsForLocale } from '../registry.ts'
 import { encodeShareInput } from '../share.ts'
 import { spreadForSlug, TAROT_SPREADS, TAROT_TOOL_ROUTES, tarotPath } from './routes.ts'
 import { sharedReading, TarotSpreadPage } from './tarot-page.tsx'
 
 const noContent = { posts: [], legal: [], docs: [] }
+
+/** 年度牌链接的锚文本：注册表里的工具名（含主词），句中小写 */
+const yearCardAnchor = (locale: 'en' | 'es') =>
+  TAROT_YEAR_TOOL_ROUTES[0]?.titles[locale]?.toLowerCase()
 
 describe('塔罗路由', () => {
   it('三语路径与子路径只在本语言匹配', () => {
@@ -132,6 +137,7 @@ describe('TarotSpreadPage', () => {
       ['/tarot/daily', 'tarot card of the day'],
       ['/tarot/yes-or-no', 'yes or no tarot'],
       ['/tarot/celtic-cross', 'Celtic Cross tarot'],
+      [TAROT_YEAR_PATHS.en, yearCardAnchor('en')],
     ])
     expect(html).toContain('href="/tarot/daily"')
     expect(html).toContain('href="/tarot/yes-or-no"')
@@ -142,6 +148,33 @@ describe('TarotSpreadPage', () => {
     expect(html).toContain('Experiences that shaped the question.')
     expect(html).toContain('<details')
     expect(html).toContain('type="submit"')
+  })
+
+  it('年度牌计算器链接只在西方站英、西语三张牌页，各一条', () => {
+    for (const spread of TAROT_SPREADS)
+      for (const locale of ['en', 'es'] as const) {
+        const html = renderToString(
+          <SiteContext value="west">
+            <TarotSpreadPage spread={spread} locale={locale} />
+          </SiteContext>,
+        )
+        const path = locale === 'en' ? TAROT_YEAR_PATHS.en : `/${locale}${TAROT_YEAR_PATHS[locale]}`
+        const links = [...html.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>(.*?)<\/a>/g)].filter(
+          ([, href]) => href === path,
+        )
+        expect(
+          links.map(([, , anchor]) => anchor),
+          `${spread} ${locale}`,
+        ).toEqual(spread === 'three-card' ? [yearCardAnchor(locale)] : [])
+      }
+    for (const locale of ['zh-Hant', 'ko'] as const) {
+      const html = renderToString(
+        <SiteContext value="east">
+          <TarotSpreadPage spread="three-card" locale={locale} />
+        </SiteContext>,
+      )
+      for (const path of Object.values(TAROT_YEAR_PATHS)) expect(html).not.toContain(path)
+    }
   })
 
   it('首屏只有内联牌背，不加载牌面图片', () => {

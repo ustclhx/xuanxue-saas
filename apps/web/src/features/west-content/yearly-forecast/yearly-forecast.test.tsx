@@ -16,6 +16,7 @@ import { ordinal } from '../natal-chart/model.ts'
 import { digitRoot } from '../personal-year/calc.ts'
 import { PERSONAL_YEAR_COPY } from '../personal-year/copy.ts'
 import { westContentRouteOf } from '../routes.ts'
+import { TAROT_YEAR_PATHS, TAROT_YEAR_TOOL_ROUTES } from '../tarot-year/paths.ts'
 import { COPY as EN } from './copy/en.ts'
 import { COPY as ES } from './copy/es.ts'
 import { parseForecastForm, shareOfBirth, unlockInput } from './form.ts'
@@ -132,6 +133,20 @@ describe('西方站年度报告页：地址、注册表与收录', () => {
     }
     expect(EN.seo.title).toContain('Personal Year Forecast')
     expect(ES.seo.title).toContain('predicciones')
+  })
+})
+
+describe('西方站年度报告页：相关工具', () => {
+  it.each(['en', 'es'] as const)('%s 恰好一条塔罗年度牌计算器链接，锚文本为工具名', (locale) => {
+    runtime.locale = locale
+    const html = render(<YearlyForecastPage copy={COPIES[locale]} locale={locale} />)
+    const path = locale === 'en' ? TAROT_YEAR_PATHS.en : `/es${TAROT_YEAR_PATHS.es}`
+    const anchors = [...html.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g)]
+      .filter(([, href]) => href === path)
+      .map(([, , inner]) => text(inner ?? ''))
+    expect(anchors).toHaveLength(1)
+    expect(anchors[0]).toContain(TAROT_YEAR_TOOL_ROUTES[0]?.titles[locale])
+    runtime.locale = 'en'
   })
 })
 

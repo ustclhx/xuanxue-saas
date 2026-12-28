@@ -14,6 +14,11 @@ import { Fragment, type ReactNode, useState } from 'react'
 import { m } from '../../../paraglide/messages.js'
 import type { SpreadCopy } from '../../east-en/copy/types.ts'
 import { ReadingUnlock } from '../../readings/unlock-card.tsx'
+import {
+  isTarotYearLocale,
+  TAROT_YEAR_PATHS,
+  type TarotYearLocale,
+} from '../../west-content/tarot-year/paths.ts'
 import { Breadcrumb } from '../breadcrumb.tsx'
 import type { FaqItem } from '../faq.tsx'
 import { CheckboxField, SubmitButton, TextField, ToolForm } from '../form.tsx'
@@ -40,6 +45,15 @@ const MORE_SPREADS: Readonly<Record<SpreadId, () => string>> = {
   daily: m.tarot_more_daily,
   'yes-or-no': m.tarot_more_yes_or_no,
   'celtic-cross': m.tarot_more_celtic_cross,
+}
+
+/**
+ * 西方站三张牌页（`/tarot`、`/es/tarot`）「其他牌阵」段末尾指向年度牌计算器的一句（它不是牌阵）。
+ * 只有这两种语言有目标页，不进 messages。
+ */
+const YEAR_CARD_SENTENCE: Readonly<Record<TarotYearLocale, string>> = {
+  en: 'For a whole-year theme based on your birthday rather than a spread, try the [tarot year card calculator].',
+  es: 'Y si en lugar de una tirada buscas un tema para todo el año según tu cumpleaños, prueba la [calculadora del arcano del año].',
 }
 
 /**
@@ -73,6 +87,8 @@ export function TarotSpreadPage({
   const { reading, complete } = draw
 
   const others = TAROT_SPREADS.filter((item) => item !== spread)
+  const yearCardLocale =
+    spread === 'three-card' && !eastEn && isTarotYearLocale(locale) ? locale : null
 
   return (
     <ToolPage
@@ -166,6 +182,20 @@ export function TarotSpreadPage({
                   />
                 </Fragment>
               ))}
+              {yearCardLocale && (
+                <>
+                  {' '}
+                  <InlineLinks
+                    text={YEAR_CARD_SENTENCE[yearCardLocale]}
+                    links={[
+                      {
+                        href: toolHref(TAROT_YEAR_PATHS[yearCardLocale], locale),
+                        target: 'tarot-year-card',
+                      },
+                    ]}
+                  />
+                </>
+              )}
             </p>
           </article>
         )
