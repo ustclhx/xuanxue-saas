@@ -150,7 +150,7 @@ export function YearlyToolPage({
           <SubmitButton>{copy.submit}</SubmitButton>
         </ToolForm>
       }
-      succeeded={done}
+      succeeded={tool.succeeded}
       result={
         tool.state.status === 'idle' || tool.state.status === 'invalid' ? null : (
           <ResultStatus state={tool.state}>

@@ -139,6 +139,8 @@ export function useBirthTool<R>({
   const person = useBirthValues(true, locale, initial)
   const [state, setState] = useState<ToolState<R>>({ status: 'idle' })
   const [submitted, setSubmitted] = useState<BirthFormValues | null>(null)
+  // 正在算新打开的分享链接：算完前仍显示原来的结果，但不算「已算出结果」
+  const [opening, setOpening] = useState(false)
   const pendingScroll = useRef(false)
 
   // 各次提交与分享链接的后台计算可能乱序完成，只有最后一次可以更新结果或错误。
@@ -155,6 +157,7 @@ export function useBirthTool<R>({
     async (values: BirthFormValues) => {
       const id = ++generation.current
       const signal = nextSignal()
+      setOpening(false)
       const parsed = toBirthInput(values)
       if (!parsed.ok) {
         setState({ status: 'invalid', issues: parsed.issues })
@@ -206,16 +209,20 @@ export function useBirthTool<R>({
       }
       const id = ++generation.current
       const signal = nextSignal()
+      setOpening(true)
       return compute(parsed.input, signal).then(
         (result) => {
           if (id !== generation.current) return
+          setOpening(false)
           restore(values)
           setSubmitted(values)
           pendingScroll.current = true
           setState({ status: 'done', result })
         },
         (error) => {
-          if (id !== generation.current || signal.aborted || inputIssuesOf(error)) return
+          if (id !== generation.current || signal.aborted) return
+          setOpening(false)
+          if (inputIssuesOf(error)) return
           restore(values)
           setState({ status: 'error' })
         },
@@ -238,5 +245,6 @@ export function useBirthTool<R>({
     [update, run, timeOptional],
   )
   const issues = state.status === 'invalid' ? state.issues : []
-  return { ...person, state, submitted, issues, onChange, onSubmit }
+  const succeeded = state.status === 'done' && !opening
+  return { ...person, state, succeeded, submitted, issues, onChange, onSubmit }
 }

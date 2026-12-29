@@ -3,9 +3,10 @@ import { describe, expect, it, vi } from 'vitest'
 import { Route as SingleSegment } from '../../../routes/$slug.tsx'
 import { TOOL_ROUTES } from '../../tools/registry.ts'
 import { eastContentRouteOf } from '../routes.ts'
+import { computeTojeong } from './compute.ts'
 import { loadGwae } from './gwae.ts'
 import { hasTojeongShareQuery, isGwaeNumber, TOJEONG_QUERY_ROBOTS } from './paths.ts'
-import { computeTojeong, sharedOutcome } from './tool-page.tsx'
+import { sharedOutcome } from './tool-page.tsx'
 
 const runtime = vi.hoisted(() => ({ locale: 'ko' }))
 vi.mock('../../../paraglide/runtime.js', async (original) => {
