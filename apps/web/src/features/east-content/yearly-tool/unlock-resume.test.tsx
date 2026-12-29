@@ -42,7 +42,11 @@ vi.mock('../../readings/unlock-check.functions.ts', () => ({
 vi.mock('../../workspace/viewer.functions.ts', () => ({ getViewerSpaces: vi.fn() }))
 vi.mock('../../readings/annual-unlock.functions.ts', () => ({ getAnnualUnlockKind: vi.fn() }))
 vi.mock('../../billing/customer.functions.ts', () => ({ checkoutCustomer: vi.fn() }))
-vi.mock('../../analytics/track.ts', () => ({ trackEvent: vi.fn(), trackProductEvent: vi.fn() }))
+vi.mock('../../analytics/track.ts', () => ({
+  trackEvent: vi.fn(),
+  trackProductEvent: vi.fn(),
+  trackingAllowed: () => false,
+}))
 vi.mock('../../ai/ask-ai-entry.tsx', () => ({ AskAiEntry: () => null }))
 vi.mock('../../profiles/profile-bar.tsx', () => ({ ProfileBar: () => null }))
 vi.mock('../../tools/bazi/common.tsx', async (original) => {
