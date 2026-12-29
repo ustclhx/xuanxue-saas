@@ -7,6 +7,7 @@ import { appTableLabels } from '../../../features/app-shell/table-labels.ts'
 import { LocalDateTime } from '../../../features/shared/local-date-time.tsx'
 import { DateField, TimeField } from '../../../features/tools/date-field.tsx'
 import { m } from '../../../paraglide/messages.js'
+import { isInternalError } from '../../../server/public-error.ts'
 import { templateConfig } from '../../../server/template-config.ts'
 
 export const Route = createFileRoute('/app/$slug/api-keys')({
@@ -48,7 +49,9 @@ function ApiKeysPage() {
       await run()
       await router.invalidate()
     } catch (error) {
-      setError(error instanceof Error ? error.message : m.api_keys_error())
+      setError(
+        error instanceof Error && !isInternalError(error) ? error.message : m.api_keys_error(),
+      )
     } finally {
       setPending(false)
     }
