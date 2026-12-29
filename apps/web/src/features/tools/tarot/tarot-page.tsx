@@ -130,6 +130,7 @@ export function TarotSpreadPage({
           templates={eastEn ? eastEn.copy.templates : copy.templates.map((t) => t())}
         />
       }
+      succeeded={complete && reading !== null}
       result={
         complete && reading ? (
           <TarotResult

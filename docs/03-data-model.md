@@ -121,6 +121,7 @@ credit_ledger (只增不改的流水)
 | 表 | 关键字段 | 说明 |
 |---|---|---|
 | `birth_profile` | id, ws, user_id, label null（≤ 40）, relation（`self`/`partner`/`family`/`friend`/`other`，check 约束）, is_default, **birth** jsonb, full_name null（≤ 120） | 出生档案（add-birth-profiles-daily-horoscope）。`birth` 与 `@xuanxue/bazi` 的 BirthInput 同形，`gender`、`location` 可为 null（西方站只填日期）；`full_name` 只供西方站姓名数字，东方站保存时清空。索引 (ws, user_id, updated_at desc)；部分唯一索引 `(user_id) where is_default` 与 `(user_id) where relation = 'self'` |
+| `ai_prompt_answer` | id, site, source（`chatgpt`/`perplexity`/`claude`，check 约束）, prompt（1–500 字）, landing_path, locale, created_at | AI 引荐访客自愿填写的提问（add-ai-referral-question），只有东方站写入。匿名数据：不存账号、IP 与设备信息，所以不随删号删除；全站每个 UTC 日最多 300 条，保留 12 个日历月（UTC），由每日 `ai-prompts-cleanup` 清理。入库前把全角字母、数字与符号转成半角，再去掉密钥、邮箱与电话。索引 `created_at` |
 
 `birth_profile` 的约束与隐私规则：
 

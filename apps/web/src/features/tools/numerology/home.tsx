@@ -39,6 +39,8 @@ export function LifePathHome({ content }: { content: NumerologyPage }) {
       }
       title={m.numerology_home_title()}
       intro={<p className="m-0">{m.numerology_home_intro()}</p>}
+      // 结果由 form 插槽自己渲染，且只在西方站：不出东方站的 AI 引荐问询
+      succeeded={false}
       form={<LifePathCalculator unlock {...exampleProps(numerologyLocale())} />}
       article={<NumerologyArticle html={content.html} />}
       faq={faqItems(content.faq)}

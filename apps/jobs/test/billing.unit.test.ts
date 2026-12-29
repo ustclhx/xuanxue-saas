@@ -60,6 +60,7 @@ vi.mock('../src/cron/operations-heartbeat.ts', () => ({ runOperationsHeartbeat: 
 vi.mock('../src/cron/admin-confirmations-cleanup.ts', () => ({
   runAdminConfirmationsCleanup: vi.fn(),
 }))
+vi.mock('../src/cron/ai-prompts-cleanup.ts', () => ({ runAiPromptsCleanup: vi.fn() }))
 vi.mock('../src/cron/workspace-cleanup.ts', () => ({
   WORKSPACE_CLEANUP_CRON: '0 3 * * *',
   runWorkspaceCleanup: vi.fn(),

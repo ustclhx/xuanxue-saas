@@ -57,6 +57,9 @@ export function ZiweiPage() {
           <SubmitButton>{m.bazi_ziwei_submit()}</SubmitButton>
         </ToolForm>
       }
+      succeeded={
+        tool.succeeded && tool.state.status === 'done' && tool.state.result.status === 'ok'
+      }
       result={
         tool.state.status === 'idle' || tool.state.status === 'invalid' ? null : (
           <ResultStatus state={tool.state}>

@@ -10,6 +10,7 @@ const KNOWN: Record<string, string> = {
   'features/tools/form-memory.ts': '个人填写内容：排盘出生资料，按账号归属',
   'features/tools/unlock-records.ts': '个人填写内容：解锁离开前的输入，按账号核对、30 分钟到期',
   'features/tools/unlock-return.ts': '只删路由的滚动位置',
+  'features/ai-prompt/handled.ts': 'AI 引荐问询是否关闭或提交过',
   'features/analytics/client.ts': '统计同意',
   'features/auth/auth-client.ts': '上次续期会话的时间',
   'features/credits/daily-notice.tsx': '每日积分提示是否显示过',

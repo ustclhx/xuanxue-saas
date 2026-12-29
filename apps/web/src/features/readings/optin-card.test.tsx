@@ -28,6 +28,7 @@ const page = (show: boolean) =>
       title="Life path"
       intro="Intro"
       form={<input />}
+      succeeded={show}
       result={show ? <p>CALCULATED RESULT</p> : null}
     >
       <ReadingSlots tool="life-path" optin={show ? optin : null}>

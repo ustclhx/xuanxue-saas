@@ -36,6 +36,8 @@ const PARTS = [
       'hydration-query.spec.ts',
       // 结果页订阅卡三语提交与成功态：改共享的人机验证组件会影响它（约 15 秒）
       'reading-optin.spec.ts',
+      // 从 ChatGPT 进东方站，出结果后问询能提交入库、之后不再出现；其余在夜间的 ai-prompt.spec.ts
+      'ai-prompt-smoke.spec.ts',
     ],
   },
   {

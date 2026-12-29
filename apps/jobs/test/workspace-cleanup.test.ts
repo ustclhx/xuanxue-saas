@@ -30,6 +30,7 @@ vi.mock('@xuanxue/auth', async (original) => {
 vi.mock('@xuanxue/db', async (original) => ({
   ...(await original<typeof import('@xuanxue/db')>()),
   cleanupAdminPendingActions: async () => ({ expired: 0, deleted: 0 }),
+  cleanupAiPromptAnswers: async () => ({ deleted: 0 }),
 }))
 
 it('routes the daily cleanup cron to the retention job', async () => {

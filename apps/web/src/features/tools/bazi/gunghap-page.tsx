@@ -135,6 +135,8 @@ export function GunghapPage({
   const b = useBirthValues(false, locale, initial)
   const [state, setState] = useState<ToolState<Compatibility>>({ status: 'idle' })
   const [shared, setShared] = useState<CompatSummary | null>(null)
+  // 正在读取带两人资料的旧链接：算完前仍显示原来的结果，但不算「已算出结果」
+  const [opening, setOpening] = useState(false)
   const [issues, setIssues] = useState<Issues>({ a: [], b: [] })
   const [submitted, setSubmitted] = useState<[BirthFormValues, BirthFormValues] | null>(null)
   const pendingScroll = useRef(false)
@@ -150,6 +152,7 @@ export function GunghapPage({
     const pa = toBirthInput(va)
     const pb = toBirthInput(vb)
     setShared(null)
+    setOpening(false)
     if (!pa.ok || !pb.ok) {
       setIssues({ a: pa.ok ? [] : pa.issues, b: pb.ok ? [] : pb.issues })
       setState({ status: 'idle' })
@@ -193,6 +196,7 @@ export function GunghapPage({
       if (summary) {
         // 之前算出的结果（或进行中的计算）让位给这条链接的摘要
         generation.current++
+        setOpening(false)
         setState({ status: 'idle' })
         setShared(summary)
         return
@@ -206,14 +210,26 @@ export function GunghapPage({
       const pb = toBirthInput(vb)
       if (!pa.ok || !pb.ok) return
       const id = ++generation.current
-      return loadBazi().then((engine) => {
-        if (id !== generation.current) return
-        if (engine.validateInput(pa.input).length > 0 || engine.validateInput(pb.input).length > 0)
-          return
-        a.restore(va)
-        b.restore(vb)
-        void run(va, vb)
-      })
+      setOpening(true)
+      return loadBazi().then(
+        (engine) => {
+          if (id !== generation.current) return
+          setOpening(false)
+          if (
+            engine.validateInput(pa.input).length > 0 ||
+            engine.validateInput(pb.input).length > 0
+          )
+            return
+          a.restore(va)
+          b.restore(vb)
+          void run(va, vb)
+        },
+        (error) => {
+          // 引擎没下载成：原来的结果还在
+          if (id === generation.current) setOpening(false)
+          throw error
+        },
+      )
     },
     (refused) => {
       if (refused) clearFormMemory()
@@ -286,6 +302,10 @@ export function GunghapPage({
             <SubmitButton>{m.compat_submit()}</SubmitButton>
           </div>
         </ToolForm>
+      }
+      // 分享链接带的是对方已经算好的摘要，也算有结果
+      succeeded={
+        !opening && (state.status === 'done' || (state.status === 'idle' && shared !== null))
       }
       result={
         state.status !== 'idle' ? (

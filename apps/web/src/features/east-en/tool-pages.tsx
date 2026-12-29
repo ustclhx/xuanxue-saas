@@ -54,6 +54,7 @@ export function EastEnBaziPage() {
           <SubmitButton>{BAZI.submit}</SubmitButton>
         </ToolForm>
       }
+      succeeded={tool.succeeded}
       result={
         tool.state.status === 'idle' || tool.state.status === 'invalid' ? null : (
           <ResultStatus state={tool.state}>
@@ -99,6 +100,9 @@ export function EastEnZiweiPage() {
           <BirthFields values={tool.values} locale="en" issues={tool.issues} />
           <SubmitButton>{ZIWEI.submit}</SubmitButton>
         </ToolForm>
+      }
+      succeeded={
+        tool.succeeded && tool.state.status === 'done' && tool.state.result.status === 'ok'
       }
       result={
         tool.state.status === 'idle' || tool.state.status === 'invalid' ? null : (

@@ -733,6 +733,7 @@ test('从 jobs 源码读出触发器常量与核心任务组', () => {
     'apps/jobs/src/cron/deletion-cleanup.ts',
     'apps/jobs/src/cron/files-cleanup.ts',
     'apps/jobs/src/cron/admin-confirmations-cleanup.ts',
+    'apps/jobs/src/cron/ai-prompts-cleanup.ts',
   ].map((path) => readFileSync(join(ROOT, path), 'utf8'))
   const schedule = parseJobsSchedule(sources)
   assert.equal(schedule.constants.METRICS_DAILY_CRON, '0 3 * * *')

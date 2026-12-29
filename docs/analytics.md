@@ -103,6 +103,8 @@ xuanxue 详批解锁卡（`features/readings/unlock-card.tsx`）也上报字典�
 2. 注册时，服务端读取并校验 Cookie，写入 `user_attribution`，之后不再更新。
 3. 付款归因到空间所有者：个人空间即付款人，团队空间由最早的所有者代表。
 
+同一个 Cookie 还决定东方站工具页是否显示 AI 引荐问询（openspec `add-ai-referral-question`）：`aiReferrer`（`packages/shared/src/ai-referrer.ts`）判定首次来源是 ChatGPT、Perplexity 或 Claude 的访客，出结果后可以自愿填写当时问了什么，经 `POST /api/ai-prompt` 存进 `ai_prompt_answer`，保留 12 个月。提问原文不进任何统计事件，卡片带 `data-clarity-mask`；查询用管理员 MCP 的 `ai_prompts.list`。浏览器开着 Do Not Track 或 Global Privacy Control 时不显示卡片。看有多少人见过卡片，用 `result_view` 按属性 `source` 筛选作近似分母，不另设事件：它比实际偏多，已经关闭或提交过的访客、开始计算但没算出结果的访客也会被算进去。
+
 设置了 DNT 或 GPC 的访客不写 Cookie、不上报事件，注册时服务端同样检查 `DNT` / `Sec-GPC` 请求头。`features.analytics=false` 时同样关闭。隐私政策模板已说明这个 Cookie；面向欧盟等要求事先同意的地区上线前，请确认是否需要同意流程。
 
 **GEO 流量必须带 UTM**：AI 助手常常不传 referrer，发布到这些渠道的链接统一带 `utm_source=chatgpt`（或对应渠道名）与 `utm_medium=geo`。来源优先取 `utm_source`，其次是外站主机名，最后是 `direct`。

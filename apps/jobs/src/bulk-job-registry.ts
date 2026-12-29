@@ -93,6 +93,17 @@ export const CORE_JOBS = {
       timeGuard: `截止时间 = 数据库时钟 − 30 天（最小保留期 1 天），${SKEW}；结束时间早于下限的记录不删除并告警`,
     },
   },
+  // 项目扩展（add-ai-referral-question）：隐私政策承诺保留 12 个月
+  'ai-prompts-cleanup': {
+    id: 'ai-prompts-cleanup',
+    safety: {
+      kind: 'delete',
+      cap: 500,
+      capUnit: '条 AI 引荐提问',
+      order: 'created_at 升序，再按 ID',
+      timeGuard: `截止时间 = 数据库时钟 − 12 个日历月（UTC；最小保留期 1 天），${SKEW}；created_at 早于下限的记录不删除并告警`,
+    },
+  },
   // 项目扩展（add-paypal-payment-alerts）：每日只读发现 PayPal 已扣款而本地未入账的订单并告警
   'paypal-unrecorded-scan': {
     id: 'paypal-unrecorded-scan',
@@ -128,6 +139,7 @@ export const CORE_TASK_GROUP_JOBS: Readonly<Record<string, readonly CoreJobId[]>
   '0 3 * * *': [
     'workspace-maintenance',
     'admin-confirmations-cleanup',
+    'ai-prompts-cleanup',
     'metrics-daily',
     'operations-heartbeat',
   ],

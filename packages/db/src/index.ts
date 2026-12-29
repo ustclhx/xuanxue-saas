@@ -3,6 +3,11 @@ export {
   ADMIN_PENDING_ACTION_RETENTION_DAYS,
   cleanupAdminPendingActions,
 } from './admin-pending-actions.ts'
+export {
+  AI_PROMPT_CLEANUP_CAP,
+  aiPromptCutoff,
+  cleanupAiPromptAnswers,
+} from './ai-prompts.ts'
 export { bulkJobFloorSql, probeBulkJob } from './bulk-job.ts'
 export {
   createDb,

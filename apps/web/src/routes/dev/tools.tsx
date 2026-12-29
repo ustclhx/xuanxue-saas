@@ -111,6 +111,7 @@ function ToolsDemoPage() {
             <SubmitButton>Calculate</SubmitButton>
           </ToolForm>
         }
+        succeeded={input !== null}
         result={
           input && (
             <>
