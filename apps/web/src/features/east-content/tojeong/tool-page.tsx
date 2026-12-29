@@ -2,6 +2,7 @@ import type { TojeongResult } from '@xuanxue/bazi/tojeong'
 import { cn, LinkCard } from '@xuanxue/ui'
 import { PageWidth } from '@xuanxue/ui/project'
 import { type ReactNode, useEffect, useId, useMemo, useState } from 'react'
+import { AiPromptLoader } from '../../ai-prompt/loader.tsx'
 import { Breadcrumb } from '../../tools/breadcrumb.tsx'
 import { ToolContext } from '../../tools/context.tsx'
 import { DatePart } from '../../tools/date-field.tsx'
@@ -215,6 +216,8 @@ export function TojeongToolPage({ page }: { page: TojeongPageData }) {
         >
           {outcome && <TojeongResultView key={resultKey(outcome)} outcome={outcome} />}
         </section>
+
+        {outcome && <AiPromptLoader />}
 
         <article className="flex max-w-180 flex-col gap-5">
           <AlmanacProse html={page.html} />

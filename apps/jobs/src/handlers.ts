@@ -29,6 +29,7 @@ import {
 import { CORE_TASK_GROUP_JOBS, type CoreJobId } from './bulk-job-registry.ts'
 import { runBulkJob } from './bulk-jobs.ts'
 import { runAdminConfirmationsCleanup } from './cron/admin-confirmations-cleanup.ts'
+import { runAiPromptsCleanup } from './cron/ai-prompts-cleanup.ts'
 import { runDeletionCleanup } from './cron/deletion-cleanup.ts'
 import { runFilesCleanup } from './cron/files-cleanup.ts'
 import { HEARTBEAT_CRON, runHeartbeat } from './cron/heartbeat.ts'
@@ -265,6 +266,7 @@ const CORE_RUNNERS: Record<CoreJobId, (run: CoreRun) => Promise<unknown>> = {
   },
   'workspace-maintenance': ({ context }) => runWorkspaceCleanup(context),
   'admin-confirmations-cleanup': ({ context }) => runAdminConfirmationsCleanup(context),
+  'ai-prompts-cleanup': ({ context }) => runAiPromptsCleanup(context),
   'metrics-daily': ({ context, scheduledAt }) => runMetricsDaily(context, scheduledAt.getTime()),
   'paypal-unrecorded-scan': async ({ context, options }) => {
     if (!options.features || options.features.billing) return runPayPalUnrecordedScan(context)

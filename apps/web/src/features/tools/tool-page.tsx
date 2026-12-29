@@ -1,6 +1,7 @@
 import { PageWidth } from '@xuanxue/ui/project'
 import { type ReactNode, useEffect, useMemo } from 'react'
 import { m } from '../../paraglide/messages.js'
+import { AiPromptLoader } from '../ai-prompt/loader.tsx'
 import { ToolContext } from './context.tsx'
 import { Disclaimer } from './disclaimer.tsx'
 import { type FaqItem, ToolFaq } from './faq.tsx'
@@ -9,7 +10,7 @@ import { useToolEvents } from './use-tool-events.ts'
 
 /**
  * 工具页外壳（specs/tool-pages「工具页紧凑布局」；设计稿 docs/design/prototypes/warm-refresh/ToolBazi.dc.html）：
- * 面包屑、H1、一到两句简介、表单 → 结果（底部是合规声明）→ 订阅 / 解锁插槽 → 说明长文 → FAQ → 内链。
+ * 面包屑、H1、一到两句简介、表单 → 结果（底部是合规声明）→ 订阅 / 解锁插槽 → AI 引荐问询（少数访客）→ 说明长文 → FAQ → 内链。
  * 长文、FAQ 与内链都在结果之后，不放在 H1 与表单之间；手机首屏（390×844）内可见提交按钮。
  * 标题、导语、表单标签与长文都在服务端输出，禁用脚本时可抓取；结果在浏览器本地计算后填入。
  */
@@ -89,6 +90,7 @@ export function ToolPage({
         </section>
         {(hasResult || result === undefined) && <Disclaimer />}
         {children}
+        {hasResult && <AiPromptLoader />}
         {article}
         <ToolFaq items={faq} />
         {nav}

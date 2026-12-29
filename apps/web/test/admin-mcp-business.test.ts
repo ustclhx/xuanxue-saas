@@ -371,6 +371,16 @@ describe.skipIf(!templateConfig.plugins['admin-mcp'])('管理员 MCP 只读业�
     },
   )
 
+  it('AI 引荐提问列表走只读工具，筛选条件不合法时拒绝', async () => {
+    expect(await call('ai_prompts.list', { from: date, to: date })).toEqual({
+      rows: [],
+      total: 0,
+      bySource: { chatgpt: 0, perplexity: 0, claude: 0 },
+      hasMore: false,
+    })
+    await expect(call('ai_prompts.list', { source: 'google' })).rejects.toThrow()
+  })
+
   it('审计匹配后台筛选并遮蔽旧记录的密钥，指标只返回看板聚合', async () => {
     const filter = { actor: userEmail, action: fixture, from: date, to: date, offset: 0 }
     const safe = await call('audit.list', { ...filter, workspaceId: active })

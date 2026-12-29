@@ -171,6 +171,7 @@ describe.skipIf(!templateConfig.plugins['admin-mcp'])('管理员 MCP', () => {
       expect(client.getServerVersion()).toMatchObject({ name: 'admin-mcp' })
       const tools = (await client.listTools()).tools
       expect(tools.map(({ name }) => name).sort()).toEqual([
+        'ai_prompts.list',
         'audit.list',
         'confirmations.get',
         'credits.adjust',

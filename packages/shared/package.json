@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./ai-referrer": "./src/ai-referrer.ts",
     "./analytics": "./src/analytics.ts",
     "./bulk-job": "./src/bulk-job.ts",
     "./fx": "./src/fx.ts",
