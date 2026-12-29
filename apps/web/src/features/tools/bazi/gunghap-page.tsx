@@ -211,15 +211,25 @@ export function GunghapPage({
       if (!pa.ok || !pb.ok) return
       const id = ++generation.current
       setOpening(true)
-      return loadBazi().then((engine) => {
-        if (id !== generation.current) return
-        setOpening(false)
-        if (engine.validateInput(pa.input).length > 0 || engine.validateInput(pb.input).length > 0)
-          return
-        a.restore(va)
-        b.restore(vb)
-        void run(va, vb)
-      })
+      return loadBazi().then(
+        (engine) => {
+          if (id !== generation.current) return
+          setOpening(false)
+          if (
+            engine.validateInput(pa.input).length > 0 ||
+            engine.validateInput(pb.input).length > 0
+          )
+            return
+          a.restore(va)
+          b.restore(vb)
+          void run(va, vb)
+        },
+        (error) => {
+          // 引擎没下载成：原来的结果还在
+          if (id === generation.current) setOpening(false)
+          throw error
+        },
+      )
     },
     (refused) => {
       if (refused) clearFormMemory()

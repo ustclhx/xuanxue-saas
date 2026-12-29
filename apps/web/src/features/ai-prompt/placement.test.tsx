@@ -2,8 +2,10 @@
 import { act, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { m } from '../../paraglide/messages.js'
 import type { computeTojeong } from '../east-content/tojeong/compute.ts'
 import { TojeongToolPage } from '../east-content/tojeong/tool-page.tsx'
+import { GunghapPage } from '../tools/bazi/gunghap-page.tsx'
 import { MingpanPage } from '../tools/bazi/mingpan-page.tsx'
 import { encodeShareInput } from '../tools/share.ts'
 
@@ -12,6 +14,8 @@ const engine = vi.hoisted(() => ({
   wait: Promise.resolve() as Promise<void>,
   /** 토정비결的排盘；解读加载用 wait */
   compute: Promise.resolve() as Promise<void>,
+  /** 合盘下载排盘引擎 */
+  load: Promise.resolve() as Promise<void>,
 }))
 vi.mock('./loader.tsx', () => ({ AiPromptLoader: () => <i data-testid="ai-prompt" /> }))
 vi.mock('../../paraglide/runtime.js', async (original) => ({
@@ -19,6 +23,16 @@ vi.mock('../../paraglide/runtime.js', async (original) => ({
   getLocale: () => 'zh-Hant',
 }))
 vi.mock('../tools/reading-slots.tsx', () => ({ ReadingSlots: () => null }))
+vi.mock('../tools/bazi/engine.ts', async (original) => {
+  const actual = await original<typeof import('../tools/bazi/engine.ts')>()
+  return {
+    ...actual,
+    loadBazi: async () => {
+      await engine.load
+      return actual.loadBazi()
+    },
+  }
+})
 vi.mock('../tools/bazi/common.tsx', async (original) => {
   const actual = await original<typeof import('../tools/bazi/common.tsx')>()
   return {
@@ -51,6 +65,9 @@ vi.mock('../east-content/tojeong/gwae.ts', async (original) => {
     },
   }
 })
+
+// 出卡最多等 10 秒，单条用例要留得更久，失败时才不会拖到下一条
+vi.setConfig({ testTimeout: 30_000 })
 
 const BAZI = `/#r=${encodeShareInput({ year: '1990', month: '5', day: '15', time: '10:30' })}`
 const page = { heading: '토정비결', lede: '', html: '', faq: [], related: [] } as never
@@ -86,6 +103,7 @@ const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve
 beforeEach(() => {
   engine.wait = Promise.resolve()
   engine.compute = Promise.resolve()
+  engine.load = Promise.resolve()
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   container = document.createElement('div')
   document.body.replaceChildren(container)
@@ -147,8 +165,9 @@ it('八字类工具页：同一页里换成另一条分享链接，算完前收�
   await act(async () => root.render(<MingpanPage />))
   await appears()
   const open = async (input: Record<string, string>) => {
-    window.history.replaceState(null, '', `/#r=${encodeShareInput(input)}`)
-    await act(async () => void window.dispatchEvent(new HashChangeEvent('hashchange')))
+    await act(async () => {
+      window.location.hash = `r=${encodeShareInput(input)}`
+    })
     await settle()
   }
 
@@ -259,6 +278,128 @@ describe('토정비결页：同一页里连续提交', () => {
     await settle()
     expect(shown()).toBe(false)
     second.open()
+    await appears()
+  })
+})
+
+describe('合盘页：已有结果时打开带两人资料的旧链接', () => {
+  const SUMMARY = { compat: 2, score: 60, base: 60, items: '', scenario: 'general' }
+  const legacy = (day: string) => {
+    const person = { calendar: 'solar', gender: 'male', month: '2', day, time: '10:30' }
+    const both = [
+      ['a', { ...person, year: '1990' }],
+      ['b', { ...person, year: '1991' }],
+    ] as const
+    return Object.fromEntries(
+      both.flatMap(([side, values]) =>
+        Object.entries(values).map(([key, value]) => [`${side}_${key}`, value]),
+      ),
+    )
+  }
+  const open = async (input: Record<string, string | number>) => {
+    await act(async () => {
+      window.location.hash = `r=${encodeShareInput(input)}`
+    })
+    await settle()
+  }
+  const charts = () => container.querySelectorAll('#result .grid').length
+  /** 换下测试框架的监听，收集没人接住的报错 */
+  const unhandled: unknown[] = []
+  const collect = (error: unknown) => void unhandled.push(error)
+  let listeners: NodeJS.UnhandledRejectionListener[] = []
+
+  beforeEach(async () => {
+    unhandled.length = 0
+    listeners = process.listeners('unhandledRejection')
+    process.removeAllListeners('unhandledRejection')
+    process.on('unhandledRejection', collect)
+    window.history.replaceState(null, '', `/#r=${encodeShareInput(SUMMARY)}`)
+    await act(async () => root.render(<GunghapPage locale="ko" />))
+    await appears()
+  })
+  afterEach(() => {
+    process.removeListener('unhandledRejection', collect)
+    for (const listener of listeners) process.on('unhandledRejection', listener)
+  })
+
+  it('引擎下载失败：原来的结果还在，卡片恢复，报错照旧往外抛', async () => {
+    const before = container.querySelector('#result')?.innerHTML
+    let fail = (_: Error) => {}
+    engine.load = new Promise((_, reject) => {
+      fail = reject
+    })
+    await open(legacy('15'))
+    expect(shown()).toBe(false)
+    const error = new Error('chunk')
+    fail(error)
+    await appears()
+    expect(container.querySelector('#result')?.innerHTML).toBe(before)
+    expect(unhandled).toEqual([error])
+  })
+
+  it('成功：算完前收起，算完再出', async () => {
+    const slow = gate()
+    engine.load = slow.wait
+    const before = charts()
+    await open(legacy('15'))
+    expect(shown()).toBe(false)
+    slow.open()
+    await appears()
+    expect(charts()).toBeGreaterThan(before)
+    expect(unhandled).toEqual([])
+  })
+
+  it('资料无效（2 月 30 日）：原来的结果和卡片都恢复', async () => {
+    const before = container.querySelector('#result')?.innerHTML
+    const slow = gate()
+    engine.load = slow.wait
+    await open(legacy('30'))
+    expect(shown()).toBe(false)
+    slow.open()
+    await appears()
+    expect(container.querySelector('#result')?.innerHTML).toBe(before)
+  })
+
+  it('被新提交取代：旧请求成功或失败都不改动当前状态', async () => {
+    // 先算出一份，表单里留下两人资料
+    await open(legacy('15'))
+    await appears()
+    const submitted = container.querySelector('#result')?.textContent
+    for (const [day, outcome] of [
+      ['16', 'ok'],
+      ['17', 'failed'],
+    ] as const) {
+      const old = gate()
+      engine.load =
+        outcome === 'ok' ? old.wait : old.wait.then(() => Promise.reject(new Error('old')))
+      await open(legacy(day))
+      expect(shown()).toBe(false)
+      const latest = gate()
+      engine.load = latest.wait
+      await act(async () => container.querySelector('form')?.requestSubmit())
+      old.open()
+      await settle()
+      // 新提交还在算
+      expect(container.querySelector('#result')?.textContent).toBe(m.tools_result_loading())
+      expect(shown()).toBe(false)
+      latest.open()
+      await appears()
+      // 结果是表单提交的那份，不是旧链接里的
+      expect(container.querySelector('#result')?.textContent).toBe(submitted)
+    }
+  })
+
+  it('连开两条旧链接：先开的失败，不提前放出卡片', async () => {
+    const old = gate()
+    engine.load = old.wait.then(() => Promise.reject(new Error('old')))
+    await open(legacy('15'))
+    const latest = gate()
+    engine.load = latest.wait
+    await open(legacy('16'))
+    old.open()
+    await settle()
+    expect(shown()).toBe(false)
+    latest.open()
     await appears()
   })
 })
