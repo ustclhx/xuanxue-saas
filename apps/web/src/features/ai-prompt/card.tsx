@@ -14,7 +14,8 @@ type State = 'idle' | 'sending' | 'empty' | 'failed' | 'sent' | 'closed'
  * https://learn.microsoft.com/en-us/clarity/setup-and-installation/clarity-masking ，2026-12-29 核对）。
  */
 export function AiPromptCard() {
-  const locale = getLocale()
+  // 按 string 用：项目可以只启用一部分语言（pnpm check:without-plugins 的配置只有英语）
+  const locale: string = getLocale()
   const copy: AiPromptCopy =
     (AI_PROMPT_COPY as Partial<Record<string, AiPromptCopy>>)[locale] ?? AI_PROMPT_COPY.en
   const id = useId()

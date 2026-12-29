@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
+import { aiPromptAnswer, createDb } from '@xuanxue/db'
+import { eq } from 'drizzle-orm'
 import { encodeShareInput } from '../src/features/tools/share.ts'
-import { fixtureDb, simulateClientIp } from './fixtures.ts'
+import { simulateClientIp } from './fixtures.ts'
+import { smokeDatabaseUrl } from './smoke-setup.ts'
 
 /** AI 引荐问询两份用例（ai-prompt-smoke.spec.ts、ai-prompt.spec.ts）的公共步骤 */
 export const BAZI = `/zh-hant/${encodeURI('八字排盤')}`
@@ -36,12 +39,17 @@ export function trackedPrompt() {
   return {
     text,
     async take() {
-      const sql = fixtureDb()
+      const db = createDb({ connectionString: smokeDatabaseUrl() })
       try {
-        return await sql`delete from ai_prompt_answer where prompt like ${`%${text}%`}
-          returning site, source, prompt, landing_path, locale`
+        return await db.delete(aiPromptAnswer).where(eq(aiPromptAnswer.prompt, text)).returning({
+          site: aiPromptAnswer.site,
+          source: aiPromptAnswer.source,
+          prompt: aiPromptAnswer.prompt,
+          landingPath: aiPromptAnswer.landingPath,
+          locale: aiPromptAnswer.locale,
+        })
       } finally {
-        await sql.end()
+        await db.$client.end()
       }
     },
   }

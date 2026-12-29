@@ -29,7 +29,7 @@ test('从 ChatGPT 进东方站：出结果后问一次，提交入库，之后�
       site: 'east',
       source: 'chatgpt',
       prompt: prompt.text,
-      landing_path: BAZI,
+      landingPath: BAZI,
       locale: 'zh-Hant',
     },
   ])
