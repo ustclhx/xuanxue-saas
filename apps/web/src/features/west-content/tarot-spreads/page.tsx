@@ -102,6 +102,7 @@ export function TarotTopicSpreadPage({ payload }: { payload: TarotSpreadPayload 
           />
         </>
       }
+      succeeded={complete && reading !== null}
       result={
         complete && reading ? (
           <>

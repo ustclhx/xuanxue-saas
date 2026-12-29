@@ -11,14 +11,14 @@ const AI_REFERRER_HOSTS: Readonly<Record<AiReferrer, readonly string[]>> = {
 }
 
 /**
- * 首次来源是不是 AI 助手（openspec add-ai-referral-question）：认域名及其子域，以及 `utm_source` 的简写。
+ * 首次来源是不是 AI 助手（openspec add-ai-referral-question）：认域名及其子域（末尾带点也算），以及 `utm_source` 的简写。
  * UTM 与来源域名指向不同的 AI 时取 `source`，与统计按 `source` 归因一致。前端决定显示、服务端决定收不收都用它。
  */
 export function aiReferrer(
   touch: Pick<FirstTouch, 'source' | 'referrerHost'> | null | undefined,
 ): AiReferrer | null {
   for (const value of [touch?.source, touch?.referrerHost]) {
-    const name = value?.trim().toLowerCase()
+    const name = value?.trim().toLowerCase().replace(/\.$/, '')
     const match = AI_REFERRERS.find(
       (id) =>
         name === id ||

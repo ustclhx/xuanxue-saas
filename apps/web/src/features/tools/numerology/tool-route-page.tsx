@@ -33,6 +33,8 @@ export function NumerologyToolPage({
         tool={id}
         title={title}
         intro={<p className="m-0">{intro}</p>}
+        // 结果由 form 插槽自己渲染，且只在西方站：不出东方站的 AI 引荐问询
+        succeeded={false}
         form={children}
         article={
           <ToolArticle

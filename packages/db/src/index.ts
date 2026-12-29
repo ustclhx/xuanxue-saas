@@ -5,7 +5,7 @@ export {
 } from './admin-pending-actions.ts'
 export {
   AI_PROMPT_CLEANUP_CAP,
-  AI_PROMPT_RETENTION_DAYS,
+  aiPromptCutoff,
   cleanupAiPromptAnswers,
 } from './ai-prompts.ts'
 export { bulkJobFloorSql, probeBulkJob } from './bulk-job.ts'

@@ -256,6 +256,7 @@ export function YearlyForecastPage({
       }
       title={copy.h1}
       intro={<p className="m-0">{copy.intro}</p>}
+      succeeded={done !== null}
       form={formEl}
       result={
         done ? (

@@ -1,4 +1,9 @@
-import { AI_PROMPT_CLEANUP_CAP, aiPromptAnswer, cleanupAiPromptAnswers } from '@xuanxue/db'
+import {
+  AI_PROMPT_CLEANUP_CAP,
+  aiPromptAnswer,
+  aiPromptCutoff,
+  cleanupAiPromptAnswers,
+} from '@xuanxue/db'
 import { newId } from '@xuanxue/shared'
 import { captureFirstTouch, encodeFirstTouch, FIRST_TOUCH_COOKIE } from '@xuanxue/shared/analytics'
 import { and, eq, gte, inArray, like, sql } from 'drizzle-orm'
@@ -190,6 +195,70 @@ describe('POST /api/ai-prompt', () => {
     expect(await outcome(response)).toEqual({ status: 429, code: 'DAILY_CAP_REACHED' })
   })
 
+  /** 另一个连接占着每日计数的锁，直到调用返回的函数 */
+  async function holdLock() {
+    const other = createAdminTestDb()
+    let release = () => {}
+    const released = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let done: Promise<unknown> = Promise.resolve()
+    await new Promise<void>((locked, failed) => {
+      done = other
+        .transaction(async (tx) => {
+          await tx.execute(
+            sql`select pg_advisory_xact_lock(hashtextextended('ai-prompt-daily', 0))`,
+          )
+          locked()
+          await released
+        })
+        .catch(failed)
+    })
+    return async () => {
+      release()
+      await done
+    }
+  }
+  const within = <T>(promise: Promise<T>, ms: number) =>
+    Promise.race([promise, new Promise<'timeout'>((r) => setTimeout(() => r('timeout'), ms))])
+
+  it('别的提交占着锁时约 1 秒内返回可重试的 429，日志不带提问；放锁后能写入', async () => {
+    const lines: string[] = []
+    for (const level of ['log', 'info', 'warn', 'error'] as const)
+      vi.spyOn(console, level).mockImplementation((...args) => {
+        lines.push(JSON.stringify(args))
+      })
+    const release = await holdLock()
+    try {
+      const response = await within(
+        submitAiPrompt(request({ prompt: '祕密提問', locale: 'zh-Hant' }), runtime()),
+        3_000,
+      )
+      if (response === 'timeout') throw new Error('一直在等锁')
+      expect(Number(response.headers.get('retry-after'))).toBeGreaterThan(0)
+      expect(await outcome(response)).toEqual({ status: 429, code: 'BUSY' })
+      expect(lines.join('\n')).toContain('ai_prompt.busy')
+      expect(lines.join('\n')).not.toContain('祕密提問')
+    } finally {
+      await release()
+    }
+    expect(await saved()).toEqual([])
+    expect((await submitAiPrompt(request(), runtime())).status).toBe(200)
+    expect(await saved()).toHaveLength(1)
+  })
+
+  it('当日已满时不去等锁', async () => {
+    const release = await holdLock()
+    try {
+      const { id: _id, ...input } = row({})
+      const started = Date.now()
+      expect(await within(saveAiPrompt(db, input, 0), 3_000)).toBe('full')
+      expect(Date.now() - started).toBeLessThan(900)
+    } finally {
+      await release()
+    }
+  })
+
   it('数据库失败返回 500，日志只有错误码，不含提问、IP 与 Cookie', async () => {
     const lines: string[] = []
     for (const level of ['log', 'info', 'warn', 'error', 'debug'] as const)
@@ -200,6 +269,7 @@ describe('POST /api/ai-prompt', () => {
       request({ prompt: '祕密提問', locale: 'zh-Hant' }),
       runtime({
         db: {
+          select: () => ({ from: () => ({ where: async () => [{ count: 0 }] }) }),
           // Drizzle 的语句错误在消息与 params 里都带参数原文
           transaction: async () => {
             throw Object.assign(new Error('Failed query: insert … params: 祕密提問'), {
@@ -237,18 +307,19 @@ it('并发提交也不超过每日上限', async () => {
       saveAiPrompt(createAdminTestDb(), input, (today?.count ?? 0) + 2),
     ),
   )
-  expect(results.filter(Boolean)).toHaveLength(2)
+  expect(results.filter((result) => result === 'saved')).toHaveLength(2)
   expect(await saved()).toHaveLength(2)
 })
 
 it('清理：只删满 12 个月的，先删最早的，每轮有上限', async () => {
   const day = 86_400_000
   const ago = (days: number, ms = 0) => new Date(Date.now() - days * day + ms)
+  const yearAgo = aiPromptCutoff(new Date())
   const rows = [
     row({ createdAt: ago(500) }),
     row({ createdAt: ago(400) }),
-    row({ createdAt: ago(365, -60_000) }),
-    row({ createdAt: ago(365, 60_000) }),
+    row({ createdAt: new Date(yearAgo.getTime() - 60_000) }),
+    row({ createdAt: new Date(yearAgo.getTime() + 60_000) }),
     row({ createdAt: ago(1) }),
   ]
   const ids = rows.map(({ id }) => id)
@@ -270,6 +341,34 @@ it('清理：只删满 12 个月的，先删最早的，每轮有上限', async 
   expect((await cleanupAiPromptAnswers(db, new Date(), { ids })).deleted).toBe(2)
   expect(await left()).toEqual(ids.slice(3))
   expect(AI_PROMPT_CLEANUP_CAP).toBeGreaterThan(AI_PROMPT_DAILY_CAP)
+})
+
+it.each([
+  // [写入, 清理时刻, 是否删除]
+  ['2027-03-01T04:00:00Z', '2028-03-01T03:00:00Z', false],
+  ['2027-03-01T04:00:00Z', '2028-03-02T03:00:00Z', true],
+  // 刚好满期限的那一刻不删，过了才删
+  ['2027-03-01T03:00:00Z', '2028-03-01T03:00:00Z', false],
+  // 闰日写入：次年没有 2 月 29 日，2 月 28 日整天都还没到期，3 月 1 日起到期
+  ['2028-02-29T00:00:00Z', '2029-02-28T23:59:59Z', false],
+  ['2028-02-29T04:00:00Z', '2029-02-28T03:00:00Z', false],
+  ['2028-02-29T23:59:59Z', '2029-03-01T03:00:00Z', true],
+  // 闰日运行：截止落在上一年 2 月 28 日
+  ['2027-02-28T04:00:00Z', '2028-02-29T03:00:00Z', false],
+  ['2027-02-28T02:00:00Z', '2028-02-29T03:00:00Z', true],
+  ['2027-03-01T00:00:00Z', '2028-02-29T03:00:00Z', false],
+])('清理按 UTC 日历月计满 12 个月：%s 写入，%s 清理 → 删除 %s', async (written, at, deleted) => {
+  const target = row({ createdAt: new Date(written) })
+  await db.insert(aiPromptAnswer).values(target)
+  // 只替换探测到的数据库时钟，查询与删除照常落库
+  const clock = new Proxy(db, {
+    get: (real, key) =>
+      key === 'execute'
+        ? async () => [{ db_now: at, out_of_range: 0 }]
+        : Reflect.get(real, key, real),
+  })
+  const result = await cleanupAiPromptAnswers(clock, new Date(at), { ids: [target.id] })
+  expect(result).toMatchObject({ deleted: deleted ? 1 : 0, guard: { tripped: [] } })
 })
 
 it('列表：新的在前，总数与来源计数跟随同一组筛选，日期含首尾两天', async () => {

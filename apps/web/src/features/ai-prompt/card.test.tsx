@@ -126,6 +126,7 @@ describe('AI 引荐问询卡片', () => {
     expect(stored.size).toBe(0)
 
     fetchMock.mockResolvedValueOnce(Response.json({ ok: true }))
+    await act(async () => button(copy.submit)?.focus())
     await send()
     expect(status()).toBe(copy.thanks)
     expect(container.querySelector('textarea')).toBeNull()
@@ -135,6 +136,68 @@ describe('AI 引荐问询卡片', () => {
       prompt: '我的八字',
       locale: 'zh-Hant',
     })
+  })
+
+  it('浏览器当前开着 Do Not Track 或 Global Privacy Control 时不出现', async () => {
+    for (const [key, value] of [
+      ['doNotTrack', '1'],
+      ['globalPrivacyControl', true],
+    ] as const) {
+      Object.defineProperty(navigator, key, { value, configurable: true })
+      try {
+        await mount()
+        expect(card()).toBeNull()
+        await act(async () => root.unmount())
+      } finally {
+        Reflect.deleteProperty(navigator, key)
+      }
+    }
+    await mount()
+    expect(card()).not.toBeNull()
+  })
+
+  it.each([
+    ['响应 200', () => Response.json({ ok: true })],
+    ['响应 500', () => new Response(null, { status: 500 })],
+    ['断网', () => Promise.reject(new Error('offline'))],
+  ])('发送途中关闭后，迟到的响应（%s）不再打开卡片，也不动焦点', async (_name, answer) => {
+    let finish = (_: unknown) => {}
+    fetchMock.mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve
+      }),
+    )
+    const outside = document.body.appendChild(document.createElement('button'))
+    await mount()
+    await type('我的八字')
+    await send()
+    await act(async () => button(copy.close)?.click())
+    outside.focus()
+    await act(async () => finish(answer()))
+    expect(card()).toBeNull()
+    expect(document.activeElement).toBe(outside)
+  })
+
+  it('等待期间焦点移到别处，成功后不拉回来；焦点还在卡片控件里才移到感谢区', async () => {
+    for (const leaves of [true, false]) {
+      stored.clear()
+      let finish = (_: Response) => {}
+      fetchMock.mockReturnValue(
+        new Promise<Response>((resolve) => {
+          finish = resolve
+        }),
+      )
+      const outside = document.body.appendChild(document.createElement('button'))
+      await mount()
+      await type('我的八字')
+      await act(async () => container.querySelector('textarea')?.focus())
+      await send()
+      if (leaves) outside.focus()
+      await act(async () => finish(Response.json({ ok: true })))
+      expect(status()).toBe(copy.thanks)
+      expect(document.activeElement).toBe(leaves ? outside : card())
+      await act(async () => root.unmount())
+    }
   })
 
   it('发送途中连点只发一次', async () => {

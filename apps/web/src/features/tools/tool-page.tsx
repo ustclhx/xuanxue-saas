@@ -20,6 +20,7 @@ export function ToolPage({
   intro,
   form,
   result,
+  succeeded,
   links = [],
   linksTitle,
   faq = [],
@@ -39,6 +40,11 @@ export function ToolPage({
    * 不传表示结果由 form 插槽自己渲染（数字命理计算器），声明固定显示在其后。
    */
   result?: ReactNode
+  /**
+   * 工具是否已经算出结果，决定出不出 AI 引荐问询。结果区在计算中与失败时也有内容，不能拿 result 判断：
+   * 计算中、失败、缺信息的提示都传 false。
+   */
+  succeeded: boolean
   links?: readonly ToolLink[]
   linksTitle?: string
   faq?: readonly FaqItem[]
@@ -90,7 +96,7 @@ export function ToolPage({
         </section>
         {(hasResult || result === undefined) && <Disclaimer />}
         {children}
-        {hasResult && <AiPromptLoader />}
+        {succeeded && <AiPromptLoader />}
         {article}
         <ToolFaq items={faq} />
         {nav}

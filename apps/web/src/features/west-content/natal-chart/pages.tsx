@@ -356,6 +356,7 @@ export function NatalPage({ payload }: { payload: NatalPayload }) {
             ]}
           />
         }
+        succeeded={result !== null}
         form={formEl}
         result={resultEl}
         faq={payload.faq.map(({ q, a }) => ({ question: q, answer: a }))}

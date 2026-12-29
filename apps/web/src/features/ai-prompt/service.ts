@@ -10,7 +10,23 @@ import { ADMIN_MAX_OFFSET, ADMIN_PAGE_SIZE } from '../admin/list.ts'
  */
 export const AI_PROMPT_DAILY_CAP = 300
 
-/** 写入一条提问；当日已满时返回 false。先取事务锁再计数，并发时也不会超出上限。 */
+/** 当个 UTC 日已写入多少条 */
+async function countToday(db: Pick<Database, 'select'>): Promise<number> {
+  const [today] = await db
+    .select({ count: count() })
+    .from(aiPromptAnswer)
+    .where(gte(aiPromptAnswer.createdAt, sql`date_trunc('day', now(), 'UTC')`))
+  return today?.count ?? 0
+}
+
+/** 55P03 = lock_not_available；Drizzle 把驱动错误放在 cause 里 */
+const isLockTimeout = (error: unknown) =>
+  (error as { cause?: { code?: unknown } } | null)?.cause?.code === '55P03'
+
+/**
+ * 写入一条提问；当日已满返回 `full`，1 秒内排不到写入返回 `busy`。
+ * 已满时先不加锁地看一眼就返回，不去排队；取到事务锁后再数一次，并发时也不会超出上限。
+ */
 export async function saveAiPrompt(
   db: Database,
   input: {
@@ -21,17 +37,20 @@ export async function saveAiPrompt(
     locale: string
   },
   dailyCap = AI_PROMPT_DAILY_CAP,
-): Promise<boolean> {
-  return db.transaction(async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended('ai-prompt-daily', 0))`)
-    const [today] = await tx
-      .select({ count: count() })
-      .from(aiPromptAnswer)
-      .where(gte(aiPromptAnswer.createdAt, sql`date_trunc('day', now(), 'UTC')`))
-    if ((today?.count ?? 0) >= dailyCap) return false
-    await tx.insert(aiPromptAnswer).values(input)
-    return true
-  })
+): Promise<'saved' | 'full' | 'busy'> {
+  if ((await countToday(db)) >= dailyCap) return 'full'
+  try {
+    return await db.transaction(async (tx) => {
+      await tx.execute(sql`set local lock_timeout = '1s'`)
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended('ai-prompt-daily', 0))`)
+      if ((await countToday(tx)) >= dailyCap) return 'full'
+      await tx.insert(aiPromptAnswer).values(input)
+      return 'saved'
+    })
+  } catch (error) {
+    if (isLockTimeout(error)) return 'busy'
+    throw error
+  }
 }
 
 export const aiPromptSearchSchema = z.object({

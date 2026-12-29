@@ -99,6 +99,8 @@ export function TojeongToolPage({ page }: { page: TojeongPageData }) {
   const [calendar, setCalendar] = useState<Calendar>('solar')
   const [error, setError] = useState<FormError | null>(null)
   const [outcome, setOutcome] = useState<Outcome | null>(null)
+  // 解读按需加载，加载完才算出结果
+  const [ready, setReady] = useState(false)
 
   // 分享链接：预渲染 HTML 不含结果，水合后按地址栏参数显示
   useEffect(() => {
@@ -214,10 +216,12 @@ export function TojeongToolPage({ page }: { page: TojeongPageData }) {
           aria-live="polite"
           className="flex max-w-190 scroll-mt-6 flex-col gap-6 empty:hidden"
         >
-          {outcome && <TojeongResultView key={resultKey(outcome)} outcome={outcome} />}
+          {outcome && (
+            <TojeongResultView key={resultKey(outcome)} outcome={outcome} onReady={setReady} />
+          )}
         </section>
 
-        {outcome && <AiPromptLoader />}
+        {ready && !error && <AiPromptLoader />}
 
         <article className="flex max-w-180 flex-col gap-5">
           <AlmanacProse html={page.html} />
@@ -275,7 +279,13 @@ const resultKey = (outcome: Outcome) =>
     ? `s${outcome.gwae}-${outcome.year}`
     : `c${outcome.result.gwae}-${outcome.result.targetLunar.year}-${outcome.result.birthLunar.year}${outcome.result.birthLunar.month}${outcome.result.birthLunar.day}`
 
-function TojeongResultView({ outcome }: { outcome: Outcome }) {
+function TojeongResultView({
+  outcome,
+  onReady,
+}: {
+  outcome: Outcome
+  onReady: (ready: boolean) => void
+}) {
   const gwae = outcome.kind === 'shared' ? outcome.gwae : outcome.result.gwae
   const year = outcome.kind === 'shared' ? outcome.year : outcome.result.targetLunar.year
   const [entry, setEntry] = useState<GwaeEntry | null | 'error'>(null)
@@ -283,13 +293,18 @@ function TojeongResultView({ outcome }: { outcome: Outcome }) {
   useEffect(() => {
     let live = true
     loadGwae(gwae).then(
-      (loaded) => live && setEntry(loaded ?? 'error'),
+      (loaded) => {
+        if (!live) return
+        setEntry(loaded ?? 'error')
+        onReady(loaded !== null)
+      },
       () => live && setEntry('error'),
     )
     return () => {
       live = false
+      onReady(false)
     }
-  }, [gwae])
+  }, [gwae, onReady])
 
   const digits = [Math.floor(gwae / 100), Math.floor(gwae / 10) % 10, gwae % 10] as const
   const copyLink = () => {

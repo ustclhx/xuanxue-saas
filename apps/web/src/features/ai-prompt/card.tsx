@@ -24,10 +24,11 @@ export function AiPromptCard() {
   const section = useRef<HTMLElement>(null)
   const field = useRef<HTMLTextAreaElement>(null)
   const sending = useRef(false)
+  const focusThanks = useRef(false)
 
-  // 提交后表单换成感谢语：原来的焦点元素没了，把焦点留在卡片上，键盘访客不会被丢回页首
+  // 提交后表单换成感谢语：焦点原本在表单控件里时留在卡片上，键盘访客不会被丢回页首；已经移走的不拉回来
   useEffect(() => {
-    if (state === 'sent') section.current?.focus({ preventScroll: true })
+    if (state === 'sent' && focusThanks.current) section.current?.focus({ preventScroll: true })
   }, [state])
 
   if (state === 'closed') return null
@@ -41,6 +42,12 @@ export function AiPromptCard() {
       result.focus({ preventScroll: true })
     }
     setState('closed')
+  }
+
+  /** 收到响应：发送途中关闭的不再打开 */
+  function settle(next: 'sent' | 'failed') {
+    focusThanks.current = section.current?.contains(document.activeElement) ?? false
+    setState((current) => (current === 'closed' ? current : next))
   }
 
   async function submit(event: FormEvent) {
@@ -60,9 +67,9 @@ export function AiPromptCard() {
         body: JSON.stringify({ prompt: text, locale }),
       })
       if (response.ok) rememberAiPromptHandled()
-      setState(response.ok ? 'sent' : 'failed')
+      settle(response.ok ? 'sent' : 'failed')
     } catch {
-      setState('failed')
+      settle('failed')
     } finally {
       sending.current = false
     }

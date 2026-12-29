@@ -80,6 +80,7 @@ export function ManseryeokHome({ focusBlock }: { focusBlock?: string }) {
           <SubmitButton>{m.bazi_submit()}</SubmitButton>
         </ToolForm>
       }
+      succeeded={tool.state.status === 'done'}
       result={
         tool.state.status === 'idle' || tool.state.status === 'invalid' ? null : (
           <ResultStatus state={tool.state}>

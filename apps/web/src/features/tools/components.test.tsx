@@ -43,6 +43,7 @@ describe('ToolPage', () => {
             <SubmitButton>Calculate</SubmitButton>
           </ToolForm>
         }
+        succeeded={false}
         links={[{ href: '/a', title: 'Guide', target: 'guide' }]}
         faq={[{ question: 'Q1?', answer: 'A1' }]}
       />,
@@ -75,6 +76,7 @@ describe('ToolPage', () => {
         title="Tool"
         intro={<p>Intro</p>}
         form={<form aria-label="Demo" />}
+        succeeded={false}
         result={null}
         article={<article>Long read</article>}
         nav={<nav aria-label="Numbers" />}

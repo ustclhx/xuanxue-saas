@@ -40,7 +40,7 @@ const MAX_QUEUED = 100
 const NOT_TRACKED = /^\/(?:admin|api)(?:\/|$)/
 
 /** 无 Cookie 统计也尊重 DNT / GPC；后台与接口路径从不上报。 */
-function trackingAllowed(): boolean {
+export function trackingAllowed(): boolean {
   if (typeof window === 'undefined' || NOT_TRACKED.test(window.location.pathname)) return false
   const nav = navigator as Navigator & { globalPrivacyControl?: boolean }
   const dnt = nav.doNotTrack ?? (window as Window & { doNotTrack?: string }).doNotTrack

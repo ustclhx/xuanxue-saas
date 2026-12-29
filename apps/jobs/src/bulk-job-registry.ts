@@ -101,7 +101,7 @@ export const CORE_JOBS = {
       cap: 500,
       capUnit: '条 AI 引荐提问',
       order: 'created_at 升序，再按 ID',
-      timeGuard: `截止时间 = 数据库时钟 − 365 天（最小保留期 1 天），${SKEW}；created_at 早于下限的记录不删除并告警`,
+      timeGuard: `截止时间 = 数据库时钟 − 12 个日历月（UTC；最小保留期 1 天），${SKEW}；created_at 早于下限的记录不删除并告警`,
     },
   },
   // 项目扩展（add-paypal-payment-alerts）：每日只读发现 PayPal 已扣款而本地未入账的订单并告警

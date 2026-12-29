@@ -287,6 +287,8 @@ export function GunghapPage({
           </div>
         </ToolForm>
       }
+      // 分享链接带的是对方已经算好的摘要，也算有结果
+      succeeded={state.status === 'done' || (state.status === 'idle' && shared !== null)}
       result={
         state.status !== 'idle' ? (
           <ResultStatus state={state}>

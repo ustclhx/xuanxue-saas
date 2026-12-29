@@ -10,6 +10,11 @@ describe('AI 引荐来源', () => {
     ['www.perplexity.ai', '', 'perplexity'],
     ['perplexity', '', 'perplexity'],
     ['claude.ai', '', 'claude'],
+    // 主机名末尾带点是同一个域名
+    ['chatgpt.com.', '', 'chatgpt'],
+    ['newsletter', 'www.perplexity.ai.', 'perplexity'],
+    ['notchatgpt.com.', '', null],
+    ['chatgpt.com.example.com.', '', null],
     // UTM 写了别的来源，靠来源域名认出
     ['newsletter', 'chatgpt.com', 'chatgpt'],
     // 两者指向不同的 AI 时取 source

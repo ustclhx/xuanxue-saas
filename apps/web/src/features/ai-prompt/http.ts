@@ -10,6 +10,7 @@ import { scrubPrompt } from './scrub.ts'
 import { saveAiPrompt } from './service.ts'
 
 const MAX_BODY_BYTES = 4 * 1024
+const BUSY_RETRY_SECONDS = 5
 
 type AiPromptRuntime = Pick<WebRuntime, 'site' | 'db' | 'rateLimiter' | 'requestMeta'>
 
@@ -103,9 +104,13 @@ export async function submitAiPrompt(
       landingPath: touch.landingPath,
       locale: input.data.locale,
     })
-    if (!saved) {
+    if (saved === 'full') {
       log.warn('ai_prompt.daily_cap_reached')
       return respond(429, 'DAILY_CAP_REACHED', secondsToUtcMidnight())
+    }
+    if (saved === 'busy') {
+      log.warn('ai_prompt.busy')
+      return respond(429, 'BUSY', BUSY_RETRY_SECONDS)
     }
   } catch {
     // 数据库错误的消息里带着语句参数（提问原文），不能交给通用错误处理记日志
