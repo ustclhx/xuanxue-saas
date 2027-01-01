@@ -607,7 +607,13 @@ function ReadingUnlockCard({
       show(operation, { name: 'error', message: saved.message, retryable: false })
       return true
     } else {
-      show(operation, { name: 'error' })
+      // 只有「读不到状态」能承诺重试不重复扣积分；报告不存在时重试会重新生成，沿用通用提示
+      show(operation, {
+        name: 'error',
+        ...(saved.status === 'unknown'
+          ? { message: m.readings_unlock_status_unknown({}, { locale: pageLocale }) }
+          : {}),
+      })
       return true
     }
     void refreshAfterGenerate(report.userId)
@@ -956,7 +962,12 @@ function ReadingUnlockCard({
             {readingTitle(kind)}
           </h2>
           <PhaseMessage
-            phase={offerIssue}
+            // 没有会话原因的失败：说明读不到的是余额（取消付款回来也走到这里，不提付款结果）
+            phase={{
+              ...offerIssue,
+              message:
+                offerIssue.message ?? m.readings_unlock_balance_unknown({}, { locale: pageLocale }),
+            }}
             signedIn
             note={undefined}
             keep={false}
@@ -1001,7 +1012,7 @@ function ReadingUnlockCard({
         {phase.text && <Markdown source={toTraditional(phase.text, locale)} />}
         {href && phase.name === 'done' && (
           <a href={href} className={cn(secondaryButton, 'self-start')}>
-            {m.readings_open_report()} →
+            {phase.unsure ? m.readings_check_report() : m.readings_open_report()} →
           </a>
         )}
       </section>
