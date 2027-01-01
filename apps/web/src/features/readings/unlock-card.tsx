@@ -98,7 +98,7 @@ type Phase =
       readonly text: string
       /** 报告邮件已交给真实发信通道（响应头为 queued）；否则只提示已保存 */
       readonly emailed: boolean
-      /** 断流后等到上限仍不确定写没写完：只给已收到的正文与「打开报告」，不说已保存 */
+      /** 断流后等到上限仍不确定写没写完：只给已收到的正文与「去报告页查看」，不说已保存 */
       readonly unsure?: boolean
     }
   | { readonly name: 'failed' }
@@ -607,7 +607,13 @@ function ReadingUnlockCard({
       show(operation, { name: 'error', message: saved.message, retryable: false })
       return true
     } else {
-      show(operation, { name: 'error' })
+      // 只有「读不到状态」说明重试会先找已有报告；不提扣分：报告若已在别处删除，重试确认不存在后会重新生成并扣分
+      show(operation, {
+        name: 'error',
+        ...(saved.status === 'unknown'
+          ? { message: m.readings_unlock_status_unknown({}, { locale: pageLocale }) }
+          : {}),
+      })
       return true
     }
     void refreshAfterGenerate(report.userId)
@@ -956,7 +962,12 @@ function ReadingUnlockCard({
             {readingTitle(kind)}
           </h2>
           <PhaseMessage
-            phase={offerIssue}
+            // 没有会话原因的失败：说明读不到的是余额（取消付款回来也走到这里，不提付款结果）
+            phase={{
+              ...offerIssue,
+              message:
+                offerIssue.message ?? m.readings_unlock_balance_unknown({}, { locale: pageLocale }),
+            }}
             signedIn
             note={undefined}
             keep={false}
@@ -991,17 +1002,19 @@ function ReadingUnlockCard({
             {readingTitle(kind)}
           </h2>
           <p role="status" className="m-0 text-caption text-ink-subtle">
-            {phase.name === 'streaming' || phase.unsure
+            {phase.name === 'streaming'
               ? m.readings_generating()
-              : phase.emailed
-                ? m.readings_report_saved_emailed()
-                : m.readings_report_saved()}
+              : phase.unsure
+                ? m.readings_report_unconfirmed()
+                : phase.emailed
+                  ? m.readings_report_saved_emailed()
+                  : m.readings_report_saved()}
           </p>
         </header>
         {phase.text && <Markdown source={toTraditional(phase.text, locale)} />}
         {href && phase.name === 'done' && (
           <a href={href} className={cn(secondaryButton, 'self-start')}>
-            {m.readings_open_report()} →
+            {phase.unsure ? m.readings_check_report() : m.readings_open_report()} →
           </a>
         )}
       </section>

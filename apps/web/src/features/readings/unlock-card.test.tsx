@@ -1419,7 +1419,7 @@ describe('生成中断流后找回已有报告（事项 504）', () => {
     vi.mocked(getReading).mockResolvedValue(saved('ready', 'Complete report'))
     await start()
     expect(stream()?.textContent).toContain('Complete report')
-    expect(openLink()).not.toBeNull()
+    expect(openLink()?.textContent).toContain(m.readings_open_report())
     await advance(RECOVERY_LIMIT_MS)
     expect(outcomes()).toEqual([['generate_success', {}]])
     expect(reads()).toBe(1)
@@ -1429,6 +1429,7 @@ describe('生成中断流后找回已有报告（事项 504）', () => {
   it('还在生成：保留已收到的正文继续等，写完后显示完整报告', async () => {
     vi.mocked(getReading).mockResolvedValue(saved('generating'))
     await start()
+    expect(stream()?.querySelector('[role="status"]')?.textContent).toBe(writing())
     await advance(60_000)
     expect(stream()?.textContent).toContain('Partial')
     expect(stream()?.querySelector('[role="status"]')?.textContent).toBe(writing())
@@ -1466,14 +1467,16 @@ describe('生成中断流后找回已有报告（事项 504）', () => {
     ['一直读不到', () => vi.mocked(getReading).mockRejectedValue(offline())],
     ['一直在生成', () => vi.mocked(getReading).mockResolvedValue(saved('generating'))],
     ['请求一直没有答复', () => vi.mocked(getReading).mockReturnValue(new Promise(() => {}))],
-  ])('%s：到上限保留正文与「打开报告」，不当失败，两种事件都不记', async (_, mock) => {
+  ])('%s：到上限保留正文与「去报告页查看」，不当失败，两种事件都不记', async (_, mock) => {
     mock()
     await start()
     await advance(RECOVERY_LIMIT_MS - RECOVERY_READ_MS)
     expect(openLink()).toBeNull()
     await advance(RECOVERY_READ_MS * 3)
     expect(stream()?.textContent).toContain('Partial')
-    expect(openLink()).not.toBeNull()
+    expect(openLink()?.textContent).toContain(m.readings_check_report())
+    const status = stream()?.querySelector('[role="status"]')
+    expect(status?.textContent).toBe(m.readings_report_unconfirmed())
     expect(stream()?.textContent).not.toContain(m.readings_report_saved())
     expect(alert()).toBeNull()
     expect(outcomes()).toEqual([])
@@ -1582,7 +1585,7 @@ describe('生成中断流后找回已有报告（事项 504）', () => {
     await failedOnPage()
     vi.mocked(getReading).mockRejectedValue(offline())
     await retry()
-    expect(alert()?.textContent).toContain(m.readings_unlock_error())
+    expect(alert()?.textContent).toContain(m.readings_unlock_status_unknown())
     expect(alert()?.querySelector('button')).not.toBeNull()
     expect(packs()).toBe(0)
     expect(generated()).toBe(1)
@@ -2188,7 +2191,7 @@ describe('生成中断流后找回已有报告（事项 504）', () => {
       ['一直没有答复', () => advance(15_000)],
     ])('%s：B 显示可重试提示，重试读带账号的报价，不为 A 生成', async (_, fail) => {
       await fail(await back())
-      expect(alert()?.textContent).toContain(m.readings_unlock_error())
+      expect(alert()?.textContent).toContain(m.readings_unlock_balance_unknown())
       vi.mocked(checkReadingOffer).mockClear()
       await retry()
       expect(checkReadingOffer).toHaveBeenCalledTimes(1)
@@ -2238,7 +2241,7 @@ describe('生成中断流后找回已有报告（事项 504）', () => {
       left('tok', 'user-a')
       vi.mocked(checkReadingOffer).mockRejectedValueOnce(offline())
       await show()
-      expect(alert()?.textContent).toContain(m.readings_unlock_error())
+      expect(alert()?.textContent).toContain(m.readings_unlock_balance_unknown())
       await retry()
       expect(container.textContent).toContain(m.readings_unlock_payment_pending())
       expect(button().disabled).toBe(false)
