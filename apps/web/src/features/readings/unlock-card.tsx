@@ -112,19 +112,31 @@ type Phase =
   | { readonly name: 'payment-pending' }
 
 /**
- * 一次解锁的身份：绑定开始时的输入。输入变空（重新计算）、变成别的，或离开页面时作废，
- * 作废后不写界面、不记事件，也不提交生成。已提交生成的照旧读完正文；断流后要找回时再看是否已离开。
+ * 一次解锁的身份，绑定开始时的输入：界面状态只写到自己这份输入名下，页面只显示当前输入的那一份。
+ * 提交生成前（以及断流后找回时）页面换了输入、重新计算或离开，就取消；已提交的继续读完并记事件，
+ * 访客改回这份输入时接着显示。
  */
 interface Operation {
   readonly requestKey: string
   readonly controller: AbortController
   readonly signal: AbortSignal
-  /** 页面上已出现过这份输入（回跳后自动继续时，输入要等工具页恢复） */
-  shown: boolean
-  /** 页面已不是这份输入 */
-  left: boolean
-  /** 生成请求已发出：积分由服务端处理，不再中途放弃 */
+  /** 取消后这份输入显示什么：付过款、等到账的保留「付款已收到」，其余回到可点 */
+  readonly parked: Phase
+  /** 生成或结账请求已发出：不随换输入取消 */
   submitted: boolean
+}
+
+const IDLE: Phase = { name: 'idle' }
+
+/** 付款回来首次读报价的上限：解锁卡要等它才出现，一直没有答复时改为可重试的提示 */
+const RETURN_OFFER_MS = 15_000
+
+function within<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer = 0
+  const timeout = new Promise<never>((_, reject) => {
+    timer = window.setTimeout(() => reject(new Error('timeout')), ms)
+  })
+  return Promise.race([promise, timeout]).finally(() => window.clearTimeout(timer))
 }
 
 const wait = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms))
@@ -219,7 +231,8 @@ function ReadingUnlockCard({
   // 东方站英文与西方站共用 `en`，不能只按语言推断
   const site = readingSite(kind, locale) ?? hostSite
   const [offer, setOffer] = useState<ReadingOffer | null>(previewOffer ?? null)
-  const [phase, setPhase] = useState<Phase>({ name: 'idle' })
+  // 付款回来或已登录页面读报价失败：没有报价就没有解锁卡，在原位置说明原因或给重试；与具体输入无关
+  const [offerIssue, setOfferIssue] = useState<Extract<Phase, { name: 'error' }> | null>(null)
   // 解锁登录回跳后余额不够、且新账户没拿到注册赠送：在积分包上方说明原因（只在这一次回跳显示）
   const [bonusReason, setBonusReason] = useState<string | null>(null)
   // 本页开始过的报告，按账号 + 类型 + 语言 + 输入存取：重试时先找回同一份，改了任何一样都找不到旧的
@@ -231,57 +244,77 @@ function ReadingUnlockCard({
     () => request && readingRequestKey(kind, locale, request.input),
     [kind, request],
   )
-  const shownKey = useRef(requestKey)
-  shownKey.current = requestKey
-  // 正在进行的解锁（点按钮、重试或回跳后自动继续），从开始到出结果都是同一个；见 Operation
-  const operation = useRef<Operation | null>(null)
+  // 登录 / 付款回来、工具页还没恢复出结果（输入仍是进页面时的样子）：先显示自动继续的那一份
+  const [returning, setReturning] = useState<{
+    readonly from: string | null
+    readonly to: string
+  } | null>(null)
+  const shownKey =
+    returning && (requestKey === null || requestKey === returning.from) ? returning.to : requestKey
+  const shownKeyRef = useRef(shownKey)
+  shownKeyRef.current = shownKey
+  // 界面状态按输入存放，见 Operation
+  const [phases, setPhases] = useState<ReadonlyMap<string, Phase>>(new Map())
+  const phase = (shownKey !== null && phases.get(shownKey)) || IDLE
+  const putPhase = useCallback(
+    (key: string, next: Phase) => setPhases((all) => new Map(all).set(key, next)),
+    [],
+  )
+  const show = (operation: Operation, next: Phase) => {
+    if (!operation.signal.aborted) putPhase(operation.requestKey, next)
+  }
+  const operations = useRef(new Set<Operation>())
   const mounted = useRef(true)
-  const beginOperation = (key: string): Operation => {
-    operation.current?.controller.abort()
+  const isShown = (operation: Operation) =>
+    mounted.current && shownKeyRef.current === operation.requestKey
+  const beginOperation = (
+    key: string,
+    { submitted = false, parked = IDLE }: Partial<Pick<Operation, 'submitted' | 'parked'>> = {},
+  ): Operation => {
     const controller = new AbortController()
-    const next: Operation = {
+    const operation: Operation = {
       requestKey: key,
       controller,
       signal: controller.signal,
-      shown: shownKey.current === key,
-      left: false,
-      submitted: false,
+      parked,
+      submitted,
     }
-    operation.current = next
-    return next
+    operations.current.add(operation)
+    return operation
   }
+  const park = useCallback(
+    (operation: Operation) => {
+      operation.controller.abort()
+      putPhase(operation.requestKey, operation.parked)
+    },
+    [putPhase],
+  )
   useLayoutEffect(() => {
     mounted.current = true
     return () => {
       mounted.current = false
       // 开发模式会立刻重新挂载一遍，那不算离开
       queueMicrotask(() => {
-        const current = operation.current
-        if (mounted.current || !current) return
-        current.left = true
-        if (!current.submitted) current.controller.abort()
+        if (mounted.current) return
+        for (const operation of operations.current)
+          if (!operation.submitted) operation.controller.abort()
       })
     }
   }, [])
-  // 在浏览器画出新内容之前作废，旧请求的回应没有机会插在中间
+  // 在浏览器画出新内容之前取消，旧请求的回应没有机会插在中间
+  // biome-ignore lint/correctness/useExhaustiveDependencies: isShown 只读 ref，显示的输入变了才需要重跑
   useLayoutEffect(() => {
-    const current = operation.current
-    if (!current) return
-    if (requestKey === current.requestKey) {
-      current.shown = true
-      current.left = false
-      return
-    }
-    // 回跳后工具页还没恢复出结果：输入本来就是空的，不算离开
-    if (requestKey === null && !current.shown) return
-    current.left = true
-    if (current.submitted) return
-    current.controller.abort()
-    operation.current = null
-    setPhase({ name: 'idle' })
-  }, [requestKey])
+    if (requestKey !== null) setReturning((now) => (now?.from === requestKey ? now : null))
+    for (const operation of operations.current)
+      if (!operation.submitted && !operation.signal.aborted && !isShown(operation)) park(operation)
+  }, [requestKey, shownKey, park])
   const resumeToken = useRef<string | null>(null)
   const resumeAccountUserIdRef = useRef<string | null>(null)
+  // 报价属于「类型 × 语言」：换了以后，旧的读取回来不再写入
+  const offerScope = `${kind} ${locale}`
+  const offerScopeRef = useRef(offerScope)
+  offerScopeRef.current = offerScope
+  const resumeScope = useRef<string | null>(null)
   const initialViewerRef = useRef<ViewerState | undefined>(initialViewer)
   initialViewerRef.current = initialViewer
   // 锁存页面加载时的三态身份（unknown / guest / signed_in）：先读父页或页头已确认的初始身份，
@@ -298,6 +331,15 @@ function ReadingUnlockCard({
   // 父组件每次渲染传入新函数；经 ref 调用，避免报价重复读取
   const notifyOffer = useRef(onOffer)
   notifyOffer.current = onOffer
+  const applyOffer = useCallback(
+    (next: ReadingOffer) => {
+      if (offerScopeRef.current !== offerScope) return
+      setOffer(next)
+      setOfferIssue(null)
+      notifyOffer.current?.(next)
+    },
+    [offerScope],
+  )
   const notifyViewerState = useRef(onViewerState)
   notifyViewerState.current = onViewerState
   const track = useToolEvents(kind)
@@ -339,6 +381,7 @@ function ReadingUnlockCard({
     const userId = peekUnlockRecord(token, 'reading', kind)?.userId
     if (userId) {
       resumeAccountUserIdRef.current = userId
+      resumeScope.current = offerScopeRef.current
       lockViewerState({ status: 'signed_in', userId }, true)
     }
     if (back instanceof Promise || back.status !== 'none') return
@@ -387,11 +430,11 @@ function ReadingUnlockCard({
       const locked = viewerStateRef.current
       if (locked.status === 'guest') {
         const guestOffer = next.viewer ? { ...next, viewer: null } : next
-        setOffer(guestOffer)
-        notifyOffer.current?.(guestOffer)
+        applyOffer(guestOffer)
         return guestOffer
       }
       if (locked.status === 'signed_in' && next.viewer?.userId !== locked.userId) {
+        if (offerScopeRef.current !== offerScope) return next
         // 已锁存初始账号：绝不覆盖为新号或空会话，也不把新号余额写入 state
         setOffer(
           (prev) =>
@@ -417,12 +460,46 @@ function ReadingUnlockCard({
           next.viewer ? { status: 'signed_in', userId: next.viewer.userId } : { status: 'guest' },
         )
       }
-      setOffer(next)
-      notifyOffer.current?.(next)
+      applyOffer(next)
       return next
     },
-    [fetchOffer, lockViewerState, syncKnownViewer],
+    [applyOffer, fetchOffer, lockViewerState, offerScope, syncKnownViewer],
   )
+
+  /** 没读到报价：会话过期 / 换号 / 封禁说明原因；付款回来的给重试；其余照旧不显示解锁卡 */
+  const failOffer = useCallback(
+    (error: unknown) => {
+      const message = sessionEndMessage(error, pageLocale)
+      if (offerScopeRef.current !== offerScope) return
+      setOffer(null)
+      if (message) setOfferIssue({ name: 'error', message, retryable: false })
+      else if (resumeAccountUserIdRef.current) setOfferIssue({ name: 'error' })
+    },
+    [offerScope, pageLocale],
+  )
+
+  /** 已确认账号的只走带账号核对的报价，绝不退回公开报价替别的账号领每日积分 */
+  const loadOffer = useCallback(async () => {
+    try {
+      syncKnownViewer()
+      const locked = viewerStateRef.current
+      if (locked.status !== 'signed_in') return void (await refresh())
+      const reading = checkReadingOffer({ data: { kind, locale, accountUserId: locked.userId } })
+      applyOffer(
+        await (resumeAccountUserIdRef.current ? within(reading, RETURN_OFFER_MS) : reading),
+      )
+    } catch (error) {
+      failOffer(error)
+    }
+  }, [applyOffer, failOffer, kind, locale, refresh, syncKnownViewer])
+
+  const reloading = useRef(false)
+  const retryOffer = async () => {
+    if (reloading.current) return
+    reloading.current = true
+    await loadOffer()
+    reloading.current = false
+  }
 
   useEffect(() => {
     if (previewOffer) {
@@ -430,28 +507,11 @@ function ReadingUnlockCard({
       notifyOffer.current?.(previewOffer)
       return
     }
-    // 支付回跳携带发起账号：由下方回跳 effect 直接走 checkReadingOffer，不触发公开 getReadingOffer
-    if (resumeAccountUserIdRef.current) return
-    syncKnownViewer()
-    const locked = viewerStateRef.current
-    if (locked.status === 'signed_in') {
-      void (async () => {
-        try {
-          const next = await checkReadingOffer({
-            data: { kind, locale, accountUserId: locked.userId },
-          })
-          setOffer(next)
-          notifyOffer.current?.(next)
-        } catch (error) {
-          const end = sessionEndMessage(error, pageLocale)
-          if (end) setPhase({ name: 'error', message: end, retryable: false })
-          else setOffer(null)
-        }
-      })()
-      return
-    }
-    void refresh().catch(() => setOffer(null))
-  }, [kind, locale, pageLocale, previewOffer, refresh, syncKnownViewer])
+    // 支付回跳携带发起账号：由下方回跳 effect 直接走 checkReadingOffer，不触发公开 getReadingOffer；之后换了语言照常重读
+    if (resumeScope.current === offerScope) return
+    resumeScope.current = null
+    void loadOffer()
+  }, [loadOffer, offerScope, previewOffer])
 
   // 未登录且注册赠送够付：免费说明的文案按需加载（free-copy.ts）；加载完成前卡片先不显示，失败时按原样显示
   const freeCandidate = !!offer && !offer.viewer && offer.freeBonus > 0
@@ -470,10 +530,13 @@ function ReadingUnlockCard({
     (await createReadingUnlock({ data: { kind, share: { ...share }, returnTo: returnPath() } }))
       .token
 
-  const goLogin = async (current: Operation, input: unknown, share: ShareInput) => {
-    setPhase({ name: 'busy', label: m.readings_unlock_redirecting({}, { locale: pageLocale }) })
+  const goLogin = async (operation: Operation, input: unknown, share: ShareInput) => {
+    show(operation, {
+      name: 'busy',
+      label: m.readings_unlock_redirecting({}, { locale: pageLocale }),
+    })
     const token = await issueToken(share)
-    if (current.signal.aborted) return
+    if (operation.signal.aborted) return
     const redirect = unlockReturnPath(returnPath(), token)
     leaveForUnlock({ target: 'reading', kind, token, userId: null, share, input })
     window.location.assign(
@@ -483,9 +546,7 @@ function ReadingUnlockCard({
 
   const refreshAfterGenerate = async (accountUserId: string) => {
     try {
-      const next = await checkReadingOffer({ data: { kind, locale, accountUserId } })
-      setOffer(next)
-      notifyOffer.current?.(next)
+      applyOffer(await checkReadingOffer({ data: { kind, locale, accountUserId } }))
     } catch (error) {
       // 生成结束后的余额后台刷新：换号/过期/封禁时不覆盖已产出的报告，也不回退公开报价替新号领每日积分
       void sessionEndMessage(error, pageLocale)
@@ -505,17 +566,17 @@ function ReadingUnlockCard({
    */
   const recover = async (
     report: StartedReading,
-    current: Operation,
+    operation: Operation,
     retry = false,
   ): Promise<boolean> => {
     const { id, emailed } = report
-    const { signal } = current
-    // 断开前访客已换了输入或离开：不再等旧的，让新的输入可以点生成
-    if (current.left) {
-      setPhase({ name: 'idle' })
+    const { signal } = operation
+    // 之后只是读取，可以随换输入取消；断开时访客已在别的输入上，等改回来点了再找
+    operation.submitted = false
+    if (!isShown(operation)) {
+      park(operation)
       return true
     }
-    current.submitted = false
     let saved = retry ? await lookupReading(report, pageLocale, signal) : null
     if (signal.aborted) return true
     if (retry && (saved?.status === 'failed' || saved?.status === 'missing')) {
@@ -524,28 +585,28 @@ function ReadingUnlockCard({
     }
     if (saved?.status === 'generating') {
       report.text = saved.content || report.text
-      setPhase({ name: 'streaming', id, text: report.text })
+      show(operation, { name: 'streaming', id, text: report.text })
     }
     if (!saved || saved.status === 'generating') {
       saved = await waitForReading(report, pageLocale, signal)
       if (!saved || signal.aborted) return true
       // 已经等过，仍不确定：不当失败，也不记事件
       if (saved.status === 'generating' || saved.status === 'unknown') {
-        setPhase({ name: 'done', id, text: report.text, emailed, unsure: true })
+        show(operation, { name: 'done', id, text: report.text, emailed, unsure: true })
         return true
       }
     }
     if (saved.status === 'ready') {
       recordOutcome(report, 'generate_success')
-      setPhase({ name: 'done', id, text: saved.content.trim() || report.text, emailed })
+      show(operation, { name: 'done', id, text: saved.content.trim() || report.text, emailed })
     } else if (saved.status === 'failed') {
       recordOutcome(report, 'generate_fail')
-      setPhase({ name: 'failed' })
+      show(operation, { name: 'failed' })
     } else if (saved.status === 'ended') {
-      setPhase({ name: 'error', message: saved.message, retryable: false })
+      show(operation, { name: 'error', message: saved.message, retryable: false })
       return true
     } else {
-      setPhase({ name: 'error' })
+      show(operation, { name: 'error' })
       return true
     }
     void refreshAfterGenerate(report.userId)
@@ -558,16 +619,16 @@ function ReadingUnlockCard({
    * `accountUserId`：已登录页面的初始账号 id，经请求头交给服务端核对，换号返 409 且绝不跳去登录页
    */
   const generate = async (
-    current: Operation,
+    operation: Operation,
     input: unknown,
     slug: string,
     fromLogin: boolean,
     accountUserId: string,
   ) => {
     // 提交前最后核对：已换输入或离开的，不为旧输入扣积分
-    if (current.signal.aborted) return
-    current.submitted = true
-    setPhase({ name: 'busy', label: m.readings_generating({}, { locale: pageLocale }) })
+    if (operation.signal.aborted) return
+    operation.submitted = true
+    show(operation, { name: 'busy', label: m.readings_generating({}, { locale: pageLocale }) })
     const response = await fetch('/api/readings', {
       method: 'POST',
       headers: {
@@ -581,89 +642,82 @@ function ReadingUnlockCard({
         error?: { code?: string }
       } | null
       if (body?.error?.code === ACCOUNT_SWITCHED)
-        return setPhase({
+        return show(operation, {
           name: 'error',
           message: m.account_errors_account_switched({}, { locale: pageLocale }),
           retryable: false,
         })
-      return setPhase({ name: 'error' })
+      return show(operation, { name: 'error' })
     }
     if (response.status === 403) {
       const body = (await response.json().catch(() => null)) as {
         error?: { code?: string }
       } | null
       if (body?.error?.code === 'USER_BANNED')
-        return setPhase({
+        return show(operation, {
           name: 'error',
           message: m.account_errors_user_banned({}, { locale: pageLocale }),
           retryable: false,
         })
-      return setPhase({ name: 'error' })
+      return show(operation, { name: 'error' })
     }
-    if (response.status === 401) {
-      // 页面原已登录：留在本页保排盘结果与输入，不跳转登录页、不把出生信息写入登录回跳 URL
-      if (accountUserId)
-        return setPhase({
-          name: 'error',
-          message: m.account_errors_session_required({}, { locale: pageLocale }),
-          retryable: false,
-        })
-      if (request) return goLogin(current, input, request.share)
-      return setPhase({
+    // 页面原已登录：留在本页保排盘结果与输入，不跳转登录页、不把出生信息写入登录回跳 URL
+    if (response.status === 401)
+      return show(operation, {
         name: 'error',
         message: m.account_errors_session_required({}, { locale: pageLocale }),
         retryable: false,
       })
-    }
     if (response.status === 402) {
-      if (accountUserId) {
-        const next = await checkReadingOffer({ data: { kind, locale, accountUserId } })
-        setOffer(next)
-        notifyOffer.current?.(next)
-      } else {
-        await refresh()
-      }
-      return setPhase({ name: 'packs' })
+      applyOffer(await checkReadingOffer({ data: { kind, locale, accountUserId } }))
+      return show(operation, { name: 'packs' })
     }
-    if (!response.ok || !response.body) return setPhase({ name: 'error' })
+    if (!response.ok || !response.body) return show(operation, { name: 'error' })
+    const emailed = response.headers.get(EMAIL_DELIVERY_HEADER) === 'queued'
+    const remember = (id: string) => {
+      const report: StartedReading = {
+        id,
+        slug,
+        userId: accountUserId,
+        kind,
+        locale,
+        requestKey: readingRequestKey(kind, locale, input),
+        emailed,
+        fromLogin,
+        text: '',
+        counted: false,
+      }
+      started.current.set(startedKey(accountUserId, report.requestKey), report)
+      return report
+    }
     const id = response.headers.get('x-reading-id')
     if (!id) {
       // 同一请求 10 分钟内已有报告：打开那一份，不重复扣费
       const existing = (await response.json().catch(() => null)) as {
         reading?: { id: string }
       } | null
-      if (existing?.reading)
+      if (!existing?.reading) return show(operation, { name: 'error' })
+      if (isShown(operation))
         return window.location.assign(
           withEntryLocale(`/app/${slug}/readings/${existing.reading.id}`, pageLocale),
         )
-      return setPhase({ name: 'error' })
+      // 访客已在别的输入上：不带走页面，改回来点时再打开。那一份不是这次生成的，不记成功或失败
+      remember(existing.reading.id).counted = true
+      return show(operation, IDLE)
     }
-    const emailed = response.headers.get(EMAIL_DELIVERY_HEADER) === 'queued'
     // 拿到报告 id 才算开始生成：401 / 402 与重复请求不计入
     trackEvent('generate_start')
-    setPhase({ name: 'streaming', id, text: '' })
-    const report: StartedReading = {
-      id,
-      slug,
-      userId: accountUserId,
-      kind,
-      locale,
-      requestKey: readingRequestKey(kind, locale, input),
-      emailed,
-      fromLogin,
-      text: '',
-      counted: false,
-    }
-    started.current.set(startedKey(accountUserId, report.requestKey), report)
+    show(operation, { name: 'streaming', id, text: '' })
+    const report = remember(id)
     let result: StreamProgress
     try {
       result = await readReadingStream(response.body, (progress) => {
         report.text = progress.text
-        setPhase({ name: 'streaming', id, text: progress.text })
+        show(operation, { name: 'streaming', id, text: progress.text })
       })
     } catch {
       // 切后台或断网打断了读取，服务端仍会写完：不当失败，按保存的状态决定
-      return recover(report, current)
+      return recover(report, operation)
     }
     // 章节不全等未完整完成的报告由服务端标记失败并退回积分：流结束后以保存的状态为准；
     // 流中途出错时，只有保存状态确认完成才算成功（已输出部分正文也不算）
@@ -671,91 +725,96 @@ function ReadingUnlockCard({
     if (settled?.status === 'failed' || (result.failed && settled?.status !== 'ready')) {
       void refreshAfterGenerate(accountUserId)
       recordOutcome(report, 'generate_fail')
-      return setPhase({ name: 'failed' })
+      return show(operation, { name: 'failed' })
     }
     // 只有保存状态明确为 ready 才算成功；读不到状态或仍在生成（截断）时不记成功，页面照常显示已输出的正文
     if (settled?.status === 'ready') recordOutcome(report, 'generate_success')
     const saved = settled?.status === 'ready' ? settled.content?.trim() : ''
-    setPhase({ name: 'done', id, text: saved || result.text, emailed })
+    show(operation, { name: 'done', id, text: saved || result.text, emailed })
     void refreshAfterGenerate(accountUserId)
   }
 
-  const run = async (action: () => Promise<unknown>, current?: Operation) => {
+  const run = async (operation: Operation, action: () => Promise<unknown>) => {
     try {
       await action()
     } catch (error) {
-      if (current?.signal.aborted) return
-      const end = sessionEndMessage(error, pageLocale)
-      if (end) return setPhase({ name: 'error', message: end, retryable: false })
-      setPhase({ name: 'error' })
+      if (operation.signal.aborted) return
+      const message = sessionEndMessage(error, pageLocale)
+      show(operation, message ? { name: 'error', message, retryable: false } : { name: 'error' })
     } finally {
-      if (current && operation.current === current) operation.current = null
+      operations.current.delete(operation)
     }
   }
 
   const unlock = () => {
     if (!request || !requestKey) return
-    const operating = beginOperation(requestKey)
-    return run(async () => {
+    setReturning(null)
+    const operation = beginOperation(requestKey)
+    return run(operation, async () => {
       syncKnownViewer()
       const locked = viewerStateRef.current
       const lockedUserId = locked.status === 'signed_in' ? locked.userId : null
       // 未登录的点击会去登录页，是「点解锁 → 注册 → 生成」漏斗的第一步
       track('unlock_click', lockedUserId || offer?.viewer ? {} : { entry: 'unlock' })
-      setPhase({ name: 'busy', label: m.readings_generating({}, { locale: pageLocale }) })
+      show(operation, { name: 'busy', label: m.readings_generating({}, { locale: pageLocale }) })
       if (lockedUserId !== null) {
         // 本页已为这份输入开始过报告：先找回它，不看余额也不重新生成，否则余额不足的人会被要求再买一次
         const report = started.current.get(
           startedKey(lockedUserId, readingRequestKey(kind, locale, request.input)),
         )
-        if (report && (await recover(report, operating, true))) return
+        if (report && (await recover(report, operation, true))) return
         const current = previewOffer
           ? previewOffer
           : await checkReadingOffer({
               data: { kind, locale, accountUserId: lockedUserId },
             })
-        if (operating.signal.aborted) return
-        setOffer(current)
-        notifyOffer.current?.(current)
-        if (!current.available || !current.viewer) return setPhase({ name: 'error' })
+        applyOffer(current)
+        if (operation.signal.aborted) return
+        if (!current.available || !current.viewer) return show(operation, { name: 'error' })
         // 付款确认超时后点击：仍未到账时留在当前提示，不回到积分包选择，避免重复付款
         if (current.viewer.balance < current.credits)
-          return setPhase(phase.name === 'payment-pending' ? phase : { name: 'packs' })
-        return generate(operating, request.input, current.viewer.slug, false, lockedUserId)
+          return show(operation, phase.name === 'payment-pending' ? phase : { name: 'packs' })
+        return generate(operation, request.input, current.viewer.slug, false, lockedUserId)
       }
       // 访客路径：服务端先核对会话是否仍为未登录，绝不走公开 getReadingOffer 替新号领每日积分或查余额
       const check = previewOffer ? { status: 'guest' as const } : await checkGuestUnlock()
-      if (operating.signal.aborted) return
-      if (check.status === 'guest') return goLogin(operating, request.input, request.share)
+      if (operation.signal.aborted) return
+      if (check.status === 'guest') return goLogin(operation, request.input, request.share)
       if (check.status === 'banned')
-        return setPhase({
+        return show(operation, {
           name: 'error',
           message: m.account_errors_user_banned({}, { locale: pageLocale }),
           retryable: false,
         })
-      return setPhase({
+      return show(operation, {
         name: 'error',
         message: m.account_errors_account_switched({}, { locale: pageLocale }),
         retryable: false,
       })
-    }, operating)
+    })
   }
 
-  const buy = (pack: ReadingPack | ReadingPlan) =>
-    run(async () => {
-      if (!request || !offer?.viewer) return
+  const buy = (pack: ReadingPack | ReadingPlan) => {
+    if (!request || !requestKey || !offer?.viewer) return
+    const { viewer } = offer
+    setReturning(null)
+    const operation = beginOperation(requestKey, { submitted: true })
+    return run(operation, async () => {
       const accountUserId =
         viewerStateRef.current.status === 'signed_in'
           ? viewerStateRef.current.userId
-          : offer.viewer.userId
+          : viewer.userId
       trackEvent('checkout_start', {
         plan: 'key' in pack ? pack.key : `credits-${pack.credits}`,
       })
-      setPhase({ name: 'busy', label: m.readings_unlock_redirecting({}, { locale: pageLocale }) })
+      show(operation, {
+        name: 'busy',
+        label: m.readings_unlock_redirecting({}, { locale: pageLocale }),
+      })
       const token = await issueToken(request.share)
       const result = await checkoutCustomer({
         data: {
-          slug: offer.viewer.slug,
+          slug: viewer.slug,
           ...(accountUserId ? { accountUserId } : {}),
           provider: pack.provider as 'stripe' | 'paypal',
           planPriceId: pack.planPriceId,
@@ -764,7 +823,7 @@ function ReadingUnlockCard({
         },
       })
       if (!result.ok)
-        return setPhase({
+        return show(operation, {
           name: 'error',
           checkoutUnavailable: result.error === 'BILLING_CHECKOUT_UNAVAILABLE',
         })
@@ -778,6 +837,7 @@ function ReadingUnlockCard({
       })
       window.location.assign(result.result.url)
     })
+  }
 
   // 第 2 步：本标签页发起的解锁在登录 / 支付回跳后自动继续
   // biome-ignore lint/correctness/useExhaustiveDependencies: 只在挂载时处理一次回跳
@@ -787,76 +847,69 @@ function ReadingUnlockCard({
     const pending = takeUnlockRecord(token, 'reading', kind)
     const params = cleanUnlockParams()
     if (!pending) return
-    const operating = beginOperation(readingRequestKey(kind, locale, pending.input))
-    void run(async () => {
-      setPhase({ name: 'busy', label: m.readings_generating({}, { locale: pageLocale }) })
+    const checkout = params.get('checkout')
+    const operation = beginOperation(readingRequestKey(kind, locale, pending.input), {
+      parked: checkout === 'success' ? { name: 'payment-pending' } : IDLE,
+    })
+    shownKeyRef.current = operation.requestKey
+    setReturning({ from: requestKey, to: operation.requestKey })
+    /** 支付回跳且存在发起账号：首次报价、每次轮询全部走带 accountUserId 的 checkReadingOffer，绝不走公开 getReadingOffer 替新号领每日积分 */
+    const accountOffer = (accountUserId: string) =>
+      checkReadingOffer({ data: { kind, locale, accountUserId } })
+    const first = async () => {
       const payload = await openReadingUnlock({ data: { token } })
-      if (!payload || payload.kind !== kind) {
-        if (pending.userId) {
-          const fallback = await checkReadingOffer({
-            data: { kind, locale, accountUserId: pending.userId },
-          })
-          setOffer(fallback)
-          notifyOffer.current?.(fallback)
-        }
-        if (operating.signal.aborted) return
-        return setPhase({ name: 'idle' })
+      const valid = payload?.kind === kind
+      if (pending.userId) return { valid, offer: await accountOffer(pending.userId) }
+      // 没有 checkout 参数且无 pending.userId 即真访客登录回跳：按新登录账号续接
+      return { valid, offer: valid ? await fetchOffer(checkout === null) : null }
+    }
+    void run(operation, async () => {
+      show(operation, { name: 'busy', label: m.readings_generating({}, { locale: pageLocale }) })
+      let opened: Awaited<ReturnType<typeof first>>
+      try {
+        opened = await (pending.userId ? within(first(), RETURN_OFFER_MS) : first())
+      } catch (error) {
+        if (!pending.userId) throw error
+        // 带账号的回跳只在这里读报价：失败不论访客还在不在原输入上都要说明或给重试，否则整张卡不出现
+        failOffer(error)
+        return show(operation, operation.parked)
       }
-      const checkout = params.get('checkout')
-      // 支付回跳且存在发起账号：首次报价、每次轮询全部走带 accountUserId 的 checkReadingOffer，
-      // 换号(409)/过期(401)/封禁(403) 由 run() 经 sessionEndMessage 准确分流，绝不走公开 getReadingOffer 替新号领每日积分
-      let current = pending.userId
-        ? await checkReadingOffer({
-            data: { kind, locale, accountUserId: pending.userId },
-          })
-        : // 没有 checkout 参数且无 pending.userId 即真访客登录回跳：按新登录账号续接
-          await fetchOffer(checkout === null)
-      // 已换输入也要用这份报价：带账号的回跳只在这里读报价，不设上新的输入就没有解锁卡
-      if (!current.available) {
-        setOffer(current)
-        notifyOffer.current?.(current)
-        return setPhase({ name: 'idle' })
-      }
-      if (!current.viewer) {
-        setOffer(current)
-        notifyOffer.current?.(current)
-        return setPhase({ name: 'idle' })
-      }
+      // 已换输入也要用这份报价，新的输入才有解锁卡
+      let current = opened.offer
+      if (current) applyOffer(current)
+      if (!opened.valid || !current?.available || !current.viewer) return show(operation, IDLE)
       lockViewerState(
         { status: 'signed_in', userId: current.viewer.userId },
         Boolean(pending.userId),
       )
-      setOffer(current)
-      notifyOffer.current?.(current)
-      if (operating.signal.aborted) return
-      if (checkout === 'canceled') return setPhase({ name: 'packs' })
+      if (operation.signal.aborted) return
+      if (checkout === 'canceled') return show(operation, { name: 'packs' })
       // 积分由支付 webhook 异步入账：付款成功回跳后按 PAYMENT_POLL_DELAYS 轮询余额，
       // 单次读取失败沿用上一次结果继续等待；换号/过期/封禁立即中止轮询并提示
       for (const delay of checkout === 'success' ? PAYMENT_POLL_DELAYS : []) {
         if (!current.viewer || current.viewer.balance >= current.credits) break
-        setPhase({ name: 'busy', label: m.readings_unlock_confirming({}, { locale: pageLocale }) })
+        show(operation, {
+          name: 'busy',
+          label: m.readings_unlock_confirming({}, { locale: pageLocale }),
+        })
         await wait(delay)
-        if (operating.signal.aborted) return
-        const previous = current
+        if (operation.signal.aborted) return
+        const previous: ReadingOffer = current
         if (pending.userId) {
           try {
-            current = await checkReadingOffer({
-              data: { kind, locale, accountUserId: pending.userId },
-            })
+            current = await accountOffer(pending.userId)
           } catch (error) {
-            const end = sessionEndMessage(error, pageLocale)
-            if (operating.signal.aborted) return
-            if (end) return setPhase({ name: 'error', message: end, retryable: false })
+            const message = sessionEndMessage(error, pageLocale)
+            if (message) return show(operation, { name: 'error', message, retryable: false })
             current = previous
           }
         } else {
           current = await fetchOffer().catch(() => previous)
         }
-        if (operating.signal.aborted) return
-        setOffer(current)
-        notifyOffer.current?.(current)
+        applyOffer(current)
+        if (operation.signal.aborted) return
       }
-      if (!current.viewer) return setPhase({ name: 'idle' })
+      if (!current.viewer) return show(operation, { name: 'idle' })
       if (current.viewer.balance < current.credits) {
         // 登录回跳、且注册赠送本可让这一份免费（freeBonus > 0，与登录前卡片的「免费」同一判定）却没到账：
         // 讲清原因，下一步仍是积分包 / 订阅。价格高于赠送时登录前本就写了需要积分，只显示常规积分不足
@@ -869,26 +922,29 @@ function ReadingUnlockCard({
               () => null,
             ),
           )
-        if (operating.signal.aborted) return
-        return setPhase(checkout === 'success' ? { name: 'payment-pending' } : { name: 'packs' })
+        if (operation.signal.aborted) return
+        return show(
+          operation,
+          checkout === 'success' ? { name: 'payment-pending' } : { name: 'packs' },
+        )
       }
       // 没有 checkout 参数即登录回跳（支付回跳由 billing-return 追加 checkout）
       return generate(
-        operating,
+        operation,
         pending.input,
         current.viewer.slug,
         checkout === null,
         current.viewer.userId,
       )
-    }, operating)
+    })
   }, [])
 
   const generating = phase.name === 'streaming' || phase.name === 'done'
   if (offer?.comingSoon && request && phase.name === 'idle')
     return <ReadingComingSoon kind={kind} />
   if (!offer?.available) {
-    // 支付回跳或延迟挂载已登录页首查即触发换号/过期/封禁（未走公开报价，offer 为空）：仍展示原页告警
-    if (phase.name === 'error' && phase.message)
+    // 支付回跳或延迟挂载已登录页首查失败（未走公开报价，offer 为空）：说明原因或给重试，不整卡消失
+    if (offerIssue && (offerIssue.message || shownKey))
       return (
         <section
           aria-labelledby="reading-unlock-title"
@@ -899,12 +955,12 @@ function ReadingUnlockCard({
             {readingTitle(kind)}
           </h2>
           <PhaseMessage
-            phase={phase}
+            phase={offerIssue}
             signedIn
             note={undefined}
             keep={false}
             pageLocale={pageLocale}
-            onRetry={unlock}
+            onRetry={retryOffer}
           />
         </section>
       )
