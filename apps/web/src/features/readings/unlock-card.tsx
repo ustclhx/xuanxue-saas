@@ -468,14 +468,13 @@ function ReadingUnlockCard({
 
   /** 没读到报价：会话过期 / 换号 / 封禁说明原因；付款回来的给重试；其余照旧不显示解锁卡 */
   const failOffer = useCallback(
-    (error: unknown) => {
-      const message = sessionEndMessage(error, pageLocale)
+    (message: string | null) => {
       if (offerScopeRef.current !== offerScope) return
       setOffer(null)
       if (message) setOfferIssue({ name: 'error', message, retryable: false })
       else if (resumeAccountUserIdRef.current) setOfferIssue({ name: 'error' })
     },
-    [offerScope, pageLocale],
+    [offerScope],
   )
 
   /** 已确认账号的只走带账号核对的报价，绝不退回公开报价替别的账号领每日积分 */
@@ -484,14 +483,16 @@ function ReadingUnlockCard({
       syncKnownViewer()
       const locked = viewerStateRef.current
       if (locked.status !== 'signed_in') return void (await refresh())
-      const reading = checkReadingOffer({ data: { kind, locale, accountUserId: locked.userId } })
+      const data = { kind, locale, accountUserId: locked.userId }
       applyOffer(
-        await (resumeAccountUserIdRef.current ? within(reading, RETURN_OFFER_MS) : reading),
+        resumeAccountUserIdRef.current
+          ? await within(checkReadingOffer({ data }), RETURN_OFFER_MS)
+          : await checkReadingOffer({ data }),
       )
     } catch (error) {
-      failOffer(error)
+      failOffer(sessionEndMessage(error, pageLocale))
     }
-  }, [applyOffer, failOffer, kind, locale, refresh, syncKnownViewer])
+  }, [applyOffer, failOffer, kind, locale, pageLocale, refresh, syncKnownViewer])
 
   const reloading = useRef(false)
   const retryOffer = async () => {
@@ -871,7 +872,7 @@ function ReadingUnlockCard({
       } catch (error) {
         if (!pending.userId) throw error
         // 带账号的回跳只在这里读报价：失败不论访客还在不在原输入上都要说明或给重试，否则整张卡不出现
-        failOffer(error)
+        failOffer(sessionEndMessage(error, pageLocale))
         return show(operation, operation.parked)
       }
       // 已换输入也要用这份报价，新的输入才有解锁卡
