@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { redirect } from '@tanstack/react-router'
+import { notFound, redirect } from '@tanstack/react-router'
 import { ACCOUNT_SWITCHED, ACCOUNT_USER_HEADER } from '@xuanxue/auth/account-user'
 import { act, useCallback } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -24,6 +24,7 @@ import {
   openReadingUnlock,
   type ReadingOffer,
 } from './readings.functions.ts'
+import { RECOVERY_LIMIT_MS, RECOVERY_READ_MS } from './stream-recovery.ts'
 import { ReadingUnlock } from './unlock-card.tsx'
 import { checkGuestUnlock, checkReadingOffer } from './unlock-check.functions.ts'
 
@@ -1340,5 +1341,346 @@ describe('离开去登录 / 付款再回来（事项 391）', () => {
     expect(segments[0]).toMatch(/・$/)
     expect(segments[1]).toContain('1200')
     expect(segments[2]).toContain('9.99')
+  })
+})
+
+describe('生成中断流后找回已有报告（事项 504）', () => {
+  const COST = 10
+  const OTHER = { year: 1990, month: 2, day: 3 }
+  const saved = (status: 'ready' | 'generating' | 'failed', content = '') =>
+    ({ status, content }) as never
+  const offline = () => new TypeError('network error')
+  /** 输出一段正文后断开：切后台或断网时浏览器让读取抛错 */
+  const brokenStream = (id = 'r1') => {
+    let pulls = 0
+    return {
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'x-reading-id': id }),
+      body: new ReadableStream({
+        pull(controller) {
+          if (pulls++ > 0) return controller.error(offline())
+          controller.enqueue(
+            new TextEncoder().encode('data: {"type":"text-delta","id":"t","delta":"Partial"}\n\n'),
+          )
+        },
+      }),
+    }
+  }
+  const cleanStream = (id: string) => ({
+    ok: true,
+    status: 200,
+    headers: new Headers({ 'x-reading-id': id }),
+    body: new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('data: {"type":"finish"}\n\n'))
+        controller.close()
+      },
+    }),
+  })
+  const show = (input: unknown = INPUT, kind = KIND) =>
+    act(async () => root.render(<ReadingUnlock kind={kind} request={{ input, share: {} }} />))
+  const click = () => act(async () => button().click())
+  const stream = () => container.querySelector('[data-testid="reading-stream"]')
+  const alert = () => container.querySelector('[data-testid="reading-unlock"] [role="alert"]')
+  const retry = () => act(async () => alert()?.querySelector('button')?.click())
+  const packs = () => container.querySelectorAll('[data-testid="reading-pack"]').length
+  const openLink = () => stream()?.querySelector('a[href*="/readings/r1"]')
+  const outcomes = () =>
+    vi
+      .mocked(trackEvent)
+      .mock.calls.filter(([name]) => name === 'generate_success' || name === 'generate_fail')
+  const writing = () => m.readings_generating()
+  const reads = () => vi.mocked(getReading).mock.calls.length
+  /** 扣完积分后的余额 */
+  const charged = () => {
+    balance = 5
+  }
+  const start = async () => {
+    await show()
+    await click()
+    charged()
+  }
+
+  beforeEach(() => {
+    window.history.replaceState(null, '', '/life-path-number')
+    window.sessionStorage.clear()
+    vi.mocked(trackEvent).mockClear()
+    vi.mocked(getReading).mockReset()
+    vi.mocked(createReadingUnlock).mockReset()
+    balance = 15
+    vi.mocked(checkReadingOffer)
+      .mockReset()
+      .mockImplementation(async () => ({ ...offer(balance), credits: COST }))
+    fetchMock.mockImplementation(async () => brokenStream())
+  })
+
+  it('断开时报告已写完：直接显示完整报告，只记一次成功', async () => {
+    vi.mocked(getReading).mockResolvedValue(saved('ready', 'Complete report'))
+    await start()
+    expect(stream()?.textContent).toContain('Complete report')
+    expect(openLink()).not.toBeNull()
+    await advance(RECOVERY_LIMIT_MS)
+    expect(outcomes()).toEqual([['generate_success', {}]])
+    expect(reads()).toBe(1)
+    expect(generated()).toBe(1)
+  })
+
+  it('还在生成：保留已收到的正文继续等，写完后显示完整报告', async () => {
+    vi.mocked(getReading).mockResolvedValue(saved('generating'))
+    await start()
+    await advance(60_000)
+    expect(stream()?.textContent).toContain('Partial')
+    expect(stream()?.querySelector('[role="status"]')?.textContent).toBe(writing())
+    expect(stream()?.getAttribute('aria-busy')).toBe('true')
+    expect(alert()).toBeNull()
+    expect(outcomes()).toEqual([])
+    vi.mocked(getReading).mockResolvedValue(saved('ready', 'Complete report'))
+    await advance(2_000)
+    expect(stream()?.textContent).toContain('Complete report')
+    expect(outcomes()).toEqual([['generate_success', {}]])
+  })
+
+  it('服务端确认失败：显示现有失败提示，只记一次失败', async () => {
+    vi.mocked(getReading).mockResolvedValue(saved('failed'))
+    await start()
+    expect(alert()?.textContent).toContain(m.readings_generate_failed())
+    await advance(RECOVERY_LIMIT_MS)
+    expect(outcomes()).toEqual([['generate_fail']])
+  })
+
+  it('刚恢复时几次读取失败不算定论，之后读到就显示报告', async () => {
+    vi.mocked(getReading)
+      .mockRejectedValueOnce(offline())
+      .mockRejectedValueOnce(offline())
+      .mockRejectedValueOnce(offline())
+      .mockResolvedValue(saved('ready', 'Complete report'))
+    await start()
+    expect(stream()?.textContent).toContain('Partial')
+    await advance(6_000)
+    expect(stream()?.textContent).toContain('Complete report')
+    expect(outcomes()).toEqual([['generate_success', {}]])
+  })
+
+  it.each([
+    ['一直读不到', () => vi.mocked(getReading).mockRejectedValue(offline())],
+    ['一直在生成', () => vi.mocked(getReading).mockResolvedValue(saved('generating'))],
+    ['请求一直没有答复', () => vi.mocked(getReading).mockReturnValue(new Promise(() => {}))],
+  ])('%s：到上限保留正文与「打开报告」，不当失败，两种事件都不记', async (_, mock) => {
+    mock()
+    await start()
+    await advance(RECOVERY_LIMIT_MS - RECOVERY_READ_MS)
+    expect(openLink()).toBeNull()
+    await advance(RECOVERY_READ_MS * 3)
+    expect(stream()?.textContent).toContain('Partial')
+    expect(openLink()).not.toBeNull()
+    expect(stream()?.textContent).not.toContain(m.readings_report_saved())
+    expect(alert()).toBeNull()
+    expect(outcomes()).toEqual([])
+    const before = reads()
+    await advance(60_000)
+    expect(reads()).toBe(before)
+  })
+
+  it('页面在后台时不读取也不耗等待时间，回到前台马上读', async () => {
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    vi.mocked(getReading).mockResolvedValue(saved('ready', 'Complete report'))
+    await start()
+    await advance(RECOVERY_LIMIT_MS * 3)
+    expect(reads()).toBe(0)
+    expect(stream()?.textContent).toContain('Partial')
+    visibility.mockRestore()
+    await act(async () => document.dispatchEvent(new Event('visibilitychange')))
+    expect(stream()?.textContent).toContain('Complete report')
+    expect(outcomes()).toEqual([['generate_success', {}]])
+  })
+
+  it('登录回跳后自动生成时断流，找回后仍带 entry=unlock', async () => {
+    window.history.replaceState(null, '', '/?unlock=tok')
+    left('tok')
+    balance = 100
+    vi.mocked(getReading).mockResolvedValue(saved('ready', 'Complete report'))
+    await show()
+    await advance(0)
+    expect(stream()?.textContent).toContain('Complete report')
+    expect(outcomes()).toEqual([['generate_success', { entry: 'unlock' }]])
+  })
+
+  it.each([
+    [
+      '会话过期',
+      () => redirect({ href: '/login' }),
+      () => redirect({ href: '/login' }),
+      () => m.account_errors_session_required(),
+    ],
+    [
+      '换了账号（原账号的空间对新账号是 404）',
+      () => notFound(),
+      () => new Error(ACCOUNT_SWITCHED),
+      () => m.account_errors_account_switched(),
+    ],
+    [
+      '被封禁（读取时只表现为转登录页）',
+      () => redirect({ href: '/login' }),
+      () => redirect({ href: '/login?error=USER_BANNED' }),
+      () => m.account_errors_user_banned(),
+    ],
+  ])('等待中%s：立即提示原因，不继续等', async (_, readError, checkError, text) => {
+    vi.mocked(getReading).mockResolvedValue(saved('generating'))
+    await start()
+    vi.mocked(getReading).mockRejectedValue(readError())
+    vi.mocked(checkReadingOffer).mockRejectedValue(checkError())
+    await advance(2_000)
+    expect(alert()?.textContent).toBe(text())
+    expect(alert()?.querySelector('button')).toBeNull()
+    const before = reads()
+    await advance(RECOVERY_LIMIT_MS)
+    expect(reads()).toBe(before)
+    expect(outcomes()).toEqual([])
+  })
+
+  /** 流带错误帧结束、又读不到状态：页面按失败显示，但报告可能已写完（扣完剩 5 分） */
+  const failedOnPage = async () => {
+    fetchMock.mockImplementationOnce(async () => ({
+      ...cleanStream('r1'),
+      body: new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('data: {"type":"error"}\n\n'))
+          controller.close()
+        },
+      }),
+    }))
+    vi.mocked(getReading).mockRejectedValueOnce(offline())
+    await start()
+    expect(alert()?.textContent).toContain(m.readings_generate_failed())
+    expect(outcomes()).toEqual([['generate_fail']])
+  }
+
+  it('扣完剩 5 分点重试：打开已有报告，不出积分包、不再生成，也不重复记事件', async () => {
+    await failedOnPage()
+    vi.mocked(getReading).mockResolvedValue(saved('ready', 'Complete report'))
+    await retry()
+    expect(stream()?.textContent).toContain('Complete report')
+    expect(packs()).toBe(0)
+    expect(generated()).toBe(1)
+    expect(outcomes()).toHaveLength(1)
+  })
+
+  it('点重试时还在生成：继续等，写完后显示', async () => {
+    await failedOnPage()
+    vi.mocked(getReading).mockResolvedValue(saved('generating', 'Partial saved'))
+    await retry()
+    expect(stream()?.textContent).toContain('Partial saved')
+    vi.mocked(getReading).mockResolvedValue(saved('ready', 'Complete report'))
+    await advance(2_000)
+    expect(stream()?.textContent).toContain('Complete report')
+    expect(generated()).toBe(1)
+    expect(packs()).toBe(0)
+  })
+
+  it('点重试时读不到状态：给可重试的提示，不显示积分包、不再生成', async () => {
+    await failedOnPage()
+    vi.mocked(getReading).mockRejectedValue(offline())
+    await retry()
+    expect(alert()?.textContent).toContain(m.readings_unlock_error())
+    expect(alert()?.querySelector('button')).not.toBeNull()
+    expect(packs()).toBe(0)
+    expect(generated()).toBe(1)
+  })
+
+  it.each([
+    ['已失败', () => vi.mocked(getReading).mockResolvedValue(saved('failed'))],
+    ['不存在', () => vi.mocked(getReading).mockRejectedValue(notFound())],
+  ])('点重试时确认报告%s：恢复原来的余额判断，够付就重新生成', async (_, mock) => {
+    await failedOnPage()
+    mock()
+    await retry()
+    expect(packs()).toBe(1)
+    expect(generated()).toBe(1)
+
+    // 换一次挂载，余额够付
+    act(() => root.unmount())
+    root = createRoot(container)
+    vi.mocked(trackEvent).mockClear()
+    vi.mocked(getReading).mockReset()
+    balance = 15
+    await failedOnPage()
+    balance = 15
+    mock()
+    fetchMock.mockImplementationOnce(async () => cleanStream('r2'))
+    await retry()
+    expect(generated()).toBe(3)
+    expect(packs()).toBe(0)
+  })
+
+  it('等待中换了输入：旧报告不再改界面、不记事件，点生成是新的一份', async () => {
+    vi.mocked(getReading).mockResolvedValue(saved('generating'))
+    await start()
+    await show(OTHER)
+    expect(stream()).toBeNull()
+    vi.mocked(getReading).mockResolvedValue(saved('ready', 'Old report'))
+    await advance(10_000)
+    expect(stream()).toBeNull()
+    expect(outcomes()).toEqual([])
+
+    balance = 15
+    vi.mocked(getReading).mockImplementation(async (args) =>
+      saved('ready', (args as { data: { id: string } }).data.id === 'r2' ? 'Second body' : 'Old'),
+    )
+    fetchMock.mockImplementationOnce(async () => cleanStream('r2'))
+    await click()
+    expect(generated()).toBe(2)
+    expect(JSON.parse(fetchMock.mock.calls[1]?.[1]?.body).input).toEqual(OTHER)
+    expect(stream()?.textContent).toContain('Second body')
+  })
+
+  it('断开前已换了输入：不等旧报告，可以为新输入生成', async () => {
+    let drop = () => {}
+    fetchMock.mockImplementationOnce(async () => ({
+      ...brokenStream(),
+      body: new ReadableStream({
+        start(controller) {
+          drop = () => controller.error(offline())
+        },
+      }),
+    }))
+    await start()
+    await show(OTHER)
+    await act(async () => drop())
+    expect(stream()).toBeNull()
+    expect(button().disabled).toBe(false)
+    expect(reads()).toBe(0)
+    expect(outcomes()).toEqual([])
+  })
+
+  it.each([
+    ['生日', () => show(OTHER)],
+    [
+      '界面语言',
+      () => {
+        locale = 'es'
+        return show()
+      },
+    ],
+    ['详批类型', () => show(INPUT, 'natal-full')],
+  ])('失败后换了%s再点：不打开旧报告', async (_, change) => {
+    await failedOnPage()
+    const before = reads()
+    await change()
+    await retry()
+    expect(reads()).toBe(before)
+    expect(packs()).toBe(1)
+  })
+
+  it('离开页面后不再读取、不记事件', async () => {
+    vi.mocked(getReading).mockResolvedValue(saved('generating'))
+    await start()
+    const before = reads()
+    act(() => root.unmount())
+    vi.mocked(getReading).mockResolvedValue(saved('ready', 'Complete report'))
+    await advance(RECOVERY_LIMIT_MS)
+    expect(reads()).toBe(before)
+    expect(outcomes()).toEqual([])
+    root = createRoot(container)
   })
 })

@@ -43,7 +43,13 @@ import {
   type ReadingView,
 } from './readings.functions.ts'
 import { readingSite } from './release.ts'
-import { EMAIL_DELIVERY_HEADER, readReadingStream } from './stream.ts'
+import { EMAIL_DELIVERY_HEADER, readReadingStream, type StreamProgress } from './stream.ts'
+import {
+  lookupReading,
+  readingRequestKey,
+  type StartedReading,
+  waitForReading,
+} from './stream-recovery.ts'
 import { readingTitle } from './title.ts'
 import { PAYMENT_POLL_DELAYS, peekUnlockToken, UNLOCK_PARAM, unlockReturnPath } from './unlock.ts'
 import { checkGuestUnlock, checkReadingOffer } from './unlock-check.functions.ts'
@@ -92,6 +98,8 @@ type Phase =
       readonly text: string
       /** 报告邮件已交给真实发信通道（响应头为 queued）；否则只提示已保存 */
       readonly emailed: boolean
+      /** 断流后等到上限仍不确定写没写完：只给已收到的正文与「打开报告」，不说已保存 */
+      readonly unsure?: boolean
     }
   | { readonly name: 'failed' }
   // checkoutUnavailable：支付平台拒绝了网站的密钥权限（配置问题），重试解决不了，换成「结账暂不可用」
@@ -198,6 +206,26 @@ function ReadingUnlockCard({
   const [phase, setPhase] = useState<Phase>({ name: 'idle' })
   // 解锁登录回跳后余额不够、且新账户没拿到注册赠送：在积分包上方说明原因（只在这一次回跳显示）
   const [bonusReason, setBonusReason] = useState<string | null>(null)
+  // 本页开始过的报告，按账号 + 类型 + 语言 + 输入存取：重试时先找回同一份，改了任何一样都找不到旧的
+  const started = useRef(new Map<string, StartedReading>())
+  const startedKey = (userId: string, requestKey: string) => `${userId} ${requestKey}`
+  const requestKey = request && readingRequestKey(kind, locale, request.input)
+  const shownKey = useRef(requestKey)
+  shownKey.current = requestKey
+  // 正在找回的那一次；离开页面或换了输入后不再是它，旧的等待就此作废
+  const recovering = useRef<{ readonly requestKey: string } | null>(null)
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+  useEffect(() => {
+    if (!requestKey || !recovering.current || recovering.current.requestKey === requestKey) return
+    recovering.current = null
+    setPhase({ name: 'idle' })
+  }, [requestKey])
   const resumeToken = useRef<string | null>(null)
   const resumeAccountUserIdRef = useRef<string | null>(null)
   const initialViewerRef = useRef<ViewerState | undefined>(initialViewer)
@@ -398,6 +426,77 @@ function ReadingUnlockCard({
     )
   }
 
+  const refreshAfterGenerate = async (accountUserId: string) => {
+    try {
+      const next = await checkReadingOffer({ data: { kind, locale, accountUserId } })
+      setOffer(next)
+      notifyOffer.current?.(next)
+    } catch (error) {
+      // 生成结束后的余额后台刷新：换号/过期/封禁时不覆盖已产出的报告，也不回退公开报价替新号领每日积分
+      void sessionEndMessage(error, pageLocale)
+    }
+  }
+
+  const recordOutcome = (report: StartedReading, event: 'generate_success' | 'generate_fail') => {
+    if (report.counted) return
+    report.counted = true
+    if (event === 'generate_fail') trackEvent(event)
+    else trackEvent(event, report.fromLogin ? { entry: 'unlock' } : {})
+  }
+
+  /**
+   * 按 id 找回本页已开始的报告：流中途断开后直接等；`retry`（访客点重试）先读一次。
+   * 返回 false 只有一种含义：点重试时确认这份已失败或不存在，可以重新生成
+   */
+  const recover = async (report: StartedReading, retry = false): Promise<boolean> => {
+    const { id, emailed } = report
+    // 断开前访客已换了输入：不再等旧的，让新的输入可以点生成
+    if (!retry && shownKey.current && shownKey.current !== report.requestKey) {
+      setPhase({ name: 'idle' })
+      return true
+    }
+    const turn = { requestKey: report.requestKey }
+    recovering.current = turn
+    const current = () => mounted.current && recovering.current === turn
+    let saved = retry ? await lookupReading(report, pageLocale) : null
+    if (!current()) return true
+    if (retry && (saved?.status === 'failed' || saved?.status === 'missing')) {
+      recovering.current = null
+      if (saved.status === 'failed') recordOutcome(report, 'generate_fail')
+      return false
+    }
+    if (saved?.status === 'generating') {
+      report.text = saved.content || report.text
+      setPhase({ name: 'streaming', id, text: report.text })
+    }
+    if (!saved || saved.status === 'generating') {
+      saved = await waitForReading(report, pageLocale, current)
+      if (!saved) return true
+      // 已经等过，仍不确定：不当失败，也不记事件
+      if (saved.status === 'generating' || saved.status === 'unknown') {
+        recovering.current = null
+        setPhase({ name: 'done', id, text: report.text, emailed, unsure: true })
+        return true
+      }
+    }
+    recovering.current = null
+    if (saved.status === 'ready') {
+      recordOutcome(report, 'generate_success')
+      setPhase({ name: 'done', id, text: saved.content.trim() || report.text, emailed })
+    } else if (saved.status === 'failed') {
+      recordOutcome(report, 'generate_fail')
+      setPhase({ name: 'failed' })
+    } else if (saved.status === 'ended') {
+      setPhase({ name: 'error', message: saved.message, retryable: false })
+      return true
+    } else {
+      setPhase({ name: 'error' })
+      return true
+    }
+    void refreshAfterGenerate(report.userId)
+    return true
+  }
+
   /**
    * `slug` 取调用方刚读到的报价（回跳时组件里的报价可能还是挂载时的空值），用于读取报告的保存状态；
    * `fromLogin`：未登录点解锁、登录后回到本页自动继续，成功事件带 `entry=unlock`（AnalyticsProps.entry）；
@@ -406,8 +505,8 @@ function ReadingUnlockCard({
   const generate = async (
     input: unknown,
     slug: string,
-    fromLogin = false,
-    accountUserId?: string,
+    fromLogin: boolean,
+    accountUserId: string,
   ) => {
     setPhase({ name: 'busy', label: m.readings_generating({}, { locale: pageLocale }) })
     const response = await fetch('/api/readings', {
@@ -484,37 +583,42 @@ function ReadingUnlockCard({
     // 拿到报告 id 才算开始生成：401 / 402 与重复请求不计入
     trackEvent('generate_start')
     setPhase({ name: 'streaming', id, text: '' })
-    const result = await readReadingStream(response.body, (progress) =>
-      setPhase({ name: 'streaming', id, text: progress.text }),
-    )
-    const refreshAfterGenerate = async () => {
-      if (!accountUserId) {
-        void refresh().catch(() => undefined)
-        return
-      }
-      try {
-        const next = await checkReadingOffer({ data: { kind, locale, accountUserId } })
-        setOffer(next)
-        notifyOffer.current?.(next)
-      } catch (error) {
-        // 生成结束后的余额后台刷新：换号/过期/封禁时不覆盖已产出的报告，也不回退公开报价替新号领每日积分
-        void sessionEndMessage(error, pageLocale)
-      }
+    const report: StartedReading = {
+      id,
+      slug,
+      userId: accountUserId,
+      kind,
+      locale,
+      requestKey: readingRequestKey(kind, locale, input),
+      emailed,
+      fromLogin,
+      text: '',
+      counted: false,
+    }
+    started.current.set(startedKey(accountUserId, report.requestKey), report)
+    let result: StreamProgress
+    try {
+      result = await readReadingStream(response.body, (progress) => {
+        report.text = progress.text
+        setPhase({ name: 'streaming', id, text: progress.text })
+      })
+    } catch {
+      // 切后台或断网打断了读取，服务端仍会写完：不当失败，按保存的状态决定
+      return recover(report)
     }
     // 章节不全等未完整完成的报告由服务端标记失败并退回积分：流结束后以保存的状态为准；
     // 流中途出错时，只有保存状态确认完成才算成功（已输出部分正文也不算）
     const settled = await settledReading(slug, id)
     if (settled?.status === 'failed' || (result.failed && settled?.status !== 'ready')) {
-      void refreshAfterGenerate()
-      trackEvent('generate_fail')
+      void refreshAfterGenerate(accountUserId)
+      recordOutcome(report, 'generate_fail')
       return setPhase({ name: 'failed' })
     }
     // 只有保存状态明确为 ready 才算成功；读不到状态或仍在生成（截断）时不记成功，页面照常显示已输出的正文
-    if (settled?.status === 'ready')
-      trackEvent('generate_success', fromLogin ? { entry: 'unlock' } : {})
+    if (settled?.status === 'ready') recordOutcome(report, 'generate_success')
     const saved = settled?.status === 'ready' ? settled.content?.trim() : ''
     setPhase({ name: 'done', id, text: saved || result.text, emailed })
-    void refreshAfterGenerate()
+    void refreshAfterGenerate(accountUserId)
   }
 
   const run = async (action: () => Promise<unknown>) => {
@@ -537,6 +641,11 @@ function ReadingUnlockCard({
       track('unlock_click', lockedUserId || offer?.viewer ? {} : { entry: 'unlock' })
       setPhase({ name: 'busy', label: m.readings_generating({}, { locale: pageLocale }) })
       if (lockedUserId !== null) {
+        // 本页已为这份输入开始过报告：先找回它，不看余额也不重新生成，否则余额不足的人会被要求再买一次
+        const report = started.current.get(
+          startedKey(lockedUserId, readingRequestKey(kind, locale, request.input)),
+        )
+        if (report && (await recover(report, true))) return
         const current = previewOffer
           ? previewOffer
           : await checkReadingOffer({
@@ -745,7 +854,7 @@ function ReadingUnlockCard({
             {readingTitle(kind)}
           </h2>
           <p role="status" className="m-0 text-caption text-ink-subtle">
-            {phase.name === 'streaming'
+            {phase.name === 'streaming' || phase.unsure
               ? m.readings_generating()
               : phase.emailed
                 ? m.readings_report_saved_emailed()
