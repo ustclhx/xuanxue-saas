@@ -14,6 +14,18 @@ declare global {
   }
 }
 
+// 命盘的「当前流年」取当前年份，线程里固定到基准生成时的 2026 年。page.clock 管不到 Worker，
+// 因此在线程入口脚本前插入固定时钟；页面自身也会导入该模块取地址，只在线程内生效。
+const WORKER_CLOCK = `if ('importScripts' in globalThis) {
+  const RealDate = Date
+  globalThis.Date = class extends RealDate {
+    constructor(...args) {
+      super(...(args.length ? args : [RealDate.parse('2026-06-15T00:00:00Z')]))
+    }
+  }
+}
+`
+
 test('流年页后台线程逐项复现第 1 轮同步结果，含闰月、子时、跨年与未知时辰', async ({
   page,
   baseURL,
@@ -32,6 +44,10 @@ test('流年页后台线程逐项复现第 1 轮同步结果，含闰月、子�
         })
       }
     }
+  })
+  await page.route(/\/yearly\.worker\.ts/, async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, body: WORKER_CLOCK + (await response.text()) })
   })
   const url = new URL('/zh-hans/2027流年', baseURL)
   url.hostname = 'east.localhost'

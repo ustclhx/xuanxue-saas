@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { afterEach, assert, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterEach, assert, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { inputs } from '../../../../test/fixtures/yearly-inputs.ts'
 import { reloadBlocked } from '../../routing/chunk-reload.ts'
 import { computeYearly } from './compute.ts'
@@ -25,6 +25,11 @@ beforeAll(async () => {
   await import('./yearly.worker.ts')
   vi.unstubAllGlobals()
   assert.isDefined(thread.onmessage, '线程模块没有登记消息处理函数')
+})
+
+// 命盘的「当前流年」取访客本地年份，固定到基准生成时的 2026 年。
+beforeEach(() => {
+  vi.setSystemTime(new Date('2026-06-15T00:00:00Z'))
 })
 
 afterEach(() => {
