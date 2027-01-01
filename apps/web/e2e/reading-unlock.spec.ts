@@ -1,6 +1,9 @@
 import { createHash } from 'node:crypto'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { errors, expect, type Page, test } from '@playwright/test'
-import { grant } from '@xuanxue/credits'
+import { capture, grant, hold } from '@xuanxue/credits'
+import { reading } from '@xuanxue/db'
 import { newId } from '@xuanxue/shared'
 import { readShareFragment } from '../src/features/tools/share.ts'
 import {
@@ -884,4 +887,152 @@ test('Gmail 别名从解锁登录页注册：基础地址已领过赠送，回�
     await db.$client.end()
     await sql.end()
   }
+})
+
+test.describe('生成中断流后找回已有报告（事项 504）', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+
+  const delta = (text: string) => `data: ${JSON.stringify({ type: 'text-delta', delta: text })}\n\n`
+
+  /** 真实的上游连接：由用例决定何时掐断或正常结束，浏览器收到的就是断网时的读取错误 */
+  async function upstream(readingId: string) {
+    let posts = 0
+    let finish = (_end: 'drop' | 'error') => {}
+    const server = createServer((_request, response) => {
+      posts++
+      response.writeHead(200, {
+        'content-type': 'text/event-stream',
+        'x-reading-id': readingId,
+      })
+      response.write(delta('## Overview\n\nPartial text before the drop.'))
+      finish = (end) => {
+        if (end === 'drop') response.destroy()
+        else response.end(`data: ${JSON.stringify({ type: 'error', errorText: 'x' })}\n\n`)
+      }
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    return {
+      url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/`,
+      posts: () => posts,
+      finish: (end: 'drop' | 'error') => finish(end),
+      close: () => {
+        server.closeAllConnections()
+        server.close()
+      },
+    }
+  }
+
+  /** 已登录、有 15 积分（10 + 当天每日 5）的访客点生成；服务端已建报告并扣了 10 分，剩 5 分 */
+  async function startReading(page: Page, baseURL: string | undefined) {
+    await stubTurnstile(page)
+    await enableReading(page)
+    const visitor = await signedInVisitor(page.context(), new URL(baseURL ?? '').origin, {
+      credits: 10,
+    })
+    await offlinePayPal(page, visitor.email, [])
+    const readingId = newId()
+    const source = await upstream(readingId)
+    await page.route('**/api/readings', (route) => route.continue({ url: source.url }))
+
+    await page.goto(TOOL)
+    await fillDate(page, message('numerology_date_label'), '1987-11-29')
+    await page
+      .getByRole('button', { name: message('numerology_calculate') })
+      .first()
+      .click()
+    const unlock = page.getByTestId('reading-unlock-button')
+    await expect(unlock).toBeEnabled()
+    const db = actionDb()
+    try {
+      await db.insert(reading).values({
+        id: readingId,
+        workspaceId: visitor.workspaceId,
+        userId: visitor.userId,
+        kind: 'numerology-full',
+        inputHash: readingId,
+        input: { year: 1987, month: 11, day: 29 },
+        locale: 'en',
+        engineVersion: 'e2e',
+        promptVersion: 'numerology-full.v6',
+        modelKey: MODEL_KEY,
+        credits: 10,
+      })
+    } finally {
+      await db.$client.end()
+    }
+    await unlock.click()
+    const stream = page.getByTestId('reading-stream')
+    await expect(stream).toContainText('Partial text before the drop.')
+    await spend(visitor, 10)
+    return { source, readingId, stream }
+  }
+
+  async function spend(visitor: { workspaceId: string; userId: string }, amount: number) {
+    const db = actionDb()
+    try {
+      const { id } = await hold(db, { ...visitor, amount, refType: 'ai_message', refId: newId() })
+      await capture(db, { workspaceId: visitor.workspaceId, holdId: id, actualAmount: amount })
+    } finally {
+      await db.$client.end()
+    }
+  }
+
+  async function finishReading(readingId: string) {
+    const sql = fixtureDb()
+    try {
+      await sql`update reading set status = 'ready', content = ${'## Overview\n\nThe complete saved report.'}
+        where id = ${readingId}`
+    } finally {
+      await sql.end()
+    }
+  }
+
+  test('手机上流中途断开、网络恢复后显示完整报告，不出错误', async ({ page, baseURL }) => {
+    test.setTimeout(90_000)
+    const { source, readingId, stream } = await startReading(page, baseURL)
+    try {
+      await page.context().setOffline(true)
+      source.finish('drop')
+      // 断网期间先有几次读取失败：仍是「生成中」，已收到的正文还在
+      await page.waitForEvent('requestfailed', (request) =>
+        serverFnId(request.url()).includes('getReading_'),
+      )
+      await expect(stream.getByRole('status')).toHaveText(message('readings_generating'))
+      await expect(stream).toContainText('Partial text before the drop.')
+      await expect(page.getByTestId('reading-unlock')).toHaveCount(0)
+      await finishReading(readingId)
+      await page.context().setOffline(false)
+      await expect(stream).toContainText('The complete saved report.', { timeout: 15_000 })
+      await expect(
+        stream.getByRole('link', { name: message('readings_open_report') }),
+      ).toHaveAttribute('href', new RegExp(`/readings/${readingId}`))
+      expect(source.posts()).toBe(1)
+    } finally {
+      source.close()
+    }
+  })
+
+  test('扣完剩 5 分点重试：打开已有报告，不出积分包、不再生成', async ({ page, baseURL }) => {
+    test.setTimeout(90_000)
+    const { source, readingId, stream } = await startReading(page, baseURL)
+    try {
+      // 流带错误结束、又读不到保存状态：页面按失败显示，而报告其实写完了
+      await page.route(
+        (url) =>
+          url.pathname.includes('/_serverFn/') && serverFnId(url.href).includes('getReading_'),
+        (route) => route.abort(),
+        { times: 1 },
+      )
+      source.finish('error')
+      const alert = page.getByTestId('reading-unlock').getByRole('alert')
+      await expect(alert).toContainText(message('readings_generate_failed'))
+      await finishReading(readingId)
+      await alert.getByRole('button', { name: message('readings_retry') }).click()
+      await expect(stream).toContainText('The complete saved report.')
+      await expect(page.getByTestId('reading-pack')).toHaveCount(0)
+      expect(source.posts()).toBe(1)
+    } finally {
+      source.close()
+    }
+  })
 })

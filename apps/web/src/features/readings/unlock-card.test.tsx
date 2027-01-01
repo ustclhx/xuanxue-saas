@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 
-import { redirect } from '@tanstack/react-router'
+import { notFound, redirect } from '@tanstack/react-router'
 import { ACCOUNT_SWITCHED, ACCOUNT_USER_HEADER } from '@xuanxue/auth/account-user'
-import { act, useCallback } from 'react'
+import { act, StrictMode, useCallback } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { m } from '../../paraglide/messages.js'
@@ -24,6 +24,7 @@ import {
   openReadingUnlock,
   type ReadingOffer,
 } from './readings.functions.ts'
+import { RECOVERY_LIMIT_MS, RECOVERY_READ_MS } from './stream-recovery.ts'
 import { ReadingUnlock } from './unlock-card.tsx'
 import { checkGuestUnlock, checkReadingOffer } from './unlock-check.functions.ts'
 
@@ -1340,5 +1341,922 @@ describe('离开去登录 / 付款再回来（事项 391）', () => {
     expect(segments[0]).toMatch(/・$/)
     expect(segments[1]).toContain('1200')
     expect(segments[2]).toContain('9.99')
+  })
+})
+
+describe('生成中断流后找回已有报告（事项 504）', () => {
+  const COST = 10
+  const OTHER = { year: 1990, month: 2, day: 3 }
+  const saved = (status: 'ready' | 'generating' | 'failed', content = '') =>
+    ({ status, content }) as never
+  const offline = () => new TypeError('network error')
+  /** 输出一段正文后断开：切后台或断网时浏览器让读取抛错 */
+  const brokenStream = (id = 'r1') => {
+    let pulls = 0
+    return {
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'x-reading-id': id }),
+      body: new ReadableStream({
+        pull(controller) {
+          if (pulls++ > 0) return controller.error(offline())
+          controller.enqueue(
+            new TextEncoder().encode('data: {"type":"text-delta","id":"t","delta":"Partial"}\n\n'),
+          )
+        },
+      }),
+    }
+  }
+  const cleanStream = (id: string) => ({
+    ok: true,
+    status: 200,
+    headers: new Headers({ 'x-reading-id': id }),
+    body: new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('data: {"type":"finish"}\n\n'))
+        controller.close()
+      },
+    }),
+  })
+  const show = (input: unknown = INPUT, kind = KIND) =>
+    act(async () => root.render(<ReadingUnlock kind={kind} request={{ input, share: {} }} />))
+  const click = () => act(async () => button().click())
+  const stream = () => container.querySelector('[data-testid="reading-stream"]')
+  const alert = () => container.querySelector('[data-testid="reading-unlock"] [role="alert"]')
+  const retry = () => act(async () => alert()?.querySelector('button')?.click())
+  const packs = () => container.querySelectorAll('[data-testid="reading-pack"]').length
+  const openLink = () => stream()?.querySelector('a[href*="/readings/r1"]')
+  const outcomes = () =>
+    vi
+      .mocked(trackEvent)
+      .mock.calls.filter(([name]) => name === 'generate_success' || name === 'generate_fail')
+  const writing = () => m.readings_generating()
+  const reads = () => vi.mocked(getReading).mock.calls.length
+  /** 扣完积分后的余额 */
+  const charged = () => {
+    balance = 5
+  }
+  const start = async () => {
+    await show()
+    await click()
+    charged()
+  }
+
+  beforeEach(() => {
+    window.history.replaceState(null, '', '/life-path-number')
+    window.sessionStorage.clear()
+    vi.mocked(trackEvent).mockClear()
+    vi.mocked(getReading).mockReset()
+    vi.mocked(createReadingUnlock).mockReset()
+    balance = 15
+    vi.mocked(checkReadingOffer)
+      .mockReset()
+      .mockImplementation(async () => ({ ...offer(balance), credits: COST }))
+    fetchMock.mockImplementation(async () => brokenStream())
+  })
+
+  it('断开时报告已写完：直接显示完整报告，只记一次成功', async () => {
+    vi.mocked(getReading).mockResolvedValue(saved('ready', 'Complete report'))
+    await start()
+    expect(stream()?.textContent).toContain('Complete report')
+    expect(openLink()).not.toBeNull()
+    await advance(RECOVERY_LIMIT_MS)
+    expect(outcomes()).toEqual([['generate_success', {}]])
+    expect(reads()).toBe(1)
+    expect(generated()).toBe(1)
+  })
+
+  it('还在生成：保留已收到的正文继续等，写完后显示完整报告', async () => {
+    vi.mocked(getReading).mockResolvedValue(saved('generating'))
+    await start()
+    await advance(60_000)
+    expect(stream()?.textContent).toContain('Partial')
+    expect(stream()?.querySelector('[role="status"]')?.textContent).toBe(writing())
+    expect(stream()?.getAttribute('aria-busy')).toBe('true')
+    expect(alert()).toBeNull()
+    expect(outcomes()).toEqual([])
+    vi.mocked(getReading).mockResolvedValue(saved('ready', 'Complete report'))
+    await advance(2_000)
+    expect(stream()?.textContent).toContain('Complete report')
+    expect(outcomes()).toEqual([['generate_success', {}]])
+  })
+
+  it('服务端确认失败：显示现有失败提示，只记一次失败', async () => {
+    vi.mocked(getReading).mockResolvedValue(saved('failed'))
+    await start()
+    expect(alert()?.textContent).toContain(m.readings_generate_failed())
+    await advance(RECOVERY_LIMIT_MS)
+    expect(outcomes()).toEqual([['generate_fail']])
+  })
+
+  it('刚恢复时几次读取失败不算定论，之后读到就显示报告', async () => {
+    vi.mocked(getReading)
+      .mockRejectedValueOnce(offline())
+      .mockRejectedValueOnce(offline())
+      .mockRejectedValueOnce(offline())
+      .mockResolvedValue(saved('ready', 'Complete report'))
+    await start()
+    expect(stream()?.textContent).toContain('Partial')
+    await advance(6_000)
+    expect(stream()?.textContent).toContain('Complete report')
+    expect(outcomes()).toEqual([['generate_success', {}]])
+  })
+
+  it.each([
+    ['一直读不到', () => vi.mocked(getReading).mockRejectedValue(offline())],
+    ['一直在生成', () => vi.mocked(getReading).mockResolvedValue(saved('generating'))],
+    ['请求一直没有答复', () => vi.mocked(getReading).mockReturnValue(new Promise(() => {}))],
+  ])('%s：到上限保留正文与「打开报告」，不当失败，两种事件都不记', async (_, mock) => {
+    mock()
+    await start()
+    await advance(RECOVERY_LIMIT_MS - RECOVERY_READ_MS)
+    expect(openLink()).toBeNull()
+    await advance(RECOVERY_READ_MS * 3)
+    expect(stream()?.textContent).toContain('Partial')
+    expect(openLink()).not.toBeNull()
+    expect(stream()?.textContent).not.toContain(m.readings_report_saved())
+    expect(alert()).toBeNull()
+    expect(outcomes()).toEqual([])
+    const before = reads()
+    await advance(60_000)
+    expect(reads()).toBe(before)
+  })
+
+  it('页面在后台时不读取也不耗等待时间，回到前台马上读', async () => {
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    vi.mocked(getReading).mockResolvedValue(saved('ready', 'Complete report'))
+    await start()
+    await advance(RECOVERY_LIMIT_MS * 3)
+    expect(reads()).toBe(0)
+    expect(stream()?.textContent).toContain('Partial')
+    visibility.mockRestore()
+    await act(async () => document.dispatchEvent(new Event('visibilitychange')))
+    expect(stream()?.textContent).toContain('Complete report')
+    expect(outcomes()).toEqual([['generate_success', {}]])
+  })
+
+  it('登录回跳后自动生成时断流，找回后仍带 entry=unlock', async () => {
+    window.history.replaceState(null, '', '/?unlock=tok')
+    left('tok')
+    balance = 100
+    vi.mocked(getReading).mockResolvedValue(saved('ready', 'Complete report'))
+    await show()
+    await advance(0)
+    expect(stream()?.textContent).toContain('Complete report')
+    expect(outcomes()).toEqual([['generate_success', { entry: 'unlock' }]])
+  })
+
+  it.each([
+    [
+      '会话过期',
+      () => redirect({ href: '/login' }),
+      () => redirect({ href: '/login' }),
+      () => m.account_errors_session_required(),
+    ],
+    [
+      '换了账号（原账号的空间对新账号是 404）',
+      () => notFound(),
+      () => new Error(ACCOUNT_SWITCHED),
+      () => m.account_errors_account_switched(),
+    ],
+    [
+      '被封禁（读取时只表现为转登录页）',
+      () => redirect({ href: '/login' }),
+      () => redirect({ href: '/login?error=USER_BANNED' }),
+      () => m.account_errors_user_banned(),
+    ],
+  ])('等待中%s：立即提示原因，不继续等', async (_, readError, checkError, text) => {
+    vi.mocked(getReading).mockResolvedValue(saved('generating'))
+    await start()
+    vi.mocked(getReading).mockRejectedValue(readError())
+    vi.mocked(checkReadingOffer).mockRejectedValue(checkError())
+    await advance(2_000)
+    expect(alert()?.textContent).toBe(text())
+    expect(alert()?.querySelector('button')).toBeNull()
+    const before = reads()
+    await advance(RECOVERY_LIMIT_MS)
+    expect(reads()).toBe(before)
+    expect(outcomes()).toEqual([])
+  })
+
+  /** 流带错误帧结束、又读不到状态：页面按失败显示，但报告可能已写完（扣完剩 5 分） */
+  const failedOnPage = async () => {
+    fetchMock.mockImplementationOnce(async () => ({
+      ...cleanStream('r1'),
+      body: new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('data: {"type":"error"}\n\n'))
+          controller.close()
+        },
+      }),
+    }))
+    vi.mocked(getReading).mockRejectedValueOnce(offline())
+    await start()
+    expect(alert()?.textContent).toContain(m.readings_generate_failed())
+    expect(outcomes()).toEqual([['generate_fail']])
+  }
+
+  it('扣完剩 5 分点重试：打开已有报告，不出积分包、不再生成，也不重复记事件', async () => {
+    await failedOnPage()
+    vi.mocked(getReading).mockResolvedValue(saved('ready', 'Complete report'))
+    await retry()
+    expect(stream()?.textContent).toContain('Complete report')
+    expect(packs()).toBe(0)
+    expect(generated()).toBe(1)
+    expect(outcomes()).toHaveLength(1)
+  })
+
+  it('点重试时还在生成：继续等，写完后显示', async () => {
+    await failedOnPage()
+    vi.mocked(getReading).mockResolvedValue(saved('generating', 'Partial saved'))
+    await retry()
+    expect(stream()?.textContent).toContain('Partial saved')
+    vi.mocked(getReading).mockResolvedValue(saved('ready', 'Complete report'))
+    await advance(2_000)
+    expect(stream()?.textContent).toContain('Complete report')
+    expect(generated()).toBe(1)
+    expect(packs()).toBe(0)
+  })
+
+  it('点重试时读不到状态：给可重试的提示，不显示积分包、不再生成', async () => {
+    await failedOnPage()
+    vi.mocked(getReading).mockRejectedValue(offline())
+    await retry()
+    expect(alert()?.textContent).toContain(m.readings_unlock_error())
+    expect(alert()?.querySelector('button')).not.toBeNull()
+    expect(packs()).toBe(0)
+    expect(generated()).toBe(1)
+  })
+
+  it.each([
+    ['已失败', () => vi.mocked(getReading).mockResolvedValue(saved('failed'))],
+    ['不存在', () => vi.mocked(getReading).mockRejectedValue(notFound())],
+  ])('点重试时确认报告%s：恢复原来的余额判断，够付就重新生成', async (_, mock) => {
+    await failedOnPage()
+    mock()
+    await retry()
+    expect(packs()).toBe(1)
+    expect(generated()).toBe(1)
+
+    // 换一次挂载，余额够付
+    act(() => root.unmount())
+    root = createRoot(container)
+    vi.mocked(trackEvent).mockClear()
+    vi.mocked(getReading).mockReset()
+    balance = 15
+    await failedOnPage()
+    balance = 15
+    mock()
+    fetchMock.mockImplementationOnce(async () => cleanStream('r2'))
+    await retry()
+    expect(generated()).toBe(3)
+    expect(packs()).toBe(0)
+  })
+
+  it('等待中换了输入：旧报告不再改界面、不记事件，点生成是新的一份', async () => {
+    vi.mocked(getReading).mockResolvedValue(saved('generating'))
+    await start()
+    await show(OTHER)
+    expect(stream()).toBeNull()
+    vi.mocked(getReading).mockResolvedValue(saved('ready', 'Old report'))
+    await advance(10_000)
+    expect(stream()).toBeNull()
+    expect(outcomes()).toEqual([])
+
+    balance = 15
+    vi.mocked(getReading).mockImplementation(async (args) =>
+      saved('ready', (args as { data: { id: string } }).data.id === 'r2' ? 'Second body' : 'Old'),
+    )
+    fetchMock.mockImplementationOnce(async () => cleanStream('r2'))
+    await click()
+    expect(generated()).toBe(2)
+    expect(JSON.parse(fetchMock.mock.calls[1]?.[1]?.body).input).toEqual(OTHER)
+    expect(stream()?.textContent).toContain('Second body')
+  })
+
+  it('断开前已换了输入：不等旧报告，可以为新输入生成', async () => {
+    let drop = () => {}
+    fetchMock.mockImplementationOnce(async () => ({
+      ...brokenStream(),
+      body: new ReadableStream({
+        start(controller) {
+          drop = () => controller.error(offline())
+        },
+      }),
+    }))
+    await start()
+    await show(OTHER)
+    await act(async () => drop())
+    expect(stream()).toBeNull()
+    expect(button().disabled).toBe(false)
+    expect(reads()).toBe(0)
+    expect(outcomes()).toEqual([])
+  })
+
+  it.each([
+    ['生日', () => show(OTHER)],
+    [
+      '界面语言',
+      () => {
+        locale = 'es'
+        return show()
+      },
+    ],
+    ['详批类型', () => show(INPUT, 'natal-full')],
+  ])('失败后换了%s再点：不打开旧报告', async (_, change) => {
+    await failedOnPage()
+    const before = reads()
+    await change()
+    await click()
+    expect(reads()).toBe(before)
+    expect(packs()).toBe(1)
+  })
+
+  it('离开页面后不再读取、不记事件', async () => {
+    vi.mocked(getReading).mockResolvedValue(saved('generating'))
+    await start()
+    const before = reads()
+    act(() => root.unmount())
+    vi.mocked(getReading).mockResolvedValue(saved('ready', 'Complete report'))
+    await advance(RECOVERY_LIMIT_MS)
+    expect(reads()).toBe(before)
+    expect(outcomes()).toEqual([])
+    root = createRoot(container)
+  })
+
+  const empty = () => act(async () => root.render(<ReadingUnlock kind={KIND} request={null} />))
+  /** 由用例决定何时答复的请求 */
+  const deferred = () => {
+    let resolve = (_value: unknown) => {}
+    let reject = (_error: unknown) => {}
+    const promise = new Promise((done, fail) => {
+      resolve = done
+      reject = fail
+    })
+    return { promise: promise as never, resolve, reject }
+  }
+  const signalOf = (call: unknown[] | undefined) =>
+    (call?.[0] as { signal?: AbortSignal } | undefined)?.signal
+  const checks = () => vi.mocked(checkReadingOffer).mock.calls.length
+
+  it('A → 重新计算（空）→ B：A 在中间写完也不显示、不记成功', async () => {
+    const late = deferred()
+    vi.mocked(getReading).mockReturnValue(late.promise)
+    await start()
+    await empty()
+    expect(signalOf(vi.mocked(getReading).mock.calls[0])?.aborted).toBe(true)
+    await act(async () => late.resolve({ status: 'ready', content: 'Old body' }))
+    await show(OTHER)
+    await advance(RECOVERY_LIMIT_MS)
+    expect(stream()).toBeNull()
+    expect(container.textContent).not.toContain('Old body')
+    expect(button().disabled).toBe(false)
+    expect(outcomes()).toEqual([])
+    expect(reads()).toBe(1)
+  })
+
+  it('重新计算期间断流：不开始找回旧报告', async () => {
+    let drop = () => {}
+    fetchMock.mockImplementationOnce(async () => ({
+      ...brokenStream(),
+      body: new ReadableStream({
+        start(controller) {
+          drop = () => controller.error(offline())
+        },
+      }),
+    }))
+    await start()
+    await empty()
+    await act(async () => drop())
+    await show(OTHER)
+    expect(reads()).toBe(0)
+    expect(button().disabled).toBe(false)
+  })
+
+  const changes = [
+    [
+      '变空再换输入',
+      async () => {
+        await empty()
+        await show(OTHER)
+      },
+    ],
+    ['直接换输入', () => show(OTHER)],
+    [
+      '换语言',
+      () => {
+        locale = 'es'
+        return show()
+      },
+    ],
+    [
+      '离开页面',
+      async () => {
+        act(() => root.unmount())
+        await act(async () => {})
+        root = createRoot(container)
+      },
+    ],
+  ] as const
+
+  it.each(changes)('首次点解锁、等余额期间%s：不为旧输入生成', async (_, change) => {
+    await show()
+    const late = deferred()
+    vi.mocked(checkReadingOffer).mockReturnValueOnce(late.promise)
+    await click()
+    await change()
+    await act(async () => late.resolve({ ...offer(100), credits: COST }))
+    expect(generated()).toBe(0)
+    expect(packs()).toBe(0)
+  })
+
+  it.each(changes)('确认失败后重试、等余额期间%s：不为旧输入再生成', async (_, change) => {
+    await failedOnPage()
+    vi.mocked(getReading).mockResolvedValue(saved('failed'))
+    const late = deferred()
+    vi.mocked(checkReadingOffer).mockReturnValueOnce(late.promise)
+    await retry()
+    await change()
+    await act(async () => late.resolve({ ...offer(100), credits: COST }))
+    expect(generated()).toBe(1)
+    expect(packs()).toBe(0)
+  })
+
+  it('未登录点解锁、等会话核对期间换输入：不带旧输入去登录', async () => {
+    vi.mocked(getReadingOffer).mockResolvedValueOnce({ ...offer(0), viewer: null })
+    const late = deferred()
+    vi.mocked(checkGuestUnlock).mockReturnValueOnce(late.promise)
+    await show()
+    await click()
+    await show(OTHER)
+    await act(async () => late.resolve({ status: 'guest' }))
+    expect(createReadingUnlock).not.toHaveBeenCalled()
+    expect(button().disabled).toBe(false)
+  })
+
+  it('连续超时：上一次读取先取消，同一时刻最多一个有效读取', async () => {
+    vi.mocked(getReading).mockReturnValue(new Promise(() => {}))
+    await start()
+    for (let second = 0; second < RECOVERY_LIMIT_MS / 1_000; second++) {
+      const active = vi.mocked(getReading).mock.calls.filter((call) => !signalOf(call)?.aborted)
+      expect(active.length).toBeLessThanOrEqual(1)
+      await advance(1_000)
+    }
+    expect(reads()).toBe(RECOVERY_LIMIT_MS / (RECOVERY_READ_MS + 2_000))
+    expect(vi.mocked(getReading).mock.calls.every((call) => signalOf(call)?.aborted)).toBe(true)
+    expect(openLink()).not.toBeNull()
+  })
+
+  it.each([
+    ['超时', () => advance(RECOVERY_READ_MS)],
+    ['换输入', () => show(OTHER)],
+  ])('%s后迟到的 404 不追加账号核对', async (_, cancel) => {
+    const late = deferred()
+    vi.mocked(getReading).mockReturnValueOnce(late.promise)
+    vi.mocked(getReading).mockResolvedValue(saved('generating'))
+    await start()
+    await cancel()
+    const before = checks()
+    await act(async () => late.reject(notFound()))
+    expect(checks()).toBe(before)
+  })
+
+  it('换输入时取消进行中的账号核对', async () => {
+    vi.mocked(getReading).mockRejectedValue(notFound())
+    await show()
+    await click()
+    // 点解锁时的余额核对已答复；断流后的账号核对一直没有答复
+    act(() => root.unmount())
+    root = createRoot(container)
+    vi.mocked(checkReadingOffer).mockClear()
+    await show()
+    vi.mocked(checkReadingOffer)
+      .mockResolvedValueOnce({ ...offer(15), credits: COST })
+      .mockReturnValueOnce(new Promise(() => {}))
+    await click()
+    const signal = signalOf(vi.mocked(checkReadingOffer).mock.calls.at(-1))
+    expect(signal?.aborted).toBe(false)
+    await show(OTHER)
+    expect(signal?.aborted).toBe(true)
+  })
+
+  it('页面在后台时离开：移除可见性监听，不留计时器', async () => {
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    const listeners = new Set<unknown>()
+    const add = vi.spyOn(document, 'addEventListener')
+    const remove = vi.spyOn(document, 'removeEventListener')
+    await start()
+    for (const [type, listener] of add.mock.calls)
+      if (type === 'visibilitychange') listeners.add(listener)
+    expect(listeners.size).toBe(1)
+    act(() => root.unmount())
+    await act(async () => {})
+    for (const [type, listener] of remove.mock.calls)
+      if (type === 'visibilitychange') listeners.delete(listener)
+    expect(listeners.size).toBe(0)
+    expect(vi.getTimerCount()).toBe(0)
+    add.mockRestore()
+    remove.mockRestore()
+    visibility.mockRestore()
+    root = createRoot(container)
+  })
+
+  it('中途切后台：只扣前台时间，到上限后不再多读', async () => {
+    vi.mocked(getReading).mockResolvedValue(saved('generating'))
+    await start()
+    await advance(60_000)
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    await act(async () => document.dispatchEvent(new Event('visibilitychange')))
+    const hidden = reads()
+    await advance(600_000)
+    expect(reads()).toBe(hidden)
+    visibility.mockRestore()
+    await act(async () => document.dispatchEvent(new Event('visibilitychange')))
+    await advance(59_000)
+    expect(openLink()).toBeNull()
+    const before = reads()
+    await advance(1_000)
+    expect(openLink()).not.toBeNull()
+    expect(reads()).toBe(before)
+  })
+
+  it.each([
+    ['登录后', '/?unlock=tok', { entry: 'unlock' }],
+    ['付款后', '/?unlock=tok&checkout=success', {}],
+  ])('%s回来时输入还没恢复就断流：照常找回；恢复出同一份输入后继续等', async (_, url, props) => {
+    window.history.replaceState(null, '', url)
+    left('tok')
+    balance = 100
+    vi.mocked(getReading).mockResolvedValue(saved('generating'))
+    await empty()
+    await advance(4_000)
+    expect(stream()?.textContent).toContain('Partial')
+    await show()
+    vi.mocked(getReading).mockResolvedValue(saved('ready', 'Complete report'))
+    await advance(2_000)
+    expect(stream()?.textContent).toContain('Complete report')
+    expect(outcomes()).toEqual([['generate_success', props]])
+  })
+
+  it('开发模式重复挂载不打断回跳后的自动生成', async () => {
+    window.history.replaceState(null, '', '/?unlock=tok')
+    left('tok')
+    balance = 100
+    vi.mocked(getReading).mockResolvedValue(saved('ready', 'Complete report'))
+    await act(async () =>
+      root.render(
+        <StrictMode>
+          <ReadingUnlock kind={KIND} request={null} />
+        </StrictMode>,
+      ),
+    )
+    await advance(0)
+    expect(stream()?.textContent).toContain('Complete report')
+  })
+
+  it('付款回跳还没读到余额就改算别的输入：不生成旧的，新输入照常有解锁卡', async () => {
+    window.history.replaceState(null, '', '/?unlock=tok&checkout=success')
+    left('tok', 'user-a')
+    const late = deferred()
+    vi.mocked(checkReadingOffer).mockReturnValueOnce(late.promise)
+    await show()
+    await show(OTHER)
+    await act(async () => late.resolve({ ...offer(100), credits: COST }))
+    await advance(10_000)
+    expect(generated()).toBe(0)
+    expect(button().disabled).toBe(false)
+  })
+
+  it('付款回跳等到账期间改算别的输入：到账后不为旧输入生成', async () => {
+    window.history.replaceState(null, '', '/?unlock=tok&checkout=success')
+    left('tok')
+    balance = 0
+    await show()
+    await advance(2_000)
+    await empty()
+    await show(OTHER)
+    balance = 100
+    await advance(10_000)
+    expect(generated()).toBe(0)
+    expect(button().disabled).toBe(false)
+  })
+
+  /** 由用例决定何时输出、结束或断开的正常流 */
+  const heldStream = (id = 'r1') => {
+    let stream: ReadableStreamDefaultController<Uint8Array>
+    const send = (data: string) =>
+      act(async () => stream.enqueue(new TextEncoder().encode(`data: ${data}\n\n`)))
+    return {
+      response: {
+        ...cleanStream(id),
+        body: new ReadableStream<Uint8Array>({
+          start(controller) {
+            stream = controller
+          },
+        }),
+      },
+      text: (delta: string) => send(JSON.stringify({ type: 'text-delta', id: 't', delta })),
+      finish: async (type: 'finish' | 'error' = 'finish') => {
+        await send(JSON.stringify({ type }))
+        await act(async () => stream.close())
+      },
+      drop: () => act(async () => stream.error(offline())),
+    }
+  }
+  /** 按报告编号答复保存状态 */
+  const library = (reports: Record<string, 'ready' | 'generating' | 'failed'>) =>
+    vi.mocked(getReading).mockImplementation(async (args) => {
+      const { id } = (args as { data: { id: string } }).data
+      return saved(reports[id] ?? 'generating', `Saved ${id}`)
+    })
+  /** A 已提交、正文正在输出 */
+  const startHeld = async () => {
+    const a = heldStream('r1')
+    fetchMock.mockImplementationOnce(async () => a.response)
+    await start()
+    await a.text('Body A')
+    expect(stream()?.textContent).toContain('Body A')
+    return a
+  }
+  const toOther = async () => {
+    await empty()
+    await show(OTHER)
+  }
+  /** 当前输入的解锁卡是干净可点的，没有别的输入的任何痕迹 */
+  const expectFresh = () => {
+    expect(stream()).toBeNull()
+    expect(alert()).toBeNull()
+    expect(packs()).toBe(0)
+    expect(button().disabled).toBe(false)
+  }
+
+  describe('已提交的生成只改自己那份输入的界面', () => {
+    it.each([
+      ['写完', { r1: 'ready' }, 'finish', [['generate_success', {}]]],
+      ['生成失败', { r1: 'failed' }, 'error', [['generate_fail']]],
+    ] as const)(
+      'A 输出中改算 B：B 马上可点，A 晚些%s也不改 B，只记一次',
+      async (_, reports, end, events) => {
+        const a = await startHeld()
+        await toOther()
+        expectFresh()
+        await a.text('more')
+        expectFresh()
+        library(reports)
+        await a.finish(end)
+        expectFresh()
+        await advance(RECOVERY_LIMIT_MS)
+        expectFresh()
+        expect(outcomes()).toEqual(events)
+        // 改回 A：不看余额、不再生成
+        await show()
+        expect(packs()).toBe(0)
+        if (end === 'finish') expect(stream()?.textContent).toContain('Saved r1')
+        else expect(alert()?.textContent).toContain(m.readings_generate_failed())
+        expect(generated()).toBe(1)
+      },
+    )
+
+    it('A 晚断流：B 不变也不查询；改回 A 剩 5 分点解锁打开原报告', async () => {
+      const a = await startHeld()
+      await toOther()
+      await a.drop()
+      await advance(RECOVERY_LIMIT_MS)
+      expectFresh()
+      expect(reads()).toBe(0)
+      expect(outcomes()).toEqual([])
+      library({ r1: 'ready' })
+      await show()
+      await click()
+      expect(stream()?.textContent).toContain('Saved r1')
+      expect(packs()).toBe(0)
+      expect(generated()).toBe(1)
+      expect(outcomes()).toEqual([['generate_success', {}]])
+    })
+
+    it('A 仍在输出时改回来：接着显示，不再生成', async () => {
+      const a = await startHeld()
+      await toOther()
+      await a.text(' and more')
+      await show()
+      expect(stream()?.textContent).toContain('Body A and more')
+      expect(button()).toBeNull()
+      library({ r1: 'ready' })
+      await a.finish()
+      expect(stream()?.textContent).toContain('Saved r1')
+      expect(generated()).toBe(1)
+      expect(outcomes()).toHaveLength(1)
+    })
+
+    it.each(['finish', 'error', 'drop'] as const)(
+      'B 也在生成时 A 晚些 %s：B 的正文和完成都不受影响',
+      async (end) => {
+        const a = await startHeld()
+        await toOther()
+        balance = 15
+        const b = heldStream('r2')
+        fetchMock.mockImplementationOnce(async () => b.response)
+        await click()
+        await b.text('Body B')
+        library({ r1: end === 'error' ? 'failed' : 'ready', r2: 'ready' })
+        if (end === 'drop') await a.drop()
+        else await a.finish(end)
+        expect(stream()?.textContent).toContain('Body B')
+        expect(stream()?.getAttribute('aria-busy')).toBe('true')
+        expect(stream()?.textContent).not.toContain('r1')
+        await b.finish()
+        expect(stream()?.textContent).toContain('Saved r2')
+        expect(generated()).toBe(2)
+      },
+    )
+
+    it('B 生成中改回 A 再回 B：各自显示各自的进度，都不重复生成', async () => {
+      const a = await startHeld()
+      await toOther()
+      balance = 15
+      const b = heldStream('r2')
+      fetchMock.mockImplementationOnce(async () => b.response)
+      await click()
+      await b.text('Body B')
+      await show()
+      expect(stream()?.textContent).toContain('Body A')
+      await b.text(' continued')
+      expect(stream()?.textContent).not.toContain('Body B')
+      library({ r1: 'ready', r2: 'ready' })
+      await a.finish()
+      expect(stream()?.textContent).toContain('Saved r1')
+      await show(OTHER)
+      expect(stream()?.textContent).toContain('Body B continued')
+      await b.finish()
+      expect(stream()?.textContent).toContain('Saved r2')
+      expect(generated()).toBe(2)
+      expect(outcomes()).toHaveLength(2)
+    })
+
+    const failure = (status: number, code?: string) => ({
+      ok: false,
+      status,
+      headers: new Headers(),
+      json: async () => ({ error: { code } }),
+      body: null,
+    })
+    it.each([
+      ['402', () => failure(402), () => expect(packs()).toBe(1)],
+      [
+        '401',
+        () => failure(401),
+        () => expect(alert()?.textContent).toBe(m.account_errors_session_required()),
+      ],
+      [
+        '409 换号',
+        () => failure(409, ACCOUNT_SWITCHED),
+        () => expect(alert()?.textContent).toBe(m.account_errors_account_switched()),
+      ],
+      [
+        '403 封禁',
+        () => failure(403, 'USER_BANNED'),
+        () => expect(alert()?.textContent).toBe(m.account_errors_user_banned()),
+      ],
+      [
+        '500',
+        () => failure(500),
+        () => expect(alert()?.textContent).toContain(m.readings_unlock_error()),
+      ],
+      ['断网', () => null, () => expect(alert()?.textContent).toContain(m.readings_unlock_error())],
+    ])(
+      'A 等响应头时改算 B，之后返回 %s：只写在 A，B 不变也不去别的页面',
+      async (_, respond, onA) => {
+        const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {})
+        const late = deferred()
+        fetchMock.mockReturnValueOnce(late.promise)
+        await start()
+        await toOther()
+        expectFresh()
+        const response = respond()
+        await act(async () => (response ? late.resolve(response) : late.reject(offline())))
+        expectFresh()
+        expect(createReadingUnlock).not.toHaveBeenCalled()
+        expect(assign).not.toHaveBeenCalled()
+        await show()
+        onA()
+        assign.mockRestore()
+      },
+    )
+
+    it('A 等响应头时改算 B，服务端说已有报告：不带走页面，改回 A 点解锁才打开', async () => {
+      const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {})
+      const late = deferred()
+      fetchMock.mockReturnValueOnce(late.promise)
+      await start()
+      await toOther()
+      await act(async () =>
+        late.resolve({
+          ok: true,
+          status: 200,
+          headers: new Headers(),
+          body: new ReadableStream(),
+          json: async () => ({ reading: { id: 'r1' } }),
+        }),
+      )
+      expectFresh()
+      expect(assign).not.toHaveBeenCalled()
+      library({ r1: 'ready' })
+      await show()
+      await click()
+      expect(stream()?.textContent).toContain('Saved r1')
+      expect(generated()).toBe(1)
+      expect(outcomes()).toEqual([])
+      assign.mockRestore()
+    })
+  })
+
+  describe('付款回来首个报价没读到，又换了输入', () => {
+    const back = async () => {
+      window.history.replaceState(null, '', '/?unlock=tok&checkout=success')
+      left('tok', 'user-a')
+      balance = 100
+      vi.mocked(getReadingOffer).mockClear()
+      const late = deferred()
+      vi.mocked(checkReadingOffer).mockReturnValueOnce(late.promise)
+      await empty()
+      await show(OTHER)
+      return late
+    }
+
+    it.each([
+      ['断网', (late: ReturnType<typeof deferred>) => act(async () => late.reject(offline()))],
+      ['一直没有答复', () => advance(15_000)],
+    ])('%s：B 显示可重试提示，重试读带账号的报价，不为 A 生成', async (_, fail) => {
+      await fail(await back())
+      expect(alert()?.textContent).toContain(m.readings_unlock_error())
+      vi.mocked(checkReadingOffer).mockClear()
+      await retry()
+      expect(checkReadingOffer).toHaveBeenCalledTimes(1)
+      expect(vi.mocked(checkReadingOffer).mock.calls[0]?.[0]).toMatchObject({
+        data: { accountUserId: 'user-a' },
+      })
+      expectFresh()
+      await advance(10_000)
+      expect(generated()).toBe(0)
+      expect(getReadingOffer).not.toHaveBeenCalled()
+      // 改回付过款的 A：不再让人付一次
+      await show()
+      expect(container.textContent).toContain(m.readings_unlock_payment_pending())
+      expect(packs()).toBe(0)
+    })
+
+    it('重试仍失败：提示还在，可以再试', async () => {
+      const late = await back()
+      await act(async () => late.reject(offline()))
+      vi.mocked(checkReadingOffer).mockRejectedValueOnce(offline())
+      await retry()
+      expect(alert()?.querySelector('button')).not.toBeNull()
+      await retry()
+      expectFresh()
+    })
+
+    it.each([
+      ['会话过期', () => redirect({ href: '/login' }), () => m.account_errors_session_required()],
+      ['换了账号', () => new Error(ACCOUNT_SWITCHED), () => m.account_errors_account_switched()],
+      [
+        '被封禁',
+        () => redirect({ href: '/login?error=USER_BANNED' }),
+        () => m.account_errors_user_banned(),
+      ],
+    ])('%s：B 显示原因，不生成、不读公开报价', async (_, error, text) => {
+      const late = await back()
+      await act(async () => late.reject(error()))
+      expect(alert()?.textContent).toBe(text())
+      expect(alert()?.querySelector('button')).toBeNull()
+      await advance(60_000)
+      expect(generated()).toBe(0)
+      expect(getReadingOffer).not.toHaveBeenCalled()
+    })
+
+    it('没换输入时断网同样可以重试', async () => {
+      window.history.replaceState(null, '', '/?unlock=tok&checkout=success')
+      left('tok', 'user-a')
+      vi.mocked(checkReadingOffer).mockRejectedValueOnce(offline())
+      await show()
+      expect(alert()?.textContent).toContain(m.readings_unlock_error())
+      await retry()
+      expect(container.textContent).toContain(m.readings_unlock_payment_pending())
+      expect(button().disabled).toBe(false)
+    })
+
+    it('换了界面语言：按新语言读带账号的报价，旧语言的迟到答复不写入', async () => {
+      const late = await back()
+      vi.mocked(checkReadingOffer).mockClear()
+      locale = 'es'
+      await show(OTHER)
+      expect(vi.mocked(checkReadingOffer).mock.calls[0]?.[0]).toMatchObject({
+        data: { accountUserId: 'user-a', locale: 'es' },
+      })
+      expectFresh()
+      await act(async () => late.reject(offline()))
+      expectFresh()
+      expect(getReadingOffer).not.toHaveBeenCalled()
+      expect(generated()).toBe(0)
+    })
   })
 })
