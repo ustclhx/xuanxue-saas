@@ -159,6 +159,14 @@ export function createDb(hd: Hyperdrive) {
 // 每个请求调用一次 createDb(env.HYPERDRIVE)，不要缓存到模块作用域
 ```
 
+### 查询往返次数
+
+- **Drizzle 查询一趟**：参数都是空值、字符串、数字、布尔或 bigint 时，语句和参数一起发出，第一次执行、事务内、重复执行都一样；`begin`、`commit` 各算一趟。Drizzle 的时间列和 JSON 列先转成文本，也在此列。直接在 `sql` 片段里放数组、日期对象或二进制时，仍先问数据库参数类型，跑两趟。
+- **`$client` 模板**（具名语句）保持驱动原样：同一连接上第一次执行先问类型，跑两趟；之后复用，跑一趟。`sql.json()` 不论内容都先问类型。不带参数的查询本来就是一趟。
+- **靠的是依赖补丁**，不是 `prepare: true`。postgres.js 3.4.9 自己会先问类型再执行；Drizzle 走 `sql.unsafe()`，驱动在那里把 `prepare` 固定为 `false`，所以原来每条都是两趟（[Cloudflare 的 postgres.js 说明](https://developers.cloudflare.com/hyperdrive/examples/connect-to-postgres/postgres-drivers-and-libraries/postgres-js/)，2026-12-25 核对）。补丁登记与去掉条件见 [依赖补丁](third-party.md#依赖补丁)，由 `packages/db/test/query-roundtrip.test.ts` 守着。
+- **同时发出的查询**：带参数的查询拿到结果后，同一连接才发下一条，所以 `Promise.all` 会用上其余连接（最多 `max` 个）。等待期间数据库连接一直被占着（[Hyperdrive 排错](https://developers.cloudflare.com/hyperdrive/observability/troubleshooting/)，2026-12-25 核对），长事务也是。
+- **参数类型要和列一致**：Drizzle 查询里，驱动不再按列类型转换字符串和数字。布尔列传布尔值；JSON 列用 Drizzle 的 `jsonb` 列或 `sql.json()`，直接写 SQL 时用 `${JSON.stringify(value)}::text::jsonb`，不要传裸数字。
+
 ## 3. 环境
 
 | 环境 | Web | 数据库 | 支付 | 说明 |
@@ -454,7 +462,7 @@ events 消费失败达到 6 次或出现不可重试错误时进入 `xuanxue-eve
 
 ### 对设计的影响（建议）
 
-- 保持 `createDb` 的 `prepare: true`（§2）：同一请求内的重复查询只需 1 次往返；改为 `false` 会让每次查询多一次往返。
+- 往返次数以 §2「查询往返次数」为准：上面的测量用的是 `$client` 模板，且早于 2026-12-25 的依赖补丁；Drizzle 查询当时每条都是 2 次往返，补丁后带普通参数的 Drizzle 查询 1 次。
 - 请求内顺序执行的查询次数直接放大延迟（阶段一每次约 160–310 ms）。后续 change 应尽量合并查询（CTE、`returning`、一个事务内少次往返），避免在一个请求中串行多次读库；这一点在阶段二数据库离用户较远时同样适用。
 - 不依赖 Smart Placement 把访问数据库的 Worker 移到数据库附近。阶段二若用户与数据库不在同一地区，建议对以数据库为主的 Worker 评估显式放置（`placement.mode = "targeted"`，`region` 或 `host` 指向数据库所在地区），并在阶段二重新测量本基线后再决定。
 

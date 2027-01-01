@@ -67,9 +67,9 @@ async function seedChatModel(slug: string) {
     if (!workspace) throw new Error('Workspace fixture is missing')
     const planId = newId()
     const priceId = newId()
-    const features = JSON.stringify({ ...DEFAULT_FREE_FEATURES, models: [tag] })
+    const features = sql.json({ ...DEFAULT_FREE_FEATURES, models: [tag] })
     await sql`insert into plan (id,key,name,type,credits,features,sort,active)
-      values (${planId},${tag},'E2E reading chat','subscription',0,${features}::jsonb,1000,false)`
+      values (${planId},${tag},'E2E reading chat','subscription',0,${features},1000,false)`
     await sql`insert into plan_price (id,plan_id,provider,provider_price_id,interval,amount,currency,active)
       values (${priceId},${planId},'stripe',${`e2e:${priceId}`},'month',0,'usd',false)`
     await sql`insert into subscription (id,workspace_id,plan_id,plan_price_id,provider,

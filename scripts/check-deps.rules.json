@@ -79,6 +79,7 @@
     "packages/db/test/audit-log-grants.test.ts": ["cloudflare:workers"],
     "packages/db/test/billing-credits.test.ts": ["cloudflare:workers"],
     "packages/db/test/metrics-site.test.ts": ["cloudflare:workers"],
+    "packages/db/test/query-roundtrip.test.ts": ["cloudflare:workers"],
     "packages/db/test/schema.test.ts": ["cloudflare:workers"],
     "packages/db/test/scoped.test.ts": ["cloudflare:workers"],
     "packages/db/test/setting.test.ts": ["cloudflare:workers"],
