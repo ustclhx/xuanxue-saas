@@ -40,62 +40,120 @@ export type SavedReading =
   | { readonly status: 'unknown' }
 
 /**
- * 断开后最多等多久。生产近 60 天一份报告最长约 57 秒写完（事项 504，2027-01-01 查），取约两倍，
- * 断在刚开始生成时也等得到；再久多半是服务端出了问题，改为给出「打开报告」。页面在后台的时间不计入。
+ * 断开后最多等多久，只计页面在前台的时间。生产近 60 天一份报告最长约 57 秒写完（事项 504，2027-01-01 查），
+ * 取约两倍，断在刚开始生成时也等得到；再久多半是服务端出了问题，改为给出「打开报告」。
+ * 误差：电脑在页面可见时直接休眠、浏览器没报告转入后台的，休眠时间也会计入，醒来后可能提前到上限。
  */
 export const RECOVERY_LIMIT_MS = 120_000
 export const RECOVERY_POLL_MS = 2_000
-/** 单次读取的上限：刚回到前台时请求可能一直没有答复，不设上限会让上面的总时长失效 */
+/** 单次读取的上限：刚回到前台时请求可能一直没有答复，到时取消它再读下一次 */
 export const RECOVERY_READ_MS = 10_000
 
 const UNKNOWN: SavedReading = { status: 'unknown' }
-const wait = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms))
 
-async function read(reading: StartedReading, pageLocale: Locale): Promise<SavedReading> {
+/** 等 `ms` 毫秒；取消时立即结束并清掉计时器 */
+const sleep = (ms: number, signal: AbortSignal) =>
+  new Promise<void>((resolve) => {
+    if (signal.aborted) return resolve()
+    const end = () => {
+      window.clearTimeout(timer)
+      signal.removeEventListener('abort', end)
+      resolve()
+    }
+    const timer = window.setTimeout(end, ms)
+    signal.addEventListener('abort', end)
+  })
+
+async function read(
+  reading: StartedReading,
+  pageLocale: Locale,
+  signal: AbortSignal,
+): Promise<SavedReading> {
   const { slug, id, kind, locale, userId } = reading
   try {
-    const { status, content } = await getReading({ data: { slug, id } })
+    const { status, content } = await getReading({ data: { slug, id }, signal })
     return { status, content: content ?? '' }
   } catch (error) {
     const missing = isNotFound(error)
-    if (!missing && !isLoginRedirect(error)) return UNKNOWN
+    // 已取消的读取晚到的 404 或登录跳转不再追加账号核对
+    if (signal.aborted || (!missing && !isLoginRedirect(error))) return UNKNOWN
     // 换了账号时原账号的空间同样是 404，封禁在读取时也只表现为转登录页：用带账号的核对区分原因
     try {
-      await checkReadingOffer({ data: { kind, locale, accountUserId: userId } })
+      await checkReadingOffer({ data: { kind, locale, accountUserId: userId }, signal })
       return missing ? { status: 'missing' } : UNKNOWN
     } catch (reason) {
-      const message = sessionEndMessage(reason, pageLocale)
+      const message = signal.aborted ? null : sessionEndMessage(reason, pageLocale)
       return message ? { status: 'ended', message } : UNKNOWN
     }
   }
 }
 
-/** 读一次保存的状态 */
-export const lookupReading = (reading: StartedReading, pageLocale: Locale) =>
-  Promise.race([read(reading, pageLocale), wait(RECOVERY_READ_MS).then(() => UNKNOWN)])
+/** 读一次保存的状态；到 `limit` 或 `signal` 取消时中止请求，按没读到处理 */
+export async function lookupReading(
+  reading: StartedReading,
+  pageLocale: Locale,
+  signal: AbortSignal,
+  limit = RECOVERY_READ_MS,
+): Promise<SavedReading> {
+  if (signal.aborted) return UNKNOWN
+  const request = new AbortController()
+  const cancel = () => request.abort()
+  const timer = window.setTimeout(cancel, limit)
+  signal.addEventListener('abort', cancel)
+  try {
+    return await Promise.race([
+      read(reading, pageLocale, request.signal),
+      new Promise<SavedReading>((resolve) =>
+        request.signal.addEventListener('abort', () => resolve(UNKNOWN), { once: true }),
+      ),
+    ])
+  } finally {
+    window.clearTimeout(timer)
+    signal.removeEventListener('abort', cancel)
+  }
+}
 
-const pageVisible = () =>
-  new Promise<void>((resolve) => {
-    if (document.visibilityState !== 'hidden') return resolve()
-    document.addEventListener('visibilitychange', () => resolve(), { once: true })
-  })
-
-/** 等到有定论；到上限返回最后一次读到的状态，`current` 变为 false（离开页面、换了输入）时返回 null */
+/** 等到有定论；到上限返回最后一次读到的状态，`signal` 取消（离开页面、换了输入）时返回 null */
 export async function waitForReading(
   reading: StartedReading,
   pageLocale: Locale,
-  current: () => boolean,
+  signal: AbortSignal,
 ): Promise<SavedReading | null> {
-  let left = RECOVERY_LIMIT_MS
-  for (;;) {
-    await pageVisible()
-    if (!current()) return null
-    const started = Date.now()
-    const saved = await lookupReading(reading, pageLocale)
-    if (!current()) return null
-    if ((saved.status !== 'generating' && saved.status !== 'unknown') || left <= 0) return saved
-    await wait(RECOVERY_POLL_MS)
-    // 手机切后台会冻结计时器，醒来时钟跳过一大段：一轮最多按读取上限加间隔计，冻结的时间不耗掉等待
-    left -= Math.min(Date.now() - started, RECOVERY_READ_MS + RECOVERY_POLL_MS)
+  let saved = UNKNOWN
+  let spent = 0
+  // 本段前台时间的起点；在后台时为 null，不计时也不读取
+  let since: number | null = document.visibilityState === 'hidden' ? null : Date.now()
+  let shown = () => {}
+  const onVisibility = () => {
+    if (document.visibilityState === 'hidden') {
+      if (since !== null) spent += Date.now() - since
+      since = null
+    } else {
+      since ??= Date.now()
+      shown()
+    }
+  }
+  const onAbort = () => shown()
+  document.addEventListener('visibilitychange', onVisibility)
+  signal.addEventListener('abort', onAbort)
+  const left = () => RECOVERY_LIMIT_MS - spent - (since === null ? 0 : Date.now() - since)
+  try {
+    while (!signal.aborted) {
+      if (since === null) {
+        await new Promise<void>((resolve) => {
+          shown = resolve
+        })
+        continue
+      }
+      if (left() <= 0) return saved
+      saved = await lookupReading(reading, pageLocale, signal, Math.min(RECOVERY_READ_MS, left()))
+      if (signal.aborted) break
+      if (saved.status !== 'generating' && saved.status !== 'unknown') return saved
+      await sleep(Math.min(RECOVERY_POLL_MS, Math.max(0, left())), signal)
+    }
+    return null
+  } finally {
+    document.removeEventListener('visibilitychange', onVisibility)
+    signal.removeEventListener('abort', onAbort)
   }
 }

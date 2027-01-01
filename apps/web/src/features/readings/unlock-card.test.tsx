@@ -2,7 +2,7 @@
 
 import { notFound, redirect } from '@tanstack/react-router'
 import { ACCOUNT_SWITCHED, ACCOUNT_USER_HEADER } from '@xuanxue/auth/account-user'
-import { act, useCallback } from 'react'
+import { act, StrictMode, useCallback } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { m } from '../../paraglide/messages.js'
@@ -1682,5 +1682,262 @@ describe('生成中断流后找回已有报告（事项 504）', () => {
     expect(reads()).toBe(before)
     expect(outcomes()).toEqual([])
     root = createRoot(container)
+  })
+
+  const empty = () => act(async () => root.render(<ReadingUnlock kind={KIND} request={null} />))
+  /** 由用例决定何时答复的请求 */
+  const deferred = () => {
+    let resolve = (_value: unknown) => {}
+    let reject = (_error: unknown) => {}
+    const promise = new Promise((done, fail) => {
+      resolve = done
+      reject = fail
+    })
+    return { promise: promise as never, resolve, reject }
+  }
+  const signalOf = (call: unknown[] | undefined) =>
+    (call?.[0] as { signal?: AbortSignal } | undefined)?.signal
+  const checks = () => vi.mocked(checkReadingOffer).mock.calls.length
+
+  it('A → 重新计算（空）→ B：A 在中间写完也不显示、不记成功', async () => {
+    const late = deferred()
+    vi.mocked(getReading).mockReturnValue(late.promise)
+    await start()
+    await empty()
+    expect(signalOf(vi.mocked(getReading).mock.calls[0])?.aborted).toBe(true)
+    await act(async () => late.resolve({ status: 'ready', content: 'Old body' }))
+    await show(OTHER)
+    await advance(RECOVERY_LIMIT_MS)
+    expect(stream()).toBeNull()
+    expect(container.textContent).not.toContain('Old body')
+    expect(button().disabled).toBe(false)
+    expect(outcomes()).toEqual([])
+    expect(reads()).toBe(1)
+  })
+
+  it('重新计算期间断流：不开始找回旧报告', async () => {
+    let drop = () => {}
+    fetchMock.mockImplementationOnce(async () => ({
+      ...brokenStream(),
+      body: new ReadableStream({
+        start(controller) {
+          drop = () => controller.error(offline())
+        },
+      }),
+    }))
+    await start()
+    await empty()
+    await act(async () => drop())
+    await show(OTHER)
+    expect(reads()).toBe(0)
+    expect(button().disabled).toBe(false)
+  })
+
+  const changes = [
+    [
+      '变空再换输入',
+      async () => {
+        await empty()
+        await show(OTHER)
+      },
+    ],
+    ['直接换输入', () => show(OTHER)],
+    [
+      '换语言',
+      () => {
+        locale = 'es'
+        return show()
+      },
+    ],
+    [
+      '离开页面',
+      async () => {
+        act(() => root.unmount())
+        await act(async () => {})
+        root = createRoot(container)
+      },
+    ],
+  ] as const
+
+  it.each(changes)('首次点解锁、等余额期间%s：不为旧输入生成', async (_, change) => {
+    await show()
+    const late = deferred()
+    vi.mocked(checkReadingOffer).mockReturnValueOnce(late.promise)
+    await click()
+    await change()
+    await act(async () => late.resolve({ ...offer(100), credits: COST }))
+    expect(generated()).toBe(0)
+    expect(packs()).toBe(0)
+  })
+
+  it.each(changes)('确认失败后重试、等余额期间%s：不为旧输入再生成', async (_, change) => {
+    await failedOnPage()
+    vi.mocked(getReading).mockResolvedValue(saved('failed'))
+    const late = deferred()
+    vi.mocked(checkReadingOffer).mockReturnValueOnce(late.promise)
+    await retry()
+    await change()
+    await act(async () => late.resolve({ ...offer(100), credits: COST }))
+    expect(generated()).toBe(1)
+    expect(packs()).toBe(0)
+  })
+
+  it('未登录点解锁、等会话核对期间换输入：不带旧输入去登录', async () => {
+    vi.mocked(getReadingOffer).mockResolvedValueOnce({ ...offer(0), viewer: null })
+    const late = deferred()
+    vi.mocked(checkGuestUnlock).mockReturnValueOnce(late.promise)
+    await show()
+    await click()
+    await show(OTHER)
+    await act(async () => late.resolve({ status: 'guest' }))
+    expect(createReadingUnlock).not.toHaveBeenCalled()
+    expect(button().disabled).toBe(false)
+  })
+
+  it('连续超时：上一次读取先取消，同一时刻最多一个有效读取', async () => {
+    vi.mocked(getReading).mockReturnValue(new Promise(() => {}))
+    await start()
+    for (let second = 0; second < RECOVERY_LIMIT_MS / 1_000; second++) {
+      const active = vi.mocked(getReading).mock.calls.filter((call) => !signalOf(call)?.aborted)
+      expect(active.length).toBeLessThanOrEqual(1)
+      await advance(1_000)
+    }
+    expect(reads()).toBe(RECOVERY_LIMIT_MS / (RECOVERY_READ_MS + 2_000))
+    expect(vi.mocked(getReading).mock.calls.every((call) => signalOf(call)?.aborted)).toBe(true)
+    expect(openLink()).not.toBeNull()
+  })
+
+  it.each([
+    ['超时', () => advance(RECOVERY_READ_MS)],
+    ['换输入', () => show(OTHER)],
+  ])('%s后迟到的 404 不追加账号核对', async (_, cancel) => {
+    const late = deferred()
+    vi.mocked(getReading).mockReturnValueOnce(late.promise)
+    vi.mocked(getReading).mockResolvedValue(saved('generating'))
+    await start()
+    await cancel()
+    const before = checks()
+    await act(async () => late.reject(notFound()))
+    expect(checks()).toBe(before)
+  })
+
+  it('换输入时取消进行中的账号核对', async () => {
+    vi.mocked(getReading).mockRejectedValue(notFound())
+    await show()
+    await click()
+    // 点解锁时的余额核对已答复；断流后的账号核对一直没有答复
+    act(() => root.unmount())
+    root = createRoot(container)
+    vi.mocked(checkReadingOffer).mockClear()
+    await show()
+    vi.mocked(checkReadingOffer)
+      .mockResolvedValueOnce({ ...offer(15), credits: COST })
+      .mockReturnValueOnce(new Promise(() => {}))
+    await click()
+    const signal = signalOf(vi.mocked(checkReadingOffer).mock.calls.at(-1))
+    expect(signal?.aborted).toBe(false)
+    await show(OTHER)
+    expect(signal?.aborted).toBe(true)
+  })
+
+  it('页面在后台时离开：移除可见性监听，不留计时器', async () => {
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    const listeners = new Set<unknown>()
+    const add = vi.spyOn(document, 'addEventListener')
+    const remove = vi.spyOn(document, 'removeEventListener')
+    await start()
+    for (const [type, listener] of add.mock.calls)
+      if (type === 'visibilitychange') listeners.add(listener)
+    expect(listeners.size).toBe(1)
+    act(() => root.unmount())
+    await act(async () => {})
+    for (const [type, listener] of remove.mock.calls)
+      if (type === 'visibilitychange') listeners.delete(listener)
+    expect(listeners.size).toBe(0)
+    expect(vi.getTimerCount()).toBe(0)
+    add.mockRestore()
+    remove.mockRestore()
+    visibility.mockRestore()
+    root = createRoot(container)
+  })
+
+  it('中途切后台：只扣前台时间，到上限后不再多读', async () => {
+    vi.mocked(getReading).mockResolvedValue(saved('generating'))
+    await start()
+    await advance(60_000)
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    await act(async () => document.dispatchEvent(new Event('visibilitychange')))
+    const hidden = reads()
+    await advance(600_000)
+    expect(reads()).toBe(hidden)
+    visibility.mockRestore()
+    await act(async () => document.dispatchEvent(new Event('visibilitychange')))
+    await advance(59_000)
+    expect(openLink()).toBeNull()
+    const before = reads()
+    await advance(1_000)
+    expect(openLink()).not.toBeNull()
+    expect(reads()).toBe(before)
+  })
+
+  it.each([
+    ['登录后', '/?unlock=tok', { entry: 'unlock' }],
+    ['付款后', '/?unlock=tok&checkout=success', {}],
+  ])('%s回来时输入还没恢复就断流：照常找回；恢复出同一份输入后继续等', async (_, url, props) => {
+    window.history.replaceState(null, '', url)
+    left('tok')
+    balance = 100
+    vi.mocked(getReading).mockResolvedValue(saved('generating'))
+    await empty()
+    await advance(4_000)
+    expect(stream()?.textContent).toContain('Partial')
+    await show()
+    vi.mocked(getReading).mockResolvedValue(saved('ready', 'Complete report'))
+    await advance(2_000)
+    expect(stream()?.textContent).toContain('Complete report')
+    expect(outcomes()).toEqual([['generate_success', props]])
+  })
+
+  it('开发模式重复挂载不打断回跳后的自动生成', async () => {
+    window.history.replaceState(null, '', '/?unlock=tok')
+    left('tok')
+    balance = 100
+    vi.mocked(getReading).mockResolvedValue(saved('ready', 'Complete report'))
+    await act(async () =>
+      root.render(
+        <StrictMode>
+          <ReadingUnlock kind={KIND} request={null} />
+        </StrictMode>,
+      ),
+    )
+    await advance(0)
+    expect(stream()?.textContent).toContain('Complete report')
+  })
+
+  it('付款回跳还没读到余额就改算别的输入：不生成旧的，新输入照常有解锁卡', async () => {
+    window.history.replaceState(null, '', '/?unlock=tok&checkout=success')
+    left('tok', 'user-a')
+    const late = deferred()
+    vi.mocked(checkReadingOffer).mockReturnValueOnce(late.promise)
+    await show()
+    await show(OTHER)
+    await act(async () => late.resolve({ ...offer(100), credits: COST }))
+    await advance(10_000)
+    expect(generated()).toBe(0)
+    expect(button().disabled).toBe(false)
+  })
+
+  it('付款回跳等到账期间改算别的输入：到账后不为旧输入生成', async () => {
+    window.history.replaceState(null, '', '/?unlock=tok&checkout=success')
+    left('tok')
+    balance = 0
+    await show()
+    await advance(2_000)
+    await empty()
+    await show(OTHER)
+    balance = 100
+    await advance(10_000)
+    expect(generated()).toBe(0)
+    expect(button().disabled).toBe(false)
   })
 })
