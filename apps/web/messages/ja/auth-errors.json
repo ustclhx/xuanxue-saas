@@ -1,8 +1,8 @@
 {
   "auth_error_signup_disabled": "現在、新規登録は受け付けていません。メールで届いた招待リンクをご利用ください。",
   "auth_error_rate_limited": "試行回数が多すぎます。1分ほど待ってから、もう一度お試しください。",
-  "auth_error_turnstile_failed": "セキュリティ確認に失敗しました。確認を完了してから、もう一度お試しください。",
-  "auth_error_turnstile_pending": "先にセキュリティ確認を完了してください。",
+  "auth_error_turnstile_failed": "セキュリティ確認に失敗しました。もう一度お試しください。",
+  "auth_error_turnstile_slow": "セキュリティ確認に時間がかかっています。もう一度お試しください。",
   "auth_error_email_not_verified": "先にメールアドレスの認証を完了してください。新しい認証リンクをお送りしました。",
   "auth_error_invalid_email_or_password": "メールアドレスまたはパスワードが正しくありません。",
   "auth_error_invalid_email": "有効なメールアドレスを入力してください。",

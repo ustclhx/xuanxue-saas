@@ -10,8 +10,8 @@ import {
   StatusAlert,
 } from '../../features/auth/auth-layout.tsx'
 import { getAuthUiOptions } from '../../features/auth/options.functions.ts'
-import { useTurnstile } from '../../features/auth/turnstile.tsx'
-import { useAuthRequest } from '../../features/auth/use-auth-request.ts'
+import { preloadTurnstile, useTurnstile } from '../../features/auth/turnstile.tsx'
+import { useAuthRequest } from '../../features/auth/use-auth-request.tsx'
 import { authPageHead } from '../../features/seo/metadata.ts'
 import { rootSite } from '../../features/seo/site-title.ts'
 import { m } from '../../paraglide/messages.js'
@@ -59,6 +59,7 @@ export const Route = createFileRoute('/(auth)/forgot-password')({
 
 function ForgotPasswordPage() {
   const options = Route.useLoaderData()
+  preloadTurnstile(options.turnstileSiteKey)
   return (
     <AuthLayout
       title={COPY.title}
@@ -80,7 +81,7 @@ function ForgotPasswordPage() {
 
 function ForgotPasswordForm({ siteKey }: { siteKey: string | null }) {
   const turnstile = useTurnstile(siteKey, 'reset-password')
-  const { error, run } = useAuthRequest(turnstile)
+  const { error, run, verifying, widget } = useAuthRequest(turnstile)
   const [sentTo, setSentTo] = useState<string | null>(null)
   const form = useAppForm({
     defaultValues: { email: '' },
@@ -107,8 +108,8 @@ function ForgotPasswordForm({ siteKey }: { siteKey: string | null }) {
         <form.AppField name="email">
           {(field) => <field.TextField label={COPY.email} type="email" autoComplete="email" />}
         </form.AppField>
-        {turnstile.widget}
-        <form.SubmitButton pendingLabel={COPY.pending} disabled={!turnstile.ready}>
+        {widget}
+        <form.SubmitButton pendingLabel={verifying ? m.auth_verifying() : COPY.pending}>
           {COPY.submit}
         </form.SubmitButton>
       </form.Form>

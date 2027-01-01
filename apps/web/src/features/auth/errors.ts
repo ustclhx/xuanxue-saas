@@ -17,8 +17,8 @@ export const AUTH_ERROR_MESSAGES = {
   get TURNSTILE_UNAVAILABLE() {
     return m.auth_error_turnstile_unavailable()
   },
-  get TURNSTILE_PENDING() {
-    return m.auth_error_turnstile_pending()
+  get TURNSTILE_SLOW() {
+    return m.auth_error_turnstile_slow()
   },
   get EMAIL_NOT_VERIFIED() {
     return m.auth_error_email_not_verified()

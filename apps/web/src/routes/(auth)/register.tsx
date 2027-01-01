@@ -15,8 +15,8 @@ import { OAuthButton } from '../../features/auth/oauth-button.tsx'
 import { getAuthUiOptions } from '../../features/auth/options.functions.ts'
 import { finishSignIn } from '../../features/auth/sign-in-outcome.ts'
 import { SiteAccountsHint } from '../../features/auth/site-accounts.tsx'
-import { useTurnstile } from '../../features/auth/turnstile.tsx'
-import { useAuthRequest } from '../../features/auth/use-auth-request.ts'
+import { preloadTurnstile, useTurnstile } from '../../features/auth/turnstile.tsx'
+import { useAuthRequest } from '../../features/auth/use-auth-request.tsx'
 import { UnlockRegisterHint } from '../../features/readings/unlock-sign-in.tsx'
 import { compactSearch, optionalString } from '../../features/routing/search.ts'
 import { authPageHead } from '../../features/seo/metadata.ts'
@@ -95,6 +95,7 @@ export const Route = createFileRoute('/(auth)/register')({
 
 function RegisterPage() {
   const options = Route.useLoaderData()
+  preloadTurnstile(options.turnstileSiteKey)
   const { error: callbackError, redirect } = Route.useSearch()
   // 登录页与注册页互转时带着地址里的片段（登录后回到报告原来那一节）；服务端看不到片段，水合后再加
   const keepHash = useHydrated()
@@ -141,7 +142,7 @@ function RegisterPage() {
 
 function RegisterForm({ siteKey }: { siteKey: string | null }) {
   const turnstile = useTurnstile(siteKey, 'sign-up')
-  const { error, run } = useAuthRequest(turnstile)
+  const { error, run, verifying, widget } = useAuthRequest(turnstile)
   const [verifyEmail, setVerifyEmail] = useState<string | null>(null)
   const form = useAppForm({
     defaultValues: { name: '', email: '', password: '' },
@@ -183,8 +184,8 @@ function RegisterForm({ siteKey }: { siteKey: string | null }) {
             />
           )}
         </form.AppField>
-        {turnstile.widget}
-        <form.SubmitButton pendingLabel={COPY.pending} disabled={!turnstile.ready}>
+        {widget}
+        <form.SubmitButton pendingLabel={verifying ? m.auth_verifying() : COPY.pending}>
           {COPY.submit}
         </form.SubmitButton>
       </form.Form>

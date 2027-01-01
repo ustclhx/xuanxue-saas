@@ -39,6 +39,10 @@ const scenarios = [
 for (const scenario of scenarios)
   test(`${scenario.locale} 结果后可提交来源、主题与结果摘要`, async ({ page }) => {
     await stubTurnstile(page)
+    const verification: string[] = []
+    page.on('request', (request) => {
+      if (request.url().includes('challenges.cloudflare.com')) verification.push(request.url())
+    })
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto(scenario.path, { waitUntil: 'networkidle' })
     await expect(page.locator('[data-slot="reading-optin"]')).toHaveCount(0)
@@ -51,7 +55,8 @@ for (const scenario of scenarios)
     await expect(card).toBeVisible()
     await expect(card.locator('option[value="career"]')).toHaveText(scenario.label)
     await expect(card.getByRole('button')).toBeEnabled()
-    await expect(page.locator('script[src*="challenges.cloudflare.com"]')).toHaveCount(0)
+    // 打开结果页、看到订阅卡都不联系验证服务，预下载也不行；只有登录、注册、找回密码页提前下载
+    expect(verification).toEqual([])
     await expect(card.getByTestId('turnstile')).toHaveCount(0)
     // 三种字段都能以聚焦启动验证；填写前即可挂载小组件。
     const firstField = { en: 'name', 'zh-Hant': 'email', ko: 'topic' }[scenario.locale]

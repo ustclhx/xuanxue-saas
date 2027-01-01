@@ -39,7 +39,6 @@ async function signIn(page: Page, email: string, password: string) {
   const form = page.getByRole('form', { name: 'Sign in with password' })
   await form.getByLabel('Email').fill(email)
   await form.getByLabel('Password').fill(password)
-  // 拿到 Turnstile 令牌前提交按钮禁用；click 会等待按钮可用
   await form.getByRole('button', { name: 'Sign in' }).click()
 }
 

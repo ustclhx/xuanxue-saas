@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { hydrated, message } from './fixtures.ts'
 import { signedInVisitor } from './session-fixture.ts'
-import { stubTurnstile } from './turnstile.ts'
+import { stubTurnstile, turnstileEvent } from './turnstile.ts'
 import {
   card,
   choosePack,
@@ -69,16 +69,15 @@ test('登录后回来：恢复完成前显示「正在恢复」，之后充值�
   await expect(card(page).getByRole('group').first()).toBeFocused()
 })
 
-test('从解锁进入的登录页：键盘弹出后邮箱、人机验证与发送按钮一起可见，并说明按钮为何不可点', async ({
+test('从解锁进入的登录页：键盘弹出后邮箱、人机验证与发送按钮一起可见；不等验证就能点，通过后只发一次', async ({
   page,
 }) => {
-  // 人机验证一直不完成，停在按钮不可点的状态
-  await page.route('https://challenges.cloudflare.com/**', (route) =>
-    route.fulfill({
-      contentType: 'text/javascript',
-      body: 'window.turnstile={render(){},remove(){}}',
-    }),
-  )
+  await stubTurnstile(page, { manual: true })
+  const sent: (string | undefined)[] = []
+  await page.route('**/api/auth/email-otp/send-verification-otp', (route) => {
+    sent.push(route.request().headers()['x-turnstile-token'])
+    return route.fulfill({ json: { success: true } })
+  })
   await yearlyResult(page)
   await unlockButton(page).click()
   await page.getByRole('button', { name: message('readings_unlock_signin_email', 'ja') }).click()
@@ -89,8 +88,22 @@ test('从解锁进入的登录页：键盘弹出后邮箱、人机验证与发�
   await expectInside(page, email, '邮箱输入框')
   await expectInside(page, page.getByTestId('turnstile'), '人机验证')
   await expectInside(page, send, '发送按钮')
-  await expect(send).toBeDisabled()
-  await expect(page.getByText(message('auth_human_verification_pending', 'ja'))).toBeVisible()
+  await email.fill('reader@example.test')
+  await send.click()
+  const verifying = page.getByRole('button', { name: message('auth_verifying', 'ja') })
+  await expect(verifying).toBeDisabled()
+  await expectInside(page, verifying, '验证中的按钮')
+  expect(sent).toEqual([])
+  await turnstileEvent(page, 'before-interactive-callback')
+  await expectInside(
+    page,
+    page.getByText(message('auth_human_verification_tick_box', 'ja')),
+    '勾选提示',
+  )
+  await turnstileEvent(page, 'callback')
+  await expect(page.getByLabel(message('auth_verification_code', 'ja'))).toBeVisible()
+  expect(sent).toHaveLength(1)
+  expect(sent[0]).toBeTruthy()
 })
 
 test('去付款后换了账号再按返回键：不显示上一个人的姓名、出生日期与结果', async ({
