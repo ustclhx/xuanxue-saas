@@ -1,7 +1,7 @@
 import { shareCardRevokedKey } from '@xuanxue/storage'
 import type { ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { baseLocale, overwriteGetLocale } from '../../paraglide/runtime.js'
 import { type WebRuntime, withWebRuntime } from '../../server/runtime.ts'
 import { testLocale } from '../i18n/test-locales.ts'
@@ -87,7 +87,13 @@ function deps(overrides: Partial<ShareLookupDeps> = {}) {
   }
 }
 
+afterEach(() => {
+  vi.useRealTimers()
+})
+
 beforeEach(() => {
+  // 页面与元数据入口按当前时间判断到期；固定时钟，分享不会随日期过期。
+  vi.setSystemTime(now)
   shares.clear()
   resolve.mockClear()
   current.request = new Request('https://app.example/s/x/y')
